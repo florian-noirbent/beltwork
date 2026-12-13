@@ -21,6 +21,10 @@ Every route handles a request in the same order:
    issues of that input. Inputs a route does not declare are ignored.
 3. The handler runs and answers `200`, or one of the other statuses its contract declares.
 
+Before step 1, Fastify reads the body of every `POST` and `PATCH` request that sends one, so a
+malformed JSON body answers `400 invalid_payload` even on a route that needs a session or reads
+no body (section 3.2).
+
 The **Contract** column names the entry in `apiRoutes`. The schemas are exported from the
 package root. The contract test `apps/api/src/routes/contracts.test.ts` checks that the served
 routes are exactly the routes of `apiRoutes`, and that real responses parse with these schemas.
@@ -67,9 +71,10 @@ single detail `{ "message": "email and password must be provided together" }`.
 
 Known bug: `409 email_already_used` (account settings, Google link) is declared but not sent
 today. `isUniqueViolation` does not see the PostgreSQL error that Drizzle wraps, so a taken email
-answers `500`. The contract test asserts that `500` in two tests named `... answer(s) 500 instead
-of 409 email_already_used ...` and lists both responses in `KNOWN_BROKEN_RESPONSES`; PR #5
-(`fix/unique-violation-detection`) fixes the bug, and those tests then expect the `409`.
+answers `500 internal_error`. The contract test asserts that `500` in two tests named `...
+answer(s) 500 instead of 409 email_already_used ...` and lists both responses in
+`KNOWN_BROKEN_RESPONSES`; PR #5 (`fix/unique-violation-detection`) fixes the bug, and those tests
+then expect the `409`.
 
 ## 1.3 Station
 
@@ -274,8 +279,8 @@ Legacy path notes:
 
 ## 3. Error Responses
 
-Routes send their own errors in one envelope, `apiErrorResponseSchema`
-(`packages/contracts/src/errors.ts`):
+Error responses, from a route or not, use one envelope, `apiErrorResponseSchema`
+(`packages/contracts/src/errors.ts`), with the exceptions listed at the end of section 3.2:
 
 ```json
 { "error": "<code>", "details": [] }
@@ -286,17 +291,117 @@ Routes send their own errors in one envelope, `apiErrorResponseSchema`
   (`apiErrorSchema([...codes])`), so every error body a route declares is an `ApiErrorResponse`
   (checked by `packages/contracts/src/routes.test.ts`).
 - `details` is present only with `400 invalid_payload` (`invalidPayloadErrorSchema`). It lists the
-  Zod issues of the rejected input: each has a `message`, and usually a `code` and a `path`
-  (`apiErrorDetailSchema`).
+  issues of the rejected input: each has a `message`, and usually a `code` and a `path`
+  (`apiErrorDetailSchema`). For a contract input they are its Zod issues.
 
-The status of each code is chosen in the route handlers under `apps/api/src/routes`. Exceptions to
-the envelope:
+The only route that answers an error status without the envelope is `GET /ready`, whose `503` is
+`{ "status": "not_ready" }`.
 
-- `GET /ready` answers `503 { "status": "not_ready" }`.
-- Errors raised by Fastify before a handler runs are not part of any contract and use Fastify's
-  own shape (`statusCode`, `error` as the HTTP reason phrase, `message`, and a `FST_ERR_*` `code`
-  for body errors): an unknown route (`404`), a malformed JSON body or an empty body sent with
-  `content-type: application/json` (`400`).
-- Unexpected errors answer `500` in Fastify's shape, with the error message. For a failed query
-  that message includes the SQL and its parameters. Roadmap item `P0-10` replaces this with
-  `500 internal_error` and no detail.
+### 3.1 Status of Each Code
+
+A code always answers with the same status, whatever the route. The table is `API_ERROR_STATUS`
+in `packages/contracts/src/errors.ts`: it must list every code of `API_ERROR_CODES`, or the
+package does not compile. `packages/contracts/src/routes.test.ts` checks that every route contract
+declares each code under this status, and `apps/api/src/http/error-handler.test.ts` holds the same
+table written out by hand, so moving a code to another status fails a test.
+
+| Code                           | Status | Sent when                                                                           |
+| ------------------------------ | ------ | ----------------------------------------------------------------------------------- |
+| `invalid_payload`              | `400`  | An input fails its contract schema or a route rule, or Fastify cannot read the body |
+| `unsupported_building_type`    | `400`  | The building type cannot be built                                                   |
+| `invalid_slot_index`           | `400`  | The slot index is out of range (declared, unreachable: section 1.3)                 |
+| `unauthorized`                 | `401`  | The route needs a session and the cookie gives none                                 |
+| `invalid_credentials`          | `401`  | Unknown email, no password set, or wrong password                                   |
+| `invalid_google_token`         | `401`  | The Google ID token is rejected                                                     |
+| `google_email_not_verified`    | `401`  | The Google account's email is not verified                                          |
+| `player_not_found`             | `404`  | The player of the request no longer exists                                          |
+| `station_not_found`            | `404`  | The player has no station                                                           |
+| `building_not_found`           | `404`  | No building of the player's station has this id                                     |
+| `asteroid_not_found`           | `404`  | The asteroid does not exist or is depleted                                          |
+| `operation_not_found`          | `404`  | No mining operation of the player's station has this id                             |
+| `not_found`                    | `404`  | No route matches the method and path                                                |
+| `request_timeout`              | `408`  | The client did not send the request in time (HTTP server timeout)                   |
+| `google_identity_in_use`       | `409`  | The Google identity is linked to another player                                     |
+| `email_already_used`           | `409`  | Another player has this email (known bug: section 1.2)                              |
+| `slot_occupied`                | `409`  | The station slot already holds a building                                           |
+| `building_type_already_exists` | `409`  | The station already has a building of this type                                     |
+| `building_already_upgrading`   | `409`  | The building is already upgrading                                                   |
+| `no_available_mining_rig`      | `409`  | The station has no free mining rig                                                  |
+| `operation_not_recallable`     | `409`  | The mining operation is already returning                                           |
+| `payload_too_large`            | `413`  | The body is larger than Fastify's body limit (1 MiB)                                |
+| `unsupported_media_type`       | `415`  | The body's content type has no parser (the API reads JSON and plain text)           |
+| `request_header_too_large`     | `431`  | The request headers exceed the HTTP server's limit (16 KiB by default)              |
+| `internal_error`               | `500`  | Any unexpected failure                                                              |
+
+### 3.2 Errors Outside the Route Contracts
+
+Every request can get these responses, whatever its route contract declares. They are declared
+once, in `requestErrorResponses` (`packages/contracts/src/errors.ts`):
+
+- `400 invalid_payload` when Fastify cannot read the request before a route runs: a malformed JSON
+  body (`FST_ERR_CTP_INVALID_JSON_BODY`), an empty body sent with
+  `content-type: application/json` (`FST_ERR_CTP_EMPTY_JSON_BODY`), a body that does not match
+  its `content-length` (`FST_ERR_CTP_INVALID_CONTENT_LENGTH`), or a path with an invalid
+  percent-encoding (`FST_ERR_BAD_URL`). `details` holds one entry whose `code` is that Fastify
+  error code and whose `message` is Fastify's message, for example:
+
+  ```json
+  {
+    "error": "invalid_payload",
+    "details": [
+      {
+        "code": "FST_ERR_CTP_INVALID_JSON_BODY",
+        "message": "Body is not valid JSON but content-type is set to 'application/json'"
+      }
+    ]
+  }
+  ```
+
+- `400 invalid_payload` too when the HTTP server cannot parse the request at all (malformed HTTP,
+  answered by `answerClientError`, Fastify's `clientErrorHandler`). Its one detail is
+  `{ "code": "<parser code, such as HPE_INVALID_METHOD>", "message": "The request is not valid HTTP" }`.
+- `404 not_found` for a method and path that no route serves.
+- `408 request_timeout` and `431 request_header_too_large`, as in the table above, also answered
+  by `answerClientError`. After these and after malformed HTTP, the connection is closed.
+- `413 payload_too_large` and `415 unsupported_media_type`, as in the table above.
+- `500 internal_error` for any unexpected failure: a bug, a failed query, an unreachable
+  dependency, an error thrown by a hook. The body is `{ "error": "internal_error" }` and nothing
+  else: no message, no stack, no SQL. The API logs the error, with its stack, at level `error`
+  with the request id (`reqId`); the parameters of a failed query are redacted from the log
+  line. Only the errors listed in this section count as the client's fault: any other error
+  answers `500`, even one that carries a `4xx` `statusCode` (such as an error a plugin raises
+  with `statusCode: 400`).
+
+Responses that are not the envelope, or not complete:
+
+- An invalid CORS preflight (`OPTIONS` without `Origin` or `Access-Control-Request-Method`):
+  `@fastify/cors` answers `400` with the plain-text body `Invalid Preflight Request`.
+- A `400 invalid_payload` for an invalid URL (`FST_ERR_BAD_URL`) has no CORS headers: Fastify
+  raises it before routing (`frameworkErrors`), so no hook runs, the CORS hook included, and a
+  browser does not let the page read it. The responses written by `answerClientError` have none
+  either: no request exists yet.
+- When an `onSend` hook throws on the error response itself, Fastify answers with its default
+  error handler, whose body is `{ statusCode, error, message }` with the hook error's message:
+  Fastify calls the API's error handler once per request. The API registers no `onSend` hook.
+  An error body the handler cannot serialize (a `BigInt` in `details`) is not such a case: it is
+  logged and answered `500 internal_error`.
+
+### 3.3 Where Errors Are Mapped
+
+Routes and services never choose an error status. They throw `ApiError`
+(`apps/api/src/errors/api-error.ts`) with a code; `StationBuildError` and `MiningOperationError`
+are subclasses that narrow the codes of the station and mining commands. The codes of section 3.2
+other than `invalid_payload` (`RESERVED_ERROR_CODES`) cannot be thrown: only the error handler
+sends them. One error handler (`apps/api/src/http/error-handler.ts`) answers every error: an
+`ApiError` with the status of its code, the Fastify errors of section 3.2 with their code, and
+anything else with `500 internal_error`.
+
+A route never sends an error its contract does not declare: `registerContractRoute` rethrows an
+`ApiError` whose body the contract does not accept under its status as an `UndeclaredApiError`,
+which the error handler logs and answers `500 internal_error`. The contract test checks, route by
+route, that every error a route sends is declared by its contract.
+
+Until roadmap item `P0-10`, Fastify answered unknown routes, unreadable bodies and unexpected
+errors in its own shape (`statusCode`, `error` as the HTTP reason phrase, `message`, and a
+`FST_ERR_*` `code`), and a `500` carried the error message, which for a failed query held the SQL
+and its parameters, a password hash among them.

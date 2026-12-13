@@ -1,3 +1,6 @@
+import type { INVALID_PAYLOAD_ERROR_CODE } from '@beltwork/contracts'
+import { ApiError, type ThrowableErrorCode } from '../errors/api-error.js'
+
 /**
  * SQLSTATE code PostgreSQL reports for a unique constraint violation.
  */
@@ -31,4 +34,27 @@ export function isUniqueViolation(error: unknown, constraint?: string): boolean 
   }
 
   return constraint === undefined || fields.constraint === constraint
+}
+
+/**
+ * Awaits a query and turns a unique constraint violation into an `ApiError`, so the error
+ * handler answers it with the status of `code`. Any other error is rethrown as it is.
+ *
+ * @param code Error code that the violation means for this query, such as `email_already_used`.
+ * @param query Query to run (a Drizzle query builder or any promise).
+ * @returns The result of the query.
+ * @throws ApiError with `code` when `isUniqueViolation` matches the error.
+ */
+export async function throwOnUniqueViolation<T>(
+  code: Exclude<ThrowableErrorCode, typeof INVALID_PAYLOAD_ERROR_CODE>,
+  query: PromiseLike<T>,
+): Promise<T> {
+  try {
+    return await query
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new ApiError(code)
+    }
+    throw error
+  }
 }

@@ -113,13 +113,19 @@ export function encodeJournalCursor(cursor: JournalEventsCursor): string {
   ).toString('base64url')
 }
 
-export function decodeJournalCursor(rawCursor: string): JournalEventsCursor {
+/**
+ * Decodes a cursor made by `encodeJournalCursor`.
+ *
+ * @param rawCursor Cursor sent by the client.
+ * @returns The cursor, or `null` when it is not one `encodeJournalCursor` could have made.
+ */
+export function decodeJournalCursor(rawCursor: string): JournalEventsCursor | null {
   let payload: unknown
 
   try {
     payload = JSON.parse(Buffer.from(rawCursor, 'base64url').toString('utf8'))
   } catch {
-    throw new Error('invalid_cursor')
+    return null
   }
 
   if (
@@ -128,12 +134,12 @@ export function decodeJournalCursor(rawCursor: string): JournalEventsCursor {
     typeof (payload as Record<string, unknown>).occurred_at !== 'string' ||
     typeof (payload as Record<string, unknown>).id !== 'string'
   ) {
-    throw new Error('invalid_cursor')
+    return null
   }
 
   const occurredAt = new Date((payload as Record<string, string>).occurred_at)
   if (Number.isNaN(occurredAt.getTime())) {
-    throw new Error('invalid_cursor')
+    return null
   }
 
   return {

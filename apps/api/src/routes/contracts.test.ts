@@ -3,6 +3,7 @@ import {
   apiErrorResponseSchema,
   apiRoutes,
   listApiRoutes,
+  requestErrorResponses,
   type ApiErrorCode,
   type RouteContract,
   type RouteResponses,
@@ -161,6 +162,17 @@ function expectContractResponse<
 }
 
 /**
+ * Asserts that a response is `500 internal_error` and leaks nothing of the failure: no SQL, no
+ * parameters, no stack.
+ *
+ * @param response Response of `app.inject`.
+ */
+function expectInternalError(response: LightMyRequestResponse): void {
+  expect(response.statusCode).toBe(500)
+  expect(requestErrorResponses[500].parse(response.json())).toEqual({ error: 'internal_error' })
+}
+
+/**
  * Every test of a file or suite, nested suites included.
  *
  * @param task File or suite to walk.
@@ -300,6 +312,42 @@ describe('route contracts', () => {
         const body = expectContractResponse(route, 401, response)
         expect(body).toEqual({ error: 'unauthorized' })
       }
+    })
+  })
+
+  describe('request errors outside the route contracts', () => {
+    it('answers them with the envelopes of requestErrorResponses', async () => {
+      const app = buildContractTestServer()
+
+      const unknownRoute = await app.inject({ method: 'GET', url: '/v1/nowhere' })
+      expect(unknownRoute.statusCode).toBe(404)
+      expect(requestErrorResponses[404].parse(unknownRoute.json())).toEqual({ error: 'not_found' })
+
+      // The JSON body is parsed before the session is checked, so no session is needed.
+      const malformedBody = await app.inject({
+        method: 'POST',
+        url: apiRoutes.station.createBuilding.path,
+        headers: { 'content-type': 'application/json' },
+        payload: '{"building_type":',
+      })
+      expect(malformedBody.statusCode).toBe(400)
+      expect(requestErrorResponses[400].parse(malformedBody.json()).details).toEqual([
+        {
+          code: 'FST_ERR_CTP_INVALID_JSON_BODY',
+          message: "Body is not valid JSON but content-type is set to 'application/json'",
+        },
+      ])
+
+      const unsupportedType = await app.inject({
+        method: 'POST',
+        url: apiRoutes.auth.login.path,
+        headers: { 'content-type': 'application/xml' },
+        payload: '<login/>',
+      })
+      expect(unsupportedType.statusCode).toBe(415)
+      expect(requestErrorResponses[415].parse(unsupportedType.json())).toEqual({
+        error: 'unsupported_media_type',
+      })
     })
   })
 
@@ -486,7 +534,8 @@ describe('route contracts', () => {
     // does not see the PostgreSQL error inside Drizzle's wrapper, so they answer 500 instead of
     // the declared 409 email_already_used. PR #5 (`fix/unique-violation-detection`) fixes it;
     // these tests then fail: expect 409 with `expectContractResponse` instead, and remove the
-    // entries from `KNOWN_BROKEN_RESPONSES`.
+    // entries from `KNOWN_BROKEN_RESPONSES`. Until then they also check that the 500 body is
+    // `internal_error` alone: the failed query's message holds the SQL and the password hash.
     it('account settings answer 500 instead of 409 email_already_used for a taken email', async () => {
       await clearTestDatabase()
       const app = buildContractTestServer()
@@ -500,7 +549,7 @@ describe('route contracts', () => {
         })
 
       expectContractResponse(route, 200, await save(await startGuestSession(app)))
-      expect((await save(await startGuestSession(app))).statusCode).toBe(500)
+      expectInternalError(await save(await startGuestSession(app)))
     })
 
     it('google link answers 500 instead of 409 email_already_used for a taken email', async () => {
@@ -524,7 +573,7 @@ describe('route contracts', () => {
         headers: { cookie: await startGuestSession(app) },
         payload: { id_token: 'taken' },
       })
-      expect(response.statusCode).toBe(500)
+      expectInternalError(response)
     })
 
     it('station routes', async () => {

@@ -2,6 +2,7 @@ import { apiRoutes } from '@beltwork/contracts'
 import type { FastifyInstance } from 'fastify'
 import { and, eq, sql } from 'drizzle-orm'
 import { asteroid, scannedAsteroids } from '../db/schema.js'
+import { ApiError } from '../errors/api-error.js'
 import { registerContractRoute, type ContractRouteHandler } from '../http/contract-route.js'
 import { requireSession } from '../http/session.js'
 import { getMapSnapshotForPlayer } from '../services/map.service.js'
@@ -21,7 +22,7 @@ export function registerMapRoutes(app: FastifyInstance, services: AppServices): 
   const handleScanAsteroid: ContractRouteHandler<
     typeof routes.scanAsteroid,
     ResolvedAuthSession
-  > = async (_request, reply, { auth, params }) => {
+  > = async (_request, _reply, { auth, params }) => {
     const [asteroidRow] = await services.db
       .select({
         id: asteroid.id,
@@ -32,7 +33,7 @@ export function registerMapRoutes(app: FastifyInstance, services: AppServices): 
       .limit(1)
 
     if (!asteroidRow) {
-      return reply.code(404).send({ error: 'asteroid_not_found' })
+      throw new ApiError('asteroid_not_found')
     }
 
     const [scanRow] = await services.db

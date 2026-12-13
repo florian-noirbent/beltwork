@@ -1,4 +1,5 @@
 import {
+  INVALID_PAYLOAD_ERROR_CODE,
   UNAUTHORIZED_ERROR_CODE,
   type RouteContract,
   type RouteInputs,
@@ -7,7 +8,8 @@ import {
 } from '@beltwork/contracts'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { z } from 'zod'
-import { invalidPayload, parseRouteInputs } from './validation.js'
+import { ApiError, isApiError } from '../errors/api-error.js'
+import { parseRouteInputs } from './validation.js'
 
 /**
  * Typed Fastify routes built from the route contracts of `@beltwork/contracts`.
@@ -15,15 +17,21 @@ import { invalidPayload, parseRouteInputs } from './validation.js'
  * `registerContractRoute` serves a handler at the method and path of its contract and runs, before
  * the handler, the steps every route shares:
  *
- * 1. Authentication, for a route registered with `authenticate`: no session answers
- *    `401 unauthorized`, before any input is read.
+ * 1. Authentication, for a route registered with `authenticate`: no session throws
+ *    `ApiError('unauthorized')`, before any input is read.
  * 2. Input validation: the contract's `params`, `query` and `body`, in that order. Any invalid
- *    input answers `400 invalid_payload`, with the issues of every invalid input in `details`.
+ *    input throws `ApiError('invalid_payload')`, with the issues of every invalid input as
+ *    `details`.
  *
  * The handler then gets the parsed inputs. What it returns is sent as the `200` body, so its
- * return type is the contract's `200` body; any other status goes through
- * `reply.code(status).send(body)`, which only accepts the body the contract declares for that
- * status. Returning an error body without its status does not compile.
+ * return type is the contract's `200` body. Errors are thrown as `ApiError` and answered by
+ * the error handler (`http/error-handler.ts`) with the status of their code. An `ApiError` whose
+ * body the contract does not declare under its status is a bug: it is rethrown as an
+ * `UndeclaredApiError`, which the error handler logs and answers `500 internal_error`, so a route
+ * never sends an error its contract does not list. A status whose body is not the error
+ * envelope (the `503` of `/ready`) goes through `reply.code(status).send(body)`, which only
+ * accepts the body the contract declares for that status. Returning an error body without its
+ * status does not compile.
  */
 
 /**
@@ -92,8 +100,8 @@ export type DeclaresUnauthorized<Route extends RouteContract> = Route['responses
 /** Options of a route that needs a session. */
 export type ContractRouteOptions<Auth> = {
   /**
-   * Called before the inputs are validated. `null` answers `401 unauthorized`; any other value
-   * is passed to the handler as `input.auth`.
+   * Called before the inputs are validated. `null` throws `ApiError('unauthorized')`; any
+   * other value is passed to the handler as `input.auth`.
    */
   authenticate: Authenticate<Auth>
 }
@@ -103,7 +111,8 @@ export type ContractRouteOptions<Auth> = {
  * `apiRoutes` in `@beltwork/contracts` cannot drift apart, and validates the contract's inputs
  * before the handler runs.
  *
- * @param app Fastify instance.
+ * @param app Fastify instance, with `registerErrorHandler` installed so the errors thrown here and
+ * by the handler are answered with their status.
  * @param route Contract of the route, from `apiRoutes`.
  * @param handler Handler typed with the contract's inputs and responses.
  * @param options `authenticate`, for a route that needs a session.
@@ -137,20 +146,54 @@ export function registerContractRoute(
     method: route.method,
     url: route.path,
     handler: async (request, reply) => {
-      let auth: unknown
-      if (options) {
-        auth = await options.authenticate(request)
-        if (auth === null) {
-          return reply.code(401).send({ error: UNAUTHORIZED_ERROR_CODE })
+      try {
+        let auth: unknown
+        if (options) {
+          auth = await options.authenticate(request)
+          if (auth === null) {
+            throw new ApiError(UNAUTHORIZED_ERROR_CODE)
+          }
         }
-      }
 
-      const inputs = parseRouteInputs(route, request)
-      if (!inputs.success) {
-        return reply.code(400).send(invalidPayload(inputs.details))
-      }
+        const inputs = parseRouteInputs(route, request)
+        if (!inputs.success) {
+          throw new ApiError(INVALID_PAYLOAD_ERROR_CODE, inputs.details)
+        }
 
-      return forward(request, reply, { ...inputs.data, auth })
+        return await forward(request, reply, { ...inputs.data, auth })
+      } catch (error) {
+        if (isApiError(error) && !declaresError(route, error)) {
+          throw new UndeclaredApiError(route, error)
+        }
+        throw error
+      }
     },
   })
+}
+
+/**
+ * Checks whether a route contract declares the response of an `ApiError`: the schema of its
+ * status accepts its body.
+ *
+ * @param route Contract of the route.
+ * @param error Error thrown while handling a request of the route.
+ * @returns `true` when the contract declares the error.
+ */
+function declaresError(route: RouteContract, error: ApiError): boolean {
+  return route.responses[error.status]?.safeParse(error.body).success === true
+}
+
+/**
+ * An `ApiError` thrown by a route whose contract does not declare it. It is not an `ApiError`, so
+ * the error handler treats it as unexpected: it logs it, with the original error as `cause`, and
+ * answers `500 internal_error`.
+ */
+export class UndeclaredApiError extends Error {
+  constructor(route: RouteContract, cause: ApiError) {
+    super(
+      `${route.method} ${route.path} threw ${cause.status} ${cause.code}, which its contract does not declare`,
+      { cause },
+    )
+    this.name = 'UndeclaredApiError'
+  }
 }

@@ -13,6 +13,7 @@ import {
   stationInventory,
   stations,
 } from '../db/schema.js'
+import { ApiError } from '../errors/api-error.js'
 import { mapRules } from '../map/config.js'
 import { findPointWithFallback } from '../map/placement.js'
 import type { AppServices } from '../types/api.js'
@@ -40,21 +41,16 @@ const temporaryBuildableBuildings = [
 
 type TemporaryBuildableBuildingId = (typeof temporaryBuildableBuildings)[number]['id']
 
-export class StationBuildError extends Error {
-  code:
-    | 'station_not_found'
-    | 'invalid_slot_index'
-    | 'slot_occupied'
-    | 'unsupported_building_type'
-    | 'building_type_already_exists'
-    | 'building_not_found'
-    | 'building_already_upgrading'
-
-  constructor(code: StationBuildError['code']) {
-    super(code)
-    this.code = code
-  }
-}
+/** Failure of a station building command, answered by the error handler with its code. */
+export class StationBuildError extends ApiError<
+  | 'station_not_found'
+  | 'invalid_slot_index'
+  | 'slot_occupied'
+  | 'unsupported_building_type'
+  | 'building_type_already_exists'
+  | 'building_not_found'
+  | 'building_already_upgrading'
+> {}
 
 type CreateStationBuildingInput = {
   buildingType: string
