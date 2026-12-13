@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { StationContext } from '../features/station/StationProvider'
 import { MapPage } from './MapPage'
 
@@ -8,15 +8,6 @@ const scanAsteroidMock = vi.fn(async (_asteroidId: string) => {})
 vi.mock('../features/station/api', () => ({
   scanAsteroid: (asteroidId: string) => scanAsteroidMock(asteroidId),
 }))
-
-beforeAll(() => {
-  class ResizeObserverMock {
-    observe() {}
-    disconnect() {}
-  }
-
-  vi.stubGlobal('ResizeObserver', ResizeObserverMock)
-})
 
 function buildBaseState() {
   const mapSnapshot = {

@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createStationBuilding,
   fetchMapSnapshot,
@@ -22,11 +22,6 @@ vi.mock('../features/station/api', () => ({
 describe('useStationState', () => {
   beforeEach(() => {
     vi.useFakeTimers()
-  })
-
-  afterEach(() => {
-    vi.useRealTimers()
-    vi.clearAllMocks()
   })
 
   it('refreshes station snapshot at upgrade finish time', async () => {

@@ -384,8 +384,20 @@ Web tests are Vitest + jsdom.
 
 - Setup file: `src/test/setup.ts`
 - Provides `@testing-library/jest-dom` matchers
-- Stubs `ResizeObserver`
-- Mocks `HTMLCanvasElement.getContext` for canvas component tests
+- Before each test: stubs `ResizeObserver` (when jsdom lacks it) and mocks
+  `HTMLCanvasElement.getContext` for canvas component tests
+- After each test: unmounts rendered trees, restores real timers, restores and clears all mocks and
+  spies, and removes stubbed globals
+
+### 15.1 Test Isolation Rules
+
+- Every test starts from a clean environment. Install spies, fake timers and global stubs inside
+  the test or in `beforeEach`, never in `beforeAll` or at module level, because the shared
+  `afterEach` removes them after each test.
+- Test files do not repeat the teardown. `src/test/setup.ts` owns it.
+- Wait for what the user sees, not for `window.location`. React Router applies navigation inside a
+  React transition, so `window.location.pathname` changes before the new route is rendered. After
+  a navigation, use `findBy*` queries (or `waitFor` on the DOM) before asserting on page content.
 
 Typical tests include:
 
