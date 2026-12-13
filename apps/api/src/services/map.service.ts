@@ -1,34 +1,14 @@
 import { eq } from 'drizzle-orm'
-import { readFile } from 'node:fs/promises'
-import { z } from 'zod'
 import { asteroid, players, scannedAsteroids, stations } from '../db/schema.js'
-import { loadMapConfig } from '../map/config.js'
+import { mapRules } from '../map/config.js'
 import type { AppServices, MapSnapshotResponse } from '../types/api.js'
-
-const asteroidTemplatesSchema = z.object({
-  asteroid_templates: z.array(
-    z.object({
-      id: z.string().min(1),
-      name: z.string().min(1),
-      yield_multiplier: z.number(),
-      composition: z.record(z.string(), z.number()),
-    }),
-  ),
-})
-
-async function loadAsteroidTemplatesMap() {
-  const asteroidConfigFileUrl = new URL('../../../../gameconfig/asteroids.json', import.meta.url)
-  const raw = await readFile(asteroidConfigFileUrl, 'utf8')
-  const parsed = asteroidTemplatesSchema.parse(JSON.parse(raw) as unknown)
-  return new Map(parsed.asteroid_templates.map((template) => [template.id, template]))
-}
 
 export async function getMapSnapshotForPlayer(
   services: AppServices,
   playerId: string,
 ): Promise<MapSnapshotResponse> {
-  const mapConfig = await loadMapConfig()
-  const templateById = await loadAsteroidTemplatesMap()
+  const mapConfig = mapRules(services.catalog)
+  const templateById = services.catalog.asteroidTemplatesById
   const stationRows = await services.db
     .select({
       id: stations.id,

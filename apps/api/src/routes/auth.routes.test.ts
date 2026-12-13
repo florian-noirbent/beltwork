@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildServer } from '../server.js'
+import { buildTestServer } from '../test/testServer.js'
 import type {
   ApiErrorResponse,
   AuthenticatedSessionResponse,
@@ -10,7 +10,7 @@ import { getSessionCookiePair } from '../test/sessionCookie.js'
 
 describe('auth routes', () => {
   it('returns unauthenticated when bootstrap has no session cookie', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
     })
 
@@ -24,7 +24,7 @@ describe('auth routes', () => {
   })
 
   it('validates login payload', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
     })
 
@@ -42,7 +42,7 @@ describe('auth routes', () => {
   })
 
   it('returns invalid_google_token when verifier rejects token', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
       verifyGoogleIdToken: () => Promise.reject(new Error('bad token')),
     })
@@ -60,7 +60,7 @@ describe('auth routes', () => {
   })
 
   it('returns google_email_not_verified when verifier enforces verified email', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
       verifyGoogleIdToken: () => Promise.reject(new Error('google_email_not_verified')),
     })
@@ -78,7 +78,7 @@ describe('auth routes', () => {
   })
 
   it('requires auth for google-link endpoint', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
     })
 
@@ -95,7 +95,7 @@ describe('auth routes', () => {
   })
 
   it('requires auth for save settings endpoint', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
     })
 
@@ -112,7 +112,7 @@ describe('auth routes', () => {
   })
 
   it('always clears cookie on logout', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
     })
 
@@ -131,7 +131,7 @@ describe('auth routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 

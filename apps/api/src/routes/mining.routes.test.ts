@@ -4,11 +4,11 @@ import { db, pool } from '../db/client.js'
 import { asteroid, miningOperations, scannedAsteroids } from '../db/schema.js'
 import { formatJournalResourceList } from '../services/journal.service.js'
 import { allocateResourceBreakdown } from '../services/domain-events/game-domain-event-utils.js'
-import { loadMiningDockRigConfig } from '../services/mining-config.service.js'
-import { loadAsteroidCompositionByTemplateId } from '../services/mining-config.service.js'
+import { asteroidCompositionForTemplate } from '../services/mining-config.service.js'
+import { testGameCatalog, testGameConfig } from '../test/testGameConfig.js'
 import { processDueDomainEventsOnce } from '../services/domain-events.service.js'
 import { IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS } from '../services/mining.service.js'
-import { buildServer, buildServerWithServices } from '../server.js'
+import { buildTestServer, buildTestServerWithServices } from '../test/testServer.js'
 import type { AuthenticatedSessionResponse, StationSnapshotResponse } from '../types/api.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
@@ -31,7 +31,7 @@ async function selectJournalEntries(): Promise<JournalEntryRow[]> {
 
 describe('mining routes', () => {
   it('requires authentication for starting operation', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
     })
 
@@ -52,7 +52,7 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 
@@ -139,7 +139,7 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const { app, services } = buildServerWithServices({
+      const { app, services } = buildTestServerWithServices({
         checkReadiness: async () => {},
       })
 
@@ -205,7 +205,7 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const { app, services } = buildServerWithServices({
+      const { app, services } = buildTestServerWithServices({
         checkReadiness: async () => {},
       })
 
@@ -312,7 +312,7 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const { app, services } = buildServerWithServices({
+      const { app, services } = buildTestServerWithServices({
         checkReadiness: async () => {},
       })
 
@@ -386,7 +386,7 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 
@@ -564,7 +564,7 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 
@@ -687,7 +687,7 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const { app, services } = buildServerWithServices({
+      const { app, services } = buildTestServerWithServices({
         checkReadiness: async () => {},
       })
 
@@ -760,7 +760,7 @@ describe('mining routes', () => {
 
       expect(miningOperationRow?.status).toBe('mining')
 
-      const rigConfig = await loadMiningDockRigConfig()
+      const rigConfig = testGameConfig.miningDockRig
       const oneUnitElapsedMs = Math.max(1, Math.ceil(60_000 / rigConfig.miningSpeedUnitsPerMin) + 5)
       const forcedPhaseStartedAt = new Date(Date.now() - oneUnitElapsedMs)
       await db
@@ -829,7 +829,7 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const { app, services } = buildServerWithServices({
+      const { app, services } = buildTestServerWithServices({
         checkReadiness: async () => {},
       })
 
@@ -949,13 +949,13 @@ describe('mining routes', () => {
       )
       expect(eventsResult.rows[0]?.count).toBe(0)
 
-      const compositionByTemplateId = await loadAsteroidCompositionByTemplateId()
-      const composition = compositionByTemplateId.get('common_chondrite')
+      const composition = asteroidCompositionForTemplate(testGameCatalog, 'common_chondrite')
       if (!composition) {
         throw new Error('missing_common_chondrite_composition')
       }
 
-      const expectedResourceList = await formatJournalResourceList(
+      const expectedResourceList = formatJournalResourceList(
+        testGameCatalog,
         allocateResourceBreakdown(operationRow?.quantity ?? 0, composition).entries(),
       )
       journalEntries = await selectJournalEntries()
@@ -980,7 +980,7 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const { app, services } = buildServerWithServices({
+      const { app, services } = buildTestServerWithServices({
         checkReadiness: async () => {},
       })
 
@@ -1059,13 +1059,13 @@ describe('mining routes', () => {
         .limit(1)
       expect(asteroidAfterMining?.remainingUnits).toBe(300)
 
-      const compositionByTemplateId = await loadAsteroidCompositionByTemplateId()
-      const composition = compositionByTemplateId.get('common_chondrite')
+      const composition = asteroidCompositionForTemplate(testGameCatalog, 'common_chondrite')
       if (!composition) {
         throw new Error('missing_common_chondrite_composition')
       }
 
-      const expectedResourceList = await formatJournalResourceList(
+      const expectedResourceList = formatJournalResourceList(
+        testGameCatalog,
         allocateResourceBreakdown(operationRow?.quantity ?? 0, composition).entries(),
       )
 
@@ -1087,7 +1087,7 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const { app, services } = buildServerWithServices({
+      const { app, services } = buildTestServerWithServices({
         checkReadiness: async () => {},
       })
 

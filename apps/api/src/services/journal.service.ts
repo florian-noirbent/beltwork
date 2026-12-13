@@ -1,8 +1,8 @@
+import type { GameCatalog } from '@beltwork/game-config'
 import { and, desc, eq, gte, inArray, lt, or } from 'drizzle-orm'
 import type { Tx } from '../db/client.js'
 import { playerJournalEntries, stations } from '../db/schema.js'
 import type { AppServices, JournalEventsResponse } from '../types/api.js'
-import { loadBuildingNamesById, loadResourceNamesById } from './catalog-config.service.js'
 
 export const PLAYER_JOURNAL_PAGE_SIZE = 20
 export const JOURNAL_DATE_RANGE_VALUES = ['all', '24h', '7d', '30d'] as const
@@ -194,25 +194,44 @@ export async function createPlayerJournalEntry(
   })
 }
 
-export async function resolveBuildingDisplayName(buildingType: string): Promise<string> {
-  const buildingNames = await loadBuildingNamesById()
-  return buildingNames.get(buildingType) ?? buildingType
+/**
+ * Display name of a building type for journal text.
+ *
+ * @param catalog Game catalog.
+ * @param buildingType Building id stored on the station building.
+ * @returns The configured name, or the id itself for a type that is not in the config.
+ */
+export function resolveBuildingDisplayName(catalog: GameCatalog, buildingType: string): string {
+  return catalog.buildingsById.get(buildingType)?.name ?? buildingType
 }
 
-export async function resolveResourceDisplayName(resourceKey: string): Promise<string> {
-  const resourceNames = await loadResourceNamesById()
-  return resourceNames.get(resourceKey) ?? resourceKey
+/**
+ * Display name of a resource for journal text.
+ *
+ * @param catalog Game catalog.
+ * @param resourceKey Resource id stored in inventory.
+ * @returns The configured name, or the id itself for a resource that is not in the config.
+ */
+export function resolveResourceDisplayName(catalog: GameCatalog, resourceKey: string): string {
+  return catalog.resourcesById.get(resourceKey)?.name ?? resourceKey
 }
 
-export async function formatJournalResourceList(
+/**
+ * Formats resource amounts as `Name xAmount` segments, sorted by name, skipping empty amounts.
+ *
+ * @param catalog Game catalog, for display names.
+ * @param resources Pairs of resource id and amount.
+ * @returns Comma-separated list, such as `Metals x12, Water x3`.
+ */
+export function formatJournalResourceList(
+  catalog: GameCatalog,
   resources: Iterable<[string, number]>,
-): Promise<string> {
-  const resourceNames = await loadResourceNamesById()
+): string {
   const segments = [...resources]
     .filter(([, amount]) => amount > 0)
     .map(([resourceKey, amount]) => ({
       resourceKey,
-      resourceName: resourceNames.get(resourceKey) ?? resourceKey,
+      resourceName: resolveResourceDisplayName(catalog, resourceKey),
       amount,
     }))
     .sort((left, right) => {

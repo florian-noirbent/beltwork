@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { pool } from '../db/client.js'
 import { processDueDomainEventsOnce } from '../services/domain-events.service.js'
-import { buildServer, buildServerWithServices } from '../server.js'
+import { buildTestServer, buildTestServerWithServices } from '../test/testServer.js'
 import type { ApiErrorResponse, StationSnapshotResponse } from '../types/api.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
@@ -14,7 +14,7 @@ const anyString: unknown = expect.any(String)
 
 describe('station routes', () => {
   it('requires authentication for station snapshot', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
     })
 
@@ -28,7 +28,7 @@ describe('station routes', () => {
   })
 
   it('requires authentication for station building creation', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
     })
 
@@ -46,7 +46,7 @@ describe('station routes', () => {
   })
 
   it('requires authentication for station building upgrade', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
     })
 
@@ -64,7 +64,7 @@ describe('station routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 
@@ -111,7 +111,7 @@ describe('station routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 
@@ -143,7 +143,7 @@ describe('station routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 
@@ -175,7 +175,7 @@ describe('station routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 
@@ -229,7 +229,7 @@ describe('station routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 
@@ -274,7 +274,7 @@ describe('station routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 
@@ -319,7 +319,7 @@ describe('station routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 
@@ -413,7 +413,7 @@ describe('station routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 
@@ -485,7 +485,7 @@ describe('station routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 
@@ -548,7 +548,7 @@ describe('station routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const { app, services } = buildServerWithServices({
+      const { app, services } = buildTestServerWithServices({
         checkReadiness: async () => {},
       })
 
@@ -639,7 +639,7 @@ describe('station routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 
@@ -670,7 +670,7 @@ describe('station routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 
@@ -701,7 +701,7 @@ describe('station routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 
@@ -732,7 +732,7 @@ describe('station routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 

@@ -1,0 +1,63 @@
+import { GameConfigError } from '@beltwork/game-config'
+import { defaultGameConfigDir } from '@beltwork/game-config/loader'
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { loadApiGameConfig } from './game-config.js'
+import { MINING_DOCKS_BUILDING_ID, miningDockRigConfig } from './services/mining-config.service.js'
+
+type BuildingsJson = {
+  buildings: Array<{ id: string; operational_rules?: Record<string, unknown> }>
+}
+
+describe('loadApiGameConfig', () => {
+  let dir: string
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'beltwork-api-gameconfig-'))
+    await cp(defaultGameConfigDir(), dir, { recursive: true })
+  })
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  async function editBuildings(edit: (buildings: BuildingsJson) => void): Promise<void> {
+    const file = join(dir, 'buildings.json')
+    const buildings = JSON.parse(await readFile(file, 'utf8')) as BuildingsJson
+    edit(buildings)
+    await writeFile(file, JSON.stringify(buildings), 'utf8')
+  }
+
+  it('loads the repository config by default, with the mining docks rig read once', async () => {
+    const { catalog, miningDockRig } = await loadApiGameConfig()
+    expect(catalog.buildingsById.has(MINING_DOCKS_BUILDING_ID)).toBe(true)
+    expect(miningDockRig).toEqual(miningDockRigConfig(catalog))
+  })
+
+  it('rejects a config that fails validation, listing the issue', async () => {
+    await editBuildings((buildings) => {
+      buildings.buildings[0].id = 'Fusion Reactor'
+    })
+
+    await expect(loadApiGameConfig(dir)).rejects.toThrow(GameConfigError)
+    await expect(loadApiGameConfig(dir)).rejects.toThrow(
+      'buildings.json at buildings[0].id: must be a lowercase snake_case id',
+    )
+  })
+
+  it('rejects a valid config whose mining docks have no rig', async () => {
+    let docksIndex = -1
+    await editBuildings((buildings) => {
+      docksIndex = buildings.buildings.findIndex(
+        (building) => building.id === MINING_DOCKS_BUILDING_ID,
+      )
+      delete buildings.buildings[docksIndex].operational_rules
+    })
+
+    await expect(loadApiGameConfig(dir)).rejects.toThrow(
+      `buildings.json at buildings[${docksIndex}].operational_rules.rig: building "${MINING_DOCKS_BUILDING_ID}" must define a rig`,
+    )
+  })
+})

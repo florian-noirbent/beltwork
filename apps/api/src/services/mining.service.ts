@@ -9,10 +9,11 @@ import {
 } from '../db/schema.js'
 import type { Tx } from '../db/client.js'
 import {
-  loadMiningDockRigConfig,
+  MINING_DOCKS_BUILDING_ID,
   minedQuantityByElapsedMs,
   miningRigCapacityForLevel,
   travelDurationMs,
+  type MiningDockRigConfig,
 } from './mining-config.service.js'
 import { getStationSnapshotForPlayer } from './station.service.js'
 import type { AppServices, StationSnapshotResponse } from '../types/api.js'
@@ -87,8 +88,11 @@ async function upsertScannedAsteroidSnapshot(
     })
 }
 
-async function resolveMiningRigCapacity(tx: Tx, stationId: string): Promise<number> {
-  const rigConfig = await loadMiningDockRigConfig()
+async function resolveMiningRigCapacity(
+  tx: Tx,
+  stationId: string,
+  rigConfig: MiningDockRigConfig,
+): Promise<number> {
   const [miningDockBuilding] = await tx
     .select({
       level: stationBuildings.level,
@@ -97,7 +101,7 @@ async function resolveMiningRigCapacity(tx: Tx, stationId: string): Promise<numb
     .where(
       and(
         eq(stationBuildings.stationId, stationId),
-        eq(stationBuildings.buildingType, 'mining_docks'),
+        eq(stationBuildings.buildingType, MINING_DOCKS_BUILDING_ID),
       ),
     )
     .limit(1)
@@ -115,7 +119,7 @@ export async function startMiningOperationForPlayer(
   input: StartMiningOperationInput,
 ): Promise<StationSnapshotResponse> {
   const now = new Date()
-  const rigConfig = await loadMiningDockRigConfig()
+  const rigConfig = services.miningDockRig
 
   await services.db.transaction(async (tx) => {
     const [stationRow] = await tx
@@ -134,7 +138,7 @@ export async function startMiningOperationForPlayer(
 
     await tx.execute(sql`select id from stations where id = ${stationRow.id} for update`)
 
-    const capacity = await resolveMiningRigCapacity(tx, stationRow.id)
+    const capacity = await resolveMiningRigCapacity(tx, stationRow.id, rigConfig)
     if (capacity <= 0) {
       throw new MiningOperationError('no_available_mining_rig')
     }
@@ -283,7 +287,7 @@ export async function recallMiningOperationForPlayer(
   input: RecallMiningOperationInput,
 ): Promise<StationSnapshotResponse> {
   const now = new Date()
-  const rigConfig = await loadMiningDockRigConfig()
+  const rigConfig = services.miningDockRig
 
   await services.db.transaction(async (tx) => {
     const [stationRow] = await tx

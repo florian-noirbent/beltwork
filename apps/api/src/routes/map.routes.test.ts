@@ -2,14 +2,14 @@ import { and, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { db } from '../db/client.js'
 import { asteroid, players, scannedAsteroids, stations } from '../db/schema.js'
-import { buildServer } from '../server.js'
+import { buildTestServer } from '../test/testServer.js'
 import type { AuthenticatedSessionResponse, MapSnapshotResponse } from '../types/api.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 
 describe('map routes', () => {
   it('requires authentication for map snapshot', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
     })
 
@@ -27,7 +27,7 @@ describe('map routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 
@@ -171,7 +171,7 @@ describe('map routes', () => {
   )
 
   it('requires authentication for asteroid scan', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
     })
 
@@ -189,7 +189,7 @@ describe('map routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 

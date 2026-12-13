@@ -22,6 +22,9 @@ This document reflects the currently implemented web + API behavior in this repo
 
 - `apps/web`: React + TypeScript SPA.
 - `apps/api`: Fastify + TypeScript API.
+- `packages/game-config` (`@beltwork/game-config`): Zod schemas, the typed `GameCatalog`,
+  cross-file reference checks and the loader for `gameconfig/*.json`. Used by the API. It may
+  import only `zod` and Node built-ins (enforced by ESLint) and holds no game rules.
 - `postgres`: persistent storage for game/auth state.
 
 ## 3. Frontend Architecture
@@ -197,6 +200,37 @@ Concurrency safety:
 
 Asteroids can be scanned per player; scanned rows include additional details such as
 `name`, `yield_multiplier`, `composition`, and scanned snapshot metadata.
+
+### 4.5 Game Config
+
+Balancing data lives in `gameconfig/*.json` and is described file by file in
+`gameconfig/README.md`.
+
+- Loading: `apps/api/src/index.ts` calls `loadApiGameConfig` (`apps/api/src/game-config.ts`)
+  once, before the server is built. It reads every file from `GAME_CONFIG_DIR` (default: the
+  repository's `gameconfig/`), validates each against its schema, runs the cross-file reference
+  rules, and builds the `GameCatalog`: its data is deeply frozen and its id indexes have no
+  mutating methods. It then reads the settings the API looks up by name, which fails when one is
+  missing: `miningDockRigConfig` (`mining-config.service.ts`) gives the `mining_docks` rig and
+  rig slot scaling.
+- Failure: any issue stops the process before it listens. Every issue is printed to standard
+  error as `file at path: message`, and the process exits with code 1.
+- Injection: the result, `ApiGameConfig`, is passed to `buildServerWithServices` and reaches
+  services and domain event handlers as `AppServices.catalog` and `AppServices.miningDockRig`. No
+  module reads config files or recomputes these settings on its own, and nothing is cached at
+  module level. Small pure projections, such as `mapRules` (`map/config.ts`), turn catalog data
+  into the shapes services use.
+- Tests: `apps/api/src/test/testGameConfig.ts` loads the repository config once per test file
+  with the same loader; `createTestServices` and `buildTestServer` inject it.
+- CLI: `npm run config:validate` runs the same validation without the API, with `tsx` on the
+  package sources, so the CLI is not compiled into `dist/`. The asteroid
+  generation script (`npm run asteroids:generate`) loads the catalog the same way as the API.
+- Build: the package exports its TypeScript sources under the `@beltwork/source` export
+  condition. API typechecking (`tsconfig.test.json`), Vitest and `tsx` (dev server and scripts)
+  use that condition, so they need no build of the package. The API production build
+  (`tsconfig.json`) and the Node runtime use the package's compiled `dist/`, so
+  `npm run build` builds `packages/*` before `apps/*`. The API Docker image copies the package
+  `dist/` and `gameconfig/`.
 
 ## 5. Persistence and Data Ownership
 

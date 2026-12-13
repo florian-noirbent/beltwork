@@ -1,19 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { asteroid, stationInventory, stations } from '../db/schema.js'
-import { startupResources } from '../station/newStationConfig.js'
 import type { Database } from '../db/client.js'
+import { mapRules } from '../map/config.js'
 import { createTestServices } from '../test/createTestServices.js'
+import { testGameCatalog } from '../test/testGameConfig.js'
 import { createTestLogger } from '../test/testLogger.js'
-
-vi.mock('../map/config.js', () => ({
-  loadMapConfig: vi.fn(),
-}))
 
 vi.mock('../map/placement.js', () => ({
   findPointWithFallback: vi.fn(),
 }))
 
-import { loadMapConfig } from '../map/config.js'
 import { findPointWithFallback } from '../map/placement.js'
 import { createStationBuildingForPlayer, createStationForPlayer } from './station.service.js'
 
@@ -111,19 +107,6 @@ function createFakeDb(options: FakeDbOptions) {
 describe('createStationForPlayer', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(loadMapConfig).mockResolvedValue({
-      worldBounds: { minX: 0, maxX: 10000, minY: 0, maxY: 10000 },
-      spawnConstraints: {
-        minStationToAsteroidDistance: 250,
-        minAsteroidSeparation: 120,
-      },
-      stationSpawnRules: {
-        avoidOverlapRadius: 120,
-      },
-      asteroidSpawnRules: {
-        targetNonDepletedAsteroids: 200,
-      },
-    })
   })
 
   it('uses map placement result for station insert and seeds startup inventory', async () => {
@@ -148,17 +131,21 @@ describe('createStationForPlayer', () => {
     })
 
     expect(findPointWithFallback).toHaveBeenCalledTimes(1)
+    const map = mapRules(testGameCatalog)
     expect(vi.mocked(findPointWithFallback).mock.calls[0]?.[0]).toMatchObject({
-      worldBounds: { minX: 0, maxX: 10000, minY: 0, maxY: 10000 },
+      worldBounds: map.worldBounds,
       maxAttempts: 5000,
       rules: [
-        { points: [{ x: 100, y: 100 }], minDistance: 120 },
-        { points: [{ x: 1000, y: 1000 }], minDistance: 250 },
+        { points: [{ x: 100, y: 100 }], minDistance: map.stationSpawnRules.avoidOverlapRadius },
+        {
+          points: [{ x: 1000, y: 1000 }],
+          minDistance: map.spawnConstraints.minStationToAsteroidDistance,
+        },
       ],
     })
 
     expect(captures.insertedInventoryValues).toEqual(
-      startupResources.map((resource) => ({
+      testGameCatalog.config.newStation.startup_resources.map((resource) => ({
         stationId: 'st-new',
         resourceKey: resource.resource_key,
         amount: String(resource.amount),

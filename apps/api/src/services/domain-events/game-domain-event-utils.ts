@@ -8,7 +8,7 @@ import {
   stations,
 } from '../../db/schema.js'
 import type { Tx } from '../../db/client.js'
-import { loadMiningDockRigConfig, travelDurationMs } from '../mining-config.service.js'
+import { travelDurationMs, type MiningDockRigConfig } from '../mining-config.service.js'
 import { STATION_MINING_RIG_RETURNED_EVENT_TYPE } from '../mining.service.js'
 
 export function sameTimestamp(left: Date, right: Date): boolean {
@@ -53,6 +53,8 @@ export async function deleteDomainEvent(tx: Tx, eventId: string): Promise<void> 
 export async function transitionToReturningAndEnqueue(
   tx: Tx,
   input: {
+    /** Rig settings, for the return travel time. */
+    rigConfig: MiningDockRigConfig
     operationId: string
     stationId: string
     stationX: number
@@ -67,7 +69,7 @@ export async function transitionToReturningAndEnqueue(
       | 'destination_depleted'
   },
 ): Promise<void> {
-  const rigConfig = await loadMiningDockRigConfig()
+  const { rigConfig } = input
   const returnPhaseStartedAt = input.now
   const returnDuration = travelDurationMs(
     distanceUnits(input.stationX, input.stationY, input.asteroidX, input.asteroidY),

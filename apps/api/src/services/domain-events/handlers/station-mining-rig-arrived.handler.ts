@@ -1,6 +1,6 @@
 import { eq, sql } from 'drizzle-orm'
 import { asteroid, domainEvents, miningOperations, stations } from '../../../db/schema.js'
-import { loadMiningDockRigConfig, miningDurationMs } from '../../mining-config.service.js'
+import { miningDurationMs } from '../../mining-config.service.js'
 import { STATION_MINING_COMPLETED_EVENT_TYPE } from '../../mining.service.js'
 import type { AppServices } from '../../../types/api.js'
 import { createPlayerJournalEntry } from '../../journal.service.js'
@@ -25,6 +25,7 @@ export const stationMiningRigArrivedEventHandler: DomainEventHandlerDefinition<
   requiresStationLock: false,
   parsePayload: parseMiningOperationPhasePayload,
   async handle(input) {
+    const rigConfig = input.services.miningDockRig
     await input.tx.execute(
       sql`select id from mining_operations where id = ${input.payload.operationId} and station_id = ${input.stationId} for update`,
     )
@@ -99,6 +100,7 @@ export const stationMiningRigArrivedEventHandler: DomainEventHandlerDefinition<
 
     if (isOccupied) {
       await transitionToReturningAndEnqueue(input.tx, {
+        rigConfig,
         operationId: operationRow.id,
         stationId: input.stationId,
         stationX: stationRow.x,
@@ -127,6 +129,7 @@ export const stationMiningRigArrivedEventHandler: DomainEventHandlerDefinition<
 
     if (asteroidRow.isDepleted || asteroidRow.remainingUnits <= 0) {
       await transitionToReturningAndEnqueue(input.tx, {
+        rigConfig,
         operationId: operationRow.id,
         stationId: input.stationId,
         stationX: stationRow.x,
@@ -156,6 +159,7 @@ export const stationMiningRigArrivedEventHandler: DomainEventHandlerDefinition<
     const quantityTarget = Math.min(operationRow.cargoCapacity, asteroidRow.remainingUnits)
     if (quantityTarget <= 0) {
       await transitionToReturningAndEnqueue(input.tx, {
+        rigConfig,
         operationId: operationRow.id,
         stationId: input.stationId,
         stationX: stationRow.x,
@@ -183,7 +187,6 @@ export const stationMiningRigArrivedEventHandler: DomainEventHandlerDefinition<
     }
 
     const miningPhaseStartedAt = input.now
-    const rigConfig = await loadMiningDockRigConfig()
     const miningPhaseDuration = miningDurationMs(quantityTarget, rigConfig.miningSpeedUnitsPerMin)
     const miningPhaseFinishAt = new Date(miningPhaseStartedAt.getTime() + miningPhaseDuration)
     const miningPhaseStartedAtIso = miningPhaseStartedAt.toISOString()
