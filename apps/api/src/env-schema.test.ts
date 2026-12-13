@@ -106,4 +106,43 @@ describe('parseEnv', () => {
       expect(refusal({ WEB_APP_URL: 'ftp://beltwork.example' })).toMatch(/WEB_APP_URL/)
     })
   })
+
+  describe('auth rate limit', () => {
+    it('defaults to 20 requests per minute', () => {
+      const env = parseEnv({})
+      expect(env.AUTH_RATE_LIMIT_MAX).toBe(20)
+      expect(env.AUTH_RATE_LIMIT_WINDOW_MS).toBe(60_000)
+    })
+
+    it('reads integers from the environment and refuses zero', () => {
+      expect(parseEnv({ AUTH_RATE_LIMIT_MAX: '5' }).AUTH_RATE_LIMIT_MAX).toBe(5)
+      expect(refusal({ AUTH_RATE_LIMIT_MAX: '0' })).toMatch(/AUTH_RATE_LIMIT_MAX/)
+      expect(refusal({ AUTH_RATE_LIMIT_WINDOW_MS: '1.5' })).toMatch(/AUTH_RATE_LIMIT_WINDOW_MS/)
+    })
+  })
+
+  describe('TRUST_PROXY', () => {
+    it('trusts no proxy by default', () => {
+      expect(parseEnv({}).TRUST_PROXY).toBe(false)
+      expect(parseEnv({ TRUST_PROXY: '' }).TRUST_PROXY).toBe(false)
+      expect(parseEnv({ TRUST_PROXY: 'false' }).TRUST_PROXY).toBe(false)
+    })
+
+    it('reads true, a hop count, or a list of addresses and ranges', () => {
+      expect(parseEnv({ TRUST_PROXY: 'TRUE' }).TRUST_PROXY).toBe(true)
+      expect(parseEnv({ TRUST_PROXY: '2' }).TRUST_PROXY).toBe(2)
+      expect(
+        parseEnv({ TRUST_PROXY: '10.0.0.1, 172.16.0.0/12,::1,fd00::/8,loopback' }).TRUST_PROXY,
+      ).toEqual(['10.0.0.1', '172.16.0.0/12', '::1', 'fd00::/8', 'loopback'])
+    })
+
+    it('refuses a zero hop count and entries that are not addresses or ranges', () => {
+      expect(refusal({ TRUST_PROXY: '0' })).toMatch(/TRUST_PROXY: must be a positive hop count/)
+      expect(refusal({ TRUST_PROXY: '10.0.0.1,proxy.internal' })).toMatch(
+        /TRUST_PROXY: .*invalid: "proxy.internal"/,
+      )
+      expect(refusal({ TRUST_PROXY: '10.0.0.0/33' })).toMatch(/TRUST_PROXY/)
+      expect(refusal({ TRUST_PROXY: 'yes' })).toMatch(/TRUST_PROXY/)
+    })
+  })
 })

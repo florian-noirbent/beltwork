@@ -211,9 +211,12 @@ each status code it sends. `docs/route.md` names the contract and schemas of eve
   status from it. Services and routes throw `ApiError` (`errors/api-error.ts`) with a code, and
   never choose a status; `StationBuildError` and `MiningOperationError` are subclasses that
   narrow the codes of their commands, and `throwOnUniqueViolation` (`utils/postgres-errors.ts`)
-  turns a unique violation into one. The codes only the error handler sends (`not_found`,
-  `payload_too_large`, `unsupported_media_type`, `request_timeout`, `request_header_too_large`,
-  `internal_error`: `RESERVED_ERROR_CODES`) do not compile in an `ApiError`. `registerContractRoute`
+  turns a unique violation into one. The codes no handler sends (`RESERVED_ERROR_CODES`) do not
+  compile in an `ApiError`: those only the error handler sends (`not_found`, `payload_too_large`,
+  `unsupported_media_type`, `request_timeout`, `request_header_too_large`, `internal_error`), and
+  `rate_limited`, which the contracts of the rate-limited routes declare but only the rate-limit
+  hook (`http/rate-limit.ts`) sends, before the handler, through the error handler's send path
+  (`sendErrorCode`). `registerContractRoute`
   rethrows an `ApiError` its route's contract does not declare as an `UndeclaredApiError`, which
   answers `500`, so a route never sends an undeclared error. `registerErrorHandler`
   (`http/error-handler.ts`, installed by `buildServer`, which also passes `sendErrorResponse` as

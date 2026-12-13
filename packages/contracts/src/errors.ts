@@ -21,7 +21,9 @@ export type ApiErrorDetail = z.infer<typeof apiErrorDetailSchema>
  * The last six codes belong to no route contract: the API sends them for errors raised outside
  * a handler (`not_found`, `unsupported_media_type`, `payload_too_large`, and `request_timeout`
  * and `request_header_too_large` for a request the HTTP server cannot read) and for unexpected
- * failures (`internal_error`). See `requestErrorResponses`.
+ * failures (`internal_error`). See `requestErrorResponses`. `rate_limited`, before them, is
+ * declared by the contracts of the rate-limited routes, but no handler sends it: the API's
+ * rate-limit hook does, before the handler runs. See `rateLimitedErrorSchema`.
  */
 export const API_ERROR_CODES = [
   'invalid_payload',
@@ -43,6 +45,7 @@ export const API_ERROR_CODES = [
   'no_available_mining_rig',
   'operation_not_found',
   'operation_not_recallable',
+  'rate_limited',
   'not_found',
   'unsupported_media_type',
   'payload_too_large',
@@ -55,7 +58,7 @@ export const API_ERROR_CODES = [
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
 
 /** HTTP status of an error response. */
-export type ApiErrorStatus = 400 | 401 | 404 | 408 | 409 | 413 | 415 | 431 | 500
+export type ApiErrorStatus = 400 | 401 | 404 | 408 | 409 | 413 | 415 | 429 | 431 | 500
 
 /**
  * The HTTP status of each error code. A code always answers with the same status, whatever the
@@ -89,6 +92,7 @@ export const API_ERROR_STATUS = {
   operation_not_recallable: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
+  rate_limited: 429,
   request_header_too_large: 431,
   internal_error: 500,
 } as const satisfies Record<ApiErrorCode, ApiErrorStatus>
@@ -117,6 +121,12 @@ export const INVALID_PAYLOAD_ERROR_CODE = 'invalid_payload' satisfies ApiErrorCo
 export const UNAUTHORIZED_ERROR_CODE = 'unauthorized' satisfies ApiErrorCode
 
 /**
+ * Error code returned with status 429 when a client sent too many requests to the rate-limited
+ * routes in the current time window.
+ */
+export const RATE_LIMITED_ERROR_CODE = 'rate_limited' satisfies ApiErrorCode
+
+/**
  * Error envelope narrowed to a fixed list of codes, for errors that carry no `details`.
  *
  * @param codes Every code the route can return with one status, each one of `API_ERROR_CODES`.
@@ -138,6 +148,13 @@ export const invalidPayloadErrorSchema = z.strictObject({
 
 /** `401 unauthorized`: the request has no valid session cookie. */
 export const unauthorizedErrorSchema = apiErrorSchema([UNAUTHORIZED_ERROR_CODE])
+
+/**
+ * `429 rate_limited`: the client used up its request budget for the rate-limited routes. The
+ * `retry-after` header gives the seconds until the budget resets. The API rate-limits exactly the
+ * routes whose contract declares this response.
+ */
+export const rateLimitedErrorSchema = apiErrorSchema([RATE_LIMITED_ERROR_CODE])
 
 /**
  * Error responses that any request can get, outside its route contract, because they are raised

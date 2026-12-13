@@ -13,6 +13,65 @@ export const MIN_PRODUCTION_SESSION_COOKIE_SECRET_LENGTH = 32
 const emptyAsUnset = (value: unknown) => (value === '' ? undefined : value)
 
 /**
+ * Address names that `proxy-addr` (Fastify's `trustProxy`) accepts in place of an address:
+ * `loopback`, `linklocal` and `uniquelocal`.
+ */
+const PROXY_ADDRESS_PRESETS = ['loopback', 'linklocal', 'uniquelocal'] as const
+
+/** One trusted proxy: an IP address, a CIDR range or a `proxy-addr` preset name. */
+const trustedProxySchema = z.union([
+  z.ipv4(),
+  z.ipv6(),
+  z.cidrv4(),
+  z.cidrv6(),
+  z.enum(PROXY_ADDRESS_PRESETS),
+])
+
+/**
+ * `TRUST_PROXY`, the `trustProxy` option of Fastify: which hops in front of the API may set
+ * `X-Forwarded-For`, so `request.ip` (the rate-limit key) is the client and not the proxy.
+ *
+ * - Not set, empty or `false`: `false`, trust no proxy. `request.ip` is the socket address.
+ * - `true`: trust every hop. Only safe when the API cannot be reached except through the proxy.
+ * - A positive integer: trust that many hops from the API.
+ * - A comma-separated list of IP addresses, CIDR ranges or `loopback`, `linklocal`,
+ *   `uniquelocal`: trust the hops at those addresses.
+ */
+const trustProxySchema = z.preprocess(
+  emptyAsUnset,
+  z
+    .string()
+    .optional()
+    .transform((value, context): boolean | number | string[] => {
+      const trimmed = value?.trim().toLowerCase() ?? 'false'
+      if (trimmed === 'false') {
+        return false
+      }
+      if (trimmed === 'true') {
+        return true
+      }
+      if (/^\d+$/.test(trimmed)) {
+        const hops = Number(trimmed)
+        if (hops === 0) {
+          context.addIssue({ code: 'custom', message: 'must be a positive hop count, or false' })
+          return z.NEVER
+        }
+        return hops
+      }
+      const entries = trimmed.split(',').map((entry) => entry.trim())
+      const invalid = entries.filter((entry) => !trustedProxySchema.safeParse(entry).success)
+      if (invalid.length > 0) {
+        context.addIssue({
+          code: 'custom',
+          message: `must be true, false, a hop count, or a comma-separated list of IP addresses, CIDR ranges or ${PROXY_ADDRESS_PRESETS.join(', ')}; invalid: ${invalid.map((entry) => JSON.stringify(entry)).join(', ')}`,
+        })
+        return z.NEVER
+      }
+      return entries
+    }),
+)
+
+/**
  * Environment schema for API process configuration.
  *
  * Outside production every variable has a default that suits local development: the default
@@ -42,6 +101,12 @@ const envSchema = z
         .transform((url) => new URL(url).origin)
         .optional(),
     ),
+    /** Requests one client (IP address) may send to the rate-limited routes per window. */
+    AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+    /** Length of the rate-limit window, in milliseconds. */
+    AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
+    /** Reverse proxies whose `X-Forwarded-For` is trusted (`trustProxySchema`). Default: none. */
+    TRUST_PROXY: trustProxySchema,
     GOOGLE_CLIENT_ID: z.string().default(''),
     GOOGLE_ALLOWED_ISSUERS: z.string().default('accounts.google.com,https://accounts.google.com'),
     /** Directory of the game config files. Defaults to the repository's `gameconfig/`. */

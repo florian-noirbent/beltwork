@@ -4,6 +4,7 @@ import {
   API_ERROR_CODES,
   API_ERROR_STATUS,
   apiErrorResponseSchema,
+  listApiRoutes,
   requestErrorResponses,
   type ApiErrorCode,
 } from '@beltwork/contracts'
@@ -14,6 +15,7 @@ import Fastify, {
   type LightMyRequestResponse,
 } from 'fastify'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { z } from 'zod'
 import { ApiError, RESERVED_ERROR_CODES, type ThrowableErrorCode } from '../errors/api-error.js'
 import { REDACTED_QUERY_PARAMS, logSerializers } from '../utils/log-serializers.js'
 import {
@@ -52,6 +54,7 @@ const EXPECTED_STATUS: ReadonlyArray<readonly [ApiErrorCode, number]> = [
   ['operation_not_recallable', 409],
   ['payload_too_large', 413],
   ['unsupported_media_type', 415],
+  ['rate_limited', 429],
   ['request_header_too_large', 431],
   ['internal_error', 500],
 ]
@@ -183,13 +186,19 @@ describe('toErrorResponse', () => {
     })
   })
 
-  it('reserves to the error handler exactly the codes of requestErrorResponses but invalid_payload', () => {
+  it('reserves the codes of requestErrorResponses but invalid_payload, and the 429 of the rate limit', () => {
+    const accepts = (schema: z.ZodType | undefined, code: ApiErrorCode) =>
+      schema?.safeParse({ error: code }).success === true
+    // Sent by the error handler, outside any route contract.
     const requestCodes = API_ERROR_CODES.filter((code) =>
-      Object.values(requestErrorResponses).some(
-        (schema) => schema.safeParse({ error: code }).success,
-      ),
+      Object.values(requestErrorResponses).some((schema) => accepts(schema, code)),
     )
-    expect([...RESERVED_ERROR_CODES].sort()).toEqual(requestCodes.sort())
+    // Sent by the rate-limit hook, on the routes whose contract declares a 429.
+    const rateLimitCodes = API_ERROR_CODES.filter((code) =>
+      listApiRoutes().some(({ route }) => accepts(route.responses[429], code)),
+    )
+    expect(rateLimitCodes).toEqual(['rate_limited'])
+    expect([...RESERVED_ERROR_CODES].sort()).toEqual([...requestCodes, ...rateLimitCodes].sort())
   })
 
   it('leaves unexpected errors to the 500 response', () => {

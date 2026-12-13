@@ -1,7 +1,8 @@
 import Fastify from 'fastify'
 import { describe, expect, it } from 'vitest'
 import { parseEnv } from '../env-schema.js'
-import { corsOrigin, registerHttpPlugins } from './plugins.js'
+import { apiRoutes } from '@beltwork/contracts'
+import { corsOrigin, httpServerOptions, registerHttpPlugins } from './plugins.js'
 
 const webAppUrl = 'https://beltwork.example'
 
@@ -57,5 +58,53 @@ describe('registerHttpPlugins', () => {
   it('answers a development preflight for any origin', async () => {
     const origin = 'http://192.168.1.20:5173'
     expect(await preflightAllowOrigin(parseEnv({}), origin)).toBe(origin)
+  })
+})
+
+describe('httpServerOptions', () => {
+  const loginUrl = apiRoutes.auth.login.path
+
+  /**
+   * Fastify instance built like `buildServerWithServices`, with a rate limit of one request per
+   * client on the login route.
+   */
+  function buildApp(trustProxy: string | undefined) {
+    const env = parseEnv({ TRUST_PROXY: trustProxy, AUTH_RATE_LIMIT_MAX: '1' })
+    const app = Fastify(httpServerOptions(env))
+    registerHttpPlugins(app, env)
+    app.post(loginUrl, () => ({ ok: true }))
+    return app
+  }
+
+  /** Sends a login request from `remoteAddress` that claims to forward `forwardedFor`. */
+  function login(app: ReturnType<typeof buildApp>, remoteAddress: string, forwardedFor: string) {
+    return app.inject({
+      method: 'POST',
+      url: loginUrl,
+      remoteAddress,
+      headers: { 'x-forwarded-for': forwardedFor },
+    })
+  }
+
+  it('ignores X-Forwarded-For by default, so a client cannot pick its rate-limit key', async () => {
+    const app = buildApp(undefined)
+    expect((await login(app, '203.0.113.1', '198.51.100.1')).statusCode).toBe(200)
+    expect((await login(app, '203.0.113.1', '198.51.100.2')).statusCode).toBe(429)
+    await app.close()
+  })
+
+  it('keys the rate limit on the forwarded client behind a trusted proxy', async () => {
+    const app = buildApp('10.0.0.0/8')
+    expect((await login(app, '10.0.0.5', '198.51.100.1')).statusCode).toBe(200)
+    expect((await login(app, '10.0.0.5', '198.51.100.1')).statusCode).toBe(429)
+    expect((await login(app, '10.0.0.5', '198.51.100.2')).statusCode).toBe(200)
+    await app.close()
+  })
+
+  it('ignores X-Forwarded-For from an address outside the trusted list', async () => {
+    const app = buildApp('10.0.0.0/8')
+    expect((await login(app, '203.0.113.1', '198.51.100.1')).statusCode).toBe(200)
+    expect((await login(app, '203.0.113.1', '198.51.100.2')).statusCode).toBe(429)
+    await app.close()
   })
 })

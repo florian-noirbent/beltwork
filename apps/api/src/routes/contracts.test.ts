@@ -12,6 +12,7 @@ import { eq } from 'drizzle-orm'
 import Fastify, { type FastifyInstance, type LightMyRequestResponse } from 'fastify'
 import { describe, expect, it, type RunnerTask } from 'vitest'
 import { z } from 'zod'
+import { env } from '../config.js'
 import { db } from '../db/client.js'
 import { asteroid, miningOperations, playerJournalEntries, stations } from '../db/schema.js'
 import { IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS } from '../services/mining.service.js'
@@ -348,6 +349,31 @@ describe('route contracts', () => {
       expect(requestErrorResponses[415].parse(unsupportedType.json())).toEqual({
         error: 'unsupported_media_type',
       })
+    })
+  })
+
+  describe('rate-limited requests', () => {
+    it('answers 429 rate_limited on every rate-limited route once the budget is used', async () => {
+      const app = buildContractTestServer()
+      const rateLimitedRoutes = listApiRoutes().filter(({ route }) => route.responses[429])
+      expect(rateLimitedRoutes.map(({ name }) => name)).toContain('auth.login')
+
+      // Invalid bodies use the budget too, and need no database.
+      for (let i = 0; i < env.AUTH_RATE_LIMIT_MAX; i += 1) {
+        const response = await app.inject({
+          method: 'POST',
+          url: apiRoutes.auth.login.path,
+          payload: {},
+        })
+        expectContractResponse(apiRoutes.auth.login, 400, response)
+      }
+
+      // All rate-limited routes share the budget, and the limit is checked before the session.
+      for (const { route } of rateLimitedRoutes) {
+        const response = await app.inject({ method: route.method, url: route.path, payload: {} })
+        expect(expectContractResponse(route, 429, response)).toEqual({ error: 'rate_limited' })
+        expect(response.headers['retry-after']).toBeDefined()
+      }
     })
   })
 

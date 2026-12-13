@@ -5,6 +5,7 @@ import {
   API_ERROR_STATUS,
   apiErrorResponseSchema,
   invalidPayloadErrorSchema,
+  rateLimitedErrorSchema,
   requestErrorResponses,
   type ApiErrorResponse,
 } from './errors.js'
@@ -147,6 +148,21 @@ describe('apiRoutes', () => {
   it('types every error body as an ApiErrorResponse, except the 503 of /ready', () => {
     expectTypeOf<Exclude<AnyErrorResponseBody, NotReadyResponse>>().toExtend<ApiErrorResponse>()
     expectTypeOf<AnyErrorResponseBody>().not.toExtend<ApiErrorResponse>()
+  })
+
+  it('declares 429 rate_limited on the routes that sign in, create players or change credentials', () => {
+    const rateLimited = routes.filter(({ route }) => declaredSchema(route, 429) !== undefined)
+    expect(rateLimited.map(({ name }) => name)).toEqual([
+      'auth.startNow',
+      'auth.login',
+      'auth.loginAlias',
+      'auth.googleSignIn',
+      'auth.googleLink',
+      'auth.accountSettings',
+    ])
+    for (const { name, route } of rateLimited) {
+      expect(declaredSchema(route, 429), name).toBe(rateLimitedErrorSchema)
+    }
   })
 
   it('requires details on invalid_payload', () => {
