@@ -62,12 +62,15 @@ Format files:
 npm run format
 ```
 
-Lint/typecheck:
+Lint and typecheck (separate commands; lint covers scripts, web and API):
 
 ```bash
 npm run lint
 npm run typecheck
 ```
+
+`npm run lint` fails until the web lint work (roadmap items P0-02a and P0-02b) lands, because
+`apps/web` still has lint errors. `npm run lint --workspace @beltwork/api` covers the API alone.
 
 Run all checks:
 

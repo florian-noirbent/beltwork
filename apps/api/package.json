@@ -8,6 +8,7 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint . --max-warnings=0",
     "start": "node dist/index.js",
     "test": "vitest run src --maxWorkers=1",
     "db:generate": "drizzle-kit generate",
@@ -31,7 +32,7 @@
     "@types/pg": "^8.15.6",
     "drizzle-kit": "^0.31.5",
     "tsx": "^4.20.6",
-    "typescript": "^5.9.3",
+    "typescript": "~5.9.3",
     "vitest": "^4.0.7"
   }
 }
