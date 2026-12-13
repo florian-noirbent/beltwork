@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStation } from '../../features/station/useStation'
-import { resolveRendererForStationEntity } from './panels/entityRenderers'
+import { withStationEntityRenderer } from './panels/entityRenderers'
 import { StationPanel } from './panels/StationPanel'
 import type { StationSlotEntity } from './panels/types'
-import { toStationRendererData } from './panels/toStationRendererData'
 import { loadImage } from '../render/loadImage'
 import {
   clampCameraOffset,
@@ -95,9 +94,7 @@ export function StationHomePage() {
   }, [hoveredSlotIndex, stationEntities])
 
   const selectedLabel = selectedEntity
-    ? resolveRendererForStationEntity(selectedEntity).getLabel(
-        toStationRendererData(selectedEntity),
-      )
+    ? withStationEntityRenderer(selectedEntity, (renderer, data) => renderer.getLabel(data))
     : null
 
   useEffect(() => {
@@ -421,8 +418,8 @@ export function StationHomePage() {
             className="pointer-events-none absolute z-20 rounded-md bg-slate-900/90 px-3 py-2 text-xs text-slate-100 shadow-lg"
             style={tooltipStyle}
           >
-            {resolveRendererForStationEntity(hoveredEntity).getTooltip(
-              toStationRendererData(hoveredEntity),
+            {withStationEntityRenderer(hoveredEntity, (renderer, data) =>
+              renderer.getTooltip(data),
             )}
           </div>
         ) : null}

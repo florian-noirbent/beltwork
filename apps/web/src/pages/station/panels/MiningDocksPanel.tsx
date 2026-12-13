@@ -1,15 +1,8 @@
 import { MiningOperationCard } from '../../../components/mining/MiningOperationCard'
-import type { StationPanelProps } from './types'
+import type { BuildingPanelProps } from './types'
 import { BuildingPanelShell } from './BuildingPanelShell'
 
-type MiningDocksPanelData = {
-  buildingId: string
-  slotIndex: number
-  level: number
-  status: 'idle' | 'upgrading'
-}
-
-export function MiningDocksPanel({ data, context }: StationPanelProps<MiningDocksPanelData>) {
+export function MiningDocksPanel({ data, context }: BuildingPanelProps) {
   const activeCount = context.activeMiningOperations.length
 
   return (

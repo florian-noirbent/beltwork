@@ -1,6 +1,5 @@
 import type { StationSlotEntity } from '../panels/types'
-import { resolveRendererForStationEntity } from '../panels/entityRenderers'
-import { toStationRendererData } from '../panels/toStationRendererData'
+import { withStationEntityRenderer } from '../panels/entityRenderers'
 import { stationImageSize } from '../slotLayout'
 import { getBuildingIconPath } from '../../../features/station/iconPaths'
 import { loadImage } from '../../render/loadImage'
@@ -279,13 +278,14 @@ export function findNearestStationSlotHit(
   const candidates: Array<{ slotIndex: number; distanceSquared: number }> = []
 
   for (const entity of entities) {
-    const renderer = resolveRendererForStationEntity(entity)
     const slotX = entity.slot.x
     const slotY =
       entity.kind === 'building_slot'
         ? entity.slot.y - entity.slot.height * BUILDING_HIT_CENTER_OFFSET_Y_FACTOR
         : entity.slot.y
-    const hitRadius = renderer.getHitRadius(toStationRendererData(entity), scale)
+    const hitRadius = withStationEntityRenderer(entity, (renderer, data) =>
+      renderer.getHitRadius(data, scale),
+    )
     const dx = slotX - worldX
     const dy = slotY - worldY
     const distanceSquared = dx * dx + dy * dy

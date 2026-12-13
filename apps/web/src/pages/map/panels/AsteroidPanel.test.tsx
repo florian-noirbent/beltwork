@@ -1,50 +1,22 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { StationContext } from '../../../features/station/StationProvider'
+import { StationContext } from '../../../features/station/stationContext'
+import { buildStationContextValue } from '../../../test/fixtures/stationContext'
 import { AsteroidPanel } from './AsteroidPanel'
 
-const scanAsteroidMock = vi.fn(async (_asteroidId: string) => {})
+const scanAsteroidMock = vi.fn<(asteroidId: string) => Promise<void>>(async () => {})
 
 vi.mock('../../../features/station/api', () => ({
   scanAsteroid: (asteroidId: string) => scanAsteroidMock(asteroidId),
 }))
 
 function buildState() {
-  return {
-    mapSnapshot: {
-      worldBounds: { minX: 0, maxX: 10000, minY: 0, maxY: 10000 },
-      stations: [],
-      asteroids: [],
-    },
-    mapEntities: [],
-    mapError: null,
-    isMapLoading: false,
-    playerStation: null,
-    playerAnchor: null,
-    selectedElementRef: null,
-    selectedElement: null,
-    setSelectedElementRef: vi.fn(),
-    clearSelectedElement: vi.fn(),
-    refreshMapSnapshot: vi.fn(async () => {}),
-    refreshStationSnapshot: vi.fn(async () => {}),
-    inventory: [],
-    inventoryError: null,
-    buildings: [],
-    buildableBuildings: [],
-    miningRigCapacity: 1,
-    activeMiningOperations: [],
-    uiNowMs: Date.now(),
-    isStationActionPending: false,
-    deployMiningRigToAsteroid: vi.fn(async () => {}),
-    recallMiningOperationById: vi.fn(async () => {}),
-    buildBuildingInSlot: vi.fn(async () => {}),
-    upgradeBuildingById: vi.fn(async () => {}),
-  }
+  return buildStationContextValue()
 }
 
 describe('AsteroidPanel', () => {
   it('runs scan and refreshes map on success', async () => {
-    const state: any = buildState()
+    const state = buildState()
 
     render(
       <StationContext.Provider value={state}>
@@ -63,7 +35,7 @@ describe('AsteroidPanel', () => {
   })
 
   it('shows failure when scan request fails', async () => {
-    const state: any = buildState()
+    const state = buildState()
     scanAsteroidMock.mockRejectedValueOnce(new Error('boom'))
 
     render(
@@ -82,7 +54,7 @@ describe('AsteroidPanel', () => {
   })
 
   it('deploys mining rig and shows success message', async () => {
-    const state: any = buildState()
+    const state = buildState()
 
     render(
       <StationContext.Provider value={state}>
@@ -100,7 +72,7 @@ describe('AsteroidPanel', () => {
   })
 
   it('renders mining rig activity only for the selected asteroid', () => {
-    const state: any = buildState()
+    const state = buildState()
     state.activeMiningOperations = [
       {
         id: 'aaaaaaa1-0000-0000-0000-000000000001',
@@ -146,7 +118,7 @@ describe('AsteroidPanel', () => {
   })
 
   it('shows empty state when selected asteroid has no active mining operation', () => {
-    const state: any = buildState()
+    const state = buildState()
 
     render(
       <StationContext.Provider value={state}>

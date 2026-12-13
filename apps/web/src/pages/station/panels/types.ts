@@ -41,6 +41,19 @@ export type StationPanelProps<TData> = {
   context: StationPanelContext
 }
 
+/**
+ * Data every building panel receives for the selected building slot.
+ */
+export type BuildingPanelData = {
+  buildingId: string
+  buildingType: string
+  slotIndex: number
+  level: number
+  status: BuildingRow['status']
+}
+
+export type BuildingPanelProps = StationPanelProps<BuildingPanelData>
+
 export type StationEntityRenderer<TData> = {
   kind: StationSlotEntity['kind']
   getLabel: (data: TData) => string
@@ -48,3 +61,21 @@ export type StationEntityRenderer<TData> = {
   getHitRadius: (data: TData, scale: number) => number
   renderPanel: (props: StationPanelProps<TData>) => ReactNode
 }
+
+/**
+ * Receives a renderer together with the data it was resolved for. It is generic in `TData`, so
+ * the renderer can only ever be called with its own data.
+ */
+export type StationEntityRendererVisitor<TResult> = <TData>(
+  renderer: StationEntityRenderer<TData>,
+  data: TData,
+) => TResult
+
+/**
+ * Resolves the renderer for a station slot and passes it, with the renderer data derived from the
+ * slot, to `visit`.
+ */
+export type WithStationEntityRenderer = <TResult>(
+  entity: StationSlotEntity,
+  visit: StationEntityRendererVisitor<TResult>,
+) => TResult

@@ -1,16 +1,18 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { StationContext } from '../features/station/StationProvider'
+import { StationContext, type StationContextValue } from '../features/station/stationContext'
+import { buildStationContextValue, toMapEntities } from '../test/fixtures/stationContext'
+import type { MapSnapshot } from '../types/app'
 import { MapPage } from './MapPage'
 
-const scanAsteroidMock = vi.fn(async (_asteroidId: string) => {})
+const scanAsteroidMock = vi.fn<(asteroidId: string) => Promise<void>>(async () => {})
 
 vi.mock('../features/station/api', () => ({
   scanAsteroid: (asteroidId: string) => scanAsteroidMock(asteroidId),
 }))
 
 function buildBaseState() {
-  const mapSnapshot = {
+  const mapSnapshot: MapSnapshot = {
     worldBounds: { minX: 0, maxX: 10000, minY: 0, maxY: 10000 },
     stations: [{ id: 'station-1', name: 'Commander Base', x: 140, y: -25 }],
     asteroids: [
@@ -27,39 +29,15 @@ function buildBaseState() {
       },
     ],
   }
-  const state: any = {
+  return buildStationContextValue({
     mapSnapshot,
-    mapEntities: [
-      ...mapSnapshot.stations.map((item: any) => ({ type: 'station', data: item })),
-      ...mapSnapshot.asteroids.map((item: any) => ({ type: 'asteroid', data: item })),
-    ],
-    mapError: null,
-    isMapLoading: false,
+    mapEntities: toMapEntities(mapSnapshot),
     playerStation: { id: 'station-1', x: 140, y: -25 },
     playerAnchor: { id: 'station-1', x: 140, y: -25 },
-    selectedElementRef: null,
-    selectedElement: null,
-    setSelectedElementRef: vi.fn(),
-    clearSelectedElement: vi.fn(),
-    refreshMapSnapshot: vi.fn(async () => {}),
-    refreshStationSnapshot: vi.fn(async () => {}),
-    inventory: [],
-    inventoryError: null,
-    buildings: [],
-    buildableBuildings: [],
-    miningRigCapacity: 1,
-    activeMiningOperations: [],
-    uiNowMs: Date.now(),
-    isStationActionPending: false,
-    deployMiningRigToAsteroid: vi.fn(async () => {}),
-    recallMiningOperationById: vi.fn(async () => {}),
-    buildBuildingInSlot: vi.fn(async () => {}),
-    upgradeBuildingById: vi.fn(async () => {}),
-  }
-  return state
+  })
 }
 
-function renderWithState(state: any) {
+function renderWithState(state: StationContextValue) {
   return render(
     <StationContext.Provider value={state}>
       <MapPage />
@@ -99,10 +77,7 @@ describe('MapPage details panel', () => {
   it('renders unknown placeholders for unscanned asteroid', () => {
     const state = buildBaseState()
     state.mapSnapshot.asteroids = [{ id: 'asteroid-2', x: 500, y: 600, isScanned: false }]
-    state.mapEntities = [
-      ...state.mapSnapshot.stations.map((item: any) => ({ type: 'station', data: item })),
-      ...state.mapSnapshot.asteroids.map((item: any) => ({ type: 'asteroid', data: item })),
-    ]
+    state.mapEntities = toMapEntities(state.mapSnapshot)
     state.selectedElementRef = { type: 'asteroid', id: 'asteroid-2' }
     state.selectedElement = { type: 'asteroid', data: state.mapSnapshot.asteroids[0] }
 

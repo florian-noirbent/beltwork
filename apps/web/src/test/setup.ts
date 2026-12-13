@@ -8,6 +8,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach, beforeEach, vi } from 'vitest'
+import { createCanvasContextDouble } from './fixtures/canvasContext'
 
 class ResizeObserverMock {
   observe() {}
@@ -15,43 +16,14 @@ class ResizeObserverMock {
   disconnect() {}
 }
 
-/**
- * Builds a no-op 2D context, because jsdom does not implement canvas rendering.
- *
- * @returns Canvas context whose drawing methods are spies.
- */
-function createCanvasContextStub(): CanvasRenderingContext2D {
-  const context = {
-    clearRect: vi.fn(),
-    fillRect: vi.fn(),
-    strokeRect: vi.fn(),
-    drawImage: vi.fn(),
-    beginPath: vi.fn(),
-    roundRect: vi.fn(),
-    arc: vi.fn(),
-    moveTo: vi.fn(),
-    lineTo: vi.fn(),
-    fill: vi.fn(),
-    stroke: vi.fn(),
-    fillText: vi.fn(),
-    fillStyle: '',
-    strokeStyle: '',
-    lineWidth: 0,
-    font: '',
-    textAlign: 'left',
-    textBaseline: 'alphabetic',
-  }
-
-  return context as unknown as CanvasRenderingContext2D
-}
-
 beforeEach(() => {
   if (!('ResizeObserver' in window)) {
     vi.stubGlobal('ResizeObserver', ResizeObserverMock)
   }
 
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() =>
-    createCanvasContextStub(),
+  // jsdom does not implement canvas rendering: every canvas gets a fresh 2D context double.
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+    () => createCanvasContextDouble().context,
   )
 })
 

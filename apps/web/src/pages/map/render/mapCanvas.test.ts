@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
+import { createCanvasContextDouble } from '../../../test/fixtures/canvasContext'
 import type { MapElement } from '../../../types/app'
-import { resolveRendererForElement } from '../panels/entityRenderers'
+import { withMapEntityRenderer } from '../panels/entityRenderers'
+import type { MapEntityRendererVisitor, WithMapEntityRenderer } from '../panels/types'
 import {
   clampMapCameraOffset,
   drawBackgroundAndWorldBorder,
+  drawEntity,
   drawMiningOperationOverlays,
   findNearestEntityHit,
 } from './mapCanvas'
@@ -15,9 +18,74 @@ describe('mapCanvas hit testing', () => {
       { type: 'station', data: { id: 's-1', name: 'Base', x: 12, y: 10 } },
     ]
 
-    const hit = findNearestEntityHit(11.6, 10, entities, 1, resolveRendererForElement)
+    const hit = findNearestEntityHit(11.6, 10, entities, 1, withMapEntityRenderer)
 
     expect(hit).toEqual({ type: 'station', id: 's-1' })
+  })
+})
+
+describe('mapCanvas entity drawing', () => {
+  const station: MapElement = {
+    type: 'station',
+    data: { id: 's-1', name: 'Base', x: 10, y: 20 },
+  }
+
+  /**
+   * Wraps the real renderer access and records the selection style lookups it serves.
+   *
+   * @returns The wrapper and the spy that sees every `getSelectionStyle` call.
+   */
+  function spyOnSelectionStyle() {
+    const getSelectionStyle = vi.fn()
+    const withRenderer: WithMapEntityRenderer = <TResult>(
+      element: MapElement,
+      visit: MapEntityRendererVisitor<TResult>,
+    ) =>
+      withMapEntityRenderer(element, (renderer, data) =>
+        visit(
+          {
+            ...renderer,
+            getSelectionStyle: (selected) => {
+              getSelectionStyle(selected)
+              return renderer.getSelectionStyle(selected)
+            },
+          },
+          data,
+        ),
+      )
+
+    return { withRenderer, getSelectionStyle }
+  }
+
+  function draw(selectedRef: { type: 'station' | 'asteroid'; id: string } | null) {
+    const { context, spies } = createCanvasContextDouble()
+    const { withRenderer, getSelectionStyle } = spyOnSelectionStyle()
+
+    drawEntity(
+      context,
+      station,
+      withRenderer,
+      { scale: 1, offsetX: 0, offsetY: 0 },
+      new Map(),
+      () => {},
+      selectedRef,
+    )
+
+    return { spies, getSelectionStyle }
+  }
+
+  it('draws a selection ring for the selected entity', () => {
+    const { spies, getSelectionStyle } = draw({ type: 'station', id: 's-1' })
+
+    expect(getSelectionStyle).toHaveBeenCalledTimes(1)
+    expect(spies.stroke).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not resolve a selection style for entities that are not selected', () => {
+    const { spies, getSelectionStyle } = draw({ type: 'asteroid', id: 's-1' })
+
+    expect(getSelectionStyle).not.toHaveBeenCalled()
+    expect(spies.stroke).not.toHaveBeenCalled()
   })
 })
 
@@ -39,14 +107,7 @@ describe('mapCanvas camera and border', () => {
   })
 
   it('draws world border rectangle instead of axis lines', () => {
-    const context = {
-      clearRect: vi.fn(),
-      fillRect: vi.fn(),
-      strokeRect: vi.fn(),
-      fillStyle: '',
-      strokeStyle: '',
-      lineWidth: 0,
-    } as unknown as CanvasRenderingContext2D
+    const { context, spies } = createCanvasContextDouble()
 
     drawBackgroundAndWorldBorder(
       context,
@@ -56,24 +117,11 @@ describe('mapCanvas camera and border', () => {
       { minX: 0, maxX: 100, minY: 0, maxY: 50 },
     )
 
-    expect((context as any).strokeRect).toHaveBeenCalledWith(10, 20, 100, 50)
+    expect(spies.strokeRect).toHaveBeenCalledWith(10, 20, 100, 50)
   })
 
   it('draws mining overlays for flying and mining operations', () => {
-    const context = {
-      save: vi.fn(),
-      restore: vi.fn(),
-      setLineDash: vi.fn(),
-      beginPath: vi.fn(),
-      moveTo: vi.fn(),
-      lineTo: vi.fn(),
-      stroke: vi.fn(),
-      fill: vi.fn(),
-      arc: vi.fn(),
-      strokeStyle: '',
-      fillStyle: '',
-      lineWidth: 0,
-    } as unknown as CanvasRenderingContext2D
+    const { context, spies } = createCanvasContextDouble()
 
     drawMiningOperationOverlays(
       context,
@@ -116,26 +164,13 @@ describe('mapCanvas camera and border', () => {
       },
     )
 
-    expect((context as any).setLineDash).toHaveBeenCalled()
-    expect((context as any).lineTo).toHaveBeenCalled()
-    expect((context as any).arc).toHaveBeenCalled()
+    expect(spies.setLineDash).toHaveBeenCalled()
+    expect(spies.lineTo).toHaveBeenCalled()
+    expect(spies.arc).toHaveBeenCalled()
   })
 
   it('renders returning rig from return origin progress instead of asteroid', () => {
-    const context = {
-      save: vi.fn(),
-      restore: vi.fn(),
-      setLineDash: vi.fn(),
-      beginPath: vi.fn(),
-      moveTo: vi.fn(),
-      lineTo: vi.fn(),
-      stroke: vi.fn(),
-      fill: vi.fn(),
-      arc: vi.fn(),
-      strokeStyle: '',
-      fillStyle: '',
-      lineWidth: 0,
-    } as unknown as CanvasRenderingContext2D
+    const { context, spies } = createCanvasContextDouble()
 
     drawMiningOperationOverlays(
       context,
@@ -162,29 +197,14 @@ describe('mapCanvas camera and border', () => {
       },
     )
 
-    const arcCalls = (context as any).arc.mock.calls as Array<
-      [number, number, number, number, number]
-    >
+    const arcCalls = spies.arc.mock.calls
     expect(arcCalls).toHaveLength(1)
     expect(arcCalls[0]?.[0]).toBeCloseTo(12.5, 5)
     expect(arcCalls[0]?.[1]).toBeCloseTo(0, 5)
   })
 
   it('falls back to asteroid-origin return path when return origin progress is null', () => {
-    const context = {
-      save: vi.fn(),
-      restore: vi.fn(),
-      setLineDash: vi.fn(),
-      beginPath: vi.fn(),
-      moveTo: vi.fn(),
-      lineTo: vi.fn(),
-      stroke: vi.fn(),
-      fill: vi.fn(),
-      arc: vi.fn(),
-      strokeStyle: '',
-      fillStyle: '',
-      lineWidth: 0,
-    } as unknown as CanvasRenderingContext2D
+    const { context, spies } = createCanvasContextDouble()
 
     drawMiningOperationOverlays(
       context,
@@ -211,9 +231,7 @@ describe('mapCanvas camera and border', () => {
       },
     )
 
-    const arcCalls = (context as any).arc.mock.calls as Array<
-      [number, number, number, number, number]
-    >
+    const arcCalls = spies.arc.mock.calls
     expect(arcCalls).toHaveLength(1)
     expect(arcCalls[0]?.[0]).toBeCloseTo(50, 5)
     expect(arcCalls[0]?.[1]).toBeCloseTo(0, 5)

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEven
 import { useStation } from '../features/station/useStation'
 import type { MapElement, MapElementRef } from '../types/app'
 import { AbstractPanel } from './map/panels/AbstractPanel'
-import { resolveRendererForElement } from './map/panels/entityRenderers'
+import { withMapEntityRenderer } from './map/panels/entityRenderers'
 import {
   clampMapCameraOffset,
   drawBackgroundAndWorldBorder,
@@ -161,11 +161,10 @@ export function MapPage() {
     )
 
     for (const entity of mapEntities) {
-      const renderer = resolveRendererForElement(entity)
       drawEntity(
         context,
         entity,
-        renderer,
+        withMapEntityRenderer,
         camera,
         imageCacheRef.current,
         () => {
@@ -212,7 +211,7 @@ export function MapPage() {
   }
 
   function findNearestHit(worldX: number, worldY: number): MapElementRef | null {
-    return findNearestEntityHit(worldX, worldY, mapEntities, scale, resolveRendererForElement)
+    return findNearestEntityHit(worldX, worldY, mapEntities, scale, withMapEntityRenderer)
   }
 
   function handlePointerDown(event: PointerEvent<HTMLCanvasElement>) {
@@ -319,7 +318,7 @@ export function MapPage() {
       : undefined
 
   const selectedLabel = selectedElement
-    ? resolveRendererForElement(selectedElement).getLabel(selectedElement.data)
+    ? withMapEntityRenderer(selectedElement, (renderer, data) => renderer.getLabel(data))
     : null
 
   return (
@@ -357,7 +356,9 @@ export function MapPage() {
             className="pointer-events-none absolute z-20 rounded-md bg-slate-900/90 px-3 py-2 text-xs text-slate-100 shadow-lg"
             style={tooltipStyle}
           >
-            {resolveRendererForElement(hoveredElement).renderTooltip(hoveredElement.data)}
+            {withMapEntityRenderer(hoveredElement, (renderer, data) =>
+              renderer.renderTooltip(data),
+            )}
           </div>
         ) : null}
 

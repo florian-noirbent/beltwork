@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { getBuildingIconPath } from '../../../features/station/iconPaths'
+import { createCanvasContextDouble } from '../../../test/fixtures/canvasContext'
 import type { StationSlotEntity } from '../panels/types'
 import { drawStationScene } from './stationScene'
 
@@ -9,28 +10,6 @@ function createImage(width = 64, height = 64) {
     naturalWidth: width,
     naturalHeight: height,
   } as HTMLImageElement
-}
-
-function createContextMock() {
-  return {
-    clearRect: vi.fn(),
-    fillRect: vi.fn(),
-    drawImage: vi.fn(),
-    beginPath: vi.fn(),
-    roundRect: vi.fn(),
-    clip: vi.fn(),
-    fill: vi.fn(),
-    save: vi.fn(),
-    restore: vi.fn(),
-    fillText: vi.fn(),
-    filter: '',
-    shadowColor: '',
-    shadowBlur: 0,
-    fillStyle: '',
-    font: '',
-    textAlign: 'left',
-    textBaseline: 'alphabetic',
-  } as unknown as CanvasRenderingContext2D
 }
 
 function createBuildingEntity(status: 'idle' | 'upgrading'): StationSlotEntity {
@@ -56,7 +35,7 @@ function createBuildingEntity(status: 'idle' | 'upgrading'): StationSlotEntity {
 
 describe('stationScene upgrade progress rendering', () => {
   it('does not draw progress bar for idle buildings', () => {
-    const context = createContextMock()
+    const { context, spies } = createCanvasContextDouble()
     const imageCache = new Map<string, HTMLImageElement>([
       [getBuildingIconPath('storage'), createImage()],
     ])
@@ -75,11 +54,11 @@ describe('stationScene upgrade progress rendering', () => {
       Date.now(),
     )
 
-    expect(context.fillRect).toHaveBeenCalledTimes(1)
+    expect(spies.fillRect).toHaveBeenCalledTimes(1)
   })
 
   it('draws progress bar for upgrading buildings', () => {
-    const context = createContextMock()
+    const { context, spies } = createCanvasContextDouble()
     const imageCache = new Map<string, HTMLImageElement>([
       [getBuildingIconPath('storage'), createImage()],
     ])
@@ -98,6 +77,6 @@ describe('stationScene upgrade progress rendering', () => {
       Date.now(),
     )
 
-    expect(context.fillRect).toHaveBeenCalledTimes(3)
+    expect(spies.fillRect).toHaveBeenCalledTimes(3)
   })
 })
