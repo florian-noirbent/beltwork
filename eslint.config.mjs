@@ -61,6 +61,8 @@ function packageConfig({ name, allowedImports, importRule, globals: packageGloba
  * - `apps/web`: React client (browser globals, React hooks and refresh rules).
  * - `apps/api`: Fastify API, with type-aware rules for `apps/api/src`.
  * - `packages/game-config`: config schemas and loader, with type-aware rules.
+ * - `packages/contracts`: HTTP schemas shared by the API and the web client, with type-aware
+ *   rules. It runs in both, so it gets no Node or browser globals.
  */
 export default defineConfig([
   globalIgnores(['**/node_modules/', '**/dist/', '**/coverage/', 'apps/api/drizzle/']),
@@ -123,5 +125,12 @@ export default defineConfig([
     allowedImports: 'zod$|node:',
     importRule: '@beltwork/game-config may import only zod, Node built-ins and its own files.',
     globals: globals.node,
+  }),
+
+  packageConfig({
+    name: 'contracts',
+    allowedImports: 'zod$',
+    importRule: '@beltwork/contracts may import only zod and its own files.',
+    globals: {},
   }),
 ])

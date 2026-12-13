@@ -16,6 +16,8 @@ Monorepo for the Beltwork web client and API.
 - `apps/web`: React app
 - `apps/api`: Fastify API
 - `packages/game-config`: schemas, typed catalog and loader for the game config
+- `packages/contracts`: Zod schemas and types for every API request, response and error
+  (listed per route in `docs/route.md`)
 - `gameconfig`: game data/configuration files (described in `gameconfig/README.md`)
 
 ## Prerequisites

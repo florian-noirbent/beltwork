@@ -3,6 +3,7 @@ WORKDIR /app
 
 FROM base AS deps
 COPY package*.json ./
+COPY packages/contracts/package.json ./packages/contracts/
 COPY packages/game-config/package.json ./packages/game-config/
 COPY apps/api/package*.json ./apps/api/
 COPY apps/web/package*.json ./apps/web/

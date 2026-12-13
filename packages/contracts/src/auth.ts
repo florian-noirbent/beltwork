@@ -1,0 +1,181 @@
+import { z } from 'zod'
+import { entityIdSchema } from './common.js'
+import {
+  apiErrorSchema,
+  invalidPayloadErrorSchema,
+  type ApiErrorCode,
+  unauthorizedErrorSchema,
+  UNAUTHORIZED_ERROR_CODE,
+} from './errors.js'
+import type { RouteContract } from './route.js'
+
+/** How the player signs in. A guest has no credentials until they save an email or link Google. */
+export const authTypeSchema = z.enum(['guest', 'local', 'google'])
+
+export type AuthType = z.infer<typeof authTypeSchema>
+
+/**
+ * The signed-in player. `email` and `google_linked_email` are empty strings, not `null`, when the
+ * player has no email or no linked Google identity.
+ */
+export const authProfileSchema = z.strictObject({
+  id: entityIdSchema,
+  display_name: z.string(),
+  auth_type: authTypeSchema,
+  email: z.string(),
+  google_linked: z.boolean(),
+  google_linked_email: z.string(),
+})
+
+export type AuthProfile = z.infer<typeof authProfileSchema>
+
+/** Body of every successful sign-in, registration, link or settings response. */
+export const authenticatedSessionResponseSchema = z.strictObject({
+  authenticated: z.literal(true),
+  profile: authProfileSchema,
+})
+
+export type AuthenticatedSessionResponse = z.infer<typeof authenticatedSessionResponseSchema>
+
+/** `GET /v1/session/bootstrap` body: the session state, never an error. */
+export const sessionBootstrapResponseSchema = z.discriminatedUnion('authenticated', [
+  z.strictObject({ authenticated: z.literal(false) }),
+  authenticatedSessionResponseSchema,
+])
+
+export type SessionBootstrapResponse = z.infer<typeof sessionBootstrapResponseSchema>
+
+/** `POST /v1/session/logout` body. Logout always succeeds, with or without a session. */
+export const logoutResponseSchema = z.strictObject({
+  ok: z.literal(true),
+})
+
+export type LogoutResponse = z.infer<typeof logoutResponseSchema>
+
+/** `POST /v1/auth/login` body. The email is trimmed before it is checked. */
+export const loginRequestSchema = z.object({
+  email: z.string().trim().email(),
+  password: z.string().min(1),
+})
+
+export type LoginRequest = z.infer<typeof loginRequestSchema>
+
+/** Body of `POST /v1/auth/google` and `POST /v1/settings/account/google-link`. */
+export const googleIdTokenRequestSchema = z.object({
+  id_token: z.string().min(1),
+})
+
+export type GoogleIdTokenRequest = z.infer<typeof googleIdTokenRequestSchema>
+
+/**
+ * `POST /v1/settings/account` body. Every field is optional. `email` and `password` must be sent
+ * together; the route checks that rule after this schema and answers `400 invalid_payload` with
+ * one detail, `{ "message": "email and password must be provided together" }`.
+ */
+export const accountSettingsRequestSchema = z.object({
+  display_name: z.string().trim().min(1).max(100).optional(),
+  email: z.string().trim().email().optional(),
+  password: z.string().min(1).optional(),
+})
+
+export type AccountSettingsRequest = z.infer<typeof accountSettingsRequestSchema>
+
+/** Codes returned with status 401 when the Google ID token is rejected. */
+export const GOOGLE_TOKEN_ERROR_CODES = [
+  'invalid_google_token',
+  'google_email_not_verified',
+] as const satisfies readonly ApiErrorCode[]
+
+export type GoogleTokenErrorCode = (typeof GOOGLE_TOKEN_ERROR_CODES)[number]
+
+/** `404 player_not_found`: the session's player no longer exists. */
+export const playerNotFoundErrorSchema = apiErrorSchema(['player_not_found'])
+
+/** Input and responses shared by `POST /v1/auth/login` and its alias `POST /auth/login`. */
+const loginExchange = {
+  body: loginRequestSchema,
+  responses: {
+    200: authenticatedSessionResponseSchema,
+    400: invalidPayloadErrorSchema,
+    401: apiErrorSchema(['invalid_credentials']),
+    404: playerNotFoundErrorSchema,
+  },
+} as const
+
+export const authRoutes = {
+  sessionBootstrap: {
+    method: 'GET',
+    path: '/v1/session/bootstrap',
+    summary: 'Resolve the auth state from the session cookie.',
+    responses: {
+      200: sessionBootstrapResponseSchema,
+    },
+  },
+  startNow: {
+    method: 'POST',
+    path: '/v1/session/start-now',
+    summary: 'Create a guest player, their station and a session.',
+    responses: {
+      200: authenticatedSessionResponseSchema,
+      404: playerNotFoundErrorSchema,
+    },
+  },
+  login: {
+    method: 'POST',
+    path: '/v1/auth/login',
+    summary: 'Sign in with email and password.',
+    ...loginExchange,
+  },
+  loginAlias: {
+    method: 'POST',
+    path: '/auth/login',
+    summary: 'Alias of `POST /v1/auth/login`.',
+    ...loginExchange,
+  },
+  googleSignIn: {
+    method: 'POST',
+    path: '/v1/auth/google',
+    summary: 'Sign in with a Google ID token, creating the player and station on first use.',
+    body: googleIdTokenRequestSchema,
+    responses: {
+      200: authenticatedSessionResponseSchema,
+      400: invalidPayloadErrorSchema,
+      401: apiErrorSchema(GOOGLE_TOKEN_ERROR_CODES),
+      404: playerNotFoundErrorSchema,
+    },
+  },
+  googleLink: {
+    method: 'POST',
+    path: '/v1/settings/account/google-link',
+    summary: 'Link a Google identity to the current player.',
+    body: googleIdTokenRequestSchema,
+    responses: {
+      200: authenticatedSessionResponseSchema,
+      400: invalidPayloadErrorSchema,
+      401: apiErrorSchema([UNAUTHORIZED_ERROR_CODE, ...GOOGLE_TOKEN_ERROR_CODES]),
+      404: playerNotFoundErrorSchema,
+      409: apiErrorSchema(['google_identity_in_use', 'email_already_used']),
+    },
+  },
+  accountSettings: {
+    method: 'POST',
+    path: '/v1/settings/account',
+    summary: 'Rename the player, or save email and password (upgrades a guest to local).',
+    body: accountSettingsRequestSchema,
+    responses: {
+      200: authenticatedSessionResponseSchema,
+      400: invalidPayloadErrorSchema,
+      401: unauthorizedErrorSchema,
+      404: playerNotFoundErrorSchema,
+      409: apiErrorSchema(['email_already_used']),
+    },
+  },
+  logout: {
+    method: 'POST',
+    path: '/v1/session/logout',
+    summary: 'Revoke the session, if any, and clear the cookie.',
+    responses: {
+      200: logoutResponseSchema,
+    },
+  },
+} as const satisfies Record<string, RouteContract>
