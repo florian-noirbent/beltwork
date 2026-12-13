@@ -1,0 +1,32 @@
+import { sql, type SQL } from 'drizzle-orm'
+
+/**
+ * Keys of the PostgreSQL advisory locks that the API takes, in one place so two features never
+ * share a key by accident.
+ *
+ * Locks use the two-integer form of the advisory lock functions: the first integer is
+ * `BELTWORK_ADVISORY_LOCK_NAMESPACE`, which sets Beltwork's locks apart from those of any other
+ * tool on the same database, and the second names the lock (`AdvisoryLockKey`). Add a new key
+ * with the next unused number; never reuse or renumber one.
+ */
+export const BELTWORK_ADVISORY_LOCK_NAMESPACE = 0x42_57_4b_00 // "BWK\0"
+
+/** Second integer of each advisory lock. */
+export const AdvisoryLockKey = {
+  /** Serializes `topUpAsteroidBelt`, so two overlapping runs cannot overfill the belt. */
+  asteroidBeltTopUp: 1,
+} as const
+
+export type AdvisoryLockKey = (typeof AdvisoryLockKey)[keyof typeof AdvisoryLockKey]
+
+/**
+ * Statement that takes a transaction-level advisory lock, waiting until it is free. PostgreSQL
+ * releases it when the transaction commits or rolls back.
+ *
+ * @param key Lock to take.
+ * @returns The `select pg_advisory_xact_lock(namespace, key)` statement, to run inside a
+ *   transaction.
+ */
+export function advisoryTransactionLock(key: AdvisoryLockKey): SQL {
+  return sql`select pg_advisory_xact_lock(${BELTWORK_ADVISORY_LOCK_NAMESPACE}::int4, ${key}::int4)`
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isFarEnoughFromPoints } from '../map/placement.js'
-import { buildAsteroidSpawnBatch, selectWeightedTemplate } from './generateAsteroids.js'
+import { isFarEnoughFromPoints } from './placement.js'
+import { buildAsteroidSpawnBatch, selectWeightedTemplate } from './asteroid-spawn.js'
 
 function sequenceRandom(values: number[]): () => number {
   let index = 0
@@ -11,7 +11,7 @@ function sequenceRandom(values: number[]): () => number {
   }
 }
 
-describe('generateAsteroids script logic', () => {
+describe('asteroid spawning', () => {
   it('selects templates using spawn weight ranges', () => {
     const templates = [
       { id: 'common', spawn_weight: 40, depletion_units: 1000 },
