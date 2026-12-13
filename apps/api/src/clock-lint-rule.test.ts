@@ -85,4 +85,35 @@ describe('beltwork/api-clock lint rule', () => {
   ])('does not apply to %s', async (filePath) => {
     expect(await lint('const ms = Date.now()', filePath)).toEqual([])
   })
+
+  describe('in event handlers', () => {
+    const handlerPath = 'apps/api/src/services/domain-events/handlers/example.handler.ts'
+    const utilsPath = 'apps/api/src/services/domain-events/game-domain-event-utils.ts'
+
+    it.each([
+      ['services.clock.now()', 'declare const input: any\nconst at = input.services.clock.now()'],
+      ['computed ["clock"]', "declare const services: any\nconst at = services['clock'].now()"],
+      ['destructured clock', 'declare const services: any\nconst { clock } = services'],
+    ])('rejects %s', async (_label, code) => {
+      expect(await lint(code, handlerPath)).toEqual(['no-restricted-syntax'])
+      expect(await lint(code, utilsPath)).toEqual(['no-restricted-syntax'])
+    })
+
+    it('still rejects Date.now()', async () => {
+      expect(await lint('const ms = Date.now()', handlerPath)).toEqual(['no-restricted-syntax'])
+    })
+
+    it('allows effectiveAt', async () => {
+      expect(
+        await lint(
+          'declare const input: { effectiveAt: Date }\nconst at = input.effectiveAt',
+          handlerPath,
+        ),
+      ).toEqual([])
+    })
+
+    it('leaves services.clock allowed elsewhere', async () => {
+      expect(await lint('declare const services: any\nconst at = services.clock.now()')).toEqual([])
+    })
+  })
 })

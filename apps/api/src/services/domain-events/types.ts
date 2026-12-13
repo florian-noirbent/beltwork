@@ -8,7 +8,13 @@ export type DomainEventContext<TServices = unknown> = {
   services: TServices
   eventId: string
   stationId: string
-  now: Date
+  /**
+   * The instant the event takes effect: its `due_at`, never the time the worker runs. Handlers
+   * date everything they write with it (phase starts and finishes, journal entries,
+   * `last_simulated_at`), so an event processed late gives the same result as one processed on
+   * time.
+   */
+  effectiveAt: Date
 }
 
 export type DomainEventHandlerInput<

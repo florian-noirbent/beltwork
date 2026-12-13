@@ -32,16 +32,26 @@ export function distanceUnits(
   return Math.hypot(asteroidX - stationX, asteroidY - stationY)
 }
 
+/**
+ * Advances the station's simulation cursor to the instant an event took effect. The cursor never
+ * moves back: the column becomes `greatest(last_simulated_at, effectiveAt)`, so an event processed
+ * after the station was already brought to a later instant leaves it where it is. `updated_at`
+ * follows the same rule.
+ *
+ * @param tx Transaction of the event handler.
+ * @param stationId Station to advance.
+ * @param effectiveAt The event's `due_at`.
+ */
 export async function touchStationSimulationTime(
   tx: Tx,
   stationId: string,
-  now: Date,
+  effectiveAt: Date,
 ): Promise<void> {
   await tx
     .update(stations)
     .set({
-      lastSimulatedAt: now,
-      updatedAt: now,
+      lastSimulatedAt: sql`greatest(${stations.lastSimulatedAt}, ${effectiveAt}::timestamptz)`,
+      updatedAt: sql`greatest(${stations.updatedAt}, ${effectiveAt}::timestamptz)`,
     })
     .where(eq(stations.id, stationId))
 }
@@ -61,7 +71,8 @@ export async function transitionToReturningAndEnqueue(
     stationY: number
     asteroidX: number
     asteroidY: number
-    now: Date
+    /** Start of the return phase: the `effectiveAt` of the event that ends the previous phase. */
+    effectiveAt: Date
     returnReason?:
       | 'cargo_full'
       | 'asteroid_depleted'
@@ -70,7 +81,7 @@ export async function transitionToReturningAndEnqueue(
   },
 ): Promise<void> {
   const { rigConfig } = input
-  const returnPhaseStartedAt = input.now
+  const returnPhaseStartedAt = input.effectiveAt
   const returnDuration = travelDurationMs(
     distanceUnits(input.stationX, input.stationY, input.asteroidX, input.asteroidY),
     rigConfig.moveSpeedUnitsPerMin,
@@ -85,7 +96,7 @@ export async function transitionToReturningAndEnqueue(
       phaseStartedAt: returnPhaseStartedAt,
       phaseFinishAt: returnPhaseFinishAt,
       dueAt: returnPhaseFinishAt,
-      updatedAt: input.now,
+      updatedAt: input.effectiveAt,
     })
     .where(eq(miningOperations.id, input.operationId))
 
@@ -106,11 +117,21 @@ export async function transitionToReturningAndEnqueue(
   })
 }
 
+/**
+ * Takes up to `deltaQuantity` units from an asteroid, under a row lock.
+ *
+ * @param tx Transaction of the event handler.
+ * @param asteroidId Asteroid to mine.
+ * @param deltaQuantity Units wanted.
+ * @param effectiveAt The event's `due_at`. The asteroid is shared by every station, so its
+ *   `updated_at` becomes `greatest(updated_at, effectiveAt)` and a late event never moves it back.
+ * @returns Units taken, and the units left (`null` when nothing was taken or the row is gone).
+ */
 export async function decrementAsteroidRemainingUnits(
   tx: Tx,
   asteroidId: string,
   deltaQuantity: number,
-  now: Date,
+  effectiveAt: Date,
 ): Promise<{ appliedDelta: number; remainingUnits: number | null }> {
   if (deltaQuantity <= 0) {
     return { appliedDelta: 0, remainingUnits: null }
@@ -137,7 +158,7 @@ export async function decrementAsteroidRemainingUnits(
       .set({
         remainingUnits: nextRemainingUnits,
         isDepleted: nextRemainingUnits <= 0,
-        updatedAt: now,
+        updatedAt: sql`greatest(${asteroid.updatedAt}, ${effectiveAt}::timestamptz)`,
       })
       .where(eq(asteroid.id, asteroidId))
   }
@@ -145,13 +166,22 @@ export async function decrementAsteroidRemainingUnits(
   return { appliedDelta, remainingUnits: nextRemainingUnits }
 }
 
+/**
+ * Records what a player's rig saw of an asteroid. `remainingUnits` is read from the asteroid row
+ * when the handler runs, so it is never older than an earlier snapshot. The snapshot's times
+ * therefore never move back either: on conflict they become `greatest(current, effectiveAt)`, and
+ * a late event does not date fresh units earlier than a scan already recorded.
+ *
+ * @param tx Transaction of the event handler.
+ * @param input Player, asteroid, units left and the event's `due_at` as `effectiveAt`.
+ */
 export async function upsertScannedAsteroidSnapshot(
   tx: Tx,
   input: {
     playerId: string
     asteroidId: string
     remainingUnits: number
-    now: Date
+    effectiveAt: Date
   },
 ): Promise<void> {
   await tx
@@ -160,15 +190,15 @@ export async function upsertScannedAsteroidSnapshot(
       playerId: input.playerId,
       asteroidId: input.asteroidId,
       remainingUnits: input.remainingUnits,
-      scannedAt: input.now,
-      updatedAt: input.now,
+      scannedAt: input.effectiveAt,
+      updatedAt: input.effectiveAt,
     })
     .onConflictDoUpdate({
       target: [scannedAsteroids.playerId, scannedAsteroids.asteroidId],
       set: {
         remainingUnits: input.remainingUnits,
-        scannedAt: input.now,
-        updatedAt: input.now,
+        scannedAt: sql`greatest(${scannedAsteroids.scannedAt}, ${input.effectiveAt}::timestamptz)`,
+        updatedAt: sql`greatest(${scannedAsteroids.updatedAt}, ${input.effectiveAt}::timestamptz)`,
       },
     })
 }
@@ -245,12 +275,19 @@ export async function isAsteroidOccupiedByMiningOperation(
   return Boolean(occupiedAsteroid)
 }
 
+/**
+ * Adds resources to a station's inventory. A row's `updated_at` becomes
+ * `greatest(updated_at, effectiveAt)`, like the station's own times.
+ *
+ * @param tx Transaction of the event handler.
+ * @param input Station, amount per resource and the event's `due_at` as `effectiveAt`.
+ */
 export async function creditStationInventory(
   tx: Tx,
   input: {
     stationId: string
     allocations: Map<string, number>
-    now: Date
+    effectiveAt: Date
   },
 ): Promise<void> {
   for (const [resourceKey, amount] of input.allocations.entries()) {
@@ -260,12 +297,13 @@ export async function creditStationInventory(
         stationId: input.stationId,
         resourceKey,
         amount: String(amount),
+        updatedAt: input.effectiveAt,
       })
       .onConflictDoUpdate({
         target: [stationInventory.stationId, stationInventory.resourceKey],
         set: {
           amount: sql`${stationInventory.amount} + ${String(amount)}`,
-          updatedAt: input.now,
+          updatedAt: sql`greatest(${stationInventory.updatedAt}, ${input.effectiveAt}::timestamptz)`,
         },
       })
   }

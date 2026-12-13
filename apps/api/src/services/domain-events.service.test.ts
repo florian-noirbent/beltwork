@@ -166,7 +166,7 @@ describe('processDueDomainEventById', () => {
         stationId,
         eventType,
         payload: { value: 7 },
-        dueAt: new Date('2026-03-11T18:30:00.000Z'),
+        dueAt: new Date('2026-03-11T17:30:00.000Z'),
       })
 
       const result = await processDueDomainEventById(testServices, eventId, {
@@ -175,6 +175,56 @@ describe('processDueDomainEventById', () => {
 
       expect(result).toBe('processed')
       expect(handledPayload).toEqual({ value: 7 })
+      expect(await eventExists(eventId)).toBe(false)
+    },
+  )
+
+  it.runIf(process.env.RUN_DB_TESTS === '1')(
+    'leaves an event that is not due yet at the clock time unprocessed',
+    async () => {
+      await clearTestDatabase()
+
+      const stationId = '00000000-0000-0000-0000-000000000149'
+      const playerId = '00000000-0000-0000-0000-000000000049'
+      const eventId = '00000000-0000-0000-0000-000000000349'
+      const eventType = 'tests.domain-events.not-due.v1'
+      await seedStation(stationId, playerId)
+
+      const dueAt = new Date('2026-03-11T18:30:00.000Z')
+      const clock = createTestClock(new Date(dueAt.getTime() - 1))
+      let handledCount = 0
+      const testServices = createTestServices({
+        clock,
+        domainEventHandlers: {
+          [eventType]: registerDomainEventHandler({
+            requiresStationLock: true,
+            parsePayload: parseValuePayload,
+            async handle(input) {
+              handledCount += 1
+              await input.tx.delete(domainEvents).where(eq(domainEvents.id, input.eventId))
+            },
+          }),
+        },
+      })
+      await insertDomainEvent({ eventId, stationId, eventType, payload: { value: 1 }, dueAt })
+
+      const early = await processDueDomainEventById(testServices, eventId, {
+        lockedBy: 'agent-test',
+      })
+
+      expect(early).toBe('not_due')
+      expect(handledCount).toBe(0)
+      expect(await eventExists(eventId)).toBe(true)
+      const locks = await pool.query(`select station_id from simulation_locks`)
+      expect(locks.rows).toHaveLength(0)
+
+      clock.set(dueAt)
+      const onTime = await processDueDomainEventById(testServices, eventId, {
+        lockedBy: 'agent-test',
+      })
+
+      expect(onTime).toBe('processed')
+      expect(handledCount).toBe(1)
       expect(await eventExists(eventId)).toBe(false)
     },
   )
@@ -196,7 +246,7 @@ describe('processDueDomainEventById', () => {
         stationId,
         eventType: 'tests.domain-events.unsupported.v1',
         payload: { anything: true },
-        dueAt: new Date('2026-03-11T18:31:00.000Z'),
+        dueAt: new Date('2026-03-11T17:31:00.000Z'),
       })
 
       const result = await processDueDomainEventById(testServices, eventId, {
@@ -247,7 +297,7 @@ describe('processDueDomainEventById', () => {
         stationId,
         eventType,
         payload: { broken: 'payload' },
-        dueAt: new Date('2026-03-11T18:32:00.000Z'),
+        dueAt: new Date('2026-03-11T17:32:00.000Z'),
       })
 
       const result = await processDueDomainEventById(testServices, eventId, {
@@ -430,12 +480,14 @@ describe('processDueDomainEventById', () => {
       expect(eventAfterProcess.rows).toHaveLength(0)
 
       const journalEntriesResult = await pool.query(
-        `select importance, description from player_journal_entries order by occurred_at desc limit 1`,
+        `select importance, description, occurred_at from player_journal_entries order by occurred_at desc limit 1`,
       )
       expect(journalEntriesResult.rows).toHaveLength(1)
+      // Dated at the event's due time, not at the clock time it was processed (18:10:03).
       expect(journalEntriesResult.rows[0]).toMatchObject({
         importance: 'important',
         description: 'Storage upgraded to level 2!',
+        occurred_at: new Date(upgradeStartedAt.getTime() + 1_000),
       })
     },
   )

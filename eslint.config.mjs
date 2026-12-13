@@ -87,6 +87,20 @@ const clockPropertyRestrictions = [
   { object: 'performance', property: 'now', message: clockMessage },
 ]
 
+const handlerClockMessage =
+  'Event handlers use effectiveAt (the event due_at), not the clock: see docs/architecture.md 4.10.'
+
+/**
+ * `no-restricted-syntax` entries that keep the clock out of event handlers: `services.clock`,
+ * `x['clock']` and `const { clock } = services`. A later block replaces the rule's options for the
+ * files it matches, so the handler block repeats `clockSyntaxRestrictions` before these.
+ */
+const handlerClockRestrictions = [
+  { selector: "MemberExpression[property.name='clock']", message: handlerClockMessage },
+  { selector: "MemberExpression[property.value='clock']", message: handlerClockMessage },
+  { selector: "ObjectPattern > Property[key.name='clock']", message: handlerClockMessage },
+]
+
 /**
  * Single ESLint flat config for the whole monorepo.
  *
@@ -94,7 +108,8 @@ const clockPropertyRestrictions = [
  * - `scripts/` and root `*.mjs` files: Node ESM tooling scripts.
  * - `apps/web`: React client (browser globals, React hooks and refresh rules).
  * - `apps/api`: Fastify API, with type-aware rules for `apps/api/src`. All source code but the clock
- *   implementation, scripts and tests reads the time from the injected clock only.
+ *   implementation, scripts and tests reads the time from the injected clock only, and event
+ *   handlers do not read it at all.
  * - `packages/game-config`: config schemas and loader, with type-aware rules.
  * - `packages/contracts`: HTTP schemas shared by the API and the web client, with type-aware
  *   rules. It runs in both, so it gets no Node or browser globals.
@@ -169,6 +184,20 @@ export default defineConfig([
     rules: {
       'no-restricted-syntax': ['error', ...clockSyntaxRestrictions],
       'no-restricted-properties': ['error', ...clockPropertyRestrictions],
+    },
+  },
+
+  {
+    // Event handlers date everything with the event's `effectiveAt` (its `due_at`), never with the
+    // clock time they happen to run at, so they may not reach the clock at all.
+    name: 'beltwork/api-clock-handlers',
+    files: [
+      'apps/api/src/services/domain-events/handlers/**/*.ts',
+      'apps/api/src/services/domain-events/game-domain-event-utils.ts',
+    ],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', ...clockSyntaxRestrictions, ...handlerClockRestrictions],
     },
   },
 

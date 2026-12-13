@@ -18,7 +18,7 @@ export const stationBuildingUpgradeFinalizeEventHandler: DomainEventHandlerDefin
       .set({
         level: sql`${stationBuildings.level} + 1`,
         upgradeStartedAt: null,
-        updatedAt: input.now,
+        updatedAt: input.effectiveAt,
       })
       .where(
         and(
@@ -42,7 +42,7 @@ export const stationBuildingUpgradeFinalizeEventHandler: DomainEventHandlerDefin
       return
     }
 
-    await touchStationSimulationTime(input.tx, input.stationId, input.now)
+    await touchStationSimulationTime(input.tx, input.stationId, input.effectiveAt)
     const buildingName = resolveBuildingDisplayName(
       input.services.catalog,
       updatedBuilding.buildingType,
@@ -52,7 +52,7 @@ export const stationBuildingUpgradeFinalizeEventHandler: DomainEventHandlerDefin
       eventType: 'station.building.upgrade.finalize.v1',
       importance: 'important',
       description: `${buildingName} upgraded to level ${updatedBuilding.level}!`,
-      occurredAt: input.now,
+      occurredAt: input.effectiveAt,
       metadataJson: {
         building_type: updatedBuilding.buildingType,
         level: updatedBuilding.level,
