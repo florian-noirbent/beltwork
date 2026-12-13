@@ -3,6 +3,7 @@ import { asteroid, stationInventory, stations } from '../db/schema.js'
 import type { Database } from '../db/client.js'
 import { mapRules } from '../map/config.js'
 import { createTestServices } from '../test/createTestServices.js'
+import { TEST_CLOCK_START } from '../test/testClock.js'
 import { testGameCatalog } from '../test/testGameConfig.js'
 import { createTestLogger } from '../test/testLogger.js'
 
@@ -26,6 +27,8 @@ function createFakeDb(options: FakeDbOptions) {
       playerId: string
       x: number
       y: number
+      spawnedAt: Date
+      lastSimulatedAt: Date
     } | null
     insertedInventoryValues: Array<{
       stationId: string
@@ -70,7 +73,13 @@ function createFakeDb(options: FakeDbOptions) {
     insert(table: unknown) {
       if (table === stations) {
         return {
-          values(payload: { playerId: string; x: number; y: number }) {
+          values(payload: {
+            playerId: string
+            x: number
+            y: number
+            spawnedAt: Date
+            lastSimulatedAt: Date
+          }) {
             captures.insertedStationValues = payload
             return {
               onConflictDoNothing() {
@@ -128,6 +137,8 @@ describe('createStationForPlayer', () => {
       playerId: 'player-1',
       x: 321,
       y: 654,
+      spawnedAt: TEST_CLOCK_START,
+      lastSimulatedAt: TEST_CLOCK_START,
     })
 
     expect(findPointWithFallback).toHaveBeenCalledTimes(1)

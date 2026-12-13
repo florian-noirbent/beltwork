@@ -8,6 +8,7 @@ import { asteroidCompositionForTemplate } from '../services/mining-config.servic
 import { testGameCatalog, testGameConfig } from '../test/testGameConfig.js'
 import { processDueDomainEventsOnce } from '../services/domain-events.service.js'
 import { IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS } from '../services/mining.service.js'
+import { createTestClock } from '../test/testClock.js'
 import { buildTestServer, buildTestServerWithServices } from '../test/testServer.js'
 import type { AuthenticatedSessionResponse, StationSnapshotResponse } from '@beltwork/contracts'
 import { clearTestDatabase } from '../test/testDatabase.js'
@@ -139,8 +140,10 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
+      const clock = createTestClock()
       const { app, services } = buildTestServerWithServices({
         checkReadiness: async () => {},
+        clock,
       })
 
       const startNowResponse = await app.inject({
@@ -189,7 +192,8 @@ describe('mining routes', () => {
       })
       expect(startOperationResponse.statusCode).toBe(200)
 
-      await processDueDomainEventsOnce(services, new Date(Date.now() + 60_000))
+      clock.advance(60_000)
+      await processDueDomainEventsOnce(services)
 
       const journalEntries = await selectJournalEntries()
       expect(journalEntries[0]).toMatchObject({
@@ -205,8 +209,10 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
+      const clock = createTestClock()
       const { app, services } = buildTestServerWithServices({
         checkReadiness: async () => {},
+        clock,
       })
 
       const startNowResponse = await app.inject({
@@ -285,7 +291,8 @@ describe('mining routes', () => {
         ],
       )
 
-      await processDueDomainEventsOnce(services, new Date(Date.now() + 600_000))
+      clock.advance(600_000)
+      await processDueDomainEventsOnce(services)
 
       const journalEntries = await selectJournalEntries()
       expect(journalEntries[0]).toMatchObject({
@@ -312,8 +319,10 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
+      const clock = createTestClock()
       const { app, services } = buildTestServerWithServices({
         checkReadiness: async () => {},
+        clock,
       })
 
       const startNowResponse = await app.inject({
@@ -370,7 +379,8 @@ describe('mining routes', () => {
         })
         .where(eq(asteroid.id, targetAsteroid.id))
 
-      await processDueDomainEventsOnce(services, new Date(Date.now() + 600_000))
+      clock.advance(600_000)
+      await processDueDomainEventsOnce(services)
 
       const journalEntries = await selectJournalEntries()
       expect(journalEntries[0]).toMatchObject({
@@ -386,8 +396,10 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
+      const clock = createTestClock()
       const app = buildTestServer({
         checkReadiness: async () => {},
+        clock,
       })
 
       const startNowResponse = await app.inject({
@@ -451,37 +463,15 @@ describe('mining routes', () => {
       const boundaryNow = new Date(
         Date.parse(operationPhaseStartedAt) + IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS,
       )
-      const RealDate = Date
-      class MockDate extends RealDate {
-        constructor(...args: [] | [value: number | string | Date]) {
-          if (args.length === 0) {
-            super(boundaryNow.getTime())
-            return
-          }
-
-          super(args[0])
-        }
-
-        static now(): number {
-          return boundaryNow.getTime()
-        }
-      }
-
-      const recallResponse = await (async () => {
-        globalThis.Date = MockDate as unknown as DateConstructor
-        try {
-          return await app.inject({
-            method: 'PATCH',
-            url: `/v1/mining/operations/${operationId}`,
-            headers: { cookie: cookiePair },
-            payload: {
-              action: 'recall',
-            },
-          })
-        } finally {
-          globalThis.Date = RealDate
-        }
-      })()
+      clock.set(boundaryNow)
+      const recallResponse = await app.inject({
+        method: 'PATCH',
+        url: `/v1/mining/operations/${operationId}`,
+        headers: { cookie: cookiePair },
+        payload: {
+          action: 'recall',
+        },
+      })
 
       expect(recallResponse.statusCode).toBe(200)
       expect(recallResponse.json<StationSnapshotResponse>().active_mining_operations).toHaveLength(
@@ -564,8 +554,10 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
+      const clock = createTestClock()
       const app = buildTestServer({
         checkReadiness: async () => {},
+        clock,
       })
 
       const startNowResponse = await app.inject({
@@ -609,7 +601,7 @@ describe('mining routes', () => {
       const operationId =
         startOperationResponse.json<StationSnapshotResponse>().active_mining_operations[0].id
 
-      const now = Date.now()
+      const now = clock.now().getTime()
       const forcedPhaseStartedAt = new Date(now - IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS - 5_000)
       const forcedPhaseFinishAt = new Date(now + 30_000)
       await db
@@ -621,7 +613,7 @@ describe('mining routes', () => {
         })
         .where(eq(miningOperations.id, operationId))
 
-      const expectedElapsedMsBeforeRecall = Date.now() - forcedPhaseStartedAt.getTime()
+      const expectedElapsedMsBeforeRecall = now - forcedPhaseStartedAt.getTime()
       const recallResponse = await app.inject({
         method: 'PATCH',
         url: `/v1/mining/operations/${operationId}`,
@@ -666,10 +658,7 @@ describe('mining routes', () => {
       const scheduledReturnDurationMs =
         (operationAfterRecall?.phaseFinishAt?.getTime() ?? 0) -
         (operationAfterRecall?.phaseStartedAt?.getTime() ?? 0)
-      expect(scheduledReturnDurationMs).toBeGreaterThanOrEqual(
-        Math.max(0, expectedElapsedMsBeforeRecall - 250),
-      )
-      expect(scheduledReturnDurationMs).toBeLessThanOrEqual(expectedElapsedMsBeforeRecall + 1_500)
+      expect(scheduledReturnDurationMs).toBe(expectedElapsedMsBeforeRecall)
 
       const returnEvents = await pool.query<{ count: number }>(
         `select count(*)::integer as count
@@ -687,8 +676,10 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
+      const clock = createTestClock()
       const { app, services } = buildTestServerWithServices({
         checkReadiness: async () => {},
+        clock,
       })
 
       const startNowResponse = await app.inject({
@@ -746,8 +737,8 @@ describe('mining routes', () => {
       const operationId =
         startOperationResponse.json<StationSnapshotResponse>().active_mining_operations[0].id
 
-      const futureNow = new Date(Date.now() + 600_000)
-      await processDueDomainEventsOnce(services, futureNow)
+      clock.advance(600_000)
+      await processDueDomainEventsOnce(services)
 
       const [miningOperationRow] = await db
         .select({
@@ -762,7 +753,7 @@ describe('mining routes', () => {
 
       const rigConfig = testGameConfig.miningDockRig
       const oneUnitElapsedMs = Math.max(1, Math.ceil(60_000 / rigConfig.miningSpeedUnitsPerMin) + 5)
-      const forcedPhaseStartedAt = new Date(Date.now() - oneUnitElapsedMs)
+      const forcedPhaseStartedAt = new Date(clock.now().getTime() - oneUnitElapsedMs)
       await db
         .update(miningOperations)
         .set({
@@ -829,8 +820,10 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
+      const clock = createTestClock()
       const { app, services } = buildTestServerWithServices({
         checkReadiness: async () => {},
+        clock,
       })
 
       const startNowResponse = await app.inject({
@@ -889,10 +882,8 @@ describe('mining routes', () => {
       const operationId =
         startOperationResponse.json<StationSnapshotResponse>().active_mining_operations[0].id
 
-      const arrivalProcessingNow = new Date(Date.now() + 600_000)
-      const completionProcessingNow = new Date(arrivalProcessingNow.getTime() + 600_000)
-      const returnProcessingNow = new Date(completionProcessingNow.getTime() + 60_000)
-      await processDueDomainEventsOnce(services, arrivalProcessingNow)
+      clock.advance(600_000)
+      await processDueDomainEventsOnce(services)
       let journalEntries = await selectJournalEntries()
       expect(journalEntries).toHaveLength(1)
       expect(journalEntries[0]).toMatchObject({
@@ -901,11 +892,13 @@ describe('mining routes', () => {
         description: 'Mining rig arrived at destination',
       })
 
-      await processDueDomainEventsOnce(services, completionProcessingNow)
+      clock.advance(600_000)
+      await processDueDomainEventsOnce(services)
       journalEntries = await selectJournalEntries()
       expect(journalEntries).toHaveLength(1)
 
-      await processDueDomainEventsOnce(services, returnProcessingNow)
+      clock.advance(60_000)
+      await processDueDomainEventsOnce(services)
 
       const [operationRow] = await db
         .select({
@@ -980,8 +973,10 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
+      const clock = createTestClock()
       const { app, services } = buildTestServerWithServices({
         checkReadiness: async () => {},
+        clock,
       })
 
       const startNowResponse = await app.inject({
@@ -1034,12 +1029,12 @@ describe('mining routes', () => {
       const operationId =
         startOperationResponse.json<StationSnapshotResponse>().active_mining_operations[0].id
 
-      const arrivalProcessingNow = new Date(Date.now() + 600_000)
-      const completionProcessingNow = new Date(arrivalProcessingNow.getTime() + 600_000)
-      const returnProcessingNow = new Date(completionProcessingNow.getTime() + 60_000)
-      await processDueDomainEventsOnce(services, arrivalProcessingNow)
-      await processDueDomainEventsOnce(services, completionProcessingNow)
-      await processDueDomainEventsOnce(services, returnProcessingNow)
+      clock.advance(600_000)
+      await processDueDomainEventsOnce(services)
+      clock.advance(600_000)
+      await processDueDomainEventsOnce(services)
+      clock.advance(60_000)
+      await processDueDomainEventsOnce(services)
 
       const [operationRow] = await db
         .select({
@@ -1087,8 +1082,10 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
+      const clock = createTestClock()
       const { app, services } = buildTestServerWithServices({
         checkReadiness: async () => {},
+        clock,
       })
 
       const startNowResponse = await app.inject({
@@ -1145,10 +1142,10 @@ describe('mining routes', () => {
         })
         .where(eq(asteroid.id, targetAsteroid.id))
 
-      const arrivalNow = new Date(Date.now() + 600_000)
-      const returnNow = new Date(arrivalNow.getTime() + 600_000)
-      await processDueDomainEventsOnce(services, arrivalNow)
-      await processDueDomainEventsOnce(services, returnNow)
+      clock.advance(600_000)
+      await processDueDomainEventsOnce(services)
+      clock.advance(600_000)
+      await processDueDomainEventsOnce(services)
 
       const journalEntries = await selectJournalEntries()
       expect(journalEntries).toHaveLength(1)

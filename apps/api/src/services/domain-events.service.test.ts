@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { pool } from '../db/client.js'
 import { domainEvents } from '../db/schema.js'
 import { createTestServices } from '../test/createTestServices.js'
+import { createTestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { createTestLogger } from '../test/testLogger.js'
 import {
@@ -168,12 +169,9 @@ describe('processDueDomainEventById', () => {
         dueAt: new Date('2026-03-11T18:30:00.000Z'),
       })
 
-      const result = await processDueDomainEventById(
-        testServices,
-        eventId,
-        new Date('2026-03-11T18:30:01.000Z'),
-        { lockedBy: 'agent-test' },
-      )
+      const result = await processDueDomainEventById(testServices, eventId, {
+        lockedBy: 'agent-test',
+      })
 
       expect(result).toBe('processed')
       expect(handledPayload).toEqual({ value: 7 })
@@ -201,12 +199,9 @@ describe('processDueDomainEventById', () => {
         dueAt: new Date('2026-03-11T18:31:00.000Z'),
       })
 
-      const result = await processDueDomainEventById(
-        testServices,
-        eventId,
-        new Date('2026-03-11T18:31:01.000Z'),
-        { lockedBy: 'agent-test' },
-      )
+      const result = await processDueDomainEventById(testServices, eventId, {
+        lockedBy: 'agent-test',
+      })
 
       expect(result).toBe('processed')
       expect(await eventExists(eventId)).toBe(false)
@@ -255,12 +250,9 @@ describe('processDueDomainEventById', () => {
         dueAt: new Date('2026-03-11T18:32:00.000Z'),
       })
 
-      const result = await processDueDomainEventById(
-        testServices,
-        eventId,
-        new Date('2026-03-11T18:32:01.000Z'),
-        { lockedBy: 'agent-test' },
-      )
+      const result = await processDueDomainEventById(testServices, eventId, {
+        lockedBy: 'agent-test',
+      })
 
       expect(result).toBe('processed')
       expect(handleCalled).toBe(false)
@@ -286,6 +278,7 @@ describe('processDueDomainEventById', () => {
       let lockedHandleCalls = 0
       let unlockedHandleCalls = 0
       const testServices = createTestServices({
+        clock: createTestClock(new Date('2026-03-11T18:33:01.000Z')),
         domainEventHandlers: {
           [lockedType]: registerDomainEventHandler({
             requiresStationLock: true,
@@ -332,22 +325,16 @@ describe('processDueDomainEventById', () => {
         dueAt: new Date('2026-03-11T18:33:00.000Z'),
       })
 
-      const lockedResult = await processDueDomainEventById(
-        testServices,
-        lockedEventId,
-        new Date('2026-03-11T18:33:01.000Z'),
-        { lockedBy: 'agent-test' },
-      )
+      const lockedResult = await processDueDomainEventById(testServices, lockedEventId, {
+        lockedBy: 'agent-test',
+      })
       expect(lockedResult).toBe('lock_contended')
       expect(lockedHandleCalls).toBe(0)
       expect(await eventExists(lockedEventId)).toBe(true)
 
-      const unlockedResult = await processDueDomainEventById(
-        testServices,
-        unlockedEventId,
-        new Date('2026-03-11T18:33:02.000Z'),
-        { lockedBy: 'agent-test' },
-      )
+      const unlockedResult = await processDueDomainEventById(testServices, unlockedEventId, {
+        lockedBy: 'agent-test',
+      })
       expect(unlockedResult).toBe('processed')
       expect(unlockedHandleCalls).toBe(1)
       expect(await eventExists(unlockedEventId)).toBe(false)
@@ -397,12 +384,11 @@ describe('processDueDomainEventById', () => {
         ],
       )
 
-      const lockContended = await processDueDomainEventById(
-        services,
-        eventId,
-        new Date('2026-03-11T18:10:02.000Z'),
-        { lockedBy: 'agent-a' },
-      )
+      const clock = createTestClock(new Date('2026-03-11T18:10:02.000Z'))
+      const processingServices = createTestServices({ clock })
+      const lockContended = await processDueDomainEventById(processingServices, eventId, {
+        lockedBy: 'agent-a',
+      })
       expect(lockContended).toBe('lock_contended')
 
       const [buildingDuringLock] = (
@@ -423,12 +409,10 @@ describe('processDueDomainEventById', () => {
 
       await pool.query(`delete from simulation_locks where station_id = $1`, [stationId])
 
-      const processed = await processDueDomainEventById(
-        services,
-        eventId,
-        new Date('2026-03-11T18:10:03.000Z'),
-        { lockedBy: 'agent-a' },
-      )
+      clock.advance(1_000)
+      const processed = await processDueDomainEventById(processingServices, eventId, {
+        lockedBy: 'agent-a',
+      })
       expect(processed).toBe('processed')
 
       const [buildingAfterProcess] = (

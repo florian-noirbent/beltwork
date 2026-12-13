@@ -19,6 +19,7 @@ import { IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS } from '../services/mining.service.
 import { createTestServices } from '../test/createTestServices.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
+import { TEST_CLOCK_START } from '../test/testClock.js'
 import { buildTestServer } from '../test/testServer.js'
 import type { GoogleIdentityClaims } from '../types/api.js'
 import { registerApiRoutes } from './index.js'
@@ -789,8 +790,10 @@ describe('route contracts', () => {
       )
 
       // Move the departure out of the immediate-recall window, so the rig turns back in flight.
-      const departedAt = new Date(Date.now() - IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS - 5_000)
-      const arrivesAt = new Date(Date.now() + 60_000)
+      // The server's test clock stands at TEST_CLOCK_START.
+      const nowMs = TEST_CLOCK_START.getTime()
+      const departedAt = new Date(nowMs - IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS - 5_000)
+      const arrivesAt = new Date(nowMs + 60_000)
       await db
         .update(miningOperations)
         .set({ phaseStartedAt: departedAt, phaseFinishAt: arrivesAt, dueAt: arrivesAt })
@@ -848,7 +851,7 @@ describe('route contracts', () => {
         throw new Error('expected the guest station')
       }
 
-      const baseMs = Date.now() - 60_000
+      const baseMs = TEST_CLOCK_START.getTime() - 60_000
       await db.insert(playerJournalEntries).values(
         Array.from({ length: 21 }, (_, index) => ({
           playerId: bootstrap.profile.id,

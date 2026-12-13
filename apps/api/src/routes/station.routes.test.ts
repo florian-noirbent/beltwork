@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { pool } from '../db/client.js'
 import { processDueDomainEventsOnce } from '../services/domain-events.service.js'
+import { BUILDING_UPGRADE_DURATION_MS } from '../services/station.service.js'
+import { createTestClock, TEST_CLOCK_START } from '../test/testClock.js'
 import { buildTestServer, buildTestServerWithServices } from '../test/testServer.js'
 import type { ApiErrorResponse, StationSnapshotResponse } from '@beltwork/contracts'
 import { clearTestDatabase } from '../test/testDatabase.js'
@@ -103,6 +105,45 @@ describe('station routes', () => {
         { id: 'assembler', name: 'Assembler' },
         { id: 'storage', name: 'Storage' },
       ])
+    },
+  )
+
+  it.runIf(process.env.RUN_DB_TESTS === '1')(
+    'dates a new building with the clock time',
+    async () => {
+      await clearTestDatabase()
+
+      const clock = createTestClock()
+      const app = buildTestServer({
+        checkReadiness: async () => {},
+        clock,
+      })
+
+      const startNowResponse = await app.inject({
+        method: 'POST',
+        url: '/v1/session/start-now',
+      })
+      const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
+
+      const builtAt = new Date(TEST_CLOCK_START.getTime() + 60_000)
+      clock.set(builtAt)
+      const buildResponse = await app.inject({
+        method: 'POST',
+        url: '/v1/station/buildings',
+        headers: {
+          cookie: cookiePair,
+        },
+        payload: {
+          building_type: 'storage',
+          slot_index: 1,
+        },
+      })
+      expect(buildResponse.statusCode).toBe(200)
+
+      const buildingResult = await pool.query<{ created_at: Date; updated_at: Date }>(
+        'select created_at, updated_at from station_buildings',
+      )
+      expect(buildingResult.rows).toEqual([{ created_at: builtAt, updated_at: builtAt }])
     },
   )
 
@@ -476,7 +517,9 @@ describe('station routes', () => {
         building_id: buildingId,
         upgrade_started_at: anyString,
       })
-      expect(eventRow?.due_at.getTime()).toBeGreaterThan(Date.now())
+      expect(eventRow?.due_at).toEqual(
+        new Date(TEST_CLOCK_START.getTime() + BUILDING_UPGRADE_DURATION_MS),
+      )
     },
   )
 
@@ -548,8 +591,10 @@ describe('station routes', () => {
     async () => {
       await clearTestDatabase()
 
+      const clock = createTestClock()
       const { app, services } = buildTestServerWithServices({
         checkReadiness: async () => {},
+        clock,
       })
 
       const startNowResponse = await app.inject({
@@ -585,7 +630,8 @@ describe('station routes', () => {
       })
       expect(upgradeResponse.statusCode).toBe(200)
 
-      await processDueDomainEventsOnce(services, new Date(Date.now() + 61_000))
+      clock.advance(BUILDING_UPGRADE_DURATION_MS)
+      await processDueDomainEventsOnce(services)
 
       const stationAfterFinalizeResponse = await app.inject({
         method: 'GET',

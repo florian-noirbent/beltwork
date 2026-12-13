@@ -1,6 +1,6 @@
 import { apiRoutes } from '@beltwork/contracts'
 import type { FastifyInstance } from 'fastify'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { asteroid, scannedAsteroids } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import { registerContractRoute, type ContractRouteHandler } from '../http/contract-route.js'
@@ -36,19 +36,22 @@ export function registerMapRoutes(app: FastifyInstance, services: AppServices): 
       throw new ApiError('asteroid_not_found')
     }
 
+    const scannedAt = services.clock.now()
     const [scanRow] = await services.db
       .insert(scannedAsteroids)
       .values({
         playerId: auth.playerId,
         asteroidId: asteroidRow.id,
         remainingUnits: asteroidRow.remainingUnits,
+        scannedAt,
+        updatedAt: scannedAt,
       })
       .onConflictDoUpdate({
         target: [scannedAsteroids.playerId, scannedAsteroids.asteroidId],
         set: {
           remainingUnits: asteroidRow.remainingUnits,
-          scannedAt: sql`now()`,
-          updatedAt: sql`now()`,
+          scannedAt,
+          updatedAt: scannedAt,
         },
       })
       .returning({

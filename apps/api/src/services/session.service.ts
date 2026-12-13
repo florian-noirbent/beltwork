@@ -10,7 +10,7 @@ export async function createSessionForPlayer(
   playerId: string,
 ): Promise<string> {
   const sessionToken = randomBytes(32).toString('base64url')
-  const expiresAt = new Date(Date.now() + SESSION_DURATION_MS)
+  const expiresAt = new Date(services.clock.now().getTime() + SESSION_DURATION_MS)
 
   await services.db.insert(sessions).values({
     playerId,
@@ -32,7 +32,7 @@ export async function findActiveSessionByToken(services: AppServices, sessionTok
       and(
         eq(sessions.sessionToken, sessionToken),
         isNull(sessions.revokedAt),
-        gt(sessions.expiresAt, new Date()),
+        gt(sessions.expiresAt, services.clock.now()),
       ),
     )
     .limit(1)
@@ -47,7 +47,7 @@ export async function touchSessionLastSeen(
   await services.db
     .update(sessions)
     .set({
-      lastSeenAt: new Date(),
+      lastSeenAt: services.clock.now(),
     })
     .where(eq(sessions.id, sessionId))
 }
@@ -72,7 +72,7 @@ export async function revokeSessionAndDeleteEphemeralGuestIfNeeded(
   await services.db
     .update(sessions)
     .set({
-      revokedAt: new Date(),
+      revokedAt: services.clock.now(),
     })
     .where(eq(sessions.id, sessionRow.id))
 

@@ -1,4 +1,5 @@
 import Fastify from 'fastify'
+import { systemClock } from './clock.js'
 import { env } from './config.js'
 import { db, checkDatabaseConnection } from './db/client.js'
 import type { AppLogger, AppServices, BuildServerOptions } from './types/api.js'
@@ -20,6 +21,7 @@ function createAppServices(options: BuildServerOptions, logger: AppLogger): AppS
   return {
     db,
     logger,
+    clock: options.clock ?? systemClock,
     env,
     checkReadiness: options.checkReadiness ?? checkDatabaseConnection,
     verifyGoogleIdToken: options.verifyGoogleIdToken ?? createDefaultVerifyGoogleIdToken(env),

@@ -113,7 +113,7 @@ export async function startMiningOperationForPlayer(
   playerId: string,
   input: StartMiningOperationInput,
 ): Promise<StationSnapshotResponse> {
-  const now = new Date()
+  const now = services.clock.now()
   const rigConfig = services.miningDockRig
 
   await services.db.transaction(async (tx) => {
@@ -281,7 +281,7 @@ export async function recallMiningOperationForPlayer(
   playerId: string,
   input: RecallMiningOperationInput,
 ): Promise<StationSnapshotResponse> {
-  const now = new Date()
+  const now = services.clock.now()
   const rigConfig = services.miningDockRig
 
   await services.db.transaction(async (tx) => {
