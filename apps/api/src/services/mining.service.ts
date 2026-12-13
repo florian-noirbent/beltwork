@@ -1,3 +1,4 @@
+import type { StationSnapshotResponse } from '@beltwork/contracts'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import {
   asteroid,
@@ -16,14 +17,12 @@ import {
   type MiningDockRigConfig,
 } from './mining-config.service.js'
 import { getStationSnapshotForPlayer } from './station.service.js'
-import type { AppServices, StationSnapshotResponse } from '../types/api.js'
+import type { AppServices } from '../types/api.js'
 
 export const STATION_MINING_RIG_ARRIVED_EVENT_TYPE = 'station.mining.rig.arrived.v1'
 export const STATION_MINING_COMPLETED_EVENT_TYPE = 'station.mining.completed.v1'
 export const STATION_MINING_RIG_RETURNED_EVENT_TYPE = 'station.mining.rig.returned.v1'
 export const IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS = 10_000
-
-export type MiningOperationStatus = 'flying_to_destination' | 'mining' | 'returning'
 
 export class MiningOperationError extends Error {
   code:

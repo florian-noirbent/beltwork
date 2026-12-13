@@ -4,7 +4,7 @@ import type {
   ApiErrorResponse,
   AuthenticatedSessionResponse,
   SessionBootstrapResponse,
-} from '../types/api.js'
+} from '@beltwork/contracts'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 

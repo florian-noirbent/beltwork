@@ -1,3 +1,8 @@
+import {
+  STATION_SLOT_COUNT,
+  type MiningOperationStatus,
+  type StationSnapshotResponse,
+} from '@beltwork/contracts'
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import {
   asteroid,
@@ -10,7 +15,7 @@ import {
 } from '../db/schema.js'
 import { mapRules } from '../map/config.js'
 import { findPointWithFallback } from '../map/placement.js'
-import type { AppServices, StationSnapshotResponse } from '../types/api.js'
+import type { AppServices } from '../types/api.js'
 import { isUniqueViolation } from '../utils/postgres-errors.js'
 import {
   MINING_DOCKS_BUILDING_ID,
@@ -19,7 +24,6 @@ import {
 } from './mining-config.service.js'
 
 const STATION_SPAWN_MAX_ATTEMPTS = 5_000
-const STATION_SLOT_COUNT = 10
 export const BUILDING_UPGRADE_DURATION_MS = 60_000
 export const STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE = 'station.building.upgrade.finalize.v1'
 
@@ -324,7 +328,7 @@ export async function getStationSnapshotForPlayer(
     active_mining_operations: activeMiningOperations.map((operation) => ({
       id: operation.id,
       asteroid_id: operation.asteroid_id,
-      status: operation.status as 'flying_to_destination' | 'mining' | 'returning',
+      status: operation.status as MiningOperationStatus,
       phase_started_at: operation.phase_started_at.toISOString(),
       phase_finish_at: operation.phase_finish_at ? operation.phase_finish_at.toISOString() : null,
       return_origin_progress: resolveReturnOriginProgress(operation),

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { db } from '../db/client.js'
 import { asteroid, players, scannedAsteroids, stations } from '../db/schema.js'
 import { buildTestServer } from '../test/testServer.js'
-import type { AuthenticatedSessionResponse, MapSnapshotResponse } from '../types/api.js'
+import type { AuthenticatedSessionResponse, MapSnapshotResponse } from '@beltwork/contracts'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 
@@ -143,6 +143,9 @@ describe('map routes', () => {
         template_id: 'metal_rich',
         scanned_remaining_units: 999,
       })
+      if (!scanned.is_scanned) {
+        throw new Error('expected the scanned asteroid to be reported as scanned')
+      }
       expect(typeof scanned.scanned_at).toBe('string')
 
       expect(unscanned).toEqual({

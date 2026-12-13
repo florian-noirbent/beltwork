@@ -25,6 +25,12 @@ This document reflects the currently implemented web + API behavior in this repo
 - `packages/game-config` (`@beltwork/game-config`): Zod schemas, the typed `GameCatalog`,
   cross-file reference checks and the loader for `gameconfig/*.json`. Used by the API. It may
   import only `zod` and Node built-ins (enforced by ESLint) and holds no game rules.
+- `packages/contracts` (`@beltwork/contracts`): Zod schemas and inferred types for every HTTP
+  request, response and error body, and one contract per route (`apiRoutes`). Used by the API; the
+  web client will use it too (roadmap item `P0-09b`). It may import only `zod` (enforced by
+  ESLint) and holds no logic beyond wire decoding: the transforms and refinements a schema needs
+  to turn raw JSON, path or query values into typed values (such as the comma-separated journal
+  filters).
 - `postgres`: persistent storage for game/auth state.
 
 ## 3. Frontend Architecture
@@ -148,6 +154,11 @@ Map:
 - `GET /v1/map`
 - `POST /v1/asteroids/:id/scan`
 
+Mining:
+
+- `POST /v1/mining/operations`
+- `PATCH /v1/mining/operations/:operationId`
+
 Health:
 
 - `GET /live`
@@ -159,18 +170,62 @@ Current journal route behavior:
 - optional cursor query param: `cursor`
 - newest-first paged response with `next_cursor`
 
-### 4.2 Station Snapshot Contract
+### 4.2 HTTP Contracts
 
-`GET /v1/station` (and station build/upgrade responses) returns:
+Every route has a contract in `@beltwork/contracts` (`apiRoutes`, grouped by area): its method,
+path, the schemas of the inputs it reads (`params`, `query`, `body`) and the response schema of
+each status code it sends. `docs/route.md` names the contract and schemas of every route.
+
+- Registration: `registerApiRoutes` (`routes/index.ts`) calls one `register*Routes` per area.
+  Each handler is registered with `registerContractRoute` (`http/contract-route.ts`), which takes
+  the method and path from the contract and runs, in this order, before the handler:
+  1. Session, for routes registered with `requireSession(services)` (`http/session.ts`): no
+     valid session cookie answers `401 unauthorized`, before any input is read. The type of
+     `registerContractRoute` only accepts this option on a contract that declares that response.
+  2. Input: `parseRouteInputs` (`http/validation.ts`) parses the inputs the contract declares, in
+     the order `params`, `query`, `body`. Any failure answers `400 invalid_payload`
+     (`invalidPayload(details)`) whose `details` are the Zod issues of every invalid input, in
+     that order. Inputs the contract does not declare are not read.
+- Handlers: `ContractRouteHandler<Route, Auth>` receives `(request, reply, input)`, where `input`
+  holds the parsed `params`, `query` and `body` (`RouteInputs<Route>`) and the session as
+  `auth`. Its return type is the `200` body of the contract or a reply already sent:
+  `reply.code(404).send(body)` only compiles with a body of the 404 schema, and returning an error
+  body without its status does not compile (`http/contract-route.test.ts` holds
+  `@ts-expect-error` cases for both). Rules that span inputs and services (the email and password
+  pair of account settings, journal cursor decoding) stay in the handler.
+- Output: services return the contract types (`StationSnapshotResponse`, `MapSnapshotResponse`,
+  `JournalEventsResponse`, `AuthProfile`). `types/api.ts` keeps only API-internal types (server
+  options, `AppServices`, auth helpers). Responses are not validated at runtime.
+- Errors: every error code is listed once in `API_ERROR_CODES` (`ApiErrorCode`), and route
+  contracts pick the codes of each status from it. Each route maps its service error codes to
+  statuses in its handler (`switch` on the code). A code that the contract does not declare for that command is rethrown and answers
+  `500`. Roadmap item `P0-10` moves this mapping to one error handler.
+- Contract test: `routes/contracts.test.ts` checks that the registered routes are exactly
+  `apiRoutes`, then drives every route through `app.inject` and parses each real response with the
+  schema of its status. Its last test fails when a declared response, one per status and error
+  code, is never exercised, unless it is listed with the reason it cannot be produced over HTTP
+  today (`UNREACHABLE_RESPONSES`, `KNOWN_BROKEN_RESPONSES`). That test reads what the others
+  recorded, so it skips itself, with a message, when another test of the file was filtered out or
+  failed.
+- Build: like `@beltwork/game-config`, the package exports its sources under the
+  `@beltwork/source` condition (typecheck, Vitest, `tsx`) and its compiled `dist/` to Node. Both
+  Docker images copy its manifest before `npm ci`; the API image builds it and copies its `dist/`.
+
+### 4.3 Station Snapshot Contract
+
+`GET /v1/station` (and the station build/upgrade and mining responses) returns
+`stationSnapshotResponseSchema`:
 
 - root `id`, `x`, `y`
 - `inventory[]`
 - `buildings[]` with `slot_index`
 - `buildable_buildings[]`
+- `mining_rig_capacity`
+- `active_mining_operations[]`
 
 Placement is read from `station_buildings.slot_index`; there is no `stations.building_layout` in current contract.
 
-### 4.3 Station Build/Upgrade Rules (Current Temporary Rules)
+### 4.4 Station Build/Upgrade Rules (Current Temporary Rules)
 
 Build (`POST /v1/station/buildings`):
 
@@ -190,7 +245,7 @@ Concurrency safety:
 
 - build flow executes in transaction and locks station row (`FOR UPDATE`).
 
-### 4.4 Map Contract
+### 4.5 Map Contract
 
 `GET /v1/map` returns:
 
@@ -201,7 +256,7 @@ Concurrency safety:
 Asteroids can be scanned per player; scanned rows include additional details such as
 `name`, `yield_multiplier`, `composition`, and scanned snapshot metadata.
 
-### 4.5 Game Config
+### 4.6 Game Config
 
 Balancing data lives in `gameconfig/*.json` and is described file by file in
 `gameconfig/README.md`.
