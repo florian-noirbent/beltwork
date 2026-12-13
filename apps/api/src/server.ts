@@ -7,7 +7,6 @@ import { createDefaultVerifyGoogleIdToken } from './utils/google.js'
 import { registerHealthRoutes } from './routes/health.routes.js'
 import { registerAuthRoutes } from './routes/auth.routes.js'
 import { registerStationRoutes } from './routes/station.routes.js'
-import { registerFactoryRoutes } from './routes/factory.routes.js'
 import { registerMapRoutes } from './routes/map.routes.js'
 import { registerMiningRoutes } from './routes/mining.routes.js'
 import { registerJournalRoutes } from './routes/journal.routes.js'
@@ -25,7 +24,6 @@ function createAppServices(options: BuildServerOptions = {}): AppServices {
     env,
     checkReadiness: options.checkReadiness ?? checkDatabaseConnection,
     verifyGoogleIdToken: options.verifyGoogleIdToken ?? createDefaultVerifyGoogleIdToken(env),
-    factoryJobs: new Map(),
     domainEventHandlers: buildGameDomainEventHandlerRegistry(),
   }
 }
@@ -49,7 +47,6 @@ export function buildServerWithServices(options: BuildServerOptions = {}) {
   registerJournalRoutes(app, services)
   registerMapRoutes(app, services)
   registerMiningRoutes(app, services)
-  registerFactoryRoutes(app, services)
 
   return {
     app,

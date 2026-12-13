@@ -199,7 +199,7 @@ Key constraints:
 
 ### `factory_jobs`
 
-Purpose: factory production job state.
+Purpose: factory production job state (reserved; no API code reads or writes it yet).
 
 Key constraints:
 
