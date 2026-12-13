@@ -7,26 +7,123 @@ Purpose:
 - make balancing tunable without rewriting logic
 - serve as a reference baseline for iteration
 
-Conventions:
-- all values are draft numbers
-- times are in seconds
-- masses are in kilograms
-- volumes are in cubic meters
-- power is in kW
-- heat is in heat-units per second (abstract)
+## Validation
 
-Files:
-- `resources.json`: item/resource catalog
-- `buildings.json`: station building definitions and scaling
-- `blueprints.json`: production graph definitions
-- `asteroids.json`: asteroid template catalog and mining balancing inputs
-- `map.json`: shared world map bounds and spawn constraints
+Every JSON file in this folder has a Zod schema in `packages/game-config` (`@beltwork/game-config`).
+The schemas are strict: a key that the schema does not name is an error, so a typo fails
+validation instead of being ignored. A JSON file in this folder without a schema is also an error.
 
-Notes:
+```bash
+npm run config:validate                 # validates this folder
+npm run config:validate -- path/to/dir  # another folder (absolute, or relative to the repository root)
+```
+
+The command prints every issue at once, as `file at path: message`, and exits with code 1 on any
+issue. The API runs the same validation at boot and refuses to start on an invalid config (it reads
+`GAME_CONFIG_DIR`, which defaults to this folder). The schemas are the reference for types and
+ranges; this file describes what each part is for.
+
+Validation runs in two steps:
+
+1. Each file against its schema: types, ranges, required fields, unique ids, and per-file rules
+   (world bounds not empty, asteroid composition sums to 1, prerequisite format).
+2. Cross-file references, once every schema passes:
+   - starting inventory, build costs, upkeep, blueprint inputs and outputs, and asteroid
+     compositions name resources from `resources.json`;
+   - building prerequisites name another building, at a level it can reach, without cycles;
+   - blueprints run in a building from `buildings.json`, at a level it can reach, and that
+     building has the `global_rules.speed_scaling_stat` stat;
+   - stat names in `asteroids.json` (`rig_slot_stat`, `rare_chance_stat`) and `blueprints.json`
+     (`speed_scaling_stat`) exist in some building `level_scaling`;
+   - `rare_profile_ids` name asteroid templates;
+   - icon ids and generated asset ids are unique across all files, and so are asset output paths.
+
+"Used by" below names what reads a field today. "Descriptive" means the field is validated and
+typed but no code reads it yet (see the roadmap for when each part is simulated).
+
+## Files
+
+### `resources.json`: item and resource catalog
+
+- `inventory_model`: capacity metric names. Descriptive.
+- `resources[]`: `id`, `name`, `icon`, `icon_visual_description`, `tags` (`raw`, `component`,
+  `advanced_component`), `base_mass_kg`, `base_volume_m3`, `base_value_credits` (reference price,
+  no market yet). Used by: journal text (`name`). The rest is descriptive.
+- `icon_master_prompt`, `icon_output_background`: icon generation (see below).
+
+### `buildings.json`: station building definitions and scaling
+
+- `defaults`: default max level and upgrade multipliers. Descriptive.
+- `buildings[]`:
+  - identity: `id`, `name`, `icon`, `icon_visual_description`, `description`, `enabled`;
+  - construction: `max_level`, `unlock_prereqs` (`station_level_min`, `buildings_required` as
+    `"<building_id>:<level>"`), `base_build_cost` (resource id to whole units),
+    `base_build_time_sec`, `upgrade_curve`. Descriptive: build and upgrade are free and instant;
+  - energy and heat: `power_rules`, `heat_rules` (negative values generate power or remove heat).
+    Descriptive;
+  - `operational_rules`: optional `consumes_per_sec` (upkeep, descriptive) and `rig` (mining rig
+    cargo and speeds, used by mining);
+  - `level_scaling[]`: one stat per entry, `stat`, `base`, optional `semantics`, and one growth
+    form: `per_level_multiplier`, `per_level_add`, or `per_level_add_every_n_levels` with
+    `add_value`. The stepped form counts discrete things, so its `base` is a whole number of zero
+    or more and its `add_value` a whole number of one or more. Used by: mining rig slots (the
+    stat named by `asteroids.json` `mining_rules.rig_slot_stat`, which must use the stepped form).
+- Used by: journal text (`name`), mining (the `mining_docks` rig and rig slots).
+- `icon_master_prompt`, `icon_output_background`: icon generation.
+
+### `blueprints.json`: production graph
+
+- `blueprints[]`: `id`, `name`, `icon`, `icon_visual_description`, `description`, `building_id`,
+  `mode` (`continuous` or `batch`), `inputs[]` and `outputs[]` (`resource_id`, whole `amount`),
+  `base_duration_sec`, `base_power_kw`, `base_heat_hps`, `unlock_prereqs.building_level_min`.
+  Descriptive: production is not built yet.
+- `global_rules`: blueprint mode behaviour, `speed_scaling_stat`, `duration_formula`. Descriptive.
+- `icon_master_prompt`, `icon_output_background`: icon generation.
+
+### `asteroids.json`: asteroid templates and mining balancing inputs
+
+- `mining_rules`: cycle and yield values and formula text (descriptive), and `rig_slot_stat`
+  (used by mining).
+- `asteroid_templates[]`: `id`, `name`, `icon`, `icon_visual_description`, `spawn_weight` and
+  `depletion_units` (used by `npm run asteroids:generate`), `yield_multiplier` (shown on scanned
+  asteroids, not applied to the haul), `composition` (resource id to fraction, sums to 1, used to
+  split a haul into resources).
+- `scanner_integration`: rare template ids and scanner stat semantics. Descriptive.
+- `icon_master_prompt`, `icon_output_background`: icon generation.
+
+Asteroid config defines templates only. Runtime asteroid instances carry positions and depletion
+state in the database.
+
+### `map.json`: shared world map
+
+- `coordinate_system`: `cartesian_2d`.
+- `world_bounds`: `min_x`, `max_x`, `min_y`, `max_y` (integers, min below max). Used by: map
+  snapshot, station and asteroid placement.
+- `spawn_constraints`: minimum station to asteroid distance and asteroid separation. Used by:
+  placement.
+- `station_spawn_rules`: `mode` (`random`), `avoid_overlap_radius`. Used by: station placement.
+- `asteroid_spawn_rules`: `template_selection` (`weighted_random`), `spawn_once`,
+  `target_non_depleted_asteroids` (used by `npm run asteroids:generate`).
+
+### `new-station.json`: starting kit of a new station
+
+- `startup_resources[]`: `resource_key` (resource id) and whole `amount`. Used by: station
+  creation.
+
+### `game_assets.json` and `page-assets.json`: standalone generated images
+
+- `game_assets[]` / `page_assets[]`: `id`, `output_path` (repository-relative `.png`), `size`
+  (`<width>x<height>`), `output_background`, `master_prompt`, `asset_visual_description`. Used by:
+  `scripts/generate-assets.mjs` only. The game does not read these files.
+
+## Notes
+
+- All values are draft numbers. Times are in seconds, masses in kilograms, volumes in cubic
+  meters, power in kW, and heat in abstract heat-units per second.
 - There is no market simulation yet; `base_value_credits` is reference-only.
-- Use this data for backend simulation math and frontend labels/icons.
-- Asteroid config defines templates only. Runtime asteroid instances carry positions and depletion state.
-- World map generation implementation is intentionally deferred; this folder defines schema/contracts only.
+- Adding a field: add it to the file's schema in `packages/game-config/src/schemas/`, describe it
+  here, and run `npm run config:validate`. Adding a file: also register it in
+  `packages/game-config/src/files.ts`.
 
 ## Icon generation
 

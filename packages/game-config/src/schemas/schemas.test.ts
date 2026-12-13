@@ -1,0 +1,395 @@
+import { describe, expect, it } from 'vitest'
+import type { z } from 'zod'
+import { GAME_CONFIG_FILES, GAME_CONFIG_KEYS } from '../files.js'
+import { formatIssuePath } from '../issues.js'
+import { deleteAt, getAt, readRealRawConfig, setAt } from '../test-support/fixtures.js'
+import { asteroidsConfigSchema } from './asteroids.js'
+import { gameAssetsConfigSchema, pageAssetsConfigSchema } from './assets.js'
+import { blueprintsConfigSchema } from './blueprints.js'
+import {
+  buildingsConfigSchema,
+  levelScalingSchema,
+  parseBuildingRequirement,
+  steppedLevelScalingSchema,
+} from './buildings.js'
+import { idSchema, textSchema } from './common.js'
+import { mapConfigSchema } from './map.js'
+import { newStationConfigSchema } from './new-station.js'
+import { resourcesConfigSchema } from './resources.js'
+
+/** A fresh copy of one real config file, as parsed JSON, for building broken variants. */
+function realFile(key: keyof typeof GAME_CONFIG_FILES): object {
+  return readRealRawConfig()[key] as object
+}
+
+/** Validates `value` and returns each issue as `path: message`. Empty when valid. */
+function issuesOf(schema: z.ZodType, value: unknown): string[] {
+  const result = schema.safeParse(value)
+  return result.success
+    ? []
+    : result.error.issues.map((issue) => `${formatIssuePath(issue.path)}: ${issue.message}`)
+}
+
+describe('every config file schema', () => {
+  it.each(GAME_CONFIG_KEYS)('accepts the real %s file', (key) => {
+    expect(issuesOf(GAME_CONFIG_FILES[key].schema, readRealRawConfig()[key])).toEqual([])
+  })
+
+  it.each(GAME_CONFIG_KEYS)('rejects an unknown top-level key in %s', (key) => {
+    const file = { ...realFile(key), unexpected_key: 1 }
+    expect(issuesOf(GAME_CONFIG_FILES[key].schema, file)).toEqual([
+      '(root): Unrecognized key: "unexpected_key"',
+    ])
+  })
+
+  it.each(GAME_CONFIG_KEYS)('rejects a non-object %s file', (key) => {
+    expect(issuesOf(GAME_CONFIG_FILES[key].schema, [])).toHaveLength(1)
+  })
+})
+
+describe('common field schemas', () => {
+  it('accepts snake_case ids only', () => {
+    expect(idSchema.safeParse('metal_plates').success).toBe(true)
+    expect(idSchema.safeParse('Metal-Plates').success).toBe(false)
+    expect(idSchema.safeParse('1st').success).toBe(false)
+    expect(idSchema.safeParse('').success).toBe(false)
+  })
+
+  it('rejects empty or padded text', () => {
+    expect(textSchema.safeParse('Water').success).toBe(true)
+    expect(textSchema.safeParse('').success).toBe(false)
+    expect(textSchema.safeParse(' Water').success).toBe(false)
+  })
+})
+
+describe('resourcesConfigSchema', () => {
+  it('rejects duplicate resource ids', () => {
+    const file = realFile('resources')
+    setAt(file, ['resources', 1, 'id'], 'water')
+    expect(issuesOf(resourcesConfigSchema, file)).toEqual([
+      'resources[1].id: duplicate resource id "water" (first defined at index 0)',
+    ])
+  })
+
+  it('rejects an unknown tag and an empty tag list', () => {
+    const file = realFile('resources')
+    setAt(file, ['resources', 1, 'tags'], ['ore'])
+    setAt(file, ['resources', 2, 'tags'], [])
+    expect(issuesOf(resourcesConfigSchema, file)).toEqual([
+      'resources[1].tags[0]: Invalid option: expected one of "raw"|"component"|"advanced_component"',
+      'resources[2].tags: must list at least one tag',
+    ])
+  })
+
+  it('rejects a repeated tag', () => {
+    const file = realFile('resources')
+    setAt(file, ['resources', 0, 'tags'], ['raw', 'raw'])
+    expect(issuesOf(resourcesConfigSchema, file)).toEqual([
+      'resources[0].tags[1]: duplicate tag "raw" (first defined at index 0)',
+    ])
+  })
+
+  it('rejects non-positive mass and volume and a negative value', () => {
+    const file = realFile('resources')
+    setAt(file, ['resources', 0, 'base_mass_kg'], 0)
+    setAt(file, ['resources', 0, 'base_volume_m3'], -1)
+    setAt(file, ['resources', 0, 'base_value_credits'], -1)
+    expect(issuesOf(resourcesConfigSchema, file)).toHaveLength(3)
+  })
+
+  it('rejects identical primary and secondary capacity metrics', () => {
+    const file = realFile('resources')
+    setAt(file, ['inventory_model', 'secondary_metric'], 'volume_m3')
+    expect(issuesOf(resourcesConfigSchema, file)).toEqual([
+      'inventory_model.secondary_metric: must differ from primary_capacity_metric',
+    ])
+  })
+
+  it('rejects an unknown field on a resource', () => {
+    const file = realFile('resources')
+    setAt(file, ['resources', 0, 'base_mas_kg'], 1)
+    expect(issuesOf(resourcesConfigSchema, file)).toEqual([
+      'resources[0]: Unrecognized key: "base_mas_kg"',
+    ])
+  })
+})
+
+describe('buildingsConfigSchema', () => {
+  it('rejects duplicate building ids and duplicate stats', () => {
+    const file = realFile('buildings')
+    setAt(file, ['buildings', 1, 'id'], 'fusion_reactor')
+    setAt(
+      file,
+      ['buildings', 0, 'level_scaling', 1],
+      getAt(file, ['buildings', 0, 'level_scaling', 0]),
+    )
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([
+      'buildings[1].id: duplicate building id "fusion_reactor" (first defined at index 0)',
+      'buildings[0].level_scaling[1].stat: duplicate level_scaling stat "power_generation_kw" (first defined at index 0)',
+    ])
+  })
+
+  it('rejects a malformed prerequisite', () => {
+    const file = realFile('buildings')
+    setAt(
+      file,
+      ['buildings', 4, 'unlock_prereqs', 'buildings_required'],
+      ['life_support', 'life_support:0'],
+    )
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([
+      'buildings[4].unlock_prereqs.buildings_required[0]: must have the form "<building_id>:<level>", such as "life_support:2"',
+      'buildings[4].unlock_prereqs.buildings_required[1]: must have the form "<building_id>:<level>", such as "life_support:2"',
+    ])
+  })
+
+  it('rejects fractional build costs and a zero max level', () => {
+    const file = realFile('buildings')
+    setAt(file, ['buildings', 0, 'base_build_cost', 'metals'], 1.5)
+    setAt(file, ['buildings', 0, 'max_level'], 0)
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([
+      'buildings[0].max_level: Too small: expected number to be >0',
+      'buildings[0].base_build_cost.metals: Invalid input: expected int, received number',
+    ])
+  })
+
+  it('rejects an invalid rig', () => {
+    const file = realFile('buildings')
+    expect(getAt(file, ['buildings', 6, 'id'])).toBe('mining_docks')
+    setAt(file, ['buildings', 6, 'operational_rules', 'rig', 'cargo_units'], 0)
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([
+      'buildings[6].operational_rules.rig.cargo_units: Too small: expected number to be >0',
+    ])
+  })
+
+  it('rejects a non-boolean enabled flag', () => {
+    const file = realFile('buildings')
+    setAt(file, ['buildings', 0, 'enabled'], 'yes')
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([
+      'buildings[0].enabled: Invalid input: expected boolean, received string',
+    ])
+  })
+})
+
+describe('levelScalingSchema', () => {
+  it.each([
+    { stat: 'a', base: 1, per_level_multiplier: 1.1 },
+    { stat: 'a', base: 1, per_level_add: 2, semantics: 'some_meaning' },
+    { stat: 'a', base: 1, per_level_add_every_n_levels: 3, add_value: 1 },
+  ])('accepts each form: %o', (scaling) => {
+    expect(levelScalingSchema.safeParse(scaling).success).toBe(true)
+  })
+
+  it('rejects an entry that mixes or misspells the growth field', () => {
+    expect(levelScalingSchema.safeParse({ stat: 'a', base: 1, per_level_ad: 3 }).success).toBe(
+      false,
+    )
+    expect(
+      levelScalingSchema.safeParse({
+        stat: 'a',
+        base: 1,
+        per_level_add: 1,
+        per_level_multiplier: 2,
+      }).success,
+    ).toBe(false)
+  })
+
+  it('accepts a stepped stat that starts at zero', () => {
+    expect(
+      levelScalingSchema.safeParse({
+        stat: 'a',
+        base: 0,
+        per_level_add_every_n_levels: 2,
+        add_value: 1,
+      }).success,
+    ).toBe(true)
+  })
+
+  it.each([
+    [{ base: 1.5 }, 'base: Invalid input: expected int, received number'],
+    [{ base: -1 }, 'base: Too small: expected number to be >=0'],
+    [{ add_value: 0.5 }, 'add_value: Invalid input: expected int, received number'],
+    [{ add_value: 0 }, 'add_value: Too small: expected number to be >0'],
+    [{ add_value: -1 }, 'add_value: Too small: expected number to be >0'],
+  ])('rejects a stepped stat with %o, which is not a count', (override, expected) => {
+    const scaling = { stat: 'a', base: 1, per_level_add_every_n_levels: 2, add_value: 1 }
+    expect(issuesOf(steppedLevelScalingSchema, { ...scaling, ...override })).toEqual([expected])
+  })
+})
+
+describe('parseBuildingRequirement', () => {
+  it('splits the building id and level', () => {
+    expect(parseBuildingRequirement('life_support:12')).toEqual({
+      buildingId: 'life_support',
+      level: 12,
+    })
+  })
+})
+
+describe('blueprintsConfigSchema', () => {
+  it('rejects duplicate blueprint ids and repeated resources on one side', () => {
+    const file = realFile('blueprints')
+    setAt(file, ['blueprints', 1, 'id'], getAt(file, ['blueprints', 0, 'id']))
+    setAt(file, ['blueprints', 3, 'inputs', 2], { resource_id: 'water', amount: 1 })
+    expect(issuesOf(blueprintsConfigSchema, file)).toEqual([
+      'blueprints[1].id: duplicate blueprint id "refine_metal_plates" (first defined at index 0)',
+      'blueprints[3].inputs[2].resource_id: duplicate input resource id "water" (first defined at index 0)',
+    ])
+  })
+
+  it('rejects an unknown mode, empty outputs and a non-integer amount', () => {
+    const file = realFile('blueprints')
+    setAt(file, ['blueprints', 0, 'mode'], 'once')
+    setAt(file, ['blueprints', 0, 'outputs'], [])
+    setAt(file, ['blueprints', 1, 'inputs', 0, 'amount'], 0.5)
+    expect(issuesOf(blueprintsConfigSchema, file)).toEqual([
+      'blueprints[0].mode: Invalid option: expected one of "continuous"|"batch"',
+      'blueprints[0].outputs: must list at least one output',
+      'blueprints[1].inputs[0].amount: Invalid input: expected int, received number',
+    ])
+  })
+
+  it('requires the global rules', () => {
+    const file = realFile('blueprints')
+    deleteAt(file, ['global_rules', 'speed_scaling_stat'])
+    expect(issuesOf(blueprintsConfigSchema, file)).toEqual([
+      'global_rules.speed_scaling_stat: Invalid input: expected string, received undefined',
+    ])
+  })
+})
+
+describe('asteroidsConfigSchema', () => {
+  it('rejects a composition that does not sum to 1', () => {
+    const file = realFile('asteroids')
+    setAt(file, ['asteroid_templates', 0, 'composition', 'metals'], 0.6)
+    expect(issuesOf(asteroidsConfigSchema, file)).toEqual([
+      'asteroid_templates[0].composition: fractions must sum to 1, got 1.05',
+    ])
+  })
+
+  it('rejects an empty composition and a fraction above 1', () => {
+    const file = realFile('asteroids')
+    setAt(file, ['asteroid_templates', 0, 'composition'], {})
+    setAt(file, ['asteroid_templates', 1, 'composition'], { water: 1.5 })
+    expect(issuesOf(asteroidsConfigSchema, file)).toEqual([
+      'asteroid_templates[0].composition: must name at least one resource',
+      'asteroid_templates[1].composition.water: Too big: expected number to be <=1',
+      'asteroid_templates[1].composition: fractions must sum to 1, got 1.5',
+    ])
+  })
+
+  it('rejects duplicate template ids and duplicate rare profiles', () => {
+    const file = realFile('asteroids')
+    setAt(file, ['asteroid_templates', 1, 'id'], 'common_chondrite')
+    setAt(file, ['scanner_integration', 'rare_profile_ids'], ['icy_rare', 'icy_rare'])
+    expect(issuesOf(asteroidsConfigSchema, file)).toEqual([
+      'asteroid_templates[1].id: duplicate template id "common_chondrite" (first defined at index 0)',
+      'scanner_integration.rare_profile_ids[1]: duplicate rare profile id "icy_rare" (first defined at index 0)',
+    ])
+  })
+
+  it('rejects a non-integer depletion and a zero spawn weight', () => {
+    const file = realFile('asteroids')
+    setAt(file, ['asteroid_templates', 0, 'depletion_units'], 10.5)
+    setAt(file, ['asteroid_templates', 0, 'spawn_weight'], 0)
+    expect(issuesOf(asteroidsConfigSchema, file)).toHaveLength(2)
+  })
+})
+
+describe('mapConfigSchema', () => {
+  it('rejects empty world bounds', () => {
+    const file = realFile('map')
+    setAt(file, ['world_bounds', 'max_x'], getAt(file, ['world_bounds', 'min_x']))
+    setAt(file, ['world_bounds', 'max_y'], -5)
+    expect(issuesOf(mapConfigSchema, file)).toEqual([
+      'world_bounds.max_x: must be greater than min_x',
+      'world_bounds.max_y: must be greater than min_y',
+    ])
+  })
+
+  it('requires the asteroid target instead of defaulting it', () => {
+    const file = realFile('map')
+    deleteAt(file, ['asteroid_spawn_rules', 'target_non_depleted_asteroids'])
+    expect(issuesOf(mapConfigSchema, file)).toEqual([
+      'asteroid_spawn_rules.target_non_depleted_asteroids: Invalid input: expected number, received undefined',
+    ])
+  })
+
+  it('rejects unsupported modes and negative distances', () => {
+    const file = realFile('map')
+    setAt(file, ['coordinate_system'], 'polar')
+    setAt(file, ['station_spawn_rules', 'mode'], 'grid')
+    setAt(file, ['spawn_constraints', 'min_asteroid_separation'], -1)
+    expect(issuesOf(mapConfigSchema, file)).toHaveLength(3)
+  })
+})
+
+describe('newStationConfigSchema', () => {
+  it('rejects negative or fractional amounts', () => {
+    const file = realFile('newStation')
+    setAt(file, ['startup_resources', 2, 'amount'], -1)
+    setAt(file, ['startup_resources', 3, 'amount'], 1.5)
+    expect(issuesOf(newStationConfigSchema, file)).toEqual([
+      'startup_resources[2].amount: Too small: expected number to be >=0',
+      'startup_resources[3].amount: Invalid input: expected int, received number',
+    ])
+  })
+
+  it('rejects a resource listed twice', () => {
+    const file = realFile('newStation')
+    setAt(file, ['startup_resources', 1, 'resource_key'], 'water')
+    expect(issuesOf(newStationConfigSchema, file)).toEqual([
+      'startup_resources[1].resource_key: duplicate resource key "water" (first defined at index 0)',
+    ])
+  })
+
+  it('accepts an empty starting inventory', () => {
+    expect(issuesOf(newStationConfigSchema, { startup_resources: [] })).toEqual([])
+  })
+})
+
+describe.each([
+  {
+    name: 'gameAssetsConfigSchema',
+    schema: gameAssetsConfigSchema,
+    key: 'gameAssets',
+    list: 'game_assets',
+  },
+  {
+    name: 'pageAssetsConfigSchema',
+    schema: pageAssetsConfigSchema,
+    key: 'pageAssets',
+    list: 'page_assets',
+  },
+] as const)('$name', ({ schema, key, list }) => {
+  it('rejects duplicate ids and output paths', () => {
+    const file = realFile(key)
+    const firstId = String(getAt(file, [list, 0, 'id']))
+    const firstPath = String(getAt(file, [list, 0, 'output_path']))
+    setAt(file, [list, 1, 'id'], firstId)
+    setAt(file, [list, 1, 'output_path'], firstPath)
+    expect(issuesOf(schema, file)).toEqual([
+      `${list}[1].id: duplicate asset id "${firstId}" (first defined at index 0)`,
+      `${list}[1].output_path: duplicate output path "${firstPath}" (first defined at index 0)`,
+    ])
+  })
+
+  it('rejects a bad size, a non-PNG path and a path that leaves the repository', () => {
+    const file = realFile(key)
+    setAt(file, [list, 0, 'size'], '1024')
+    setAt(file, [list, 0, 'output_path'], 'apps/web/icon.jpg')
+    setAt(file, [list, 1, 'output_path'], 'apps/../../outside.png')
+    expect(issuesOf(schema, file)).toEqual([
+      `${list}[0].output_path: must be a relative POSIX path to a .png file`,
+      `${list}[0].size: must have the form "<width>x<height>", such as "1024x1024"`,
+      `${list}[1].output_path: must not contain ".." segments`,
+    ])
+  })
+
+  it('rejects an unknown background mode', () => {
+    const file = realFile(key)
+    setAt(file, [list, 0, 'output_background'], 'white')
+    expect(issuesOf(schema, file)).toEqual([
+      `${list}[0].output_background: Invalid option: expected one of "transparent"|"opaque"`,
+    ])
+  })
+})

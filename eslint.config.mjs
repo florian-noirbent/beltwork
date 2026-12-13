@@ -18,6 +18,7 @@ const repoRoot = dirname(fileURLToPath(import.meta.url))
  * - `scripts/` and root `*.mjs` files: Node ESM tooling scripts.
  * - `apps/web`: React client (browser globals, React hooks and refresh rules).
  * - `apps/api`: Fastify API, with type-aware rules for `apps/api/src`.
+ * - `packages/game-config`: config schemas and loader, with type-aware rules.
  */
 export default defineConfig([
   globalIgnores(['**/node_modules/', '**/dist/', '**/coverage/', 'apps/api/drizzle/']),
@@ -72,6 +73,37 @@ export default defineConfig([
     },
     rules: {
       'no-console': 'error',
+    },
+  },
+
+  {
+    name: 'beltwork/game-config',
+    files: ['packages/game-config/**/*.ts'],
+    extends: [js.configs.recommended, tseslint.configs.recommendedTypeChecked],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      globals: globals.node,
+      parserOptions: {
+        project: './packages/game-config/tsconfig.json',
+        tsconfigRootDir: repoRoot,
+      },
+    },
+    rules: {
+      'no-console': 'error',
+      // The package may import only zod and Node built-ins (roadmap section 3.1).
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^(?!zod$|node:|\\.{1,2}/|vitest(/config)?$)',
+              message:
+                '@beltwork/game-config may import only zod, Node built-ins and its own files.',
+            },
+          ],
+        },
+      ],
     },
   },
 ])
