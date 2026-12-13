@@ -5,7 +5,9 @@ authoritative: the web app renders API state and sends player actions back to it
 
 ## Environment
 
-Copy `.env.example` to `.env`:
+Copy `.env.example` to `.env`. Vite compiles these values into the bundle at build time: the
+Docker image takes them as build arguments, and a change needs a rebuild (root `README.md`,
+"Docker").
 
 | Variable                | Purpose                                                                                    |
 | ----------------------- | ------------------------------------------------------------------------------------------ |

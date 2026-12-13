@@ -15,6 +15,23 @@ COPY . .
 RUN npm run build --workspace @beltwork/contracts \
   && npm run build --workspace @beltwork/game-config \
   && npm run build --workspace @beltwork/api
+# db:reset wipes a database: it is a development command, so the image does not ship it.
+RUN rm apps/api/dist/scripts/dbReset.js* apps/api/dist/db/reset.js*
+
+# Run-time dependencies only: the dependencies of the API and of the workspace packages it
+# imports, without devDependencies (TypeScript, Vitest, tsx, drizzle-kit) or the web app's.
+# --ignore-scripts: no run-time dependency has an install script, and the root `prepare` script
+# (husky) is a devDependency.
+FROM base AS prod-deps
+COPY package*.json ./
+COPY packages/contracts/package.json ./packages/contracts/
+COPY packages/game-config/package.json ./packages/game-config/
+COPY apps/api/package*.json ./apps/api/
+COPY apps/web/package*.json ./apps/web/
+RUN npm ci --omit=dev --ignore-scripts \
+  --workspace @beltwork/api \
+  --workspace @beltwork/contracts \
+  --workspace @beltwork/game-config
 
 FROM node:22-alpine AS runtime
 WORKDIR /app
@@ -26,10 +43,14 @@ COPY packages/contracts/package.json ./packages/contracts/
 COPY packages/game-config/package.json ./packages/game-config/
 COPY apps/api/package*.json ./apps/api/
 # node_modules/@beltwork/<package> is a workspace symlink to packages/<package>.
-COPY --from=deps /app/node_modules ./node_modules
+COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/packages/contracts/dist ./packages/contracts/dist
 COPY --from=build /app/packages/game-config/dist ./packages/game-config/dist
 COPY --from=build /app/apps/api/dist ./apps/api/dist
 COPY gameconfig ./gameconfig
+# Read by the migration command (dist/scripts/migrate.js), which the Compose `migrate` service runs
+# with this image.
+COPY apps/api/drizzle ./apps/api/drizzle
+USER node
 EXPOSE 3000
 CMD ["node", "apps/api/dist/index.js"]
