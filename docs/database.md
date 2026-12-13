@@ -103,6 +103,13 @@ Key constraints:
 | `created_at`        | `timestamptz` | Creation timestamp.    |
 | `updated_at`        | `timestamptz` | Last update timestamp. |
 
+`last_simulated_at` holds the spawn time, then the latest `due_at` of a handled event; it becomes
+the settle cursor in P1-07b. A new station gets the clock time as both `spawned_at` and
+`last_simulated_at`. An event handler that changes the station sets it to
+`greatest(last_simulated_at, due_at)` of its event, so it never decreases, even when an event is
+processed late (`docs/architecture.md` section 4.10). `updated_at` follows the
+same rule when a handler writes it.
+
 Note: `stations` no longer stores building placement (`building_layout` removed in `0005`).
 
 ### `station_buildings`
@@ -236,6 +243,9 @@ Key constraints:
 Current runtime behavior:
 
 - queued rows are inserted for future execution
+- a row is processed only once its `due_at` is at or before the clock time
+- a handler runs with the row's `due_at` as its effective time, not the time it is processed, and
+  dates what it writes with it
 - rows are deleted after successful handling
 - this table is not the player-facing journal history
 
@@ -257,7 +267,7 @@ Key constraints:
 | `event_type`    | `text`               | Stable event family key for future filtering.         |
 | `importance`    | `journal_importance` | `info`, `important`, or `warning`.                    |
 | `description`   | `text`               | Player-facing event text shown in the journal.        |
-| `occurred_at`   | `timestamptz`        | Gameplay completion time used for newest-first order. |
+| `occurred_at`   | `timestamptz`        | Due time of the writing event; newest-first order.    |
 | `metadata_json` | `jsonb`              | Structured event context reserved for future filters. |
 | `created_at`    | `timestamptz`        | Insert timestamp.                                     |
 

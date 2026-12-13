@@ -445,6 +445,69 @@ unprivileged user on port 8080 (`apps/web/nginx.conf`, published on 5173):
   `Referrer-Policy` and the like). They are deferred to roadmap item P8-06, with the deployment
   they protect.
 
+### 4.10 Time and Deferred Events
+
+**One source of time.** `Clock` (`apps/api/src/clock.ts`) has one method, `now(): Date`, and
+reaches every service, route and event handler as `AppServices.clock`. `buildServerWithServices`
+injects `systemClock`, the wall clock, unless `BuildServerOptions.clock` replaces it. In
+`apps/api/src`, ESLint (`beltwork/api-clock` in `eslint.config.mjs`) rejects every other way of
+reading the time: `new Date()` with no argument, `Date()`, `Date.now` (called or not, computed or
+not), `globalThis.Date`, `performance.now`, and `now()` or `current_timestamp` in `sql` template
+text or `sql.raw`. `new Date(ms)` and `new Date(iso)` stay allowed for date arithmetic and parsing.
+The clock implementation (`src/clock.ts`), `src/scripts/`, `src/test/` and `*.test.ts` files are
+outside that rule; `apps/api/src/clock-lint-rule.test.ts` checks it against the real config.
+Columns that code never sets (`created_at` of most rows, and `updated_at` until a row is first
+changed) keep the database default `now()`.
+
+**Commands** (build, upgrade, mining launch and recall, sessions, scans) read the clock once and use
+that instant for everything they write: a new building's `created_at` and `updated_at`, phase
+starts, finish and due times, the `phase_started_at` in event payloads and idempotency keys, scan
+times, session expiry. A new station gets the clock time as `spawned_at` and `last_simulated_at`.
+Reads that depend on the time (session validity, the journal's date-range filter) use the clock too.
+
+**Deferred events.** A change that happens later is a `domain_events` row with a `due_at`. The
+in-process agent (`startDomainEventsAgent`, `services/domain-events-agent.service.ts`) polls every
+10 seconds for the events due within the next 10 seconds, keeps them in memory and sets a timer at
+each due time; its timing also reads `services.clock`. `processDueDomainEventById`
+(`services/domain-events.service.ts`) then runs the handler of the event type, registered in
+`services/domain-events/game-domain-event-registry.ts`, inside one transaction. It first checks the
+event against the clock: an event whose `due_at` is still after the clock time is left untouched
+(`not_due`), and a later poll picks it up.
+`processDueDomainEventsOnce(services)` processes once the events due at the clock's current time.
+Tests call it after moving the test clock; the API process does not use it.
+
+**Effective time.** A handler receives `effectiveAt`, the event's `due_at`, and no processing time.
+ESLint (`beltwork/api-clock-handlers`) forbids any `clock` member access in
+`services/domain-events/handlers/` and `game-domain-event-utils.ts`, so `effectiveAt` is the only
+time a handler can use. It dates everything it writes with it: the start of the next phase and its
+finish and due time, `completed_at`, the journal entry's `occurred_at`, and the `updated_at` of the
+rows it changes. An event that the worker reaches late therefore gives the same timeline as one
+processed on time. For example, a rig that arrives at 12:00 starts mining at 12:00 even when the
+arrival is processed at 12:10, and the whole operation ends when it would have ended anyway. Every
+handler that changes a station calls `touchStationSimulationTime(tx, stationId, effectiveAt)`, which
+sets `stations.last_simulated_at` to `greatest(last_simulated_at, effectiveAt)` (and `updated_at`
+the same way): a station never moves back in time. A late event for a station that is already at a
+later instant leaves `last_simulated_at` where it is, while its phase times and journal entry still
+carry the event's `due_at`. The other shared rows a handler touches follow the same rule: the
+asteroid's `updated_at`, the player's `scanned_asteroids.scanned_at` and `updated_at` (the snapshot
+holds the units left when the handler runs, so its time must not move back behind an earlier scan)
+and the `updated_at` of a station inventory row it credits.
+
+Limits, each closed by a later roadmap item:
+
+- The mining handlers still decide the haul from the shared `asteroid` row when they run, so the
+  outcome of a late event can depend on what other stations did meanwhile (P5-08, P5-09).
+- The processor does not check that an event is still pending (`processed_at`) when it runs it,
+  does not retry a failing handler, and takes a station lease only for the handlers that ask for one
+  (P1-04, P1-05).
+
+**Tests.** `createTestServices` and `buildTestServer` inject a test clock (`createTestClock`,
+`apps/api/src/test/testClock.ts`) that stands at `TEST_CLOCK_START` until a test calls `set` or
+`advance`. Tests move that clock instead of sleeping or replacing the global `Date`. The agent's
+unit test is the exception: it drives the agent's real timers with Vitest's fake timers, which
+also move the system clock. `services/domain-events/effective-time.test.ts` holds the acceptance
+tests for late events.
+
 ## 5. Persistence and Data Ownership
 
 Current ownership summary:
