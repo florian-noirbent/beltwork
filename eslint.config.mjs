@@ -12,6 +12,48 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 const repoRoot = dirname(fileURLToPath(import.meta.url))
 
 /**
+ * Config block for a workspace package under `packages/`: type-aware rules, no `console`, and an
+ * import allow-list that enforces the layering of roadmap section 3.1. Relative imports, and
+ * `vitest` in tests and the Vitest config, are always allowed.
+ *
+ * @param {object} options
+ * @param {string} options.name Directory name under `packages/`.
+ * @param {string} options.allowedImports Regex alternatives of the allowed module specifiers.
+ * @param {string} options.importRule Message shown when another module is imported.
+ * @param {Record<string, boolean | 'readonly' | 'writable' | 'off'>} options.globals Globals of the package runtime.
+ */
+function packageConfig({ name, allowedImports, importRule, globals: packageGlobals }) {
+  return {
+    name: `beltwork/${name}`,
+    files: [`packages/${name}/**/*.ts`],
+    extends: [js.configs.recommended, tseslint.configs.recommendedTypeChecked],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      globals: packageGlobals,
+      parserOptions: {
+        project: `./packages/${name}/tsconfig.json`,
+        tsconfigRootDir: repoRoot,
+      },
+    },
+    rules: {
+      'no-console': 'error',
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: `^(?!${allowedImports}|\\.{1,2}/|vitest(/config)?$)`,
+              message: importRule,
+            },
+          ],
+        },
+      ],
+    },
+  }
+}
+
+/**
  * Single ESLint flat config for the whole monorepo.
  *
  * Each block below targets one workspace through its `files` globs:
@@ -76,34 +118,10 @@ export default defineConfig([
     },
   },
 
-  {
-    name: 'beltwork/game-config',
-    files: ['packages/game-config/**/*.ts'],
-    extends: [js.configs.recommended, tseslint.configs.recommendedTypeChecked],
-    languageOptions: {
-      ecmaVersion: 'latest',
-      sourceType: 'module',
-      globals: globals.node,
-      parserOptions: {
-        project: './packages/game-config/tsconfig.json',
-        tsconfigRootDir: repoRoot,
-      },
-    },
-    rules: {
-      'no-console': 'error',
-      // The package may import only zod and Node built-ins (roadmap section 3.1).
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            {
-              regex: '^(?!zod$|node:|\\.{1,2}/|vitest(/config)?$)',
-              message:
-                '@beltwork/game-config may import only zod, Node built-ins and its own files.',
-            },
-          ],
-        },
-      ],
-    },
-  },
+  packageConfig({
+    name: 'game-config',
+    allowedImports: 'zod$|node:',
+    importRule: '@beltwork/game-config may import only zod, Node built-ins and its own files.',
+    globals: globals.node,
+  }),
 ])
