@@ -159,4 +159,44 @@ describe('auth routes', () => {
       })
     },
   )
+
+  it.runIf(process.env.RUN_DB_TESTS === '1')(
+    'answers email_already_used when another player already has the email',
+    async () => {
+      await clearTestDatabase()
+
+      const app = buildServer({
+        checkReadiness: async () => {},
+      })
+
+      async function startGuestSession(): Promise<string> {
+        const response = await app.inject({
+          method: 'POST',
+          url: '/v1/session/start-now',
+        })
+        return getSessionCookiePair(response.headers['set-cookie'])
+      }
+
+      const firstCookie = await startGuestSession()
+      const secondCookie = await startGuestSession()
+      const credentials = { email: 'pilot@example.com', password: 'correct horse battery' }
+
+      const firstSaveResponse = await app.inject({
+        method: 'POST',
+        url: '/v1/settings/account',
+        headers: { cookie: firstCookie },
+        payload: credentials,
+      })
+      expect(firstSaveResponse.statusCode).toBe(200)
+
+      const secondSaveResponse = await app.inject({
+        method: 'POST',
+        url: '/v1/settings/account',
+        headers: { cookie: secondCookie },
+        payload: { ...credentials, email: 'Pilot@Example.com' },
+      })
+      expect(secondSaveResponse.statusCode).toBe(409)
+      expect(secondSaveResponse.json<ApiErrorResponse>()).toEqual({ error: 'email_already_used' })
+    },
+  )
 })
