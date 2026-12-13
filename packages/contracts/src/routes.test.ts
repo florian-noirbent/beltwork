@@ -2,8 +2,10 @@ import { describe, expect, expectTypeOf, it } from 'vitest'
 import { z } from 'zod'
 import {
   API_ERROR_CODES,
+  API_ERROR_STATUS,
   apiErrorResponseSchema,
   invalidPayloadErrorSchema,
+  requestErrorResponses,
   type ApiErrorResponse,
 } from './errors.js'
 import type { NotReadyResponse } from './health.js'
@@ -122,6 +124,26 @@ describe('apiRoutes', () => {
     )
   })
 
+  it('declares every error code under the status API_ERROR_STATUS gives it', () => {
+    for (const { name, route } of routes) {
+      for (const [status, schema] of Object.entries(route.responses)) {
+        if (Number(status) < 400 || route === apiRoutes.health.ready) {
+          continue
+        }
+
+        for (const code of API_ERROR_CODES) {
+          if (
+            sampleErrorBodies.some((body) => body.error === code && schema.safeParse(body).success)
+          ) {
+            expect(API_ERROR_STATUS[code], `${name} declares ${code} under ${status}`).toBe(
+              Number(status),
+            )
+          }
+        }
+      }
+    }
+  })
+
   it('types every error body as an ApiErrorResponse, except the 503 of /ready', () => {
     expectTypeOf<Exclude<AnyErrorResponseBody, NotReadyResponse>>().toExtend<ApiErrorResponse>()
     expectTypeOf<AnyErrorResponseBody>().not.toExtend<ApiErrorResponse>()
@@ -129,5 +151,25 @@ describe('apiRoutes', () => {
 
   it('requires details on invalid_payload', () => {
     expect(invalidPayloadErrorSchema.safeParse({ error: 'invalid_payload' }).success).toBe(false)
+  })
+})
+
+describe('requestErrorResponses', () => {
+  it('declares each error code under the status API_ERROR_STATUS gives it', () => {
+    for (const [status, schema] of Object.entries(requestErrorResponses)) {
+      const accepted = sampleErrorBodies.filter((body) => schema.safeParse(body).success)
+      expect(accepted, status).not.toEqual([])
+      for (const body of accepted) {
+        expect(API_ERROR_STATUS[body.error], `${body.error} under ${status}`).toBe(Number(status))
+        expect(apiErrorResponseSchema.safeParse(body).success).toBe(true)
+      }
+    }
+  })
+
+  it('accepts no detail on internal_error', () => {
+    expect(requestErrorResponses[500].safeParse({ error: 'internal_error' }).success).toBe(true)
+    expect(
+      requestErrorResponses[500].safeParse({ error: 'internal_error', message: 'boom' }).success,
+    ).toBe(false)
   })
 })

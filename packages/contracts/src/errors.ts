@@ -14,8 +14,14 @@ export const apiErrorDetailSchema = z.looseObject({
 export type ApiErrorDetail = z.infer<typeof apiErrorDetailSchema>
 
 /**
- * Every error code a route sends in the envelope, across all routes. Route contracts pick the
- * codes of each status from this list (`apiErrorSchema`), so a new code is added here first.
+ * Every error code the API sends in the envelope. Route contracts pick the codes of each status
+ * from this list (`apiErrorSchema`), so a new code is added here first, with its status in
+ * `API_ERROR_STATUS`.
+ *
+ * The last six codes belong to no route contract: the API sends them for errors raised outside
+ * a handler (`not_found`, `unsupported_media_type`, `payload_too_large`, and `request_timeout`
+ * and `request_header_too_large` for a request the HTTP server cannot read) and for unexpected
+ * failures (`internal_error`). See `requestErrorResponses`.
  */
 export const API_ERROR_CODES = [
   'invalid_payload',
@@ -37,10 +43,55 @@ export const API_ERROR_CODES = [
   'no_available_mining_rig',
   'operation_not_found',
   'operation_not_recallable',
+  'not_found',
+  'unsupported_media_type',
+  'payload_too_large',
+  'request_timeout',
+  'request_header_too_large',
+  'internal_error',
 ] as const
 
 /** A machine-readable error code of the API, from `API_ERROR_CODES`. */
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
+
+/** HTTP status of an error response. */
+export type ApiErrorStatus = 400 | 401 | 404 | 408 | 409 | 413 | 415 | 431 | 500
+
+/**
+ * The HTTP status of each error code. A code always answers with the same status, whatever the
+ * route, and route contracts declare each code under this status (checked by `routes.test.ts`).
+ * The API's error handler reads the status from here.
+ *
+ * The `satisfies` clause makes the table exhaustive: a code added to `API_ERROR_CODES` without a
+ * status here, or a status here for a code that does not exist, fails to compile.
+ */
+export const API_ERROR_STATUS = {
+  invalid_payload: 400,
+  unsupported_building_type: 400,
+  invalid_slot_index: 400,
+  unauthorized: 401,
+  invalid_credentials: 401,
+  invalid_google_token: 401,
+  google_email_not_verified: 401,
+  player_not_found: 404,
+  station_not_found: 404,
+  building_not_found: 404,
+  asteroid_not_found: 404,
+  operation_not_found: 404,
+  not_found: 404,
+  request_timeout: 408,
+  google_identity_in_use: 409,
+  email_already_used: 409,
+  slot_occupied: 409,
+  building_type_already_exists: 409,
+  building_already_upgrading: 409,
+  no_available_mining_rig: 409,
+  operation_not_recallable: 409,
+  payload_too_large: 413,
+  unsupported_media_type: 415,
+  request_header_too_large: 431,
+  internal_error: 500,
+} as const satisfies Record<ApiErrorCode, ApiErrorStatus>
 
 export const apiErrorCodeSchema = z.enum(API_ERROR_CODES)
 
@@ -87,3 +138,31 @@ export const invalidPayloadErrorSchema = z.strictObject({
 
 /** `401 unauthorized`: the request has no valid session cookie. */
 export const unauthorizedErrorSchema = apiErrorSchema([UNAUTHORIZED_ERROR_CODE])
+
+/**
+ * Error responses that any request can get, outside its route contract, because they are raised
+ * before a route handler runs or by a failure no route declares:
+ *
+ * - `400 invalid_payload` when Fastify cannot read the body (malformed JSON, an empty body sent
+ *   with `content-type: application/json`, a body that does not match its `content-length`) or
+ *   the URL (an invalid percent-encoding). `details` holds one entry whose `code` is the Fastify
+ *   error code, such as `FST_ERR_CTP_INVALID_JSON_BODY`.
+ * - `404 not_found` when no route matches the method and path.
+ * - `400 invalid_payload` too when the HTTP server cannot parse the request at all (malformed
+ *   HTTP); the `code` of its one detail is the parser's, such as `HPE_INVALID_METHOD`.
+ * - `408 request_timeout` when the client does not send the request in time, and
+ *   `431 request_header_too_large` when its headers exceed the HTTP server's limit. The
+ *   connection is closed after these and after malformed HTTP.
+ * - `413 payload_too_large` and `415 unsupported_media_type` when the body is too large or its
+ *   content type has no parser.
+ * - `500 internal_error` for any unexpected failure. The body never carries the error message.
+ */
+export const requestErrorResponses = {
+  400: invalidPayloadErrorSchema,
+  404: apiErrorSchema(['not_found']),
+  408: apiErrorSchema(['request_timeout']),
+  413: apiErrorSchema(['payload_too_large']),
+  415: apiErrorSchema(['unsupported_media_type']),
+  431: apiErrorSchema(['request_header_too_large']),
+  500: apiErrorSchema(['internal_error']),
+} as const satisfies Partial<Record<ApiErrorStatus, z.ZodType>>
