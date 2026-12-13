@@ -85,9 +85,9 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
 - `mining_rules`: cycle and yield values and formula text (descriptive), and `rig_slot_stat`
   (used by mining).
 - `asteroid_templates[]`: `id`, `name`, `icon`, `icon_visual_description`, `spawn_weight` and
-  `depletion_units` (used by `npm run asteroids:generate`), `yield_multiplier` (shown on scanned
-  asteroids, not applied to the haul), `composition` (resource id to fraction, sums to 1, used to
-  split a haul into resources).
+  `depletion_units` (used by the world bootstrap, `npm run world:bootstrap`), `yield_multiplier`
+  (shown on scanned asteroids, not applied to the haul), `composition` (resource id to fraction,
+  sums to 1, used to split a haul into resources).
 - `scanner_integration`: rare template ids and scanner stat semantics. Descriptive.
 - `icon_master_prompt`, `icon_output_background`: icon generation.
 
@@ -103,7 +103,10 @@ state in the database.
   placement.
 - `station_spawn_rules`: `mode` (`random`), `avoid_overlap_radius`. Used by: station placement.
 - `asteroid_spawn_rules`: `template_selection` (`weighted_random`), `spawn_once`,
-  `target_non_depleted_asteroids` (used by `npm run asteroids:generate`).
+  `target_non_depleted_asteroids` (the world bootstrap, `npm run world:bootstrap`, tops the
+  non-depleted asteroids up to it). `spawn_once` is descriptive, no code reads it: nothing
+  replenishes asteroids during play (roadmap item P5-04 adds that and removes the field), but
+  every run of the world bootstrap replaces the asteroids depleted since the previous run.
 
 ### `new-station.json`: starting kit of a new station
 

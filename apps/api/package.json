@@ -12,7 +12,9 @@
     "start": "node dist/index.js",
     "test": "vitest run src --maxWorkers=1",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
+    "db:migrate": "tsx --conditions=@beltwork/source src/scripts/migrate.ts",
+    "db:reset": "tsx --conditions=@beltwork/source src/scripts/dbReset.ts",
+    "world:bootstrap": "tsx --conditions=@beltwork/source src/scripts/worldBootstrap.ts",
     "asteroids:generate": "tsx --conditions=@beltwork/source src/scripts/generateAsteroids.ts"
   },
   "keywords": [],

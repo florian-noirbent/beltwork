@@ -1,10 +1,11 @@
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import { env } from '../config.js'
+import { activeDatabaseUrl } from '../env-schema.js'
 
-const activeDatabaseUrl = env.NODE_ENV === 'test' ? env.DATABASE_URL_TEST : env.DATABASE_URL
+const databaseUrl = activeDatabaseUrl(env)
 
-if (env.NODE_ENV === 'test' && activeDatabaseUrl === env.DATABASE_URL) {
+if (env.NODE_ENV === 'test' && databaseUrl === env.DATABASE_URL) {
   throw new Error('DATABASE_URL_TEST must differ from DATABASE_URL when NODE_ENV is test')
 }
 
@@ -12,7 +13,7 @@ if (env.NODE_ENV === 'test' && activeDatabaseUrl === env.DATABASE_URL) {
  * Shared PostgreSQL connection pool.
  */
 export const pool = new Pool({
-  connectionString: activeDatabaseUrl,
+  connectionString: databaseUrl,
 })
 
 /**

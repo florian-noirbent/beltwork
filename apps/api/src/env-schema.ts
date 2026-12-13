@@ -166,3 +166,16 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
   }
   return result.data
 }
+
+/**
+ * Connection string of the database this process uses: `DATABASE_URL_TEST` when `NODE_ENV` is
+ * `test`, `DATABASE_URL` otherwise.
+ *
+ * @param env Parsed environment.
+ * @returns The connection string.
+ */
+export function activeDatabaseUrl(
+  env: Pick<Env, 'NODE_ENV' | 'DATABASE_URL' | 'DATABASE_URL_TEST'>,
+): string {
+  return env.NODE_ENV === 'test' ? env.DATABASE_URL_TEST : env.DATABASE_URL
+}
