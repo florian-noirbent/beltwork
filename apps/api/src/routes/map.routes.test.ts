@@ -3,21 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { db } from '../db/client.js'
 import { asteroid, players, scannedAsteroids, stations } from '../db/schema.js'
 import { buildServer } from '../server.js'
+import type { AuthenticatedSessionResponse, MapSnapshotResponse } from '../types/api.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
-
-function getSessionCookiePair(setCookieHeader: string | string[] | undefined): string {
-  const rawCookie = Array.isArray(setCookieHeader) ? setCookieHeader[0] : setCookieHeader
-  if (!rawCookie) {
-    throw new Error('missing set-cookie header')
-  }
-
-  const [cookiePair] = rawCookie.split(';')
-  if (!cookiePair) {
-    throw new Error('invalid set-cookie header')
-  }
-
-  return cookiePair
-}
+import { getSessionCookiePair } from '../test/sessionCookie.js'
 
 describe('map routes', () => {
   it('requires authentication for map snapshot', async () => {
@@ -54,7 +42,7 @@ describe('map routes', () => {
         url: '/v1/session/bootstrap',
         headers: { cookie: cookiePair },
       })
-      const currentPlayerId = bootstrapResponse.json().profile.id as string
+      const currentPlayerId = bootstrapResponse.json<AuthenticatedSessionResponse>().profile.id
 
       const [otherPlayer] = await db
         .insert(players)
@@ -116,7 +104,7 @@ describe('map routes', () => {
       })
 
       expect(mapResponse.statusCode).toBe(200)
-      const payload = mapResponse.json()
+      const payload = mapResponse.json<MapSnapshotResponse>()
       expect(payload.world_bounds).toEqual({
         min_x: 0,
         max_x: 10000,
@@ -131,8 +119,15 @@ describe('map routes', () => {
       }
 
       expect(payload.asteroids).toHaveLength(2)
-      const scanned = payload.asteroids.find((row: any) => row.id === scannedAsteroid.id)
-      const unscanned = payload.asteroids.find((row: any) => row.id === unscannedAsteroid.id)
+      const findAsteroid = (id: string) => {
+        const row = payload.asteroids.find((candidate) => candidate.id === id)
+        if (!row) {
+          throw new Error(`asteroid ${id} missing from map snapshot`)
+        }
+        return row
+      }
+      const scanned = findAsteroid(scannedAsteroid.id)
+      const unscanned = findAsteroid(unscannedAsteroid.id)
 
       expect(scanned).toMatchObject({
         id: scannedAsteroid.id,
@@ -209,7 +204,7 @@ describe('map routes', () => {
         url: '/v1/session/bootstrap',
         headers: { cookie: cookiePair },
       })
-      const currentPlayerId = bootstrapResponse.json().profile.id as string
+      const currentPlayerId = bootstrapResponse.json<AuthenticatedSessionResponse>().profile.id
 
       const [targetAsteroid] = await db
         .insert(asteroid)

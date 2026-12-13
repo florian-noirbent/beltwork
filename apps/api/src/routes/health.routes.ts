@@ -1,8 +1,8 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { AppServices } from '../types/api.js'
 
 export function registerHealthRoutes(app: FastifyInstance, services: AppServices): void {
-  async function handleReady(_: unknown, reply: any) {
+  async function handleReady(_request: FastifyRequest, reply: FastifyReply) {
     try {
       await services.checkReadiness()
       return { status: 'ready' }
@@ -12,7 +12,7 @@ export function registerHealthRoutes(app: FastifyInstance, services: AppServices
     }
   }
 
-  async function handleLive() {
+  function handleLive() {
     return { status: 'ok' }
   }
 

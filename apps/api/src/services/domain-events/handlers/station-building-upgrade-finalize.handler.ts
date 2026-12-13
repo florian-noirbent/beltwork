@@ -34,8 +34,9 @@ export const stationBuildingUpgradeFinalizeEventHandler: DomainEventHandlerDefin
       })
 
     if (!updatedBuilding) {
-      console.warn(
-        `domain_event_upgrade_finalize_skipped eventId=${input.eventId} buildingId=${input.payload.buildingId}`,
+      input.services.logger.warn(
+        { eventId: input.eventId, buildingId: input.payload.buildingId },
+        'domain_event_upgrade_finalize_skipped',
       )
       await deleteDomainEvent(input.tx, input.eventId)
       return

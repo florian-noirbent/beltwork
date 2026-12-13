@@ -12,6 +12,7 @@ import { loadMapConfig } from '../map/config.js'
 import { findPointWithFallback } from '../map/placement.js'
 import { startupResources } from '../station/newStationConfig.js'
 import type { AppServices, StationSnapshotResponse } from '../types/api.js'
+import { isUniqueViolation } from '../utils/postgres-errors.js'
 import {
   loadMiningDockRigConfig,
   miningRigCapacityForLevel,
@@ -150,8 +151,14 @@ export async function createStationForPlayer(
   }
 
   if (usedFallback) {
-    console.warn(
-      `station_spawn_fallback playerId=${playerId} maxAttempts=${STATION_SPAWN_MAX_ATTEMPTS} x=${stationPoint.x} y=${stationPoint.y}`,
+    services.logger.warn(
+      {
+        playerId,
+        maxAttempts: STATION_SPAWN_MAX_ATTEMPTS,
+        x: stationPoint.x,
+        y: stationPoint.y,
+      },
+      'station_spawn_fallback',
     )
   }
 
@@ -403,9 +410,9 @@ export async function createStationBuildingForPlayer(
         buildingType: input.buildingType,
         level: 1,
       })
-    } catch (error: any) {
-      if (error?.code === '23505') {
-        if (error?.constraint === 'station_buildings_station_slot_unique_idx') {
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        if (isUniqueViolation(error, 'station_buildings_station_slot_unique_idx')) {
           throw new StationBuildError('slot_occupied')
         }
         throw new StationBuildError('building_type_already_exists')

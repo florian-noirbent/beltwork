@@ -21,6 +21,17 @@ export const pool = new Pool({
 export const db = drizzle({ client: pool })
 
 /**
+ * Type of the shared Drizzle client.
+ */
+export type Database = typeof db
+
+/**
+ * Transaction handle that `db.transaction` passes to its callback. Functions that must run inside
+ * a caller's transaction take this type.
+ */
+export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
+
+/**
  * Executes a minimal query to validate database connectivity.
  *
  * @returns Resolves when the query succeeds.

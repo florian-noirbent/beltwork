@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { resolveAuth } from '../services/auth.service.js'
 import {
@@ -10,7 +10,7 @@ import {
 import type { AppServices } from '../types/api.js'
 
 export function registerStationRoutes(app: FastifyInstance, services: AppServices): void {
-  async function handleStation(request: any, reply: any) {
+  async function handleStation(request: FastifyRequest, reply: FastifyReply) {
     const auth = await resolveAuth(services, request)
     if (!auth) {
       return reply.code(401).send({ error: 'unauthorized' })
@@ -24,7 +24,7 @@ export function registerStationRoutes(app: FastifyInstance, services: AppService
     return snapshot
   }
 
-  async function handleCreateBuilding(request: any, reply: any) {
+  async function handleCreateBuilding(request: FastifyRequest, reply: FastifyReply) {
     const auth = await resolveAuth(services, request)
     if (!auth) {
       return reply.code(401).send({ error: 'unauthorized' })
@@ -72,7 +72,7 @@ export function registerStationRoutes(app: FastifyInstance, services: AppService
     }
   }
 
-  async function handleUpgradeBuilding(request: any, reply: any) {
+  async function handleUpgradeBuilding(request: FastifyRequest, reply: FastifyReply) {
     const auth = await resolveAuth(services, request)
     if (!auth) {
       return reply.code(401).send({ error: 'unauthorized' })

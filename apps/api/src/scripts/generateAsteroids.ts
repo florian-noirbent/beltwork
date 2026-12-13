@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { inspect } from 'node:util'
 import { z } from 'zod'
 import { loadMapConfig } from '../map/config.js'
 import { findConstrainedPoint, type Point, type WorldBounds } from '../map/placement.js'
@@ -136,8 +137,8 @@ export async function main() {
     const missingCount = Math.max(targetNonDepletedAsteroids - currentNonDepleted, 0)
 
     if (missingCount === 0) {
-      console.log(
-        `No generation needed. Non-depleted asteroids already at ${currentNonDepleted}/${targetNonDepletedAsteroids}.`,
+      process.stdout.write(
+        `No generation needed. Non-depleted asteroids already at ${currentNonDepleted}/${targetNonDepletedAsteroids}.\n`,
       )
       return
     }
@@ -169,8 +170,8 @@ export async function main() {
 
     const finalCount = finalCountRow?.count ?? currentNonDepleted + toInsert.length
 
-    console.log(
-      `Generated ${toInsert.length} asteroids. Non-depleted total: ${finalCount}/${targetNonDepletedAsteroids}.`,
+    process.stdout.write(
+      `Generated ${toInsert.length} asteroids. Non-depleted total: ${finalCount}/${targetNonDepletedAsteroids}.\n`,
     )
   } finally {
     await pool.end()
@@ -183,7 +184,7 @@ const isDirectExecution =
 
 if (isDirectExecution) {
   main().catch((error) => {
-    console.error('Asteroid generation failed:', error)
+    process.stderr.write(`Asteroid generation failed: ${inspect(error)}\n`)
     process.exitCode = 1
   })
 }

@@ -1,30 +1,24 @@
 import { eq } from 'drizzle-orm'
-import { describe, expect, it, vi } from 'vitest'
-import { db, pool } from '../db/client.js'
+import { describe, expect, it } from 'vitest'
+import { z } from 'zod'
+import { pool } from '../db/client.js'
 import { domainEvents } from '../db/schema.js'
-import type { AppServices } from '../types/api.js'
+import { createTestServices } from '../test/createTestServices.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
+import { createTestLogger } from '../test/testLogger.js'
 import {
   acquireStationLeaseLock,
   processDueDomainEventById,
   releaseStationLeaseLock,
 } from './domain-events.service.js'
-import { buildGameDomainEventHandlerRegistry } from './domain-events/game-domain-event-registry.js'
-import type { DomainEventHandlerRegistry } from './domain-events/types.js'
+import { registerDomainEventHandler } from './domain-events/types.js'
 import { STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE } from './station.service.js'
 
-const services = {
-  db,
-  domainEventHandlers: buildGameDomainEventHandlerRegistry(),
-} as unknown as AppServices
+const services = createTestServices()
 
-function buildTestServices(
-  domainEventHandlers: DomainEventHandlerRegistry<AppServices>,
-): AppServices {
-  return {
-    db,
-    domainEventHandlers,
-  } as unknown as AppServices
+function parseValuePayload(payloadJson: unknown): { value: number } | null {
+  const parsed = z.object({ value: z.number() }).safeParse(payloadJson)
+  return parsed.success ? { value: parsed.data.value } : null
 }
 
 async function seedStation(stationId: string, playerId: string) {
@@ -65,7 +59,7 @@ async function eventExists(eventId: string): Promise<boolean> {
 }
 
 async function journalEntryCount(): Promise<number> {
-  const queryResult = await pool.query(
+  const queryResult = await pool.query<{ count: number }>(
     `select count(*)::integer as count from player_journal_entries`,
   )
   return queryResult.rows[0]?.count ?? 0
@@ -153,24 +147,16 @@ describe('processDueDomainEventById', () => {
       await seedStation(stationId, playerId)
 
       let handledPayload: unknown = null
-      const testServices = buildTestServices({
-        [eventType]: {
-          requiresStationLock: false,
-          parsePayload(payloadJson) {
-            if (
-              typeof payloadJson === 'object' &&
-              payloadJson !== null &&
-              'value' in payloadJson &&
-              typeof (payloadJson as { value: unknown }).value === 'number'
-            ) {
-              return { value: (payloadJson as { value: number }).value }
-            }
-            return null
-          },
-          async handle(input) {
-            handledPayload = input.payload
-            await input.tx.delete(domainEvents).where(eq(domainEvents.id, input.eventId))
-          },
+      const testServices = createTestServices({
+        domainEventHandlers: {
+          [eventType]: registerDomainEventHandler({
+            requiresStationLock: false,
+            parsePayload: parseValuePayload,
+            async handle(input) {
+              handledPayload = input.payload
+              await input.tx.delete(domainEvents).where(eq(domainEvents.id, input.eventId))
+            },
+          }),
         },
       })
 
@@ -205,7 +191,8 @@ describe('processDueDomainEventById', () => {
       const eventId = '00000000-0000-0000-0000-000000000341'
       await seedStation(stationId, playerId)
 
-      const testServices = buildTestServices({})
+      const logger = createTestLogger()
+      const testServices = createTestServices({ domainEventHandlers: {}, logger })
       await insertDomainEvent({
         eventId,
         stationId,
@@ -214,24 +201,20 @@ describe('processDueDomainEventById', () => {
         dueAt: new Date('2026-03-11T18:31:00.000Z'),
       })
 
-      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      try {
-        const result = await processDueDomainEventById(
-          testServices,
-          eventId,
-          new Date('2026-03-11T18:31:01.000Z'),
-          { lockedBy: 'agent-test' },
-        )
+      const result = await processDueDomainEventById(
+        testServices,
+        eventId,
+        new Date('2026-03-11T18:31:01.000Z'),
+        { lockedBy: 'agent-test' },
+      )
 
-        expect(result).toBe('processed')
-        expect(await eventExists(eventId)).toBe(false)
-        expect(warnSpy).toHaveBeenCalledWith(
-          expect.stringContaining('domain_event_unsupported_type'),
-        )
-        expect(await journalEntryCount()).toBe(0)
-      } finally {
-        warnSpy.mockRestore()
-      }
+      expect(result).toBe('processed')
+      expect(await eventExists(eventId)).toBe(false)
+      expect(logger.warn).toHaveBeenCalledWith(
+        { eventId, eventType: 'tests.domain-events.unsupported.v1' },
+        'domain_event_unsupported_type',
+      )
+      expect(await journalEntryCount()).toBe(0)
     },
   )
 
@@ -247,16 +230,21 @@ describe('processDueDomainEventById', () => {
       await seedStation(stationId, playerId)
 
       let handleCalled = false
-      const testServices = buildTestServices({
-        [eventType]: {
-          requiresStationLock: false,
-          parsePayload() {
-            return null
-          },
-          async handle() {
-            handleCalled = true
-          },
+      const logger = createTestLogger()
+      const testServices = createTestServices({
+        domainEventHandlers: {
+          [eventType]: registerDomainEventHandler({
+            requiresStationLock: false,
+            parsePayload() {
+              return null
+            },
+            handle() {
+              handleCalled = true
+              return Promise.resolve()
+            },
+          }),
         },
+        logger,
       })
 
       await insertDomainEvent({
@@ -267,25 +255,18 @@ describe('processDueDomainEventById', () => {
         dueAt: new Date('2026-03-11T18:32:00.000Z'),
       })
 
-      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      try {
-        const result = await processDueDomainEventById(
-          testServices,
-          eventId,
-          new Date('2026-03-11T18:32:01.000Z'),
-          { lockedBy: 'agent-test' },
-        )
+      const result = await processDueDomainEventById(
+        testServices,
+        eventId,
+        new Date('2026-03-11T18:32:01.000Z'),
+        { lockedBy: 'agent-test' },
+      )
 
-        expect(result).toBe('processed')
-        expect(handleCalled).toBe(false)
-        expect(await eventExists(eventId)).toBe(false)
-        expect(warnSpy).toHaveBeenCalledWith(
-          expect.stringContaining('domain_event_invalid_payload'),
-        )
-        expect(await journalEntryCount()).toBe(0)
-      } finally {
-        warnSpy.mockRestore()
-      }
+      expect(result).toBe('processed')
+      expect(handleCalled).toBe(false)
+      expect(await eventExists(eventId)).toBe(false)
+      expect(logger.warn).toHaveBeenCalledWith({ eventId }, 'domain_event_invalid_payload')
+      expect(await journalEntryCount()).toBe(0)
     },
   )
 
@@ -304,42 +285,24 @@ describe('processDueDomainEventById', () => {
 
       let lockedHandleCalls = 0
       let unlockedHandleCalls = 0
-      const testServices = buildTestServices({
-        [lockedType]: {
-          requiresStationLock: true,
-          parsePayload(payloadJson) {
-            if (
-              typeof payloadJson === 'object' &&
-              payloadJson !== null &&
-              'value' in payloadJson &&
-              typeof (payloadJson as { value: unknown }).value === 'number'
-            ) {
-              return { value: (payloadJson as { value: number }).value }
-            }
-            return null
-          },
-          async handle(input) {
-            lockedHandleCalls += 1
-            await input.tx.delete(domainEvents).where(eq(domainEvents.id, input.eventId))
-          },
-        },
-        [unlockedType]: {
-          requiresStationLock: false,
-          parsePayload(payloadJson) {
-            if (
-              typeof payloadJson === 'object' &&
-              payloadJson !== null &&
-              'value' in payloadJson &&
-              typeof (payloadJson as { value: unknown }).value === 'number'
-            ) {
-              return { value: (payloadJson as { value: number }).value }
-            }
-            return null
-          },
-          async handle(input) {
-            unlockedHandleCalls += 1
-            await input.tx.delete(domainEvents).where(eq(domainEvents.id, input.eventId))
-          },
+      const testServices = createTestServices({
+        domainEventHandlers: {
+          [lockedType]: registerDomainEventHandler({
+            requiresStationLock: true,
+            parsePayload: parseValuePayload,
+            async handle(input) {
+              lockedHandleCalls += 1
+              await input.tx.delete(domainEvents).where(eq(domainEvents.id, input.eventId))
+            },
+          }),
+          [unlockedType]: registerDomainEventHandler({
+            requiresStationLock: false,
+            parsePayload: parseValuePayload,
+            async handle(input) {
+              unlockedHandleCalls += 1
+              await input.tx.delete(domainEvents).where(eq(domainEvents.id, input.eventId))
+            },
+          }),
         },
       })
 
@@ -443,7 +406,7 @@ describe('processDueDomainEventById', () => {
       expect(lockContended).toBe('lock_contended')
 
       const [buildingDuringLock] = (
-        await pool.query(
+        await pool.query<{ level: number; upgrade_started_at: Date | null }>(
           `select level, upgrade_started_at from station_buildings where id = $1 limit 1`,
           [buildingId],
         )
@@ -452,7 +415,9 @@ describe('processDueDomainEventById', () => {
       expect(buildingDuringLock?.upgrade_started_at).not.toBeNull()
 
       const [eventDuringLock] = (
-        await pool.query(`select id from domain_events where id = $1 limit 1`, [eventId])
+        await pool.query<{ id: string }>(`select id from domain_events where id = $1 limit 1`, [
+          eventId,
+        ])
       ).rows
       expect(eventDuringLock?.id).toBe(eventId)
 
@@ -467,7 +432,7 @@ describe('processDueDomainEventById', () => {
       expect(processed).toBe('processed')
 
       const [buildingAfterProcess] = (
-        await pool.query(
+        await pool.query<{ level: number; upgrade_started_at: Date | null }>(
           `select level, upgrade_started_at from station_buildings where id = $1 limit 1`,
           [buildingId],
         )

@@ -2,8 +2,8 @@ import { and, asc, eq, inArray, isNull, lte, sql } from 'drizzle-orm'
 import { domainEvents, simulationLocks } from '../db/schema.js'
 import type { AppServices } from '../types/api.js'
 import type {
-  DomainEventHandlerDefinition,
   DomainEventHandlerRegistry,
+  RegisteredDomainEventHandler,
 } from './domain-events/types.js'
 
 export const DEFAULT_STATION_LOCK_LEASE_MS = 30_000
@@ -34,7 +34,7 @@ function resolveHandlerRegistry(services: AppServices): DomainEventHandlerRegist
 function resolveHandler(
   registry: DomainEventHandlerRegistry<AppServices>,
   eventType: string,
-): DomainEventHandlerDefinition<any, AppServices> | undefined {
+): RegisteredDomainEventHandler<AppServices> | undefined {
   return registry[eventType]
 }
 
@@ -134,15 +134,16 @@ export async function processDueDomainEventById(
   }
 
   if (!eventRow.stationId) {
-    console.warn(`domain_event_invalid_station_id eventId=${eventRow.id}`)
+    services.logger.warn({ eventId: eventRow.id }, 'domain_event_invalid_station_id')
     await deleteDomainEventById(services, eventRow.id)
     return 'processed'
   }
 
   const handler = resolveHandler(registry, eventRow.eventType)
   if (!handler) {
-    console.warn(
-      `domain_event_unsupported_type eventId=${eventRow.id} eventType=${eventRow.eventType}`,
+    services.logger.warn(
+      { eventId: eventRow.id, eventType: eventRow.eventType },
+      'domain_event_unsupported_type',
     )
     await deleteDomainEventById(services, eventRow.id)
     return 'processed'
@@ -183,34 +184,34 @@ export async function processDueDomainEventById(
       }
 
       if (!lockedEvent.stationId) {
-        console.warn(`domain_event_invalid_station_id eventId=${lockedEvent.id}`)
+        services.logger.warn({ eventId: lockedEvent.id }, 'domain_event_invalid_station_id')
         await tx.delete(domainEvents).where(eq(domainEvents.id, lockedEvent.id))
         return
       }
 
       const lockedHandler = resolveHandler(registry, lockedEvent.eventType)
       if (!lockedHandler) {
-        console.warn(
-          `domain_event_unsupported_type eventId=${lockedEvent.id} eventType=${lockedEvent.eventType}`,
+        services.logger.warn(
+          { eventId: lockedEvent.id, eventType: lockedEvent.eventType },
+          'domain_event_unsupported_type',
         )
         await tx.delete(domainEvents).where(eq(domainEvents.id, lockedEvent.id))
         return
       }
 
-      const parsedPayload = lockedHandler.parsePayload(lockedEvent.payloadJson)
-      if (!parsedPayload) {
-        console.warn(`domain_event_invalid_payload eventId=${lockedEvent.id}`)
+      const handleEvent = lockedHandler.preparePayload(lockedEvent.payloadJson)
+      if (!handleEvent) {
+        services.logger.warn({ eventId: lockedEvent.id }, 'domain_event_invalid_payload')
         await tx.delete(domainEvents).where(eq(domainEvents.id, lockedEvent.id))
         return
       }
 
-      await lockedHandler.handle({
+      await handleEvent({
         tx,
         services,
         eventId: lockedEvent.id,
         stationId: lockedEvent.stationId,
         now,
-        payload: parsedPayload,
       })
     })
   } finally {

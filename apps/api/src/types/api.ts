@@ -1,4 +1,5 @@
-import type { db } from '../db/client.js'
+import type { FastifyBaseLogger } from 'fastify'
+import type { Database } from '../db/client.js'
 import type { env } from '../config.js'
 import type { DomainEventHandlerRegistry } from '../services/domain-events/types.js'
 
@@ -19,6 +20,14 @@ export type BuildServerOptions = {
   verifyGoogleIdToken?: VerifyGoogleIdToken
 }
 
+/**
+ * Error envelope returned by routes: a stable error code and, for validation errors, the issues.
+ */
+export type ApiErrorResponse = {
+  error: string
+  details?: unknown[]
+}
+
 export type AuthProfile = {
   id: string
   display_name: string
@@ -27,6 +36,19 @@ export type AuthProfile = {
   google_linked: boolean
   google_linked_email: string
 }
+
+export type SessionBootstrapResponse =
+  | { authenticated: false }
+  | { authenticated: true; profile: AuthProfile }
+
+/**
+ * Body of a successful sign-in, registration or profile response: the authenticated variant of
+ * `SessionBootstrapResponse`.
+ */
+export type AuthenticatedSessionResponse = Extract<
+  SessionBootstrapResponse,
+  { authenticated: true }
+>
 
 export type StationSnapshotResponse = {
   id: string
@@ -113,8 +135,15 @@ export type ResolvedAuthSession = {
   playerId: string
 }
 
+/**
+ * Logger used by services. In the server it is the Fastify (pino) logger, so log lines carry the
+ * same format and level settings as request logs.
+ */
+export type AppLogger = Pick<FastifyBaseLogger, 'debug' | 'info' | 'warn' | 'error'>
+
 export type AppServices = {
-  db: typeof db
+  db: Database
+  logger: AppLogger
   env: typeof env
   checkReadiness: () => Promise<void>
   verifyGoogleIdToken: VerifyGoogleIdToken

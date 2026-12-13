@@ -10,8 +10,9 @@ import { buildServerWithServices } from './server.js'
 async function start() {
   const { app: server, services } = buildServerWithServices()
   const stopDomainEventsAgent = startDomainEventsAgent(services)
-  server.addHook('onClose', async () => {
+  server.addHook('onClose', (_instance, done) => {
     stopDomainEventsAgent()
+    done()
   })
 
   try {
@@ -28,4 +29,4 @@ async function start() {
 /**
  * Starts the API runtime on module load.
  */
-start()
+void start()

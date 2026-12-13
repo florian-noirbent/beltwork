@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { asteroid, stationInventory, stations } from '../db/schema.js'
 import { startupResources } from '../station/newStationConfig.js'
+import type { Database } from '../db/client.js'
+import { createTestServices } from '../test/createTestServices.js'
+import { createTestLogger } from '../test/testLogger.js'
 
 vi.mock('../map/config.js', () => ({
   loadMapConfig: vi.fn(),
@@ -101,7 +104,8 @@ function createFakeDb(options: FakeDbOptions) {
     },
   }
 
-  return { db, captures }
+  // The fake implements only the query chains createStationForPlayer uses, so it is cast once here.
+  return { db: db as unknown as Database, captures }
 }
 
 describe('createStationForPlayer', () => {
@@ -134,10 +138,7 @@ describe('createStationForPlayer', () => {
       usedFallback: false,
     })
 
-    const stationId = await createStationForPlayer(
-      { db } as unknown as Parameters<typeof createStationForPlayer>[0],
-      'player-1',
-    )
+    const stationId = await createStationForPlayer(createTestServices({ db }), 'player-1')
 
     expect(stationId).toBe('st-new')
     expect(captures.insertedStationValues).toEqual({
@@ -177,17 +178,13 @@ describe('createStationForPlayer', () => {
       usedFallback: true,
     })
 
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    await createStationForPlayer(
-      { db } as unknown as Parameters<typeof createStationForPlayer>[0],
-      'player-2',
-    )
+    const logger = createTestLogger()
+    await createStationForPlayer(createTestServices({ db, logger }), 'player-2')
 
-    expect(warnSpy).toHaveBeenCalledWith(
-      'station_spawn_fallback playerId=player-2 maxAttempts=5000 x=42 y=24',
+    expect(logger.warn).toHaveBeenCalledWith(
+      { playerId: 'player-2', maxAttempts: 5000, x: 42, y: 24 },
+      'station_spawn_fallback',
     )
-
-    warnSpy.mockRestore()
   })
 
   it('returns existing station id when insert conflicts and skips startup inventory insert', async () => {
@@ -203,10 +200,7 @@ describe('createStationForPlayer', () => {
       usedFallback: false,
     })
 
-    const stationId = await createStationForPlayer(
-      { db } as unknown as Parameters<typeof createStationForPlayer>[0],
-      'player-3',
-    )
+    const stationId = await createStationForPlayer(createTestServices({ db }), 'player-3')
 
     expect(stationId).toBe('st-existing')
     expect(captures.insertedInventoryValues).toBeNull()
@@ -216,21 +210,19 @@ describe('createStationForPlayer', () => {
 describe('createStationBuildingForPlayer', () => {
   it('rejects out-of-range slot index', async () => {
     await expect(
-      createStationBuildingForPlayer(
-        { db: {} } as unknown as Parameters<typeof createStationBuildingForPlayer>[0],
-        'player-1',
-        { buildingType: 'fusion_reactor', slotIndex: 11 },
-      ),
+      createStationBuildingForPlayer(createTestServices(), 'player-1', {
+        buildingType: 'fusion_reactor',
+        slotIndex: 11,
+      }),
     ).rejects.toMatchObject({ message: 'invalid_slot_index' })
   })
 
   it('rejects unsupported building type', async () => {
     await expect(
-      createStationBuildingForPlayer(
-        { db: {} } as unknown as Parameters<typeof createStationBuildingForPlayer>[0],
-        'player-1',
-        { buildingType: 'unknown_building', slotIndex: 1 },
-      ),
+      createStationBuildingForPlayer(createTestServices(), 'player-1', {
+        buildingType: 'unknown_building',
+        slotIndex: 1,
+      }),
     ).rejects.toMatchObject({ message: 'unsupported_building_type' })
   })
 })

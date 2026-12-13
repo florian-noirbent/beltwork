@@ -23,23 +23,18 @@
 
 ### Lint Rule Set
 
-| Files                                 | Rules                                                                                                                                                                 |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scripts/**/*.mjs`, root `*.mjs`      | `@eslint/js` recommended, Node globals.                                                                                                                               |
-| `apps/web/**/*.{ts,tsx}`              | `@eslint/js` recommended, `typescript-eslint` recommended, `react-hooks` recommended, `react-refresh` (Vite preset), browser globals.                                 |
-| `apps/api/**/*.ts`                    | `@eslint/js` recommended, `typescript-eslint` recommended, Node globals.                                                                                              |
-| `apps/api/src/**/*.ts`                | Adds `no-console`. Log through the Fastify logger (`app.log`, `request.log`) instead.                                                                                 |
-| `apps/api/src/**/*.ts` (except tests) | Adds `typescript-eslint` recommended-type-checked, including `no-floating-promises` and the `no-unsafe-*` rules. Uses type information from `apps/api/tsconfig.json`. |
+| Files                            | Rules                                                                                                                                                                                                                                                                                                                      |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scripts/**/*.mjs`, root `*.mjs` | `@eslint/js` recommended, Node globals.                                                                                                                                                                                                                                                                                    |
+| `apps/web/**/*.{ts,tsx}`         | `@eslint/js` recommended, `typescript-eslint` recommended, `react-hooks` recommended, `react-refresh` (Vite preset), browser globals.                                                                                                                                                                                      |
+| `apps/api/**/*.ts`               | `@eslint/js` recommended, `typescript-eslint` recommended, Node globals.                                                                                                                                                                                                                                                   |
+| `apps/api/src/**/*.ts`           | Adds `typescript-eslint` recommended-type-checked (including `no-floating-promises` and the `no-unsafe-*` rules) with type information from `apps/api/tsconfig.test.json`, which covers tests too. Adds `no-console`: log through the Fastify logger (`app.log`, `request.log`, or `services.logger` in services) instead. |
 
 `@typescript-eslint/no-explicit-any` is an error in every TypeScript block.
 
 The web block has no type-aware rules yet: it uses `typescript-eslint` recommended without type
 information. Turning on recommended-type-checked for `apps/web` is deferred to a later roadmap
 item, once the web lint work (P0-02a, P0-02b) has made web lint pass.
-
-Temporary exceptions: the API does not pass all of these rules yet. The blocks named
-`beltwork/api-pending` and `beltwork/api-pending-type-aware` in `eslint.config.mjs` lower the
-failing rules to warnings until the code is fixed.
 
 ## Command Usage
 
@@ -48,4 +43,4 @@ failing rules to warnings until the code is fixed.
 - Lint everything (scripts, web, API): `npm run lint`. It fails until the web lint work (P0-02a,
   P0-02b) lands, because `apps/web` still has lint errors.
 - Lint one workspace: `npm run lint --workspace @beltwork/web` or `--workspace @beltwork/api`
-- Typecheck the API and web: `npm run typecheck`
+- Typecheck the API (source and tests) and web: `npm run typecheck`

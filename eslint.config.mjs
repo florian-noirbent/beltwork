@@ -11,9 +11,6 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 // import.meta.dirname needs Node 20.11, and engines allows any Node 20.
 const repoRoot = dirname(fileURLToPath(import.meta.url))
 
-const apiSourceFiles = ['apps/api/src/**/*.ts']
-const apiTestFiles = ['apps/api/src/**/*.test.ts']
-
 /**
  * Single ESLint flat config for the whole monorepo.
  *
@@ -63,52 +60,18 @@ export default defineConfig([
   },
 
   {
-    name: 'beltwork/api-type-aware',
-    files: apiSourceFiles,
-    // Test files are not part of apps/api/tsconfig.json yet, so they cannot be linted with type
-    // information. They still get the rules of the `beltwork/api` and `beltwork/api-source` blocks.
-    ignores: apiTestFiles,
+    name: 'beltwork/api-source',
+    files: ['apps/api/src/**/*.ts'],
     extends: [tseslint.configs.recommendedTypeChecked],
     languageOptions: {
       parserOptions: {
-        project: './apps/api/tsconfig.json',
+        // tsconfig.test.json covers all of src, tests included.
+        project: './apps/api/tsconfig.test.json',
         tsconfigRootDir: repoRoot,
       },
     },
-  },
-
-  {
-    name: 'beltwork/api-source',
-    files: apiSourceFiles,
     rules: {
       'no-console': 'error',
-    },
-  },
-
-  // Rules the API does not pass yet. They are warnings until P0-04 (remove `any` and `console`
-  // from the API) fixes the code and deletes these two blocks.
-  {
-    name: 'beltwork/api-pending',
-    files: apiSourceFiles,
-    rules: {
-      '@typescript-eslint/no-explicit-any': 'warn',
-      'no-console': 'warn',
-      'no-empty': 'warn',
-    },
-  },
-  {
-    name: 'beltwork/api-pending-type-aware',
-    files: apiSourceFiles,
-    ignores: apiTestFiles,
-    rules: {
-      '@typescript-eslint/no-floating-promises': 'warn',
-      '@typescript-eslint/no-redundant-type-constituents': 'warn',
-      '@typescript-eslint/no-unsafe-argument': 'warn',
-      '@typescript-eslint/no-unsafe-assignment': 'warn',
-      '@typescript-eslint/no-unsafe-call': 'warn',
-      '@typescript-eslint/no-unsafe-member-access': 'warn',
-      '@typescript-eslint/no-unsafe-return': 'warn',
-      '@typescript-eslint/require-await': 'warn',
     },
   },
 ])
