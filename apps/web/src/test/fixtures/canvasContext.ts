@@ -58,3 +58,16 @@ export function createCanvasContextDouble(): {
   // The double implements the members the app uses; the assertion covers the rest of the type.
   return { context: members as CanvasRenderingContext2D, spies }
 }
+
+/**
+ * Makes every canvas return one shared context double, so a page test can assert on what the page
+ * drew across redraws. Call it inside a test or `beforeEach`, after the shared setup has installed
+ * its `getContext` spy; the shared teardown restores it.
+ *
+ * @returns The spies of the shared context double.
+ */
+export function captureCanvasDrawing(): CanvasContextSpies {
+  const { context, spies } = createCanvasContextDouble()
+  vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation(() => context)
+  return spies
+}

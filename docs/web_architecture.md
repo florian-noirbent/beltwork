@@ -83,9 +83,18 @@ This avoids prop drilling and keeps pages focused on UI behavior.
 
 Patterns used heavily:
 
-- `useEffect` for initial fetch and async lifecycle work
+- `useEffect` for initial fetch, async lifecycle work, timers and subscriptions to browser APIs
+  (`ResizeObserver`), and for drawing on the canvas
 - `useMemo` for derived collections (`mapEntities`, selected entity)
 - `useCallback` for stable action handlers passed to child components
+- `useEffectEvent` for logic an effect calls but must not depend on (queueing journal banners)
+
+Effects never call `setState` synchronously in their body (enforced by
+`react-hooks/set-state-in-effect`). Values that follow from props or state are computed during
+render. State that must be adjusted when an input changes is adjusted during render with a guard
+(see `useCanvasCamera`, section 13.1), following
+[Adjusting some state when a prop changes](https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes).
+Effects only call `setState` from callbacks (timers, observers, resolved promises).
 
 ## 5. Runtime Composition (Route and Provider Tree)
 
@@ -257,7 +266,8 @@ Canvas-based world map screen.
 
 Core responsibilities:
 
-- Camera state: `scale`, `offset`, clamped to API `world_bounds`
+- Camera through `useCanvasCamera`: starts at 100% centred on the player station once its
+  position is known, clamped to API `world_bounds`
 - Pointer and wheel interactions (pan/zoom/select/hover)
 - Canvas rendering using renderer registry + canvas utility functions
 - Right-side panel rendering via `AbstractPanel`
@@ -269,7 +279,10 @@ Canvas-based station home screen.
 Core responsibilities:
 
 - Builds slot entities from fixed layout + `buildings[].slotIndex`
-- Camera state and clamped pan/zoom over station background image
+- Camera through `useCanvasCamera`: starts centred at the scale where the station image covers
+  the canvas, with clamped pan/zoom over it
+- Redraws the canvas every 250 ms while a building upgrades, so its progress bar advances; each
+  draw computes the progress for the time of that draw
 - Slot hover/select hit detection
 - Build and upgrade action dispatch
 - Right-side contextual panel rendering via station renderer registry
@@ -381,11 +394,26 @@ sequenceDiagram
 
 Map and station canvases both implement:
 
-- Resize-aware canvas dimensions (`ResizeObserver`)
-- Camera transforms (`scale`, `offset`)
+- Resize-aware canvas dimensions and camera transforms (`scale`, `offset`) through
+  `pages/render/useCanvasCamera.ts`
 - Pointer world-coordinate conversion
 - Drag-threshold protection to avoid accidental click-select during pan
 - Overlay panel opening on selected entity
+
+`useCanvasCamera({ scene, getInitialView, clampOffset })` owns the camera of both pages:
+
+- Measures the canvas container with a `ResizeObserver`. A measurement that matches the stored
+  size keeps the stored object, so it does not re-render the page.
+- Applies the page's initial view once, the first time `getInitialView` returns one (the map waits
+  for the player position).
+- Passes `scene` (the map world bounds, or the station image size) to `getInitialView` and
+  `clampOffset`; the pages read their scene from that argument, not from a module constant.
+- Clamps the stored view with the page's `clampOffset` on every render and on every `setView`
+  call, and stores the result only when it differs from the stored view. Since a stored view is
+  already clamped, that happens only after the canvas size or the scene changed. The clamped offset
+  is stored, so a later resize starts from it. Because the result is compared, not the inputs,
+  `scene` may be a new object on every render; `clampOffset` must be pure and idempotent.
+- Makes these adjustments during render, so a frame is never drawn with an unclamped view.
 
 ## 13.2 Map Camera
 
@@ -400,7 +428,8 @@ Defined in `pages/map/render/mapCanvas.ts`:
 
 Defined in `pages/station/render/stationScene.ts`:
 
-- `clampCameraOffset(...)` clamps view to station background image bounds
+- `clampCameraOffset(..., imageSize)` clamps view to the bounds of a station image of the given
+  size
 - `drawStationScene(...)` paints background and slot overlays
 - Slot visuals differentiate empty platform vs building sprite
 - `findNearestStationSlotHit(...)` performs slot hit-test
@@ -444,7 +473,12 @@ Typed test doubles live in `src/test/fixtures/`:
   the context shape changes.
 - `canvasContext.ts` builds the 2D canvas context double (`createCanvasContextDouble()`) used by
   `setup.ts` and by the canvas drawing tests. It returns the context and its typed spies, so tests
-  assert on what was drawn without casting.
+  assert on what was drawn without casting. Page tests call `captureCanvasDrawing()` to make every
+  canvas share one double and read the camera from what was drawn (pan, zoom around the pointer,
+  upgrade progress).
+
+`src/test/fixtures/canvasViewport.ts` (`stubCanvasViewport(size)`) gives elements a fixed size and
+installs a `ResizeObserver` the test can trigger, for camera and hit-testing tests.
 
 Typical tests include:
 

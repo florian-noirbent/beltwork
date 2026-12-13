@@ -1,7 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { StationContext, type StationContextValue } from '../../features/station/stationContext'
+import { captureCanvasDrawing, type CanvasContextSpies } from '../../test/fixtures/canvasContext'
+import { stubCanvasViewport } from '../../test/fixtures/canvasViewport'
 import { buildStationContextValue } from '../../test/fixtures/stationContext'
 import { StationHomePage } from './StationHomePage'
 
@@ -194,5 +196,197 @@ describe('StationHomePage', () => {
     fireEvent.click(await screen.findByRole('button', { name: /go to map/i }))
 
     expect(await screen.findByText('Map route')).toBeInTheDocument()
+  })
+})
+
+describe('StationHomePage camera', () => {
+  // An 800x600 viewport covers the 1536x1024 station image at scale 600 / 1024 (59%), which
+  // leaves a 900px wide image centred at offset x = -50.
+
+  function getStationCanvas() {
+    const canvas = document.querySelector('canvas')
+    if (!canvas) {
+      throw new Error('canvas_not_found')
+    }
+    return canvas
+  }
+
+  // One act per tick, so React renders (and the canvas redraws) after each one.
+  function advanceFourTicks() {
+    for (let tick = 0; tick < 4; tick += 1) {
+      act(() => {
+        vi.advanceTimersByTime(250)
+      })
+    }
+  }
+
+  function countCanvasDraws() {
+    return vi.mocked(HTMLCanvasElement.prototype.getContext).mock.calls.length
+  }
+
+  // jsdom never loads images. Report them as loaded so the page draws the full scene.
+  function stubLoadedImages() {
+    vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true)
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(1536)
+    vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(1024)
+  }
+
+  /**
+   * Reads the camera of the latest draw from where the station image was drawn.
+   *
+   * @returns Offset and drawn size of the station image.
+   */
+  function getDrawnBackground(spies: CanvasContextSpies) {
+    const backgroundDraws = spies.drawImage.mock.calls.filter(
+      ([image]) =>
+        image instanceof HTMLImageElement && image.src.endsWith('/assets/page/station_map.png'),
+    )
+    const latest = backgroundDraws.at(-1)
+    if (!latest) {
+      throw new Error('station_image_not_drawn')
+    }
+    const [, x, y, width, height] = latest
+    return { x, y, width, height }
+  }
+
+  /**
+   * Reads the latest upgrade progress bar: its track and its fill are the last two rectangles
+   * filled in a draw of an upgrading building.
+   *
+   * @returns Fraction of the track that the fill covers.
+   */
+  function getDrawnUpgradeProgress(spies: CanvasContextSpies) {
+    const [track, fill] = spies.fillRect.mock.calls.slice(-2)
+    return fill[2] / track[2]
+  }
+
+  function buildUpgradingBuilding(upgradeFinishAt: string) {
+    return {
+      id: 'building-1',
+      type: 'storage',
+      level: 1,
+      status: 'upgrading' as const,
+      upgradeFinishAt,
+      slotIndex: 1,
+    }
+  }
+
+  it('starts zoomed to cover the viewport', () => {
+    stubCanvasViewport({ width: 800, height: 600 })
+    renderWithState(buildBaseState())
+
+    expect(screen.getByText('Zoom: 59%')).toBeInTheDocument()
+  })
+
+  it('keeps the zoom and clamps the offset again when the canvas is resized', async () => {
+    const viewport = stubCanvasViewport({ width: 800, height: 600 })
+    renderWithState(buildBaseState())
+
+    // In a 1600px viewport the 900px image is centred: offset x moves from -50 to 350.
+    act(() => {
+      viewport.resize({ width: 1600, height: 600 })
+    })
+
+    expect(screen.getByText('Zoom: 59%')).toBeInTheDocument()
+    fireEvent.pointerUp(getStationCanvas(), { clientX: 655, clientY: 194 })
+    expect(await screen.findByRole('heading', { name: /empty slot #1/i })).toBeInTheDocument()
+  })
+
+  it('zooms in by 10% per wheel step', () => {
+    stubCanvasViewport({ width: 800, height: 600 })
+    renderWithState(buildBaseState())
+
+    fireEvent.wheel(getStationCanvas(), { deltaY: -100, clientX: 400, clientY: 300 })
+
+    expect(screen.getByText('Zoom: 64%')).toBeInTheDocument()
+  })
+
+  it('pans by the pointer movement while dragging, within the image', () => {
+    stubCanvasViewport({ width: 800, height: 600 })
+    stubLoadedImages()
+    const spies = captureCanvasDrawing()
+    renderWithState(buildBaseState())
+    const canvas = getStationCanvas()
+
+    fireEvent.pointerDown(canvas, { clientX: 400, clientY: 300 })
+    fireEvent.pointerMove(canvas, { clientX: 370, clientY: 280 })
+
+    // x moves from -50 by -30. The image is exactly as tall as the canvas, so y stays at 0.
+    expect(getDrawnBackground(spies)).toEqual({ x: -80, y: 0, width: 900, height: 600 })
+
+    // The 900px image cannot move further left than 800 - 900 = -100.
+    fireEvent.pointerMove(canvas, { clientX: 200, clientY: 300 })
+    fireEvent.pointerUp(canvas, { clientX: 200, clientY: 300 })
+
+    expect(getDrawnBackground(spies)).toEqual({ x: -100, y: 0, width: 900, height: 600 })
+    expect(screen.queryByRole('heading', { name: /empty slot/i })).not.toBeInTheDocument()
+  })
+
+  it('zooms around the pointer, keeping the image point under it in place', () => {
+    stubCanvasViewport({ width: 800, height: 600 })
+    stubLoadedImages()
+    const spies = captureCanvasDrawing()
+    renderWithState(buildBaseState())
+
+    // At 600 / 1024 with offset (-50, 0), the pointer at (200, 300) is over image point
+    // (426.67, 512). Zooming 10% keeps it there, which moves the offset to (-75, -30).
+    fireEvent.wheel(getStationCanvas(), { deltaY: -100, clientX: 200, clientY: 300 })
+
+    const background = getDrawnBackground(spies)
+    expect(background.width).toBeCloseTo(990)
+    expect(background.height).toBeCloseTo(660)
+    expect(background.x).toBeCloseTo(-75)
+    expect(background.y).toBeCloseTo(-30)
+  })
+
+  it('draws upgrade progress for the time of the draw, not of the last tick', () => {
+    vi.useFakeTimers()
+    stubCanvasViewport({ width: 800, height: 600 })
+    stubLoadedImages()
+    const spies = captureCanvasDrawing()
+    // Upgrades take 60 s, so finishing in 30 s means half done.
+    const finishAt = new Date(Date.now() + 30_000).toISOString()
+    renderWithState(buildBaseState({ buildings: [buildUpgradingBuilding(finishAt)] }))
+
+    expect(getDrawnUpgradeProgress(spies)).toBeCloseTo(0.5)
+
+    // Move the clock without running the 250 ms ticker, then redraw through a zoom.
+    vi.setSystemTime(Date.now() + 6_000)
+    fireEvent.wheel(getStationCanvas(), { deltaY: -100, clientX: 400, clientY: 300 })
+
+    expect(getDrawnUpgradeProgress(spies)).toBeCloseTo(0.6)
+  })
+
+  it('redraws upgrade progress every 250 ms only while a building is upgrading', () => {
+    vi.useFakeTimers()
+    stubCanvasViewport({ width: 800, height: 600 })
+    const upgradingBuilding = buildUpgradingBuilding(new Date(Date.now() + 60_000).toISOString())
+    const view = renderWithState(buildBaseState({ buildings: [upgradingBuilding] }))
+
+    const drawsBeforeTicks = countCanvasDraws()
+    advanceFourTicks()
+    expect(countCanvasDraws() - drawsBeforeTicks).toBe(4)
+
+    view.rerender(
+      <MemoryRouter initialEntries={['/station']}>
+        <Routes>
+          <Route
+            path="/station"
+            element={
+              <StationContext.Provider
+                value={buildBaseState({
+                  buildings: [{ ...upgradingBuilding, status: 'idle', upgradeFinishAt: null }],
+                })}
+              >
+                <StationHomePage />
+              </StationContext.Provider>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    )
+    const drawsAfterUpgrade = countCanvasDraws()
+    advanceFourTicks()
+    expect(countCanvasDraws()).toBe(drawsAfterUpgrade)
   })
 })
