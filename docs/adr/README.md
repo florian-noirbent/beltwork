@@ -12,9 +12,10 @@ Write an ADR when a change:
 - picks between options that are hard to reverse later (data model, simulation model, locking,
   package layout, transport);
 - records one of the design decisions (`D1` to `D18`) listed in section 4 of the
-  [roadmap](../roadmap.md). The owner accepted the recommended defaults on 2026-12-13, as the
-  roadmap records; each decision still gets its ADR before the first roadmap item that depends on
-  it;
+  [roadmap](../roadmap.md). On 2026-12-13 the owner accepted the recommended defaults of the five
+  rows that change the game design document (D5, D6, D15, D17 and D18). The other rows proceed
+  with the recommended default. Each decision still gets its ADR before the first roadmap item
+  that depends on it;
 - sets a rule that later pull requests must follow.
 
 Routine changes, bug fixes and refactors that keep the existing design do not need one.
@@ -56,3 +57,4 @@ Fixing a typo, a broken link or a factual error about the code is allowed in pla
 | ------------------------------------------ | ------------------------------------------------ | -------- | ---------------- |
 | [0001](0001-tick-less-event-simulation.md) | Tick-less, event-driven simulation with catch-up | Accepted | D1               |
 | [0002](0002-package-boundaries.md)         | Package boundaries, and no `packages/db`         | Accepted | none             |
+| [0003](0003-station-settlement.md)         | Station settlement and locking                   | Accepted | D2               |

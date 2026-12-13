@@ -231,7 +231,96 @@ Migration path used in this branch:
 - `0004`: added temporary `stations.building_layout`
 - `0005`: backfilled `station_buildings.slot_index`, enforced constraints, dropped `building_layout`
 
-## 6. Future Work (Not Implemented Yet)
+## 6. Target Design: Station Settle Sequence (Phase 1, Not Current Behaviour)
+
+> **Status: target design, not implemented.** This section shows the sequence that roadmap
+> Phase 1 introduces. It is decided in
+> [ADR-0003](adr/0003-station-settlement.md). Sections 1 to 5 describe what the code does today.
+
+Today the API does not settle a station. `GET /v1/station` returns the stored rows, each change is
+applied by its own deferred event using the time at which the worker runs, and commands and event
+handlers use two different lock mechanisms (see the context of ADR-0003).
+
+In the target design, every code path that reads or changes a station runs the same five steps in
+one database transaction:
+
+1. Lock the station row.
+2. Load the station state.
+3. Simulate from `last_simulated_at` to the effective time, in the domain.
+4. Apply the command, if any, in the domain.
+5. Save the state and journal entries, and schedule one wake event at the next change.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Caller (route or worker)
+    participant S as settleStation use case
+    participant DB as Postgres
+    participant D as Domain (pure)
+
+    C->>S: settle(stationId, effectiveAt, command?)
+    Note over C,S: effectiveAt is the clock time for a request<br/>and the event due_at for a handler
+
+    S->>DB: BEGIN
+    S->>DB: SELECT ... FROM stations WHERE id = ? FOR NO KEY UPDATE
+    Note over S,DB: Step 1. A second transaction for the same station waits here
+    S->>DB: load buildings, inventory, timers
+    DB-->>S: state, lastSimulatedAt
+    Note over S: settleAt = max(lastSimulatedAt, effectiveAt)
+
+    S->>D: simulateStation(state, lastSimulatedAt, settleAt)
+    D-->>S: settled state, journal entries
+
+    opt a command was given
+        S->>D: apply command to the settled state
+        D-->>S: new state, or a typed error
+        Note over S,DB: A typed error rolls back the whole transaction,<br/>the settle included
+    end
+
+    S->>D: nextChangeAt(state)
+    D-->>S: next instant, or none
+
+    S->>DB: save changed rows, last_simulated_at = settleAt
+    S->>DB: insert journal entries (occurred at their own instants)
+    S->>DB: upsert the station.wake.v1 row due at the next instant, or delete it
+    S->>DB: COMMIT
+    Note over S,DB: The station lock is released by the commit
+    S-->>C: settled state
+```
+
+Rules that go with the sequence:
+
+- **Effective time.** A request uses the injected clock, read once. An event handler uses the
+  event's `due_at`, so an event processed late gives the same state as one processed on time.
+  Nothing in a service or handler reads the wall clock.
+- **Time never moves back.** The settle works with `max(last_simulated_at, effectiveAt)`, so
+  `last_simulated_at` only increases. A late event for a station that is already settled past its
+  due time changes nothing.
+- **A rejected command saves nothing.** A typed error from the command rolls back the transaction,
+  and the settle with it. The next settle computes the same state again.
+- **One wake event.** Each station has at most one `station.wake.v1` row in `domain_events`, due
+  at `nextChangeAt(state)`. The row has the fixed idempotency key `station.wake.v1:<stationId>`
+  and is upserted on the existing unique index on `idempotency_key`. Its handler runs the same
+  sequence with no command. A late or repeated wake changes nothing, because settling twice to the
+  same instant changes nothing.
+- **One station lock.** The lock is a `FOR NO KEY UPDATE` row lock on `stations` taken in step 1.
+  It excludes other settles of the same station, but not inserts that reference the station,
+  which `FOR UPDATE` would block. The `simulation_locks` table and the `requiresStationLock` flag
+  are removed.
+- **Lock order.** Station row, then the station's `domain_events` rows, then mining operation
+  rows, then asteroid rows. A transaction locks at most one station. The event processor
+  therefore locks the station first and claims the event row second, and treats an event that is
+  gone or no longer due as superseded. Market locks are added to this order by ADR-0009.
+- **Station-local settling.** Step 3 reads only rows the station owns. A value that comes from the
+  shared world (for example what a rig will mine) is fixed by a command and stored on a station
+  row before the simulation uses it.
+
+Roadmap items that build this: `P1-03` (clock and effective time), `P1-04` (event claiming),
+`P1-05` (station lock), `P1-06` (station state and repository), `P1-07a` (`simulateStation`,
+`nextChangeAt`) and `P1-07b` (the use case, the routes and the wake event). At first the sequence
+covers building upgrades. Mining keeps its own events until `P5-09`.
+
+## 7. Future Work (Not Implemented Yet)
 
 - Persistent factory job orchestration replacing in-memory scaffolding.
 - Full event-driven worker loop with durable processing of due domain events.

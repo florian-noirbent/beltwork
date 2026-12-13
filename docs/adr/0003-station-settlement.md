@@ -1,0 +1,391 @@
+# ADR-0003: Station settlement and locking
+
+- **Status:** Accepted
+- **Date:** 2026-12-13
+- **Roadmap decision:** D2 (station locking). It also states the rule from which D15 follows. D15
+  itself is closed by roadmap item `P5-08`.
+- **Supersedes:** none
+- **Superseded by:** none
+
+## Context
+
+ADR-0001 decides that a station is brought to the current time by a pure function before it is
+read or changed ("settle on request"), and that event handlers compute with the event's due time.
+It leaves three things open, and this record decides them: the exact sequence of a settle, the
+mechanism that keeps two transactions from changing one station at the same time (roadmap decision
+D2), and the order in which locks are taken.
+
+All paths below are under `apps/api/src`.
+
+### What exists today
+
+**Two lock mechanisms that do not exclude each other.**
+
+- _Lease rows for some event handlers._ The `simulation_locks` table (`db/schema.ts`) has one row
+  per locked station: `station_id` (primary key), `locked_by`, `locked_at` and `expires_at`. Each
+  handler declares `requiresStationLock` (`services/domain-events/types.ts`). When it is true,
+  `processDueDomainEventById` (`services/domain-events.service.ts`) calls
+  `acquireStationLeaseLock` before it opens the handler's transaction. The lease is an upsert that
+  succeeds only when no row exists or the existing row has expired. It lasts 30 seconds
+  (`DEFAULT_STATION_LOCK_LEASE_MS`), is never renewed, and is deleted by `releaseStationLeaseLock`
+  in a `finally` block. If the lease is held, the processor returns `lock_contended` and the agent
+  (`services/domain-events-agent.service.ts`) retries the event one second later.
+- _Only two of the four handlers ask for it._ `requiresStationLock` is `true` for
+  `station-building-upgrade-finalize.handler.ts` and `station-mining-rig-returned.handler.ts`, and
+  `false` for `station-mining-rig-arrived.handler.ts` and `station-mining-completed.handler.ts`.
+- _Row locks for commands._ No command reads `simulation_locks`. `createStationBuildingForPlayer`
+  (`services/station.service.ts`), `startMiningOperationForPlayer` and
+  `recallMiningOperationForPlayer` (`services/mining.service.ts`) run
+  `select id from stations where id = ... for update` inside their transaction. A recall then
+  locks the `mining_operations` row, and the `asteroid` row when it takes mined units.
+  `upgradeStationBuildingForPlayer` locks only the `station_buildings` row.
+
+The lease therefore keeps two workers from running the upgrade-finalize or rig-returned handler
+for one station at the same time, and nothing else. A command and a handler for the same station
+can run concurrently. The lease has further weaknesses:
+
+- It is taken and released by separate statements outside the handler's transaction. A process
+  that dies between the two leaves the row in place, and the station's lease-taking events wait
+  until it expires.
+- It expires by wall-clock time. A handler that runs longer than the lease loses its exclusion
+  while it is still working.
+- Expiry is compared with the `now` passed in by the calling process, not with database time, so
+  it depends on the clocks of the workers agreeing.
+
+**No consistent lock order.** Commands lock the station row first. Handlers lock it late, and only
+implicitly: every handler that changes something calls `touchStationSimulationTime`
+(`services/domain-events/game-domain-event-utils.ts`), an `UPDATE` of the `stations` row, after
+its other row locks. The three mining handlers lock the `mining_operations` row first with
+`FOR UPDATE`, and the mining-completed handler then locks the `asteroid` row in
+`decrementAsteroidRemainingUnits`. So a
+recall takes station, then operation, while a mining handler for the same operation takes
+operation, then station. The two can deadlock. Postgres then aborts one of them: the request
+fails, or the event stays in the table and is picked up again by a later poll.
+
+A handler can meet the station row even before that `UPDATE`. Each insert into `domain_events`,
+`player_journal_entries` or `station_inventory` checks the foreign key to `stations`, and for
+that check Postgres takes a `FOR KEY SHARE` lock on the station row, which waits for a command's
+`FOR UPDATE`. Any insert that references a station is therefore blocked by the commands' lock,
+whichever transaction makes it.
+
+The mining launch reads the `asteroid` row without a lock, and the rig-arrived handler reads the
+asteroid and checks for another miner (`isAsteroidOccupiedByMiningOperation`) without a lock. The
+one-miner rule is finally enforced by the partial unique index
+`mining_operations_active_asteroid_mining_unique_idx`.
+
+The processor reads the event row inside the transaction without locking it, so two workers can
+run the same event. The handlers tolerate this because each one first checks that the operation or
+building is still in the phase named by the payload. Event rows are deleted in both orders: a
+handler deletes its own event after it has read it, before or after it touches the station, and a
+recall deletes the queued arrival event while it holds the station row.
+
+`domain_events` has a unique index on `idempotency_key`
+(`domain_events_idempotency_key_unique_idx`). The column is not null and the index is not partial,
+so it covers every row.
+
+**Processing time instead of due time.** `DomainEventHandlerInput` carries `now` and no due time.
+The agent passes `new Date()` taken when it drains its queue, and `processDueDomainEventById` does
+not read the event's `due_at` at all. Handlers use `now` for everything: the start of the next
+phase (`miningPhaseStartedAt = input.now` in the rig-arrived handler, and
+`returnPhaseStartedAt = input.now` in `transitionToReturningAndEnqueue`), `completed_at` of the
+operation, the journal entry's `occurredAt`, and `stations.last_simulated_at`. An event processed
+late therefore shifts every later phase of the chain by the delay, and the journal shows when the
+worker ran, not when the thing happened. Commands that need a time call `new Date()` before their
+transaction starts, and so before any wait for a lock.
+
+**No settlement.** `getStationSnapshotForPlayer` reads the stored rows and writes nothing.
+`stations.last_simulated_at` is written by the handlers and read by no code. Each change has its
+own event type and its own handler (four today), and a later feature would add more chains of the
+same kind.
+
+**Mining outcomes depend on other stations.** What a rig brings back is decided when its events
+are processed, from the shared `asteroid` row: the rig-arrived handler turns the rig around if
+another operation is mining there or the asteroid is depleted, and sets the target to
+`min(cargo_capacity, remaining_units)`. The mining-completed handler takes what is left at that
+moment. The result depends on what other stations did in the meantime and on the order in which
+the worker processed their events. It cannot be computed from the station's own rows.
+
+### What is planned
+
+Phase 1 of the roadmap builds the simulation kernel: a clock port and effective event time
+(`P1-03`), event retries and row claiming (`P1-04`), one station lock (`P1-05`), a station
+aggregate and repository (`P1-06`), the pure `simulateStation` and `nextChangeAt` (`P1-07a`) and
+the `settleStation` use case with the wake event (`P1-07b`). Production (Phase 3), power, heat and
+storage (Phase 4), mining (Phase 5) and the market (Phase 6) are then added to the same sequence.
+This record must be accepted before `P1-05`.
+
+## Decision
+
+### 1. One settle sequence
+
+Every code path that reads or changes a station runs the same five steps inside one database
+transaction:
+
+1. **Lock** the station row.
+2. **Load** the station state.
+3. **Simulate** in the domain: `simulateStation(state, lastSimulatedAt, effectiveAt)` returns the
+   new state and the journal entries to write.
+4. **Apply the command**, if there is one, in the domain, to the settled state.
+5. **Save** the state and the journal entries, and schedule one wake event at the next change.
+
+"Every code path" means `GET /v1/station`, every station and mining command, and every
+station-scoped event handler. A read is a settle with no command. Steps 3 and 4 are pure functions
+in `packages/domain`. Steps 1, 2 and 5 are the only ones that touch the database. The
+`settleStation` use case (`P1-07b`) is the single implementation, and routes and handlers call it
+instead of repeating the steps.
+
+If the command in step 4 is rejected, the transaction is rolled back and the result of step 3 is
+discarded with it. Nothing is lost: the next settle computes the same state again from the stored
+rows.
+
+### 2. Effective time
+
+Each settle has one instant, `effectiveAt`, that everything in the transaction uses:
+
+- For an HTTP request it is the injected clock's current time, read once.
+- For an event handler it is the event's `due_at`, never the time at which the worker runs.
+
+Phase starts, finish times, `last_simulated_at` and the `occurred_at` of journal entries are
+derived from `effectiveAt` and from the instants that `simulateStation` computes inside the
+interval. A change that became due at 12:00 and is settled at 12:10 is recorded at 12:00. Services
+and handlers do not call `new Date()`.
+
+A station never moves back in time. `last_simulated_at` only increases. The instant a settle
+works with is `settleAt = max(last_simulated_at, effectiveAt)`: step 3 simulates up to `settleAt`,
+step 4 applies the command at `settleAt`, and step 5 stores `settleAt` as the new
+`last_simulated_at`. When `effectiveAt` is not later than `last_simulated_at` (for example a late
+event for a station that a request has already settled), step 3 therefore changes nothing.
+
+The same holds for the handlers that do not go through `settleStation` yet (the mining handlers
+until `P5-09`). From `P1-03` they pass the event's `due_at` to `touchStationSimulationTime`, and
+from then on that function writes `greatest(last_simulated_at, due_at)` instead of the value it is
+given, so a late event cannot move the column back.
+
+### 3. One wake event per station
+
+After each settle, step 5 keeps at most one `station.wake.v1` row in `domain_events` for the
+station, due at `nextChangeAt(state)`: the earliest instant at which the state changes without a
+command. If there is no such instant, the station has no wake row. If the instant moved, the row
+moves with it.
+
+The row has the fixed idempotency key `station.wake.v1:<stationId>`, and the existing unique index
+on `idempotency_key` is what limits a station to one row. No new index is needed. Step 5 either
+deletes the row with that key, or writes it with
+`INSERT ... ON CONFLICT (idempotency_key) DO UPDATE`. The update sets `due_at` and puts the
+processing columns back to their initial values (`processed_at`, and the attempt and failure
+columns that `P1-04` adds), so a wake that was parked after repeated failures is scheduled again
+by the next settle. The index covers rows in every state, so a processed or failed row cannot
+exist beside a pending one. A partial unique index on `station_id` for pending wake rows would
+allow exactly that, and it would need a migration.
+
+The wake handler runs the settle sequence with `effectiveAt` set to the event's `due_at`, as read
+when the row is claimed (section 5), and no command. It exists so that time-based outcomes
+(journal entries, and later anything another player can observe) happen on time while the owner is
+away. It is not needed for correctness: a wake that is late, repeated or out of date settles to
+the same state, because settling twice to the same instant changes nothing.
+
+A new feature does not add an event type. It adds a rule to `simulateStation` and a term to
+`nextChangeAt`.
+
+### 4. D2: the station lock is a row lock on `stations`
+
+The station lock is `SELECT ... FOR NO KEY UPDATE` on the station's row in `stations`, taken as
+step 1 inside the transaction that does the work and released by that transaction's commit or
+rollback. One helper, `withStationLock(tx, stationId)` (`P1-05`), is the only way to take it.
+Commands, reads that settle and event handlers all use it, so two transactions for one station run
+strictly one after the other, and transactions for different stations run in parallel.
+
+The mode is `FOR NO KEY UPDATE`, not the `FOR UPDATE` that the commands use today. Both exclude a
+second holder of the same lock and any `UPDATE` or `DELETE` of the row. They differ in one point:
+`FOR UPDATE` also conflicts with the `FOR KEY SHARE` lock that Postgres takes on the station row
+whenever a row that references it is inserted, and `FOR NO KEY UPDATE` does not. With
+`FOR UPDATE`, a transaction that holds its own station lock and inserts a row for another station
+(the delivery row of a trade, see the consequences) would wait for that second station's lock.
+Two stations trading with each other could then deadlock, and the rule that a transaction never
+waits for a second station would not hold. `FOR NO KEY UPDATE` is also the lock that a plain
+`UPDATE` of the station row takes, since no code changes `stations.id`, so the save in step 5
+needs nothing stronger. Deleting a station still takes `FOR UPDATE` and waits for everything.
+
+The lock covers every row the station owns: its `stations` row, `station_buildings`,
+`station_inventory`, its `mining_operations`, its `domain_events` and its journal entries. A
+transaction updates or deletes these rows only while it holds the station lock, and with one
+exception it also inserts them only then. The exception is a row that another party delivers to
+the station, such as the delivery row of a trade: it is inserted without the station lock, and
+from then on only the station's own settle reads, changes or deletes it. Because foreign-key
+inserts no longer wait for the station lock, the database does not enforce this rule. It is a
+convention that code review and the concurrency tests of `P1-05` must keep.
+
+The `simulation_locks` table, `acquireStationLeaseLock`, `releaseStationLeaseLock`, the
+`requiresStationLock` flag and the `lock_contended` result with its one-second retry are removed
+(`P1-05`). A transaction that needs a locked station waits for the row instead of failing and
+retrying.
+
+### 5. Lock order
+
+Every transaction takes its locks in this order and never goes back up the list:
+
+1. the station row;
+2. `domain_events` rows of that station;
+3. mining operation rows;
+4. asteroid rows.
+
+A transaction locks at most one station row. If it locks several rows of one kind, it takes them
+in ascending `id`. The order applies to every statement that locks a row: an `UPDATE` or a
+`DELETE` as much as a `SELECT` with a locking clause. So no code may write a station row after it
+has locked an event, an operation or an asteroid, and no code may claim, move or delete an event
+row before it holds the station lock.
+
+Explicit locks on operation and asteroid rows also use `FOR NO KEY UPDATE`, for the same reason as
+the station lock: an insert that references the row (a mining operation or a scan record
+references its asteroid) must not wait for it, and must not count as a lock in this order.
+
+**Event rows.** The settle rewrites the station's wake row in step 5, under the station lock, so
+the event processor must take the two locks in the same order. Claiming the event row first and
+locking the station second would be the reverse order, and a worker and a request for the same
+station could deadlock. For a station-scoped event the processor therefore works like this:
+
+1. It reads the event's `id` and `station_id` without a lock. `station_id` never changes.
+2. It opens the transaction and takes the station lock with `withStationLock`.
+3. It claims the event row:
+   `SELECT ... FROM domain_events WHERE id = ? AND station_id = ? FOR UPDATE SKIP LOCKED`.
+4. If no row comes back, or the row is no longer pending, or its `due_at` is now later than the
+   clock's current time, the event is superseded: it was handled, deleted or moved while the
+   processor waited for the station. The processor commits and does nothing.
+5. Otherwise it runs the handler with `effectiveAt` set to the `due_at` of the claimed row, and
+   deletes or reschedules the row in the same transaction.
+
+Every other write of a station's event row follows the same order, including the retry
+bookkeeping of `P1-04` (`attempts`, `last_error`, `next_attempt_at`, `failed_at`), which runs in a
+new transaction after the handler's transaction has rolled back and takes the station lock first.
+Under the station lock no other transaction can hold the event row, so `SKIP LOCKED` only matters
+if some code breaks this rule: the processor then skips the row instead of waiting in the wrong
+order. An event with no station (the world-scoped events that `P1-04` makes possible) has no
+station lock to take. Its row is claimed directly with `FOR UPDATE SKIP LOCKED`, and its handler
+must not lock a station row afterwards.
+
+The market adds its own locks after the station row (the resource book, then account rows).
+ADR-0009 (`P6-01`) defines them and their place in this order.
+
+### 6. Settling is station-local
+
+A station's outcome may depend only on its own rows and on values fixed by an earlier command.
+
+Step 3 therefore never reads, locks or writes another station's rows or a shared row such as
+`asteroid`. Anything a station needs from the shared world is taken when a command runs, under the
+locks of section 5, and stored on a row the station owns. From then on it is a fixed value.
+
+This is what makes the result independent of when and in which order stations are settled, and it
+is what allows a settle to hold one station lock and nothing else.
+
+## Consequences
+
+- **One place to add a rule.** Upgrades, production, power, heat and storage become terms of
+  `simulateStation` and `nextChangeAt`. `station.wake.v1` replaces
+  `station.building.upgrade.finalize.v1` in `P1-07b` and the four mining event types in `P5-09`.
+  Events of the old types that are still queued are handled until they have drained.
+- **The worker is no longer needed for correctness** of anything inside `simulateStation`. With
+  the worker stopped, the first request after a change is due applies it at its due time.
+- **D15 follows from the station-local rule.** Mining breaks the rule today, as described in the
+  context. To settle mining on request, the haul must be fixed by the launch command: the launch
+  locks the asteroid (in lock order, after the station), reserves
+  `min(rig capacity, unreserved units)` and stores it on the operation. Arrival and completion
+  then read only the operation row. This is option (a) of D15. It replaces the
+  one-miner-per-asteroid rule and changes the game design document, so it is closed by its own ADR
+  in `P5-08`, and mining joins `simulateStation` in `P5-09`. Until then the mining handlers keep
+  their own events and still read the asteroid when they run. From `P1-03` they date each phase
+  change at the event's `due_at`, even when a request has settled the station to a later instant
+  in the meantime. `last_simulated_at` does not move back in that case (section 2): the journal
+  entry and the phase times carry `due_at`, but the simulation sees the change, for example the
+  credited cargo, only from the station's current `last_simulated_at` onward. This is a known
+  gap: mining needs the worker until `P5-09`.
+- **Goods from another player arrive through a station-owned row.** For the same reason, a trade
+  never writes into another player's station. It inserts a delivery row that the receiving station
+  applies at its next settle (D11, Phase 6). The insert references the receiving station and so
+  takes `FOR KEY SHARE` on its row. That does not conflict with the receiver's
+  `FOR NO KEY UPDATE` station lock, so the trade does not wait for the receiver. The trade cannot
+  write the receiver's wake row either, because that needs the receiver's station lock. How a
+  delivery is applied on time while the receiver is away is for ADR-0009 to define, within these
+  rules.
+- **Reads take a lock and may write.** `GET /v1/station` opens a transaction, locks the station
+  row and saves if time has passed. Requests for one station queue behind each other. One player
+  owns one station, so contention is low, but the transaction that holds the lock must stay short.
+- **Handlers change in two steps.** `P1-05` makes all four handlers take the station row first,
+  including the rig-arrived and mining-completed handlers that take no station lock today, so
+  their write of the station row no longer comes after the operation and asteroid locks. `P1-03`
+  gives them `effectiveAt`.
+- **The event processor locks the station before it claims the event.** `P1-04` introduces the
+  claim with `FOR UPDATE SKIP LOCKED`. For a station-scoped event the claim comes after the
+  station lock, as section 5 describes, and not before it. The existing commands change from
+  `FOR UPDATE` to `FOR NO KEY UPDATE` when they move to `withStationLock` in `P1-05`.
+- **A crash cannot leave a lock behind.** The lock ends with the transaction, so there is no
+  expiry to tune and no dependence on worker clocks.
+- **Shared rows become the contention points.** Two stations whose rigs meet at one asteroid each
+  hold their own station lock and wait for the asteroid row. Because both took their station
+  first and hold only one station, they cannot deadlock. `P1-05` tests this case.
+- **Rules every later change must respect:**
+  - take the station lock through `withStationLock`, first, and never with `FOR UPDATE`;
+  - follow the lock order, and extend it in an ADR before adding a new kind of lock;
+  - never lock a second station, and never update or delete a row that another station owns;
+  - claim, move or delete a station's event row only under its station lock;
+  - never read shared or foreign rows from `simulateStation`;
+  - use `effectiveAt`, never the wall clock;
+  - schedule nothing but the single wake event for changes that `simulateStation` covers.
+- **Properties that tests must hold** (roadmap section 3.2): settling from `a` to `c` equals
+  settling from `a` to `b` and then from `b` to `c`, and settling twice to the same instant
+  changes nothing.
+- **Follow-up documents.** `docs/database.md` loses `simulation_locks` in `P1-05`.
+  `docs/architecture.md` shows the sequence as the target design now and is updated to describe
+  it as current behaviour in `P1-07b`.
+
+## Alternatives considered
+
+**Keep and extend the lease rows in `simulation_locks` (D2 option b).** Commands would take the
+lease too. A lease survives the transaction, which is its one advantage: it can cover work that
+spans several transactions. Nothing here needs that, because a settle is one transaction. In
+exchange, the lease needs an expiry, a renewal for slow work, a cleanup after crashes and a retry
+loop for contention, and it is not atomic with the state it protects.
+
+**Postgres advisory locks (D2 option c).** `pg_advisory_xact_lock` keyed by station is also
+released with the transaction and blocks no row. But the key is a number with no link to the row,
+so nothing ties the lock to the data, and a plain `UPDATE` of a station row elsewhere would not
+conflict with it. The row lock is taken on the row that is about to be read and written, is
+visible with the ordinary row-lock tools, and conflicts with any stray `UPDATE` or `DELETE` of
+that row. Advisory locks remain
+the right tool where there is no row to lock, and Phase 6 uses one for a resource's order book.
+
+**Optimistic concurrency (a version column, retry on conflict).** No waiting, but every command
+and handler needs a retry loop, and a settle that also writes journal entries and the wake row
+would redo all of it on conflict. Contention on one station is low and short, so waiting is
+cheaper and simpler.
+
+**`SELECT ... FOR UPDATE` as the station lock (what the commands use today).** It is the
+strongest row lock and the usual first choice. It also blocks every insert that references the
+station, from any transaction, because the foreign-key check takes `FOR KEY SHARE`. That turns an
+insert for another station into a wait for that station's lock, which breaks the rule of one
+station lock per transaction and allows deadlocks between stations. `FOR NO KEY UPDATE` gives the
+same exclusion between settles without that side effect. The price is that the database no longer
+stops a stray insert of a child row, so that part of the rule rests on convention.
+
+**Claim the event row first, then lock the station.** This is the natural reading of "claim rows
+with `SKIP LOCKED`", and it lets a worker skip a busy event without waiting for a station. But the
+settle writes the wake row while it holds the station lock, so the two orders form a cycle. The
+order chosen here costs a short wait for the station lock before the worker learns that an event
+was superseded.
+
+**Serializable isolation instead of explicit locks.** Postgres would detect conflicts without a
+lock order, at the cost of retrying any transaction on a serialization failure. It moves the
+problem into retry handling everywhere, and makes the cost of a conflict hard to predict.
+
+**One event type per kind of change, as today.** Each feature keeps its own chain of events and
+handlers. Every chain needs its own late-processing and supersession logic, the number of queued
+rows grows with the number of running things, and nothing happens when the worker is down. One
+wake row per station and one pure function replace all of it.
+
+**Settle only on wake events, not on requests.** The request path would stay a plain read, but a
+late or stopped worker would again show stale state, which is the gap ADR-0001 sets out to close.
+
+**Let a settle lock shared rows or other stations.** Mining could stay as it is, and a trade could
+write straight into the buyer's inventory. Settling would then need several locks whose set is
+known only after loading, outcomes would depend on settle order, and one slow station could block
+others. The station-local rule avoids all three, at the price of fixing shared outcomes at command
+time (D15) and delivering through an inbox (D11).
