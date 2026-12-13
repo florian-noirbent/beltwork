@@ -39,6 +39,19 @@ App env files:
 - API: copy `apps/api/.env.example` to `apps/api/.env`
 - Web: copy `apps/web/.env.example` to `apps/web/.env`
 
+Outside production the API accepts its defaults: the development session secret, and CORS for
+any origin. With `NODE_ENV=production` it refuses to start with the default (or a shorter than
+32 characters) `SESSION_COOKIE_SECRET`, or without `WEB_APP_URL`, the only origin it then allows.
+Behind a reverse proxy, set `TRUST_PROXY` to the proxy's address so the auth rate limit counts
+each client, not the proxy. The variables are listed in `apps/api/.env.example`.
+
+Prepare the database (Postgres from `docker compose up -d postgres`, or your own):
+
+```bash
+npm run db:migrate
+npm run world:bootstrap
+```
+
 Start API:
 
 ```bash
@@ -99,6 +112,14 @@ Pre-commit hook:
 npm test
 ```
 
+The API tests that use PostgreSQL run only with `RUN_DB_TESTS=1`, against `DATABASE_URL_TEST`
+(`NODE_ENV=test`, which Vitest sets). Migrate that database once, and after each new migration:
+
+```bash
+NODE_ENV=test npm run db:migrate
+RUN_DB_TESTS=1 npm test
+```
+
 ## Database & Drizzle
 
 Use `apps/api/.env.example` as template for local API env values.
@@ -119,6 +140,26 @@ Apply migrations:
 npm run db:migrate
 ```
 
+Bring a migrated database to a playable state (today: generate the asteroid belt up to its
+target). Idempotent: it only creates what is missing, so it is safe to run again.
+
+```bash
+npm run world:bootstrap
+```
+
+Wipe the database and start over: drops the schema, applies every migration, then runs the world
+bootstrap. Every player, station and event is lost. It prints the database and host it drops,
+always refuses `NODE_ENV=production`, and refuses a host other than `localhost`, `127.0.0.1` or
+`::1` unless `--force` is given. The API Docker image does not contain it.
+
+```bash
+npm run db:reset
+npm run db:reset -- --force   # a database on another host
+```
+
+These commands use `DATABASE_URL` from `apps/api/.env` (`DATABASE_URL_TEST` when `NODE_ENV` is
+`test`). `npm run asteroids:generate` runs the asteroid step of the bootstrap alone.
+
 ## Observability routes
 
 - `GET /live`: process liveness probe, returns `200` with `{ "status": "ok" }`
@@ -128,16 +169,46 @@ npm run db:migrate
 
 ## Docker
 
-Build and run API + Postgres:
+Run the whole stack from a clean volume, with no other step:
 
 ```bash
-docker compose up --build api postgres
+docker compose up --build
 ```
 
-The API image contains `gameconfig/` (at `/app/gameconfig`, set by `GAME_CONFIG_DIR`) and
-validates it at start.
+Compose starts, in order: `postgres`; `migrate`, which applies the migrations and exits;
+`bootstrap`, which runs the world bootstrap and exits; then `api` (port 3000), which waits for
+both to complete successfully. `web` serves the built app with nginx on
+[http://localhost:5173](http://localhost:5173). The world has its asteroid belt on first start.
+Later starts run the same steps: the bootstrap replaces the asteroids depleted since the previous
+start (the game itself does not replenish them yet) and changes nothing else.
 
-Stop containers:
+The stack is for local use on this machine. Every port (Postgres 5433, API 3000, web 5173) is
+published on `127.0.0.1` only, and the API runs with `NODE_ENV=production`, so its session cookie
+is `Secure`: browsers accept it over plain HTTP only from a loopback address such as
+`localhost`. Open the app at `http://localhost:5173`, not at a LAN address.
+
+The API image contains `gameconfig/` (at `/app/gameconfig`, set by `GAME_CONFIG_DIR`) and
+validates it at start. It holds the run-time dependencies only, and not `db:reset`.
+
+Configuration, read from the shell or a root `.env` file (see `.env.example`), all optional for
+local use:
+
+| Variable                | Used by                 | Default                 | Purpose                                                                                                                                     |
+| ----------------------- | ----------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SESSION_COOKIE_SECRET` | API, migrate, bootstrap | public local-only value | Signs session cookies. The stack runs with `NODE_ENV=production`, so this must be at least 32 characters. Set it before exposing the stack. |
+| `WEB_APP_URL`           | API, migrate, bootstrap | `http://localhost:5173` | The only origin CORS allows. Set it to where the web app is opened.                                                                         |
+| `VITE_API_URL`          | web image build         | `http://localhost:3000` | Where the browser reaches the API. Compiled into the bundle.                                                                                |
+| `VITE_GOOGLE_CLIENT_ID` | web image build         | empty                   | Google sign-in client id. Compiled into the bundle.                                                                                         |
+
+`migrate` and `bootstrap` sign no cookie and answer no browser: they receive `SESSION_COOKIE_SECRET`
+and `WEB_APP_URL` only because they validate the same environment as the API.
+
+`VITE_*` values are build arguments, not run-time variables: after changing one, rebuild with
+`docker compose build web`. The web server answers `index.html` for any path that is not a file
+(client-side routes), caches the hashed bundles for a year, and makes the browser revalidate
+`index.html` and the unhashed images.
+
+Stop containers (add `-v` to delete the database volume):
 
 ```bash
 docker compose down

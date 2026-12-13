@@ -33,6 +33,9 @@ This document reflects the currently implemented web + API behavior in this repo
   filters).
 - `postgres`: persistent storage for game/auth state.
 
+Docker Compose runs them as five services (section 4.9): `postgres`, the one-shot `migrate` and
+`bootstrap` commands of the API image, `api`, and `web`, the static build served by nginx.
+
 ## 3. Frontend Architecture
 
 ### 3.1 Authenticated Shell and Routes
@@ -315,14 +318,132 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
 - Tests: `apps/api/src/test/testGameConfig.ts` loads the repository config once per test file
   with the same loader; `createTestServices` and `buildTestServer` inject it.
 - CLI: `npm run config:validate` runs the same validation without the API, with `tsx` on the
-  package sources, so the CLI is not compiled into `dist/`. The asteroid
-  generation script (`npm run asteroids:generate`) loads the catalog the same way as the API.
+  package sources, so the CLI is not compiled into `dist/`. The API scripts that need the
+  catalog (`world:bootstrap`, `db:reset`, `asteroids:generate`, section 4.8) load it the same way
+  as the API.
 - Build: the package exports its TypeScript sources under the `@beltwork/source` export
   condition. API typechecking (`tsconfig.test.json`), Vitest and `tsx` (dev server and scripts)
   use that condition, so they need no build of the package. The API production build
   (`tsconfig.json`) and the Node runtime use the package's compiled `dist/`, so
   `npm run build` builds `packages/*` before `apps/*`. The API Docker image copies the package
   `dist/` and `gameconfig/`.
+
+### 4.7 Runtime Configuration and HTTP Hardening
+
+- Environment: `apps/api/src/config.ts` loads `.env` (dotenv never overrides a variable that is
+  already set) and validates every variable when it is imported, so no process (API or script)
+  runs with an invalid environment. The Zod schema, `parseEnv` and `EnvConfigError` live in
+  `env-schema.ts`, which has no side effect, so tests and `runScript` import them without reading
+  the environment. `parseEnv` throws `EnvConfigError`, whose message lists every issue as
+  `NAME: problem`; `env-schema.test.ts` covers each rule.
+- Production refusals (`NODE_ENV=production`): the default `SESSION_COOKIE_SECRET` (it is public),
+  a secret shorter than 32 characters, and a missing `WEB_APP_URL`. Development and test keep the
+  permissive defaults: the default secret is accepted and `WEB_APP_URL` is optional.
+- CORS (`corsOrigin`, `http/plugins.ts`): production allows only `WEB_APP_URL` (reduced to its
+  origin), with credentials. Development and test reflect any origin, so the Vite dev server, a
+  preview build or a LAN address work without configuration.
+- Rate limit (`rateLimitPlugin`, `http/rate-limit.ts`, built on `@fastify/rate-limit`): the
+  routes whose contract declares `429 rate_limited` (sign-in, guest creation and credential
+  changes; `docs/route.md` section 1.2) share one budget per client IP address,
+  `AUTH_RATE_LIMIT_MAX` requests per `AUTH_RATE_LIMIT_WINDOW_MS`. The check is an `onRequest`
+  hook, so it runs before the body is read and before the session and input checks of
+  `registerContractRoute`. Over budget it answers `429 rate_limited` with `retry-after` and
+  `x-ratelimit-*` headers, sent with `sendErrorCode` (`http/error-handler.ts`), the error
+  handler's own send path, so the body is the same envelope; `rate_limited` is a reserved code
+  that no handler throws (section 4.2). The counters live in the memory of the process: one API
+  instance is assumed.
+- Client address (`TRUST_PROXY`, passed to Fastify's `trustProxy` by `httpServerOptions`): by
+  default no proxy is trusted and `request.ip`, the rate-limit key, is the socket address, so a
+  client cannot choose its key with `X-Forwarded-For`. Behind a reverse proxy, set it to the
+  proxy's address or range (a comma-separated list; `loopback`, `linklocal` and `uniquelocal` are
+  accepted), a hop count, or `true`; otherwise every client shares the proxy's budget. Trust only
+  proxies that every request passes through: a client that reaches the API directly from a
+  trusted address could set its own `X-Forwarded-For`.
+- Wiring: `buildServerWithServices` creates Fastify with the log serializers, `frameworkErrors`
+  and `clientErrorHandler` of the error handling, and `httpServerOptions(env)`; it then installs
+  the error handler (`registerErrorHandler`), and `registerHttpPlugins(app, env)`
+  (`http/plugins.ts`) registers both plugins, before the routes.
+
+### 4.8 Database Lifecycle and World Bootstrap
+
+A migrated database is empty: it becomes playable after the world bootstrap.
+
+- Migrations: `runMigrations` (`db/migrate.ts`) applies the SQL of `apps/api/drizzle` with
+  Drizzle's migrator, which records them in `drizzle.__drizzle_migrations` like `drizzle-kit
+  migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) still generates
+  migrations.
+- World bootstrap: `bootstrapWorld` (`services/world-bootstrap.service.ts`) runs each step that
+  makes the world playable. Each step creates only what is missing and never changes player data,
+  so running it twice leaves the same world as running it once (`world-bootstrap.service.test.ts`).
+  Today it has one step, `topUpAsteroidBelt` (`services/asteroid-belt.service.ts`): it tops the
+  non-depleted asteroids up to `target_non_depleted_asteroids` of `gameconfig/map.json`, with the
+  pure placement of `map/asteroid-spawn.ts`. It runs in one transaction holding a PostgreSQL
+  advisory lock, so two overlapping runs cannot overfill the belt. Lock keys are named in
+  `db/advisory-locks.ts` (two-integer form: a Beltwork namespace, then one number per lock), so
+  two features never share a key. Both take the database and the catalog as arguments
+  (`Pick<AppServices, 'db' | 'catalog'>`).
+- Reset: `resetDatabaseSchema` (`db/reset.ts`) drops the `public` and `drizzle` schemas and
+  applies every migration again. Its guard, `assertDatabaseResetAllowed`, always refuses
+  `NODE_ENV=production`, and refuses a database host other than `localhost`, `127.0.0.1` or `::1`
+  (a remote server, a Unix socket, no host) unless `--force` is given. `db:reset` prints the
+  target database and host before dropping it. The API image does not contain it.
+- Commands, thin entry points in `src/scripts` over the functions above. `runScript`
+  (`scripts/run-script.ts`) gives each one the environment, the database and a catalog loader,
+  prints its summary lines, closes the pool, and on failure prints the error and exits with code
+  1:
+
+  | Command                      | Script                 | Does                                                                        |
+  | ---------------------------- | ---------------------- | --------------------------------------------------------------------------- |
+  | `npm run db:migrate`         | `migrate.ts`           | Apply pending migrations.                                                   |
+  | `npm run world:bootstrap`    | `worldBootstrap.ts`    | Run `bootstrapWorld`.                                                       |
+  | `npm run db:reset`           | `dbReset.ts`           | Check the target, load the catalog, reset the schema, run `bootstrapWorld`. |
+  | `npm run asteroids:generate` | `generateAsteroids.ts` | Run the asteroid belt step alone.                                           |
+
+  They use `DATABASE_URL`, or `DATABASE_URL_TEST` when `NODE_ENV` is `test`. They run with `tsx`
+  on the sources; `npm run build` also compiles them to `dist/scripts`, which the API image runs
+  (all but `dbReset.js`, which the Dockerfile deletes).
+
+### 4.9 Containers
+
+`docker compose up --build` starts the stack from an empty volume with no manual step:
+
+1. `postgres` starts and turns healthy.
+2. `migrate` (API image, `node apps/api/dist/scripts/migrate.js`) applies the migrations and exits.
+3. `bootstrap` (API image, `worldBootstrap.js`) starts once `migrate` completed successfully,
+   bootstraps the world and exits.
+4. `api` starts once `bootstrap` completed successfully (`service_completed_successfully`). A
+   failed step stops the chain, and the API does not start.
+5. `web` is independent: it only serves files.
+
+The three API services share one image (`apps/api/Dockerfile`, runs as the `node` user, contains
+`gameconfig/`, `apps/api/drizzle` and the run-time dependencies only, installed by a separate
+`npm ci --omit=dev` stage) and one environment block. Compose runs them with
+`NODE_ENV=production`, so they pass the production refusals: `WEB_APP_URL` defaults to
+`http://localhost:5173`, and `SESSION_COOKIE_SECRET` falls back to a public, local-only value that
+any shared deployment must replace. `migrate` and `bootstrap` sign no cookie: they receive these
+two variables only so that the environment validation passes.
+
+The stack is for the machine it runs on: Compose publishes every port (Postgres 5433, API 3000,
+web 5173) on `127.0.0.1` only, which is what makes the public fallback secret acceptable. With
+`NODE_ENV=production` the session cookie is `Secure`; browsers accept it over plain HTTP on
+`http://localhost`, a secure context, so the app is opened there.
+
+The web image (`apps/web/Dockerfile`) builds the app, then serves `dist/` with nginx as an
+unprivileged user on port 8080 (`apps/web/nginx.conf`, published on 5173):
+
+- Single-page app fallback: a path that is not a file answers `index.html`, and React Router
+  renders it. A missing file under `/assets/` answers `404`.
+- Caching: bundles that Vite names after their content hash (`/assets/<name>-<hash>.<ext>`) are
+  `public, max-age=31536000, immutable`; `index.html` and the files copied from `public/` with
+  their names unchanged (icons, backgrounds) are `no-cache`, so the browser revalidates them. The
+  two are told apart by path: Vite writes bundles directly under `assets/`, and `public/` files
+  stay in subfolders of `assets/` (see the comment in `nginx.conf`).
+- Configuration: Vite compiles `VITE_API_URL` and `VITE_GOOGLE_CLIENT_ID` into the bundle, so they
+  are build arguments of the image (Compose passes them from the shell or the root `.env`), not
+  run-time variables. Changing the API URL means rebuilding the web image.
+- Not done yet: nginx sends no security headers (`Content-Security-Policy`, `X-Frame-Options`,
+  `Referrer-Policy` and the like). They are deferred to roadmap item P8-06, with the deployment
+  they protect.
 
 ## 5. Persistence and Data Ownership
 
