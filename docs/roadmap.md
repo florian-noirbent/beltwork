@@ -539,15 +539,23 @@ on its own CI job when it merges.
   `docs/web_architecture.md` describes where response types come from.
 - **Depends on:** P0-09a, P0-02b. **Lane:** E.
 
-### P0-10 Central error handling and auth plugin
+### P0-10 Central error handling and typed authentication
 
-- **Scope:** A `DomainError` base with `code`, one Fastify error handler with a code-to-status
-  table, and an auth plugin that sets `request.auth` so handlers stop calling `resolveAuth` by
-  hand. Remove the per-route `if` ladders.
-- **Files:** new `apps/api/src/http/error-handler.ts`, `http/auth.plugin.ts`, `routes/*.ts`,
-  `StationBuildError` and `MiningOperationError` definitions.
+- **Scope:** An `ApiError` base with a contract `code`, one Fastify error handler with a
+  compile-checked code-to-status table, and authentication declared per route. Remove the per-route
+  `if` ladders.
+- **As built:** the auth plugin first planned here (`http/auth.plugin.ts` setting `request.auth`)
+  was replaced by the `authenticate` option of `registerContractRoute`. A Fastify decorator is typed
+  once for the whole app as session-or-null, so every handler would check for null again; the
+  option hands each handler a non-null session and only compiles for a contract that declares
+  `401 unauthorized`. The pure domain error of `packages/domain` arrives with `P1-02` and is mapped
+  to `ApiError` at the HTTP edge.
+- **Files:** new `apps/api/src/http/error-handler.ts`, `errors/api-error.ts`,
+  `http/contract-route.ts`, `routes/*.ts`, `StationBuildError` and `MiningOperationError`
+  definitions.
 - **Acceptance:** Every existing error response keeps its status and body (covered by the existing
   route tests plus a table test for the mapping). `docs/route.md` section 3 lists the full table.
+  No 500 response carries an internal message.
 - **Depends on:** P0-09a. **Lane:** F.
 
 ### P0-11 Safe runtime configuration, containers and world bootstrap
