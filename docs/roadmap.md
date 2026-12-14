@@ -382,6 +382,12 @@ D31 and D32, and the numbers inside D27 and D30 that the owner did not name are 
 defaults. The design is in section 12 ("Delivery contracts design"), and the owner's words are
 quoted below the table.
 
+Also on 2026-12-14 the owner decided how the content values are first set (D33): a balancing agent
+decides the first iteration of every item, quantity, cost, recipe, upgrade, contract, asteroid and
+hub value, aiming for a game that is interesting without being complex, and a second agent reviews
+that iteration against published game design resources. The config files are the reference for
+those values, with no separate content document.
+
 The "GDD" column says whether the default changes the game design as written in
 `docs/beltwork_game_design_document.md`: "changes" means it contradicts or replaces a statement
 there, "adds" means it fixes a rule the GDD leaves open, "no" means it is an engineering choice.
@@ -420,6 +426,7 @@ there, "adds" means it fixes a rule the GDD leaves open, "no" means it is an eng
 | D30 | When a station can deliver to a contract | (a) As soon as it has a Trade Dock. (b) From a configured Trade Dock level. (c) From a station or player level.                                                                                                                                                                | (b). Decided by the owner on 2026-12-14: planetary contracts are late game, and a new player should focus on upgrading the station. Recommended detail: a delivery needs a Trade Dock of at least `min_trade_dock_level` (first value 3). The commit already reads that level, so the gate needs no new state. Option (a) is simpler, but the Trade Dock is built in the first session (D22), so it would not keep contracts out of the early game. The web client shows no contracts to a station below the gate, and the guided first session leads to station upgrades and never to a contract.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | adds                                                                                                        | Decided. The gate is a recommended default. `P6-14`, `P6-18`, `P7-10`, `P8-01`                                                         |
 | D31 | The Aldrin Cycler                        | (a) One cycler per week collects the deliveries for the contracts of both issuers. (b) One cycler per issuer and week. (c) One cycler per contract.                                                                                                                            | (a). The concept was decided by the owner on 2026-12-14: an Aldrin Cycler crosses the map over the week on a random linear trajectory between opposite sides. Recommended detail (section 12, point 2): each contract week has one cycler. It enters the map on one side at the week's `opens_at` and leaves it on the opposite side at `closes_at`, on a straight line at constant speed. The entry and exit points are drawn from a seeded generator when the week is created and stored on the week's row, so the position is a closed form of the time and nothing ever moves the cycler: no tick, no event and no write. Its speed is the path length divided by the week. The week's row is the lock that covers the week's contracts, in the place of the hub row in the lock order of ADR-0003, so a trip goes to one hub or to the cycler and never to both. Option (a) is what "a cycler" says, lets one freighter carry deliveries for both issuers, and gives the map one path to read. Stations near the week's path have shorter trips, and the path changes every week.                                                                                                                                           | adds (the GDD has no carrier and no moving map entity)                                                      | Concept decided. The rest is a recommended default. `P6-01`, `P6-14` to `P6-18`, `P7-11`                                               |
 | D32 | Who counts as a daily active player      | (a) A registered player with at least one command on that UTC day. (b) A registered player whose last connection fell in that UTC day, recorded per day. (c) A snapshot of the last connection dates, taken once a day.                                                        | (b). Decided by the owner on 2026-12-14: count the daily active users properly, from the last connection date, and count every registered player, also below the Trade Dock gate. It replaces the earlier default (a). Recommended detail (section 12, point 4): a connection is an authenticated request. It sets `players.last_seen_at` to the clock's time, at most once every few minutes. One timestamp per player cannot say how many players were connected on each of seven past days, so the first connection of a player in a UTC day also inserts one row for that player and day, and the count is the number of those rows over the seven UTC days before the week, divided by seven. Option (c) needs a job that runs exactly at the end of each day and loses a day when it runs late, so it is a tick. Guests are not counted: the roadmap's default, which the owner's answer does not mention (question 2 below).                                                                                                                                                                                                                                                                                              | no                                                                                                          | Decided. What a connection is and the guest rule are recommended defaults. `P6-16`                                                     |
+| D33 | Who sets the first content values        | (a) Each item tunes the numbers it touches. (b) One balancing pass over the whole catalog, then an independent review against published game design references.                                                                                                                | (b). Decided by the owner on 2026-12-14: a Fable balancing agent decides the first iteration of all items, quantities, costs, recipes, upgrades, contracts, asteroid values and trade hub values, making the game interesting without being too complex, and another agent reviews it using online game design resources and references. The config files in `gameconfig/` are the reference; there is no separate content document. Recommended detail: the pass runs once every value it decides has a config home (after `P6-14`), and before the harness (`P7-06`), which then measures and tunes from it. Values set by earlier items (`P2-07`, `P4-08`) are working values that this pass may replace, with the scenario tests updated in the same PR.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | no                                                                                                          | Decided. The placement is a recommended default. `P7-12`, `P7-13`                                                                      |
 
 **The owner's answers on the hub market (2026-12-14).** The design of section 12 applies them and
 ADR-0009 (`P6-01`) records them.
@@ -575,19 +582,19 @@ prices round finely (`P6-10a`).
 
 ## 5. Phase Overview
 
-| Phase | Name                             | Items | Outcome                                                                                          |
-| ----- | -------------------------------- | ----- | ------------------------------------------------------------------------------------------------ |
-| 0     | Foundations                      | 16    | Green lint and tests, CI, truthful docs, shared packages, safe defaults, world bootstrap.        |
-| 1     | Simulation kernel                | 11    | Pure domain package, settle-on-request, correct time, robust events, idempotency keys.           |
-| 2     | Construction economy             | 7     | Buildings cost resources and time, with prerequisites and a queue.                               |
-| 3     | Production chain                 | 9     | Refinery and assembler run blueprints persistently, offline included.                            |
-| 4     | Station constraints              | 8     | Storage, power and heat shape what a station can run.                                            |
-| 5     | Mining depth and the shared belt | 9     | Fixed-at-launch hauls, mining settled on request, yield, scanner range, belt refill, rig costs.  |
-| 6     | Economy core                     | 17    | Wallet, ledger, NPC hubs with stock-driven prices, trips priced at commit, weekly contracts.     |
-| 7     | Trade UI and economy tuning      | 8     | Market page, contracts page, hubs and the cycler on the map, harness, abuse guards, leaderboard. |
-| 8     | MVP polish and release           | 10    | Onboarding, away summary, end-to-end tests, security, deployment.                                |
+| Phase | Name                             | Items | Outcome                                                                                                                    |
+| ----- | -------------------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------- |
+| 0     | Foundations                      | 16    | Green lint and tests, CI, truthful docs, shared packages, safe defaults, world bootstrap.                                  |
+| 1     | Simulation kernel                | 11    | Pure domain package, settle-on-request, correct time, robust events, idempotency keys.                                     |
+| 2     | Construction economy             | 7     | Buildings cost resources and time, with prerequisites and a queue.                                                         |
+| 3     | Production chain                 | 9     | Refinery and assembler run blueprints persistently, offline included.                                                      |
+| 4     | Station constraints              | 8     | Storage, power and heat shape what a station can run.                                                                      |
+| 5     | Mining depth and the shared belt | 9     | Fixed-at-launch hauls, mining settled on request, yield, scanner range, belt refill, rig costs.                            |
+| 6     | Economy core                     | 17    | Wallet, ledger, NPC hubs with stock-driven prices, trips priced at commit, weekly contracts.                               |
+| 7     | Trade UI and economy tuning      | 10    | Balancing pass and its review, market and contracts pages, hubs and cycler on the map, harness, abuse guards, leaderboard. |
+| 8     | MVP polish and release           | 10    | Onboarding, away summary, end-to-end tests, security, deployment.                                                          |
 
-The total is 95 items, of which one (`P8-10`) is optional. Six ids are retired (see section 12).
+The total is 97 items, of which one (`P8-10`) is optional. Six ids are retired (see section 12).
 
 ```mermaid
 graph LR
@@ -2988,15 +2995,16 @@ weeks and shows that it settles. It makes balancing a measured activity. The own
 credits are for trading and have no sink but the spread and the commission (D8), so the harness
 also reports how fast the money supply grows.
 
-**Lanes.** `P7-01`, `P7-02` and `P7-03` are retired (see Phase 6).
+**Lanes.** `P7-01`, `P7-02` and `P7-03` are retired (see Phase 6). `P7-12` and `P7-13` were added on
+2026-12-14 for the balancing pass (D33).
 
-| Lane | Items                    | Notes                                                                                                                                |
-| ---- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| A    | P7-04, P7-05, then P7-10 | Web. P7-04 after P6-08, P7-05 after P6-05. Parallel to each other. P7-10 after P6-18 and P7-04.                                      |
-| B    | P7-09, then P7-11        | Map. P7-09 after P6-12, P5-05 and P7-04: it changes the map route and links to the trip builder. P7-11 after P6-18, P7-09 and P7-10. |
-| C    | P7-06                    | Harness. It uses only the domain code of P6-11, P6-13, P6-15, P6-17 and P6-07, and needs P4-08.                                      |
-| D    | P7-07                    | After P6-05.                                                                                                                         |
-| E    | P7-08                    | Read model. After P6-13.                                                                                                             |
+| Lane | Items                    | Notes                                                                                                                                                                          |
+| ---- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A    | P7-04, P7-05, then P7-10 | Web. P7-04 after P6-08, P7-05 after P6-05. Parallel to each other. P7-10 after P6-18 and P7-04.                                                                                |
+| B    | P7-09, then P7-11        | Map. P7-09 after P6-12, P5-05 and P7-04: it changes the map route and links to the trip builder. P7-11 after P6-18, P7-09 and P7-10.                                           |
+| C    | P7-12, P7-13, then P7-06 | Balancing. P7-12 after P6-14 and P4-08, P7-13 after P7-12. The harness uses only the domain code of P6-11, P6-13, P6-15, P6-17 and P6-07, and starts from the reviewed values. |
+| D    | P7-07                    | After P6-05.                                                                                                                                                                   |
+| E    | P7-08                    | Read model. After P6-13.                                                                                                                                                       |
 
 ### P7-04 Market page
 
@@ -3108,6 +3116,49 @@ also reports how fast the money supply grows.
   reload (the arrival is a term of `next_change_at`).
 - **Depends on:** P6-05. **Lane:** A.
 
+### P7-12 Balancing pass: first iteration of all content values
+
+- **Scope:** A balancing agent (a Fable subagent, D33) decides the first iteration of every content
+  value in one pass, so that the numbers are designed together rather than item by item: resources
+  and their base values and volumes, quantities in the starter kit, building costs, build times,
+  level caps, prerequisites and upgrade curves, refinery and assembler recipes and cycle times,
+  power, heat, water and storage figures, asteroid composition, size, yield and replenishment, hub
+  placement, commodity lists, `target_stock`, `max_stock`, `base_price`, elasticity and spread, and
+  the contract templates (`base_budget_credits`, the seeds, the Trade Dock gate). Its brief is the
+  owner's: make the game interesting without making it complex. It prefers fewer resources and
+  recipes when a value adds no decision, keeps every production chain short enough to explain on
+  one screen, and gives each building and resource a reason to exist. It keeps the owner's
+  decisions fixed: credits are never a building cost (D8), contract rewards stay within 0.5 to 2
+  times the base value and the target band (D27), and contracts stay late game (D30). It writes its
+  values into `gameconfig/*.json`, which stay the reference (no separate content document), and
+  explains each choice in `gameconfig/README.md` next to the pacing targets: what decision a value
+  creates for the player, and which target it serves. Hub parameters change while stocks exist, so
+  the rule of `P6-12` applies: no stock is reset by hand. Values set earlier by `P2-07` and `P4-08`
+  are working values and may be replaced; their scenario tests are updated in the same PR.
+- **Files:** `gameconfig/*.json`, `gameconfig/README.md`, scenario tests under
+  `packages/domain/test/scenarios/`.
+- **Acceptance:** `npm run config:validate` and every scenario pass. The README states, for each
+  file, the intent of its values and the pacing target each serves. The PR lists every value that
+  changed, with its old and new value.
+- **Depends on:** P6-14, P4-08, P5-04. **Lane:** C.
+
+### P7-13 Review of the balancing pass against game design references
+
+- **Scope:** A second agent, which did not write `P7-12`, reviews its values against published game
+  design resources and references: talks, articles and books on economy and progression design,
+  and how comparable games (trading, crafting and real-time management games) shape their
+  production chains, price curves, upgrade costs and session pacing. It checks the iteration for
+  dominant strategies, dead resources or buildings, chains that are longer than their reward
+  justifies, early-game walls, price parameters that let one trip empty or fill a hub, and
+  complexity that adds no decision. Each finding cites its source. Findings are applied to the
+  config in the same PR when they keep the owner's decisions, and a finding that would change one
+  of them goes to the owner as a question.
+- **Files:** `gameconfig/*.json`, `gameconfig/README.md` (a "Review" section that lists the
+  sources, the findings and what was done with each), scenario tests.
+- **Acceptance:** Every finding is either applied, rejected with a reason, or listed as an owner
+  question. `npm run config:validate` and every scenario pass.
+- **Depends on:** P7-12. **Lane:** C.
+
 ### P7-06 Economy simulation harness
 
 - **Scope:** A headless program that runs scripted bot players through the domain for simulated
@@ -3195,7 +3246,7 @@ also reports how fast the money supply grows.
     faucet entries minus its sink entries, the only sink entries are `hub_purchase` and
     `commission`, and the report states the money supply in total and per player for each day
     and its growth per daily active player and week.
-- **Depends on:** P6-13, P6-15, P6-17, P6-07, P4-08. **Lane:** C.
+- **Depends on:** P6-13, P6-15, P6-17, P6-07, P4-08, P7-13. **Lane:** C.
 
 ### P7-07 Market abuse guards
 
