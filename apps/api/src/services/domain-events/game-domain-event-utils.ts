@@ -7,7 +7,8 @@ import {
   stationInventory,
   stations,
 } from '../../db/schema.js'
-import { loadMiningDockRigConfig, travelDurationMs } from '../mining-config.service.js'
+import type { Tx } from '../../db/client.js'
+import { travelDurationMs, type MiningDockRigConfig } from '../mining-config.service.js'
 import { STATION_MINING_RIG_RETURNED_EVENT_TYPE } from '../mining.service.js'
 
 export function sameTimestamp(left: Date, right: Date): boolean {
@@ -32,7 +33,7 @@ export function distanceUnits(
 }
 
 export async function touchStationSimulationTime(
-  tx: any,
+  tx: Tx,
   stationId: string,
   now: Date,
 ): Promise<void> {
@@ -45,13 +46,15 @@ export async function touchStationSimulationTime(
     .where(eq(stations.id, stationId))
 }
 
-export async function deleteDomainEvent(tx: any, eventId: string): Promise<void> {
+export async function deleteDomainEvent(tx: Tx, eventId: string): Promise<void> {
   await tx.delete(domainEvents).where(eq(domainEvents.id, eventId))
 }
 
 export async function transitionToReturningAndEnqueue(
-  tx: any,
+  tx: Tx,
   input: {
+    /** Rig settings, for the return travel time. */
+    rigConfig: MiningDockRigConfig
     operationId: string
     stationId: string
     stationX: number
@@ -66,7 +69,7 @@ export async function transitionToReturningAndEnqueue(
       | 'destination_depleted'
   },
 ): Promise<void> {
-  const rigConfig = await loadMiningDockRigConfig()
+  const { rigConfig } = input
   const returnPhaseStartedAt = input.now
   const returnDuration = travelDurationMs(
     distanceUnits(input.stationX, input.stationY, input.asteroidX, input.asteroidY),
@@ -104,7 +107,7 @@ export async function transitionToReturningAndEnqueue(
 }
 
 export async function decrementAsteroidRemainingUnits(
-  tx: any,
+  tx: Tx,
   asteroidId: string,
   deltaQuantity: number,
   now: Date,
@@ -143,7 +146,7 @@ export async function decrementAsteroidRemainingUnits(
 }
 
 export async function upsertScannedAsteroidSnapshot(
-  tx: any,
+  tx: Tx,
   input: {
     playerId: string
     asteroidId: string
@@ -220,7 +223,7 @@ export function allocateResourceBreakdown(
 }
 
 export async function isAsteroidOccupiedByMiningOperation(
-  tx: any,
+  tx: Tx,
   asteroidId: string,
   excludedOperationId: string,
 ): Promise<boolean> {
@@ -243,7 +246,7 @@ export async function isAsteroidOccupiedByMiningOperation(
 }
 
 export async function creditStationInventory(
-  tx: any,
+  tx: Tx,
   input: {
     stationId: string
     allocations: Map<string, number>

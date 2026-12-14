@@ -1,0 +1,279 @@
+import { describe, expect, it } from 'vitest'
+import type { GameConfig } from './files.js'
+import { formatIssue } from './issues.js'
+import {
+  assetIdsUnique,
+  asteroidCompositionResourcesExist,
+  blueprintBuildingsExist,
+  blueprintBuildingsScaleSpeed,
+  blueprintResourcesExist,
+  buildingPrerequisitesAcyclic,
+  buildingPrerequisitesExist,
+  buildingResourcesExist,
+  checkReferences,
+  rareAsteroidProfilesExist,
+  REFERENCE_RULES,
+  startupResourcesExist,
+  statReferencesExist,
+  type ReferenceRule,
+} from './references.js'
+import { getAt, readRealConfig, setAt } from './test-support/fixtures.js'
+
+/** Runs one rule on the real config after `mutate`, and returns its issues as text. */
+function issuesAfter(rule: ReferenceRule, mutate: (config: GameConfig) => void): string[] {
+  const config = readRealConfig()
+  mutate(config)
+  return rule.check(config).map(formatIssue)
+}
+
+const KNOWN_RESOURCES =
+  'carbon_materials, conductors, coolant_cells, metal_plates, metals, polymer_parts, rig_kits, station_parts, water, wire_spools'
+const KNOWN_BUILDINGS =
+  'assembler, fusion_reactor, life_support, mining_docks, radiators, refinery, scanner_survey, storage'
+
+describe('REFERENCE_RULES', () => {
+  it('finds no issue in the real config', () => {
+    expect(checkReferences(readRealConfig()).map(formatIssue)).toEqual([])
+  })
+
+  it('has unique names and a description for every rule', () => {
+    const names = REFERENCE_RULES.map((rule) => rule.name)
+    expect(new Set(names).size).toBe(names.length)
+    for (const rule of REFERENCE_RULES) {
+      expect(rule.description).not.toBe('')
+    }
+  })
+
+  it.each(REFERENCE_RULES.map((rule) => [rule.name, rule] as const))(
+    '%s passes on the real config',
+    (_name, rule) => {
+      expect(rule.check(readRealConfig())).toEqual([])
+    },
+  )
+
+  it('runs only the rules it is given', () => {
+    const config = readRealConfig()
+    setAt(config, ['newStation', 'startup_resources', 0, 'resource_key'], 'gold')
+    expect(checkReferences(config, [])).toEqual([])
+    expect(checkReferences(config, [startupResourcesExist])).toHaveLength(1)
+  })
+})
+
+describe(startupResourcesExist.name, () => {
+  it('reports a starting resource that is not defined', () => {
+    expect(
+      issuesAfter(startupResourcesExist, (config) =>
+        setAt(config, ['newStation', 'startup_resources', 1, 'resource_key'], 'gold'),
+      ),
+    ).toEqual([
+      `new-station.json at startup_resources[1].resource_key: unknown resource "gold" (not defined in resources.json; known: ${KNOWN_RESOURCES})`,
+    ])
+  })
+})
+
+describe(asteroidCompositionResourcesExist.name, () => {
+  it('reports a composition resource that is not defined', () => {
+    expect(
+      issuesAfter(asteroidCompositionResourcesExist, (config) =>
+        setAt(config, ['asteroids', 'asteroid_templates', 2, 'composition'], { iridium: 1 }),
+      ),
+    ).toEqual([
+      `asteroids.json at asteroid_templates[2].composition.iridium: unknown resource "iridium" (not defined in resources.json; known: ${KNOWN_RESOURCES})`,
+    ])
+  })
+})
+
+describe(buildingResourcesExist.name, () => {
+  it('reports unknown resources in build costs and upkeep', () => {
+    expect(
+      issuesAfter(buildingResourcesExist, (config) => {
+        setAt(config, ['buildings', 'buildings', 1, 'base_build_cost', 'steel'], 5)
+        setAt(config, ['buildings', 'buildings', 0, 'operational_rules', 'consumes_per_sec'], {
+          deuterium: 0.1,
+        })
+      }),
+    ).toEqual([
+      `buildings.json at buildings[0].operational_rules.consumes_per_sec.deuterium: unknown resource "deuterium" (not defined in resources.json; known: ${KNOWN_RESOURCES})`,
+      `buildings.json at buildings[1].base_build_cost.steel: unknown resource "steel" (not defined in resources.json; known: ${KNOWN_RESOURCES})`,
+    ])
+  })
+})
+
+describe(buildingPrerequisitesExist.name, () => {
+  const requiredPath = ['buildings', 'buildings', 4, 'unlock_prereqs', 'buildings_required']
+
+  it('reports a prerequisite on an unknown building', () => {
+    expect(
+      issuesAfter(buildingPrerequisitesExist, (config) =>
+        setAt(config, requiredPath, ['life_suport:1']),
+      ),
+    ).toEqual([
+      `buildings.json at buildings[4].unlock_prereqs.buildings_required[0]: unknown building "life_suport" (not defined in buildings.json; known: ${KNOWN_BUILDINGS})`,
+    ])
+  })
+
+  it('reports a building that requires itself', () => {
+    expect(
+      issuesAfter(buildingPrerequisitesExist, (config) =>
+        setAt(config, requiredPath, ['refinery:1']),
+      ),
+    ).toEqual([
+      'buildings.json at buildings[4].unlock_prereqs.buildings_required[0]: a building cannot require itself',
+    ])
+  })
+
+  it('reports a level above the required building max level', () => {
+    expect(
+      issuesAfter(buildingPrerequisitesExist, (config) =>
+        setAt(config, requiredPath, ['life_support:11']),
+      ),
+    ).toEqual([
+      'buildings.json at buildings[4].unlock_prereqs.buildings_required[0]: requires life_support level 11, but its max_level is 10',
+    ])
+  })
+})
+
+describe(buildingPrerequisitesAcyclic.name, () => {
+  it('reports every cycle between buildings', () => {
+    // assembler needs refinery and life_support, and refinery needs life_support. Making
+    // life_support need assembler closes two cycles.
+    expect(getAt(readRealConfig(), ['buildings', 'buildings', 2, 'id'])).toBe('life_support')
+    expect(
+      issuesAfter(buildingPrerequisitesAcyclic, (config) =>
+        setAt(
+          config,
+          ['buildings', 'buildings', 2, 'unlock_prereqs', 'buildings_required'],
+          ['assembler:1'],
+        ),
+      ),
+    ).toEqual([
+      'buildings.json at buildings[2].unlock_prereqs.buildings_required: prerequisite cycle: life_support -> assembler -> refinery -> life_support',
+      'buildings.json at buildings[2].unlock_prereqs.buildings_required: prerequisite cycle: life_support -> assembler -> life_support',
+    ])
+  })
+
+  it('ignores self references and unknown buildings, which other rules report', () => {
+    expect(
+      issuesAfter(buildingPrerequisitesAcyclic, (config) =>
+        setAt(
+          config,
+          ['buildings', 'buildings', 0, 'unlock_prereqs', 'buildings_required'],
+          ['fusion_reactor:1', 'nowhere:1'],
+        ),
+      ),
+    ).toEqual([])
+  })
+})
+
+describe(blueprintBuildingsExist.name, () => {
+  it('reports a blueprint hosted by an unknown building', () => {
+    expect(
+      issuesAfter(blueprintBuildingsExist, (config) =>
+        setAt(config, ['blueprints', 'blueprints', 0, 'building_id'], 'smelter'),
+      ),
+    ).toEqual([
+      `blueprints.json at blueprints[0].building_id: unknown building "smelter" (not defined in buildings.json; known: ${KNOWN_BUILDINGS})`,
+    ])
+  })
+
+  it('reports an unlock level above the host building max level', () => {
+    expect(
+      issuesAfter(blueprintBuildingsExist, (config) =>
+        setAt(config, ['blueprints', 'blueprints', 0, 'unlock_prereqs', 'building_level_min'], 11),
+      ),
+    ).toEqual([
+      'blueprints.json at blueprints[0].unlock_prereqs.building_level_min: needs refinery level 11, but its max_level is 10',
+    ])
+  })
+})
+
+describe(blueprintResourcesExist.name, () => {
+  it('reports unknown input and output resources', () => {
+    expect(
+      issuesAfter(blueprintResourcesExist, (config) => {
+        setAt(config, ['blueprints', 'blueprints', 1, 'inputs', 0, 'resource_id'], 'copper')
+        setAt(config, ['blueprints', 'blueprints', 1, 'outputs', 0, 'resource_id'], 'cables')
+      }),
+    ).toEqual([
+      `blueprints.json at blueprints[1].inputs[0].resource_id: unknown resource "copper" (not defined in resources.json; known: ${KNOWN_RESOURCES})`,
+      `blueprints.json at blueprints[1].outputs[0].resource_id: unknown resource "cables" (not defined in resources.json; known: ${KNOWN_RESOURCES})`,
+    ])
+  })
+})
+
+describe(rareAsteroidProfilesExist.name, () => {
+  it('reports a rare profile that names no template', () => {
+    expect(
+      issuesAfter(rareAsteroidProfilesExist, (config) =>
+        setAt(config, ['asteroids', 'scanner_integration', 'rare_profile_ids', 1], 'icy_rar'),
+      ),
+    ).toEqual([
+      'asteroids.json at scanner_integration.rare_profile_ids[1]: unknown asteroid template "icy_rar" (not defined in asteroids.json; known: carbonaceous, common_chondrite, conductor_veined, icy_rare, metal_rich)',
+    ])
+  })
+})
+
+describe(statReferencesExist.name, () => {
+  it('reports each stat name that no building scales', () => {
+    const issues = issuesAfter(statReferencesExist, (config) => {
+      setAt(config, ['asteroids', 'mining_rules', 'rig_slot_stat'], 'max_rigs')
+      setAt(config, ['asteroids', 'scanner_integration', 'rare_chance_stat'], 'rare_chance')
+      setAt(config, ['blueprints', 'global_rules', 'speed_scaling_stat'], 'speed')
+    })
+    expect(issues).toHaveLength(3)
+    expect(issues[0]).toMatch(
+      /^asteroids\.json at mining_rules\.rig_slot_stat: unknown building level_scaling stat "max_rigs" \(not defined in buildings\.json; known: .*max_active_rigs/,
+    )
+    expect(issues[1]).toMatch(/^asteroids\.json at scanner_integration\.rare_chance_stat: /)
+    expect(issues[2]).toMatch(/^blueprints\.json at global_rules\.speed_scaling_stat: /)
+  })
+})
+
+describe(blueprintBuildingsScaleSpeed.name, () => {
+  it('reports a blueprint host without the speed stat', () => {
+    expect(getAt(readRealConfig(), ['buildings', 'buildings', 5, 'id'])).toBe('assembler')
+    expect(
+      issuesAfter(blueprintBuildingsScaleSpeed, (config) =>
+        setAt(config, ['buildings', 'buildings', 5, 'level_scaling'], []),
+      ),
+    ).toEqual([
+      'buildings.json at buildings[5].level_scaling: runs blueprints but has no "production_speed_multiplier" stat (blueprints.json global_rules.speed_scaling_stat)',
+    ])
+  })
+})
+
+describe(assetIdsUnique.name, () => {
+  it('reports an icon id reused in another file', () => {
+    expect(
+      issuesAfter(assetIdsUnique, (config) =>
+        setAt(config, ['buildings', 'buildings', 0, 'icon'], 'res_water'),
+      ),
+    ).toEqual([
+      'buildings.json at buildings[0].icon: asset id "res_water" is already used in resources.json',
+    ])
+  })
+
+  it('reports a generated asset whose id or output path is already used', () => {
+    expect(
+      issuesAfter(assetIdsUnique, (config) => {
+        setAt(config, ['pageAssets', 'page_assets', 0, 'id'], 'ast_default')
+        setAt(
+          config,
+          ['pageAssets', 'page_assets', 1, 'output_path'],
+          getAt(config, ['gameAssets', 'game_assets', 1, 'output_path']),
+        )
+      }),
+    ).toEqual([
+      'page-assets.json at page_assets[0].id: asset id "ast_default" is already used in game_assets.json',
+      'page-assets.json at page_assets[1].output_path: output path "apps/web/public/assets/icons/stations/default_station.png" is already used in game_assets.json',
+    ])
+  })
+
+  it('leaves duplicates inside one file to that file schema', () => {
+    expect(
+      issuesAfter(assetIdsUnique, (config) =>
+        setAt(config, ['resources', 'resources', 1, 'icon'], 'res_water'),
+      ),
+    ).toEqual([])
+  })
+})

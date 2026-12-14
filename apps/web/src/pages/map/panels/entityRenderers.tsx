@@ -3,11 +3,10 @@ import {
   getDefaultAsteroidIconPath,
   getStationIconPath,
 } from '../../../features/station/iconPaths'
-import type { MapAsteroid, MapElement, MapElementType, MapStation } from '../../../types/app'
 import { AsteroidPanel } from './AsteroidPanel'
 import { formatCoordinates } from './panelUtils'
 import { StationPanel } from './StationPanel'
-import type { MapEntityRenderer, MapEntityRendererRegistry } from './types'
+import type { MapEntityRendererRegistry, WithMapEntityRenderer } from './types'
 
 const stationRenderer: MapEntityRendererRegistry['station'] = {
   type: 'station',
@@ -63,12 +62,19 @@ export const entityRenderers: MapEntityRendererRegistry = {
   asteroid: asteroidRenderer,
 }
 
-export function getEntityRenderer(type: 'station'): MapEntityRenderer<MapStation>
-export function getEntityRenderer(type: 'asteroid'): MapEntityRenderer<MapAsteroid>
-export function getEntityRenderer(type: MapElementType) {
-  return entityRenderers[type]
-}
-
-export function resolveRendererForElement(element: MapElement): MapEntityRenderer<any> {
-  return entityRenderers[element.type]
+/**
+ * Resolves the renderer for a map element and passes it, with the element data, to `visit`.
+ * Pairing them here keeps renderer and data types matched for every element type.
+ *
+ * @param element Map element to render.
+ * @param visit Callback that uses the renderer with its data.
+ * @returns Whatever `visit` returns.
+ */
+export const withMapEntityRenderer: WithMapEntityRenderer = (element, visit) => {
+  switch (element.type) {
+    case 'station':
+      return visit(entityRenderers.station, element.data)
+    case 'asteroid':
+      return visit(entityRenderers.asteroid, element.data)
+  }
 }

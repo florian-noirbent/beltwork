@@ -4,29 +4,24 @@ import { db, pool } from '../db/client.js'
 import { asteroid, miningOperations, scannedAsteroids } from '../db/schema.js'
 import { formatJournalResourceList } from '../services/journal.service.js'
 import { allocateResourceBreakdown } from '../services/domain-events/game-domain-event-utils.js'
-import { loadMiningDockRigConfig } from '../services/mining-config.service.js'
-import { loadAsteroidCompositionByTemplateId } from '../services/mining-config.service.js'
+import { asteroidCompositionForTemplate } from '../services/mining-config.service.js'
+import { testGameCatalog, testGameConfig } from '../test/testGameConfig.js'
 import { processDueDomainEventsOnce } from '../services/domain-events.service.js'
 import { IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS } from '../services/mining.service.js'
-import { buildServer, buildServerWithServices } from '../server.js'
+import { buildTestServer, buildTestServerWithServices } from '../test/testServer.js'
+import type { AuthenticatedSessionResponse, StationSnapshotResponse } from '@beltwork/contracts'
 import { clearTestDatabase } from '../test/testDatabase.js'
+import { getSessionCookiePair } from '../test/sessionCookie.js'
 
-function getSessionCookiePair(setCookieHeader: string | string[] | undefined): string {
-  const rawCookie = Array.isArray(setCookieHeader) ? setCookieHeader[0] : setCookieHeader
-  if (!rawCookie) {
-    throw new Error('missing set-cookie header')
-  }
-
-  const [cookiePair] = rawCookie.split(';')
-  if (!cookiePair) {
-    throw new Error('invalid set-cookie header')
-  }
-
-  return cookiePair
+type JournalEntryRow = {
+  importance: string
+  description: string
+  event_type: string
+  metadata_json: unknown
 }
 
-async function selectJournalEntries() {
-  const queryResult = await pool.query(
+async function selectJournalEntries(): Promise<JournalEntryRow[]> {
+  const queryResult = await pool.query<JournalEntryRow>(
     `select importance, description, event_type, metadata_json
      from player_journal_entries
      order by occurred_at desc, id desc`,
@@ -36,7 +31,7 @@ async function selectJournalEntries() {
 
 describe('mining routes', () => {
   it('requires authentication for starting operation', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
     })
 
@@ -57,7 +52,7 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 
@@ -73,14 +68,14 @@ describe('mining routes', () => {
           cookie: cookiePair,
         },
       })
-      const playerId = bootstrapResponse.json().profile.id as string
+      const playerId = bootstrapResponse.json<AuthenticatedSessionResponse>().profile.id
 
       const stationResponse = await app.inject({
         method: 'GET',
         url: '/v1/station',
         headers: { cookie: cookiePair },
       })
-      const stationId = stationResponse.json().id as string
+      const stationId = stationResponse.json<StationSnapshotResponse>().id
 
       const buildResponse = await app.inject({
         method: 'POST',
@@ -121,7 +116,7 @@ describe('mining routes', () => {
       })
 
       expect(startOperationResponse.statusCode).toBe(200)
-      const payload = startOperationResponse.json()
+      const payload = startOperationResponse.json<StationSnapshotResponse>()
       expect(payload.mining_rig_capacity).toBeGreaterThanOrEqual(1)
       expect(payload.active_mining_operations).toHaveLength(1)
       expect(payload.active_mining_operations[0]).toMatchObject({
@@ -144,7 +139,7 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const { app, services } = buildServerWithServices({
+      const { app, services } = buildTestServerWithServices({
         checkReadiness: async () => {},
       })
 
@@ -159,8 +154,8 @@ describe('mining routes', () => {
         url: '/v1/station',
         headers: { cookie: cookiePair },
       })
-      const stationX = stationResponse.json().x as number
-      const stationY = stationResponse.json().y as number
+      const stationX = stationResponse.json<StationSnapshotResponse>().x
+      const stationY = stationResponse.json<StationSnapshotResponse>().y
 
       await app.inject({
         method: 'POST',
@@ -210,7 +205,7 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const { app, services } = buildServerWithServices({
+      const { app, services } = buildTestServerWithServices({
         checkReadiness: async () => {},
       })
 
@@ -225,16 +220,16 @@ describe('mining routes', () => {
         url: '/v1/station',
         headers: { cookie: cookiePair },
       })
-      const stationX = stationResponse.json().x as number
-      const stationY = stationResponse.json().y as number
+      const stationX = stationResponse.json<StationSnapshotResponse>().x
+      const stationY = stationResponse.json<StationSnapshotResponse>().y
 
       const bootstrapResponse = await app.inject({
         method: 'GET',
         url: '/v1/session/bootstrap',
         headers: { cookie: cookiePair },
       })
-      const currentPlayerId = bootstrapResponse.json().profile.id as string
-      const currentStationId = stationResponse.json().id as string
+      const currentPlayerId = bootstrapResponse.json<AuthenticatedSessionResponse>().profile.id
+      const currentStationId = stationResponse.json<StationSnapshotResponse>().id
 
       await app.inject({
         method: 'POST',
@@ -302,7 +297,7 @@ describe('mining routes', () => {
         outcome: 'occupied_destination',
       })
 
-      const playerEntries = await pool.query(
+      const playerEntries = await pool.query<{ count: number }>(
         `select count(*)::integer as count
          from player_journal_entries
          where player_id = $1 and station_id = $2`,
@@ -317,7 +312,7 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const { app, services } = buildServerWithServices({
+      const { app, services } = buildTestServerWithServices({
         checkReadiness: async () => {},
       })
 
@@ -342,8 +337,8 @@ describe('mining routes', () => {
         url: '/v1/station',
         headers: { cookie: cookiePair },
       })
-      const stationX = stationResponse.json().x as number
-      const stationY = stationResponse.json().y as number
+      const stationX = stationResponse.json<StationSnapshotResponse>().x
+      const stationY = stationResponse.json<StationSnapshotResponse>().y
 
       const [targetAsteroid] = await db
         .insert(asteroid)
@@ -391,7 +386,7 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 
@@ -407,7 +402,7 @@ describe('mining routes', () => {
           cookie: cookiePair,
         },
       })
-      const playerId = bootstrapResponse.json().profile.id as string
+      const playerId = bootstrapResponse.json<AuthenticatedSessionResponse>().profile.id
 
       const buildResponse = await app.inject({
         method: 'POST',
@@ -447,22 +442,24 @@ describe('mining routes', () => {
         },
       })
       expect(startOperationResponse.statusCode).toBe(200)
-      const operationId = startOperationResponse.json().active_mining_operations[0].id as string
-      const operationPhaseStartedAt = startOperationResponse.json().active_mining_operations[0]
-        .phase_started_at as string
+      const operationId =
+        startOperationResponse.json<StationSnapshotResponse>().active_mining_operations[0].id
+      const operationPhaseStartedAt =
+        startOperationResponse.json<StationSnapshotResponse>().active_mining_operations[0]
+          .phase_started_at
 
       const boundaryNow = new Date(
         Date.parse(operationPhaseStartedAt) + IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS,
       )
       const RealDate = Date
       class MockDate extends RealDate {
-        constructor(...args: ConstructorParameters<typeof Date>) {
+        constructor(...args: [] | [value: number | string | Date]) {
           if (args.length === 0) {
             super(boundaryNow.getTime())
             return
           }
 
-          super(...args)
+          super(args[0])
         }
 
         static now(): number {
@@ -487,7 +484,9 @@ describe('mining routes', () => {
       })()
 
       expect(recallResponse.statusCode).toBe(200)
-      expect(recallResponse.json().active_mining_operations).toHaveLength(0)
+      expect(recallResponse.json<StationSnapshotResponse>().active_mining_operations).toHaveLength(
+        0,
+      )
 
       const [operationAfterRecall] = await db
         .select({
@@ -527,7 +526,7 @@ describe('mining routes', () => {
         .limit(1)
       expect(scanAfterRecall?.remainingUnits).toBe(555)
 
-      const returnEvents = await pool.query(
+      const returnEvents = await pool.query<{ count: number }>(
         `select count(*)::integer as count
          from domain_events
          where event_type = 'station.mining.rig.returned.v1'
@@ -536,7 +535,7 @@ describe('mining routes', () => {
       )
       expect(returnEvents.rows[0]?.count).toBe(0)
 
-      const arrivalEvents = await pool.query(
+      const arrivalEvents = await pool.query<{ count: number }>(
         `select count(*)::integer as count
          from domain_events
          where event_type = 'station.mining.rig.arrived.v1'
@@ -554,7 +553,9 @@ describe('mining routes', () => {
         },
       })
       expect(restartResponse.statusCode).toBe(200)
-      expect(restartResponse.json().active_mining_operations).toHaveLength(1)
+      expect(restartResponse.json<StationSnapshotResponse>().active_mining_operations).toHaveLength(
+        1,
+      )
     },
   )
 
@@ -563,7 +564,7 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 
@@ -605,7 +606,8 @@ describe('mining routes', () => {
         },
       })
       expect(startOperationResponse.statusCode).toBe(200)
-      const operationId = startOperationResponse.json().active_mining_operations[0].id as string
+      const operationId =
+        startOperationResponse.json<StationSnapshotResponse>().active_mining_operations[0].id
 
       const now = Date.now()
       const forcedPhaseStartedAt = new Date(now - IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS - 5_000)
@@ -630,17 +632,21 @@ describe('mining routes', () => {
       })
 
       expect(recallResponse.statusCode).toBe(200)
-      expect(recallResponse.json().active_mining_operations[0]).toMatchObject({
+      expect(
+        recallResponse.json<StationSnapshotResponse>().active_mining_operations[0],
+      ).toMatchObject({
         id: operationId,
         status: 'returning',
         quantity: 0,
       })
       expect(
-        recallResponse.json().active_mining_operations[0].return_origin_progress,
+        recallResponse.json<StationSnapshotResponse>().active_mining_operations[0]
+          .return_origin_progress,
       ).toBeGreaterThan(0)
-      expect(recallResponse.json().active_mining_operations[0].return_origin_progress).toBeLessThan(
-        1,
-      )
+      expect(
+        recallResponse.json<StationSnapshotResponse>().active_mining_operations[0]
+          .return_origin_progress,
+      ).toBeLessThan(1)
 
       const [operationAfterRecall] = await db
         .select({
@@ -665,7 +671,7 @@ describe('mining routes', () => {
       )
       expect(scheduledReturnDurationMs).toBeLessThanOrEqual(expectedElapsedMsBeforeRecall + 1_500)
 
-      const returnEvents = await pool.query(
+      const returnEvents = await pool.query<{ count: number }>(
         `select count(*)::integer as count
          from domain_events
          where event_type = 'station.mining.rig.returned.v1'
@@ -681,7 +687,7 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const { app, services } = buildServerWithServices({
+      const { app, services } = buildTestServerWithServices({
         checkReadiness: async () => {},
       })
 
@@ -695,15 +701,15 @@ describe('mining routes', () => {
         url: '/v1/session/bootstrap',
         headers: { cookie: cookiePair },
       })
-      const playerId = bootstrapResponse.json().profile.id as string
+      const playerId = bootstrapResponse.json<AuthenticatedSessionResponse>().profile.id
 
       const stationResponse = await app.inject({
         method: 'GET',
         url: '/v1/station',
         headers: { cookie: cookiePair },
       })
-      const stationX = stationResponse.json().x as number
-      const stationY = stationResponse.json().y as number
+      const stationX = stationResponse.json<StationSnapshotResponse>().x
+      const stationY = stationResponse.json<StationSnapshotResponse>().y
 
       const buildResponse = await app.inject({
         method: 'POST',
@@ -737,7 +743,8 @@ describe('mining routes', () => {
         },
       })
       expect(startOperationResponse.statusCode).toBe(200)
-      const operationId = startOperationResponse.json().active_mining_operations[0].id as string
+      const operationId =
+        startOperationResponse.json<StationSnapshotResponse>().active_mining_operations[0].id
 
       const futureNow = new Date(Date.now() + 600_000)
       await processDueDomainEventsOnce(services, futureNow)
@@ -753,7 +760,7 @@ describe('mining routes', () => {
 
       expect(miningOperationRow?.status).toBe('mining')
 
-      const rigConfig = await loadMiningDockRigConfig()
+      const rigConfig = testGameConfig.miningDockRig
       const oneUnitElapsedMs = Math.max(1, Math.ceil(60_000 / rigConfig.miningSpeedUnitsPerMin) + 5)
       const forcedPhaseStartedAt = new Date(Date.now() - oneUnitElapsedMs)
       await db
@@ -772,7 +779,10 @@ describe('mining routes', () => {
         },
       })
       expect(recallResponse.statusCode).toBe(200)
-      expect(recallResponse.json().active_mining_operations[0]?.return_origin_progress).toBe(1)
+      expect(
+        recallResponse.json<StationSnapshotResponse>().active_mining_operations[0]
+          ?.return_origin_progress,
+      ).toBe(1)
 
       const [operationAfterRecall] = await db
         .select({
@@ -819,7 +829,7 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const { app, services } = buildServerWithServices({
+      const { app, services } = buildTestServerWithServices({
         checkReadiness: async () => {},
       })
 
@@ -833,16 +843,16 @@ describe('mining routes', () => {
         url: '/v1/session/bootstrap',
         headers: { cookie: cookiePair },
       })
-      const playerId = bootstrapResponse.json().profile.id as string
+      const playerId = bootstrapResponse.json<AuthenticatedSessionResponse>().profile.id
 
       const stationResponse = await app.inject({
         method: 'GET',
         url: '/v1/station',
         headers: { cookie: cookiePair },
       })
-      const stationId = stationResponse.json().id as string
-      const stationX = stationResponse.json().x as number
-      const stationY = stationResponse.json().y as number
+      const stationId = stationResponse.json<StationSnapshotResponse>().id
+      const stationX = stationResponse.json<StationSnapshotResponse>().x
+      const stationY = stationResponse.json<StationSnapshotResponse>().y
 
       const buildResponse = await app.inject({
         method: 'POST',
@@ -876,7 +886,8 @@ describe('mining routes', () => {
         },
       })
       expect(startOperationResponse.statusCode).toBe(200)
-      const operationId = startOperationResponse.json().active_mining_operations[0].id as string
+      const operationId =
+        startOperationResponse.json<StationSnapshotResponse>().active_mining_operations[0].id
 
       const arrivalProcessingNow = new Date(Date.now() + 600_000)
       const completionProcessingNow = new Date(arrivalProcessingNow.getTime() + 600_000)
@@ -933,16 +944,18 @@ describe('mining routes', () => {
         .limit(1)
       expect(scanAfterMining?.remainingUnits).toBe(0)
 
-      const eventsResult = await pool.query('select count(*)::integer as count from domain_events')
+      const eventsResult = await pool.query<{ count: number }>(
+        'select count(*)::integer as count from domain_events',
+      )
       expect(eventsResult.rows[0]?.count).toBe(0)
 
-      const compositionByTemplateId = await loadAsteroidCompositionByTemplateId()
-      const composition = compositionByTemplateId.get('common_chondrite')
+      const composition = asteroidCompositionForTemplate(testGameCatalog, 'common_chondrite')
       if (!composition) {
         throw new Error('missing_common_chondrite_composition')
       }
 
-      const expectedResourceList = await formatJournalResourceList(
+      const expectedResourceList = formatJournalResourceList(
+        testGameCatalog,
         allocateResourceBreakdown(operationRow?.quantity ?? 0, composition).entries(),
       )
       journalEntries = await selectJournalEntries()
@@ -967,7 +980,7 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const { app, services } = buildServerWithServices({
+      const { app, services } = buildTestServerWithServices({
         checkReadiness: async () => {},
       })
 
@@ -982,9 +995,9 @@ describe('mining routes', () => {
         url: '/v1/station',
         headers: { cookie: cookiePair },
       })
-      const stationId = stationResponse.json().id as string
-      const stationX = stationResponse.json().x as number
-      const stationY = stationResponse.json().y as number
+      const stationId = stationResponse.json<StationSnapshotResponse>().id
+      const stationX = stationResponse.json<StationSnapshotResponse>().x
+      const stationY = stationResponse.json<StationSnapshotResponse>().y
 
       const buildResponse = await app.inject({
         method: 'POST',
@@ -1018,7 +1031,8 @@ describe('mining routes', () => {
         },
       })
       expect(startOperationResponse.statusCode).toBe(200)
-      const operationId = startOperationResponse.json().active_mining_operations[0].id as string
+      const operationId =
+        startOperationResponse.json<StationSnapshotResponse>().active_mining_operations[0].id
 
       const arrivalProcessingNow = new Date(Date.now() + 600_000)
       const completionProcessingNow = new Date(arrivalProcessingNow.getTime() + 600_000)
@@ -1045,13 +1059,13 @@ describe('mining routes', () => {
         .limit(1)
       expect(asteroidAfterMining?.remainingUnits).toBe(300)
 
-      const compositionByTemplateId = await loadAsteroidCompositionByTemplateId()
-      const composition = compositionByTemplateId.get('common_chondrite')
+      const composition = asteroidCompositionForTemplate(testGameCatalog, 'common_chondrite')
       if (!composition) {
         throw new Error('missing_common_chondrite_composition')
       }
 
-      const expectedResourceList = await formatJournalResourceList(
+      const expectedResourceList = formatJournalResourceList(
+        testGameCatalog,
         allocateResourceBreakdown(operationRow?.quantity ?? 0, composition).entries(),
       )
 
@@ -1073,7 +1087,7 @@ describe('mining routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const { app, services } = buildServerWithServices({
+      const { app, services } = buildTestServerWithServices({
         checkReadiness: async () => {},
       })
 
@@ -1098,8 +1112,8 @@ describe('mining routes', () => {
         url: '/v1/station',
         headers: { cookie: cookiePair },
       })
-      const stationX = stationResponse.json().x as number
-      const stationY = stationResponse.json().y as number
+      const stationX = stationResponse.json<StationSnapshotResponse>().x
+      const stationY = stationResponse.json<StationSnapshotResponse>().y
 
       const [targetAsteroid] = await db
         .insert(asteroid)

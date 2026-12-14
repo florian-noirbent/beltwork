@@ -1,7 +1,10 @@
+import { apiRoutes, type AuthenticatedSessionResponse } from '@beltwork/contracts'
 import { eq } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
-import { z } from 'zod'
 import { players } from '../db/schema.js'
+import { ApiError } from '../errors/api-error.js'
+import { registerContractRoute, type ContractRouteHandler } from '../http/contract-route.js'
+import { requireSession } from '../http/session.js'
 import {
   createGuestPlayer,
   findPlayerByEmail,
@@ -16,120 +19,105 @@ import {
   revokeSessionAndDeleteEphemeralGuestIfNeeded,
 } from '../services/session.service.js'
 import { createStationForPlayer } from '../services/station.service.js'
-import type { AppServices, AuthProfile } from '../types/api.js'
+import type { AppServices, GoogleIdentityClaims, ResolvedAuthSession } from '../types/api.js'
 import {
   parseCookies,
   serializeExpiredSessionCookie,
   serializeSessionCookie,
   decodeAndVerifySignedSessionCookieValue,
 } from '../utils/cookies.js'
+import { googleTokenErrorCode } from '../utils/google.js'
 import { hashPassword, verifyPassword } from '../utils/passwords.js'
+import { throwOnUniqueViolation } from '../utils/postgres-errors.js'
 
-async function sendProfileOrNotFound(
-  app: FastifyInstance,
+const routes = apiRoutes.auth
+
+/**
+ * Loads the profile of a player as the body of a successful sign-in or account response.
+ *
+ * @param services App services.
+ * @param playerId Player to load.
+ * @returns The authenticated session body.
+ * @throws ApiError `player_not_found` when the player does not exist.
+ */
+async function loadAuthenticatedSession(
   services: AppServices,
-  reply: any,
   playerId: string,
-): Promise<{ authenticated: true; profile: AuthProfile } | any> {
+): Promise<AuthenticatedSessionResponse> {
   const profile = await loadAuthProfile(services, playerId)
   if (!profile) {
-    return reply.code(404).send({ error: 'player_not_found' })
+    throw new ApiError('player_not_found')
   }
 
-  return {
-    authenticated: true,
-    profile,
+  return { authenticated: true, profile }
+}
+
+/**
+ * Verifies a Google ID token.
+ *
+ * @param services App services.
+ * @param idToken Token sent by the client.
+ * @returns The claims of the token.
+ * @throws ApiError `invalid_google_token` or `google_email_not_verified` when the token is
+ * rejected.
+ */
+async function verifyGoogleToken(
+  services: AppServices,
+  idToken: string,
+): Promise<GoogleIdentityClaims> {
+  try {
+    return await services.verifyGoogleIdToken(idToken)
+  } catch (error) {
+    throw new ApiError(googleTokenErrorCode(error))
   }
 }
 
 export function registerAuthRoutes(app: FastifyInstance, services: AppServices): void {
-  async function handleSessionBootstrap(request: any) {
+  /**
+   * Bootstrap is the one route that reads an optional session: it reports whether there is one,
+   * so it resolves the cookie itself instead of using `requireSession`.
+   */
+  const handleSessionBootstrap: ContractRouteHandler<typeof routes.sessionBootstrap> = async (
+    request,
+  ) => {
     const auth = await resolveAuth(services, request)
-    if (!auth) {
-      return {
-        authenticated: false,
-      }
-    }
-
-    const profile = await loadAuthProfile(services, auth.playerId)
-    if (!profile) {
-      return {
-        authenticated: false,
-      }
-    }
-
-    return {
-      authenticated: true,
-      profile,
-    }
+    const profile = auth ? await loadAuthProfile(services, auth.playerId) : null
+    return profile ? { authenticated: true, profile } : { authenticated: false }
   }
 
-  async function handleStartNow(_: unknown, reply: any) {
+  const handleStartNow: ContractRouteHandler<typeof routes.startNow> = async (_request, reply) => {
     const player = await createGuestPlayer(services)
     await createStationForPlayer(services, player.id)
 
     const sessionToken = await createSessionForPlayer(services, player.id)
     reply.header('Set-Cookie', serializeSessionCookie(sessionToken, services.env))
 
-    return sendProfileOrNotFound(app, services, reply, player.id)
+    return loadAuthenticatedSession(services, player.id)
   }
 
-  async function handleLogin(request: any, reply: any) {
-    const body = z
-      .object({
-        email: z.string().trim().email(),
-        password: z.string().min(1),
-      })
-      .safeParse(request.body)
-
-    if (!body.success) {
-      return reply.code(400).send({
-        error: 'invalid_payload',
-        details: body.error.issues,
-      })
-    }
-
-    const email = normalizeEmail(body.data.email)
-    const player = await findPlayerByEmail(services, email)
-    if (!player?.password_hash) {
-      return reply.code(401).send({ error: 'invalid_credentials' })
-    }
-
-    const isValidPassword = await verifyPassword(body.data.password, player.password_hash)
-    if (!isValidPassword) {
-      return reply.code(401).send({ error: 'invalid_credentials' })
+  const handleLogin: ContractRouteHandler<typeof routes.login> = async (
+    _request,
+    reply,
+    { body },
+  ) => {
+    const player = await findPlayerByEmail(services, normalizeEmail(body.email))
+    const passwordHash = player?.password_hash
+    if (!player || !passwordHash || !(await verifyPassword(body.password, passwordHash))) {
+      throw new ApiError('invalid_credentials')
     }
 
     const sessionToken = await createSessionForPlayer(services, player.id)
     reply.header('Set-Cookie', serializeSessionCookie(sessionToken, services.env))
 
-    return sendProfileOrNotFound(app, services, reply, player.id)
+    return loadAuthenticatedSession(services, player.id)
   }
 
-  async function handleGoogleSignIn(request: any, reply: any) {
-    const body = z
-      .object({
-        id_token: z.string().min(1),
-      })
-      .safeParse(request.body)
-
-    if (!body.success) {
-      return reply.code(400).send({
-        error: 'invalid_payload',
-        details: body.error.issues,
-      })
-    }
-
-    let claims
-    try {
-      claims = await services.verifyGoogleIdToken(body.data.id_token)
-    } catch (error: any) {
-      if (error?.message === 'google_email_not_verified') {
-        return reply.code(401).send({ error: 'google_email_not_verified' })
-      }
-      return reply.code(401).send({ error: 'invalid_google_token' })
-    }
-
+  const handleGoogleSignIn: ContractRouteHandler<typeof routes.googleSignIn> = async (
+    _request,
+    reply,
+    { body },
+  ) => {
+    const claims = await verifyGoogleToken(services, body.id_token)
     const { playerId, isNewPlayer } = await resolvePlayerForGoogleSignIn(services, claims)
     if (isNewPlayer) {
       await createStationForPlayer(services, playerId)
@@ -138,42 +126,15 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
     const sessionToken = await createSessionForPlayer(services, playerId)
     reply.header('Set-Cookie', serializeSessionCookie(sessionToken, services.env))
 
-    return sendProfileOrNotFound(app, services, reply, playerId)
+    return loadAuthenticatedSession(services, playerId)
   }
 
-  async function handleGoogleLink(request: any, reply: any) {
-    const auth = await resolveAuth(services, request)
-    if (!auth) {
-      return reply.code(401).send({ error: 'unauthorized' })
-    }
-
-    const body = z
-      .object({
-        id_token: z.string().min(1),
-      })
-      .safeParse(request.body)
-
-    if (!body.success) {
-      return reply.code(400).send({
-        error: 'invalid_payload',
-        details: body.error.issues,
-      })
-    }
-
-    let claims
-    try {
-      claims = await services.verifyGoogleIdToken(body.data.id_token)
-    } catch (error: any) {
-      if (error?.message === 'google_email_not_verified') {
-        return reply.code(401).send({ error: 'google_email_not_verified' })
-      }
-      return reply.code(401).send({ error: 'invalid_google_token' })
-    }
-
-    const linkResult = await linkGoogleIdentityToPlayer(services, auth.playerId, claims)
-    if (linkResult === 'in_use') {
-      return reply.code(409).send({ error: 'google_identity_in_use' })
-    }
+  const handleGoogleLink: ContractRouteHandler<
+    typeof routes.googleLink,
+    ResolvedAuthSession
+  > = async (_request, _reply, { auth, body }) => {
+    const claims = await verifyGoogleToken(services, body.id_token)
+    await linkGoogleIdentityToPlayer(services, auth.playerId, claims)
 
     const [currentPlayer] = await services.db
       .select({
@@ -185,58 +146,35 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
       .limit(1)
 
     if (!currentPlayer) {
-      return reply.code(404).send({ error: 'player_not_found' })
+      throw new ApiError('player_not_found')
     }
 
     if (currentPlayer.authType === 'guest') {
-      const nextEmail = currentPlayer.email ?? claims.email
-      try {
-        await services.db
+      await throwOnUniqueViolation(
+        'email_already_used',
+        services.db
           .update(players)
           .set({
             authType: 'google',
-            email: nextEmail,
+            email: currentPlayer.email ?? claims.email,
             updatedAt: new Date(),
           })
-          .where(eq(players.id, auth.playerId))
-      } catch (error: any) {
-        if (error?.code === '23505') {
-          return reply.code(409).send({ error: 'email_already_used' })
-        }
-        throw error
-      }
+          .where(eq(players.id, auth.playerId)),
+      )
     }
 
-    return sendProfileOrNotFound(app, services, reply, auth.playerId)
+    return loadAuthenticatedSession(services, auth.playerId)
   }
 
-  async function handleSaveSettings(request: any, reply: any) {
-    const auth = await resolveAuth(services, request)
-    if (!auth) {
-      return reply.code(401).send({ error: 'unauthorized' })
-    }
-
-    const body = z
-      .object({
-        display_name: z.string().trim().min(1).max(100).optional(),
-        email: z.string().trim().email().optional(),
-        password: z.string().min(1).optional(),
-      })
-      .safeParse(request.body)
-
-    if (!body.success) {
-      return reply.code(400).send({
-        error: 'invalid_payload',
-        details: body.error.issues,
-      })
-    }
-
-    const { display_name, email, password } = body.data
+  const handleSaveSettings: ContractRouteHandler<
+    typeof routes.accountSettings,
+    ResolvedAuthSession
+  > = async (_request, _reply, { auth, body }) => {
+    const { display_name, email, password } = body
     if ((email && !password) || (!email && password)) {
-      return reply.code(400).send({
-        error: 'invalid_payload',
-        details: [{ message: 'email and password must be provided together' }],
-      })
+      throw new ApiError('invalid_payload', [
+        { message: 'email and password must be provided together' },
+      ])
     }
 
     const nextValues: {
@@ -259,19 +197,15 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
       nextValues.authType = 'local'
     }
 
-    try {
-      await services.db.update(players).set(nextValues).where(eq(players.id, auth.playerId))
-    } catch (error: any) {
-      if (error?.code === '23505') {
-        return reply.code(409).send({ error: 'email_already_used' })
-      }
-      throw error
-    }
+    await throwOnUniqueViolation(
+      'email_already_used',
+      services.db.update(players).set(nextValues).where(eq(players.id, auth.playerId)),
+    )
 
-    return sendProfileOrNotFound(app, services, reply, auth.playerId)
+    return loadAuthenticatedSession(services, auth.playerId)
   }
 
-  async function handleLogout(request: any, reply: any) {
+  const handleLogout: ContractRouteHandler<typeof routes.logout> = async (request, reply) => {
     const cookies = parseCookies(request.headers.cookie)
     const signedCookieValue = cookies[services.env.SESSION_COOKIE_NAME]
     const sessionToken = decodeAndVerifySignedSessionCookieValue(
@@ -287,12 +221,13 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
     return { ok: true }
   }
 
-  app.get('/v1/session/bootstrap', handleSessionBootstrap)
-  app.post('/v1/session/start-now', handleStartNow)
-  app.post('/v1/auth/login', handleLogin)
-  app.post('/auth/login', handleLogin)
-  app.post('/v1/auth/google', handleGoogleSignIn)
-  app.post('/v1/settings/account/google-link', handleGoogleLink)
-  app.post('/v1/settings/account', handleSaveSettings)
-  app.post('/v1/session/logout', handleLogout)
+  const session = requireSession(services)
+  registerContractRoute(app, routes.sessionBootstrap, handleSessionBootstrap)
+  registerContractRoute(app, routes.startNow, handleStartNow)
+  registerContractRoute(app, routes.login, handleLogin)
+  registerContractRoute(app, routes.loginAlias, handleLogin)
+  registerContractRoute(app, routes.googleSignIn, handleGoogleSignIn)
+  registerContractRoute(app, routes.googleLink, handleGoogleLink, session)
+  registerContractRoute(app, routes.accountSettings, handleSaveSettings, session)
+  registerContractRoute(app, routes.logout, handleLogout)
 }

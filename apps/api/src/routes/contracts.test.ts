@@ -1,0 +1,849 @@
+import {
+  API_ERROR_CODES,
+  apiErrorResponseSchema,
+  apiRoutes,
+  listApiRoutes,
+  requestErrorResponses,
+  type ApiErrorCode,
+  type RouteContract,
+  type RouteResponses,
+} from '@beltwork/contracts'
+import { eq } from 'drizzle-orm'
+import Fastify, { type FastifyInstance, type LightMyRequestResponse } from 'fastify'
+import { describe, expect, it, type RunnerTask } from 'vitest'
+import { z } from 'zod'
+import { db } from '../db/client.js'
+import { asteroid, miningOperations, playerJournalEntries, stations } from '../db/schema.js'
+import { IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS } from '../services/mining.service.js'
+import { createTestServices } from '../test/createTestServices.js'
+import { getSessionCookiePair } from '../test/sessionCookie.js'
+import { clearTestDatabase } from '../test/testDatabase.js'
+import { buildTestServer } from '../test/testServer.js'
+import type { GoogleIdentityClaims } from '../types/api.js'
+import { registerApiRoutes } from './index.js'
+
+/**
+ * Contract test: every route is served from its contract in `@beltwork/contracts`, and every
+ * real response, success and error, parses with the schema the contract declares for its
+ * status. The last test checks that each declared response, one per status and error code, was
+ * exercised, or is listed with the reason HTTP cannot produce it today.
+ */
+
+const runDbTests = process.env.RUN_DB_TESTS === '1'
+
+function routeKey(route: RouteContract): string {
+  return `${route.method} ${route.path}`
+}
+
+/**
+ * Key of one declared response: the status, plus the error code for an error envelope.
+ *
+ * @example responseKey(apiRoutes.map.scanAsteroid, 404, 'asteroid_not_found')
+ * // 'POST /v1/asteroids/:id/scan -> 404 asteroid_not_found'
+ */
+function responseKey(route: RouteContract, status: number, code?: ApiErrorCode): string {
+  return `${routeKey(route)} -> ${status}${code ? ` ${code}` : ''}`
+}
+
+/**
+ * Error codes a response schema accepts, found by parsing an envelope for each code of
+ * `API_ERROR_CODES`. Empty for a body that is not the error envelope.
+ */
+function acceptedErrorCodes(schema: z.ZodType): ApiErrorCode[] {
+  return API_ERROR_CODES.filter(
+    (code) =>
+      schema.safeParse({ error: code }).success ||
+      schema.safeParse({ error: code, details: [] }).success,
+  )
+}
+
+/** Every declared response of every route, as `responseKey` values. */
+function declaredResponseKeys(): string[] {
+  return listApiRoutes().flatMap(({ route }) =>
+    Object.entries(route.responses).flatMap(([statusText, schema]) => {
+      const status = Number(statusText)
+      const codes = acceptedErrorCodes(schema)
+      return codes.length === 0
+        ? [responseKey(route, status)]
+        : codes.map((code) => responseKey(route, status, code))
+    }),
+  )
+}
+
+/**
+ * Path of a route with its parameters filled in.
+ *
+ * @param route Contract of the route.
+ * @param params Value of each `:name` segment.
+ * @returns The path to request.
+ */
+function fillPath(route: RouteContract, params: Record<string, string> = {}): string {
+  return route.path.replace(/:(\w+)/g, (_segment, name: string) => {
+    const value = params[name]
+    if (value === undefined) {
+      throw new Error(`no value for :${name} in ${routeKey(route)}`)
+    }
+    return encodeURIComponent(value)
+  })
+}
+
+/** Declared responses that no request can trigger in a test, with the reason. */
+const UNREACHABLE_RESPONSES = new Map<string, string>([
+  [
+    responseKey(apiRoutes.auth.startNow, 404, 'player_not_found'),
+    'the player is created by the same request, so it always exists',
+  ],
+  ...[
+    apiRoutes.auth.login,
+    apiRoutes.auth.loginAlias,
+    apiRoutes.auth.googleSignIn,
+    apiRoutes.auth.googleLink,
+    apiRoutes.auth.accountSettings,
+  ].map((route): [string, string] => [
+    responseKey(route, 404, 'player_not_found'),
+    'the player was found or authenticated earlier in the same request; deleting a player also deletes its sessions',
+  ]),
+  [
+    responseKey(apiRoutes.station.createBuilding, 400, 'invalid_slot_index'),
+    'the body schema already bounds slot_index to 1..STATION_SLOT_COUNT, so the same check in the service never fails',
+  ],
+  [
+    responseKey(apiRoutes.mining.recallOperation, 404, 'asteroid_not_found'),
+    'mining_operations.asteroid_id references the asteroid without ON DELETE, so the asteroid of an active operation cannot be deleted',
+  ],
+])
+
+/** Responses checked against their contract so far, as `responseKey` values. */
+const exercisedResponses = new Set<string>()
+
+/**
+ * Asserts the status of a response and parses its body with the contract schema of that
+ * status, then records the response (status, and error code if any) as exercised.
+ *
+ * @param route Contract of the route that answered.
+ * @param status Expected status code.
+ * @param response Response of `app.inject`.
+ * @returns The parsed body, typed by the contract.
+ */
+function expectContractResponse<
+  Route extends RouteContract,
+  Status extends keyof Route['responses'] & number,
+>(route: Route, status: Status, response: LightMyRequestResponse): RouteResponses<Route>[Status] {
+  expect(response.statusCode, `${routeKey(route)} answered ${response.body}`).toBe(status)
+
+  const schema: z.ZodType | undefined = route.responses[status]
+  if (!schema) {
+    throw new Error(`${responseKey(route, status)} is not declared in the contract`)
+  }
+
+  const result = schema.safeParse(response.json())
+  if (!result.success) {
+    throw new Error(
+      `${responseKey(route, status)} does not match its contract:\n${z.prettifyError(result.error)}\nbody: ${response.body}`,
+    )
+  }
+
+  const envelope = apiErrorResponseSchema.safeParse(result.data)
+  exercisedResponses.add(
+    responseKey(route, status, envelope.success ? envelope.data.error : undefined),
+  )
+  return result.data as RouteResponses<Route>[Status]
+}
+
+/**
+ * Every test of a file or suite, nested suites included.
+ *
+ * @param task File or suite to walk.
+ * @returns The test cases, in declaration order.
+ */
+function listTests(task: RunnerTask): RunnerTask[] {
+  return task.type === 'suite' ? task.tasks.flatMap(listTests) : [task]
+}
+
+/**
+ * Google verifier for tests: `bad` is rejected, `unverified` is an account whose email Google
+ * has not verified, and any other token is the Google account `google-<token>` with the email
+ * `<token>@example.com`.
+ */
+function fakeVerifyGoogleIdToken(idToken: string): Promise<GoogleIdentityClaims> {
+  if (idToken === 'bad' || idToken === 'unverified') {
+    return Promise.reject(
+      new Error(idToken === 'bad' ? 'invalid_google_token' : 'google_email_not_verified'),
+    )
+  }
+
+  return Promise.resolve({
+    sub: `google-${idToken}`,
+    email: `${idToken}@example.com`,
+    name: 'Test Pilot',
+    emailVerified: true,
+  })
+}
+
+function buildContractTestServer(): FastifyInstance {
+  return buildTestServer({
+    checkReadiness: () => Promise.resolve(),
+    verifyGoogleIdToken: fakeVerifyGoogleIdToken,
+  })
+}
+
+/**
+ * Starts a guest session.
+ *
+ * @param app Server under test.
+ * @returns The `cookie` header value of the new session.
+ */
+async function startGuestSession(app: FastifyInstance): Promise<string> {
+  const response = await app.inject({ method: 'POST', url: apiRoutes.auth.startNow.path })
+  expectContractResponse(apiRoutes.auth.startNow, 200, response)
+  return getSessionCookiePair(response.headers['set-cookie'])
+}
+
+/**
+ * Inserts an asteroid that is not depleted.
+ *
+ * @param x Map coordinate.
+ * @param y Map coordinate.
+ * @returns Id of the new asteroid.
+ */
+async function insertAsteroid(x: number, y: number): Promise<string> {
+  const [row] = await db
+    .insert(asteroid)
+    .values({
+      templateId: 'metal_rich',
+      x,
+      y,
+      remainingUnits: 5_000,
+      seed: `contract-test-${x}-${y}`,
+      isDepleted: false,
+    })
+    .returning({ id: asteroid.id })
+
+  if (!row) {
+    throw new Error('failed to insert asteroid')
+  }
+
+  return row.id
+}
+
+const unknownUuid = '7b0f1f8e-3c55-4a8e-9a43-1f1f1f1f1f1f'
+
+describe('route contracts', () => {
+  it('serves exactly the routes declared in apiRoutes', () => {
+    const app = Fastify()
+    const servedRoutes: string[] = []
+    app.addHook('onRoute', (routeOptions) => {
+      const methods = [routeOptions.method].flat()
+      for (const method of methods) {
+        // Fastify adds a HEAD route for every GET route on its own.
+        if (method !== 'HEAD') {
+          servedRoutes.push(`${method} ${routeOptions.url}`)
+        }
+      }
+    })
+
+    registerApiRoutes(app, createTestServices())
+
+    const declaredRoutes = listApiRoutes().map(({ route }) => routeKey(route))
+    expect(new Set(declaredRoutes).size).toBe(declaredRoutes.length)
+    expect([...servedRoutes].sort()).toEqual([...declaredRoutes].sort())
+  })
+
+  describe('health', () => {
+    it('answers the probes with their contract bodies', async () => {
+      const app = buildContractTestServer()
+      expectContractResponse(
+        apiRoutes.health.live,
+        200,
+        await app.inject({ method: 'GET', url: apiRoutes.health.live.path }),
+      )
+      expectContractResponse(
+        apiRoutes.health.ready,
+        200,
+        await app.inject({ method: 'GET', url: apiRoutes.health.ready.path }),
+      )
+
+      const failingApp = buildTestServer({
+        checkReadiness: () => Promise.reject(new Error('database unavailable')),
+      })
+      expectContractResponse(
+        apiRoutes.health.ready,
+        503,
+        await failingApp.inject({ method: 'GET', url: apiRoutes.health.ready.path }),
+      )
+    })
+  })
+
+  describe('unauthenticated requests', () => {
+    it('answers 401 unauthorized on every route that needs a session', async () => {
+      const app = buildContractTestServer()
+      const protectedRoutes = listApiRoutes().filter(({ route }) => {
+        const schema: z.ZodType | undefined = route.responses[401]
+        return schema !== undefined && acceptedErrorCodes(schema).includes('unauthorized')
+      })
+      expect(protectedRoutes.map(({ name }) => name)).toContain('station.getStation')
+
+      for (const { route } of protectedRoutes) {
+        // Inputs are left invalid on purpose: the session is checked before any input.
+        const url = fillPath(route, { buildingId: 'x', id: 'x', operationId: 'x' })
+        const response = await app.inject({ method: route.method, url })
+        const body = expectContractResponse(route, 401, response)
+        expect(body).toEqual({ error: 'unauthorized' })
+      }
+    })
+  })
+
+  describe('request errors outside the route contracts', () => {
+    it('answers them with the envelopes of requestErrorResponses', async () => {
+      const app = buildContractTestServer()
+
+      const unknownRoute = await app.inject({ method: 'GET', url: '/v1/nowhere' })
+      expect(unknownRoute.statusCode).toBe(404)
+      expect(requestErrorResponses[404].parse(unknownRoute.json())).toEqual({ error: 'not_found' })
+
+      // The JSON body is parsed before the session is checked, so no session is needed.
+      const malformedBody = await app.inject({
+        method: 'POST',
+        url: apiRoutes.station.createBuilding.path,
+        headers: { 'content-type': 'application/json' },
+        payload: '{"building_type":',
+      })
+      expect(malformedBody.statusCode).toBe(400)
+      expect(requestErrorResponses[400].parse(malformedBody.json()).details).toEqual([
+        {
+          code: 'FST_ERR_CTP_INVALID_JSON_BODY',
+          message: "Body is not valid JSON but content-type is set to 'application/json'",
+        },
+      ])
+
+      const unsupportedType = await app.inject({
+        method: 'POST',
+        url: apiRoutes.auth.login.path,
+        headers: { 'content-type': 'application/xml' },
+        payload: '<login/>',
+      })
+      expect(unsupportedType.statusCode).toBe(415)
+      expect(requestErrorResponses[415].parse(unsupportedType.json())).toEqual({
+        error: 'unsupported_media_type',
+      })
+    })
+  })
+
+  describe.runIf(runDbTests)('with a database', () => {
+    it('session and account routes', async () => {
+      await clearTestDatabase()
+      const app = buildContractTestServer()
+      const routes = apiRoutes.auth
+
+      const anonymous = expectContractResponse(
+        routes.sessionBootstrap,
+        200,
+        await app.inject({ method: 'GET', url: routes.sessionBootstrap.path }),
+      )
+      expect(anonymous.authenticated).toBe(false)
+
+      const cookie = await startGuestSession(app)
+      const bootstrap = expectContractResponse(
+        routes.sessionBootstrap,
+        200,
+        await app.inject({
+          method: 'GET',
+          url: routes.sessionBootstrap.path,
+          headers: { cookie },
+        }),
+      )
+      expect(bootstrap.authenticated).toBe(true)
+
+      // Account settings: validation, the email/password pair rule, success, then a taken email.
+      expectContractResponse(
+        routes.accountSettings,
+        400,
+        await app.inject({
+          method: 'POST',
+          url: routes.accountSettings.path,
+          headers: { cookie },
+          payload: { email: 'not-an-email', password: 'secret' },
+        }),
+      )
+      const pairRule = expectContractResponse(
+        routes.accountSettings,
+        400,
+        await app.inject({
+          method: 'POST',
+          url: routes.accountSettings.path,
+          headers: { cookie },
+          payload: { email: 'pilot@example.com' },
+        }),
+      )
+      expect(pairRule.details).toEqual([
+        { message: 'email and password must be provided together' },
+      ])
+      expectContractResponse(
+        routes.accountSettings,
+        200,
+        await app.inject({
+          method: 'POST',
+          url: routes.accountSettings.path,
+          headers: { cookie },
+          payload: { display_name: 'Pilot', email: 'pilot@example.com', password: 'secret' },
+        }),
+      )
+      const otherCookie = await startGuestSession(app)
+
+      // Login and its alias.
+      for (const route of [routes.login, routes.loginAlias]) {
+        expectContractResponse(
+          route,
+          400,
+          await app.inject({
+            method: 'POST',
+            url: route.path,
+            payload: { email: 'not-an-email', password: '' },
+          }),
+        )
+        expectContractResponse(
+          route,
+          401,
+          await app.inject({
+            method: 'POST',
+            url: route.path,
+            payload: { email: 'pilot@example.com', password: 'wrong' },
+          }),
+        )
+        const login = expectContractResponse(
+          route,
+          200,
+          await app.inject({
+            method: 'POST',
+            url: route.path,
+            payload: { email: ' Pilot@Example.com ', password: 'secret' },
+          }),
+        )
+        expect(login.profile).toMatchObject({ auth_type: 'local', email: 'pilot@example.com' })
+      }
+
+      // Google sign-in.
+      expectContractResponse(
+        routes.googleSignIn,
+        400,
+        await app.inject({ method: 'POST', url: routes.googleSignIn.path, payload: {} }),
+      )
+      expectContractResponse(
+        routes.googleSignIn,
+        401,
+        await app.inject({
+          method: 'POST',
+          url: routes.googleSignIn.path,
+          payload: { id_token: 'bad' },
+        }),
+      )
+      expectContractResponse(
+        routes.googleSignIn,
+        401,
+        await app.inject({
+          method: 'POST',
+          url: routes.googleSignIn.path,
+          payload: { id_token: 'unverified' },
+        }),
+      )
+      expectContractResponse(
+        routes.googleSignIn,
+        200,
+        await app.inject({
+          method: 'POST',
+          url: routes.googleSignIn.path,
+          payload: { id_token: 'signin' },
+        }),
+      )
+
+      // Google link: validation, a rejected token, success, then an identity already linked.
+      expectContractResponse(
+        routes.googleLink,
+        400,
+        await app.inject({
+          method: 'POST',
+          url: routes.googleLink.path,
+          headers: { cookie: otherCookie },
+          payload: { id_token: '' },
+        }),
+      )
+      for (const idToken of ['bad', 'unverified']) {
+        expectContractResponse(
+          routes.googleLink,
+          401,
+          await app.inject({
+            method: 'POST',
+            url: routes.googleLink.path,
+            headers: { cookie: otherCookie },
+            payload: { id_token: idToken },
+          }),
+        )
+      }
+      const linked = expectContractResponse(
+        routes.googleLink,
+        200,
+        await app.inject({
+          method: 'POST',
+          url: routes.googleLink.path,
+          headers: { cookie: otherCookie },
+          payload: { id_token: 'linker' },
+        }),
+      )
+      expect(linked.profile.google_linked).toBe(true)
+      expectContractResponse(
+        routes.googleLink,
+        409,
+        await app.inject({
+          method: 'POST',
+          url: routes.googleLink.path,
+          headers: { cookie },
+          payload: { id_token: 'linker' },
+        }),
+      )
+
+      expectContractResponse(
+        routes.logout,
+        200,
+        await app.inject({ method: 'POST', url: routes.logout.path, headers: { cookie } }),
+      )
+    })
+
+    it('account settings answer 409 email_already_used for a taken email', async () => {
+      await clearTestDatabase()
+      const app = buildContractTestServer()
+      const route = apiRoutes.auth.accountSettings
+      const save = async (cookie: string) =>
+        app.inject({
+          method: 'POST',
+          url: route.path,
+          headers: { cookie },
+          payload: { email: 'taken@example.com', password: 'secret' },
+        })
+
+      expectContractResponse(route, 200, await save(await startGuestSession(app)))
+      expectContractResponse(route, 409, await save(await startGuestSession(app)))
+    })
+
+    it('google link answers 409 email_already_used for a taken email', async () => {
+      await clearTestDatabase()
+      const app = buildContractTestServer()
+
+      // The Google account of token `taken` has the email `taken@example.com`.
+      expectContractResponse(
+        apiRoutes.auth.accountSettings,
+        200,
+        await app.inject({
+          method: 'POST',
+          url: apiRoutes.auth.accountSettings.path,
+          headers: { cookie: await startGuestSession(app) },
+          payload: { email: 'taken@example.com', password: 'secret' },
+        }),
+      )
+      const response = await app.inject({
+        method: 'POST',
+        url: apiRoutes.auth.googleLink.path,
+        headers: { cookie: await startGuestSession(app) },
+        payload: { id_token: 'taken' },
+      })
+      expectContractResponse(apiRoutes.auth.googleLink, 409, response)
+    })
+
+    it('station routes', async () => {
+      await clearTestDatabase()
+      const app = buildContractTestServer()
+      const routes = apiRoutes.station
+      const cookie = await startGuestSession(app)
+
+      expectContractResponse(
+        routes.getStation,
+        200,
+        await app.inject({ method: 'GET', url: routes.getStation.path, headers: { cookie } }),
+      )
+
+      const build = (payload: Record<string, unknown>) =>
+        app.inject({
+          method: 'POST',
+          url: routes.createBuilding.path,
+          headers: { cookie },
+          payload,
+        })
+      expectContractResponse(
+        routes.createBuilding,
+        400,
+        await build({ building_type: '', slot_index: 0 }),
+      )
+      const unsupported = expectContractResponse(
+        routes.createBuilding,
+        400,
+        await build({ building_type: 'warp_gate', slot_index: 1 }),
+      )
+      expect(unsupported).toEqual({ error: 'unsupported_building_type' })
+      const built = expectContractResponse(
+        routes.createBuilding,
+        200,
+        await build({ building_type: 'storage', slot_index: 1 }),
+      )
+      const slotOccupied = expectContractResponse(
+        routes.createBuilding,
+        409,
+        await build({ building_type: 'refinery', slot_index: 1 }),
+      )
+      expect(slotOccupied).toEqual({ error: 'slot_occupied' })
+      const typeExists = expectContractResponse(
+        routes.createBuilding,
+        409,
+        await build({ building_type: 'storage', slot_index: 2 }),
+      )
+      expect(typeExists).toEqual({ error: 'building_type_already_exists' })
+
+      const buildingId = built.buildings[0]?.id
+      if (!buildingId) {
+        throw new Error('expected the built building in the snapshot')
+      }
+      const upgrade = (id: string, payload: Record<string, unknown>) =>
+        app.inject({
+          method: 'PATCH',
+          url: fillPath(routes.upgradeBuilding, { buildingId: id }),
+          headers: { cookie },
+          payload,
+        })
+      expectContractResponse(
+        routes.upgradeBuilding,
+        400,
+        await upgrade(buildingId, { action: 'downgrade' }),
+      )
+      expectContractResponse(
+        routes.upgradeBuilding,
+        404,
+        await upgrade(unknownUuid, { action: 'upgrade' }),
+      )
+      const upgrading = expectContractResponse(
+        routes.upgradeBuilding,
+        200,
+        await upgrade(buildingId, { action: 'upgrade' }),
+      )
+      expect(upgrading.buildings[0]?.status).toBe('upgrading')
+      expectContractResponse(
+        routes.upgradeBuilding,
+        409,
+        await upgrade(buildingId, { action: 'upgrade' }),
+      )
+
+      // A player whose station is gone.
+      await db.delete(stations)
+      expectContractResponse(
+        routes.getStation,
+        404,
+        await app.inject({ method: 'GET', url: routes.getStation.path, headers: { cookie } }),
+      )
+      expectContractResponse(
+        routes.createBuilding,
+        404,
+        await build({ building_type: 'storage', slot_index: 2 }),
+      )
+      expectContractResponse(
+        routes.upgradeBuilding,
+        404,
+        await upgrade(buildingId, { action: 'upgrade' }),
+      )
+    })
+
+    it('map routes', async () => {
+      await clearTestDatabase()
+      const app = buildContractTestServer()
+      const routes = apiRoutes.map
+      const cookie = await startGuestSession(app)
+      const scannedId = await insertAsteroid(100, 200)
+      await insertAsteroid(300, 400)
+
+      const scan = (id: string) =>
+        app.inject({
+          method: 'POST',
+          url: fillPath(routes.scanAsteroid, { id }),
+          headers: { cookie },
+        })
+      expectContractResponse(routes.scanAsteroid, 400, await scan('not-a-uuid'))
+      expectContractResponse(routes.scanAsteroid, 404, await scan(unknownUuid))
+      expectContractResponse(routes.scanAsteroid, 200, await scan(scannedId))
+
+      const map = expectContractResponse(
+        routes.getMap,
+        200,
+        await app.inject({ method: 'GET', url: routes.getMap.path, headers: { cookie } }),
+      )
+      expect(map.asteroids.map((row) => row.is_scanned).sort()).toEqual([false, true])
+    })
+
+    it('mining routes', async () => {
+      await clearTestDatabase()
+      const app = buildContractTestServer()
+      const routes = apiRoutes.mining
+      const cookie = await startGuestSession(app)
+      const asteroidId = await insertAsteroid(50, 80)
+
+      const start = (payload: Record<string, unknown>) =>
+        app.inject({
+          method: 'POST',
+          url: routes.startOperation.path,
+          headers: { cookie },
+          payload,
+        })
+      const recall = (operationId: string, payload: Record<string, unknown>) =>
+        app.inject({
+          method: 'PATCH',
+          url: fillPath(routes.recallOperation, { operationId }),
+          headers: { cookie },
+          payload,
+        })
+
+      expectContractResponse(routes.startOperation, 400, await start({ asteroid_id: 'x' }))
+      // No mining docks yet, so the station has no rig.
+      expectContractResponse(routes.startOperation, 409, await start({ asteroid_id: asteroidId }))
+
+      expectContractResponse(
+        apiRoutes.station.createBuilding,
+        200,
+        await app.inject({
+          method: 'POST',
+          url: apiRoutes.station.createBuilding.path,
+          headers: { cookie },
+          payload: { building_type: 'mining_docks', slot_index: 1 },
+        }),
+      )
+      expectContractResponse(routes.startOperation, 404, await start({ asteroid_id: unknownUuid }))
+      const started = expectContractResponse(
+        routes.startOperation,
+        200,
+        await start({ asteroid_id: asteroidId }),
+      )
+      const operationId = started.active_mining_operations[0]?.id
+      if (!operationId) {
+        throw new Error('expected the started operation in the snapshot')
+      }
+
+      // Both inputs are invalid: the issues of both are reported, path parameter first.
+      const invalid = expectContractResponse(
+        routes.recallOperation,
+        400,
+        await recall('not-a-uuid', { action: 'abort' }),
+      )
+      expect(invalid.details.map((detail) => detail.path)).toEqual([['operationId'], ['action']])
+      expectContractResponse(
+        routes.recallOperation,
+        404,
+        await recall(unknownUuid, { action: 'recall' }),
+      )
+
+      // Move the departure out of the immediate-recall window, so the rig turns back in flight.
+      const departedAt = new Date(Date.now() - IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS - 5_000)
+      const arrivesAt = new Date(Date.now() + 60_000)
+      await db
+        .update(miningOperations)
+        .set({ phaseStartedAt: departedAt, phaseFinishAt: arrivesAt, dueAt: arrivesAt })
+        .where(eq(miningOperations.id, operationId))
+
+      const recalled = expectContractResponse(
+        routes.recallOperation,
+        200,
+        await recall(operationId, { action: 'recall' }),
+      )
+      expect(recalled.active_mining_operations[0]?.status).toBe('returning')
+      expectContractResponse(
+        routes.recallOperation,
+        409,
+        await recall(operationId, { action: 'recall' }),
+      )
+
+      // A player whose station is gone.
+      await db.delete(stations)
+      const noStation = expectContractResponse(
+        routes.startOperation,
+        404,
+        await start({ asteroid_id: asteroidId }),
+      )
+      expect(noStation).toEqual({ error: 'station_not_found' })
+      expectContractResponse(
+        routes.recallOperation,
+        404,
+        await recall(operationId, { action: 'recall' }),
+      )
+    })
+
+    it('journal routes', async () => {
+      await clearTestDatabase()
+      const app = buildContractTestServer()
+      const route = apiRoutes.journal.listEvents
+      const cookie = await startGuestSession(app)
+      const bootstrap = expectContractResponse(
+        apiRoutes.auth.sessionBootstrap,
+        200,
+        await app.inject({
+          method: 'GET',
+          url: apiRoutes.auth.sessionBootstrap.path,
+          headers: { cookie },
+        }),
+      )
+      if (!bootstrap.authenticated) {
+        throw new Error('expected an authenticated session')
+      }
+      const [station] = await db
+        .select({ id: stations.id })
+        .from(stations)
+        .where(eq(stations.playerId, bootstrap.profile.id))
+      if (!station) {
+        throw new Error('expected the guest station')
+      }
+
+      const baseMs = Date.now() - 60_000
+      await db.insert(playerJournalEntries).values(
+        Array.from({ length: 21 }, (_, index) => ({
+          playerId: bootstrap.profile.id,
+          stationId: station.id,
+          eventType: 'station.building.upgrade.finalize.v1',
+          importance: 'info' as const,
+          description: `Entry ${index}`,
+          occurredAt: new Date(baseMs + index * 1_000),
+        })),
+      )
+
+      const list = (query: string) =>
+        app.inject({ method: 'GET', url: `${route.path}${query}`, headers: { cookie } })
+      const firstPage = expectContractResponse(route, 200, await list('?importance=info'))
+      expect(firstPage.next_cursor).not.toBeNull()
+      const lastPage = expectContractResponse(
+        route,
+        200,
+        await list(`?cursor=${encodeURIComponent(firstPage.next_cursor ?? '')}`),
+      )
+      expect(lastPage.next_cursor).toBeNull()
+
+      const badFilter = expectContractResponse(route, 400, await list('?importance=urgent'))
+      expect(badFilter.details[0]?.path).toEqual(['importance', 0])
+      const badCursor = expectContractResponse(route, 400, await list('?cursor=not-a-cursor'))
+      expect(badCursor.details).toEqual([
+        { code: 'custom', path: ['cursor'], message: 'Invalid journal cursor' },
+      ])
+    })
+
+    // Must stay the last test of the file. It reads `exercisedResponses`, which every other test
+    // fills, and relies on Vitest running the tests of a file in order, in one worker.
+    it('exercised every declared response that HTTP can produce', ({ task, skip }) => {
+      const otherTests = listTests(task.file).filter((test) => test !== task)
+      const notPassed = otherTests.filter((test) => test.result?.state !== 'pass')
+      skip(
+        notPassed.length > 0,
+        `needs every other test of this file to run and pass first (filtered run, or a failure): ${notPassed.map((test) => test.name).join(', ')}`,
+      )
+
+      const declared = declaredResponseKeys()
+      const skipped = UNREACHABLE_RESPONSES
+
+      expect([...skipped.keys()].filter((key) => !declared.includes(key))).toEqual([])
+      expect([...skipped.keys()].filter((key) => exercisedResponses.has(key))).toEqual([])
+      expect([...exercisedResponses].filter((key) => !declared.includes(key))).toEqual([])
+      expect(declared.filter((key) => !exercisedResponses.has(key) && !skipped.has(key))).toEqual(
+        [],
+      )
+    })
+  })
+})

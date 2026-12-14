@@ -1,15 +1,10 @@
 import type { ReactNode } from 'react'
-import type { StationPanelContext } from './types'
+import type { BuildingPanelData, StationPanelContext } from './types'
 
 type BuildingPanelShellProps = {
   title: string
   placeholder: string
-  data: {
-    buildingId: string
-    slotIndex: number
-    level: number
-    status: 'idle' | 'upgrading'
-  }
+  data: Omit<BuildingPanelData, 'buildingType'>
   context: StationPanelContext
   showGoToMap?: boolean
   children?: ReactNode

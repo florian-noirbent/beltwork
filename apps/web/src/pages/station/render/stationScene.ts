@@ -1,7 +1,6 @@
 import type { StationSlotEntity } from '../panels/types'
-import { resolveRendererForStationEntity } from '../panels/entityRenderers'
-import { toStationRendererData } from '../panels/toStationRendererData'
-import { stationImageSize } from '../slotLayout'
+import { withStationEntityRenderer } from '../panels/entityRenderers'
+import { stationImageSize, type StationImageSize } from '../slotLayout'
 import { getBuildingIconPath } from '../../../features/station/iconPaths'
 import { loadImage } from '../../render/loadImage'
 
@@ -15,15 +14,28 @@ export type StationCameraState = {
   offsetY: number
 }
 
+/**
+ * Keeps the station image covering the viewport where it is larger than the viewport, and centred
+ * on each axis where it is smaller.
+ *
+ * @param offsetX Requested horizontal offset of the image, in screen pixels.
+ * @param offsetY Requested vertical offset of the image, in screen pixels.
+ * @param scale Current zoom.
+ * @param viewportWidth Canvas width in pixels.
+ * @param viewportHeight Canvas height in pixels.
+ * @param imageSize Unscaled size of the station image.
+ * @returns The clamped offset.
+ */
 export function clampCameraOffset(
   offsetX: number,
   offsetY: number,
   scale: number,
   viewportWidth: number,
   viewportHeight: number,
+  imageSize: StationImageSize,
 ) {
-  const scaledImageWidth = stationImageSize.width * scale
-  const scaledImageHeight = stationImageSize.height * scale
+  const scaledImageWidth = imageSize.width * scale
+  const scaledImageHeight = imageSize.height * scale
 
   const minOffsetX =
     scaledImageWidth > viewportWidth
@@ -279,13 +291,14 @@ export function findNearestStationSlotHit(
   const candidates: Array<{ slotIndex: number; distanceSquared: number }> = []
 
   for (const entity of entities) {
-    const renderer = resolveRendererForStationEntity(entity)
     const slotX = entity.slot.x
     const slotY =
       entity.kind === 'building_slot'
         ? entity.slot.y - entity.slot.height * BUILDING_HIT_CENTER_OFFSET_Y_FACTOR
         : entity.slot.y
-    const hitRadius = renderer.getHitRadius(toStationRendererData(entity), scale)
+    const hitRadius = withStationEntityRenderer(entity, (renderer, data) =>
+      renderer.getHitRadius(data, scale),
+    )
     const dx = slotX - worldX
     const dy = slotY - worldY
     const distanceSquared = dx * dx + dy * dy

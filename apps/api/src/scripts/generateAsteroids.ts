@@ -1,32 +1,19 @@
 import { eq, sql } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { z } from 'zod'
-import { loadMapConfig } from '../map/config.js'
+import { inspect } from 'node:util'
+import type { AsteroidTemplate as CatalogAsteroidTemplate } from '@beltwork/game-config'
+import { env } from '../config.js'
+import { loadApiGameConfig } from '../game-config.js'
+import { mapRules } from '../map/config.js'
 import { findConstrainedPoint, type Point, type WorldBounds } from '../map/placement.js'
 import { asteroid, stations } from '../db/schema.js'
 
 const MAX_POSITION_ATTEMPTS_PER_ASTEROID = 5_000
 
-const asteroidConfigSchema = z.object({
-  asteroid_templates: z
-    .array(
-      z.object({
-        id: z.string().min(1),
-        spawn_weight: z.number().positive(),
-        depletion_units: z.number().int().positive(),
-      }),
-    )
-    .min(1),
-})
-
-type AsteroidTemplate = {
-  id: string
-  spawn_weight: number
-  depletion_units: number
-}
+/** The template fields that spawning reads. */
+type AsteroidTemplate = Pick<CatalogAsteroidTemplate, 'id' | 'spawn_weight' | 'depletion_units'>
 type SpawnInsertRow = {
   templateId: string
   x: number
@@ -37,7 +24,7 @@ type SpawnInsertRow = {
 }
 
 type SpawnGenerationInput = {
-  templates: AsteroidTemplate[]
+  templates: readonly AsteroidTemplate[]
   worldBounds: WorldBounds
   minStationDistance: number
   minAsteroidSeparation: number
@@ -48,14 +35,8 @@ type SpawnGenerationInput = {
   createSeed?: () => string
 }
 
-async function loadJsonFile<T>(fileUrl: URL, schema: z.ZodSchema<T>): Promise<T> {
-  const raw = await readFile(fileUrl, 'utf8')
-  const parsed = JSON.parse(raw) as unknown
-  return schema.parse(parsed)
-}
-
 export function selectWeightedTemplate(
-  templates: AsteroidTemplate[],
+  templates: readonly AsteroidTemplate[],
   random01: () => number = Math.random,
 ): AsteroidTemplate {
   const totalWeight = templates.reduce((sum, template) => sum + template.spawn_weight, 0)
@@ -119,12 +100,10 @@ export function buildAsteroidSpawnBatch({
 }
 
 export async function main() {
+  const { catalog } = await loadApiGameConfig(env.GAME_CONFIG_DIR)
   const { db, pool } = await import('../db/client.js')
   try {
-    const asteroidConfigFileUrl = new URL('../../../../gameconfig/asteroids.json', import.meta.url)
-
-    const asteroidConfig = await loadJsonFile(asteroidConfigFileUrl, asteroidConfigSchema)
-    const mapConfig = await loadMapConfig()
+    const mapConfig = mapRules(catalog)
     const targetNonDepletedAsteroids = mapConfig.asteroidSpawnRules.targetNonDepletedAsteroids
 
     const [{ count: nonDepletedCount }] = await db
@@ -136,8 +115,8 @@ export async function main() {
     const missingCount = Math.max(targetNonDepletedAsteroids - currentNonDepleted, 0)
 
     if (missingCount === 0) {
-      console.log(
-        `No generation needed. Non-depleted asteroids already at ${currentNonDepleted}/${targetNonDepletedAsteroids}.`,
+      process.stdout.write(
+        `No generation needed. Non-depleted asteroids already at ${currentNonDepleted}/${targetNonDepletedAsteroids}.\n`,
       )
       return
     }
@@ -151,7 +130,7 @@ export async function main() {
     const minStationDistance = mapConfig.spawnConstraints.minStationToAsteroidDistance
     const minAsteroidSeparation = mapConfig.spawnConstraints.minAsteroidSeparation
     const toInsert = buildAsteroidSpawnBatch({
-      templates: asteroidConfig.asteroid_templates,
+      templates: catalog.config.asteroids.asteroid_templates,
       worldBounds: mapConfig.worldBounds,
       minStationDistance,
       minAsteroidSeparation,
@@ -169,8 +148,8 @@ export async function main() {
 
     const finalCount = finalCountRow?.count ?? currentNonDepleted + toInsert.length
 
-    console.log(
-      `Generated ${toInsert.length} asteroids. Non-depleted total: ${finalCount}/${targetNonDepletedAsteroids}.`,
+    process.stdout.write(
+      `Generated ${toInsert.length} asteroids. Non-depleted total: ${finalCount}/${targetNonDepletedAsteroids}.\n`,
     )
   } finally {
     await pool.end()
@@ -183,7 +162,7 @@ const isDirectExecution =
 
 if (isDirectExecution) {
   main().catch((error) => {
-    console.error('Asteroid generation failed:', error)
+    process.stderr.write(`Asteroid generation failed: ${inspect(error)}\n`)
     process.exitCode = 1
   })
 }

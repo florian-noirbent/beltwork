@@ -1,73 +1,38 @@
-# React + TypeScript + Vite
+# @beltwork/web
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React single-page client for Beltwork, built with Vite, React Router and Tailwind CSS. The API is
+authoritative: the web app renders API state and sends player actions back to it.
 
-Currently, two official plugins are available:
+## Environment
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+Copy `.env.example` to `.env`:
 
-## React Compiler
+| Variable                | Purpose                                                                                    |
+| ----------------------- | ------------------------------------------------------------------------------------------ |
+| `VITE_API_URL`          | Base URL of the API. Defaults to `http://localhost:3000`.                                  |
+| `VITE_GOOGLE_CLIENT_ID` | Google OAuth client id for Google sign-in. When empty, the Google button reports an error. |
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Scripts
 
-## Expanding the ESLint configuration
+Run from the repository root with `--workspace @beltwork/web`, or from `apps/web`:
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+| Script      | What it does                                                 |
+| ----------- | ------------------------------------------------------------ |
+| `dev`       | Vite dev server (`npm run dev:web` from the root).           |
+| `build`     | Typecheck (`tsc -b`) and production build into `dist/`.      |
+| `typecheck` | `tsc -b` only.                                               |
+| `test`      | Vitest with jsdom and Testing Library (`src/test/setup.ts`). |
+| `lint`      | ESLint with the web block of the root `eslint.config.mjs`.   |
+| `preview`   | Serve the production build locally.                          |
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+## Structure
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+- `src/main.tsx`, `src/App.tsx`: entry point, routes and providers.
+- `src/features/`: API clients and context per domain (auth, station, journal).
+- `src/hooks/`: state orchestration hooks.
+- `src/pages/`: route pages, with map and station canvas renderers.
+- `src/components/`: shared presentational components.
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
-
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+[`docs/web_architecture.md`](../../docs/web_architecture.md) explains the architecture, data flow
+and patterns in detail. Lint rules and formatting are in
+[`docs/style-guide.md`](../../docs/style-guide.md).

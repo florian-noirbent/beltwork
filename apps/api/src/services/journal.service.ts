@@ -1,21 +1,16 @@
+import type {
+  JournalDateRange,
+  JournalEventType,
+  JournalEventsResponse,
+  JournalImportance,
+} from '@beltwork/contracts'
+import type { GameCatalog } from '@beltwork/game-config'
 import { and, desc, eq, gte, inArray, lt, or } from 'drizzle-orm'
+import type { Tx } from '../db/client.js'
 import { playerJournalEntries, stations } from '../db/schema.js'
-import type { AppServices, JournalEventsResponse } from '../types/api.js'
-import { loadBuildingNamesById, loadResourceNamesById } from './catalog-config.service.js'
+import type { AppServices } from '../types/api.js'
 
 export const PLAYER_JOURNAL_PAGE_SIZE = 20
-export const JOURNAL_DATE_RANGE_VALUES = ['all', '24h', '7d', '30d'] as const
-export const JOURNAL_IMPORTANCE_VALUES = ['info', 'important', 'warning'] as const
-export const JOURNAL_EVENT_TYPE_VALUES = [
-  'station.building.upgrade.finalize.v1',
-  'station.mining.rig.arrived.v1',
-  'station.mining.rig.returned.v1',
-] as const
-
-export type JournalDateRange = (typeof JOURNAL_DATE_RANGE_VALUES)[number]
-export type JournalImportance = (typeof JOURNAL_IMPORTANCE_VALUES)[number]
-export type JournalEventType = (typeof JOURNAL_EVENT_TYPE_VALUES)[number]
-
 export type JournalEventsCursor = {
   occurredAt: Date
   id: string
@@ -118,13 +113,19 @@ export function encodeJournalCursor(cursor: JournalEventsCursor): string {
   ).toString('base64url')
 }
 
-export function decodeJournalCursor(rawCursor: string): JournalEventsCursor {
+/**
+ * Decodes a cursor made by `encodeJournalCursor`.
+ *
+ * @param rawCursor Cursor sent by the client.
+ * @returns The cursor, or `null` when it is not one `encodeJournalCursor` could have made.
+ */
+export function decodeJournalCursor(rawCursor: string): JournalEventsCursor | null {
   let payload: unknown
 
   try {
     payload = JSON.parse(Buffer.from(rawCursor, 'base64url').toString('utf8'))
   } catch {
-    throw new Error('invalid_cursor')
+    return null
   }
 
   if (
@@ -133,12 +134,12 @@ export function decodeJournalCursor(rawCursor: string): JournalEventsCursor {
     typeof (payload as Record<string, unknown>).occurred_at !== 'string' ||
     typeof (payload as Record<string, unknown>).id !== 'string'
   ) {
-    throw new Error('invalid_cursor')
+    return null
   }
 
   const occurredAt = new Date((payload as Record<string, string>).occurred_at)
   if (Number.isNaN(occurredAt.getTime())) {
-    throw new Error('invalid_cursor')
+    return null
   }
 
   return {
@@ -163,7 +164,7 @@ function resolveJournalDateRangeStart(dateRange: JournalDateRange, now: Date): D
 }
 
 export async function createPlayerJournalEntry(
-  tx: any,
+  tx: Tx,
   input: CreateJournalEntryInput,
 ): Promise<void> {
   const playerId =
@@ -193,25 +194,44 @@ export async function createPlayerJournalEntry(
   })
 }
 
-export async function resolveBuildingDisplayName(buildingType: string): Promise<string> {
-  const buildingNames = await loadBuildingNamesById()
-  return buildingNames.get(buildingType) ?? buildingType
+/**
+ * Display name of a building type for journal text.
+ *
+ * @param catalog Game catalog.
+ * @param buildingType Building id stored on the station building.
+ * @returns The configured name, or the id itself for a type that is not in the config.
+ */
+export function resolveBuildingDisplayName(catalog: GameCatalog, buildingType: string): string {
+  return catalog.buildingsById.get(buildingType)?.name ?? buildingType
 }
 
-export async function resolveResourceDisplayName(resourceKey: string): Promise<string> {
-  const resourceNames = await loadResourceNamesById()
-  return resourceNames.get(resourceKey) ?? resourceKey
+/**
+ * Display name of a resource for journal text.
+ *
+ * @param catalog Game catalog.
+ * @param resourceKey Resource id stored in inventory.
+ * @returns The configured name, or the id itself for a resource that is not in the config.
+ */
+export function resolveResourceDisplayName(catalog: GameCatalog, resourceKey: string): string {
+  return catalog.resourcesById.get(resourceKey)?.name ?? resourceKey
 }
 
-export async function formatJournalResourceList(
+/**
+ * Formats resource amounts as `Name xAmount` segments, sorted by name, skipping empty amounts.
+ *
+ * @param catalog Game catalog, for display names.
+ * @param resources Pairs of resource id and amount.
+ * @returns Comma-separated list, such as `Metals x12, Water x3`.
+ */
+export function formatJournalResourceList(
+  catalog: GameCatalog,
   resources: Iterable<[string, number]>,
-): Promise<string> {
-  const resourceNames = await loadResourceNamesById()
+): string {
   const segments = [...resources]
     .filter(([, amount]) => amount > 0)
     .map(([resourceKey, amount]) => ({
       resourceKey,
-      resourceName: resourceNames.get(resourceKey) ?? resourceKey,
+      resourceName: resolveResourceDisplayName(catalog, resourceKey),
       amount,
     }))
     .sort((left, right) => {

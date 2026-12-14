@@ -42,7 +42,10 @@ export const stationMiningCompletedEventHandler: DomainEventHandlerDefinition<
       .limit(1)
 
     if (!operationRow || operationRow.stationId !== input.stationId) {
-      console.warn(`domain_event_mining_completed_missing_operation eventId=${input.eventId}`)
+      input.services.logger.warn(
+        { eventId: input.eventId },
+        'domain_event_mining_completed_missing_operation',
+      )
       await deleteDomainEvent(input.tx, input.eventId)
       return
     }
@@ -76,8 +79,9 @@ export const stationMiningCompletedEventHandler: DomainEventHandlerDefinition<
       .limit(1)
 
     if (!stationRow || !asteroidRow) {
-      console.warn(
-        `domain_event_mining_completed_missing_station_or_asteroid eventId=${input.eventId}`,
+      input.services.logger.warn(
+        { eventId: input.eventId },
+        'domain_event_mining_completed_missing_station_or_asteroid',
       )
       await deleteDomainEvent(input.tx, input.eventId)
       return
@@ -116,6 +120,7 @@ export const stationMiningCompletedEventHandler: DomainEventHandlerDefinition<
         : 'cargo_full'
 
     await transitionToReturningAndEnqueue(input.tx, {
+      rigConfig: input.services.miningDockRig,
       operationId: operationRow.id,
       stationId: input.stationId,
       stationX: stationRow.x,

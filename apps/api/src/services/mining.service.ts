@@ -1,3 +1,4 @@
+import type { StationSnapshotResponse } from '@beltwork/contracts'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import {
   asteroid,
@@ -7,35 +8,31 @@ import {
   stationBuildings,
   stations,
 } from '../db/schema.js'
+import type { Tx } from '../db/client.js'
+import { ApiError } from '../errors/api-error.js'
 import {
-  loadMiningDockRigConfig,
+  MINING_DOCKS_BUILDING_ID,
   minedQuantityByElapsedMs,
   miningRigCapacityForLevel,
   travelDurationMs,
+  type MiningDockRigConfig,
 } from './mining-config.service.js'
 import { getStationSnapshotForPlayer } from './station.service.js'
-import type { AppServices, StationSnapshotResponse } from '../types/api.js'
+import type { AppServices } from '../types/api.js'
 
 export const STATION_MINING_RIG_ARRIVED_EVENT_TYPE = 'station.mining.rig.arrived.v1'
 export const STATION_MINING_COMPLETED_EVENT_TYPE = 'station.mining.completed.v1'
 export const STATION_MINING_RIG_RETURNED_EVENT_TYPE = 'station.mining.rig.returned.v1'
 export const IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS = 10_000
 
-export type MiningOperationStatus = 'flying_to_destination' | 'mining' | 'returning'
-
-export class MiningOperationError extends Error {
-  code:
-    | 'station_not_found'
-    | 'asteroid_not_found'
-    | 'operation_not_found'
-    | 'operation_not_recallable'
-    | 'no_available_mining_rig'
-
-  constructor(code: MiningOperationError['code']) {
-    super(code)
-    this.code = code
-  }
-}
+/** Failure of a mining command, answered by the error handler with its code. */
+export class MiningOperationError extends ApiError<
+  | 'station_not_found'
+  | 'asteroid_not_found'
+  | 'operation_not_found'
+  | 'operation_not_recallable'
+  | 'no_available_mining_rig'
+> {}
 
 type StartMiningOperationInput = {
   asteroidId: string
@@ -59,7 +56,7 @@ function distanceUnits(
 }
 
 async function upsertScannedAsteroidSnapshot(
-  tx: any,
+  tx: Tx,
   input: {
     playerId: string
     asteroidId: string
@@ -86,8 +83,11 @@ async function upsertScannedAsteroidSnapshot(
     })
 }
 
-async function resolveMiningRigCapacity(tx: any, stationId: string): Promise<number> {
-  const rigConfig = await loadMiningDockRigConfig()
+async function resolveMiningRigCapacity(
+  tx: Tx,
+  stationId: string,
+  rigConfig: MiningDockRigConfig,
+): Promise<number> {
   const [miningDockBuilding] = await tx
     .select({
       level: stationBuildings.level,
@@ -96,7 +96,7 @@ async function resolveMiningRigCapacity(tx: any, stationId: string): Promise<num
     .where(
       and(
         eq(stationBuildings.stationId, stationId),
-        eq(stationBuildings.buildingType, 'mining_docks'),
+        eq(stationBuildings.buildingType, MINING_DOCKS_BUILDING_ID),
       ),
     )
     .limit(1)
@@ -114,7 +114,7 @@ export async function startMiningOperationForPlayer(
   input: StartMiningOperationInput,
 ): Promise<StationSnapshotResponse> {
   const now = new Date()
-  const rigConfig = await loadMiningDockRigConfig()
+  const rigConfig = services.miningDockRig
 
   await services.db.transaction(async (tx) => {
     const [stationRow] = await tx
@@ -133,7 +133,7 @@ export async function startMiningOperationForPlayer(
 
     await tx.execute(sql`select id from stations where id = ${stationRow.id} for update`)
 
-    const capacity = await resolveMiningRigCapacity(tx, stationRow.id)
+    const capacity = await resolveMiningRigCapacity(tx, stationRow.id, rigConfig)
     if (capacity <= 0) {
       throw new MiningOperationError('no_available_mining_rig')
     }
@@ -236,7 +236,7 @@ export async function startMiningOperationForPlayer(
 }
 
 async function decrementAsteroidRemainingUnits(
-  tx: any,
+  tx: Tx,
   asteroidId: string,
   deltaQuantity: number,
   now: Date,
@@ -282,7 +282,7 @@ export async function recallMiningOperationForPlayer(
   input: RecallMiningOperationInput,
 ): Promise<StationSnapshotResponse> {
   const now = new Date()
-  const rigConfig = await loadMiningDockRigConfig()
+  const rigConfig = services.miningDockRig
 
   await services.db.transaction(async (tx) => {
     const [stationRow] = await tx

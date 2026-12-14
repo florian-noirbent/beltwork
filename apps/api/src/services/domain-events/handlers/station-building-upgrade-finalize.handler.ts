@@ -34,15 +34,19 @@ export const stationBuildingUpgradeFinalizeEventHandler: DomainEventHandlerDefin
       })
 
     if (!updatedBuilding) {
-      console.warn(
-        `domain_event_upgrade_finalize_skipped eventId=${input.eventId} buildingId=${input.payload.buildingId}`,
+      input.services.logger.warn(
+        { eventId: input.eventId, buildingId: input.payload.buildingId },
+        'domain_event_upgrade_finalize_skipped',
       )
       await deleteDomainEvent(input.tx, input.eventId)
       return
     }
 
     await touchStationSimulationTime(input.tx, input.stationId, input.now)
-    const buildingName = await resolveBuildingDisplayName(updatedBuilding.buildingType)
+    const buildingName = resolveBuildingDisplayName(
+      input.services.catalog,
+      updatedBuilding.buildingType,
+    )
     await createPlayerJournalEntry(input.tx, {
       stationId: input.stationId,
       eventType: 'station.building.upgrade.finalize.v1',

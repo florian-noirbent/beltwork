@@ -1,0 +1,23 @@
+import { z } from 'zod'
+
+/**
+ * Identifier of a database row in a response. Postgres `uuid` columns accept any
+ * 8-4-4-4-12 hexadecimal string, so responses are checked with `z.guid()`, not the stricter
+ * RFC 9562 `z.uuid()` that request parameters use.
+ */
+export const entityIdSchema = z.guid()
+
+/**
+ * Identifier sent by a client in a path parameter or a body. Requests are checked against
+ * RFC 9562 (`z.uuid()`), which is what the routes have always accepted.
+ */
+export const requestUuidSchema = z.uuid()
+
+/** UTC timestamp as produced by `Date.prototype.toISOString()`, for example `2026-01-01T00:00:00.000Z`. */
+export const isoDateTimeSchema = z.iso.datetime()
+
+/** Integer map coordinate, as stored in the `x` and `y` columns. */
+export const coordinateSchema = z.int()
+
+/** Count of units, levels or slots: a non-negative integer. */
+export const countSchema = z.int().nonnegative()

@@ -1,24 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { buildServer } from '../server.js'
+import { buildTestServer } from '../test/testServer.js'
+import type {
+  ApiErrorResponse,
+  AuthenticatedSessionResponse,
+  SessionBootstrapResponse,
+} from '@beltwork/contracts'
 import { clearTestDatabase } from '../test/testDatabase.js'
-
-function getSessionCookiePair(setCookieHeader: string | string[] | undefined): string {
-  const rawCookie = Array.isArray(setCookieHeader) ? setCookieHeader[0] : setCookieHeader
-  if (!rawCookie) {
-    throw new Error('missing set-cookie header')
-  }
-
-  const [cookiePair] = rawCookie.split(';')
-  if (!cookiePair) {
-    throw new Error('invalid set-cookie header')
-  }
-
-  return cookiePair
-}
+import { getSessionCookiePair } from '../test/sessionCookie.js'
 
 describe('auth routes', () => {
   it('returns unauthenticated when bootstrap has no session cookie', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
     })
 
@@ -32,7 +24,7 @@ describe('auth routes', () => {
   })
 
   it('validates login payload', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
     })
 
@@ -46,15 +38,13 @@ describe('auth routes', () => {
     })
 
     expect(response.statusCode).toBe(400)
-    expect(response.json().error).toBe('invalid_payload')
+    expect(response.json<ApiErrorResponse>().error).toBe('invalid_payload')
   })
 
   it('returns invalid_google_token when verifier rejects token', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
-      verifyGoogleIdToken: async () => {
-        throw new Error('bad token')
-      },
+      verifyGoogleIdToken: () => Promise.reject(new Error('bad token')),
     })
 
     const response = await app.inject({
@@ -70,11 +60,9 @@ describe('auth routes', () => {
   })
 
   it('returns google_email_not_verified when verifier enforces verified email', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
-      verifyGoogleIdToken: async () => {
-        throw new Error('google_email_not_verified')
-      },
+      verifyGoogleIdToken: () => Promise.reject(new Error('google_email_not_verified')),
     })
 
     const response = await app.inject({
@@ -90,7 +78,7 @@ describe('auth routes', () => {
   })
 
   it('requires auth for google-link endpoint', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
     })
 
@@ -107,7 +95,7 @@ describe('auth routes', () => {
   })
 
   it('requires auth for save settings endpoint', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
     })
 
@@ -124,7 +112,7 @@ describe('auth routes', () => {
   })
 
   it('always clears cookie on logout', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
     })
 
@@ -143,7 +131,7 @@ describe('auth routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 
@@ -153,7 +141,7 @@ describe('auth routes', () => {
       })
 
       expect(startNowResponse.statusCode).toBe(200)
-      expect(startNowResponse.json().authenticated).toBe(true)
+      expect(startNowResponse.json<AuthenticatedSessionResponse>().authenticated).toBe(true)
 
       const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
       const bootstrapResponse = await app.inject({
@@ -165,8 +153,50 @@ describe('auth routes', () => {
       })
 
       expect(bootstrapResponse.statusCode).toBe(200)
-      expect(bootstrapResponse.json().authenticated).toBe(true)
-      expect(bootstrapResponse.json().profile.auth_type).toBe('guest')
+      expect(bootstrapResponse.json<SessionBootstrapResponse>()).toMatchObject({
+        authenticated: true,
+        profile: { auth_type: 'guest' },
+      })
+    },
+  )
+
+  it.runIf(process.env.RUN_DB_TESTS === '1')(
+    'answers email_already_used when another player already has the email',
+    async () => {
+      await clearTestDatabase()
+
+      const app = buildTestServer({
+        checkReadiness: async () => {},
+      })
+
+      async function startGuestSession(): Promise<string> {
+        const response = await app.inject({
+          method: 'POST',
+          url: '/v1/session/start-now',
+        })
+        return getSessionCookiePair(response.headers['set-cookie'])
+      }
+
+      const firstCookie = await startGuestSession()
+      const secondCookie = await startGuestSession()
+      const credentials = { email: 'pilot@example.com', password: 'correct horse battery' }
+
+      const firstSaveResponse = await app.inject({
+        method: 'POST',
+        url: '/v1/settings/account',
+        headers: { cookie: firstCookie },
+        payload: credentials,
+      })
+      expect(firstSaveResponse.statusCode).toBe(200)
+
+      const secondSaveResponse = await app.inject({
+        method: 'POST',
+        url: '/v1/settings/account',
+        headers: { cookie: secondCookie },
+        payload: { ...credentials, email: 'Pilot@Example.com' },
+      })
+      expect(secondSaveResponse.statusCode).toBe(409)
+      expect(secondSaveResponse.json<ApiErrorResponse>()).toEqual({ error: 'email_already_used' })
     },
   )
 })

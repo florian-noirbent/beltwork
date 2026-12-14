@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { StationContext } from '../../../features/station/StationProvider'
+import { StationContext } from '../../../features/station/stationContext'
+import { buildStationContextValue } from '../../../test/fixtures/stationContext'
 import { AbstractPanel } from './AbstractPanel'
 
 const baseProps = {
@@ -8,36 +9,7 @@ const baseProps = {
 }
 
 describe('AbstractPanel', () => {
-  const stationState: any = {
-    mapSnapshot: {
-      worldBounds: { minX: 0, maxX: 10000, minY: 0, maxY: 10000 },
-      stations: [],
-      asteroids: [],
-    },
-    mapEntities: [],
-    mapError: null,
-    isMapLoading: false,
-    playerStation: null,
-    playerAnchor: null,
-    selectedElementRef: null,
-    selectedElement: null,
-    setSelectedElementRef: vi.fn(),
-    clearSelectedElement: vi.fn(),
-    refreshMapSnapshot: vi.fn(async () => {}),
-    refreshStationSnapshot: vi.fn(async () => {}),
-    inventory: [],
-    inventoryError: null,
-    buildings: [],
-    buildableBuildings: [],
-    miningRigCapacity: 1,
-    activeMiningOperations: [],
-    uiNowMs: Date.now(),
-    isStationActionPending: false,
-    deployMiningRigToAsteroid: vi.fn(async () => {}),
-    recallMiningOperationById: vi.fn(async () => {}),
-    buildBuildingInSlot: vi.fn(async () => {}),
-    upgradeBuildingById: vi.fn(async () => {}),
-  }
+  const stationState = buildStationContextValue()
 
   it('renders station panel when selected element is station', () => {
     render(

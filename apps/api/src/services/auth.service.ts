@@ -1,12 +1,10 @@
+import type { AuthProfile } from '@beltwork/contracts'
 import { and, eq } from 'drizzle-orm'
 import { playerIdentities, players } from '../db/schema.js'
-import type {
-  AppServices,
-  AuthProfile,
-  GoogleIdentityClaims,
-  ResolvedAuthSession,
-} from '../types/api.js'
+import { ApiError } from '../errors/api-error.js'
+import type { AppServices, GoogleIdentityClaims, ResolvedAuthSession } from '../types/api.js'
 import { parseCookies, decodeAndVerifySignedSessionCookieValue } from '../utils/cookies.js'
+import { isUniqueViolation, throwOnUniqueViolation } from '../utils/postgres-errors.js'
 import { findActiveSessionByToken, touchSessionLastSeen } from './session.service.js'
 
 const GOOGLE_PROVIDER = 'google'
@@ -20,9 +18,19 @@ export function buildGuestDisplayName(): string {
   return `Calm Prospector ${suffix}`
 }
 
+/**
+ * Request fields needed to resolve the session. Kept structural so services do not depend on
+ * Fastify types.
+ */
+export type AuthRequest = {
+  headers: {
+    cookie?: string
+  }
+}
+
 export async function resolveAuth(
   services: AppServices,
-  request: any,
+  request: AuthRequest,
 ): Promise<ResolvedAuthSession | null> {
   const cookies = parseCookies(request.headers.cookie)
   const signedCookieValue = cookies[services.env.SESSION_COOKIE_NAME]
@@ -168,8 +176,8 @@ export async function resolvePlayerForGoogleSignIn(
         providerUserId: claims.sub,
         email: claims.email,
       })
-    } catch (error: any) {
-      if (error?.code === '23505') {
+    } catch (error) {
+      if (isUniqueViolation(error)) {
         const [linkedIdentity] = await services.db
           .select({
             playerId: playerIdentities.playerId,
@@ -198,11 +206,20 @@ export async function resolvePlayerForGoogleSignIn(
   return { playerId, isNewPlayer }
 }
 
+/**
+ * Links a Google identity to a player.
+ *
+ * @param services App services.
+ * @param playerId Player to link.
+ * @param claims Verified claims of the Google ID token.
+ * @returns `linked`, or `already_linked` when the identity was already the player's.
+ * @throws ApiError `google_identity_in_use` when another player has the identity.
+ */
 export async function linkGoogleIdentityToPlayer(
   services: AppServices,
   playerId: string,
   claims: GoogleIdentityClaims,
-): Promise<'linked' | 'already_linked' | 'in_use'> {
+): Promise<'linked' | 'already_linked'> {
   const [existingIdentity] = await services.db
     .select({
       playerId: playerIdentities.playerId,
@@ -217,26 +234,22 @@ export async function linkGoogleIdentityToPlayer(
     .limit(1)
 
   if (existingIdentity && existingIdentity.playerId !== playerId) {
-    return 'in_use'
+    throw new ApiError('google_identity_in_use')
   }
 
   if (existingIdentity) {
     return 'already_linked'
   }
 
-  try {
-    await services.db.insert(playerIdentities).values({
+  await throwOnUniqueViolation(
+    'google_identity_in_use',
+    services.db.insert(playerIdentities).values({
       playerId,
       provider: GOOGLE_PROVIDER,
       providerUserId: claims.sub,
       email: claims.email,
-    })
-  } catch (error: any) {
-    if (error?.code === '23505') {
-      return 'in_use'
-    }
-    throw error
-  }
+    }),
+  )
 
   return 'linked'
 }

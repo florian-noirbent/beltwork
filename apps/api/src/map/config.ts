@@ -1,32 +1,12 @@
-import { readFile } from 'node:fs/promises'
-import { z } from 'zod'
+import type { GameCatalog } from '@beltwork/game-config'
+import type { WorldBounds } from './placement.js'
 
-const mapConfigSchema = z.object({
-  world_bounds: z.object({
-    min_x: z.number().int(),
-    max_x: z.number().int(),
-    min_y: z.number().int(),
-    max_y: z.number().int(),
-  }),
-  spawn_constraints: z.object({
-    min_station_to_asteroid_distance: z.number().nonnegative(),
-    min_asteroid_separation: z.number().nonnegative(),
-  }),
-  station_spawn_rules: z.object({
-    avoid_overlap_radius: z.number().nonnegative(),
-  }),
-  asteroid_spawn_rules: z.object({
-    target_non_depleted_asteroids: z.number().int().positive().default(200),
-  }),
-})
-
-export type LoadedMapConfig = {
-  worldBounds: {
-    minX: number
-    maxX: number
-    minY: number
-    maxY: number
-  }
+/**
+ * World map settings from `gameconfig/map.json`, in the camelCase shape that the placement code
+ * uses.
+ */
+export type MapRules = {
+  worldBounds: WorldBounds
   spawnConstraints: {
     minStationToAsteroidDistance: number
     minAsteroidSeparation: number
@@ -39,12 +19,14 @@ export type LoadedMapConfig = {
   }
 }
 
-export async function loadMapConfig(): Promise<LoadedMapConfig> {
-  const configFileUrl = new URL('../../../../gameconfig/map.json', import.meta.url)
-  const configRaw = await readFile(configFileUrl, 'utf8')
-  const parsed = JSON.parse(configRaw) as unknown
-  const config = mapConfigSchema.parse(parsed)
-
+/**
+ * Reads the map settings from the catalog. Pure: the catalog is validated and loaded at boot.
+ *
+ * @param catalog Validated game catalog.
+ * @returns Map settings for station and asteroid placement.
+ */
+export function mapRules(catalog: GameCatalog): MapRules {
+  const config = catalog.config.map
   return {
     worldBounds: {
       minX: config.world_bounds.min_x,

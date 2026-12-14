@@ -1,3 +1,4 @@
+import type { GoogleTokenErrorCode } from '@beltwork/contracts'
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose'
 import type { env } from '../config.js'
 import type { GoogleIdentityClaims, VerifyGoogleIdToken } from '../types/api.js'
@@ -18,6 +19,18 @@ function parseEmailVerifiedClaim(payload: JWTPayload): boolean {
   }
 
   return false
+}
+
+/**
+ * Maps a Google token verification failure to the API error code.
+ *
+ * @param error Value thrown by `verifyGoogleIdToken`.
+ * @returns `google_email_not_verified` for unverified emails, otherwise `invalid_google_token`.
+ */
+export function googleTokenErrorCode(error: unknown): GoogleTokenErrorCode {
+  return error instanceof Error && error.message === 'google_email_not_verified'
+    ? 'google_email_not_verified'
+    : 'invalid_google_token'
 }
 
 export function createDefaultVerifyGoogleIdToken(

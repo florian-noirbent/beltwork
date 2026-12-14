@@ -1,3 +1,8 @@
+import {
+  STATION_SLOT_COUNT,
+  type MiningOperationStatus,
+  type StationSnapshotResponse,
+} from '@beltwork/contracts'
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import {
   asteroid,
@@ -8,18 +13,18 @@ import {
   stationInventory,
   stations,
 } from '../db/schema.js'
-import { loadMapConfig } from '../map/config.js'
+import { ApiError } from '../errors/api-error.js'
+import { mapRules } from '../map/config.js'
 import { findPointWithFallback } from '../map/placement.js'
-import { startupResources } from '../station/newStationConfig.js'
-import type { AppServices, StationSnapshotResponse } from '../types/api.js'
+import type { AppServices } from '../types/api.js'
+import { isUniqueViolation } from '../utils/postgres-errors.js'
 import {
-  loadMiningDockRigConfig,
+  MINING_DOCKS_BUILDING_ID,
   miningRigCapacityForLevel,
   travelDurationMs,
 } from './mining-config.service.js'
 
 const STATION_SPAWN_MAX_ATTEMPTS = 5_000
-const STATION_SLOT_COUNT = 10
 export const BUILDING_UPGRADE_DURATION_MS = 60_000
 export const STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE = 'station.building.upgrade.finalize.v1'
 
@@ -36,21 +41,16 @@ const temporaryBuildableBuildings = [
 
 type TemporaryBuildableBuildingId = (typeof temporaryBuildableBuildings)[number]['id']
 
-export class StationBuildError extends Error {
-  code:
-    | 'station_not_found'
-    | 'invalid_slot_index'
-    | 'slot_occupied'
-    | 'unsupported_building_type'
-    | 'building_type_already_exists'
-    | 'building_not_found'
-    | 'building_already_upgrading'
-
-  constructor(code: StationBuildError['code']) {
-    super(code)
-    this.code = code
-  }
-}
+/** Failure of a station building command, answered by the error handler with its code. */
+export class StationBuildError extends ApiError<
+  | 'station_not_found'
+  | 'invalid_slot_index'
+  | 'slot_occupied'
+  | 'unsupported_building_type'
+  | 'building_type_already_exists'
+  | 'building_not_found'
+  | 'building_already_upgrading'
+> {}
 
 type CreateStationBuildingInput = {
   buildingType: string
@@ -88,7 +88,7 @@ export async function createStationForPlayer(
   services: AppServices,
   playerId: string,
 ): Promise<string> {
-  const mapConfig = await loadMapConfig()
+  const mapConfig = mapRules(services.catalog)
 
   const existingStationPoints = await services.db
     .select({
@@ -150,11 +150,18 @@ export async function createStationForPlayer(
   }
 
   if (usedFallback) {
-    console.warn(
-      `station_spawn_fallback playerId=${playerId} maxAttempts=${STATION_SPAWN_MAX_ATTEMPTS} x=${stationPoint.x} y=${stationPoint.y}`,
+    services.logger.warn(
+      {
+        playerId,
+        maxAttempts: STATION_SPAWN_MAX_ATTEMPTS,
+        x: stationPoint.x,
+        y: stationPoint.y,
+      },
+      'station_spawn_fallback',
     )
   }
 
+  const startupResources = services.catalog.config.newStation.startup_resources
   if (startupResources.length > 0) {
     await services.db.insert(stationInventory).values(
       startupResources.map((resource) => ({
@@ -260,9 +267,9 @@ export async function getStationSnapshotForPlayer(
     scanRows.map((scanRow) => [scanRow.asteroidId, scanRow.remainingUnits]),
   )
 
-  const rigConfig = await loadMiningDockRigConfig()
+  const rigConfig = services.miningDockRig
   const miningDockBuilding = buildingRows.find(
-    (building) => building.building_type === 'mining_docks',
+    (building) => building.building_type === MINING_DOCKS_BUILDING_ID,
   )
   const miningRigCapacity = miningDockBuilding
     ? miningRigCapacityForLevel(miningDockBuilding.level, rigConfig)
@@ -317,7 +324,7 @@ export async function getStationSnapshotForPlayer(
     active_mining_operations: activeMiningOperations.map((operation) => ({
       id: operation.id,
       asteroid_id: operation.asteroid_id,
-      status: operation.status as 'flying_to_destination' | 'mining' | 'returning',
+      status: operation.status as MiningOperationStatus,
       phase_started_at: operation.phase_started_at.toISOString(),
       phase_finish_at: operation.phase_finish_at ? operation.phase_finish_at.toISOString() : null,
       return_origin_progress: resolveReturnOriginProgress(operation),
@@ -403,9 +410,9 @@ export async function createStationBuildingForPlayer(
         buildingType: input.buildingType,
         level: 1,
       })
-    } catch (error: any) {
-      if (error?.code === '23505') {
-        if (error?.constraint === 'station_buildings_station_slot_unique_idx') {
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        if (isUniqueViolation(error, 'station_buildings_station_slot_unique_idx')) {
           throw new StationBuildError('slot_occupied')
         }
         throw new StationBuildError('building_type_already_exists')

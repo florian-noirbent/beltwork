@@ -1,43 +1,13 @@
-import { readFile } from 'node:fs/promises'
-import { z } from 'zod'
+import {
+  GAME_CONFIG_FILES,
+  GameConfigError,
+  type AsteroidComposition,
+  type DeepReadonly,
+  type GameCatalog,
+} from '@beltwork/game-config'
 
-const buildingsConfigSchema = z.object({
-  buildings: z.array(
-    z.object({
-      id: z.string().min(1),
-      operational_rules: z
-        .object({
-          rig: z
-            .object({
-              cargo_units: z.number().int().positive(),
-              move_speed_units_per_min: z.number().positive(),
-              mining_speed_units_per_min: z.number().positive(),
-            })
-            .optional(),
-        })
-        .optional(),
-      level_scaling: z
-        .array(
-          z.object({
-            stat: z.string().min(1),
-            base: z.number().optional(),
-            per_level_add_every_n_levels: z.number().int().positive().optional(),
-            add_value: z.number().int().positive().optional(),
-          }),
-        )
-        .default([]),
-    }),
-  ),
-})
-
-const asteroidConfigSchema = z.object({
-  asteroid_templates: z.array(
-    z.object({
-      id: z.string().min(1),
-      composition: z.record(z.string(), z.number().nonnegative()),
-    }),
-  ),
-})
+/** Building whose rig rules and level scaling drive mining. */
+export const MINING_DOCKS_BUILDING_ID = 'mining_docks'
 
 export type MiningDockRigConfig = {
   cargoUnits: number
@@ -48,51 +18,68 @@ export type MiningDockRigConfig = {
   maxActiveRigsAddValue: number
 }
 
-let cachedMiningDockConfigPromise: Promise<MiningDockRigConfig> | null = null
-let cachedAsteroidCompositionByTemplatePromise: Promise<
-  Map<string, Record<string, number>>
-> | null = null
+function miningConfigError(path: PropertyKey[], message: string): GameConfigError {
+  return new GameConfigError([{ file: GAME_CONFIG_FILES.buildings.fileName, path, message }])
+}
 
-function parseMiningDockConfig(raw: unknown): MiningDockRigConfig {
-  const parsed = buildingsConfigSchema.parse(raw)
-  const miningDock = parsed.buildings.find((building) => building.id === 'mining_docks')
-
-  if (!miningDock?.operational_rules?.rig) {
-    throw new Error('invalid_mining_dock_rig_config')
+/**
+ * Reads the mining rig settings from the catalog: the rig of the mining docks, and its rig slot
+ * stat (named by `asteroids.json` `mining_rules.rig_slot_stat`), which must use stepped scaling.
+ *
+ * The API calls it once at boot, in `loadApiGameConfig`, so that a catalog without these
+ * settings stops the process; services read the result from `AppServices.miningDockRig`.
+ *
+ * @param catalog Validated game catalog.
+ * @returns Rig speeds, cargo and slot scaling.
+ * @throws GameConfigError when the mining docks, their rig or their rig slot scaling is missing.
+ */
+export function miningDockRigConfig(catalog: GameCatalog): MiningDockRigConfig {
+  const buildings = catalog.config.buildings.buildings
+  const docksIndex = buildings.findIndex((building) => building.id === MINING_DOCKS_BUILDING_ID)
+  const docks = buildings[docksIndex]
+  if (!docks) {
+    throw miningConfigError(['buildings'], `building "${MINING_DOCKS_BUILDING_ID}" is required`)
   }
 
-  const maxActiveRigsScaling = miningDock.level_scaling.find(
-    (entry) => entry.stat === 'max_active_rigs',
-  )
-  if (
-    !maxActiveRigsScaling ||
-    typeof maxActiveRigsScaling.base !== 'number' ||
-    typeof maxActiveRigsScaling.per_level_add_every_n_levels !== 'number' ||
-    typeof maxActiveRigsScaling.add_value !== 'number'
-  ) {
-    throw new Error('invalid_mining_dock_capacity_scaling')
+  const rig = docks.operational_rules?.rig
+  if (!rig) {
+    throw miningConfigError(
+      ['buildings', docksIndex, 'operational_rules', 'rig'],
+      `building "${MINING_DOCKS_BUILDING_ID}" must define a rig`,
+    )
+  }
+
+  const rigSlotStat = catalog.config.asteroids.mining_rules.rig_slot_stat
+  const slotScaling = docks.level_scaling.find((scaling) => scaling.stat === rigSlotStat)
+  if (!slotScaling || !('per_level_add_every_n_levels' in slotScaling)) {
+    throw miningConfigError(
+      ['buildings', docksIndex, 'level_scaling'],
+      `building "${MINING_DOCKS_BUILDING_ID}" must scale "${rigSlotStat}" (asteroids.json mining_rules.rig_slot_stat) with per_level_add_every_n_levels and add_value`,
+    )
   }
 
   return {
-    cargoUnits: miningDock.operational_rules.rig.cargo_units,
-    moveSpeedUnitsPerMin: miningDock.operational_rules.rig.move_speed_units_per_min,
-    miningSpeedUnitsPerMin: miningDock.operational_rules.rig.mining_speed_units_per_min,
-    maxActiveRigsBase: maxActiveRigsScaling.base,
-    maxActiveRigsAddEveryNLevels: maxActiveRigsScaling.per_level_add_every_n_levels,
-    maxActiveRigsAddValue: maxActiveRigsScaling.add_value,
+    cargoUnits: rig.cargo_units,
+    moveSpeedUnitsPerMin: rig.move_speed_units_per_min,
+    miningSpeedUnitsPerMin: rig.mining_speed_units_per_min,
+    maxActiveRigsBase: slotScaling.base,
+    maxActiveRigsAddEveryNLevels: slotScaling.per_level_add_every_n_levels,
+    maxActiveRigsAddValue: slotScaling.add_value,
   }
 }
 
-export async function loadMiningDockRigConfig(): Promise<MiningDockRigConfig> {
-  if (!cachedMiningDockConfigPromise) {
-    cachedMiningDockConfigPromise = (async () => {
-      const configFileUrl = new URL('../../../../gameconfig/buildings.json', import.meta.url)
-      const raw = await readFile(configFileUrl, 'utf8')
-      return parseMiningDockConfig(JSON.parse(raw) as unknown)
-    })()
-  }
-
-  return cachedMiningDockConfigPromise
+/**
+ * Looks up the composition of an asteroid template.
+ *
+ * @param catalog Validated game catalog.
+ * @param templateId Template id stored on the asteroid row.
+ * @returns Resource fractions, or `undefined` for a template that is not in the config.
+ */
+export function asteroidCompositionForTemplate(
+  catalog: GameCatalog,
+  templateId: string,
+): DeepReadonly<AsteroidComposition> | undefined {
+  return catalog.asteroidTemplatesById.get(templateId)?.composition
 }
 
 export function miningRigCapacityForLevel(level: number, config: MiningDockRigConfig): number {
@@ -128,21 +115,4 @@ export function minedQuantityByElapsedMs(
 
   const mined = Math.floor((elapsedMs / 60_000) * miningSpeedUnitsPerMin)
   return Math.max(0, Math.min(quantityTarget, mined))
-}
-
-export async function loadAsteroidCompositionByTemplateId(): Promise<
-  Map<string, Record<string, number>>
-> {
-  if (!cachedAsteroidCompositionByTemplatePromise) {
-    cachedAsteroidCompositionByTemplatePromise = (async () => {
-      const configFileUrl = new URL('../../../../gameconfig/asteroids.json', import.meta.url)
-      const raw = await readFile(configFileUrl, 'utf8')
-      const parsed = asteroidConfigSchema.parse(JSON.parse(raw) as unknown)
-      return new Map(
-        parsed.asteroid_templates.map((template) => [template.id, template.composition]),
-      )
-    })()
-  }
-
-  return cachedAsteroidCompositionByTemplatePromise
 }

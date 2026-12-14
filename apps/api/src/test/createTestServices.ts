@@ -1,0 +1,29 @@
+import { env } from '../config.js'
+import { db } from '../db/client.js'
+import { buildGameDomainEventHandlerRegistry } from '../services/domain-events/game-domain-event-registry.js'
+import type { AppServices } from '../types/api.js'
+import { testGameConfig } from './testGameConfig.js'
+import { createTestLogger } from './testLogger.js'
+
+/**
+ * Builds a complete `AppServices` for tests that call services directly, without a server.
+ *
+ * Defaults: the shared test database client, the parsed env, a mock logger
+ * (`createTestLogger`), a readiness check that passes, a Google verifier that rejects every
+ * token, the repository's game config, and the game domain event registry.
+ *
+ * @param overrides Services to replace, such as a fake `db` or a logger to assert on.
+ * @returns Service container typed as `AppServices`, without casts at the call site.
+ */
+export function createTestServices(overrides: Partial<AppServices> = {}): AppServices {
+  return {
+    db,
+    logger: createTestLogger(),
+    env,
+    checkReadiness: () => Promise.resolve(),
+    verifyGoogleIdToken: () => Promise.reject(new Error('invalid_google_token')),
+    ...testGameConfig,
+    domainEventHandlers: buildGameDomainEventHandlerRegistry(),
+    ...overrides,
+  }
+}

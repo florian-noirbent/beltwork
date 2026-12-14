@@ -1,0 +1,163 @@
+import { z } from 'zod'
+import { coordinateSchema, countSchema, entityIdSchema, isoDateTimeSchema } from './common.js'
+import { apiErrorSchema, invalidPayloadErrorSchema, unauthorizedErrorSchema } from './errors.js'
+import type { RouteContract } from './route.js'
+
+/**
+ * Number of building slots of a station. Slots are numbered from 1.
+ *
+ * TODO: this is a game rule, not a wire format. Move it to `@beltwork/game-config` (or the
+ * domain package) once one owns station rules (roadmap sections 3.1 and 3.4), and derive the
+ * schema bounds below from that value.
+ */
+export const STATION_SLOT_COUNT = 10
+
+/** State of a building: `upgrading` from the upgrade request until the upgrade is finalised. */
+export const stationBuildingStatusSchema = z.enum(['idle', 'upgrading'])
+
+export type StationBuildingStatus = z.infer<typeof stationBuildingStatusSchema>
+
+/** Phase of a mining operation that has not completed yet. */
+export const miningOperationStatusSchema = z.enum(['flying_to_destination', 'mining', 'returning'])
+
+export type MiningOperationStatus = z.infer<typeof miningOperationStatusSchema>
+
+/** One resource held by the station. Amounts are decimals (the column is `numeric(20, 4)`). */
+export const stationInventoryItemSchema = z.strictObject({
+  resource_key: z.string(),
+  amount: z.number(),
+})
+
+export type StationInventoryItem = z.infer<typeof stationInventoryItemSchema>
+
+/** A building placed in a slot. `upgrade_finish_at` is set only while it is upgrading. */
+export const stationBuildingSchema = z.strictObject({
+  id: entityIdSchema,
+  building_type: z.string(),
+  level: z.int().positive(),
+  status: stationBuildingStatusSchema,
+  upgrade_finish_at: isoDateTimeSchema.nullable(),
+  slot_index: z.int().min(1).max(STATION_SLOT_COUNT),
+})
+
+export type StationBuilding = z.infer<typeof stationBuildingSchema>
+
+/** A building type the station does not have yet and can build. */
+export const buildableBuildingSchema = z.strictObject({
+  id: z.string(),
+  name: z.string(),
+})
+
+export type BuildableBuilding = z.infer<typeof buildableBuildingSchema>
+
+/**
+ * A mining operation that has not completed.
+ *
+ * - `phase_finish_at` is nullable because the column is; every phase the API starts sets it.
+ * - `return_origin_progress` is set only while `returning`: the fraction (0 to 1) of the full
+ *   trip the rig still has to fly, which is below 1 when it was recalled on the way out.
+ * - `estimated_asteroid_remaining_units` is the player's latest scan of the asteroid, if any.
+ */
+export const activeMiningOperationSchema = z.strictObject({
+  id: entityIdSchema,
+  asteroid_id: entityIdSchema,
+  status: miningOperationStatusSchema,
+  phase_started_at: isoDateTimeSchema,
+  phase_finish_at: isoDateTimeSchema.nullable(),
+  return_origin_progress: z.number().min(0).max(1).nullable(),
+  quantity: countSchema,
+  quantity_target: countSchema,
+  cargo_capacity: countSchema,
+  estimated_asteroid_remaining_units: countSchema.nullable(),
+  asteroid_remaining_units_at_mining_start: countSchema.nullable(),
+})
+
+export type ActiveMiningOperation = z.infer<typeof activeMiningOperationSchema>
+
+/**
+ * The player's station. Returned by `GET /v1/station` and by every command that changes the
+ * station (build, upgrade, start and recall mining), so the client replaces its state with it.
+ */
+export const stationSnapshotResponseSchema = z.strictObject({
+  id: entityIdSchema,
+  x: coordinateSchema,
+  y: coordinateSchema,
+  inventory: z.array(stationInventoryItemSchema),
+  buildings: z.array(stationBuildingSchema),
+  buildable_buildings: z.array(buildableBuildingSchema),
+  mining_rig_capacity: countSchema,
+  active_mining_operations: z.array(activeMiningOperationSchema),
+})
+
+export type StationSnapshotResponse = z.infer<typeof stationSnapshotResponseSchema>
+
+/** `POST /v1/station/buildings` body. */
+export const createStationBuildingRequestSchema = z.object({
+  building_type: z.string().min(1),
+  slot_index: z.number().int().min(1).max(STATION_SLOT_COUNT),
+})
+
+export type CreateStationBuildingRequest = z.infer<typeof createStationBuildingRequestSchema>
+
+/**
+ * `PATCH /v1/station/buildings/:buildingId` path parameters. Any non-empty id is accepted here;
+ * an id that is not a UUID answers `404 building_not_found`.
+ */
+export const stationBuildingParamsSchema = z.object({
+  buildingId: z.string().min(1),
+})
+
+export type StationBuildingParams = z.infer<typeof stationBuildingParamsSchema>
+
+/** `PATCH /v1/station/buildings/:buildingId` body. */
+export const upgradeStationBuildingRequestSchema = z.object({
+  action: z.literal('upgrade'),
+})
+
+export type UpgradeStationBuildingRequest = z.infer<typeof upgradeStationBuildingRequestSchema>
+
+/** `404 station_not_found`: the player has no station. */
+export const stationNotFoundErrorSchema = apiErrorSchema(['station_not_found'])
+
+export const stationRoutes = {
+  getStation: {
+    method: 'GET',
+    path: '/v1/station',
+    summary: "Return the current player's station snapshot.",
+    responses: {
+      200: stationSnapshotResponseSchema,
+      401: unauthorizedErrorSchema,
+      404: stationNotFoundErrorSchema,
+    },
+  },
+  createBuilding: {
+    method: 'POST',
+    path: '/v1/station/buildings',
+    summary: 'Build a building in an empty slot (free and instant for now).',
+    body: createStationBuildingRequestSchema,
+    responses: {
+      200: stationSnapshotResponseSchema,
+      400: z.union([
+        invalidPayloadErrorSchema,
+        apiErrorSchema(['unsupported_building_type', 'invalid_slot_index']),
+      ]),
+      401: unauthorizedErrorSchema,
+      404: stationNotFoundErrorSchema,
+      409: apiErrorSchema(['slot_occupied', 'building_type_already_exists']),
+    },
+  },
+  upgradeBuilding: {
+    method: 'PATCH',
+    path: '/v1/station/buildings/:buildingId',
+    summary: 'Start a building upgrade (free, finalised by a deferred event).',
+    params: stationBuildingParamsSchema,
+    body: upgradeStationBuildingRequestSchema,
+    responses: {
+      200: stationSnapshotResponseSchema,
+      400: invalidPayloadErrorSchema,
+      401: unauthorizedErrorSchema,
+      404: apiErrorSchema(['station_not_found', 'building_not_found']),
+      409: apiErrorSchema(['building_already_upgrading']),
+    },
+  },
+} as const satisfies Record<string, RouteContract>

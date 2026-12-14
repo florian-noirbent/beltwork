@@ -1,14 +1,7 @@
-import type { StationPanelProps } from './types'
+import type { BuildingPanelProps } from './types'
 import { BuildingPanelShell } from './BuildingPanelShell'
 
-type LifeSupportPanelData = {
-  buildingId: string
-  slotIndex: number
-  level: number
-  status: 'idle' | 'upgrading'
-}
-
-export function LifeSupportPanel({ data, context }: StationPanelProps<LifeSupportPanelData>) {
+export function LifeSupportPanel({ data, context }: BuildingPanelProps) {
   return (
     <BuildingPanelShell
       title="Life Support"
