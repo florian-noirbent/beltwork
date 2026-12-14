@@ -10,7 +10,13 @@ import {
   drawStationScene,
   findNearestStationSlotHit,
 } from './render/stationScene'
-import { stationImageSize, stationSlotLayout } from './slotLayout'
+import { stationImageSize, stationSlotLayout, type StationImageSize } from './slotLayout'
+import {
+  useCanvasCamera,
+  type CameraOffset,
+  type CameraView,
+  type CanvasSize,
+} from '../render/useCanvasCamera'
 
 const DRAG_THRESHOLD_MOUSE_PX = 4
 const DRAG_THRESHOLD_TOUCH_PX = 12
@@ -18,6 +24,43 @@ const MIN_SCALE_FACTOR = 0.7
 const MAX_SCALE_FACTOR = 3
 const STATION_BACKGROUND_PATH = '/assets/page/station_map.png'
 const UPGRADE_PROGRESS_TICK_MS = 250
+
+/**
+ * Scale at which the station image just covers the canvas.
+ */
+function getCoverScale(canvasSize: CanvasSize, imageSize: StationImageSize): number {
+  return Math.max(canvasSize.width / imageSize.width, canvasSize.height / imageSize.height)
+}
+
+/**
+ * Starts centred, zoomed so the station image covers the canvas.
+ */
+function getCoveringView(canvasSize: CanvasSize, imageSize: StationImageSize): CameraView {
+  const coverScale = getCoverScale(canvasSize, imageSize)
+  return {
+    scale: coverScale,
+    offset: {
+      x: (canvasSize.width - imageSize.width * coverScale) / 2,
+      y: (canvasSize.height - imageSize.height * coverScale) / 2,
+    },
+  }
+}
+
+function clampToStationImage(
+  offset: CameraOffset,
+  scale: number,
+  canvasSize: CanvasSize,
+  imageSize: StationImageSize,
+): CameraOffset {
+  return clampCameraOffset(
+    offset.x,
+    offset.y,
+    scale,
+    canvasSize.width,
+    canvasSize.height,
+    imageSize,
+  )
+}
 
 export function StationHomePage() {
   const navigate = useNavigate()
@@ -35,25 +78,31 @@ export function StationHomePage() {
     isStationActionPending,
   } = useStation()
 
-  const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map())
-  const hasInitializedViewRef = useRef(false)
   const dragStartRef = useRef({ x: 0, y: 0, offsetX: 0, offsetY: 0 })
   const didDragRef = useRef(false)
   const dragThresholdRef = useRef(DRAG_THRESHOLD_MOUSE_PX)
   const suppressNextSelectionRef = useRef(false)
 
-  const [canvasSize, setCanvasSize] = useState<{ width: number; height: number } | null>(null)
-  const [scale, setScale] = useState(1)
-  const [offset, setOffset] = useState({ x: 0, y: 0 })
+  const {
+    containerRef,
+    canvasSize,
+    view: { scale, offset },
+    setView,
+  } = useCanvasCamera({
+    scene: stationImageSize,
+    getInitialView: getCoveringView,
+    clampOffset: clampToStationImage,
+  })
   const [imageVersion, setImageVersion] = useState(0)
   const [isDragging, setIsDragging] = useState(false)
   const [selectedSlotIndex, setSelectedSlotIndex] = useState<number | null>(null)
   const [hoveredSlotIndex, setHoveredSlotIndex] = useState<number | null>(null)
   const [hoverPosition, setHoverPosition] = useState<{ x: number; y: number } | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
-  const [sceneNowMs, setSceneNowMs] = useState(() => Date.now())
+  // Bumped while a building upgrades, so the canvas redraws its progress bar.
+  const [upgradeProgressFrame, setUpgradeProgressFrame] = useState(0)
 
   const hasUpgradingBuildings = useMemo(
     () => buildings.some((building) => building.status === 'upgrading'),
@@ -97,79 +146,22 @@ export function StationHomePage() {
     ? withStationEntityRenderer(selectedEntity, (renderer, data) => renderer.getLabel(data))
     : null
 
-  useEffect(() => {
-    const element = containerRef.current
-    if (!element) {
-      return
-    }
-
-    const measure = () => {
-      const rect = element.getBoundingClientRect()
-      setCanvasSize({
-        width: Math.max(1, Math.floor(rect.width)),
-        height: Math.max(1, Math.floor(rect.height)),
-      })
-    }
-
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
-
   const minimumScale = useMemo(() => {
     if (!canvasSize) {
       return 0.5
     }
-    const baseCoverScale = Math.max(
-      canvasSize.width / stationImageSize.width,
-      canvasSize.height / stationImageSize.height,
-    )
-    return baseCoverScale * MIN_SCALE_FACTOR
+    return getCoverScale(canvasSize, stationImageSize) * MIN_SCALE_FACTOR
   }, [canvasSize])
 
   const maximumScale = useMemo(() => minimumScale * MAX_SCALE_FACTOR, [minimumScale])
 
   useEffect(() => {
-    if (!canvasSize || hasInitializedViewRef.current) {
-      return
-    }
-
-    const baseCoverScale = Math.max(
-      canvasSize.width / stationImageSize.width,
-      canvasSize.height / stationImageSize.height,
-    )
-    const centeredOffset = clampCameraOffset(
-      (canvasSize.width - stationImageSize.width * baseCoverScale) / 2,
-      (canvasSize.height - stationImageSize.height * baseCoverScale) / 2,
-      baseCoverScale,
-      canvasSize.width,
-      canvasSize.height,
-    )
-
-    setScale(baseCoverScale)
-    setOffset(centeredOffset)
-    hasInitializedViewRef.current = true
-  }, [canvasSize])
-
-  useEffect(() => {
-    if (!canvasSize || !hasInitializedViewRef.current) {
-      return
-    }
-
-    setOffset((previous) =>
-      clampCameraOffset(previous.x, previous.y, scale, canvasSize.width, canvasSize.height),
-    )
-  }, [canvasSize, scale])
-
-  useEffect(() => {
-    setSceneNowMs(Date.now())
     if (!hasUpgradingBuildings) {
       return
     }
 
     const timer = setInterval(() => {
-      setSceneNowMs(Date.now())
+      setUpgradeProgressFrame((frame) => frame + 1)
     }, UPGRADE_PROGRESS_TICK_MS)
 
     return () => {
@@ -222,7 +214,7 @@ export function StationHomePage() {
       () => {
         setImageVersion((previous) => previous + 1)
       },
-      sceneNowMs,
+      Date.now(),
     )
   }, [
     canvasSize,
@@ -231,9 +223,9 @@ export function StationHomePage() {
     offset.x,
     offset.y,
     scale,
-    sceneNowMs,
     selectedSlotIndex,
     stationEntities,
+    upgradeProgressFrame,
   ])
 
   function toWorldCoordinates(clientX: number, clientY: number) {
@@ -286,14 +278,13 @@ export function StationHomePage() {
       didDragRef.current = true
     }
 
-    const nextOffset = clampCameraOffset(
-      dragStartRef.current.offsetX + deltaX,
-      dragStartRef.current.offsetY + deltaY,
+    setView({
       scale,
-      canvasSize.width,
-      canvasSize.height,
-    )
-    setOffset(nextOffset)
+      offset: {
+        x: dragStartRef.current.offsetX + deltaX,
+        y: dragStartRef.current.offsetY + deltaY,
+      },
+    })
   }
 
   function handlePointerUp(event: PointerEvent<HTMLCanvasElement>) {
@@ -329,22 +320,18 @@ export function StationHomePage() {
     )
 
     if (!pointer) {
-      setScale(nextScale)
+      setView({ scale: nextScale, offset })
       return
     }
 
-    const unclampedOffsetX = pointer.screenX - pointer.x * nextScale
-    const unclampedOffsetY = pointer.screenY - pointer.y * nextScale
-    const nextOffset = clampCameraOffset(
-      unclampedOffsetX,
-      unclampedOffsetY,
-      nextScale,
-      canvasSize.width,
-      canvasSize.height,
-    )
-
-    setScale(nextScale)
-    setOffset(nextOffset)
+    // Zoom around the pointer: the world point under it stays under it.
+    setView({
+      scale: nextScale,
+      offset: {
+        x: pointer.screenX - pointer.x * nextScale,
+        y: pointer.screenY - pointer.y * nextScale,
+      },
+    })
   }
 
   async function handleBuildBuilding(slotIndex: number, buildingType: string) {

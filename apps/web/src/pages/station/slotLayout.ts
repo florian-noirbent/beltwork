@@ -1,4 +1,9 @@
-export const stationImageSize = {
+export type StationImageSize = {
+  width: number
+  height: number
+}
+
+export const stationImageSize: StationImageSize = {
   width: 1536,
   height: 1024,
 }

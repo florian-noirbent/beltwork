@@ -1,6 +1,6 @@
 import type { StationSlotEntity } from '../panels/types'
 import { withStationEntityRenderer } from '../panels/entityRenderers'
-import { stationImageSize } from '../slotLayout'
+import { stationImageSize, type StationImageSize } from '../slotLayout'
 import { getBuildingIconPath } from '../../../features/station/iconPaths'
 import { loadImage } from '../../render/loadImage'
 
@@ -14,15 +14,28 @@ export type StationCameraState = {
   offsetY: number
 }
 
+/**
+ * Keeps the station image covering the viewport where it is larger than the viewport, and centred
+ * on each axis where it is smaller.
+ *
+ * @param offsetX Requested horizontal offset of the image, in screen pixels.
+ * @param offsetY Requested vertical offset of the image, in screen pixels.
+ * @param scale Current zoom.
+ * @param viewportWidth Canvas width in pixels.
+ * @param viewportHeight Canvas height in pixels.
+ * @param imageSize Unscaled size of the station image.
+ * @returns The clamped offset.
+ */
 export function clampCameraOffset(
   offsetX: number,
   offsetY: number,
   scale: number,
   viewportWidth: number,
   viewportHeight: number,
+  imageSize: StationImageSize,
 ) {
-  const scaledImageWidth = stationImageSize.width * scale
-  const scaledImageHeight = stationImageSize.height * scale
+  const scaledImageWidth = imageSize.width * scale
+  const scaledImageHeight = imageSize.height * scale
 
   const minOffsetX =
     scaledImageWidth > viewportWidth
