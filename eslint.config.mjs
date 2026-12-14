@@ -1,5 +1,3 @@
-import { dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import js from '@eslint/js'
 import globals from 'globals'
 import reactHooks from 'eslint-plugin-react-hooks'
@@ -7,9 +5,8 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
-// Directory of this config, for tsconfig paths. Derived from import.meta.url because
-// import.meta.dirname needs Node 20.11, and engines allows any Node 20.
-const repoRoot = dirname(fileURLToPath(import.meta.url))
+// Directory of this config, for tsconfig paths.
+const repoRoot = import.meta.dirname
 
 /**
  * Config block for a workspace package under `packages/`: type-aware rules, no `console`, and an

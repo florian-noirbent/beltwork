@@ -87,8 +87,8 @@ npm run lint
 npm run typecheck
 ```
 
-`npm run lint` fails until the web lint work (roadmap items P0-02a and P0-02b) lands, because
-`apps/web` still has lint errors. `npm run lint --workspace @beltwork/api` covers the API alone.
+`npm run lint` covers the scripts, the packages, the API and the web client.
+`npm run lint --workspace @beltwork/api` covers the API alone.
 
 Validate the game config (also checked by the API at boot, which refuses to start on an
 invalid config):
@@ -129,7 +129,7 @@ Gates CI enforces, one job each. Together they are `npm run check`:
 | Job                   | Command                                                                        |
 | --------------------- | ------------------------------------------------------------------------------ |
 | Format                | `npm run format:check`                                                         |
-| Lint                  | `npm run lint` (API, web client and packages)                                  |
+| Lint                  | `npm run lint` (scripts, packages, API and web client)                         |
 | Typecheck             | `npm run typecheck`                                                            |
 | Game config           | `npm run config:validate`                                                      |
 | Build                 | `npm run build`                                                                |

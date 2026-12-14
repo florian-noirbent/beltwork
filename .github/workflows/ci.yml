@@ -66,7 +66,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      # One flat ESLint config covers the API, the web client and the packages.
+      # One flat ESLint config covers the scripts, the packages, the API and the web client.
       - run: npm run lint
 
   config:
@@ -89,8 +89,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      # The API tests need PostgreSQL and run in their own job.
-      - run: npm test --workspace @beltwork/web --workspace @beltwork/contracts --workspace @beltwork/game-config
+      # The API tests need PostgreSQL and run in their own job. Add every new workspace here.
+      - run: >-
+          npm test --workspace @beltwork/web --workspace @beltwork/contracts
+          --workspace @beltwork/game-config
 
   api-test:
     name: API tests

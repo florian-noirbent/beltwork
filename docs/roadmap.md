@@ -652,8 +652,8 @@ system. For a portfolio piece this phase is also the first thing a reviewer sees
 
 **Status.** Implementation has started, in the order of the lane table: `P0-12` first, then
 `P0-03` and `P0-04`. `P0-01` and the web lint work (`P0-02a`, then `P0-02b`) run in parallel with
-them. CI (`P0-05`) lands early with the gates that already pass, and each lint or test item turns
-on its own CI job when it merges.
+them. CI (`P0-05`) landed early with the gates that already passed. The lint, web test and config
+jobs were added together once those gates were green on `master`.
 
 **Lanes.**
 
@@ -744,11 +744,11 @@ on its own CI job when it merges.
   `beltwork_test`, run migrations) and build. Pin Node with `.nvmrc` (22, matching the
   Dockerfiles), cache npm, cancel superseded runs. The jobs that are still red are not added as
   allowed failures. They are added by the item that makes them green: web tests by `P0-01`, API
-  lint by `P0-04`, web lint by `P0-02b`. Those three items merged before their jobs did, so the lint, web
-  and package test and `config:validate` jobs were added together once all of them were green.
+  lint by `P0-04`, web lint by `P0-02b`. Those three items merged before their jobs did, so the
+  lint, web and package test and `config:validate` jobs were added together once all were green.
 - **Files:** `.github/workflows/ci.yml`, `.nvmrc`, `package.json` (`engines`), `README.md`.
 - **Acceptance:** The workflow is green on the default branch. A PR with a format error or a
-  failing API test is red. `README.md` shows the badge, lists which gates CI enforces so far, and
+  failing API test is red. `README.md` shows the badge, lists which gates CI enforces, and
   explains how to run the same checks locally, including the test database.
 - **Depends on:** none. **Lane:** C.
 
