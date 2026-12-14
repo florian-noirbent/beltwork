@@ -6,7 +6,14 @@ export const POSTGRES_UNIQUE_VIOLATION = '23505'
 type PostgresErrorFields = {
   code?: unknown
   constraint?: unknown
+  cause?: unknown
 }
+
+/**
+ * How many errors of a `cause` chain to inspect. Drizzle adds one level (`DrizzleQueryError`
+ * around the `pg` error); the margin covers a caller that wraps the error again.
+ */
+const MAX_CAUSE_DEPTH = 3
 
 function readPostgresErrorFields(error: unknown): PostgresErrorFields {
   return typeof error === 'object' && error !== null ? error : {}
@@ -17,18 +24,21 @@ function readPostgresErrorFields(error: unknown): PostgresErrorFields {
  *
  * @param error Value caught from a query.
  * @param constraint Optional constraint name the violation must come from.
- * @returns `true` when the error has SQLSTATE `23505` (and the given constraint, if any).
- * @remarks Reads `code` and `constraint` from the error itself, as the call sites did before this
- * helper existed. Drizzle 0.44 wraps driver errors in `DrizzleQueryError` and keeps the
- * PostgreSQL fields on `cause`, so this check does not match those errors yet. Reading `cause` is
- * a behaviour change (500 responses become 409) and is made on its own branch,
- * `fix/unique-violation-detection`.
+ * @returns `true` when the error, or an error on its `cause` chain, has SQLSTATE `23505` (and the
+ * given constraint, if any).
+ * @remarks Drizzle 0.44 wraps driver errors in `DrizzleQueryError` and keeps the PostgreSQL
+ * `code` and `constraint` on `cause`, so the `cause` chain is inspected as well as the error
+ * itself.
  */
 export function isUniqueViolation(error: unknown, constraint?: string): boolean {
-  const fields = readPostgresErrorFields(error)
-  if (fields.code !== POSTGRES_UNIQUE_VIOLATION) {
-    return false
+  let current: unknown = error
+  for (let depth = 0; depth <= MAX_CAUSE_DEPTH && current !== undefined; depth += 1) {
+    const fields = readPostgresErrorFields(current)
+    if (fields.code === POSTGRES_UNIQUE_VIOLATION) {
+      return constraint === undefined || fields.constraint === constraint
+    }
+    current = fields.cause
   }
 
-  return constraint === undefined || fields.constraint === constraint
+  return false
 }

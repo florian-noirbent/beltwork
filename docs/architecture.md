@@ -204,7 +204,7 @@ each status code it sends. `docs/route.md` names the contract and schemas of eve
   `apiRoutes`, then drives every route through `app.inject` and parses each real response with the
   schema of its status. Its last test fails when a declared response, one per status and error
   code, is never exercised, unless it is listed with the reason it cannot be produced over HTTP
-  today (`UNREACHABLE_RESPONSES`, `KNOWN_BROKEN_RESPONSES`). That test reads what the others
+  today (`UNREACHABLE_RESPONSES`). That test reads what the others
   recorded, so it skips itself, with a message, when another test of the file was filtered out or
   failed.
 - Build: like `@beltwork/game-config`, the package exports its sources under the

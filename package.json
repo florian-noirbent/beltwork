@@ -33,7 +33,7 @@
     "asteroids:generate": "npm run asteroids:generate --workspace @beltwork/api"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",

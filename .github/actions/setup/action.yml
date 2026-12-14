@@ -1,0 +1,14 @@
+name: Setup
+description: >-
+  Install Node from .nvmrc with the npm cache, then run npm ci. The calling job must check out
+  the repository first, since GitHub loads this action from the workspace.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+        cache: npm
+    - run: npm ci
+      shell: bash
