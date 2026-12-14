@@ -1,12 +1,14 @@
 import { EmptySlotPanel } from './EmptySlotPanel'
 import { renderBuildingPanel } from './buildingPanels'
-import type { StationEntityRenderer, StationSlotEntity } from './types'
+import {
+  toBuildingSlotRendererData,
+  toEmptySlotRendererData,
+  type BuildingSlotRendererData,
+  type EmptySlotRendererData,
+} from './toStationRendererData'
+import type { StationEntityRenderer, WithStationEntityRenderer } from './types'
 
-const emptySlotRenderer: StationEntityRenderer<{
-  slotIndex: number
-  width: number
-  height: number
-}> = {
+const emptySlotRenderer: StationEntityRenderer<EmptySlotRendererData> = {
   kind: 'empty_slot',
   getLabel: (data) => `Empty slot #${data.slotIndex}`,
   getTooltip: (data) => (
@@ -21,15 +23,7 @@ const emptySlotRenderer: StationEntityRenderer<{
   ),
 }
 
-const buildingSlotRenderer: StationEntityRenderer<{
-  buildingId: string
-  slotIndex: number
-  width: number
-  height: number
-  buildingType: string
-  level: number
-  status: 'idle' | 'upgrading'
-}> = {
+const buildingSlotRenderer: StationEntityRenderer<BuildingSlotRendererData> = {
   kind: 'building_slot',
   getLabel: (data) => `${data.buildingType} (L${data.level})`,
   getTooltip: (data) => (
@@ -53,11 +47,18 @@ const buildingSlotRenderer: StationEntityRenderer<{
     }),
 }
 
-const renderers: Record<StationSlotEntity['kind'], StationEntityRenderer<any>> = {
-  empty_slot: emptySlotRenderer,
-  building_slot: buildingSlotRenderer,
-}
+/**
+ * Resolves the renderer for a station slot and passes it, with the renderer data derived from the
+ * slot, to `visit`. Pairing them here keeps renderer and data types matched for every slot kind.
+ *
+ * @param entity Station slot to render.
+ * @param visit Callback that uses the renderer with its data.
+ * @returns Whatever `visit` returns.
+ */
+export const withStationEntityRenderer: WithStationEntityRenderer = (entity, visit) => {
+  if (entity.kind === 'empty_slot') {
+    return visit(emptySlotRenderer, toEmptySlotRendererData(entity))
+  }
 
-export function resolveRendererForStationEntity(entity: StationSlotEntity) {
-  return renderers[entity.kind]
+  return visit(buildingSlotRenderer, toBuildingSlotRendererData(entity))
 }

@@ -36,12 +36,20 @@ App root:
 
 `apps/web/src` is organized by responsibility:
 
-- `features/`: domain-facing modules (auth and station API/context)
+- `features/`: domain-facing modules (auth, station and journal API/context)
 - `hooks/`: state orchestration hooks (session and station state)
 - `pages/`: route-level screens and page-scoped submodules
-- `components/`: shared layout UI (`StationLayout`)
+- `components/`: shared UI (`StationLayout`, `MiningOperationCard`)
 - `types/`: shared front-end types
-- `test/`: test environment setup
+- `test/`: test environment setup and typed test fixtures
+
+Module rule: a file that exports a React component exports nothing else. Contexts, hooks,
+constants and helper functions used by a component live in their own modules, so Vite Fast Refresh
+can hot-reload every component file (enforced by `react-refresh/only-export-components`). Each
+provider therefore comes as three files: `<name>Context.ts` (context object and value type),
+`<Name>Provider.tsx` (component) and `use<Name>.ts` (accessor hook). A module that only builds JSX
+without exporting a component, such as the renderer registries (`entityRenderers.tsx`) or
+`buildingPanels.tsx`, is also a `.tsx` file; the rule does not restrict its exports.
 
 ## 4. React Concepts Used Here
 
@@ -59,7 +67,7 @@ Hooks are the main unit of behavior:
 
 - `useSessionProfileState`: auth session lifecycle and account settings actions
 - `useStationState`: station/map snapshot loading, action handlers, selection state
-- `useAuthSession`, `useStation`: safe context accessors
+- `useAuthSession`, `useStation`, `useJournalNotifications`: safe context accessors
 
 ### 4.3 Context Providers
 
@@ -148,6 +156,7 @@ This intentionally rejects old nested sections like dashboard/factories/building
 Files:
 
 - `api.ts`: all auth HTTP calls
+- `authSessionContext.ts`: context object and `AuthSessionContextValue` type
 - `AuthSessionProvider.tsx`: context provider exposing auth state/actions
 - `useAuthSession.ts`: context access hook
 - `GoogleSignInButton.tsx`: Google Identity script integration and button rendering
@@ -164,6 +173,7 @@ What this feature owns:
 Files:
 
 - `api.ts`: station/map HTTP API and response parsing
+- `stationContext.ts`: context object and `StationContextValue` type
 - `StationProvider.tsx`: context provider for station/map state
 - `useStation.ts`: context access hook
 - `iconPaths.ts`: centralized asset path helpers and fallbacks
@@ -174,6 +184,17 @@ What this feature owns:
 - Station build and upgrade calls
 - Map snapshot fetch and asteroid scan call
 - Icon path conventions for resources/buildings/asteroids/stations
+
+## 7.3 Journal Feature (`features/journal`)
+
+Files:
+
+- `api.ts`: journal HTTP API and response parsing
+- `journalNotificationsContext.ts`: context object and value type for completion banners
+- `JournalNotificationsProvider.tsx`: detects new journal events after each shell refresh and
+  queues banners that dismiss themselves
+- `useJournalNotifications.ts`: context access hook
+- `journalBannerPresentation.ts`: banner theme and category label per event
 
 ## 8. Hooks Layer (Role of `hooks/`)
 
@@ -272,6 +293,10 @@ Journal history screen responsibilities:
 - Shared disconnect and real refresh controls
 - Shared completion banner overlay that remains visible while navigating authenticated pages
 
+`components/mining/MiningOperationCard.tsx` renders one mining operation. Its progress maths
+(phase progress, live cargo, remaining units, status label) lives in
+`components/mining/miningOperationProgress.ts`.
+
 ## 11. Renderer + Panel Pattern
 
 Both map and station use a renderer-registry approach.
@@ -282,36 +307,49 @@ Benefits:
 - Domain-specific behavior lives in renderer/panel modules
 - Easy to extend by adding renderer entries and panel components
 
+Renderers are generic in their data type (`MapEntityRenderer<TData>`,
+`StationEntityRenderer<TData>`). Callers never pick a renderer and its data separately. They call
+`withMapEntityRenderer(element, visit)` or `withStationEntityRenderer(entity, visit)`, which
+resolves the renderer, derives its data and passes both to a visitor that is generic in `TData`.
+The type checker therefore rejects any call that pairs a renderer with another entity's data,
+without `any` or casts. Both functions are typed by a named type in their `panels/types.ts`
+(`WithMapEntityRenderer`, `WithStationEntityRenderer`), which is also how `mapCanvas.ts` receives
+renderer access as a parameter instead of importing the registry.
+
 ## 11.1 Map Pattern
 
 ```mermaid
 graph LR
     A[MapPage] --> B[mapEntities from useStation]
-    A --> C[resolveRendererForElement]
+    A --> C[withMapEntityRenderer]
     C --> D[station renderer]
     C --> E[asteroid renderer]
     A --> F[drawEntity in mapCanvas.ts]
     A --> G[AbstractPanel]
-    G --> H[renderer.renderPanel]
+    G --> H["withMapEntityRenderer -> renderer.renderPanel"]
 ```
 
-`entityRenderers.tsx` defines label/icon/tooltip/panel behavior per map element type.
+`entityRenderers.tsx` defines label/icon/tooltip/panel behavior per map element type. `drawEntity`
+resolves an entity's selection style only when that entity is selected.
 
 ## 11.2 Station Pattern
 
 ```mermaid
 graph LR
     A[StationHomePage] --> B["slotLayout + buildings -> StationSlotEntity array"]
-    A --> C[resolveRendererForStationEntity]
+    A --> C[withStationEntityRenderer]
     C --> D[empty_slot renderer]
     C --> E[building_slot renderer]
     E --> F[buildingPanels registry by building type]
     A --> G[drawStationScene in stationScene.ts]
     A --> H[StationPanel]
-    H --> I[renderer.renderPanel]
+    H --> I["withStationEntityRenderer -> renderer.renderPanel"]
 ```
 
-`buildingPanels.tsx` maps building type id -> panel component; unknown types fall back safely.
+`buildingPanels.tsx` maps building type id -> panel component; unknown types fall back to
+`UnknownBuildingPanel`. Every building panel takes the same `BuildingPanelProps` (defined in
+`pages/station/panels/types.ts`), so the registry is typed without `any`.
+`toStationRendererData.ts` derives the renderer data for each slot kind.
 
 ## 12. Data Flow: API to UI
 
@@ -385,7 +423,7 @@ Web tests are Vitest + jsdom.
 - Setup file: `src/test/setup.ts`
 - Provides `@testing-library/jest-dom` matchers
 - Before each test: stubs `ResizeObserver` (when jsdom lacks it) and mocks
-  `HTMLCanvasElement.getContext` for canvas component tests
+  `HTMLCanvasElement.getContext` to return a fresh canvas context double
 - After each test: unmounts rendered trees, restores real timers, restores and clears all mocks and
   spies, and removes stubbed globals
 
@@ -398,6 +436,15 @@ Web tests are Vitest + jsdom.
 - Wait for what the user sees, not for `window.location`. React Router applies navigation inside a
   React transition, so `window.location.pathname` changes before the new route is rendered. After
   a navigation, use `findBy*` queries (or `waitFor` on the DOM) before asserting on page content.
+
+Typed test doubles live in `src/test/fixtures/`:
+
+- `stationContext.ts` builds a complete `StationContextValue` (`buildStationContextValue(overrides)`)
+  with spies for every action, so component tests do not use `any` and break at compile time when
+  the context shape changes.
+- `canvasContext.ts` builds the 2D canvas context double (`createCanvasContextDouble()`) used by
+  `setup.ts` and by the canvas drawing tests. It returns the context and its typed spies, so tests
+  assert on what was drawn without casting.
 
 Typical tests include:
 
@@ -418,14 +465,16 @@ Typical tests include:
 ## 16.2 Add a New Station Building Panel Type
 
 1. Create panel component in `pages/station/panels/`.
-2. Register it in `buildingPanels.tsx` by building type key.
+2. Type its props as `BuildingPanelProps` and register it in `buildingPanels.tsx` by building
+   type key.
 3. Ensure API returns matching `building_type` values.
 4. Optional: add icon file aligned with `getBuildingIconPath` naming convention.
 
 ## 16.3 Add a New Map Entity Type
 
 1. Extend `MapElement` and related types in `types/app.ts`.
-2. Add renderer entry in `pages/map/panels/entityRenderers.tsx`.
+2. Add renderer entry in `pages/map/panels/entityRenderers.tsx`, and a case for the new type in
+   `withMapEntityRenderer` (the compiler flags the missing case).
 3. Ensure `MapPage` receives entity data from `useStationState` and API parsing.
 
 ## 17. Quick Glossary

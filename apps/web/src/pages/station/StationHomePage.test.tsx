@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { StationContext } from '../../features/station/StationProvider'
+import { StationContext, type StationContextValue } from '../../features/station/stationContext'
+import { buildStationContextValue } from '../../test/fixtures/stationContext'
 import { StationHomePage } from './StationHomePage'
 
 beforeEach(() => {
@@ -21,46 +22,20 @@ beforeEach(() => {
   )
 })
 
-function buildBaseState(overrides: Record<string, unknown> = {}) {
-  return {
-    inventory: [],
-    inventoryError: null,
-    mapSnapshot: {
-      worldBounds: { minX: 0, maxX: 10000, minY: 0, maxY: 10000 },
-      stations: [],
-      asteroids: [],
-    },
-    mapError: null,
-    isMapLoading: false,
+function buildBaseState(overrides: Partial<StationContextValue> = {}) {
+  return buildStationContextValue({
     playerStation: { id: 'station-1', x: 140, y: -25 },
     playerAnchor: { id: 'station-1', x: 140, y: -25 },
-    mapEntities: [],
-    buildings: [],
     buildableBuildings: [
       { id: 'fusion_reactor', name: 'Fusion Reactor' },
       { id: 'life_support', name: 'Life Support' },
       { id: 'storage', name: 'Storage' },
     ],
-    miningRigCapacity: 1,
-    activeMiningOperations: [],
-    uiNowMs: Date.now(),
-    isStationActionPending: false,
-    isBuildingPending: false,
-    selectedElement: null,
-    selectedElementRef: null,
-    setSelectedElementRef: vi.fn(),
-    clearSelectedElement: vi.fn(),
-    refreshMapSnapshot: vi.fn(async () => {}),
-    refreshStationSnapshot: vi.fn(async () => {}),
-    buildBuildingInSlot: vi.fn(async () => {}),
-    upgradeBuildingById: vi.fn(async () => {}),
-    deployMiningRigToAsteroid: vi.fn(async () => {}),
-    recallMiningOperationById: vi.fn(async () => {}),
     ...overrides,
-  } as any
+  })
 }
 
-function renderWithState(state: any) {
+function renderWithState(state: StationContextValue) {
   return render(
     <MemoryRouter initialEntries={['/station']}>
       <Routes>

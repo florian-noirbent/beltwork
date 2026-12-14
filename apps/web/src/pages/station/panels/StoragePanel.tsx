@@ -1,13 +1,6 @@
 import { getResourceIconPath, iconFallbackPaths } from '../../../features/station/iconPaths'
-import type { StationPanelProps } from './types'
+import type { BuildingPanelProps } from './types'
 import { BuildingPanelShell } from './BuildingPanelShell'
-
-type StoragePanelData = {
-  buildingId: string
-  slotIndex: number
-  level: number
-  status: 'idle' | 'upgrading'
-}
 
 function formatResourceName(resourceKey: string) {
   return resourceKey
@@ -27,7 +20,7 @@ function formatResourceAmount(amount: number) {
   }).format(amount)
 }
 
-export function StoragePanel({ data, context }: StationPanelProps<StoragePanelData>) {
+export function StoragePanel({ data, context }: BuildingPanelProps) {
   return (
     <BuildingPanelShell
       title="Storage"
