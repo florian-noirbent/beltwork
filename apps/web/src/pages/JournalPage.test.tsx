@@ -1,12 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { JournalPage } from './JournalPage'
 
 describe('JournalPage', () => {
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
   it('renders the immersive archive header and event cards', async () => {
     vi.spyOn(window, 'fetch').mockResolvedValue({
       ok: true,

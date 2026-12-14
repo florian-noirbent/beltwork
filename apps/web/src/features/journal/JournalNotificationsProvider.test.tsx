@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { StationContext } from '../station/StationProvider'
 import {
   JournalNotificationsProvider,
@@ -36,11 +36,6 @@ function NotificationHarness() {
 }
 
 describe('JournalNotificationsProvider', () => {
-  afterEach(() => {
-    vi.useRealTimers()
-    vi.restoreAllMocks()
-  })
-
   it('seeds from the latest journal entry without showing a banner, then stacks new completions across pages', async () => {
     const fetchSpy = vi
       .spyOn(window, 'fetch')
