@@ -14,8 +14,9 @@ How to read it:
 
 Item ids have the form `P<phase>-<number>` (for example `P3-02`). Ids are stable. An item that
 was split keeps its number and gains a letter (`P0-06a`, `P0-06b`), and a new item takes the next
-free number in its phase. The number therefore does not give the build order. The lane table of
-each phase and the "Depends on" line of each item do.
+free number in its phase. An item that is dropped is retired and its id is not reused. The number
+therefore does not give the build order. The lane table of each phase and the "Depends on" line of
+each item do.
 
 Each item names a **lane**. Within one phase, items in different lanes can be built in parallel on
 separate branches, as long as the dependencies listed on the item are already merged.
@@ -52,7 +53,7 @@ Measured baseline: `npm ci` works. API tests pass against a local Postgres (15 t
 | The starting kit cannot pay for the first building once costs are enforced (25 conductors owned, 30 needed for a fusion reactor).                                                                                                                                 | `gameconfig/new-station.json`, `gameconfig/buildings.json`                                                       |
 | Mining outcomes depend on processing order. Asteroid occupancy and depletion are decided when the arrival and completion events are processed, so a late agent can change who mines what.                                                                         | `handlers/station-mining-rig-arrived.handler.ts`, `handlers/station-mining-completed.handler.ts`                 |
 | Water upkeep in config cannot be sustained once it is simulated. The reactor burns 0.05 water per second (180 per hour) and life support 0.03 (108 per hour). The starting kit holds 100 water, and a full rig (600 units) on the common asteroid brings back 90. | `gameconfig/buildings.json` (`consumes_per_sec`), `gameconfig/new-station.json`, `gameconfig/asteroids.json`     |
-| The world has no bootstrap. The belt exists only after someone runs `npm run asteroids:generate` by hand. Compose does not run it, and nothing seeds the system accounts a market needs.                                                                          | `package.json`, `docker-compose.yml`, `scripts/generateAsteroids.ts`                                             |
+| The world has no bootstrap. The belt exists only after someone runs `npm run asteroids:generate` by hand. Compose does not run it, and nothing seeds the trading hubs and system accounts a market needs.                                                         | `package.json`, `docker-compose.yml`, `scripts/generateAsteroids.ts`                                             |
 | The mining docks require `scanner_survey:1`, so a pre-built core must include the scanner.                                                                                                                                                                        | `gameconfig/buildings.json`                                                                                      |
 
 ### 1.3 Technical Debt
@@ -68,7 +69,7 @@ Measured baseline: `npm ci` works. API tests pass against a local Postgres (15 t
 | HTTP response types are written by hand twice, once per app.                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `apps/api/src/types/api.ts`, `apps/web/src/features/station/api.ts`, `apps/web/src/types/app.ts`                                                          |
 | Pure rules, SQL and HTTP concerns are mixed in the same service functions. `distanceUnits` exists three times. Error-to-status mapping is repeated in every route as an `if` ladder.                                                                                                                                                                                                                                                                                                                                     | `station.service.ts`, `mining.service.ts`, `game-domain-event-utils.ts`, `routes/*.ts`                                                                    |
 | Two locking mechanisms coexist: a lease row in `simulation_locks` for events and `SELECT ... FOR UPDATE` on `stations` for commands. They do not exclude each other.                                                                                                                                                                                                                                                                                                                                                     | `domain-events.service.ts`, `station.service.ts`, `mining.service.ts`                                                                                     |
-| Events have no retry count, backoff or dead-letter state. An event whose handler throws is retried on every poll forever. Events without a station id are deleted as invalid, so market or world events are not possible.                                                                                                                                                                                                                                                                                                | `domain-events.service.ts`, `domain-events-agent.service.ts`                                                                                              |
+| Events have no retry count, backoff or dead-letter state. An event whose handler throws is retried on every poll forever. Events without a station id are deleted as invalid, so world events are not possible.                                                                                                                                                                                                                                                                                                          | `domain-events.service.ts`, `domain-events-agent.service.ts`                                                                                              |
 | The factory routes take no authentication and accept `elapsed_seconds` from the client. This breaks the server-authoritative rule in `AGENT.md`. The web app does not call them.                                                                                                                                                                                                                                                                                                                                         | `routes/factory.routes.ts`                                                                                                                                |
 | Unused columns and config. Columns: `mining_operations.rig_power`, `mining_operations.distance_multiplier`. Config: the `mining_rules` formulas and the `scanner_integration` block of `asteroids.json`, and the `level_scaling` stats `mining_rate_multiplier` (mining docks), `asteroid_list_size` and `rare_asteroid_chance` (scanner), `queue_slots` (assembler). The asteroid `yield_multiplier` is half used: the map returns it for scanned asteroids and the client shows it, but it is not applied to the haul. | `db/schema.ts`, `gameconfig/asteroids.json`, `gameconfig/buildings.json`, `services/map.service.ts`                                                       |
 | Power and heat have two sources in config. Buildings carry `power_rules`, `heat_rules` and `level_scaling`, and each blueprint carries `base_power_kw` and `base_heat_hps`. The reactor states its output twice (`active_kw: -120` and `power_generation_kw`). Nothing says which one wins.                                                                                                                                                                                                                              | `gameconfig/buildings.json`, `gameconfig/blueprints.json`                                                                                                 |
@@ -145,23 +146,28 @@ A player at MVP can do all of the following. Each line is a testable statement.
 **Market**
 
 13. Hold a credit balance, and see every change to it in a ledger view.
-14. Place limit buy and sell orders for any resource, with goods or credits held in escrow while
-    the order is open, and cancel open orders to get the escrow back.
-15. Trade against other players and against Mars and the Moon in one shared order book per
-    resource, with strict price-time priority. NPC quotes are always present, so any resource can
-    be bought or sold at some price. A guest, or a player without a Trading Hub, can take any
-    order in the book at once but cannot leave an order resting in it.
-16. See NPC prices move: selling a lot of one resource lowers its price, and the price recovers
-    over time.
-17. See last price, 24-hour change, order book depth and a price history chart per resource.
-18. Pay a commission on sales that falls as the Trading Hub level rises.
+14. See the trading hubs on the map. Each hub lists the commodities it trades, with an estimate of
+    its buying and selling price for each, its stock against its target, and how long a cargo trip
+    from the player's station takes.
+15. Build a Trade Dock and send a freighter to a hub to sell goods, to bring goods back, or both.
+    Before confirming, see a quote for the exact quantities: total price, commission, arrival and
+    return times. The price is fixed when the trip is confirmed, and it is never worse than the
+    limit the player accepted. Sale proceeds arrive when the freighter reaches the hub, and bought
+    goods when it is back.
+16. See prices move: a sale lowers that hub's price for everyone as soon as the freighter is
+    committed, a larger quantity gets a worse average price, and the price recovers over time.
+    Prices differ from hub to hub, so carrying goods to the right hub pays.
+17. See current price, 24-hour change, stock level and a price history chart per hub and
+    commodity.
+18. Pay a commission on sales that falls as the Trade Dock level rises.
 
 **Persistence and pacing**
 
-19. Close the browser, return hours later, and find construction, mining, production and order
-    fills all applied as if the player had been online, with a "while you were away" summary.
+19. Close the browser, return hours later, and find construction, mining, production and freighter
+    trips all applied as if the player had been online, with a "while you were away" summary.
 20. Get the same result whether or not the background worker was running during the absence. This
-    includes mining: what a rig brings back is fixed when it launches.
+    includes mining and trading: what a rig brings back is fixed when it launches, and what a
+    freighter earns or brings back is fixed when it is committed.
 
 **Quality bar**
 
@@ -174,7 +180,8 @@ A player at MVP can do all of the following. Each line is a testable statement.
 - One station per player, one shared universe, one currency.
 - One construction or upgrade at a time per station.
 - One active blueprint per factory building.
-- Market deliveries are instant. There is no freight.
+- All trade is between a player and an NPC hub. Players do not trade with each other.
+- A committed trip cannot be recalled, and a trip goes to one hub.
 - Updates reach the browser by polling and due-time refresh. Push is an optional last item.
 
 ## 3. Engineering Standards for Every PR
@@ -201,7 +208,7 @@ Target structure (introduced in Phases 0 and 1):
 
 | Level       | Tool                        | What it covers                                                                                   | Rule                                                                |
 | ----------- | --------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| Domain unit | Vitest, fast-check          | Formulas, simulation, matching engine. Property tests for invariants.                            | Written before the adapter or UI that uses it. No database.         |
+| Domain unit | Vitest, fast-check          | Formulas, simulation, hub pricing. Property tests for invariants.                                | Written before the adapter or UI that uses it. No database.         |
 | Integration | Vitest, real Postgres       | Repositories, use cases, routes through `app.inject`, concurrency.                               | Uses the injected clock. Never sleeps on real time.                 |
 | Web         | Vitest, Testing Library     | Hooks, panels, pages against mocked contract responses.                                          | Fixtures are built from `packages/contracts` schemas.               |
 | End to end  | Playwright (from Phase 8)   | One golden path against the Compose stack with a controllable test clock (mechanism in `P8-04`). | Kept small. One spec per MVP loop.                                  |
@@ -213,10 +220,18 @@ Invariants that must hold in property tests once the related phase lands:
 - Settling twice to the same instant changes nothing.
 - Resources are conserved: inputs consumed equal cycles times recipe inputs.
 - The ledger sums to zero across all accounts for every transaction.
-- No station inventory, order escrow, escrow account or player balance is ever negative. The NPC
-  source accounts (Mars, Moon) are exempt: they are where credits come from, so their balance may
-  go below zero, and it measures the net credits issued to players.
-- After matching, the order book is not crossed.
+- No station inventory, wallet balance or transit balance is ever negative, and no hub stock is
+  outside its bounds. The system accounts (one per hub, and the treasury) are exempt: they are
+  where credits come from, so their balance may go below zero, and it measures the net credits
+  issued to players.
+- A trade cut into parts at one instant never gives the player a better total than the single
+  trade, and differs from it by at most one credit per extra part (within the floating-point
+  tolerance that `P6-11` states).
+- At one hub that starts at target stock, no sequence of trades and waits gains more credits than
+  `base_price` times the net units delivered. A round trip gains nothing. The bound is per hub:
+  it does not limit how many units are delivered over time, nor what hauling between two hubs
+  earns. Those are rates, and the harness of `P7-06` asserts them.
+- Settling a hub twice to the same instant changes nothing, and a hub never moves back in time.
 
 ### 3.3 Error Handling
 
@@ -283,30 +298,72 @@ in an ADR and the GDD is updated by the item named in "Decide before". The other
 the GDD leaves open or are engineering choices; the roadmap proceeds with the recommended default
 and records each in an ADR when its item lands.
 
+On 2026-12-14 the owner reviewed the roadmap and replaced the order-book market with NPC trading
+hubs on the map. That decides D9, D10 and D11, which are rewritten below. It also changes the
+default of D13 and adds D19 to D22, which are choices the owner's design leaves open; each has a
+recommended default that follows from it. The full design is in section 12 ("Hub market design").
+Four points of that design go beyond what the owner specified and are listed as questions for the
+owner below the table. The rest are defaults the roadmap proceeds with.
+
 The "GDD" column says whether the default changes the game design as written in
 `docs/beltwork_game_design_document.md`: "changes" means it contradicts or replaces a statement
 there, "adds" means it fixes a rule the GDD leaves open, "no" means it is an engineering choice.
 
-| Id  | Decision                               | Options                                                                                                                                                                                                   | Recommended default                                                                                                                                                                                                                                                                                                                                                                                                                                           | GDD                                                                                                         | Decide before                            |
-| --- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| D1  | Simulation model                       | (a) Keep tick-less, event-driven catch-up. (b) Scheduled global tick.                                                                                                                                     | (a). Keep it and finish it: a pure `simulateStation(state, from, to)` runs on every request and on wake events, and handlers use the event due time. A global tick would cost more, scale worse and discard working code.                                                                                                                                                                                                                                     | no                                                                                                          | Decided. Recorded in ADR-0001 (`P0-07`). |
-| D2  | Station locking                        | (a) Row lock on `stations` inside the transaction. (b) Lease rows in `simulation_locks`. (c) Postgres advisory locks.                                                                                     | (a). The lock is `SELECT ... FOR NO KEY UPDATE` on the station row, so an insert that references the station does not wait for it. One mechanism for commands and events. Drop `simulation_locks`.                                                                                                                                                                                                                                                            | no                                                                                                          | P1-05                                    |
-| D3  | Quantity representation                | (a) Integers everywhere. (b) Keep `numeric(20,4)`.                                                                                                                                                        | (a). Stored amounts, mining cargo and blueprint amounts are whole units. Two things are fractional and each carries a remainder so that nothing is lost and settling stays split-invariant: continuous consumption (reactor water at 0.05 per second, life support at 0.03) keeps one remainder per station and resource, and refinery efficiency keeps one remainder per job.                                                                                | no                                                                                                          | P1-09                                    |
-| D4  | Construction queue                     | (a) One job per station. (b) One per building. (c) Queue with slots.                                                                                                                                      | (a), as in OGame. It makes the build order a real choice. A second slot can come later as an upgrade.                                                                                                                                                                                                                                                                                                                                                         | adds                                                                                                        | Phase 2                                  |
-| D5  | Station level                          | (a) Remove the concept. (b) Derive it from building levels. (c) Add a "station core" building.                                                                                                            | (a) for MVP. Caps come from `max_level`, `buildings_required` and the life support gate. Remove `station_level_min` from config and the sentence from the GDD.                                                                                                                                                                                                                                                                                                | changes (section 7.3 caps buildings by station level)                                                       | Phase 2                                  |
-| D6  | Power and heat model                   | (a) Steady-state throttle: factories slow down by `min(1, supply / demand)`. (b) Heat accumulates over time and factories stop at a threshold.                                                            | (a). It is tick-less by nature, easy to explain in the UI and never punishes an absent player. Option (b) can be added later on the same kernel.                                                                                                                                                                                                                                                                                                              | changes (section 7.3 says factories stop when the station overheats)                                        | Phase 4                                  |
-| D7  | Storage overflow                       | (a) Soft cap: deliveries always arrive, but factories and new launches pause above capacity. (b) Hard cap with loss. (c) Hard cap with waiting rigs.                                                      | (a). Nothing is ever lost, which keeps the no-loss pillar, and the rule is one comparison.                                                                                                                                                                                                                                                                                                                                                                    | adds                                                                                                        | Phase 4                                  |
-| D8  | Currency model                         | (a) One soft currency, integer credits, double-entry ledger. (b) Barter only. (c) Soft plus premium currency.                                                                                             | (a). Credits enter and leave only through NPC trades and fees, so inflation can be measured from the ledger. No premium currency.                                                                                                                                                                                                                                                                                                                             | adds                                                                                                        | Phase 6                                  |
-| D9  | Market mechanism                       | (a) Central limit order book. (b) Automated market maker with a price curve. (c) Order book where NPCs quote from a price curve.                                                                          | (c). One book per resource with strict price-time priority for everyone. Players get real price discovery and can undercut each other. NPC ladders give the guaranteed liquidity of an AMM. NPCs are ordinary order owners, so there is one code path. Limits on who may trade are limits on who may leave a resting order (D13, `P6-07`), never on which order an incoming order may match.                                                                  | adds                                                                                                        | Phase 6                                  |
-| D10 | Market geography                       | (a) One global exchange. (b) One exchange per NPC hub with distance costs.                                                                                                                                | (a) for MVP. Mars and the Moon differ by what they want and supply, not by location.                                                                                                                                                                                                                                                                                                                                                                          | adds                                                                                                        | Phase 6                                  |
-| D11 | Delivery of traded goods               | (a) Instant. (b) Freight time by distance.                                                                                                                                                                | (a) for MVP. Credits are posted to the ledger when the trade happens. Goods for the owner of a resting buy order go to a per-station delivery inbox and are applied at that station's next settle, so the market never locks another player's station. The trade cannot write the receiver's wake row either, because that needs the receiver's station lock, so ADR-0009 (`P6-01`) must define how a delivery is applied on time while the receiver is away. | adds                                                                                                        | Phase 6                                  |
-| D12 | Real-time transport                    | (a) Polling plus due-time refresh. (b) Server-Sent Events. (c) WebSocket.                                                                                                                                 | (a) for MVP, behind a `useMarketFeed` hook so the transport can change. If push is added, use (b) with Postgres `LISTEN/NOTIFY`. The server only sends, so WebSocket adds cost without benefit. This is the optional item `P8-10`.                                                                                                                                                                                                                            | no                                                                                                          | Phase 7                                  |
-| D13 | Guest accounts and trading             | (a) Guests trade like anyone. (b) Guests are takers only: their orders match at once against the best prices in the book, whoever owns them, and any unfilled part is cancelled. (c) Guests cannot trade. | (b). It keeps the frictionless start and keeps price-time priority intact. A throwaway account cannot park an order for an accomplice to hit, and the price band of `P7-07` bounds what a taker can transfer by trading at a bad price.                                                                                                                                                                                                                       | adds                                                                                                        | P6-07                                    |
-| D14 | Bootstrap of a new station             | (a) Pre-built core buildings. (b) Larger starting kit, nothing built.                                                                                                                                     | (a). Reactor, storage, scanner and mining docks at level 1. The scanner is included because the docks require it. The first session starts with a rig to send, not with a wait.                                                                                                                                                                                                                                                                               | adds                                                                                                        | P2-07                                    |
-| D15 | When a mining outcome is fixed         | (a) At launch: the rig reserves its haul on the asteroid when it leaves. (b) At arrival and completion, as today: one miner per asteroid, and the haul is whatever is left.                               | (a). The outcome is then known from the station's own data, so settling late or with the worker stopped gives the same result, and a rig never arrives to find the rock taken. The asteroid's remaining units drop at launch. A recall returns the part not yet mined. The one-miner-per-asteroid rule is replaced by "an asteroid accepts rigs until its unreserved units reach zero".                                                                       | changes (several rigs may work one asteroid; a rival's launch, not arrival, is what a player competes with) | P5-08                                    |
-| D16 | Existing data before release           | (a) Wipe development databases when a change needs it. (b) Backfill every new concept for existing rows.                                                                                                  | (a) until the first public deployment, then (b). See section 3.8. Choose (b) from the start only if a database with players to keep already exists.                                                                                                                                                                                                                                                                                                           | no                                                                                                          | P1-09                                    |
-| D17 | Reactor and life support without water | (a) As configured: constant burn, no output when dry. (b) Burn only in proportion to load. (c) Constant burn, with a baseline output that needs no water.                                                 | (c). A dry reactor still supplies a configured baseline that covers idle draw, the mining docks and one rig, so a player who was away never returns to a station that cannot recover. Water buys the output above the baseline. Dry life support holds factories at the efficiency floor and stops nothing. The burn rates are retuned in `P4-08`.                                                                                                            | changes (section 7.3: the reactor and life support consume water with no stated fallback)                   | P4-01                                    |
-| D18 | What the scanner level gives           | (a) Scan range grows with level. (b) As in config: longer discovery list and a higher chance of rare asteroids.                                                                                           | (a). The belt is a shared map, not a per-player discovery list, so list size and rare chance have nothing to act on. Delete `asteroid_list_size`, `rare_asteroid_chance` and the `scanner_integration` block.                                                                                                                                                                                                                                                 | changes (section 7.3 says "level up: rare asteroid")                                                        | P5-03                                    |
+| Id  | Decision                               | Options                                                                                                                                                                                       | Recommended default                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | GDD                                                                                                         | Decide before                            |
+| --- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| D1  | Simulation model                       | (a) Keep tick-less, event-driven catch-up. (b) Scheduled global tick.                                                                                                                         | (a). Keep it and finish it: a pure `simulateStation(state, from, to)` runs on every request and on wake events, and handlers use the event due time. A global tick would cost more, scale worse and discard working code.                                                                                                                                                                                                                                                                                                                       | no                                                                                                          | Decided. Recorded in ADR-0001 (`P0-07`). |
+| D2  | Station locking                        | (a) Row lock on `stations` inside the transaction. (b) Lease rows in `simulation_locks`. (c) Postgres advisory locks.                                                                         | (a). The lock is `SELECT ... FOR NO KEY UPDATE` on the station row, so an insert that references the station does not wait for it. One mechanism for commands and events. Drop `simulation_locks`.                                                                                                                                                                                                                                                                                                                                              | no                                                                                                          | P1-05                                    |
+| D3  | Quantity representation                | (a) Integers everywhere. (b) Keep `numeric(20,4)`.                                                                                                                                            | (a). Stored amounts, mining cargo and blueprint amounts are whole units. Two things are fractional and each carries a remainder so that nothing is lost and settling stays split-invariant: continuous consumption (reactor water at 0.05 per second, life support at 0.03) keeps one remainder per station and resource, and refinery efficiency keeps one remainder per job.                                                                                                                                                                  | no                                                                                                          | P1-09                                    |
+| D4  | Construction queue                     | (a) One job per station. (b) One per building. (c) Queue with slots.                                                                                                                          | (a), as in OGame. It makes the build order a real choice. A second slot can come later as an upgrade.                                                                                                                                                                                                                                                                                                                                                                                                                                           | adds                                                                                                        | Phase 2                                  |
+| D5  | Station level                          | (a) Remove the concept. (b) Derive it from building levels. (c) Add a "station core" building.                                                                                                | (a) for MVP. Caps come from `max_level`, `buildings_required` and the life support gate. Remove `station_level_min` from config and the sentence from the GDD.                                                                                                                                                                                                                                                                                                                                                                                  | changes (section 7.3 caps buildings by station level)                                                       | Phase 2                                  |
+| D6  | Power and heat model                   | (a) Steady-state throttle: factories slow down by `min(1, supply / demand)`. (b) Heat accumulates over time and factories stop at a threshold.                                                | (a). It is tick-less by nature, easy to explain in the UI and never punishes an absent player. Option (b) can be added later on the same kernel.                                                                                                                                                                                                                                                                                                                                                                                                | changes (section 7.3 says factories stop when the station overheats)                                        | Phase 4                                  |
+| D7  | Storage overflow                       | (a) Soft cap: deliveries always arrive, but factories and new launches pause above capacity. (b) Hard cap with loss. (c) Hard cap with waiting rigs.                                          | (a). Nothing is ever lost, which keeps the no-loss pillar, and the rule is one comparison.                                                                                                                                                                                                                                                                                                                                                                                                                                                      | adds                                                                                                        | Phase 4                                  |
+| D8  | Currency model                         | (a) One soft currency, integer credits, double-entry ledger. (b) Barter only. (c) Soft plus premium currency.                                                                                 | (a). Credits enter and leave only through hub trades, the commission on them and the starting grant, all against system accounts, so inflation can be measured from the ledger. No premium currency.                                                                                                                                                                                                                                                                                                                                            | adds                                                                                                        | Phase 6                                  |
+| D9  | Market mechanism                       | (a) Central limit order book between players. (b) NPC hubs that each price their commodities from a curve of their own stock. (c) Order book where NPCs quote from a price curve.             | (b). Decided by the owner on 2026-12-14; it replaces the earlier default (c). Each hub is an automated NPC market, as in Guild Wars 1. Per commodity it stores `stock`, `target_stock`, `base_price`, `elasticity` and `spread`, and its spot price is `base_price * e^(elasticity * (1 - stock / target_stock))`. A trade pays the integral of that curve over its stock change, so volume moves the price and a split at the same instant gains nothing. Every trade is between one player and one hub. Players do not trade with each other. | changes (section 9.1 describes one open market shared by players and NPC traders)                           | Decided. Recorded in ADR-0009 (`P6-01`). |
+| D10 | Market geography                       | (a) One global exchange. (b) Several hubs on the map, each with its own commodity list, stock and prices.                                                                                     | (b). Decided by the owner on 2026-12-14. Hubs are fixed map entities from config. Each declares the commodities it trades with its own parameters, so one commodity has a different price at each hub, and choosing where to haul is the trading game. Mars and the Moon are the operators of the hubs.                                                                                                                                                                                                                                         | adds                                                                                                        | Decided. Recorded in ADR-0009 (`P6-01`). |
+| D11 | Delivery of traded goods               | (a) Instant. (b) A cargo trip whose duration depends on the distance.                                                                                                                         | (b). Decided by the owner on 2026-12-14: buying and selling both need a cargo trip between the station and the hub. Recommended detail: the player gives at commit and receives on delivery. Sold goods leave the station at commit and the proceeds reach the wallet when the freighter reaches the hub. A purchase is paid at commit and the goods reach the station when the freighter is back. No trade delivers into another player's station, so there is no delivery inbox.                                                              | adds                                                                                                        | Decided. Recorded in ADR-0009 (`P6-01`). |
+| D12 | Real-time transport                    | (a) Polling plus due-time refresh. (b) Server-Sent Events. (c) WebSocket.                                                                                                                     | (a) for MVP, behind a `useMarketFeed` hook so the transport can change. If push is added, use (b) with Postgres `LISTEN/NOTIFY`. The server only sends, so WebSocket adds cost without benefit. This is the optional item `P8-10`.                                                                                                                                                                                                                                                                                                              | no                                                                                                          | Phase 7                                  |
+| D13 | Guest accounts and trading             | (a) Guests trade like anyone. (b) Guests can sell but not buy. (c) Guests cannot trade.                                                                                                       | (a). Changed on 2026-12-14 with D9. A trade is only ever against a hub's price curve, so there is no resting order to park for an accomplice and no counterparty to favour. Moving value between two accounts through a hub costs the spread and happens in the open. It keeps the frictionless start: a guest can make a first sale in the first session.                                                                                                                                                                                      | adds                                                                                                        | P7-07                                    |
+| D14 | Bootstrap of a new station             | (a) Pre-built core buildings. (b) Larger starting kit, nothing built.                                                                                                                         | (a). Reactor, storage, scanner and mining docks at level 1. The scanner is included because the docks require it. The first session starts with a rig to send, not with a wait.                                                                                                                                                                                                                                                                                                                                                                 | adds                                                                                                        | P2-07                                    |
+| D15 | When a mining outcome is fixed         | (a) At launch: the rig reserves its haul on the asteroid when it leaves. (b) At arrival and completion, as today: one miner per asteroid, and the haul is whatever is left.                   | (a). The outcome is then known from the station's own data, so settling late or with the worker stopped gives the same result, and a rig never arrives to find the rock taken. The asteroid's remaining units drop at launch. A recall returns the part not yet mined. The one-miner-per-asteroid rule is replaced by "an asteroid accepts rigs until its unreserved units reach zero".                                                                                                                                                         | changes (several rigs may work one asteroid; a rival's launch, not arrival, is what a player competes with) | P5-08                                    |
+| D16 | Existing data before release           | (a) Wipe development databases when a change needs it. (b) Backfill every new concept for existing rows.                                                                                      | (a) until the first public deployment, then (b). See section 3.8. Choose (b) from the start only if a database with players to keep already exists.                                                                                                                                                                                                                                                                                                                                                                                             | no                                                                                                          | P1-09                                    |
+| D17 | Reactor and life support without water | (a) As configured: constant burn, no output when dry. (b) Burn only in proportion to load. (c) Constant burn, with a baseline output that needs no water.                                     | (c). A dry reactor still supplies a configured baseline that covers idle draw, the mining docks and one rig, so a player who was away never returns to a station that cannot recover. Water buys the output above the baseline. Dry life support holds factories at the efficiency floor and stops nothing. The burn rates are retuned in `P4-08`.                                                                                                                                                                                              | changes (section 7.3: the reactor and life support consume water with no stated fallback)                   | P4-01                                    |
+| D18 | What the scanner level gives           | (a) Scan range grows with level. (b) As in config: longer discovery list and a higher chance of rare asteroids.                                                                               | (a). The belt is a shared map, not a per-player discovery list, so list size and rare chance have nothing to act on. Delete `asteroid_list_size`, `rare_asteroid_chance` and the `scanner_integration` block.                                                                                                                                                                                                                                                                                                                                   | changes (section 7.3 says "level up: rare asteroid")                                                        | P5-03                                    |
+| D19 | When the price of a trade is fixed     | (a) At commit: the hub's stock moves when the freighter is committed, so it always counts cargo in transit, and the price is final. (b) On arrival at the hub.                                | (a). It follows from the owner's requirement of 2026-12-14 that stock counts cargo in transit and that a transaction is priced consistently, and it is the trading counterpart of D15. The player knows the result before the freighter leaves, and nobody can move the price between commit and arrival. The price shown before commit is an estimate. The commit computes it again under the hub lock and is refused if it is worse than the limit the player accepted.                                                                       | adds                                                                                                        | P6-01                                    |
+| D20 | Recalling a committed trip             | (a) Not possible: a commit is final and is undone only by the opposite trade. (b) A recall reverses the trade at its fixed price. (c) A recall is priced as a new trade at the current price. | (a). A free recall would let a player move a hub's price with cargo that never arrives. Option (c) is what the opposite trade already does. Nothing is lost by a final commit: its outcome is the one the player confirmed, and no other player can change it.                                                                                                                                                                                                                                                                                  | adds                                                                                                        | P6-01                                    |
+| D21 | Hub stock over time                    | (a) Exponential return to `target_stock` with a half-life per commodity, a closed form of the elapsed time. (b) A constant drift per hour. (c) No drift: only trades move the stock.          | (a). It needs no tick and no event, and it is applied when a trade settles the hub. It stands for NPC consumption and production: it is how sold goods leave the world, how bought goods enter it, and why a price recovers. Without it, a hub that players only sell to would stay at its floor price for ever.                                                                                                                                                                                                                                | adds                                                                                                        | P6-01                                    |
+| D22 | Station building for trade             | (a) A building is required to trade, provides the freighters and sets the commission. (b) No building: every station has one freighter.                                                       | (a). It is the building the GDD calls "Trading hub", renamed Trade Dock so that "hub" always means the map entity. Its level raises the number of freighters and lowers the commission. It is not in the pre-built core (D14), and its first level is cheap enough for the first session.                                                                                                                                                                                                                                                       | changes (section 7.3 names the building "Trading hub" and says it sells on the market)                      | P6-07                                    |
+
+**Questions for the owner (hub market).** The owner's design of 2026-12-14 gives the five values
+per commodity, the price formula, the cargo trip and the requirement that a transaction resists
+manipulation. The roadmap adds the following to it. Each has a default that the items assume, and
+each is closed in ADR-0009 (`P6-01`).
+
+1. **Stock that returns to its target over time (D21).** In the owner's design only trades move
+   the stock. The roadmap adds an exponential return to `target_stock` with a half-life per
+   commodity (`reversion_half_life_hours`). Without it a hub that players only sell to stays at
+   its lowest price for ever. With it each hub is a steady source of credits, at a rate the
+   half-life sets (section 12, point 2). Default: keep the reversion, start at a half-life of 8
+   hours and tune it in `P7-06`.
+2. **Price bounds with refusal.** The owner's formula has no limits: the price tends to zero as
+   the stock grows. The roadmap adds `min_price_ratio` and `max_price_ratio` per commodity and
+   refuses a trade that would cross a bound (`hub_stock_limit`, with the largest quantity that
+   fits). The alternative is no bound except a stock of zero: the hub always buys, at an ever
+   lower price. Default: keep the bounds. They cap what a hub can issue per hour and keep prices
+   in a band a player can read.
+3. **What `spread` means.** The owner's design says "difference between buying and selling
+   prices". The roadmap reads it as a fraction of the spot price (`ask - bid = spread * spot`),
+   not as an absolute number of credits. Default: the fraction. One value then fits cheap and
+   expensive commodities, it follows the price as it moves, and the bid can never reach zero.
+4. **Whether hauling alone pays.** Prices differ from hub to hub, so buying at one hub and selling
+   at another is intended play. At equilibrium it earns up to the gap between the two base
+   prices per unit, less both spreads and the commission, and the reversion at both hubs funds it
+   without end. The question is whether pure hauling should pay at equilibrium at all, and how
+   much relative to mining. Default: yes, but less than mining. The harness (`P7-06`) asserts that
+   a hauler earns at most a configured share of a miner's credits per hour, starting at one half.
+
+Two further additions are defaults and not questions: the station building is named Trade Dock
+(D22), and `base_value_credits` is multiplied by 100 so that prices round finely (`P6-10a`).
 
 ## 5. Phase Overview
 
@@ -318,11 +375,11 @@ there, "adds" means it fixes a rule the GDD leaves open, "no" means it is an eng
 | 3     | Production chain                 | 9     | Refinery and assembler run blueprints persistently, offline included.                           |
 | 4     | Station constraints              | 8     | Storage, power and heat shape what a station can run.                                           |
 | 5     | Mining depth and the shared belt | 9     | Fixed-at-launch hauls, mining settled on request, yield, scanner range, belt refill, rig costs. |
-| 6     | Economy core                     | 9     | Wallet, ledger, order book, escrow, fees.                                                       |
-| 7     | NPC liquidity and market UI      | 8     | Mars and Moon quotes, market page, economy harness.                                             |
+| 6     | Economy core                     | 12    | Wallet, ledger, NPC hubs with stock-driven prices, freighter trips priced at commit.            |
+| 7     | Trade UI and economy tuning      | 6     | Market page, hubs on the map, economy harness, abuse guards, leaderboard.                       |
 | 8     | MVP polish and release           | 10    | Onboarding, away summary, end-to-end tests, security, deployment.                               |
 
-The total is 87 items, of which one (`P8-10`) is optional.
+The total is 88 items, of which one (`P8-10`) is optional. Six ids are retired (see section 12).
 
 ```mermaid
 graph LR
@@ -331,12 +388,16 @@ graph LR
     P1 --> P3[Phase 3 Production]
     P1 --> P5[Phase 5 Mining]
     P1 --> P6[Phase 6 Economy core]
+    P2 --> P6
     P2 --> P4[Phase 4 Constraints]
     P3 --> P4
     P4 --> P5
-    P4 --> P7[Phase 7 NPC and market UI]
+    P4 --> P6
+    P5 --> P6
+    P4 --> P7[Phase 7 Trade UI and tuning]
     P6 --> P7
     P3 --> P7
+    P5 --> P7
     P5 --> P8[Phase 8 Polish and release]
     P7 --> P8
 ```
@@ -345,13 +406,19 @@ An arrow means that at least one item of the later phase depends on an item of t
 not that the whole earlier phase must be finished.
 
 - Phases 2 and 3 can run side by side after Phase 1.
-- The pure matching engine (`P6-03`) touches only `packages/domain` and can start as soon as
-  `P1-02` is merged. The NPC pricing model (`P7-02`) is also pure domain and can start once
-  `P7-01` and `P6-03` are merged.
+- The hub pricing model (`P6-11`) touches only `packages/domain` and can start as soon as `P1-02`
+  is merged.
+- The Phase 2 to Phase 6 arrow is the Trade Dock (`P6-07`), a building with a cost. The Phase 5 to
+  Phase 7 arrow is the hubs on the map (`P7-09`), which extends the map read model of `P5-05`.
+- The Phase 4 to Phase 6 arrow is storage capacity (`P4-02`, which itself needs `P4-01` and
+  `P3-02`). Trade trips (`P6-13`) deliver above capacity and the trade commands (`P6-05`) refuse a
+  purchase with `storage_full`, so both need it. The Phase 5 to Phase 6 arrow is the invariant
+  suite (`P6-09`), whose split-invariance test includes mining settled on request (`P5-09`). The
+  rest of Phase 6 (ADRs, ledger, config, pricing, hub state) needs neither.
 - In Phase 5, `P5-01` to `P5-05`, `P5-08` and `P5-09` need nothing later than Phase 1. `P5-06` and
   `P5-07` need Phase 4.
-- The Phase 4 to Phase 7 arrow is the economy harness (`P7-06`), which needs the balanced
-  constraints of `P4-08`.
+- The Phase 3 and Phase 4 to Phase 7 arrows are the economy harness (`P7-06`), which needs
+  factories and the balanced constraints of `P4-08`.
 
 ## 6. Phase 0: Foundations
 
@@ -564,9 +631,9 @@ on its own CI job when it merges.
   origin. Add `@fastify/rate-limit` on auth routes. Serve the web build from a static server
   image. Add `npm run world:bootstrap`, an idempotent command that brings a migrated database to a
   playable state. At this point it generates the belt when it is below its target (the logic of
-  `asteroids:generate`). Later items extend it (`P6-02` system accounts, `P7-03` NPC stock). Add
-  `npm run db:reset` (drop, migrate, bootstrap) for section 3.8. Add one-shot `migrate` and
-  `bootstrap` services to Compose that run before the API starts.
+  `asteroids:generate`). Later items extend it (`P6-02` system accounts, `P6-12` hubs and their
+  stock). Add `npm run db:reset` (drop, migrate, bootstrap) for section 3.8. Add one-shot `migrate`
+  and `bootstrap` services to Compose that run before the API starts.
 - **Files:** `apps/api/src/config.ts`, `server.ts`, new `apps/api/src/scripts/worldBootstrap.ts`,
   `scripts/generateAsteroids.ts`, `docker-compose.yml`, both Dockerfiles, `.env.example` files,
   `package.json`, `README.md`.
@@ -614,7 +681,8 @@ side lanes.
 - **Scope:** ADR-0003 describing the five-step pattern above, effective time, the single wake
   event, decision D2 (the station lock is `SELECT ... FOR NO KEY UPDATE` on the station row) and
   the lock order used everywhere (station row, then the station's `domain_events` rows, then
-  mining operation row, then asteroid row; market locks are added by `P6-01`). It also states the
+  mining operation row, then asteroid row, then the hub row, then system account rows; `P6-01`
+  defines the last two in detail). It also states the
   rule that makes settling station-local: a station's outcome may depend only on its own rows and
   on values fixed by an earlier command. D15 follows from that rule and is recorded here as a
   consequence, to be closed in `P5-08`.
@@ -780,7 +848,7 @@ taken before the station lock would be the reverse of the order in which the exi
   the command; a replay with the same request returns the stored response; the same key with a
   different request returns `422 idempotency_key_reused`. Rows older than a configured age are
   deleted by a world-scoped event (enabled by `P1-04`). Apply it first to
-  `POST /v1/mining/operations`. Later command routes (build, production, market orders) use it
+  `POST /v1/mining/operations`. Later command routes (build, production, trade trips) use it
   from their first PR.
 - **Files:** `db/schema.ts`, migration, new `apps/api/src/http/idempotency.plugin.ts`,
   `routes/mining.routes.ts`, contracts (error code), `docs/route.md`, `docs/database.md`.
@@ -1056,8 +1124,9 @@ is what creates trade.
 ### P4-02 Storage capacity
 
 - **Scope:** Capacity from the storage level (`inventory_capacity_m3`), used volume from
-  `base_volume_m3`. Above capacity, factories block with `storage_full` and new mining launches and
-  market buys are refused. Deliveries already under way always arrive.
+  `base_volume_m3`. Above capacity, factories block with `storage_full` and new mining launches are
+  refused. Deliveries already under way always arrive. (Purchases at a hub get the same check in
+  `P6-05`.)
 - **Files:** `packages/domain/src/station/storage.ts`, `factory.ts`, mining command.
 - **Acceptance:** Unit and property tests (a delivery is never reduced). Route test for the refused
   launch.
@@ -1275,277 +1344,650 @@ multiplies its importance.
 
 ## 12. Phase 6: Economy Core
 
-**Goal.** Credits exist and are accounted for exactly. Players can place, match and cancel orders
-in a shared order book per resource, with goods and credits held safely while orders are open.
+**Goal.** Credits exist and are accounted for exactly. Trading hubs exist in the world, each with
+its own stock and prices, and a player can send a freighter to a hub to sell and to buy at a price
+that is fixed when the freighter leaves.
 
 **Rationale.** This is the centre of the vision and the part where a bug creates or destroys
-value. It is built as a pure matching engine plus a double-entry ledger, each with invariants that
-tests can state, before any NPC or screen is added. With two test players the market is already
-complete at the end of this phase.
+value. It is built as a pure pricing model plus a double-entry ledger, each with invariants that
+tests can state, before any screen is added. At the end of this phase the whole market works
+through the API: every trade is one player against one NPC hub, so it needs no second player, no
+order matching and no delivery into another station.
+
+**Design change of 2026-12-14.** The owner replaced the order-book market with NPC trading hubs on
+the map (D9, D10, D11). The items of the order book are retired. A retired id is not reused.
+
+| Retired id | Was                                                 | Replaced by                                       |
+| ---------- | --------------------------------------------------- | ------------------------------------------------- |
+| `P6-03`    | Matching engine in the domain                       | `P6-11` (hub pricing in the domain)               |
+| `P6-04`    | Orders, trades and escrow                           | `P6-12` (hub state) and `P6-13` (trade trips)     |
+| `P6-06`    | Delivery inbox                                      | Nothing. No trade writes to another station.      |
+| `P7-01`    | Market config                                       | `P6-10b` (hub config), moved to this phase        |
+| `P7-02`    | NPC pricing model and quote policy in the domain    | `P6-11`, moved to this phase                      |
+| `P7-03`    | NPC market makers (quotes as orders, wake per book) | `P6-12`. A hub has no orders and needs no events. |
 
 **Lanes.**
 
-| Lane | Items               | Notes                                                             |
-| ---- | ------------------- | ----------------------------------------------------------------- |
-| A    | P6-01               | ADRs first.                                                       |
-| B    | P6-03               | Pure domain. Can start once P1-02 is merged.                      |
-| C    | P6-02, P6-04, P6-06 | Persistence, in this order. Each has a migration.                 |
-| D    | P6-05, then P6-08   | API. P6-05 writes to the delivery inbox, so it comes after P6-06. |
-| E    | P6-07               | Trading Hub. After P6-05.                                         |
-| F    | P6-09               | Last.                                                             |
+| Lane | Items                                 | Notes                                                                        |
+| ---- | ------------------------------------- | ---------------------------------------------------------------------------- |
+| A    | P6-01                                 | ADRs first.                                                                  |
+| B    | P6-11                                 | Pure domain. Can start once P1-02 is merged.                                 |
+| C    | P6-10a, P6-10b, then P6-10c and P6-07 | Config. P6-10c also needs P1-02. P6-07 adds a building, so it needs P2-03.   |
+| D    | P6-02, P6-12, P6-13                   | Persistence, in this order. Each has a migration. P6-13 also needs P4-02.    |
+| E    | P6-05, then P6-08                     | API. P6-05 writes the trip rows of P6-13 and needs the Trade Dock and P4-02. |
+| F    | P6-09                                 | Last. It also needs P5-09.                                                   |
 
-How value moves, so that no transaction ever touches another player's station:
+`P6-10` was split into `P6-10a`, `P6-10b` and `P6-10c`.
 
-- A resting sell order holds its goods itself. They leave the seller's inventory when the order is
-  placed and sit in escrow on the order row.
-- A resting buy order holds its credits in a market escrow account in the ledger.
-- When a trade happens, credits are posted to the ledger at once for both sides. Accounts are not
-  stations, so this needs no station lock.
-- The taker's goods go straight into the taker's station, which is already locked.
-- Goods owed to the owner of a resting buy order go to that station's delivery inbox and are
-  applied at its next settle.
+### Hub market design
 
-Lock order for every market transaction: own station row, then the resource book (advisory lock),
-then account rows in ascending account id. NPC quote refreshes take no station lock and follow the
-same order from the book onward.
+This section is the design that `P6-01` records in ADR-0009 and that the items below build. The
+words are used as follows: a **hub** is an NPC trading post on the map, a **commodity** is a
+resource that a hub trades, a **freighter** is the ship a station sends to a hub, and a **trip**
+is one freighter going to one hub and back.
 
-### P6-01 ADRs: currency, ledger, market, delivery
+**1. Hubs and commodities.** Hubs are fixed map entities defined in `gameconfig/hubs.json`: an
+id, a name, an operator (Mars or the Moon, which keeps the fiction of the GDD), a position and the
+list of commodities the hub trades. A hub does not trade a commodity it does not list. For each
+commodity the config gives `target_stock` (S0), `base_price` (P0), `elasticity` (k), `spread`,
+`reversion_half_life_hours`, `min_price_ratio` and `max_price_ratio`. The current `stock` (S) is
+not config. It is runtime state in the database, seeded at `target_stock` by the world bootstrap.
+The parameters differ from hub to hub, so one commodity has a different price at each hub.
 
-- **Scope:** ADR-0008 currency and ledger (D8), including which accounts may be negative.
-  ADR-0009 market mechanism, geography and delivery (D9, D10, D11): matching rules, price tick,
-  fees, the escrow model and lock order described above, and the rule that trading limits apply to
-  resting orders only (D13), so price-time priority holds for every incoming order. ADR-0009 must
-  also define how a delivery is applied on time while the receiver is away: the trade cannot write
-  the receiver's wake row, because that needs the receiver's station lock (ADR-0003).
-- **Files:** `docs/adr/0008-*.md`, `docs/adr/0009-*.md`, GDD section 9 rewritten.
-- **Acceptance:** Accepted ADRs. ADR-0009 walks through one trade between two players and one
-  against an NPC, naming each lock and each row written, and states when the delivery of the first
-  trade is applied if the receiver does not log in. GDD describes the market a player will
-  see.
+**2. Price.** `exp` is the natural exponential. All of this is one pure domain module.
+
+```text
+spot(S)     = P0 * exp(k * (1 - S / S0))
+bid(S)      = spot(S) * (1 - spread / 2)        what the hub pays, per unit, for a very small sale
+ask(S)      = spot(S) * (1 + spread / 2)        what the hub charges, per unit, for a very small buy
+value(a, b) = (P0 * S0 / k) * (exp(k * (1 - a / S0)) - exp(k * (1 - b / S0)))      for a <= b
+```
+
+`value(a, b)` is the integral of `spot` from stock `a` to stock `b`. `spread` is a fraction of the
+spot price: `ask - bid = spread * spot`. A trade of quantity `q` (a whole number of units) is
+priced over the stock change it causes, not at the spot price:
+
+```text
+The player sells q:  S -> S + q    proceeds = floor((1 - spread / 2) * value(S, S + q))
+The player buys q:   S -> S - q    cost     = ceil((1 + spread / 2) * value(S - q, S))
+commission (sales only)            = ceil(proceeds * commission_rate)
+```
+
+- **Volume moves the price.** The average price of a sale falls as `q` grows, and the next trader
+  starts from the new stock. With P0 = 100, S0 = 10 000, k = 1 and spread = 0.1, selling 1 000
+  units at target stock pays `floor(0.95 * 95 162.58) = 90 404` credits (90.40 per unit against a
+  bid of 95.00 for the first unit), and the spot price is 90.48 afterwards. Buying 1 000 units at
+  target stock costs `ceil(1.05 * 105 170.92) = 110 430` credits.
+- **Path independence at one instant.** `value(a, c) = value(a, b) + value(b, c)`, so selling `q`
+  in one trade or in several parts at the same instant moves the stock to the same place and has
+  the same real-valued total. Splitting a trade cannot be used to get a better price. Spreading
+  it over time can, because the reversion of point 4 restores the price in between: a seller who
+  delivers no faster than the hub's stock reverts gets close to the equilibrium bid for every
+  unit, and never more. That is intended. It is the hub's NPC demand per hour, and it rewards
+  patience, not a trick. The half-life decides how much it pays against one sale per session
+  (`P7-06`).
+- **Rounding is in the hub's favour, once per trade line.** Proceeds are rounded down and costs
+  up. Since `floor(x) + floor(y) <= floor(x + y)` and `ceil(x) + ceil(y) >= ceil(x + y)`, a trade
+  cut into `n` parts never pays more and never costs less than the single trade, and differs from
+  it by at most `n - 1` credits. Many small trades therefore only lose.
+- **No profitable round trip.** For one hub and commodity, take all players together and define
+  `W = credits + P0 * units held + D(S)`, with `D(S)` the integral of `P0 - spot(s)` from S0 to S.
+  `D` is zero at S0 and positive everywhere else. A trade at zero spread and without rounding
+  leaves `W` unchanged. The spread, the commission and the rounding lower it. The reversion of
+  point 4 moves S toward S0, which lowers `D`. So `W` never rises, and from a hub at target stock:
+  `credits gained <= P0 * net units delivered to the hub`. A set of trades that returns the same
+  number of units (a round trip, by one account or by several working together, with any waiting
+  in between) gains nothing and loses at least the spread on the value traded. A player can gain
+  only by delivering goods, or by trading toward S0 after other players moved the stock away from
+  it, which is the trading game the design wants.
+- **What a hub issues is bounded as a rate, not as a total.** The bound above is per unit
+  delivered. It does not limit the units: the reversion empties the hub again, so over time a hub
+  is a source of credits. At stock S the hub absorbs `(S - S0) * ln(2) / half_life` units per
+  hour, at most `(S_max - S0) * ln(2) / half_life`. Sellers who together hold the stock at S earn
+  about `bid(S)` per unit, so one hub commodity issues at most
+  `P0 * (1 - spread / 2) * S0 * ln(2) / (e * k * half_life)` credits per hour (the maximum is at
+  `S - S0 = S0 / k`). With the numbers above and a half-life of 8 hours that is about 30 000
+  credits per hour for all players together. The half-life is therefore the main control of the
+  money supply, and `P7-06` reports the rate against this bound.
+- **Hauling between hubs is outside the round-trip bound.** `W` is per hub. A player who buys at
+  hub A and sells at hub B pays at least `P0_A` per unit at A and gets at most `P0_B` per unit at
+  B, so the profit is at most `P0_B - P0_A` per unit, less both spreads and the commission. The
+  reversion refills A and empties B, so the route pays again and again, at a rate limited by both
+  half-lives, the freighter's cargo and the travel time. This is intended play: each hub has its
+  own prices (D10). How much it may pay against mining is a tuning target, asserted in credits
+  per hour by `P7-06`, and a question for the owner (section 4).
+- **Bounds.** The stock stays in `[S_min, S_max]`, with
+  `S_min = max(0, S0 * (1 - ln(max_price_ratio) / k))` and
+  `S_max = S0 * (1 - ln(min_price_ratio) / k)`, so the spot price stays between
+  `min_price_ratio * P0` and `max_price_ratio * P0`. A trade that would cross a bound is refused
+  with `hub_stock_limit` and the largest quantity that fits. The hub cannot sell what it does not
+  have, and it stops buying when it is full, so one burst of sales cannot take more than
+  `value(S0, S_max)` from it. The least a hub ever pays for a unit is the bid at `S_max`,
+  `min_price_ratio * P0 * (1 - spread / 2)`, and the most it ever charges is the ask at `S_min`.
+  These two, not the spot bounds, are the price range that the API and the UI show.
+- **Number types.** Player goods and credits are integers (D3, D8). The hub's `stock` is the one
+  exception: it is an NPC-side number that no player holds, the reversion makes it fractional, and
+  it is stored as `double precision`. `value` is computed as
+  `(P0 * S0 / k) * exp(k * (1 - b / S0)) * expm1(k * (b - a) / S0)`, which does not cancel for a
+  small trade. The error of the evaluation is many orders of magnitude below one credit, but it
+  is not zero: a real-valued total that lies within that error of a whole number can round to
+  either side, and a stock reached in parts can differ from the stock reached in one step in the
+  last bits. The properties of this point are therefore exact in real numbers and hold in code
+  within a stated tolerance: stocks are compared with a relative tolerance, and the splitting
+  bound allows one more credit when a total lies within the tolerance of a whole number
+  (`P6-11`). Base prices are set so that one unit of the cheapest commodity is worth about 100
+  credits (`P6-10a`), which keeps the rounding below one percent of the smallest trade.
+
+**3. The price is fixed at commit, and the stock counts cargo in transit (D19).** Committing a
+trip prices every line under the hub lock and moves the hub's stock in the same transaction: up
+by the units sold, down by the units bought. The hub's stock is therefore always its effective
+stock, cargo on the way included, and there is no second number. The price of a line is final at
+commit. The arrival of the freighter changes nothing at the hub.
+
+- What a player sees before commit (the prices on the map and the market page, and the quote for
+  an exact quantity) is an estimate. It reads the hub without a lock and binds nobody. It is
+  exact only for its own instant: the reversion moves the price continuously, so a commit one
+  second later differs a little even when nobody else traded. The limit of a line therefore
+  needs some room, and the client's default tolerance is above zero (`P7-04`).
+- The commit computes the price again under the hub lock. Each line carries a limit
+  (`limit_total_credits`: the least proceeds accepted for a sale, the highest cost accepted for a
+  purchase). If any line is worse than its limit, the whole trip is refused with `price_moved` and
+  the fresh quote, and nothing is changed. A player never gets a worse price than the one
+  accepted.
+- A trip is all or nothing: every line is priced and written, or none is.
+
+**4. Reversion and the hub settle (D21).** NPC consumption and production pull the stock back to
+its target, so prices recover and the economy has a sink for goods and a source of goods:
+
+```text
+S(t) = S0 + (S(t0) - S0) * 2 ^ (-(t - t0) / half_life)
+```
+
+This is a closed form of the elapsed time, so there is no tick and no event. A hub commodity row
+stores `stock` and `last_settled_at`. The hub settle mirrors the station settle: under the hub
+lock, `t = max(last_settled_at, effectiveAt)`, the stock is reverted to `t`, the trade is applied
+and `t` is stored, so a hub never moves back in time. Only a commit settles and writes the row. A
+read (map, market page, quote) evaluates the same function from the stored row and writes
+nothing, so what a hub's stock is depends only on the trades made and their times, never on who
+looked at it.
+
+**Changing the parameters of a live hub.** Tuning (`P8-08`, and any later config change) changes
+`target_stock`, `base_price`, `elasticity`, the half-life or the price ratios of a commodity
+whose stock already exists. The stock is not reset and not left as it is. Each commodity row
+stores the parameters its stock was last settled with. When the world bootstrap finds that the
+config differs, it retunes the row under the hub lock: it settles the stock to the current time
+with the old parameters, converts it so that the price relative to the base price is the same
+before and after (`S' = S0' * (1 - (k / k') * (1 - S / S0))`, which is `S * S0' / S0` when the
+elasticity is unchanged), clamps it into the new bounds, and stores the new parameters and the
+time. The conversion keeps `D` the same in proportion to `P0 * S0 / k`, and the clamp only moves
+the stock toward its target, which lowers `D`. So a retune never leaves the stock outside its
+bounds, never makes the price jump by more than the change of `base_price` itself, and gives no
+player a position that was not there before. The bootstrap writes a `retune` row to `hub_trades`
+with the spot price before and after, so the price history shows the step.
+
+**5. Trips (D11, D20).** A station needs a Trade Dock (point 7) and a free freighter. A trip goes
+to one hub. Its outbound leg carries the goods sold and its return leg the goods bought, each up
+to the freighter's `cargo_units`. A commodity appears at most once in a trip. One leg lasts
+`travelDurationMs(distance(station, hub), freighter speed)`, the function mining already uses
+(`P1-02`), so `arrive_at = commit time + leg` and `return_at = arrive_at + leg`. Both are fixed at
+commit and stored on the trip row, which the station owns.
+
+| When        | Sale lines                                                         | Purchase lines                                                           |
+| ----------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| Commit      | Goods leave the inventory. Net proceeds go to the transit account. | The cost is paid: first from this trip's proceeds, then from the wallet. |
+| `arrive_at` | The proceeds left in transit move to the wallet.                   | Nothing.                                                                 |
+| `return_at` | Nothing.                                                           | Goods enter the inventory, above capacity too (D7).                      |
+
+The freighter is free again at `return_at`, with or without return cargo. The steps at `arrive_at`
+and `return_at` are rules of `simulateStation` and terms of `nextChangeAt`. They read only the
+trip rows and the player's own two accounts, so the settle stays station-local (ADR-0003) and a
+player who is away gets the same result at the same times.
+
+A committed trip cannot be recalled (D20). A free recall would let a player move a price with
+cargo that never arrives. A mistake is undone by the opposite trade, which costs the spread.
+Nothing can be lost on the way: no other player and no later price can change what a committed
+trip brings. A purchase is refused with `storage_full` when the goods, together with freight
+already on its way back, would not fit in the storage at commit.
+
+**6. Ledger (D8).** Each hub has one system account, and one `treasury` system account pays the
+starting grant. System accounts may go below zero: a hub's negative balance is the net amount of
+credits it has issued. Each player has a wallet and a transit account, and neither may go below
+zero. Credits enter and leave the economy only through hub trades, the commission on them and the
+starting grant. At commit, one balanced ledger transaction posts: hub to transit (gross proceeds),
+transit to hub (commission, as its own entry kind, so there is no shared fees account to lock),
+transit to hub (the part of the cost that the proceeds cover) and wallet to hub (the rest of the
+cost). At `arrive_at` the settle posts transit to wallet, between two accounts of the same player.
+
+**7. Trade Dock (D22).** The station building that the GDD calls "Trading hub" is renamed Trade
+Dock, so that "hub" always means the map entity. It is required to trade. Its config gives the
+freighter (`cargo_units`, `move_speed_units_per_min`), and its level raises the number of
+freighters and lowers the commission on sales. It is not part of the pre-built core (D14). Its
+first level is priced so that the first-hour scenario reaches it.
+
+**8. Locks.** The commit runs in one transaction, in the lock order of ADR-0003:
+
+1. Lock the own station row (`withStationLock`) and settle it.
+2. Check the command against the station: Trade Dock, free freighter, cargo capacity, inventory,
+   storage room.
+3. Lock the hub row (`withHubLock`: `SELECT ... FOR NO KEY UPDATE` on `hubs`). The lock covers
+   the hub's commodity rows and the hub's account. A transaction locks at most one hub.
+4. Settle the traded commodity rows, price every line, and check the stock bounds, the limits and
+   the wallet.
+5. Write the commodity rows, the inventory, the trip and its lines, the ledger transaction, one
+   `hub_trades` row per line and the journal entry. Then finish the station settle (save the
+   station row and rewrite the wake row).
+
+The lock order governs acquiring a lock that the transaction does not hold yet. The rows written
+in step 5 after the hub lock (the station row, the wake row, the inventory, the trip, the
+player's accounts) are covered by the station lock taken in step 1 and may be written at any
+point (ADR-0003, section 5).
+
+A player's wallet and transit rows are station-owned: only transactions that hold that player's
+station lock touch them. No transaction ever involves two stations, and none involves two hubs.
+Two players trading at the same hub wait for each other on the hub row only, each holding its own
+station lock, so they cannot deadlock. The second one is priced on the stock the first one left.
+
+**9. Why this resists manipulation.**
+
+- _Racing a freighter._ The price is final at commit, so nobody can sell ahead of a freighter that
+  is on its way, and nobody can push the price just before it lands and push it back after.
+- _Stale prices._ The stock moves at commit, so the price every other player sees already counts
+  all cargo in transit. Ten players cannot all aim at the same high price and all receive it.
+- _Fake pressure._ A commit is binding (D20) and delivery is certain, so stock that counts cargo
+  in transit cannot be inflated with cargo that will be withdrawn.
+- _Estimate against execution._ The limit on each line (point 3) bounds the difference.
+- _Wash trading and second accounts._ There is no trade between players. Every trade is on the
+  hub's curve, a round trip loses the spread (point 2), and goods moved from one account to
+  another through a hub can be bought by anyone else on the way.
+- _Many players selling at one hub._ This is not abuse, it is the game: the price there falls for
+  everyone, other hubs become the better destination, and the reversion restores the price.
+- _Size._ A line is limited by the freighter's cargo, by the stock bounds and by a cap relative to
+  `target_stock` (`P7-07`). Trips are limited by the number of freighters and the travel time.
+- _Cornering a commodity._ The bounds create one way to hurt others that the price curve does not
+  stop: a rich player can keep buying a commodity until its stock sits at `S_min`, and every
+  other buyer then gets `hub_stock_limit`. It costs the cornering player the highest price and
+  the goods can only be sold back at a loss, but it breaks the cozy pillar (no loss caused by
+  other players) for anyone who needs that commodity. `P7-07` adds a cap on what one player can
+  buy of one hub commodity per time window. D17 already makes sure that no station depends on a
+  purchase to recover.
+
+### P6-01 ADRs: currency, ledger, hub markets
+
+- **Scope:** ADR-0008 currency and ledger (D8): account kinds, which accounts may be negative, the
+  entry kinds and the rounding rule. ADR-0009 hub markets (D9, D10, D11, D19, D20, D21, D22): the
+  whole of "Hub market design" above, with the formulas, the bounds, the argument that a round
+  trip cannot gain, what a hub issues per hour, what hauling between hubs can earn, the
+  floating-point tolerance, the hub settle, the retune rule, the commit sequence and the trip
+  timeline. It records the owner's answers to the four questions of section 4. ADR-0009 confirms
+  the place of the hub row and of system account rows in the lock order of ADR-0003. This item
+  also owns the GDD change of the market redesign: section 9.1 is rewritten for hubs (what a hub
+  is, that each hub has its own prices, that a price falls when players sell and recovers over
+  time, that trading takes a freighter trip and that the price is fixed when the freighter
+  leaves); section 7.3 replaces "Trading hub" with the Trade Dock and what its level gives;
+  section 2.4 ("Shared markets", "NPCs fill the market") and section 10.2 ("shared markets") are
+  reworded for hub prices as the way players affect each other; step 5 of section 4 says "sell at
+  a trading hub".
+- **Files:** `docs/adr/0008-*.md`, `docs/adr/0009-hub-markets.md`, `docs/adr/README.md`, GDD
+  sections 2.4, 4, 7.3, 9 and 10.2.
+- **Acceptance:** Accepted ADRs. ADR-0009 walks through one trip that sells one commodity and buys
+  another, naming each lock, each row written and each ledger entry, with numbers, and through two
+  players committing at the same hub at the same instant. The GDD describes the market a player
+  will see and no longer mentions an open market between players.
 - **Depends on:** P0-07, P1-01. **Lane:** A.
 
 ### P6-02 Wallet and double-entry ledger
 
 - **Scope:** Tables `accounts` and `ledger_entries` (append-only, grouped by transaction, each
-  transaction sums to zero). Account kinds: player wallet, market escrow, fees, and NPC source
-  (Mars, Moon). Each account stores its balance, updated with the entries under a row lock taken
-  in ascending account id. A check constraint keeps every balance at or above zero except for NPC
-  source accounts. A `Ledger` port with `post(transaction)`. A new player gets a wallet and
-  starting credits from config, paid from an NPC source account so the ledger still sums to zero.
-  The world bootstrap (`P0-11`) creates the system accounts. Read routes `GET /v1/wallet` and
+  transaction sums to zero, each entry has a kind and an effective time). Account kinds: player
+  wallet, player transit, hub and treasury. Each account stores its balance, updated with the
+  entries under a row lock; when one transaction locks several system accounts it takes them in
+  ascending account id. A check constraint keeps every balance at or above zero except for the
+  system accounts (hub, treasury). A `Ledger` port with `post(transaction)`. A new player gets a
+  wallet, a transit account and starting credits from config, paid from the treasury so the ledger
+  still sums to zero. The world bootstrap (`P0-11`) creates the treasury. Read routes
+  `GET /v1/wallet` (balance and credits in transit; it settles the station first) and
   `GET /v1/wallet/entries`.
 - **Files:** `db/schema.ts`, migration, `packages/domain/src/ledger/**`, `infra/ledger.ts`,
   `scripts/worldBootstrap.ts`, new `routes/wallet.routes.ts`, contracts,
   `gameconfig/new-station.json`.
 - **Acceptance:** Property test: any sequence of posts keeps the global sum at zero, every stored
-  balance equal to the sum of its entries, and no player, escrow or fees balance below zero. A
-  database constraint or trigger rejects an unbalanced transaction. Concurrency test: transfers
-  between the same accounts in opposite directions do not deadlock. Players created before this
-  item have no wallet (section 3.8). `docs/database.md` and `docs/route.md` updated.
-- **Depends on:** P6-01, P1-09, P0-11. **Lane:** C.
+  balance equal to the sum of its entries, and no wallet or transit balance below zero. A database
+  constraint or trigger rejects an unbalanced transaction. Concurrency test: two transactions that
+  post to the same system accounts do not deadlock. Players created before this item have no
+  wallet (section 3.8). `docs/database.md` and `docs/route.md` updated.
+- **Depends on:** P6-01, P1-09, P0-11. **Lane:** D.
 
-### P6-03 Matching engine in the domain
+### P6-10a Price scale
 
-- **Scope:** Pure `matchOrder(book, incoming)` returning trades and book changes. Limit orders,
-  immediate-or-cancel, price-time priority, partial fills, execution at the resting price,
-  self-trade prevention, integer prices and quantities. The engine knows nothing about who may
-  rest an order. That check happens before it is called.
-- **Files:** `packages/domain/src/market/**`.
-- **Acceptance:** Example tests for each rule. Property tests: the book is never crossed after a
-  match; traded quantity is conserved; the taker never gets a worse price than its limit; an
-  incoming order always trades with the best-priced resting order, and with the oldest at equal
-  price, whoever owns it.
+- **Scope:** Multiply `base_value_credits` in `resources.json` by 100, so that one unit of the
+  cheapest commodity is worth about 100 credits and the rounding of a trade stays below one
+  percent. This is a default of the design, not a decision of its own. Update everything that
+  reads the values: the config schema and its tests, `gameconfig/README.md`, and any scenario
+  that states a value in credits. The leaderboard (`P7-08`) values inventory at these numbers.
+- **Files:** `gameconfig/resources.json`, `packages/game-config`, `gameconfig/README.md`,
+  scenario tests that read credit values.
+- **Acceptance:** Schema test: every `base_value_credits` is a whole number of at least 100. The
+  ratios between resources are unchanged. All scenarios pass.
+- **Depends on:** P6-01, P0-08. **Lane:** C.
+
+### P6-10b Hub config
+
+- **Scope:** `gameconfig/hubs.json` as in point 1 of the design: hubs with id, name, operator,
+  position and commodities, each commodity with `target_stock`, `base_price`, `elasticity`,
+  `spread`, `reversion_half_life_hours`, `min_price_ratio` and `max_price_ratio` (the last three
+  may come from file-level defaults). At least two hubs with different commodity lists and prices
+  (for example, a Mars depot that pays well for advanced components and a Moon relay that sells
+  water). Base prices are set around the rescaled `base_value_credits` of `P6-10a`. The schema and
+  the typed loader in `packages/game-config`.
+- **Files:** `gameconfig/hubs.json`, `packages/game-config`, `gameconfig/README.md`.
+- **Acceptance:** Schema and cross-reference tests: positions inside the world bounds, resource
+  ids exist, no commodity twice in one hub, `target_stock` and `base_price` positive integers,
+  `elasticity > 0`, `0 < spread < 1`, `0 < min_price_ratio < 1 < max_price_ratio <= e^elasticity`.
+  A sanity test computes, for every commodity and pair of hubs, the equilibrium bid at one against
+  the equilibrium ask at the other, and fails when the margin is above a configured
+  `max_route_margin`. It only catches a typing mistake in a base price. It does not bound what
+  hauling earns, because that depends on the reversion rate, the cargo and the travel time; the
+  guard for that is the hauler assertion of `P7-06`. The README documents the file and no longer
+  says there is no market.
+- **Depends on:** P6-10a. **Lane:** C.
+
+### P6-10c Hub distance in placement
+
+- **Scope:** Add `min_hub_distance` to `map.json` and apply it in the placement rules for stations
+  and asteroids (the placement functions that `P1-02` moved to `packages/domain`), so that nothing
+  is placed on top of a hub and no station starts next to one.
+- **Files:** `gameconfig/map.json`, `packages/game-config`, `packages/domain` (placement), the
+  asteroid generation script, `gameconfig/README.md`.
+- **Acceptance:** Property test: every generated station and asteroid position is at least
+  `min_hub_distance` from every hub. Schema test: the hubs of `hubs.json` are themselves far
+  enough apart for a position to exist. Existing development worlds are regenerated (section
+  3.8).
+- **Depends on:** P6-10b, P1-02. **Lane:** C.
+
+### P6-11 Hub pricing in the domain
+
+- **Scope:** Pure functions for points 2 and 4 of the design: `spotPrice`, `stockBounds`,
+  `priceRange` (the bid at `S_max` and the ask at `S_min`),
+  `revertStock(stock, params, elapsedMs)`, `retuneStock(stock, oldParams, newParams)`,
+  `quoteSale`, `quotePurchase` and `quoteTrip(hubState, lines, commissionRate, at)`, which reverts
+  each traded commodity to `at`, prices every line and returns the totals, the commission, the new
+  stocks and a typed refusal (`hub_stock_limit`, `price_moved`, `commodity_not_traded`). `value`
+  is computed with `expm1` as the design states. Parameters are arguments, so the item does not
+  need the config file. The API, the web estimate and the harness of `P7-06` all call these
+  functions.
+- **Files:** `packages/domain/src/hub/**`.
+- **Acceptance:** Example tests with the numbers of the design section. Property tests
+  (fast-check). The module exports one relative tolerance for stocks and totals, and the tests
+  state where they use it:
+  - the spot price falls as the stock rises, equals `base_price` at `target_stock` and stays in
+    its price bounds for every stock in the stock bounds;
+  - path independence at one instant: a trade cut into `n` parts ends at the same stock within
+    the tolerance, never pays the player more (sale) or costs less (purchase) than the single
+    trade, and differs from it by at most `n - 1` credits. When a real-valued total of the single
+    trade or of a part lies within the tolerance of a whole number, its rounding may fall on
+    either side, so the test then allows one more credit in each direction. The test counts
+    these cases and fails if they are more than a stated small share of its runs;
+  - no profitable round trip: for any sequence of sales, purchases and waits by any number of
+    actors at a hub that starts at target stock, credits gained are at most
+    `base_price * net units delivered`, and at most zero when the net is zero;
+  - a sale followed at once by the purchase of the same quantity never costs less than it paid;
+  - the average price of a sale falls, and that of a purchase rises, as the quantity grows;
+  - reversion moves the stock toward the target, never past it, changes nothing for zero elapsed
+    time, and reverting from `a` to `c` equals reverting from `a` to `b` and then to `c` within
+    the tolerance;
+  - retune: the result is inside the new bounds, the spot price relative to the base price is
+    unchanged when nothing was clamped, a clamp only moves the stock toward its target, and
+    unchanged parameters change nothing.
 - **Depends on:** P1-02. **Lane:** B.
 
-### P6-04 Orders, trades and escrow
+### P6-12 Hub state and hub settle
 
-- **Scope:** Tables `market_orders` and `market_trades`. Escrow as described above: placing a sell
-  order debits the goods from the station inventory and records them on the order row
-  (`escrow_quantity`); placing a buy order posts the credits to the market escrow account.
-  Nothing is "reserved" on an inventory row, so matching never reads or locks another player's
-  inventory. Matching for one resource is serialised with a transaction-level advisory lock.
-- **Files:** `db/schema.ts`, migration, `infra/market.repository.ts`, station repository.
-- **Acceptance:** Repository tests. Check constraints keep `escrow_quantity` between zero and the
-  order quantity. A test shows goods are neither lost nor duplicated across place, partial fill
-  and cancel. `docs/database.md` updated.
-- **Depends on:** P6-02, P6-03. **Lane:** C.
+- **Scope:** Tables `hubs` (one row per configured hub: the row that is locked and referenced),
+  `hub_commodities` (`hub_id`, `resource_id`, `stock` as `double precision`, `last_settled_at`,
+  and the parameters the stock was last settled with) and `hub_trades` (hub, resource, side,
+  quantity, total credits, stock and spot price after the trade, time; no player id is exposed by
+  any route). The spot price is stored, not derived later, so that a change of parameters does not
+  rewrite the past. The world bootstrap creates missing hubs and commodity rows at `target_stock`
+  and one hub account each (`P6-02`), and never resets an existing stock. When the configured
+  parameters of an existing commodity differ from the stored ones, it applies the retune rule of
+  point 4 of the design under the hub lock and writes a `retune` row to `hub_trades` (quantity
+  zero, spot price before and after). A `HubRepository` and `withHubLock(tx, hubId)`, the only way
+  to lock a hub, with `FOR NO KEY UPDATE`. The hub settle of point 4. Read route `GET /v1/hubs`:
+  hubs, positions, distance from the caller's station and, per commodity, the spot, bid and ask
+  estimates, the price range (the bid at `S_max` and the ask at `S_min`, not the spot bounds) and
+  the stock against its target and bounds, computed at the current time without a lock and without
+  a write.
+- **Files:** `db/schema.ts`, migration, `infra/hub.repository.ts`,
+  `apps/api/src/application/hub/**`, `scripts/worldBootstrap.ts`, new `routes/hub.routes.ts`,
+  contracts.
+- **Acceptance:** Repository tests. Running the bootstrap twice changes nothing, and a hub added
+  to the config appears on the next run. Test: after a trade and simulated hours, the route shows
+  a price closer to the base price while the stored row is unchanged. Test: a settle with an
+  effective time before `last_settled_at` leaves the time and the stock as they are. Retune tests:
+  after trades moved a stock, a bootstrap run with a changed `target_stock`, `base_price`,
+  `elasticity` or price ratio leaves the stock inside the new bounds and the price relative to the
+  base price unchanged (or closer to it when clamped), writes one `retune` row, and a second run
+  changes nothing. Concurrency tests: two transactions on one hub run one after the other; on two
+  hubs they run in parallel; an insert that references a locked hub does not wait.
+  `docs/database.md` and `docs/route.md` updated. `docs/architecture.md` gains a hub section.
+- **Depends on:** P6-10b, P6-11, P6-02. **Lane:** D.
 
-### P6-06 Delivery inbox
+### P6-07 Trade Dock
 
-- **Scope:** Table `station_deliveries`, for goods only. A row is written when a resting buy order
-  fills, and `simulateStation` applies it at the next settle of that station, with a journal entry
-  per fill batch. Credits never pass through the inbox: they are in the ledger when the trade
-  happens. This item delivers the table, the repository functions and the settle step. `P6-05`
+- **Scope:** Close D22. Add `trade_dock` to `buildings.json`: cost, duration, power and heat like
+  any building, `operational_rules.freighter` (`cargo_units`, `move_speed_units_per_min`) and the
+  level stats `max_active_freighters` and `commission_rate`. Domain functions return the
+  freighter stats and the commission rate for a level. Update the first-hour scenario of `P2-07`
+  so that a new player can afford level 1 in the first session.
+- **Files:** `gameconfig/buildings.json`, `packages/game-config`, `packages/domain/src/hub/**`,
+  a `TradeDockPanel` stub, building icon entry, scenario test.
+- **Acceptance:** Schema tests. Table tests for freighter count and commission by level (the
+  commission never rises with the level). The scenario passes. GDD section 7.3 and
+  `gameconfig/README.md` updated.
+- **Depends on:** P6-10b, P2-03. **Lane:** C.
+
+### P6-13 Trade trips in the station simulation
+
+- **Scope:** Tables `trade_trips` (station, hub, `launched_at`, `arrive_at`, `return_at`, phase)
+  and `trade_trip_lines` (side, resource, quantity, final total credits, commission). The trip
+  rows are station-owned. Add trips, the wallet balance and the transit balance to `StationState`.
+  `simulateStation` applies point 5 of the design: at `arrive_at` the proceeds left in transit
+  move to the wallet, and at `return_at` the bought goods enter the inventory and the freighter is
+  free, each with a journal entry dated at that time. `nextChangeAt` gains both times. The
+  repository saves the transit release through the `Ledger` port with the effective time of the
+  step. This item delivers the tables, the repository functions and the settle steps. `P6-05`
   writes the rows.
-- **Files:** `db/schema.ts`, migration, station repository, `simulate.ts`, journal registry.
-- **Acceptance:** Tests with rows inserted by the test: goods appear on the first read after the
-  delivery time; applying deliveries twice is impossible; deliveries arrive even above storage
-  capacity (D7).
-- **Depends on:** P6-04. **Lane:** C.
+- **Files:** `db/schema.ts`, migration, station repository, `packages/domain/src/station/**`,
+  `packages/domain/src/hub/trip.ts`, journal registry.
+- **Acceptance:** Tests with rows inserted by the test: the proceeds are in the wallet on the
+  first read after `arrive_at`, with a ledger entry dated `arrive_at`; the goods are in the
+  inventory on the first read after `return_at`, also above storage capacity (D7); neither step
+  can be applied twice; the result is the same with the worker stopped and running. Split
+  invariance property test with a trip and an upgrade in one interval (mining joins this test in
+  `P6-09`, so that this item does not wait for `P5-09`). The ledger stays balanced.
+  `docs/database.md` updated.
+- **Depends on:** P6-12, P1-07b, P4-02. **Lane:** D.
 
-### P6-05 Market use cases and routes
+### P6-05 Trade use cases and routes
 
-- **Scope:** `POST /v1/market/orders` (with `Idempotency-Key`, `P1-10`),
-  `DELETE /v1/market/orders/:id`, `GET /v1/market/orders` (own), `GET /v1/market/:resource/book`
-  (aggregated depth), `GET /v1/market/:resource/trades`. Placing an order, in one transaction and
-  in the lock order above: settle the own station, move goods or credits into escrow, match, post
-  ledger entries for both sides, add the taker's goods to its station, and write delivery rows for
-  resting buyers. Cancelling returns the escrow to the owner's station or wallet.
-- **Files:** `apps/api/src/application/market/**`, new `routes/market.routes.ts`, contracts.
-- **Acceptance:** Route tests for the full life of an order between two players, for each error
-  (`insufficient_funds`, `insufficient_inventory`, `order_not_open`) and for a replayed
-  idempotency key. Test: a seller who stays offline has the credits in the wallet as soon as the
-  trade happens, and a resting buyer who stays offline finds the goods on first read.
-  `docs/route.md` updated.
-- **Depends on:** P6-06, P1-10. **Lane:** D.
-
-### P6-07 Trading Hub
-
-- **Scope:** Add `trading_hub` to `buildings.json` (commission rate and open-order limit by level).
-  Close D13. The right to leave a resting order needs a registered account and a Trading Hub, and
-  the hub level sets how many orders may rest at once. A guest, or a player without a hub, can
-  only send immediate-or-cancel orders, which match against the best prices in the book whoever
-  owns them. Nobody is restricted in whom they trade with. The commission on sales is posted to
-  the fees account; without a hub the highest rate applies.
-- **Files:** `gameconfig/buildings.json`, `packages/game-config`, market use cases, a
-  `TradingHubPanel` stub, building icon entry.
-- **Acceptance:** Tests for commission by level, the order limit, and `resting_order_not_allowed`
-  for a guest and for a hub-less player. Test: a guest's order fills against a cheaper player
-  order before a dearer NPC order. GDD and `gameconfig/README.md` updated.
-- **Depends on:** P6-05. **Lane:** E.
+- **Scope:** `POST /v1/hubs/:hubId/quotes` (an estimate for exact lines: total, average unit
+  price and commission per line, the limits that apply, leg duration; it locks and writes
+  nothing), `POST /v1/trade/trips` (commit, with `Idempotency-Key`, `P1-10`; body: hub, lines with
+  side, resource, quantity and `limit_total_credits`) and `GET /v1/trade/trips` (own trips,
+  active and recent). The commit follows point 8 of the design in one transaction. Errors:
+  `trade_dock_required`, `no_free_freighter`, `cargo_capacity_exceeded`, `commodity_not_traded`,
+  `insufficient_inventory`, `insufficient_funds`, `storage_full`, `hub_stock_limit`,
+  `price_moved`.
+- **Files:** `apps/api/src/application/trade/**`, new `routes/trade.routes.ts`,
+  `routes/hub.routes.ts`, contracts.
+- **Acceptance:** Route tests for a sale trip, a purchase trip and a mixed trip whose purchase is
+  paid from its own proceeds, for each error, and for a replayed idempotency key (one trip, one
+  trade). Tests for the price rules: a quote and a commit at the same instant of the injected
+  clock, with no trade in between, give exactly the same totals; after the clock advances with no
+  trade in between, the totals differ only by the reversion, in the direction of the target, and a
+  limit with the default tolerance of `P7-04` still holds; after another player's trade, a commit
+  whose limit no longer holds returns `price_moved` and changes no row; a second seller gets a
+  lower price as soon as the first has committed, long before the first freighter arrives. Test: a
+  player who stays offline has the proceeds and the goods at the fixed times. `docs/route.md`
+  updated.
+- **Depends on:** P6-13, P6-07, P1-10, P4-02 (the storage check of `storage_full`). **Lane:** E.
 
 ### P6-08 Price history
 
-- **Scope:** `GET /v1/market/summary` (last price, 24-hour change and volume per resource) and
-  `GET /v1/market/:resource/candles` (bucketed from `market_trades`).
-- **Files:** `infra/market.repository.ts`, `routes/market.routes.ts`, contracts.
-- **Acceptance:** Tests with a fixed trade set and clock. An index supports the query (checked with
-  `EXPLAIN` in the PR description). `docs/route.md` updated.
-- **Depends on:** P6-05. **Lane:** D.
+- **Scope:** `GET /v1/hubs/:hubId/commodities/:resource/history` returns price points for a time
+  range: one per row of `hub_trades` (the spot price stored with the row, never computed again)
+  and one per bucket boundary. Between two trades the stock follows the reversion formula, so the
+  points between are computed from the last row before them with the domain function, and no
+  sampler or scheduled event is needed. This computation uses the current parameters, so it is
+  done only after the latest `retune` row of the commodity. Before it, the history is drawn from
+  the stored points alone, and a `retune` row gives two points (before and after). `GET /v1/hubs`
+  gains the 24-hour price change and traded volume per commodity.
+- **Files:** `infra/hub.repository.ts`, `routes/hub.routes.ts`, contracts.
+- **Acceptance:** Tests with a fixed trade set and clock, including a range with no trade and a
+  range with a retune in it: the points before the retune are the same before and after the
+  parameters change. An index supports the query (checked with `EXPLAIN` in the PR description).
+  `docs/route.md` updated.
+- **Depends on:** P6-05. **Lane:** E.
 
 ### P6-09 Concurrency and invariant suite
 
-- **Scope:** An integration test that fires several hundred random order placements and
-  cancellations from parallel clients, across several resources and with station reads in between,
-  against real Postgres, then checks all invariants from section 3.2.
-- **Files:** `apps/api/src/application/market/market.concurrency.test.ts`, test helpers.
+- **Scope:** An integration test that fires several hundred random quotes and trip commits from
+  parallel clients, across several hubs and commodities, with station reads and clock advances in
+  between, against real Postgres. It then checks all invariants from section 3.2, and that each
+  hub's stock equals, within the tolerance of `P6-11`, the replay of its `hub_trades` rows through
+  the domain functions in commit order. It also holds the split-invariance property test of the
+  station settle with a trade trip, a mining operation and an upgrade in one interval.
+- **Files:** `apps/api/src/application/trade/trade.concurrency.test.ts`, test helpers.
 - **Acceptance:** The suite passes repeatedly in CI within a fixed time budget with no deadlock
-  error from Postgres. The seed is printed on failure so a run can be reproduced.
-- **Depends on:** P6-07. **Lane:** F.
+  error from Postgres. A targeted test commits two trips at one hub at the same instant: both
+  succeed, and the second is priced on the stock the first left. The seed is printed on failure so
+  a run can be reproduced.
+- **Depends on:** P6-08, P5-09. **Lane:** F.
 
-## 13. Phase 7: NPC Liquidity and Market UI
+## 13. Phase 7: Trade UI and Economy Tuning
 
-**Goal.** Mars and the Moon keep every resource tradable at prices that respond to what players
-do, and players have a market screen that makes those movements readable.
+**Goal.** Players see the hubs on the map, read their prices, plan and send trips from the
+browser, and the economy is measured and guarded.
 
-**Rationale.** A player-driven market with few players is empty. NPC quotes solve that and are
-also the only way credits enter and leave the economy, so their pricing model decides whether the
-economy is stable. The economy harness in this phase is what makes balancing a measured activity.
+**Rationale.** After Phase 6 the market works through the API only. A market that players cannot
+read is not a game: prices that differ by hub and move with every freighter need a map and a page
+that make those movements visible. The hubs are also the only way credits enter and leave the
+economy, so their parameters decide whether the economy is stable. The harness in this phase is
+what makes balancing a measured activity.
 
-**Lanes.**
+**Lanes.** `P7-01`, `P7-02` and `P7-03` are retired (see Phase 6).
 
-| Lane | Items        | Notes                                                                     |
-| ---- | ------------ | ------------------------------------------------------------------------- |
-| A    | P7-01, P7-02 | Config and pure domain. Can start after P6-01 and P6-03.                  |
-| B    | P7-03, P7-07 | After P6-05 and P7-02. P7-07 also needs P6-07.                            |
-| C    | P7-04, P7-05 | Web. After P6-08. Parallel to each other.                                 |
-| D    | P7-06        | Harness. Pure domain: needs P7-02 and P4-08, not the API wiring of P7-03. |
-| E    | P7-08        | Read model. After P6-06.                                                  |
-
-### P7-01 Market config
-
-- **Scope:** `gameconfig/market.json`: per NPC and resource, a reference price (anchored on
-  `base_value_credits`), target stock, elasticity, drift rate per hour, spread, ladder depth and
-  price clamps. Mars and the Moon get different appetites (for example, Mars buys advanced
-  components at a premium, the Moon supplies water).
-- **Files:** `gameconfig/market.json`, `packages/game-config`, `gameconfig/README.md`.
-- **Acceptance:** Schema and cross-reference tests. The README no longer says there is no market.
-- **Depends on:** P6-01. **Lane:** A.
-
-### P7-02 NPC pricing model and quote policy in the domain
-
-- **Scope:** Pure functions. Pricing: virtual stock drifts toward its target over elapsed time
-  (computed lazily, no tick), price is a clamped function of stock against target, and a ladder of
-  bids and asks is generated around it. Quote policy: `planNpcQuotes(npcState, ownOrders, now)`
-  decides whether an NPC's quotes are stale and returns the orders to cancel and to place, and
-  `applyNpcFill(npcState, trade)` moves the virtual stock. The whole NPC behaviour is in the
-  domain, so the API and the harness of `P7-06` run the same code.
-- **Files:** `packages/domain/src/market/npc/**`.
-- **Acceptance:** Property tests: price falls as stock rises; price stays in its clamps; stock
-  converges to target; across both NPCs the best ask is never below the best bid, so there is no
-  free round trip; planning twice at the same instant returns no change. A domain test runs the
-  policy with `matchOrder` on an in-memory book: a large sale lowers the next bid, and the bid
-  recovers after simulated hours.
-- **Depends on:** P7-01, P6-03. **Lane:** A.
-
-### P7-03 NPC market makers
-
-- **Scope:** Wiring only. NPC quotes are ordinary orders owned by the Mars and Moon accounts. The
-  application layer loads the NPC state, calls the policy of `P7-02` and saves the result: after
-  each fill, when a book is read and found stale, and on a market-scoped wake event. It contains
-  no pricing or refresh rule of its own. Add table `npc_market_state` (virtual stock and last
-  update per NPC and resource). The world bootstrap seeds it and places the first quotes. NPC
-  accounts are the documented source and sink of credits.
-- **Files:** `apps/api/src/application/market/npc-quotes.ts`, new handler, market repository,
-  `db/schema.ts`, migration, `scripts/worldBootstrap.ts`.
-- **Acceptance:** Integration tests: a bootstrapped world has quotes for every resource; a large
-  sale lowers the next bid; after simulated hours the bid recovers; the ledger stays balanced. A
-  lint rule or review check confirms `npc-quotes.ts` imports its decisions from the domain.
-  `docs/architecture.md` gains a market section and `docs/database.md` the new table.
-- **Depends on:** P7-02, P6-05, P1-04. **Lane:** B.
+| Lane | Items        | Notes                                                                                      |
+| ---- | ------------ | ------------------------------------------------------------------------------------------ |
+| A    | P7-04, P7-05 | Web. P7-04 after P6-08, P7-05 after P6-05. Parallel to each other.                         |
+| B    | P7-09        | Map. After P6-12, P5-05 and P7-04: it changes the map route and links to the trip builder. |
+| C    | P7-06        | Harness. It uses only the domain code of P6-11, P6-13 and P6-07, and needs P4-08.          |
+| D    | P7-07        | After P6-05.                                                                               |
+| E    | P7-08        | Read model. After P6-13.                                                                   |
 
 ### P7-04 Market page
 
-- **Scope:** Route `/market` with a resource list (last price, change), depth ladder, price chart
-  drawn on canvas, order form with fee and escrow preview, own open orders and recent trades.
-  Data comes through a `useMarketFeed` hook that polls while the page is visible (D12).
+- **Scope:** Route `/market`: the list of hubs with distance and trip time; per hub, a commodity
+  table (bid and ask estimates, the lowest bid and highest ask the hub can reach, stock against
+  target, 24-hour change) and a price chart drawn on canvas; a trip builder with sale and purchase
+  lines, a cargo bar per leg, a live estimate (computed in the browser with the domain functions
+  of `P6-11` and confirmed by the quote route), the commission, the arrival and return times and a
+  price tolerance setting that becomes the limit of each line; a confirmation step; own trips with
+  countdowns. The tolerance has a default above zero (1 percent, from config), because the
+  reversion moves the price between the estimate and the commit even when nobody else trades. The
+  builder opens for a given hub from a URL (`/market?hub=<id>`), which `P7-09` links to. On
+  `price_moved` the page shows the new quote and asks again. Data comes through a `useMarketFeed`
+  hook that polls while the page is visible (D12).
 - **Files:** `apps/web/src/pages/MarketPage.tsx`, `pages/market/**`, `features/market/*`, `App.tsx`,
   `StationLayout.tsx` navigation.
-- **Acceptance:** Component and hook tests (polling stops when hidden). `docs/route.md` and
-  `docs/web_architecture.md` updated. Empty, loading and error states exist.
-- **Depends on:** P6-08. **Lane:** C.
+- **Acceptance:** Component and hook tests (polling stops when hidden; the limit sent equals the
+  estimate adjusted by the tolerance; a commit a few seconds after the estimate passes with the
+  default tolerance; the `price_moved` flow). The page labels prices as estimates until a trip is
+  confirmed. The price floor it shows for a commodity is the bid at `S_max` from the API, not a
+  value derived from the spot price. `docs/route.md` and `docs/web_architecture.md` updated.
+  Empty, loading and error states exist.
+- **Depends on:** P6-08. **Lane:** A.
 
-### P7-05 Wallet and Trading Hub in the station UI
+### P7-09 Hubs on the map
 
-- **Scope:** Credit balance in the shell header, ledger list on the account or wallet view, a real
-  `TradingHubPanel` (commission, order slots, link to the market) and a "sell" shortcut from the
-  storage panel.
-- **Files:** `StationLayout.tsx`, `StoragePanel.tsx`, `TradingHubPanel.tsx`, `features/wallet/*`.
-- **Acceptance:** Component tests. Balance updates after an order without a full reload.
-- **Depends on:** P6-07. **Lane:** C.
+- **Scope:** The map read model returns the hubs. The map scene draws them with their own icon. A
+  `HubPanel` shows the hub's operator, its commodities with price estimates, the distance, the
+  round-trip time of a freighter and a link that opens the trip builder for that hub. Freighters
+  on a trip are drawn like rigs.
+- **Files:** map read model and `routes/map.routes.ts`, contracts, `apps/web/src/pages/map/**`,
+  `HubPanel.tsx`, `gameconfig/game_assets.json`.
+- **Acceptance:** Route test: the map contains every configured hub. Component tests for the panel
+  with and without a Trade Dock. `docs/route.md` and `docs/web_architecture.md` updated.
+- **Depends on:** P6-12, P5-05, P7-04 (the trip builder the panel links to). **Lane:** B.
+
+### P7-05 Wallet and Trade Dock in the station UI
+
+- **Scope:** Credit balance and credits in transit in the shell header, ledger list on the account
+  or wallet view, a real `TradeDockPanel` (freighters and their trips, commission, link to the
+  market) and a "sell" shortcut from the storage panel.
+- **Files:** `StationLayout.tsx`, `StoragePanel.tsx`, `TradeDockPanel.tsx`, `features/wallet/*`.
+- **Acceptance:** Component tests. The balance updates when a freighter arrives, without a full
+  reload (the arrival is a term of `next_change_at`).
+- **Depends on:** P6-05. **Lane:** A.
 
 ### P7-06 Economy simulation harness
 
-- **Scope:** A headless program that runs scripted bot players (miner, refiner, trader) through
-  the domain and an in-memory market for simulated days and reports prices, money supply and
-  wealth distribution. It uses `simulateStation`, `matchOrder` and the NPC pricing and quote
-  policy of `P7-02` directly, so it exercises the rules that production runs and needs no
-  database. A short run is a CI test; a long run is a script.
+- **Scope:** A headless program that runs scripted bot players through the domain for simulated
+  days: a miner, a refiner, a hauler that only buys at one hub and sells at another, a dumper
+  that sells everything at the nearest hub in one trip per session, and a dripper that sells the
+  same goods in small lots no faster than the hub's stock reverts. It uses `simulateStation` and
+  the hub pricing, reversion and trip functions of `P6-11` and `P6-13` directly, so it exercises
+  the rules that production runs and needs no database. It reports prices and stock per hub and
+  commodity, the money supply, the credits each hub issues per hour against the rate bound of the
+  design (point 2), the income of each bot in credits per hour and per unit, and the wealth
+  distribution. A short run is a CI test; a long run is a script. The thresholds below are
+  config values of the harness, and `P8-08` sets their final numbers. The report format is
+  documented.
 - **Files:** `packages/domain/test/harness/**`, `package.json` script `economy:simulate`.
-- **Acceptance:** CI test asserts prices stay in their clamps and the money supply per player stays
-  within a stated band over 7 simulated days. The report format is documented.
-- **Depends on:** P7-02, P4-08. **Lane:** D.
+- **Acceptance:** CI test asserts over 7 simulated days:
+  - every stock stays in its bounds, and the money supply per player stays within a stated band;
+  - no hub commodity issues more credits per hour than the rate bound of the design;
+  - prices at a hub the dumper floods recover after it stops;
+  - the hauler earns, in credits per hour, at most a stated share of what the miner earns
+    (default one half). This is the guard on route margins: it covers base-price gaps, half-lives,
+    cargo and travel time together, which `max_route_margin` in `P6-10b` does not;
+  - the dripper earns per unit at most a stated share more than a player who sells the same goods
+    in one trip per session of 5 to 15 minutes. The half-life is tuned until this holds, so that
+    playing in short sessions is not punished and constant small sales are not required.
+- **Depends on:** P6-13, P6-07, P4-08. **Lane:** C.
 
 ### P7-07 Market abuse guards
 
-- **Scope:** Add a price band around the NPC reference price that every player order must fall
-  in, an order size cap and a rate limit on order placement. Together with the resting-order rule
-  of `P6-07` (D13), the band is what bounds wealth transfer between accounts: a throwaway account
-  cannot rest an order, and when it takes one, the price cannot be far from the reference.
-- **Files:** market use cases, `gameconfig/market.json`, `packages/game-config`.
-- **Acceptance:** Tests for each refusal. Test: the most a taker can transfer to a chosen
-  counterparty in one order is the band width times the size cap. An ADR records the threat
-  (wealth transfer between accounts) and what is and is not prevented.
-- **Depends on:** P7-03, P6-07. **Lane:** B.
+- **Scope:** Close D13: a guest trades like any player. Add what the price curve does not already
+  give: a cap on one line relative to the commodity's target stock (`max_trade_ratio`), a refusal
+  of a sale whose proceeds after commission would be zero credits (`zero_proceeds`), and rate
+  limits on the quote and commit routes. An ADR records the threat model of point 9 of the design
+  and what is and is not prevented. In particular, value can be moved between two accounts
+  through a hub, at the cost of the spread and in the open. The threat model names cornering:
+  a rich player holds a commodity at `S_min` so that every other buyer gets `hub_stock_limit`,
+  which is a loss caused by another player and so against the cozy pillar. The mitigation is a
+  cap on the units one player can buy of one hub commodity per time window, as a share of its
+  target stock (`max_player_buy_ratio` and `buy_window_hours`, refusal `player_buy_limit`). It is
+  computed from the player's own trip lines, which are station-owned rows, so it needs no new
+  lock. The cap is set well below `S0 - S_min`, so one player alone cannot empty a hub, and the
+  reversion refills it between windows. The same hold at `S_max` needs goods to deliver and is
+  limited by the freighters, so sales get no such cap.
+- **Files:** trade use cases, `gameconfig/hubs.json`, `packages/game-config`, a new ADR.
+- **Acceptance:** Tests for each refusal. Test: a guest completes a sale trip. Test: one player
+  buying as much as the cap allows over several windows never brings a stock to `S_min`, and a
+  second player can still buy. Test: the largest
+  single line moves the spot price by at most `e^(elasticity * max_trade_ratio)`. Accepted ADR.
+- **Depends on:** P6-05. **Lane:** D.
 
 ### P7-08 Leaderboard
 
-- **Scope:** `GET /v1/leaderboard` ranks players by net worth (credits plus inventory at reference
-  prices plus building costs). A simple page shows it. This is the indirect competition of GDD
-  section 10.2.
+- **Scope:** `GET /v1/leaderboard` ranks players by net worth: credits in the wallet and in
+  transit, plus inventory and goods on freighters at `base_value_credits`, plus building costs.
+  Hub prices are not used, so a player cannot move a rank by moving a price. A simple page shows
+  it. This is the indirect competition of GDD section 10.2.
 - **Files:** new `routes/leaderboard.routes.ts`, a read-model query, a web page.
 - **Acceptance:** Tests with a fixed data set. Result is cached for a short, configured time.
-- **Depends on:** P6-06. **Lane:** E.
+- **Depends on:** P6-13. **Lane:** E.
 
 ## 14. Phase 8: MVP Polish and Release
 
@@ -1570,8 +2012,9 @@ this a finished portfolio piece.
 
 ### P8-01 Guided first session
 
-- **Scope:** A config-driven objective list (send a rig, build a refinery, refine plates, sell to
-  Mars) shown in the shell and completed from journal events. No blocking tutorial.
+- **Scope:** A config-driven objective list (send a rig, build a refinery, refine plates, build a
+  Trade Dock, sell at a hub) shown in the shell and completed from journal events. No blocking
+  tutorial.
 - **Files:** `gameconfig/objectives.json`, `packages/game-config`, a small objectives read model,
   a web component.
 - **Acceptance:** Tests for completion detection. A new player can finish the list using only what
@@ -1581,7 +2024,7 @@ this a finished portfolio piece.
 ### P8-02 "While you were away" summary
 
 - **Scope:** On the first load after an absence, summarise journal entries since the last visit:
-  resources gained, items produced, orders filled, warnings.
+  resources gained, items produced, freighter trips (proceeds received, goods delivered), warnings.
 - **Files:** `services/journal.service.ts` (aggregate query), contracts, web shell.
 - **Acceptance:** Tests with a fixed journal set. Shown once per return.
 - **Depends on:** P6-05, P5-09. **Lane:** A.
@@ -1597,7 +2040,8 @@ this a finished portfolio piece.
 
 ### P8-04 End-to-end golden path
 
-- **Scope:** Playwright against the Compose stack: start, mine, refine, sell to Mars, see credits.
+- **Scope:** Playwright against the Compose stack: start, mine, refine, send a freighter to a hub,
+  see credits.
   Time is controlled as follows. The `Clock` adapter gains an offset that
   `POST /v1/test/clock/advance` increases. The route and the offset exist only when
   `TEST_CLOCK_ENABLED=true`, and config refuses that flag in production. The offset lives in the
@@ -1605,8 +2049,8 @@ this a finished portfolio piece.
   `RUN_WORKER_IN_PROCESS=true` and no separate worker service: API and agent then share one clock.
   The two-process topology keeps its own coverage in the integration test of `P1-08`. The browser
   keeps real time, so the spec reloads the page after each advance. The profile runs the `migrate`
-  and `bootstrap` services of `P0-11` first, so the belt, the system accounts and the NPC quotes
-  exist before the first test.
+  and `bootstrap` services of `P0-11` first, so the belt, the system accounts and the hubs with
+  their stock exist before the first test.
 - **Files:** `e2e/**`, CI workflow, `docker-compose.yml` (e2e profile), `apps/api/src/config.ts`,
   the clock adapter, new `routes/test-clock.routes.ts`.
 - **Acceptance:** The spec runs in CI in a few minutes from an empty volume and is stable over
@@ -1617,7 +2061,7 @@ this a finished portfolio piece.
 ### P8-05 Observability
 
 - **Scope:** Request ids in logs, structured event logs, and a metrics endpoint with event lag,
-  failed events, settle duration and order throughput. `/ready` also checks the migration version.
+  failed events, settle duration and trade throughput. `/ready` also checks the migration version.
 - **Files:** `server.ts`, `routes/health.routes.ts`, worker, `README.md`.
 - **Acceptance:** Tests for the readiness cases. Metrics are documented.
 - **Depends on:** P1-08. **Lane:** D.
@@ -1642,10 +2086,15 @@ this a finished portfolio piece.
 
 ### P8-08 Balance pass and config freeze
 
-- **Scope:** Use the harness and scenarios to tune costs, cycle times and NPC parameters toward
-  the pacing targets (sessions of 5 to 15 minutes, first sale within the first session).
+- **Scope:** Use the harness and scenarios to tune costs, cycle times and hub parameters toward
+  the pacing targets (sessions of 5 to 15 minutes, first sale within the first session). Set the
+  final thresholds of the harness (hauler share, dripper gap, issue rate). Hub parameters are
+  changed while stocks exist, so every such change goes through the retune rule of `P6-12`: the
+  bootstrap converts the stocks, and no stock is reset by hand.
 - **Files:** `gameconfig/*.json`, scenario tests, `gameconfig/README.md`.
 - **Acceptance:** All scenarios and the harness test pass. Targets and results are written down.
+  After the final config is deployed to a world with trades, every hub stock is inside its
+  bounds and the price history before the change is unchanged.
 - **Depends on:** P7-06, P8-01. **Lane:** F.
 
 ### P8-09 Final documentation
@@ -1660,7 +2109,7 @@ this a finished portfolio piece.
 
 ### P8-10 Optional: push updates with Server-Sent Events
 
-- **Scope:** One SSE stream per session for journal entries and market summaries, fed by Postgres
+- **Scope:** One SSE stream per session for journal entries and hub prices, fed by Postgres
   `LISTEN/NOTIFY`. The existing polling stays as the fallback. Cut this item if time is short.
 - **Files:** new `routes/stream.routes.ts`, `useMarketFeed`, `JournalNotificationsProvider.tsx`.
 - **Acceptance:** Tests for reconnect and fallback. An ADR records the choice (D12).
@@ -1670,25 +2119,27 @@ this a finished portfolio piece.
 
 Not in the MVP. Listed so that scope questions have a written answer.
 
-| Topic                                       | Why it waits                                                                                    |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Combat, sabotage, theft, any PvP loss       | Excluded by the GDD for good, not only for the MVP.                                             |
-| Accumulating heat with factory shutdown     | Option (b) of D6. Possible later on the same kernel.                                            |
-| Rig wear and rig tiers                      | GDD section 5.1. Needs a maintenance loop that the MVP does not have.                           |
-| Crew mood                                   | Named in GDD section 7.1 with no rules yet.                                                     |
-| Automation rules and priorities             | GDD pillar 2.2 and progression track. The MVP has one blueprint per factory and no rule editor. |
-| Freight time and regional exchanges         | Options (b) of D10 and D11.                                                                     |
-| Contracts, direct trades, alliances         | The order book covers indirect trade. Direct deals add abuse surface.                           |
-| Market orders beyond limit and IOC          | Stop orders, recurring orders and trade bots.                                                   |
-| Reputation and station identity             | GDD section 11. Needs a season of market data to mean anything.                                 |
-| Multiple stations per player, expansion     | Changes the one-station assumption in schema and UI.                                            |
-| Research or technology tree                 | Not in the GDD.                                                                                 |
-| Seasons, universe resets, several universes | Operations features for a live game.                                                            |
-| Premium currency or any monetisation        | Excluded by D8.                                                                                 |
-| Chat and social features                    | Moderation cost.                                                                                |
-| Email or browser push notifications         | Polling and the away summary cover the MVP.                                                     |
-| Mobile-first layout or native apps          | The canvas scenes target desktop and tablet.                                                    |
-| Localisation                                | English only.                                                                                   |
-| Redis, message brokers, read replicas       | Postgres is enough at MVP scale. `AGENT.md` already defers Redis.                               |
-| Admin console and live balancing tools      | Config changes ship through pull requests.                                                      |
-| Animated or generated art beyond icons      | The asset scripts stay as they are.                                                             |
+| Topic                                       | Why it waits                                                                                                                                                                         |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Combat, sabotage, theft, any PvP loss       | Excluded by the GDD for good, not only for the MVP.                                                                                                                                  |
+| Accumulating heat with factory shutdown     | Option (b) of D6. Possible later on the same kernel.                                                                                                                                 |
+| Rig wear and rig tiers                      | GDD section 5.1. Needs a maintenance loop that the MVP does not have.                                                                                                                |
+| Crew mood                                   | Named in GDD section 7.1 with no rules yet.                                                                                                                                          |
+| Automation rules and priorities             | GDD pillar 2.2 and progression track. The MVP has one blueprint per factory and no rule editor.                                                                                      |
+| Trade between players                       | D9: all MVP trade is with NPC hubs. An order book, contracts or direct deals between players need escrow, delivery into another station and abuse guards that the hub design avoids. |
+| Alliances and shared freight                | Needs trade between players first.                                                                                                                                                   |
+| Standing orders and trade automation        | Recurring trips, price alerts, multi-hub routes and trade bots. GDD pillar 2.2.                                                                                                      |
+| Recalling a freighter                       | Option (b) or (c) of D20.                                                                                                                                                            |
+| Hubs that open, close or move; price events | Hubs are fixed config in the MVP. World events on prices need a season of data.                                                                                                      |
+| Reputation and station identity             | GDD section 11. Needs a season of market data to mean anything.                                                                                                                      |
+| Multiple stations per player, expansion     | Changes the one-station assumption in schema and UI.                                                                                                                                 |
+| Research or technology tree                 | Not in the GDD.                                                                                                                                                                      |
+| Seasons, universe resets, several universes | Operations features for a live game.                                                                                                                                                 |
+| Premium currency or any monetisation        | Excluded by D8.                                                                                                                                                                      |
+| Chat and social features                    | Moderation cost.                                                                                                                                                                     |
+| Email or browser push notifications         | Polling and the away summary cover the MVP.                                                                                                                                          |
+| Mobile-first layout or native apps          | The canvas scenes target desktop and tablet.                                                                                                                                         |
+| Localisation                                | English only.                                                                                                                                                                        |
+| Redis, message brokers, read replicas       | Postgres is enough at MVP scale. `AGENT.md` already defers Redis.                                                                                                                    |
+| Admin console and live balancing tools      | Config changes ship through pull requests.                                                                                                                                           |
+| Animated or generated art beyond icons      | The asset scripts stay as they are.                                                                                                                                                  |
