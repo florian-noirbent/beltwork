@@ -8,13 +8,12 @@ import {
   stationInventory,
   stations,
 } from '../db/schema.js'
-import { loadMapConfig } from '../map/config.js'
+import { mapRules } from '../map/config.js'
 import { findPointWithFallback } from '../map/placement.js'
-import { startupResources } from '../station/newStationConfig.js'
 import type { AppServices, StationSnapshotResponse } from '../types/api.js'
 import { isUniqueViolation } from '../utils/postgres-errors.js'
 import {
-  loadMiningDockRigConfig,
+  MINING_DOCKS_BUILDING_ID,
   miningRigCapacityForLevel,
   travelDurationMs,
 } from './mining-config.service.js'
@@ -89,7 +88,7 @@ export async function createStationForPlayer(
   services: AppServices,
   playerId: string,
 ): Promise<string> {
-  const mapConfig = await loadMapConfig()
+  const mapConfig = mapRules(services.catalog)
 
   const existingStationPoints = await services.db
     .select({
@@ -162,6 +161,7 @@ export async function createStationForPlayer(
     )
   }
 
+  const startupResources = services.catalog.config.newStation.startup_resources
   if (startupResources.length > 0) {
     await services.db.insert(stationInventory).values(
       startupResources.map((resource) => ({
@@ -267,9 +267,9 @@ export async function getStationSnapshotForPlayer(
     scanRows.map((scanRow) => [scanRow.asteroidId, scanRow.remainingUnits]),
   )
 
-  const rigConfig = await loadMiningDockRigConfig()
+  const rigConfig = services.miningDockRig
   const miningDockBuilding = buildingRows.find(
-    (building) => building.building_type === 'mining_docks',
+    (building) => building.building_type === MINING_DOCKS_BUILDING_ID,
   )
   const miningRigCapacity = miningDockBuilding
     ? miningRigCapacityForLevel(miningDockBuilding.level, rigConfig)

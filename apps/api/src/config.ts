@@ -17,6 +17,8 @@ const envSchema = z.object({
   SESSION_COOKIE_NAME: z.string().default('beltwork_session'),
   GOOGLE_CLIENT_ID: z.string().default(''),
   GOOGLE_ALLOWED_ISSUERS: z.string().default('accounts.google.com,https://accounts.google.com'),
+  /** Directory of the game config files. Defaults to the repository's `gameconfig/`. */
+  GAME_CONFIG_DIR: z.string().min(1).optional(),
 })
 
 /**

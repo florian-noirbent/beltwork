@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { db } from '../db/client.js'
 import { playerJournalEntries, players, stations } from '../db/schema.js'
-import { buildServer } from '../server.js'
+import { buildTestServer } from '../test/testServer.js'
 import type {
   AuthenticatedSessionResponse,
   JournalEventsResponse,
@@ -12,7 +12,7 @@ import { getSessionCookiePair } from '../test/sessionCookie.js'
 
 describe('journal routes', () => {
   it('requires authentication for journal events', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
     })
 
@@ -30,7 +30,7 @@ describe('journal routes', () => {
     async () => {
       await clearTestDatabase()
 
-      const app = buildServer({
+      const app = buildTestServer({
         checkReadiness: async () => {},
       })
 

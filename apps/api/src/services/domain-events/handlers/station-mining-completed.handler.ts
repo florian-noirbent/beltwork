@@ -120,6 +120,7 @@ export const stationMiningCompletedEventHandler: DomainEventHandlerDefinition<
         : 'cargo_full'
 
     await transitionToReturningAndEnqueue(input.tx, {
+      rigConfig: input.services.miningDockRig,
       operationId: operationRow.id,
       stationId: input.stationId,
       stationX: stationRow.x,

@@ -1,6 +1,7 @@
 import type { FastifyBaseLogger } from 'fastify'
 import type { Database } from '../db/client.js'
 import type { env } from '../config.js'
+import type { ApiGameConfig } from '../game-config.js'
 import type { DomainEventHandlerRegistry } from '../services/domain-events/types.js'
 
 export type GoogleIdentityClaims = {
@@ -13,9 +14,10 @@ export type GoogleIdentityClaims = {
 export type VerifyGoogleIdToken = (idToken: string) => Promise<GoogleIdentityClaims>
 
 /**
- * Optional server dependency overrides for tests and local harnesses.
+ * Server dependencies: the game config, loaded once at boot by `loadApiGameConfig`, and optional
+ * overrides for tests and local harnesses.
  */
-export type BuildServerOptions = {
+export type BuildServerOptions = ApiGameConfig & {
   checkReadiness?: () => Promise<void>
   verifyGoogleIdToken?: VerifyGoogleIdToken
 }
@@ -141,7 +143,11 @@ export type ResolvedAuthSession = {
  */
 export type AppLogger = Pick<FastifyBaseLogger, 'debug' | 'info' | 'warn' | 'error'>
 
-export type AppServices = {
+/**
+ * Services shared by routes and the domain events agent. `catalog` and `miningDockRig` come from
+ * `loadApiGameConfig`, called once at boot (see `ApiGameConfig`).
+ */
+export type AppServices = ApiGameConfig & {
   db: Database
   logger: AppLogger
   env: typeof env

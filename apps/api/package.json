@@ -5,7 +5,7 @@
   "description": "Beltwork game API",
   "main": "dist/index.js",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "tsx watch --conditions=@beltwork/source src/index.ts",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json",
     "lint": "eslint . --max-warnings=0",
@@ -13,12 +13,13 @@
     "test": "vitest run src --maxWorkers=1",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "asteroids:generate": "tsx src/scripts/generateAsteroids.ts"
+    "asteroids:generate": "tsx --conditions=@beltwork/source src/scripts/generateAsteroids.ts"
   },
   "keywords": [],
   "license": "MIT",
   "type": "module",
   "dependencies": {
+    "@beltwork/game-config": "0.1.0",
     "@fastify/cors": "^11.1.0",
     "dotenv": "^17.2.3",
     "drizzle-orm": "^0.44.7",

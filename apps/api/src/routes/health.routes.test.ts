@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { buildServer } from '../server.js'
+import { buildTestServer } from '../test/testServer.js'
 
 describe('observability routes', () => {
   it('returns live status', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
     })
 
@@ -17,7 +17,7 @@ describe('observability routes', () => {
   })
 
   it('returns ready when database check passes', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: async () => {},
     })
 
@@ -31,7 +31,7 @@ describe('observability routes', () => {
   })
 
   it('returns not_ready when database check fails', async () => {
-    const app = buildServer({
+    const app = buildTestServer({
       checkReadiness: () => Promise.reject(new Error('db unavailable')),
     })
 

@@ -43,7 +43,10 @@ export const stationBuildingUpgradeFinalizeEventHandler: DomainEventHandlerDefin
     }
 
     await touchStationSimulationTime(input.tx, input.stationId, input.now)
-    const buildingName = await resolveBuildingDisplayName(updatedBuilding.buildingType)
+    const buildingName = resolveBuildingDisplayName(
+      input.services.catalog,
+      updatedBuilding.buildingType,
+    )
     await createPlayerJournalEntry(input.tx, {
       stationId: input.stationId,
       eventType: 'station.building.upgrade.finalize.v1',

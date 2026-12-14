@@ -1,6 +1,6 @@
 import { eq, sql } from 'drizzle-orm'
 import { asteroid, miningOperations } from '../../../db/schema.js'
-import { loadAsteroidCompositionByTemplateId } from '../../mining-config.service.js'
+import { asteroidCompositionForTemplate } from '../../mining-config.service.js'
 import type { AppServices } from '../../../types/api.js'
 import { createPlayerJournalEntry, formatJournalResourceList } from '../../journal.service.js'
 import {
@@ -73,8 +73,10 @@ export const stationMiningRigReturnedEventHandler: DomainEventHandlerDefinition<
     }> = []
 
     if (asteroidRow && operationRow.quantity > 0) {
-      const compositionByTemplateId = await loadAsteroidCompositionByTemplateId()
-      const composition = compositionByTemplateId.get(asteroidRow.templateId)
+      const composition = asteroidCompositionForTemplate(
+        input.services.catalog,
+        asteroidRow.templateId,
+      )
       if (composition) {
         const allocations = allocateResourceBreakdown(operationRow.quantity, composition)
         await creditStationInventory(input.tx, {
@@ -106,7 +108,8 @@ export const stationMiningRigReturnedEventHandler: DomainEventHandlerDefinition<
 
     await touchStationSimulationTime(input.tx, input.stationId, input.now)
     if (journalResourceEntries.length > 0) {
-      const formattedResources = await formatJournalResourceList(
+      const formattedResources = formatJournalResourceList(
+        input.services.catalog,
         journalResourceEntries.map((resource) => [resource.resource_key, resource.amount]),
       )
       if (formattedResources.length > 0) {

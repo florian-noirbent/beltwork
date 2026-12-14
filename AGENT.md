@@ -62,9 +62,9 @@ Out of scope:
 
 ## Initial Module Boundaries
 - `apps/web`: React UI
-- `apps/api`: HTTP API + event processing
-- `packages/domain`: shared types and pure simulation functions
-- `packages/db`: schema and migrations
+- `apps/api`: HTTP API + event processing (also owns the database schema and migrations)
+- `packages/game-config`: schemas, typed catalog and loader for `gameconfig/*.json`
+- `packages/domain` (planned): shared types and pure simulation functions
 
 ## Definition of Done (v1)
 - First visit can start instantly via login page `Start now` button.

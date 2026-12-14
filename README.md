@@ -17,7 +17,8 @@ Monorepo for the Beltwork web client and API.
 
 - `apps/web`: React app
 - `apps/api`: Fastify API
-- `gameconfig`: game data/configuration files
+- `packages/game-config`: schemas, typed catalog and loader for the game config
+- `gameconfig`: game data/configuration files (described in `gameconfig/README.md`)
 
 ## Prerequisites
 
@@ -73,6 +74,13 @@ npm run typecheck
 
 `npm run lint` fails until the web lint work (roadmap items P0-02a and P0-02b) lands, because
 `apps/web` still has lint errors. `npm run lint --workspace @beltwork/api` covers the API alone.
+
+Validate the game config (also checked by the API at boot, which refuses to start on an
+invalid config):
+
+```bash
+npm run config:validate
+```
 
 Run all checks:
 
@@ -194,6 +202,9 @@ Build and run API + Postgres:
 ```bash
 docker compose up --build api postgres
 ```
+
+The API image contains `gameconfig/` (at `/app/gameconfig`, set by `GAME_CONFIG_DIR`) and
+validates it at start.
 
 Stop containers:
 

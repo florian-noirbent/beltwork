@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { buildServer } from './server.js'
+import { testGameConfig } from './test/testGameConfig.js'
 
 describe('buildServer', () => {
   it('no longer serves the removed /v1/factories routes', async () => {
     const app = buildServer({
+      ...testGameConfig,
       checkReadiness: async () => {},
     })
 

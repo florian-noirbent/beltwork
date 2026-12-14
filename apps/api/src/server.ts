@@ -15,7 +15,7 @@ import { buildGameDomainEventHandlerRegistry } from './services/domain-events/ga
 /**
  * Builds the service container shared by routes and the domain events agent.
  *
- * @param options Optional dependency overrides, mainly used by tests.
+ * @param options The game config, and optional dependency overrides used by tests.
  * @param logger Logger for services; the server passes its own Fastify logger.
  * @returns Service container.
  */
@@ -26,6 +26,8 @@ function createAppServices(options: BuildServerOptions, logger: AppLogger): AppS
     env,
     checkReadiness: options.checkReadiness ?? checkDatabaseConnection,
     verifyGoogleIdToken: options.verifyGoogleIdToken ?? createDefaultVerifyGoogleIdToken(env),
+    catalog: options.catalog,
+    miningDockRig: options.miningDockRig,
     domainEventHandlers: buildGameDomainEventHandlerRegistry(),
   }
 }
@@ -33,10 +35,10 @@ function createAppServices(options: BuildServerOptions, logger: AppLogger): AppS
 /**
  * Creates and configures the Fastify API instance and its services.
  *
- * @param options Optional dependency overrides, mainly used by tests.
+ * @param options The game config, and optional dependency overrides used by tests.
  * @returns Configured Fastify server instance and the services it uses.
  */
-export function buildServerWithServices(options: BuildServerOptions = {}) {
+export function buildServerWithServices(options: BuildServerOptions) {
   const app = Fastify({
     logger: true,
   })
@@ -61,7 +63,13 @@ export function buildServerWithServices(options: BuildServerOptions = {}) {
   }
 }
 
-export function buildServer(options: BuildServerOptions = {}) {
+/**
+ * Creates the Fastify API instance, without exposing its services.
+ *
+ * @param options The game config, and optional dependency overrides used by tests.
+ * @returns Configured Fastify server instance.
+ */
+export function buildServer(options: BuildServerOptions) {
   const { app } = buildServerWithServices(options)
   return app
 }

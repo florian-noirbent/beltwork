@@ -1,0 +1,38 @@
+{
+  "name": "@beltwork/game-config",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Zod schemas, typed catalog and loader for the Beltwork gameconfig/ files",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@beltwork/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./loader": {
+      "@beltwork/source": "./src/loader.ts",
+      "types": "./dist/loader.d.ts",
+      "default": "./dist/loader.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "validate": "tsx src/cli/validate.ts"
+  },
+  "dependencies": {
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "tsx": "^4.20.6",
+    "typescript": "~5.9.3",
+    "vitest": "^4.0.7"
+  }
+}
