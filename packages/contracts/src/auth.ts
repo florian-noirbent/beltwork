@@ -3,6 +3,7 @@ import { entityIdSchema } from './common.js'
 import {
   apiErrorSchema,
   invalidPayloadErrorSchema,
+  rateLimitedErrorSchema,
   type ApiErrorCode,
   unauthorizedErrorSchema,
   UNAUTHORIZED_ERROR_CODE,
@@ -99,6 +100,7 @@ const loginExchange = {
     400: invalidPayloadErrorSchema,
     401: apiErrorSchema(['invalid_credentials']),
     404: playerNotFoundErrorSchema,
+    429: rateLimitedErrorSchema,
   },
 } as const
 
@@ -118,6 +120,7 @@ export const authRoutes = {
     responses: {
       200: authenticatedSessionResponseSchema,
       404: playerNotFoundErrorSchema,
+      429: rateLimitedErrorSchema,
     },
   },
   login: {
@@ -142,6 +145,7 @@ export const authRoutes = {
       400: invalidPayloadErrorSchema,
       401: apiErrorSchema(GOOGLE_TOKEN_ERROR_CODES),
       404: playerNotFoundErrorSchema,
+      429: rateLimitedErrorSchema,
     },
   },
   googleLink: {
@@ -155,6 +159,7 @@ export const authRoutes = {
       401: apiErrorSchema([UNAUTHORIZED_ERROR_CODE, ...GOOGLE_TOKEN_ERROR_CODES]),
       404: playerNotFoundErrorSchema,
       409: apiErrorSchema(['google_identity_in_use', 'email_already_used']),
+      429: rateLimitedErrorSchema,
     },
   },
   accountSettings: {
@@ -168,6 +173,7 @@ export const authRoutes = {
       401: unauthorizedErrorSchema,
       404: playerNotFoundErrorSchema,
       409: apiErrorSchema(['email_already_used']),
+      429: rateLimitedErrorSchema,
     },
   },
   logout: {

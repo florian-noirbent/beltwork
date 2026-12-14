@@ -56,4 +56,23 @@ describe('API boot', () => {
     expect(result.stderr).toContain('  - market.json: no schema covers this file')
     expect(result.stdout).not.toContain('Server listening')
   }, 30_000)
+  it('refuses to start in production with the default session secret and no web app origin', async () => {
+    const result = await runApi({
+      NODE_ENV: 'production',
+      // Both set explicitly, so a local .env file cannot supply other values (dotenv never
+      // overrides a variable that is set). An empty WEB_APP_URL counts as not set.
+      SESSION_COOKIE_SECRET: 'dev-change-me-session-secret',
+      WEB_APP_URL: '',
+      PORT: '0',
+    })
+
+    expect(result.code).not.toBe(0)
+    expect(result.stderr).toContain(
+      '- SESSION_COOKIE_SECRET: must be set in production: the default secret is public',
+    )
+    expect(result.stderr).toContain(
+      '- WEB_APP_URL: must be set in production: it is the only origin CORS allows',
+    )
+    expect(result.stdout).not.toContain('Server listening')
+  }, 30_000)
 })

@@ -13,17 +13,20 @@ the schema of the same name (`stationSnapshotResponseSchema` gives `StationSnaps
 
 Every route handles a request in the same order:
 
-1. A route that returns `401 unauthorized` checks the session cookie first. Without a valid
+1. A route that returns `429 rate_limited` checks the request budget of the client first (section
+   1.2). Over budget, it answers `429 rate_limited`, before the session or any input is read.
+2. A route that returns `401 unauthorized` checks the session cookie next. Without a valid
    session it answers `401 unauthorized`, even when the inputs are also invalid.
-2. The inputs the contract declares are validated in the order path parameters, query, body.
+3. The inputs the contract declares are validated in the order path parameters, query, body.
    When any is invalid the route answers `400 invalid_payload`, and `details` lists the issues of
    every invalid input, in that order. With a single invalid input, `details` holds exactly the Zod
    issues of that input. Inputs a route does not declare are ignored.
-3. The handler runs and answers `200`, or one of the other statuses its contract declares.
+4. The handler runs and answers `200`, or one of the other statuses its contract declares.
 
-Before step 1, Fastify reads the body of every `POST` and `PATCH` request that sends one, so a
-malformed JSON body answers `400 invalid_payload` even on a route that needs a session or reads
-no body (section 3.2).
+Between steps 1 and 2, Fastify reads the body of every `POST` and `PATCH` request that sends one,
+so a malformed JSON body answers `400 invalid_payload` even on a route that needs a session or
+reads no body (section 3.2). A client over its budget gets `429 rate_limited` instead: the body is
+not read.
 
 The **Contract** column names the entry in `apiRoutes`. The schemas are exported from the
 package root. The contract test `apps/api/src/routes/contracts.test.ts` checks that the served
@@ -50,16 +53,24 @@ Contracts: `apiRoutes.auth` (`packages/contracts/src/auth.ts`). Every `200` body
 `authenticatedSessionResponseSchema` (`{ "authenticated": true, "profile": AuthProfile }`),
 except the two routes that say otherwise.
 
-| Method | Path                               | Contract           | Purpose                                           | Body schema                    | Errors                                                                                                                                                                     |
-| ------ | ---------------------------------- | ------------------ | ------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/v1/session/bootstrap`            | `sessionBootstrap` | Resolve auth state from the session cookie.       | none                           | none. `200` body: `sessionBootstrapResponseSchema` (`{ "authenticated": false }` or the authenticated body)                                                                |
-| `POST` | `/v1/session/start-now`            | `startNow`         | Create guest player, station and session.         | none                           | `404 player_not_found`                                                                                                                                                     |
-| `POST` | `/v1/auth/login`                   | `login`            | Email and password login.                         | `loginRequestSchema`           | `400 invalid_payload`, `401 invalid_credentials`, `404 player_not_found`                                                                                                   |
-| `POST` | `/auth/login`                      | `loginAlias`       | Alias for `/v1/auth/login`.                       | `loginRequestSchema`           | same as `/v1/auth/login`                                                                                                                                                   |
-| `POST` | `/v1/auth/google`                  | `googleSignIn`     | Google sign-in, creating the player if needed.    | `googleIdTokenRequestSchema`   | `400 invalid_payload`, `401 invalid_google_token \| google_email_not_verified`, `404 player_not_found`                                                                     |
-| `POST` | `/v1/settings/account`             | `accountSettings`  | Rename, or save email and password.               | `accountSettingsRequestSchema` | `400 invalid_payload`, `401 unauthorized`, `404 player_not_found`, `409 email_already_used`                                                                                |
-| `POST` | `/v1/settings/account/google-link` | `googleLink`       | Link a Google identity to the current account.    | `googleIdTokenRequestSchema`   | `400 invalid_payload`, `401 unauthorized \| invalid_google_token \| google_email_not_verified`, `404 player_not_found`, `409 google_identity_in_use \| email_already_used` |
-| `POST` | `/v1/session/logout`               | `logout`           | Revoke the session, if any, and clear the cookie. | none                           | none. `200` body: `logoutResponseSchema` (`{ "ok": true }`)                                                                                                                |
+| Method | Path                               | Contract           | Purpose                                           | Body schema                    | Errors                                                                                                                                                                                         |
+| ------ | ---------------------------------- | ------------------ | ------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/v1/session/bootstrap`            | `sessionBootstrap` | Resolve auth state from the session cookie.       | none                           | none. `200` body: `sessionBootstrapResponseSchema` (`{ "authenticated": false }` or the authenticated body)                                                                                    |
+| `POST` | `/v1/session/start-now`            | `startNow`         | Create guest player, station and session.         | none                           | `404 player_not_found`, `429 rate_limited`                                                                                                                                                     |
+| `POST` | `/v1/auth/login`                   | `login`            | Email and password login.                         | `loginRequestSchema`           | `400 invalid_payload`, `401 invalid_credentials`, `404 player_not_found`, `429 rate_limited`                                                                                                   |
+| `POST` | `/auth/login`                      | `loginAlias`       | Alias for `/v1/auth/login`.                       | `loginRequestSchema`           | same as `/v1/auth/login`                                                                                                                                                                       |
+| `POST` | `/v1/auth/google`                  | `googleSignIn`     | Google sign-in, creating the player if needed.    | `googleIdTokenRequestSchema`   | `400 invalid_payload`, `401 invalid_google_token \| google_email_not_verified`, `404 player_not_found`, `429 rate_limited`                                                                     |
+| `POST` | `/v1/settings/account`             | `accountSettings`  | Rename, or save email and password.               | `accountSettingsRequestSchema` | `400 invalid_payload`, `401 unauthorized`, `404 player_not_found`, `409 email_already_used`, `429 rate_limited`                                                                                |
+| `POST` | `/v1/settings/account/google-link` | `googleLink`       | Link a Google identity to the current account.    | `googleIdTokenRequestSchema`   | `400 invalid_payload`, `401 unauthorized \| invalid_google_token \| google_email_not_verified`, `404 player_not_found`, `409 google_identity_in_use \| email_already_used`, `429 rate_limited` |
+| `POST` | `/v1/session/logout`               | `logout`           | Revoke the session, if any, and clear the cookie. | none                           | none. `200` body: `logoutResponseSchema` (`{ "ok": true }`)                                                                                                                                    |
+
+Rate limit: the routes that sign in, create a guest or change credentials (every route of this
+table except `sessionBootstrap` and `logout`) declare `429 rate_limited` (`rateLimitedErrorSchema`),
+and the API limits exactly the routes that declare it (`apps/api/src/http/rate-limit.ts`). They
+share one budget per client IP address: `AUTH_RATE_LIMIT_MAX` requests (default 20) per
+`AUTH_RATE_LIMIT_WINDOW_MS` (default 60 000 ms), counted in the memory of the API process. Every
+request counts, invalid ones included. Responses of these routes carry `x-ratelimit-limit`,
+`x-ratelimit-remaining` and `x-ratelimit-reset`; a `429` also carries `retry-after`, in seconds.
 
 `AuthProfile` (`authProfileSchema`): `id`, `display_name`, `auth_type` (`guest`, `local` or
 `google`), `email`, `google_linked`, `google_linked_email`. `email` and `google_linked_email` are
@@ -323,6 +334,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `operation_not_recallable`     | `409`  | The mining operation is already returning                                           |
 | `payload_too_large`            | `413`  | The body is larger than Fastify's body limit (1 MiB)                                |
 | `unsupported_media_type`       | `415`  | The body's content type has no parser (the API reads JSON and plain text)           |
+| `rate_limited`                 | `429`  | The client used its budget on the rate-limited routes (section 1.2)                 |
 | `request_header_too_large`     | `431`  | The request headers exceed the HTTP server's limit (16 KiB by default)              |
 | `internal_error`               | `500`  | Any unexpected failure                                                              |
 
@@ -384,8 +396,11 @@ Responses that are not the envelope, or not complete:
 Routes and services never choose an error status. They throw `ApiError`
 (`apps/api/src/errors/api-error.ts`) with a code; `StationBuildError` and `MiningOperationError`
 are subclasses that narrow the codes of the station and mining commands. The codes of section 3.2
-other than `invalid_payload` (`RESERVED_ERROR_CODES`) cannot be thrown: only the error handler
-sends them. One error handler (`apps/api/src/http/error-handler.ts`) answers every error: an
+other than `invalid_payload`, and `rate_limited`, are reserved (`RESERVED_ERROR_CODES`) and cannot
+be thrown: only the error handler sends the first, and only the rate-limit hook
+(`apps/api/src/http/rate-limit.ts`) sends `429 rate_limited`, before the session check and the
+handler, with the error handler's send path (`sendErrorCode`). The contracts of the rate-limited
+routes declare `rate_limited`, unlike the codes of section 3.2. One error handler (`apps/api/src/http/error-handler.ts`) answers every error: an
 `ApiError` with the status of its code, the Fastify errors of section 3.2 with their code, and
 anything else with `500 internal_error`.
 

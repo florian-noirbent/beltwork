@@ -3,6 +3,19 @@
 This document describes the current PostgreSQL schema implemented in
 `apps/api/src/db/schema.ts` and migrations in `apps/api/drizzle/*`.
 
+## Lifecycle
+
+- `npm run db:migrate` applies the pending migrations (Drizzle's migrator, which records them in
+  `drizzle.__drizzle_migrations`).
+- A migrated database is empty. `npm run world:bootstrap` makes it playable: today it fills
+  `asteroid` up to `target_non_depleted_asteroids` non-depleted rows. It only adds what is
+  missing, so it is safe to run again; each run replaces the asteroids depleted since the last.
+- `npm run db:reset` drops the `public` and `drizzle` schemas, applies every migration and runs
+  the world bootstrap. It prints the target first, refuses `NODE_ENV=production`, and refuses a
+  host other than `localhost`, `127.0.0.1` or `::1` unless run as `npm run db:reset -- --force`.
+  Until the first public deployment, a change may require it (roadmap section 3.8).
+- Docker Compose runs the migration and the bootstrap as one-shot services before the API starts.
+
 ## Migration Notes (Station Layout)
 
 - `0004_stormy_mimic.sql` introduced `stations.building_layout` (`jsonb`) during the temporary
@@ -142,7 +155,8 @@ Key constraints:
 
 ### `asteroid`
 
-Purpose: runtime asteroid entities in world space.
+Purpose: runtime asteroid entities in world space. Created by the world bootstrap
+(`topUpAsteroidBelt`), never by a route.
 
 Key constraints:
 

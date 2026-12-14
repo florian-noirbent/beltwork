@@ -1,0 +1,181 @@
+import { z } from 'zod'
+
+/**
+ * Session cookie secret used when `SESSION_COOKIE_SECRET` is not set. It is public (it is in this
+ * file), so it is accepted outside production only.
+ */
+export const DEVELOPMENT_SESSION_COOKIE_SECRET = 'dev-change-me-session-secret'
+
+/** Shortest `SESSION_COOKIE_SECRET` accepted in production. */
+export const MIN_PRODUCTION_SESSION_COOKIE_SECRET_LENGTH = 32
+
+/** An empty variable (`NAME=` in a `.env` file) counts as not set. */
+const emptyAsUnset = (value: unknown) => (value === '' ? undefined : value)
+
+/**
+ * Address names that `proxy-addr` (Fastify's `trustProxy`) accepts in place of an address:
+ * `loopback`, `linklocal` and `uniquelocal`.
+ */
+const PROXY_ADDRESS_PRESETS = ['loopback', 'linklocal', 'uniquelocal'] as const
+
+/** One trusted proxy: an IP address, a CIDR range or a `proxy-addr` preset name. */
+const trustedProxySchema = z.union([
+  z.ipv4(),
+  z.ipv6(),
+  z.cidrv4(),
+  z.cidrv6(),
+  z.enum(PROXY_ADDRESS_PRESETS),
+])
+
+/**
+ * `TRUST_PROXY`, the `trustProxy` option of Fastify: which hops in front of the API may set
+ * `X-Forwarded-For`, so `request.ip` (the rate-limit key) is the client and not the proxy.
+ *
+ * - Not set, empty or `false`: `false`, trust no proxy. `request.ip` is the socket address.
+ * - `true`: trust every hop. Only safe when the API cannot be reached except through the proxy.
+ * - A positive integer: trust that many hops from the API.
+ * - A comma-separated list of IP addresses, CIDR ranges or `loopback`, `linklocal`,
+ *   `uniquelocal`: trust the hops at those addresses.
+ */
+const trustProxySchema = z.preprocess(
+  emptyAsUnset,
+  z
+    .string()
+    .optional()
+    .transform((value, context): boolean | number | string[] => {
+      const trimmed = value?.trim().toLowerCase() ?? 'false'
+      if (trimmed === 'false') {
+        return false
+      }
+      if (trimmed === 'true') {
+        return true
+      }
+      if (/^\d+$/.test(trimmed)) {
+        const hops = Number(trimmed)
+        if (hops === 0) {
+          context.addIssue({ code: 'custom', message: 'must be a positive hop count, or false' })
+          return z.NEVER
+        }
+        return hops
+      }
+      const entries = trimmed.split(',').map((entry) => entry.trim())
+      const invalid = entries.filter((entry) => !trustedProxySchema.safeParse(entry).success)
+      if (invalid.length > 0) {
+        context.addIssue({
+          code: 'custom',
+          message: `must be true, false, a hop count, or a comma-separated list of IP addresses, CIDR ranges or ${PROXY_ADDRESS_PRESETS.join(', ')}; invalid: ${invalid.map((entry) => JSON.stringify(entry)).join(', ')}`,
+        })
+        return z.NEVER
+      }
+      return entries
+    }),
+)
+
+/**
+ * Environment schema for API process configuration.
+ *
+ * Outside production every variable has a default that suits local development: the default
+ * session secret, and CORS that reflects any origin. In production the process refuses to start
+ * with the default (or a short) session secret, or without `WEB_APP_URL`, the only origin CORS
+ * then allows.
+ */
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().default(3000),
+    DATABASE_URL: z.string().default('postgresql://postgres:postgres@localhost:5433/beltwork'),
+    DATABASE_URL_TEST: z
+      .string()
+      .default('postgresql://postgres:postgres@localhost:5433/beltwork_test'),
+    SESSION_COOKIE_SECRET: z.string().default(DEVELOPMENT_SESSION_COOKIE_SECRET),
+    SESSION_COOKIE_NAME: z.string().default('beltwork_session'),
+    /**
+     * Origin of the web app, such as `https://beltwork.example`: the only origin CORS allows in
+     * production. A path or trailing slash is dropped. Optional outside production, where CORS
+     * reflects any origin.
+     */
+    WEB_APP_URL: z.preprocess(
+      emptyAsUnset,
+      z
+        .url({ protocol: /^https?$/ })
+        .transform((url) => new URL(url).origin)
+        .optional(),
+    ),
+    /** Requests one client (IP address) may send to the rate-limited routes per window. */
+    AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+    /** Length of the rate-limit window, in milliseconds. */
+    AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
+    /** Reverse proxies whose `X-Forwarded-For` is trusted (`trustProxySchema`). Default: none. */
+    TRUST_PROXY: trustProxySchema,
+    GOOGLE_CLIENT_ID: z.string().default(''),
+    GOOGLE_ALLOWED_ISSUERS: z.string().default('accounts.google.com,https://accounts.google.com'),
+    /** Directory of the game config files. Defaults to the repository's `gameconfig/`. */
+    GAME_CONFIG_DIR: z.string().min(1).optional(),
+  })
+  .superRefine((values, context) => {
+    if (values.NODE_ENV !== 'production') {
+      return
+    }
+
+    if (values.SESSION_COOKIE_SECRET === DEVELOPMENT_SESSION_COOKIE_SECRET) {
+      context.addIssue({
+        code: 'custom',
+        path: ['SESSION_COOKIE_SECRET'],
+        message: 'must be set in production: the default secret is public',
+      })
+    } else if (values.SESSION_COOKIE_SECRET.length < MIN_PRODUCTION_SESSION_COOKIE_SECRET_LENGTH) {
+      context.addIssue({
+        code: 'custom',
+        path: ['SESSION_COOKIE_SECRET'],
+        message: `must be at least ${MIN_PRODUCTION_SESSION_COOKIE_SECRET_LENGTH} characters in production`,
+      })
+    }
+
+    if (values.WEB_APP_URL === undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['WEB_APP_URL'],
+        message: 'must be set in production: it is the only origin CORS allows',
+      })
+    }
+  })
+
+/** Parsed and validated environment configuration. */
+export type Env = z.output<typeof envSchema>
+
+/** The environment is invalid. The message lists every issue as `NAME: problem`, one per line. */
+export class EnvConfigError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'EnvConfigError'
+  }
+}
+
+/**
+ * Validates environment variables and applies the defaults.
+ *
+ * @param source Variables to read, such as `process.env`.
+ * @returns The parsed configuration.
+ * @throws EnvConfigError listing every invalid or refused variable.
+ */
+export function parseEnv(source: Record<string, string | undefined>): Env {
+  const result = envSchema.safeParse(source)
+  if (!result.success) {
+    const issues = result.error.issues.map((issue) => `- ${issue.path.join('.')}: ${issue.message}`)
+    throw new EnvConfigError(`Invalid environment:\n${issues.join('\n')}`)
+  }
+  return result.data
+}
+
+/**
+ * Connection string of the database this process uses: `DATABASE_URL_TEST` when `NODE_ENV` is
+ * `test`, `DATABASE_URL` otherwise.
+ *
+ * @param env Parsed environment.
+ * @returns The connection string.
+ */
+export function activeDatabaseUrl(
+  env: Pick<Env, 'NODE_ENV' | 'DATABASE_URL' | 'DATABASE_URL_TEST'>,
+): string {
+  return env.NODE_ENV === 'test' ? env.DATABASE_URL_TEST : env.DATABASE_URL
+}

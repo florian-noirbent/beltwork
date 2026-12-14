@@ -5,3 +5,7 @@ dist
 .git
 .vscode
 coverage
+.env
+**/.env
+**/.env.*
+!**/.env.example

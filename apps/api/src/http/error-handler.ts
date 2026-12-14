@@ -2,6 +2,7 @@ import { STATUS_CODES } from 'node:http'
 import type { Socket } from 'node:net'
 import {
   API_ERROR_STATUS,
+  INVALID_PAYLOAD_ERROR_CODE,
   type ApiErrorCode,
   type ApiErrorDetail,
   type ApiErrorResponse,
@@ -28,6 +29,9 @@ import { isApiError } from '../errors/api-error.js'
  *   `400 invalid_payload`, `408 request_timeout` or `431 request_header_too_large`.
  * - Anything else is a bug or an outage: it is logged with the request id, and the client gets
  *   `500 internal_error` with no message, stack or SQL.
+ *
+ * A hook that answers a request itself with an error code (the rate limit's `429 rate_limited`)
+ * sends it with `sendErrorCode`, through the same path.
  *
  * The body is serialized here and sent as a string, so Fastify's serializer never runs on the
  * error path: when it fails, Fastify falls back to its default error handler, whose body carries
@@ -126,6 +130,25 @@ function sendResponse(request: FastifyRequest, reply: FastifyReply, response: Er
   }
 
   void reply.code(status).type(JSON_CONTENT_TYPE).send(json)
+}
+
+/**
+ * Sends the error response of a code, with the status `API_ERROR_STATUS` gives it, through the
+ * path the error handler uses. For a hook that answers the request itself, before any handler
+ * runs: `return sendErrorCode(request, reply, 'rate_limited')`.
+ *
+ * @param request Request to answer, for its logger.
+ * @param reply Reply to send.
+ * @param code Error code. Not `invalid_payload`, whose envelope needs `details`.
+ * @returns The reply, sent.
+ */
+export function sendErrorCode(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  code: Exclude<ApiErrorCode, typeof INVALID_PAYLOAD_ERROR_CODE>,
+): FastifyReply {
+  sendResponse(request, reply, errorResponse(code))
+  return reply
 }
 
 /**

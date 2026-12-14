@@ -59,6 +59,9 @@ Out of scope:
 - Never trust client-provided `player_id`; read identity from server-validated cookie/session.
 - Keep UI simple and legible (lists/cards/forms first, no heavy animation dependency).
 - Add tests for economy math and catch-up functions before UI refinements.
+- Put world setup (asteroid belt, later system accounts) in the idempotent world bootstrap
+  (`npm run world:bootstrap`, `apps/api/src/services/world-bootstrap.service.ts`), not in routes
+  or migrations.
 
 ## Initial Module Boundaries
 - `apps/web`: React UI

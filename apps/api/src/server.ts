@@ -1,10 +1,10 @@
 import Fastify from 'fastify'
-import cors from '@fastify/cors'
 import { env } from './config.js'
 import { db, checkDatabaseConnection } from './db/client.js'
 import type { AppLogger, AppServices, BuildServerOptions } from './types/api.js'
 import { createDefaultVerifyGoogleIdToken } from './utils/google.js'
 import { answerClientError, registerErrorHandler, sendErrorResponse } from './http/error-handler.js'
+import { httpServerOptions, registerHttpPlugins } from './http/plugins.js'
 import { registerApiRoutes } from './routes/index.js'
 import { logSerializers } from './utils/log-serializers.js'
 import { buildGameDomainEventHandlerRegistry } from './services/domain-events/game-domain-event-registry.js'
@@ -40,16 +40,12 @@ export function buildServerWithServices(options: BuildServerOptions) {
     logger: { serializers: logSerializers },
     frameworkErrors: sendErrorResponse,
     clientErrorHandler: answerClientError,
+    ...httpServerOptions(env),
   })
   const services = createAppServices(options, app.log)
 
   registerErrorHandler(app)
-
-  void app.register(cors, {
-    origin: true,
-    credentials: true,
-    methods: ['GET', 'HEAD', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-  })
+  registerHttpPlugins(app, services.env)
 
   registerApiRoutes(app, services)
 

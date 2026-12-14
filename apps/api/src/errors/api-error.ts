@@ -8,10 +8,17 @@ import {
 } from '@beltwork/contracts'
 
 /**
- * Codes only the error handler sends (`http/error-handler.ts`), for failures outside any route
- * contract: no route, a body or request the server cannot read, an unexpected error. A route or
- * service never throws them: a handler that cannot go on for a reason no contract declares has a
- * bug, which answers `500 internal_error` through the unexpected-error path, with a log line.
+ * Codes no route or service throws, because the API sends them outside any handler:
+ *
+ * - The error handler (`http/error-handler.ts`) sends `not_found`, `payload_too_large`,
+ *   `unsupported_media_type`, `request_timeout`, `request_header_too_large` and
+ *   `internal_error`, for failures outside any route contract: no route, a body or request the
+ *   server cannot read, an unexpected error (`requestErrorResponses`). A handler that cannot go on
+ *   for a reason no contract declares has a bug, which answers `500 internal_error` through the
+ *   unexpected-error path, with a log line.
+ * - The rate-limit hook (`http/rate-limit.ts`) sends `rate_limited`, before the handler runs.
+ *   The contracts of the rate-limited routes declare it, but a handler throwing it would claim a
+ *   budget the hook did not count.
  *
  * `invalid_payload` is not one of them: routes throw it for their own input rules (account
  * settings, journal cursor) and `registerContractRoute` for contract validation, and every route
@@ -24,9 +31,10 @@ export const RESERVED_ERROR_CODES = [
   'request_timeout',
   'request_header_too_large',
   'internal_error',
+  'rate_limited',
 ] as const satisfies readonly ApiErrorCode[]
 
-/** A code only the error handler sends, from `RESERVED_ERROR_CODES`. */
+/** A code no handler throws, from `RESERVED_ERROR_CODES`. */
 export type ReservedErrorCode = (typeof RESERVED_ERROR_CODES)[number]
 
 /** A code that routes and services can throw with an `ApiError`. */

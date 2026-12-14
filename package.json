@@ -19,6 +19,9 @@
     "check": "npm run format:check && npm run lint && npm run typecheck && npm run config:validate && npm run test && npm run build",
     "db:generate": "npm run db:generate --workspace @beltwork/api",
     "db:migrate": "npm run db:migrate --workspace @beltwork/api",
+    "db:reset": "npm run db:reset --workspace @beltwork/api --",
+    "world:bootstrap": "npm run world:bootstrap --workspace @beltwork/api",
+    "asteroids:generate": "npm run asteroids:generate --workspace @beltwork/api",
     "config:validate": "npm run validate --workspace @beltwork/game-config",
     "assets:generate": "node scripts/generate-assets-openai.mjs",
     "assets:generate:openai": "node scripts/generate-assets-openai.mjs --provider openai",
@@ -29,8 +32,7 @@
     "assets:generate:pages:openai": "node scripts/generate-assets.mjs --target pages --provider openai",
     "assets:generate:game": "node scripts/generate-assets.mjs --target game",
     "assets:generate:game:dry-run": "node scripts/generate-assets.mjs --target game --dry-run",
-    "prepare": "husky",
-    "asteroids:generate": "npm run asteroids:generate --workspace @beltwork/api"
+    "prepare": "husky"
   },
   "engines": {
     "node": ">=22.0.0"

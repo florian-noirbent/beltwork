@@ -91,8 +91,6 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - name: Apply migrations to the test database
-        # drizzle-kit reads DATABASE_URL, so point it at the test database for this step only.
+        # With NODE_ENV=test, db:migrate targets DATABASE_URL_TEST.
         run: npm run db:migrate --workspace @beltwork/api
-        env:
-          DATABASE_URL: ${{ env.DATABASE_URL_TEST }}
       - run: npm test --workspace @beltwork/api

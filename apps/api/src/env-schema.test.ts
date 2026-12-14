@@ -1,0 +1,148 @@
+import { describe, expect, it } from 'vitest'
+import {
+  DEVELOPMENT_SESSION_COOKIE_SECRET,
+  EnvConfigError,
+  MIN_PRODUCTION_SESSION_COOKIE_SECRET_LENGTH,
+  parseEnv,
+} from './env-schema.js'
+
+const productionSecret = 'x'.repeat(MIN_PRODUCTION_SESSION_COOKIE_SECRET_LENGTH)
+
+/** A production environment that passes every check, to break one variable at a time. */
+const validProduction = {
+  NODE_ENV: 'production',
+  SESSION_COOKIE_SECRET: productionSecret,
+  WEB_APP_URL: 'https://beltwork.example',
+}
+
+/**
+ * Message of the error `parseEnv` throws for an environment.
+ *
+ * @param source Variables to parse.
+ * @returns The `EnvConfigError` message.
+ */
+function refusal(source: Record<string, string | undefined>): string {
+  try {
+    parseEnv(source)
+  } catch (error) {
+    expect(error).toBeInstanceOf(EnvConfigError)
+    return (error as EnvConfigError).message
+  }
+  throw new Error('parseEnv accepted the environment')
+}
+
+describe('parseEnv', () => {
+  describe('outside production', () => {
+    it('defaults to development with the development secret and no web app origin', () => {
+      const env = parseEnv({})
+      expect(env.NODE_ENV).toBe('development')
+      expect(env.SESSION_COOKIE_SECRET).toBe(DEVELOPMENT_SESSION_COOKIE_SECRET)
+      expect(env.WEB_APP_URL).toBeUndefined()
+    })
+
+    it('accepts a short secret in test', () => {
+      expect(parseEnv({ NODE_ENV: 'test', SESSION_COOKIE_SECRET: 'short' }).NODE_ENV).toBe('test')
+    })
+
+    it('treats an empty WEB_APP_URL as not set', () => {
+      expect(parseEnv({ WEB_APP_URL: '' }).WEB_APP_URL).toBeUndefined()
+    })
+  })
+
+  describe('in production', () => {
+    it('accepts an explicit secret and web app origin', () => {
+      const env = parseEnv(validProduction)
+      expect(env.SESSION_COOKIE_SECRET).toBe(productionSecret)
+      expect(env.WEB_APP_URL).toBe('https://beltwork.example')
+    })
+
+    it('refuses a missing session secret, which falls back to the public default', () => {
+      expect(refusal({ ...validProduction, SESSION_COOKIE_SECRET: undefined })).toMatch(
+        /SESSION_COOKIE_SECRET: must be set in production: the default secret is public/,
+      )
+    })
+
+    it('refuses the default session secret set explicitly', () => {
+      expect(
+        refusal({ ...validProduction, SESSION_COOKIE_SECRET: DEVELOPMENT_SESSION_COOKIE_SECRET }),
+      ).toMatch(/the default secret is public/)
+    })
+
+    it('refuses a session secret shorter than the minimum', () => {
+      expect(
+        refusal({
+          ...validProduction,
+          SESSION_COOKIE_SECRET: 'x'.repeat(MIN_PRODUCTION_SESSION_COOKIE_SECRET_LENGTH - 1),
+        }),
+      ).toMatch(new RegExp(`at least ${MIN_PRODUCTION_SESSION_COOKIE_SECRET_LENGTH} characters`))
+    })
+
+    it('requires WEB_APP_URL as the CORS origin', () => {
+      expect(refusal({ ...validProduction, WEB_APP_URL: undefined })).toMatch(
+        /WEB_APP_URL: must be set in production: it is the only origin CORS allows/,
+      )
+      expect(refusal({ ...validProduction, WEB_APP_URL: '' })).toMatch(/WEB_APP_URL/)
+    })
+
+    it('lists every refusal at once', () => {
+      const message = refusal({ NODE_ENV: 'production' })
+      expect(message).toMatch(/SESSION_COOKIE_SECRET/)
+      expect(message).toMatch(/WEB_APP_URL/)
+    })
+  })
+
+  describe('WEB_APP_URL', () => {
+    it('keeps only the origin, the value CORS compares with the Origin header', () => {
+      expect(parseEnv({ WEB_APP_URL: 'http://localhost:5173/' }).WEB_APP_URL).toBe(
+        'http://localhost:5173',
+      )
+      expect(parseEnv({ WEB_APP_URL: 'https://beltwork.example/play' }).WEB_APP_URL).toBe(
+        'https://beltwork.example',
+      )
+    })
+
+    it('refuses a value that is not an http or https URL', () => {
+      expect(refusal({ WEB_APP_URL: 'localhost:5173' })).toMatch(/WEB_APP_URL/)
+      expect(refusal({ WEB_APP_URL: 'ftp://beltwork.example' })).toMatch(/WEB_APP_URL/)
+    })
+  })
+
+  describe('auth rate limit', () => {
+    it('defaults to 20 requests per minute', () => {
+      const env = parseEnv({})
+      expect(env.AUTH_RATE_LIMIT_MAX).toBe(20)
+      expect(env.AUTH_RATE_LIMIT_WINDOW_MS).toBe(60_000)
+    })
+
+    it('reads integers from the environment and refuses zero', () => {
+      expect(parseEnv({ AUTH_RATE_LIMIT_MAX: '5' }).AUTH_RATE_LIMIT_MAX).toBe(5)
+      expect(refusal({ AUTH_RATE_LIMIT_MAX: '0' })).toMatch(/AUTH_RATE_LIMIT_MAX/)
+      expect(refusal({ AUTH_RATE_LIMIT_WINDOW_MS: '1.5' })).toMatch(/AUTH_RATE_LIMIT_WINDOW_MS/)
+    })
+  })
+
+  describe('TRUST_PROXY', () => {
+    it('trusts no proxy by default', () => {
+      expect(parseEnv({}).TRUST_PROXY).toBe(false)
+      expect(parseEnv({ TRUST_PROXY: '' }).TRUST_PROXY).toBe(false)
+      expect(parseEnv({ TRUST_PROXY: 'false' }).TRUST_PROXY).toBe(false)
+    })
+
+    it('reads true, a hop count, or a list of addresses and ranges', () => {
+      expect(parseEnv({ TRUST_PROXY: 'TRUE' }).TRUST_PROXY).toBe(true)
+      expect(parseEnv({ TRUST_PROXY: '2' }).TRUST_PROXY).toBe(2)
+      expect(
+        parseEnv({ TRUST_PROXY: '10.0.0.1, 172.16.0.0/12,::1,fd00::/8,loopback' }).TRUST_PROXY,
+      ).toEqual(['10.0.0.1', '172.16.0.0/12', '::1', 'fd00::/8', 'loopback'])
+    })
+
+    it('refuses a zero hop count and entries that are not addresses or ranges', () => {
+      expect(refusal({ TRUST_PROXY: '0' })).toMatch(/TRUST_PROXY: must be a positive hop count/)
+      expect(refusal({ TRUST_PROXY: '10.0.0.1,proxy.internal' })).toMatch(
+        /TRUST_PROXY: .*invalid: "proxy.internal"/,
+      )
+      expect(refusal({ TRUST_PROXY: '10.0.0.0/33' })).toMatch(/TRUST_PROXY/)
+      expect(refusal({ TRUST_PROXY: 'yes' })).toMatch(/TRUST_PROXY/)
+    })
+  })
+})

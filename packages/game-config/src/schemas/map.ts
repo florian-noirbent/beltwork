@@ -33,9 +33,14 @@ export const stationSpawnRulesSchema = z.strictObject({
 
 export const asteroidSpawnRulesSchema = z.strictObject({
   template_selection: z.literal('weighted_random'),
-  /** Asteroids spawn once and are never refilled. */
+  /**
+   * Descriptive: no code reads it. The game has no in-game replenishment of depleted asteroids
+   * (roadmap item P5-04 adds it and removes this field), but the world bootstrap
+   * (`npm run world:bootstrap`) tops the belt up to `target_non_depleted_asteroids` on every run,
+   * so asteroids depleted since the last run are replaced then.
+   */
   spawn_once: z.boolean(),
-  /** Number of live asteroids that `npm run asteroids:generate` tops the belt up to. */
+  /** Number of live asteroids that the world bootstrap (`npm run world:bootstrap`) tops up to. */
   target_non_depleted_asteroids: positiveIntSchema,
 })
 
