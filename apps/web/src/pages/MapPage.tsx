@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react'
 import { useStation } from '../features/station/useStation'
-import type { MapElement, MapElementRef } from '../types/app'
+import type { MapElement, MapElementRef, MapWorldBounds } from '../types/app'
 import { AbstractPanel } from './map/panels/AbstractPanel'
-import { resolveRendererForElement } from './map/panels/entityRenderers'
+import { withMapEntityRenderer } from './map/panels/entityRenderers'
 import {
   clampMapCameraOffset,
   drawBackgroundAndWorldBorder,
@@ -11,11 +11,29 @@ import {
   findNearestEntityHit,
   type CameraState,
 } from './map/render/mapCanvas'
+import { useCanvasCamera, type CameraOffset, type CanvasSize } from './render/useCanvasCamera'
 
 const MIN_SCALE = 0.1
 const MAX_SCALE = 4
 const DRAG_THRESHOLD_MOUSE_PX = 4
 const DRAG_THRESHOLD_TOUCH_PX = 12
+const INITIAL_SCALE = 1
+
+function clampToWorld(
+  offset: CameraOffset,
+  scale: number,
+  canvasSize: CanvasSize,
+  worldBounds: MapWorldBounds,
+): CameraOffset {
+  return clampMapCameraOffset(
+    offset.x,
+    offset.y,
+    scale,
+    canvasSize.width,
+    canvasSize.height,
+    worldBounds,
+  )
+}
 
 export function MapPage() {
   const {
@@ -33,17 +51,32 @@ export function MapPage() {
   } = useStation()
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const containerRef = useRef<HTMLDivElement | null>(null)
   const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map())
   const dragStartRef = useRef({ x: 0, y: 0, offsetX: 0, offsetY: 0 })
   const didDragRef = useRef(false)
   const dragThresholdRef = useRef(DRAG_THRESHOLD_MOUSE_PX)
   const suppressNextSelectionRef = useRef(false)
-  const hasInitializedViewRef = useRef(false)
 
-  const [canvasSize, setCanvasSize] = useState<{ width: number; height: number } | null>(null)
-  const [scale, setScale] = useState(1)
-  const [offset, setOffset] = useState({ x: 0, y: 0 })
+  // Centre on the player station once both the canvas size and the player position are known.
+  const {
+    containerRef,
+    canvasSize,
+    view: { scale, offset },
+    setView,
+  } = useCanvasCamera({
+    scene: mapSnapshot.worldBounds,
+    getInitialView: (size) =>
+      playerAnchor
+        ? {
+            scale: INITIAL_SCALE,
+            offset: {
+              x: size.width / 2 - playerAnchor.x * INITIAL_SCALE,
+              y: size.height / 2 - playerAnchor.y * INITIAL_SCALE,
+            },
+          }
+        : null,
+    clampOffset: clampToWorld,
+  })
   const [isDragging, setIsDragging] = useState(false)
   const [hoveredElementRef, setHoveredElementRef] = useState<MapElementRef | null>(null)
   const [hoverPosition, setHoverPosition] = useState<{ x: number; y: number } | null>(null)
@@ -69,65 +102,6 @@ export function MapPage() {
       ),
     [mapSnapshot.asteroids],
   )
-
-  useEffect(() => {
-    const element = containerRef.current
-    if (!element) {
-      return
-    }
-
-    const measure = () => {
-      const rect = element.getBoundingClientRect()
-      setCanvasSize({
-        width: Math.max(1, Math.floor(rect.width)),
-        height: Math.max(1, Math.floor(rect.height)),
-      })
-    }
-
-    measure()
-    const observer = new ResizeObserver(measure)
-
-    observer.observe(element)
-    return () => {
-      observer.disconnect()
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!canvasSize || !playerAnchor || hasInitializedViewRef.current) {
-      return
-    }
-
-    const initialScale = 1
-    const centeredOffset = clampMapCameraOffset(
-      canvasSize.width / 2 - playerAnchor.x * initialScale,
-      canvasSize.height / 2 - playerAnchor.y * initialScale,
-      initialScale,
-      canvasSize.width,
-      canvasSize.height,
-      mapSnapshot.worldBounds,
-    )
-    setScale(initialScale)
-    setOffset(centeredOffset)
-    hasInitializedViewRef.current = true
-  }, [canvasSize, mapSnapshot.worldBounds, playerAnchor])
-
-  useEffect(() => {
-    if (!canvasSize || !hasInitializedViewRef.current) {
-      return
-    }
-
-    setOffset((previous) =>
-      clampMapCameraOffset(
-        previous.x,
-        previous.y,
-        scale,
-        canvasSize.width,
-        canvasSize.height,
-        mapSnapshot.worldBounds,
-      ),
-    )
-  }, [canvasSize, mapSnapshot.worldBounds, scale])
 
   useEffect(() => {
     if (!canvasSize) {
@@ -161,11 +135,10 @@ export function MapPage() {
     )
 
     for (const entity of mapEntities) {
-      const renderer = resolveRendererForElement(entity)
       drawEntity(
         context,
         entity,
-        renderer,
+        withMapEntityRenderer,
         camera,
         imageCacheRef.current,
         () => {
@@ -212,7 +185,7 @@ export function MapPage() {
   }
 
   function findNearestHit(worldX: number, worldY: number): MapElementRef | null {
-    return findNearestEntityHit(worldX, worldY, mapEntities, scale, resolveRendererForElement)
+    return findNearestEntityHit(worldX, worldY, mapEntities, scale, withMapEntityRenderer)
   }
 
   function handlePointerDown(event: PointerEvent<HTMLCanvasElement>) {
@@ -245,16 +218,13 @@ export function MapPage() {
       didDragRef.current = true
     }
 
-    setOffset(
-      clampMapCameraOffset(
-        dragStartRef.current.offsetX + deltaX,
-        dragStartRef.current.offsetY + deltaY,
-        scale,
-        canvasSize.width,
-        canvasSize.height,
-        mapSnapshot.worldBounds,
-      ),
-    )
+    setView({
+      scale,
+      offset: {
+        x: dragStartRef.current.offsetX + deltaX,
+        y: dragStartRef.current.offsetY + deltaY,
+      },
+    })
   }
 
   function handlePointerUp(event: PointerEvent<HTMLCanvasElement>) {
@@ -293,21 +263,18 @@ export function MapPage() {
     )
     const pointer = toWorldCoordinates(event.clientX, event.clientY)
     if (!pointer) {
-      setScale(nextScale)
+      setView({ scale: nextScale, offset })
       return
     }
 
-    setOffset(
-      clampMapCameraOffset(
-        pointer.screenX - pointer.x * nextScale,
-        pointer.screenY - pointer.y * nextScale,
-        nextScale,
-        canvasSize.width,
-        canvasSize.height,
-        mapSnapshot.worldBounds,
-      ),
-    )
-    setScale(nextScale)
+    // Zoom around the pointer: the world point under it stays under it.
+    setView({
+      scale: nextScale,
+      offset: {
+        x: pointer.screenX - pointer.x * nextScale,
+        y: pointer.screenY - pointer.y * nextScale,
+      },
+    })
   }
 
   const tooltipStyle =
@@ -319,7 +286,7 @@ export function MapPage() {
       : undefined
 
   const selectedLabel = selectedElement
-    ? resolveRendererForElement(selectedElement).getLabel(selectedElement.data)
+    ? withMapEntityRenderer(selectedElement, (renderer, data) => renderer.getLabel(data))
     : null
 
   return (
@@ -357,7 +324,9 @@ export function MapPage() {
             className="pointer-events-none absolute z-20 rounded-md bg-slate-900/90 px-3 py-2 text-xs text-slate-100 shadow-lg"
             style={tooltipStyle}
           >
-            {resolveRendererForElement(hoveredElement).renderTooltip(hoveredElement.data)}
+            {withMapEntityRenderer(hoveredElement, (renderer, data) =>
+              renderer.renderTooltip(data),
+            )}
           </div>
         ) : null}
 

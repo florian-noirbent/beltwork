@@ -4,8 +4,8 @@ import { useAuthSession } from '../../features/auth/useAuthSession'
 import {
   journalBannerTheme,
   journalNotificationCategoryLabel,
-  useJournalNotifications,
-} from '../../features/journal/JournalNotificationsProvider'
+} from '../../features/journal/journalBannerPresentation'
+import { useJournalNotifications } from '../../features/journal/useJournalNotifications'
 import { useStation } from '../../features/station/useStation'
 import { stationSectionTitleClassName, stationButtonClassName } from '../../pages/styles'
 

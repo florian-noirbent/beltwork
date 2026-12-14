@@ -1,16 +1,12 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { StationContext } from '../station/StationProvider'
-import {
-  JournalNotificationsProvider,
-  useJournalNotifications,
-} from './JournalNotificationsProvider'
+import { describe, expect, it, vi } from 'vitest'
+import { StationContext, type StationContextValue } from '../station/stationContext'
+import { buildStationContextValue } from '../../test/fixtures/stationContext'
+import { JournalNotificationsProvider } from './JournalNotificationsProvider'
+import { useJournalNotifications } from './useJournalNotifications'
 
-function buildStationState(overrides: Record<string, unknown> = {}) {
-  return {
-    snapshotRefreshRevision: 0,
-    ...overrides,
-  } as any
+function buildStationState(overrides: Partial<StationContextValue> = {}) {
+  return buildStationContextValue(overrides)
 }
 
 function NotificationHarness() {
@@ -36,11 +32,6 @@ function NotificationHarness() {
 }
 
 describe('JournalNotificationsProvider', () => {
-  afterEach(() => {
-    vi.useRealTimers()
-    vi.restoreAllMocks()
-  })
-
   it('seeds from the latest journal entry without showing a banner, then stacks new completions across pages', async () => {
     const fetchSpy = vi
       .spyOn(window, 'fetch')

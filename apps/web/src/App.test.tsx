@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { BrowserRouter } from 'react-router-dom'
-import { afterEach, beforeEach, vi } from 'vitest'
+import { beforeEach, vi } from 'vitest'
 import App from './App'
 
 /**
@@ -207,16 +207,11 @@ describe('Login page', () => {
     })
   })
 
-  afterEach(() => {
-    vi.restoreAllMocks()
-    vi.useRealTimers()
-  })
-
   it('redirects root to login when no session exists', async () => {
     renderAppAt('/')
 
-    await waitFor(() => expect(window.location.pathname).toBe('/login'))
-    expect(screen.getByRole('heading', { name: /log in/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /log in/i })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/login')
     expect(screen.getByRole('button', { name: /sign in/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /start now/i })).toBeInTheDocument()
     expect(screen.getByLabelText(/email/i)).toBeInTheDocument()
@@ -229,26 +224,25 @@ describe('Login page', () => {
     sessionExists = true
     renderAppAt('/')
 
-    await waitFor(() => expect(window.location.pathname).toBe('/station'))
-    expect(screen.getByRole('heading', { level: 1, name: /^station$/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: /^station$/i })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/station')
   })
 
   it('redirects login to station when a session exists', async () => {
     sessionExists = true
     renderAppAt('/login')
 
-    await waitFor(() => expect(window.location.pathname).toBe('/station'))
-    expect(screen.getByRole('heading', { level: 1, name: /^station$/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: /^station$/i })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/station')
   })
 
   it('opens station draft after start now', async () => {
     renderAppAt('/login')
 
-    await waitFor(() => expect(window.location.pathname).toBe('/login'))
-    fireEvent.click(screen.getByRole('button', { name: /start now/i }))
+    fireEvent.click(await screen.findByRole('button', { name: /start now/i }))
 
-    await waitFor(() => expect(window.location.pathname).toBe('/station'))
-    expect(screen.getByRole('heading', { level: 1, name: /^station$/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: /^station$/i })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/station')
     expect(screen.getByLabelText(/station page canvas/i)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /^station$/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /journal/i })).toBeInTheDocument()
@@ -260,58 +254,54 @@ describe('Login page', () => {
     sessionExists = true
     renderAppAt('/station/buildings')
 
-    await waitFor(() => expect(window.location.pathname).toBe('/station/buildings'))
-    expect(screen.getByRole('heading', { name: /station page not found/i })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: /station page not found/i }),
+    ).toBeInTheDocument()
   })
 
   it('redirects station to login without session', async () => {
     renderAppAt('/station')
 
-    await waitFor(() => expect(window.location.pathname).toBe('/login'))
-    expect(screen.getByRole('heading', { name: /log in/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /log in/i })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/login')
   })
 
   it('renders map at /map when authenticated', async () => {
     sessionExists = true
     renderAppAt('/map')
 
-    await waitFor(() => expect(window.location.pathname).toBe('/map'))
-    expect(screen.getByLabelText(/map page canvas/i)).toBeInTheDocument()
+    expect(await screen.findByLabelText(/map page canvas/i)).toBeInTheDocument()
   })
 
   it('renders journal at /journal when authenticated', async () => {
     sessionExists = true
     renderAppAt('/journal')
 
-    await waitFor(() => expect(window.location.pathname).toBe('/journal'))
-    expect(screen.getByRole('heading', { name: /journal/i })).toBeInTheDocument()
-    await waitFor(() =>
-      expect(
-        screen.getByText(/mining rig returned with metals x12, water x3!/i),
-      ).toBeInTheDocument(),
-    )
+    expect(await screen.findByRole('heading', { name: /journal/i })).toBeInTheDocument()
+    expect(
+      await screen.findByText(/mining rig returned with metals x12, water x3!/i),
+    ).toBeInTheDocument()
   })
 
   it('renders account at /account when authenticated', async () => {
     sessionExists = true
     renderAppAt('/account')
 
-    await waitFor(() => expect(window.location.pathname).toBe('/account'))
-    expect(screen.getByRole('heading', { name: /account settings/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /account settings/i })).toBeInTheDocument()
   })
 
   it('redirects map to login without session', async () => {
     renderAppAt('/map')
 
-    await waitFor(() => expect(window.location.pathname).toBe('/login'))
-    expect(screen.getByRole('heading', { name: /log in/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /log in/i })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/login')
   })
 
   it('redirects account to login without session', async () => {
     renderAppAt('/account')
 
-    await waitFor(() => expect(window.location.pathname).toBe('/login'))
-    expect(screen.getByRole('heading', { name: /log in/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /log in/i })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/login')
   })
 
   it('warns and disconnects guest on logout', async () => {
@@ -320,31 +310,25 @@ describe('Login page', () => {
 
     renderAppAt('/station')
 
-    await waitFor(() => expect(window.location.pathname).toBe('/station'))
-    fireEvent.click(screen.getByRole('button', { name: /disconnect/i }))
+    fireEvent.click(await screen.findByRole('button', { name: /disconnect/i }))
 
-    await waitFor(() => expect(window.location.pathname).toBe('/login'))
+    expect(await screen.findByRole('heading', { name: /log in/i })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/login')
     expect(confirmSpy).toHaveBeenCalled()
-    await waitFor(() =>
-      expect(screen.getByRole('heading', { name: /log in/i })).toBeInTheDocument(),
-    )
-
-    confirmSpy.mockRestore()
   })
 
   it('refreshes the shell, shows a completion banner, and keeps it visible across authenticated pages', async () => {
     sessionExists = true
     renderAppAt('/account')
 
-    await waitFor(() => expect(window.location.pathname).toBe('/account'))
-    expect(screen.getByRole('heading', { name: /account settings/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /account settings/i })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /refresh station/i }))
 
     expect(await screen.findByText(/storage upgraded to level 3!/i)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('link', { name: /journal/i }))
 
-    await waitFor(() => expect(window.location.pathname).toBe('/journal'))
+    expect(await screen.findByRole('heading', { name: /journal/i })).toBeInTheDocument()
     expect(screen.getAllByText(/storage upgraded to level 3!/i).length).toBeGreaterThan(0)
     fireEvent.click(
       screen.getByRole('button', { name: /dismiss notification: storage upgraded to level 3!/i }),
