@@ -132,6 +132,7 @@ Common route errors include:
 - `401 unauthorized`
 - `400 invalid_payload`
 - `404 station_not_found` / `building_not_found` / `asteroid_not_found`
-- `409 slot_occupied` / `building_type_already_exists`
+- `409 slot_occupied` / `building_type_already_exists` (station buildings)
+- `409 email_already_used` / `google_identity_in_use` (account settings, Google link)
 
 Exact error mapping is implemented in route handlers under `apps/api/src/routes`.
