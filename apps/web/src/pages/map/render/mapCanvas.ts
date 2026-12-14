@@ -1,6 +1,6 @@
 import type { ActiveMiningOperationRow, MapElement, MapElementRef } from '../../../types/app'
 import { loadImage } from '../../render/loadImage'
-import type { MapEntityRenderer } from '../panels/types'
+import type { WithMapEntityRenderer } from '../panels/types'
 
 const MAP_EDGE_MARGIN_PX = 32
 
@@ -105,24 +105,32 @@ export function drawIconOrFallback(
 export function drawEntity(
   context: CanvasRenderingContext2D,
   element: MapElement,
-  renderer: MapEntityRenderer<any>,
+  withRenderer: WithMapEntityRenderer,
   camera: CameraState,
   imageCache: Map<string, HTMLImageElement>,
   onImageReady: () => void,
   selectedRef: MapElementRef | null,
 ) {
-  const coordinates = renderer.getCoordinates(element.data)
-  const iconSize = renderer.getIconSize(element.data)
-  const iconPath = renderer.getIconPath(element.data)
-  const fallbackColor = renderer.getFallbackColor(element.data)
+  const isSelected =
+    selectedRef !== null && selectedRef.type === element.type && selectedRef.id === element.data.id
+  const { coordinates, iconSize, iconPath, fallbackColor, selectionStyle } = withRenderer(
+    element,
+    (renderer, data) => ({
+      coordinates: renderer.getCoordinates(data),
+      iconSize: renderer.getIconSize(data),
+      iconPath: renderer.getIconPath(data),
+      fallbackColor: renderer.getFallbackColor(data),
+      // Only the selected entity draws a selection ring.
+      selectionStyle: isSelected ? renderer.getSelectionStyle(data) : null,
+    }),
+  )
   const icon = loadImage(iconPath, imageCache, onImageReady)
 
   const x = coordinates.x * camera.scale + camera.offsetX
   const y = coordinates.y * camera.scale + camera.offsetY
   drawIconOrFallback(context, icon, x, y, iconSize, fallbackColor)
 
-  if (selectedRef && selectedRef.type === element.type && selectedRef.id === element.data.id) {
-    const selectionStyle = renderer.getSelectionStyle(element.data)
+  if (selectionStyle) {
     context.strokeStyle = selectionStyle.strokeStyle
     context.lineWidth = selectionStyle.lineWidth
     context.beginPath()
@@ -223,14 +231,15 @@ export function findNearestEntityHit(
   worldY: number,
   entities: MapElement[],
   scale: number,
-  resolveRenderer: (element: MapElement) => MapEntityRenderer<any>,
+  withRenderer: WithMapEntityRenderer,
 ): MapElementRef | null {
   const candidates: Array<{ item: MapElementRef; distanceSquared: number }> = []
 
   for (const element of entities) {
-    const renderer = resolveRenderer(element)
-    const coordinates = renderer.getCoordinates(element.data)
-    const hitRadius = renderer.getHitRadius(element.data, scale)
+    const { coordinates, hitRadius } = withRenderer(element, (renderer, data) => ({
+      coordinates: renderer.getCoordinates(data),
+      hitRadius: renderer.getHitRadius(data, scale),
+    }))
     const dx = coordinates.x - worldX
     const dy = coordinates.y - worldY
     const distanceSquared = dx * dx + dy * dy

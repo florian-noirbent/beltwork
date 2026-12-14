@@ -1,5 +1,5 @@
 import { useContext } from 'react'
-import { AuthSessionContext } from './AuthSessionProvider'
+import { AuthSessionContext } from './authSessionContext'
 
 export function useAuthSession() {
   const context = useContext(AuthSessionContext)

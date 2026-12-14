@@ -69,13 +69,6 @@ empty strings when the player has none.
 and `password` must be sent together; otherwise the route answers `400 invalid_payload` with the
 single detail `{ "message": "email and password must be provided together" }`.
 
-Known bug: `409 email_already_used` (account settings, Google link) is declared but not sent
-today. `isUniqueViolation` does not see the PostgreSQL error that Drizzle wraps, so a taken email
-answers `500 internal_error`. The contract test asserts that `500` in two tests named `...
-answer(s) 500 instead of 409 email_already_used ...` and lists both responses in
-`KNOWN_BROKEN_RESPONSES`; PR #5 (`fix/unique-violation-detection`) fixes the bug, and those tests
-then expect the `409`.
-
 ## 1.3 Station
 
 Contracts: `apiRoutes.station` (`packages/contracts/src/station.ts`). Every route returns

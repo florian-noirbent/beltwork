@@ -1,27 +1,7 @@
-import type { ReactNode, SubmitEvent } from 'react'
-import { createContext, useMemo } from 'react'
+import type { ReactNode } from 'react'
+import { useMemo } from 'react'
 import { useSessionProfileState } from '../../hooks/useSessionProfileState'
-import type { Profile, SettingsForm } from '../../types/app'
-
-type AuthSessionContextValue = {
-  hasSession: boolean
-  isBootstrapping: boolean
-  profile: Profile
-  settingsForm: SettingsForm
-  lastUpdatedAt: Date
-  startNowAsGuest: () => Promise<boolean>
-  signIn: (event: SubmitEvent<HTMLFormElement>) => Promise<boolean>
-  signInWithGoogleToken: (idToken: string) => Promise<boolean>
-  saveSettings: (event: SubmitEvent<HTMLFormElement>) => Promise<boolean>
-  disconnect: () => Promise<boolean>
-  linkCurrentAccountWithGoogle: (idToken: string) => Promise<boolean>
-  refreshLastUpdatedAt: () => void
-  setSettingsDisplayName: (value: string) => void
-  setSettingsEmail: (value: string) => void
-  setSettingsPassword: (value: string) => void
-}
-
-export const AuthSessionContext = createContext<AuthSessionContextValue | null>(null)
+import { AuthSessionContext, type AuthSessionContextValue } from './authSessionContext'
 
 type AuthSessionProviderProps = {
   children: ReactNode

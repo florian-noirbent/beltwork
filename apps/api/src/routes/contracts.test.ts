@@ -113,17 +113,6 @@ const UNREACHABLE_RESPONSES = new Map<string, string>([
   ],
 ])
 
-/**
- * Declared responses that the API cannot send today because of a known bug, with the bug. The
- * tests named `answers 500 instead of ...` below assert the current, broken behaviour.
- */
-const KNOWN_BROKEN_RESPONSES = new Map<string, string>(
-  [apiRoutes.auth.accountSettings, apiRoutes.auth.googleLink].map((route): [string, string] => [
-    responseKey(route, 409, 'email_already_used'),
-    'a taken email answers 500: isUniqueViolation misses the errors Drizzle wraps',
-  ]),
-)
-
 /** Responses checked against their contract so far, as `responseKey` values. */
 const exercisedResponses = new Set<string>()
 
@@ -159,17 +148,6 @@ function expectContractResponse<
     responseKey(route, status, envelope.success ? envelope.data.error : undefined),
   )
   return result.data as RouteResponses<Route>[Status]
-}
-
-/**
- * Asserts that a response is `500 internal_error` and leaks nothing of the failure: no SQL, no
- * parameters, no stack.
- *
- * @param response Response of `app.inject`.
- */
-function expectInternalError(response: LightMyRequestResponse): void {
-  expect(response.statusCode).toBe(500)
-  expect(requestErrorResponses[500].parse(response.json())).toEqual({ error: 'internal_error' })
 }
 
 /**
@@ -530,13 +508,7 @@ describe('route contracts', () => {
       )
     })
 
-    // Known bug: these requests hit the unique index on `players.email`, and `isUniqueViolation`
-    // does not see the PostgreSQL error inside Drizzle's wrapper, so they answer 500 instead of
-    // the declared 409 email_already_used. PR #5 (`fix/unique-violation-detection`) fixes it;
-    // these tests then fail: expect 409 with `expectContractResponse` instead, and remove the
-    // entries from `KNOWN_BROKEN_RESPONSES`. Until then they also check that the 500 body is
-    // `internal_error` alone: the failed query's message holds the SQL and the password hash.
-    it('account settings answer 500 instead of 409 email_already_used for a taken email', async () => {
+    it('account settings answer 409 email_already_used for a taken email', async () => {
       await clearTestDatabase()
       const app = buildContractTestServer()
       const route = apiRoutes.auth.accountSettings
@@ -549,10 +521,10 @@ describe('route contracts', () => {
         })
 
       expectContractResponse(route, 200, await save(await startGuestSession(app)))
-      expectInternalError(await save(await startGuestSession(app)))
+      expectContractResponse(route, 409, await save(await startGuestSession(app)))
     })
 
-    it('google link answers 500 instead of 409 email_already_used for a taken email', async () => {
+    it('google link answers 409 email_already_used for a taken email', async () => {
       await clearTestDatabase()
       const app = buildContractTestServer()
 
@@ -573,7 +545,7 @@ describe('route contracts', () => {
         headers: { cookie: await startGuestSession(app) },
         payload: { id_token: 'taken' },
       })
-      expectInternalError(response)
+      expectContractResponse(apiRoutes.auth.googleLink, 409, response)
     })
 
     it('station routes', async () => {
@@ -864,7 +836,7 @@ describe('route contracts', () => {
       )
 
       const declared = declaredResponseKeys()
-      const skipped = new Map([...UNREACHABLE_RESPONSES, ...KNOWN_BROKEN_RESPONSES])
+      const skipped = UNREACHABLE_RESPONSES
 
       expect([...skipped.keys()].filter((key) => !declared.includes(key))).toEqual([])
       expect([...skipped.keys()].filter((key) => exercisedResponses.has(key))).toEqual([])

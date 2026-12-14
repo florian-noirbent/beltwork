@@ -44,16 +44,22 @@ describe('isUniqueViolation', () => {
     expect(isUniqueViolation(error, 'players_email_unique')).toBe(false)
   })
 
-  // Known gap: fix/unique-violation-detection makes this detect the wrapped error.
-  it('does not yet detect a violation wrapped in DrizzleQueryError', () => {
+  it('detects a violation wrapped in DrizzleQueryError, with its constraint', () => {
     const wrapped = new DrizzleQueryError(
       'insert into "players" ...',
       [],
       postgresError({ code: POSTGRES_UNIQUE_VIOLATION, constraint: 'players_email_unique' }),
     )
 
+    expect(isUniqueViolation(wrapped)).toBe(true)
+    expect(isUniqueViolation(wrapped, 'players_email_unique')).toBe(true)
+    expect(isUniqueViolation(wrapped, 'stations_player_id_unique')).toBe(false)
+  })
+
+  it('rejects a wrapped error whose cause is another SQLSTATE', () => {
+    const wrapped = new DrizzleQueryError('insert ...', [], postgresError({ code: '23503' }))
+
     expect(isUniqueViolation(wrapped)).toBe(false)
-    expect(isUniqueViolation(wrapped, 'players_email_unique')).toBe(false)
   })
 })
 

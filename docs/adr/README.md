@@ -1,0 +1,60 @@
+# Architecture Decision Records
+
+An Architecture Decision Record (ADR) is a short document that records one significant decision:
+the context that forced it, what was decided, what follows from it, and which alternatives were
+rejected. ADRs explain why the code looks the way it does. The other documents in `docs/` describe
+what the code does.
+
+## When to write one
+
+Write an ADR when a change:
+
+- picks between options that are hard to reverse later (data model, simulation model, locking,
+  package layout, transport);
+- records one of the design decisions (`D1` to `D18`) listed in section 4 of the
+  [roadmap](../roadmap.md). On 2026-12-13 the owner accepted the recommended defaults of the five
+  rows that change the game design document (D5, D6, D15, D17 and D18). The other rows proceed
+  with the recommended default. Each decision still gets its ADR before the first roadmap item
+  that depends on it;
+- sets a rule that later pull requests must follow.
+
+Routine changes, bug fixes and refactors that keep the existing design do not need one.
+
+## Status lifecycle
+
+| Status     | Meaning                                                                        |
+| ---------- | ------------------------------------------------------------------------------ |
+| Proposed   | Open for review. The decision is not yet binding.                              |
+| Accepted   | Binding. Code and documents must follow it.                                    |
+| Rejected   | Reviewed and not adopted. Kept so the discussion is not repeated.              |
+| Superseded | Replaced by a later ADR, named in the "Superseded by" field.                   |
+| Deprecated | No longer applies, and nothing replaces it (for example, the feature is gone). |
+
+An accepted ADR is not rewritten to change its decision. A new decision gets a new ADR that
+supersedes the old one, and the old one only gains its new status and a "Superseded by" link.
+Fixing a typo, a broken link or a factual error about the code is allowed in place.
+
+## Naming and numbering
+
+- Files are named `NNNN-short-title.md`: a four-digit number, then a lowercase, hyphenated title
+  (for example `0003-station-settlement.md`).
+- Numbers are assigned in order and never reused, including for rejected records. The roadmap
+  reserves some numbers for planned records (for example ADR-0003 for station settlement).
+- The heading of the file is `# ADR-NNNN: Title`.
+
+## How to add one
+
+1. Copy [template.md](template.md) to the next free number.
+2. Fill in every section. Name files and functions when you describe current code, and keep what
+   exists today apart from what is planned.
+3. Add a row to the index below in the same pull request.
+4. Open the pull request with status Proposed. Change it to Accepted when the decision is
+   approved, before merging.
+
+## Index
+
+| ADR                                        | Title                                            | Status   | Roadmap decision |
+| ------------------------------------------ | ------------------------------------------------ | -------- | ---------------- |
+| [0001](0001-tick-less-event-simulation.md) | Tick-less, event-driven simulation with catch-up | Accepted | D1               |
+| [0002](0002-package-boundaries.md)         | Package boundaries, and no `packages/db`         | Accepted | none             |
+| [0003](0003-station-settlement.md)         | Station settlement and locking                   | Accepted | D2               |
