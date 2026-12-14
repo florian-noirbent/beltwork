@@ -163,7 +163,7 @@ The spread alone is not enough: it scales with trade volume, not with income, so
 
 Mars and the Moon post delivery contracts for advanced materials, delivered to the Aldrin Cycler. A contract is both the main item sink (delivered goods leave the game) and the main money faucet. Contracts are late game: new players focus on station upgrades first.
 
-- **Aldrin Cycler.** Contract deliveries go to the Aldrin Cycler, a ship that crosses the map once a week on a random straight trajectory from one side to the opposite side. Freighters fly to its position, so the trip length to the cycler changes over the week and favours different stations at different times.
+- **Aldrin Cycler.** Contract deliveries go to the Aldrin Cycler, a ship that crosses the map once a week on a random straight trajectory from one side to the opposite side. There is one cycler per week, shared by the Mars and Moon contracts. Freighters fly to intercept it, so the trip length changes over the week and favours different stations at different times. A trip that cannot reach the cycler before it leaves the map is refused. A trip goes either to a hub or to the cycler, never both.
 - **Weekly.** Each contract is requested weekly, with a large demand sized to take most of the week to complete.
 - **Shared.** A contract is public to all players. Anyone can contribute until the demand is reached.
 - **Reserved at commit.** A delivery counts against the remaining demand when the freighter leaves, the same way hub stock moves at commit. A delivery larger than what is left is trimmed or refused, so no cargo arrives at a full contract.
@@ -173,7 +173,7 @@ Mars and the Moon post delivery contracts for advanced materials, delivered to t
   - a partial contract raises the reward, and so lowers the amount, to match what players delivered;
   - each weekly step changes the reward by at most a factor of 1.25, up or down;
   - the reward always stays between 0.5× and 2× the base value.
-- **Scaled by players.** `weekly budget = base value × daily active users`, counted from each player's last connection date.
+- **Scaled by players.** `weekly budget = base value × daily active users`, counted from the days each player connected. Guests are not counted.
 - **Leaderboard.** Each contract shows a participation leaderboard. For the MVP the leaderboard is all there is. After the MVP, top contributors earn perks.
 
 ### 9.5 Selling vs Keeping
