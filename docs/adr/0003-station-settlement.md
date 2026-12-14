@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-13
-- **Amended:** 2026-12-14 (hub markets; hub stock without reversion)
+- **Amended:** 2026-12-14 (hub markets; hub stock without reversion; delivery contracts)
 - **Roadmap decision:** D2 (station locking). It also states the rule from which D15 and D19
   follow. D15 itself is closed by roadmap item `P5-08`, and D19 by `P6-01`.
 - **Supersedes:** none
@@ -278,20 +278,39 @@ Under the station lock no other transaction can hold the event row, so `SKIP LOC
 if some code breaks this rule: the processor then skips the row instead of waiting in the wrong
 order. An event with no station (the world-scoped events that `P1-04` makes possible) has no
 station lock to take. Its row is claimed directly with `FOR UPDATE SKIP LOCKED`, and its handler
-must not lock a station row afterwards.
+must not lock a station row afterwards. It may lock rows further down the list. The event that
+opens the weekly delivery contracts of a hub is of this kind: it is scoped to the hub, claims its
+own row and then locks that one hub row.
 
-**Hub and account rows.** The market is a set of NPC trading hubs on the map (roadmap decisions
-D9, D10 and D11, decided on 2026-12-14). A trade is between one station and one hub: the command
-holds its own station lock, then locks the hub row, also with `FOR NO KEY UPDATE`. The hub lock
-covers the hub's stock rows and the hub's ledger account, as the station lock covers the rows of
-a station. A hub is a shared row like an asteroid, so it is locked only by a command, after the
-station, and never by a settle. The accounts of a player (wallet and transit) are station-owned
-rows and need no place in the order. The system accounts are the hub accounts and the treasury
-that pays starting credits. A hub has no settle of its own: its stock changes only when a trade
-is committed (roadmap decision D21, no reversion over time), so no read ever locks a hub.
-The one exception to "only by a command" is the world bootstrap: it locks a hub row when it
-stores changed parameters, holds no station lock then, and leaves the stock as it is.
-ADR-0009 (`P6-01`) defines the hub market and the ledger entries within this order.
+**Hub and account rows.** The market is a set of NPC trading hubs on the map (roadmap decisions D9,
+D10 and D11, decided on 2026-12-14). A trade is between one station and one hub: the command holds
+its own station lock, then locks the hub row, also with `FOR NO KEY UPDATE`. The hub lock covers the
+hub's stock rows, its delivery contracts with their contribution rows, and the hub's ledger
+accounts, as the station lock covers the rows of a station. A hub is a shared row like an asteroid,
+so it is locked only by a command, after the station, and never by a settle. The accounts of a
+player (wallet and transit) are station-owned rows and need no place in the order. The system
+accounts are the hub accounts, the contract accounts of the hubs that issue delivery contracts, and
+the treasury that pays starting credits. A hub has no settle of its own: its stock changes only when
+a trade is committed (roadmap decision D21, no reversion over time), so no read locks a hub to bring
+it up to date. Two things lock a hub row without being a command, and neither holds a station lock
+at that time. The world bootstrap locks a hub when it stores changed parameters, and leaves the
+stock as it is. The creation of a hub's weekly delivery contracts locks it to read last week's
+contract rows of that hub, from which the new ones are sized, and to insert the week's rows: it is
+run by the bootstrap, by the hub-scoped event described above, and by a contract read route when the
+current week has no rows yet. That route is the one read that locks a hub. It reads without a lock
+first, and only when the week's rows are missing does it open a transaction of its own, take the hub
+lock, look again and insert. So it waits behind the trades of that hub at most a few times per hub
+and week, and the transaction is short. No other read of a hub or of a contract takes a lock. A
+delivery to a contract (roadmap decisions D23, D24 and D26; the first two were decided on
+2026-12-14) is a line of an ordinary trade trip to the issuing hub. It is committed under the same
+two locks as a trade, in the same order, and adds no kind of lock to the list. Every delivery to a
+contract and the creation of its successor take the same hub lock, so the successor is sized from a
+progress that no longer changes: a delivery that gets the lock after the successor exists is
+refused. The size of a contract also depends on how many players were active on each of the last
+seven days (roadmap decision D27). A player's activity row for a day is written by that player's own
+command, under that player's station lock, so it is a station-owned row. The creation counts those
+rows without locking them. ADR-0009 (`P6-01`) defines the hub market and the ledger entries within
+this order, and ADR-0011 (`P6-01`) the delivery contracts.
 
 ### 6. Settling is station-local
 
@@ -333,7 +352,10 @@ is what allows a settle to hold one station lock and nothing else.
   station owns. The hub's stock therefore counts cargo in transit. Arrival and return then read
   only the trip row and the player's own accounts, so they are rules of `simulateStation` like any
   other. A trade never involves another player's station, so nothing is delivered into a station
-  from outside and no delivery inbox is needed. ADR-0009 (`P6-01`) records the design.
+  from outside and no delivery inbox is needed. ADR-0009 (`P6-01`) records the design. A delivery
+  to a weekly contract follows the same rule: the commit raises the contract's shared progress
+  under the hub lock and stores the fixed reward on the trip line, and the arrival reads only
+  that line. The close of a contract writes nothing to any station.
 - **Reads take a lock and may write.** `GET /v1/station` opens a transaction, locks the station
   row and saves if time has passed. Requests for one station queue behind each other. One player
   owns one station, so contention is low, but the transaction that holds the lock must stay short.
