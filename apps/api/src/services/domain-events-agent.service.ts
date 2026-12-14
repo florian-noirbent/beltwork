@@ -106,7 +106,7 @@ export function startDomainEventsAgent(
 
       scheduleNextDueExecution()
     } catch (error) {
-      console.error('domain_events_agent_poll_failed', error)
+      services.logger.error({ err: error }, 'domain_events_agent_poll_failed')
     } finally {
       isPolling = false
     }
@@ -137,7 +137,7 @@ export function startDomainEventsAgent(
         }
       }
     } catch (error) {
-      console.error('domain_events_agent_drain_failed', error)
+      services.logger.error({ err: error }, 'domain_events_agent_drain_failed')
     } finally {
       isDraining = false
       scheduleNextDueExecution()

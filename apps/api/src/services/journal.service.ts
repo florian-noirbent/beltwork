@@ -1,4 +1,5 @@
 import { and, desc, eq, gte, inArray, lt, or } from 'drizzle-orm'
+import type { Tx } from '../db/client.js'
 import { playerJournalEntries, stations } from '../db/schema.js'
 import type { AppServices, JournalEventsResponse } from '../types/api.js'
 import { loadBuildingNamesById, loadResourceNamesById } from './catalog-config.service.js'
@@ -163,7 +164,7 @@ function resolveJournalDateRangeStart(dateRange: JournalDateRange, now: Date): D
 }
 
 export async function createPlayerJournalEntry(
-  tx: any,
+  tx: Tx,
   input: CreateJournalEntryInput,
 ): Promise<void> {
   const playerId =

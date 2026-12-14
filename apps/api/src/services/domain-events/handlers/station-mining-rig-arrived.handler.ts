@@ -44,7 +44,10 @@ export const stationMiningRigArrivedEventHandler: DomainEventHandlerDefinition<
       .limit(1)
 
     if (!operationRow || operationRow.stationId !== input.stationId) {
-      console.warn(`domain_event_mining_arrival_missing_operation eventId=${input.eventId}`)
+      input.services.logger.warn(
+        { eventId: input.eventId },
+        'domain_event_mining_arrival_missing_operation',
+      )
       await deleteDomainEvent(input.tx, input.eventId)
       return
     }
@@ -80,8 +83,9 @@ export const stationMiningRigArrivedEventHandler: DomainEventHandlerDefinition<
       .limit(1)
 
     if (!stationRow || !asteroidRow) {
-      console.warn(
-        `domain_event_mining_arrival_missing_station_or_asteroid eventId=${input.eventId}`,
+      input.services.logger.warn(
+        { eventId: input.eventId },
+        'domain_event_mining_arrival_missing_station_or_asteroid',
       )
       await deleteDomainEvent(input.tx, input.eventId)
       return

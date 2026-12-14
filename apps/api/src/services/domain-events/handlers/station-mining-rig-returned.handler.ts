@@ -42,7 +42,10 @@ export const stationMiningRigReturnedEventHandler: DomainEventHandlerDefinition<
       .limit(1)
 
     if (!operationRow || operationRow.stationId !== input.stationId) {
-      console.warn(`domain_event_mining_returned_missing_operation eventId=${input.eventId}`)
+      input.services.logger.warn(
+        { eventId: input.eventId },
+        'domain_event_mining_returned_missing_operation',
+      )
       await deleteDomainEvent(input.tx, input.eventId)
       return
     }
@@ -84,8 +87,9 @@ export const stationMiningRigReturnedEventHandler: DomainEventHandlerDefinition<
           amount,
         }))
       } else {
-        console.warn(
-          `domain_event_mining_returned_missing_composition eventId=${input.eventId} asteroidTemplateId=${asteroidRow.templateId}`,
+        input.services.logger.warn(
+          { eventId: input.eventId, asteroidTemplateId: asteroidRow.templateId },
+          'domain_event_mining_returned_missing_composition',
         )
       }
     }

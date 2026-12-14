@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { players } from '../db/schema.js'
 import {
@@ -16,21 +16,26 @@ import {
   revokeSessionAndDeleteEphemeralGuestIfNeeded,
 } from '../services/session.service.js'
 import { createStationForPlayer } from '../services/station.service.js'
-import type { AppServices, AuthProfile } from '../types/api.js'
+import type {
+  AppServices,
+  AuthenticatedSessionResponse,
+  SessionBootstrapResponse,
+} from '../types/api.js'
 import {
   parseCookies,
   serializeExpiredSessionCookie,
   serializeSessionCookie,
   decodeAndVerifySignedSessionCookieValue,
 } from '../utils/cookies.js'
+import { googleTokenErrorCode } from '../utils/google.js'
 import { hashPassword, verifyPassword } from '../utils/passwords.js'
+import { isUniqueViolation } from '../utils/postgres-errors.js'
 
 async function sendProfileOrNotFound(
-  app: FastifyInstance,
   services: AppServices,
-  reply: any,
+  reply: FastifyReply,
   playerId: string,
-): Promise<{ authenticated: true; profile: AuthProfile } | any> {
+): Promise<AuthenticatedSessionResponse | FastifyReply> {
   const profile = await loadAuthProfile(services, playerId)
   if (!profile) {
     return reply.code(404).send({ error: 'player_not_found' })
@@ -43,7 +48,9 @@ async function sendProfileOrNotFound(
 }
 
 export function registerAuthRoutes(app: FastifyInstance, services: AppServices): void {
-  async function handleSessionBootstrap(request: any) {
+  async function handleSessionBootstrap(
+    request: FastifyRequest,
+  ): Promise<SessionBootstrapResponse> {
     const auth = await resolveAuth(services, request)
     if (!auth) {
       return {
@@ -64,17 +71,17 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
     }
   }
 
-  async function handleStartNow(_: unknown, reply: any) {
+  async function handleStartNow(_request: FastifyRequest, reply: FastifyReply) {
     const player = await createGuestPlayer(services)
     await createStationForPlayer(services, player.id)
 
     const sessionToken = await createSessionForPlayer(services, player.id)
     reply.header('Set-Cookie', serializeSessionCookie(sessionToken, services.env))
 
-    return sendProfileOrNotFound(app, services, reply, player.id)
+    return sendProfileOrNotFound(services, reply, player.id)
   }
 
-  async function handleLogin(request: any, reply: any) {
+  async function handleLogin(request: FastifyRequest, reply: FastifyReply) {
     const body = z
       .object({
         email: z.string().trim().email(),
@@ -103,10 +110,10 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
     const sessionToken = await createSessionForPlayer(services, player.id)
     reply.header('Set-Cookie', serializeSessionCookie(sessionToken, services.env))
 
-    return sendProfileOrNotFound(app, services, reply, player.id)
+    return sendProfileOrNotFound(services, reply, player.id)
   }
 
-  async function handleGoogleSignIn(request: any, reply: any) {
+  async function handleGoogleSignIn(request: FastifyRequest, reply: FastifyReply) {
     const body = z
       .object({
         id_token: z.string().min(1),
@@ -123,11 +130,8 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
     let claims
     try {
       claims = await services.verifyGoogleIdToken(body.data.id_token)
-    } catch (error: any) {
-      if (error?.message === 'google_email_not_verified') {
-        return reply.code(401).send({ error: 'google_email_not_verified' })
-      }
-      return reply.code(401).send({ error: 'invalid_google_token' })
+    } catch (error) {
+      return reply.code(401).send({ error: googleTokenErrorCode(error) })
     }
 
     const { playerId, isNewPlayer } = await resolvePlayerForGoogleSignIn(services, claims)
@@ -138,10 +142,10 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
     const sessionToken = await createSessionForPlayer(services, playerId)
     reply.header('Set-Cookie', serializeSessionCookie(sessionToken, services.env))
 
-    return sendProfileOrNotFound(app, services, reply, playerId)
+    return sendProfileOrNotFound(services, reply, playerId)
   }
 
-  async function handleGoogleLink(request: any, reply: any) {
+  async function handleGoogleLink(request: FastifyRequest, reply: FastifyReply) {
     const auth = await resolveAuth(services, request)
     if (!auth) {
       return reply.code(401).send({ error: 'unauthorized' })
@@ -163,11 +167,8 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
     let claims
     try {
       claims = await services.verifyGoogleIdToken(body.data.id_token)
-    } catch (error: any) {
-      if (error?.message === 'google_email_not_verified') {
-        return reply.code(401).send({ error: 'google_email_not_verified' })
-      }
-      return reply.code(401).send({ error: 'invalid_google_token' })
+    } catch (error) {
+      return reply.code(401).send({ error: googleTokenErrorCode(error) })
     }
 
     const linkResult = await linkGoogleIdentityToPlayer(services, auth.playerId, claims)
@@ -199,18 +200,18 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
             updatedAt: new Date(),
           })
           .where(eq(players.id, auth.playerId))
-      } catch (error: any) {
-        if (error?.code === '23505') {
+      } catch (error) {
+        if (isUniqueViolation(error)) {
           return reply.code(409).send({ error: 'email_already_used' })
         }
         throw error
       }
     }
 
-    return sendProfileOrNotFound(app, services, reply, auth.playerId)
+    return sendProfileOrNotFound(services, reply, auth.playerId)
   }
 
-  async function handleSaveSettings(request: any, reply: any) {
+  async function handleSaveSettings(request: FastifyRequest, reply: FastifyReply) {
     const auth = await resolveAuth(services, request)
     if (!auth) {
       return reply.code(401).send({ error: 'unauthorized' })
@@ -261,17 +262,17 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
 
     try {
       await services.db.update(players).set(nextValues).where(eq(players.id, auth.playerId))
-    } catch (error: any) {
-      if (error?.code === '23505') {
+    } catch (error) {
+      if (isUniqueViolation(error)) {
         return reply.code(409).send({ error: 'email_already_used' })
       }
       throw error
     }
 
-    return sendProfileOrNotFound(app, services, reply, auth.playerId)
+    return sendProfileOrNotFound(services, reply, auth.playerId)
   }
 
-  async function handleLogout(request: any, reply: any) {
+  async function handleLogout(request: FastifyRequest, reply: FastifyReply) {
     const cookies = parseCookies(request.headers.cookie)
     const signedCookieValue = cookies[services.env.SESSION_COOKIE_NAME]
     const sessionToken = decodeAndVerifySignedSessionCookieValue(

@@ -2,21 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { db } from '../db/client.js'
 import { playerJournalEntries, players, stations } from '../db/schema.js'
 import { buildServer } from '../server.js'
+import type {
+  AuthenticatedSessionResponse,
+  JournalEventsResponse,
+  StationSnapshotResponse,
+} from '../types/api.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
-
-function getSessionCookiePair(setCookieHeader: string | string[] | undefined): string {
-  const rawCookie = Array.isArray(setCookieHeader) ? setCookieHeader[0] : setCookieHeader
-  if (!rawCookie) {
-    throw new Error('missing set-cookie header')
-  }
-
-  const [cookiePair] = rawCookie.split(';')
-  if (!cookiePair) {
-    throw new Error('invalid set-cookie header')
-  }
-
-  return cookiePair
-}
+import { getSessionCookiePair } from '../test/sessionCookie.js'
 
 describe('journal routes', () => {
   it('requires authentication for journal events', async () => {
@@ -53,14 +45,14 @@ describe('journal routes', () => {
         url: '/v1/session/bootstrap',
         headers: { cookie: cookiePair },
       })
-      const currentPlayerId = bootstrapResponse.json().profile.id as string
+      const currentPlayerId = bootstrapResponse.json<AuthenticatedSessionResponse>().profile.id
 
       const stationResponse = await app.inject({
         method: 'GET',
         url: '/v1/station',
         headers: { cookie: cookiePair },
       })
-      const currentStationId = stationResponse.json().id as string
+      const currentStationId = stationResponse.json<StationSnapshotResponse>().id
 
       const [otherPlayer] = await db
         .insert(players)
@@ -80,12 +72,13 @@ describe('journal routes', () => {
         .returning({ id: stations.id })
 
       const baseMs = Date.parse('2026-03-12T10:00:00.000Z')
+      const importanceCycle = ['important', 'info', 'warning'] as const
       await db.insert(playerJournalEntries).values(
         Array.from({ length: 25 }, (_, index) => ({
           playerId: currentPlayerId,
           stationId: currentStationId,
           eventType: 'tests.journal.entry.v1',
-          importance: index % 3 === 0 ? 'important' : index % 3 === 1 ? 'info' : 'warning',
+          importance: importanceCycle[index % 3],
           description: `Current player entry ${index}`,
           occurredAt: new Date(baseMs + index * 1_000),
           metadataJson: { order: index },
@@ -109,7 +102,7 @@ describe('journal routes', () => {
       })
 
       expect(journalResponse.statusCode).toBe(200)
-      const payload = journalResponse.json()
+      const payload = journalResponse.json<JournalEventsResponse>()
       expect(payload.events).toHaveLength(20)
       expect(payload.events[0]).toMatchObject({
         description: 'Current player entry 24',
@@ -118,9 +111,7 @@ describe('journal routes', () => {
       expect(payload.events[19]).toMatchObject({
         description: 'Current player entry 5',
       })
-      expect(payload.events.some((event: any) => event.description === 'Other player entry')).toBe(
-        false,
-      )
+      expect(payload.events.some((event) => event.description === 'Other player entry')).toBe(false)
     },
   )
 })

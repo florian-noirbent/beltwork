@@ -32,9 +32,7 @@ describe('observability routes', () => {
 
   it('returns not_ready when database check fails', async () => {
     const app = buildServer({
-      checkReadiness: async () => {
-        throw new Error('db unavailable')
-      },
+      checkReadiness: () => Promise.reject(new Error('db unavailable')),
     })
 
     const response = await app.inject({

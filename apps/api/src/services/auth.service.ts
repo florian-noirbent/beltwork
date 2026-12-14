@@ -7,6 +7,7 @@ import type {
   ResolvedAuthSession,
 } from '../types/api.js'
 import { parseCookies, decodeAndVerifySignedSessionCookieValue } from '../utils/cookies.js'
+import { isUniqueViolation } from '../utils/postgres-errors.js'
 import { findActiveSessionByToken, touchSessionLastSeen } from './session.service.js'
 
 const GOOGLE_PROVIDER = 'google'
@@ -20,9 +21,19 @@ export function buildGuestDisplayName(): string {
   return `Calm Prospector ${suffix}`
 }
 
+/**
+ * Request fields needed to resolve the session. Kept structural so services do not depend on
+ * Fastify types.
+ */
+export type AuthRequest = {
+  headers: {
+    cookie?: string
+  }
+}
+
 export async function resolveAuth(
   services: AppServices,
-  request: any,
+  request: AuthRequest,
 ): Promise<ResolvedAuthSession | null> {
   const cookies = parseCookies(request.headers.cookie)
   const signedCookieValue = cookies[services.env.SESSION_COOKIE_NAME]
@@ -168,8 +179,8 @@ export async function resolvePlayerForGoogleSignIn(
         providerUserId: claims.sub,
         email: claims.email,
       })
-    } catch (error: any) {
-      if (error?.code === '23505') {
+    } catch (error) {
+      if (isUniqueViolation(error)) {
         const [linkedIdentity] = await services.db
           .select({
             playerId: playerIdentities.playerId,
@@ -231,8 +242,8 @@ export async function linkGoogleIdentityToPlayer(
       providerUserId: claims.sub,
       email: claims.email,
     })
-  } catch (error: any) {
-    if (error?.code === '23505') {
+  } catch (error) {
+    if (isUniqueViolation(error)) {
       return 'in_use'
     }
     throw error

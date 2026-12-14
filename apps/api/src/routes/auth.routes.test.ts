@@ -1,20 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { buildServer } from '../server.js'
+import type {
+  ApiErrorResponse,
+  AuthenticatedSessionResponse,
+  SessionBootstrapResponse,
+} from '../types/api.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
-
-function getSessionCookiePair(setCookieHeader: string | string[] | undefined): string {
-  const rawCookie = Array.isArray(setCookieHeader) ? setCookieHeader[0] : setCookieHeader
-  if (!rawCookie) {
-    throw new Error('missing set-cookie header')
-  }
-
-  const [cookiePair] = rawCookie.split(';')
-  if (!cookiePair) {
-    throw new Error('invalid set-cookie header')
-  }
-
-  return cookiePair
-}
+import { getSessionCookiePair } from '../test/sessionCookie.js'
 
 describe('auth routes', () => {
   it('returns unauthenticated when bootstrap has no session cookie', async () => {
@@ -46,15 +38,13 @@ describe('auth routes', () => {
     })
 
     expect(response.statusCode).toBe(400)
-    expect(response.json().error).toBe('invalid_payload')
+    expect(response.json<ApiErrorResponse>().error).toBe('invalid_payload')
   })
 
   it('returns invalid_google_token when verifier rejects token', async () => {
     const app = buildServer({
       checkReadiness: async () => {},
-      verifyGoogleIdToken: async () => {
-        throw new Error('bad token')
-      },
+      verifyGoogleIdToken: () => Promise.reject(new Error('bad token')),
     })
 
     const response = await app.inject({
@@ -72,9 +62,7 @@ describe('auth routes', () => {
   it('returns google_email_not_verified when verifier enforces verified email', async () => {
     const app = buildServer({
       checkReadiness: async () => {},
-      verifyGoogleIdToken: async () => {
-        throw new Error('google_email_not_verified')
-      },
+      verifyGoogleIdToken: () => Promise.reject(new Error('google_email_not_verified')),
     })
 
     const response = await app.inject({
@@ -153,7 +141,7 @@ describe('auth routes', () => {
       })
 
       expect(startNowResponse.statusCode).toBe(200)
-      expect(startNowResponse.json().authenticated).toBe(true)
+      expect(startNowResponse.json<AuthenticatedSessionResponse>().authenticated).toBe(true)
 
       const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
       const bootstrapResponse = await app.inject({
@@ -165,8 +153,10 @@ describe('auth routes', () => {
       })
 
       expect(bootstrapResponse.statusCode).toBe(200)
-      expect(bootstrapResponse.json().authenticated).toBe(true)
-      expect(bootstrapResponse.json().profile.auth_type).toBe('guest')
+      expect(bootstrapResponse.json<SessionBootstrapResponse>()).toMatchObject({
+        authenticated: true,
+        profile: { auth_type: 'guest' },
+      })
     },
   )
 })

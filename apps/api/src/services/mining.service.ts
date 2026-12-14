@@ -7,6 +7,7 @@ import {
   stationBuildings,
   stations,
 } from '../db/schema.js'
+import type { Tx } from '../db/client.js'
 import {
   loadMiningDockRigConfig,
   minedQuantityByElapsedMs,
@@ -59,7 +60,7 @@ function distanceUnits(
 }
 
 async function upsertScannedAsteroidSnapshot(
-  tx: any,
+  tx: Tx,
   input: {
     playerId: string
     asteroidId: string
@@ -86,7 +87,7 @@ async function upsertScannedAsteroidSnapshot(
     })
 }
 
-async function resolveMiningRigCapacity(tx: any, stationId: string): Promise<number> {
+async function resolveMiningRigCapacity(tx: Tx, stationId: string): Promise<number> {
   const rigConfig = await loadMiningDockRigConfig()
   const [miningDockBuilding] = await tx
     .select({
@@ -236,7 +237,7 @@ export async function startMiningOperationForPlayer(
 }
 
 async function decrementAsteroidRemainingUnits(
-  tx: any,
+  tx: Tx,
   asteroidId: string,
   deltaQuantity: number,
   now: Date,

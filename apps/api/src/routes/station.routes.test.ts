@@ -2,21 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { pool } from '../db/client.js'
 import { processDueDomainEventsOnce } from '../services/domain-events.service.js'
 import { buildServer, buildServerWithServices } from '../server.js'
+import type { ApiErrorResponse, StationSnapshotResponse } from '../types/api.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
+import { getSessionCookiePair } from '../test/sessionCookie.js'
 
-function getSessionCookiePair(setCookieHeader: string | string[] | undefined): string {
-  const rawCookie = Array.isArray(setCookieHeader) ? setCookieHeader[0] : setCookieHeader
-  if (!rawCookie) {
-    throw new Error('missing set-cookie header')
-  }
-
-  const [cookiePair] = rawCookie.split(';')
-  if (!cookiePair) {
-    throw new Error('invalid set-cookie header')
-  }
-
-  return cookiePair
-}
+/**
+ * `expect.any(String)` typed as `unknown`, so it can sit inside typed expected objects without
+ * spreading `any` into them.
+ */
+const anyString: unknown = expect.any(String)
 
 describe('station routes', () => {
   it('requires authentication for station snapshot', async () => {
@@ -89,17 +83,17 @@ describe('station routes', () => {
       })
 
       expect(stationResponse.statusCode).toBe(200)
-      expect(stationResponse.json().id).toEqual(expect.any(String))
-      expect(stationResponse.json().x).toEqual(expect.any(Number))
-      expect(stationResponse.json().y).toEqual(expect.any(Number))
-      expect(stationResponse.json().inventory).toEqual([
+      expect(stationResponse.json<StationSnapshotResponse>().id).toEqual(expect.any(String))
+      expect(stationResponse.json<StationSnapshotResponse>().x).toEqual(expect.any(Number))
+      expect(stationResponse.json<StationSnapshotResponse>().y).toEqual(expect.any(Number))
+      expect(stationResponse.json<StationSnapshotResponse>().inventory).toEqual([
         { resource_key: 'carbon_materials', amount: 15 },
         { resource_key: 'conductors', amount: 25 },
         { resource_key: 'metals', amount: 50 },
         { resource_key: 'water', amount: 100 },
       ])
-      expect(stationResponse.json().buildings).toEqual([])
-      expect(stationResponse.json().buildable_buildings).toEqual([
+      expect(stationResponse.json<StationSnapshotResponse>().buildings).toEqual([])
+      expect(stationResponse.json<StationSnapshotResponse>().buildable_buildings).toEqual([
         { id: 'fusion_reactor', name: 'Fusion Reactor' },
         { id: 'life_support', name: 'Life Support' },
         { id: 'radiators', name: 'Radiators' },
@@ -140,7 +134,7 @@ describe('station routes', () => {
       })
 
       expect(buildResponse.statusCode).toBe(400)
-      expect(buildResponse.json().error).toBe('invalid_payload')
+      expect(buildResponse.json<ApiErrorResponse>().error).toBe('invalid_payload')
     },
   )
 
@@ -204,13 +198,13 @@ describe('station routes', () => {
       })
 
       expect(buildResponse.statusCode).toBe(200)
-      const payload = buildResponse.json()
+      const payload = buildResponse.json<StationSnapshotResponse>()
       expect(payload.id).toEqual(expect.any(String))
       expect(payload.x).toEqual(expect.any(Number))
       expect(payload.y).toEqual(expect.any(Number))
       expect(payload.buildings).toEqual([
         {
-          id: expect.any(String),
+          id: anyString,
           building_type: 'fusion_reactor',
           level: 1,
           status: 'idle',
@@ -343,7 +337,7 @@ describe('station routes', () => {
         },
       })
       expect(stationResponse.statusCode).toBe(200)
-      const stationId = stationResponse.json().id as string
+      const stationId = stationResponse.json<StationSnapshotResponse>().id
 
       const lockClient = await pool.connect()
       try {
@@ -400,13 +394,15 @@ describe('station routes', () => {
         })
 
         expect(finalSnapshotResponse.statusCode).toBe(200)
-        const finalSnapshot = finalSnapshotResponse.json()
+        const finalSnapshot = finalSnapshotResponse.json<StationSnapshotResponse>()
         expect(finalSnapshot.buildings).toHaveLength(1)
         expect(finalSnapshot.buildings[0]).toMatchObject({ slot_index: 1 })
       } finally {
         try {
           await lockClient.query('rollback')
-        } catch {}
+        } catch {
+          // The transaction may already be closed; releasing the client is enough.
+        }
         lockClient.release()
       }
     },
@@ -440,7 +436,7 @@ describe('station routes', () => {
       })
 
       expect(buildResponse.statusCode).toBe(200)
-      const buildingId = buildResponse.json().buildings[0].id as string
+      const buildingId = buildResponse.json<StationSnapshotResponse>().buildings[0].id
 
       const upgradeResponse = await app.inject({
         method: 'PATCH',
@@ -454,30 +450,33 @@ describe('station routes', () => {
       })
 
       expect(upgradeResponse.statusCode).toBe(200)
-      const payload = upgradeResponse.json()
+      const payload = upgradeResponse.json<StationSnapshotResponse>()
       expect(payload.buildings).toEqual([
         {
           id: buildingId,
           building_type: 'storage',
           level: 1,
           status: 'upgrading',
-          upgrade_finish_at: expect.any(String),
+          upgrade_finish_at: anyString,
           slot_index: 2,
         },
       ])
 
-      const eventsResult = await pool.query(
-        'select event_type, payload_json, due_at from domain_events where station_id = $1',
-        [payload.id],
-      )
+      const eventsResult = await pool.query<{
+        event_type: string
+        payload_json: unknown
+        due_at: Date
+      }>('select event_type, payload_json, due_at from domain_events where station_id = $1', [
+        payload.id,
+      ])
       expect(eventsResult.rows).toHaveLength(1)
       const eventRow = eventsResult.rows[0]
       expect(eventRow?.event_type).toBe('station.building.upgrade.finalize.v1')
       expect(eventRow?.payload_json).toMatchObject({
         building_id: buildingId,
-        upgrade_started_at: expect.any(String),
+        upgrade_started_at: anyString,
       })
-      expect(new Date(eventRow?.due_at).getTime()).toBeGreaterThan(Date.now())
+      expect(eventRow?.due_at.getTime()).toBeGreaterThan(Date.now())
     },
   )
 
@@ -509,7 +508,7 @@ describe('station routes', () => {
       })
 
       expect(buildResponse.statusCode).toBe(200)
-      const buildingId = buildResponse.json().buildings[0].id as string
+      const buildingId = buildResponse.json<StationSnapshotResponse>().buildings[0].id
 
       const firstUpgradeResponse = await app.inject({
         method: 'PATCH',
@@ -537,7 +536,7 @@ describe('station routes', () => {
       expect(secondUpgradeResponse.statusCode).toBe(409)
       expect(secondUpgradeResponse.json()).toEqual({ error: 'building_already_upgrading' })
 
-      const eventCountResult = await pool.query(
+      const eventCountResult = await pool.query<{ count: number }>(
         'select count(*)::integer as count from domain_events',
       )
       expect(eventCountResult.rows[0]?.count).toBe(1)
@@ -572,7 +571,7 @@ describe('station routes', () => {
       })
 
       expect(buildResponse.statusCode).toBe(200)
-      const buildingId = buildResponse.json().buildings[0].id as string
+      const buildingId = buildResponse.json<StationSnapshotResponse>().buildings[0].id
 
       const upgradeResponse = await app.inject({
         method: 'PATCH',
@@ -596,7 +595,7 @@ describe('station routes', () => {
         },
       })
       expect(stationAfterFinalizeResponse.statusCode).toBe(200)
-      expect(stationAfterFinalizeResponse.json().buildings).toEqual([
+      expect(stationAfterFinalizeResponse.json<StationSnapshotResponse>().buildings).toEqual([
         {
           id: buildingId,
           building_type: 'storage',
@@ -607,15 +606,15 @@ describe('station routes', () => {
         },
       ])
 
-      const buildingStateResult = await pool.query(
-        'select level, upgrade_started_at from station_buildings where id = $1',
-        [buildingId],
-      )
+      const buildingStateResult = await pool.query<{
+        level: number
+        upgrade_started_at: Date | null
+      }>('select level, upgrade_started_at from station_buildings where id = $1', [buildingId])
       expect(buildingStateResult.rows).toHaveLength(1)
       expect(buildingStateResult.rows[0]?.level).toBe(2)
       expect(buildingStateResult.rows[0]?.upgrade_started_at).toBeNull()
 
-      const eventCountResult = await pool.query(
+      const eventCountResult = await pool.query<{ count: number }>(
         'select count(*)::integer as count from domain_events',
       )
       expect(eventCountResult.rows[0]?.count).toBe(0)
@@ -693,7 +692,7 @@ describe('station routes', () => {
       })
 
       expect(upgradeResponse.statusCode).toBe(400)
-      expect(upgradeResponse.json().error).toBe('invalid_payload')
+      expect(upgradeResponse.json<ApiErrorResponse>().error).toBe('invalid_payload')
     },
   )
 
@@ -756,7 +755,7 @@ describe('station routes', () => {
       })
 
       expect(buildResponse.statusCode).toBe(200)
-      const playerOneBuildingId = buildResponse.json().buildings[0].id as string
+      const playerOneBuildingId = buildResponse.json<StationSnapshotResponse>().buildings[0].id
 
       const playerTwoStart = await app.inject({
         method: 'POST',

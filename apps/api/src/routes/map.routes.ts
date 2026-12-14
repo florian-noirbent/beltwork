@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { and, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { resolveAuth } from '../services/auth.service.js'
@@ -7,7 +7,7 @@ import { getMapSnapshotForPlayer } from '../services/map.service.js'
 import type { AppServices } from '../types/api.js'
 
 export function registerMapRoutes(app: FastifyInstance, services: AppServices): void {
-  async function handleMap(request: any, reply: any) {
+  async function handleMap(request: FastifyRequest, reply: FastifyReply) {
     const auth = await resolveAuth(services, request)
     if (!auth) {
       return reply.code(401).send({ error: 'unauthorized' })
@@ -17,7 +17,7 @@ export function registerMapRoutes(app: FastifyInstance, services: AppServices): 
     return snapshot
   }
 
-  async function handleScanAsteroid(request: any, reply: any) {
+  async function handleScanAsteroid(request: FastifyRequest, reply: FastifyReply) {
     const auth = await resolveAuth(services, request)
     if (!auth) {
       return reply.code(401).send({ error: 'unauthorized' })

@@ -57,12 +57,9 @@ describe('startDomainEventsAgent', () => {
     const dueAt = new Date(Date.now() + 4_000)
     let pollCount = 0
 
-    vi.mocked(prefetchDueEventsWindow).mockImplementation(async () => {
+    vi.mocked(prefetchDueEventsWindow).mockImplementation(() => {
       pollCount += 1
-      if (pollCount <= 3) {
-        return [{ id: 'event-dedup', dueAt }]
-      }
-      return []
+      return Promise.resolve(pollCount <= 3 ? [{ id: 'event-dedup', dueAt }] : [])
     })
 
     const stopAgent = startDomainEventsAgent(services, {

@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import {
   decodeJournalCursor,
@@ -18,7 +18,7 @@ const journalQuerySchema = z.object({
 })
 
 export function registerJournalRoutes(app: FastifyInstance, services: AppServices): void {
-  async function handleJournalEvents(request: any, reply: any) {
+  async function handleJournalEvents(request: FastifyRequest, reply: FastifyReply) {
     const auth = await resolveAuth(services, request)
     if (!auth) {
       return reply.code(401).send({ error: 'unauthorized' })

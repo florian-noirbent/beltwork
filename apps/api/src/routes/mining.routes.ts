@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { resolveAuth } from '../services/auth.service.js'
 import {
@@ -9,7 +9,7 @@ import {
 import type { AppServices } from '../types/api.js'
 
 export function registerMiningRoutes(app: FastifyInstance, services: AppServices): void {
-  async function handleStartMiningOperation(request: any, reply: any) {
+  async function handleStartMiningOperation(request: FastifyRequest, reply: FastifyReply) {
     const auth = await resolveAuth(services, request)
     if (!auth) {
       return reply.code(401).send({ error: 'unauthorized' })
@@ -45,7 +45,7 @@ export function registerMiningRoutes(app: FastifyInstance, services: AppServices
     }
   }
 
-  async function handleRecallMiningOperation(request: any, reply: any) {
+  async function handleRecallMiningOperation(request: FastifyRequest, reply: FastifyReply) {
     const auth = await resolveAuth(services, request)
     if (!auth) {
       return reply.code(401).send({ error: 'unauthorized' })
