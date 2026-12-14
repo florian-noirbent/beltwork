@@ -364,9 +364,9 @@ roadmap: sale proceeds reach the wallet when the freighter arrives at the hub, n
 **Open economy question.** Nothing generates credits over time. In the owner's model, asteroids
 are the renewable source of raw materials, players convert them into advanced items, and the
 items upgrade the station. A hub adds no goods to the game and removes none: it holds its seed
-and what players sold to it, and sells it back. It is a sink of credits through the spread, and what it
-can pay out in total is bounded (section 12, point 2). Apart from that bounded amount, the only
-source is the starting grant of a new player. With goods flowing in from mining and nothing
+and what players sold to it, and sells it back. It is a sink of credits through the spread, and
+what it can pay out in total is bounded (section 12, point 2). Apart from that bounded amount,
+the only source is the starting grant of a new player. With goods flowing in from mining and nothing
 taking them out of a hub, hub stocks also tend toward `max_stock`. What generates credits, and
 what the long-term sinks for goods and credits are, is to be decided by the economy design
 review. The roadmap adds no source of its own until then: `P7-06` reports the money supply and
@@ -1518,11 +1518,10 @@ change. If the new `max_stock` is below the current stock, the hub buys none of 
 until purchases bring the stock below it, and nothing is removed. Each commodity row stores the
 parameters last applied. When the world bootstrap finds that the config differs, it stores the
 new ones under the hub lock and writes a `retune` row to `hub_trades` with the spot price before
-and after, so the price history shows the step. The bounds of point 2 (the price range, the round trip and
-the total paid out) are stated for one set of parameters: they hold between two changes, once
-the stock is inside the new limits. A
-change of parameters is an operator's act and is checked with the harness (`P7-06`) before it
-ships.
+and after, so the price history shows the step. The bounds of point 2 (the price range, the
+round trip and the total paid out) are stated for one set of parameters: they hold between two
+changes, once the stock is inside the new limits. A change of parameters is an operator's act
+and is checked with the harness (`P7-06`) before it ships.
 
 **5. Trips (D11, D20).** A station needs a Trade Dock (point 7) and a free freighter. A trip goes
 to one hub. Its outbound leg carries the goods sold and its return leg the goods bought, each up
