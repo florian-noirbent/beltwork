@@ -13,7 +13,7 @@ type DomainEventDueRow = {
   dueAt: Date
 }
 
-export type ProcessDomainEventResult = 'processed' | 'missing' | 'lock_contended'
+export type ProcessDomainEventResult = 'processed' | 'missing' | 'lock_contended' | 'not_due'
 
 type ProcessDueDomainEventByIdOptions = {
   lockedBy: string
@@ -42,6 +42,11 @@ async function deleteDomainEventById(services: AppServices, eventId: string): Pr
   await services.db.delete(domainEvents).where(eq(domainEvents.id, eventId))
 }
 
+/** Whether an event's `due_at` is still after the services' clock time. */
+function isNotDueYet(services: AppServices, dueAt: Date): boolean {
+  return dueAt.getTime() > services.clock.now().getTime()
+}
+
 function lockLeaseMsFromOptions(options: ProcessDueDomainEventByIdOptions): number {
   const leaseMs = options.lockLeaseMs ?? DEFAULT_STATION_LOCK_LEASE_MS
   return Math.max(1_000, leaseMs)
@@ -49,7 +54,6 @@ function lockLeaseMsFromOptions(options: ProcessDueDomainEventByIdOptions): numb
 
 export async function prefetchDueEventsWindow(
   services: AppServices,
-  _now: Date,
   dueBefore: Date,
   limit = 200,
 ): Promise<DomainEventDueRow[]> {
@@ -111,10 +115,22 @@ export async function releaseStationLeaseLock(
   return releasedRows.length > 0
 }
 
+/**
+ * Runs the handler of one domain event in its own transaction. The handler gets the event's
+ * `due_at` as `effectiveAt`, whatever the time is when it runs; the services' clock is read only
+ * to check that the event is due and for the station lease. An event whose `due_at` is still after
+ * the clock time is left untouched. Events with no station, no handler or an invalid payload are
+ * logged and deleted.
+ *
+ * @param services App services.
+ * @param eventId Event to process.
+ * @param options Lease owner and duration.
+ * @returns `processed`, `missing` when the row is gone, `not_due` when its `due_at` is after the
+ *   clock time, or `lock_contended` when another worker holds the station lease.
+ */
 export async function processDueDomainEventById(
   services: AppServices,
   eventId: string,
-  now: Date,
   options: ProcessDueDomainEventByIdOptions,
 ): Promise<ProcessDomainEventResult> {
   const registry = resolveHandlerRegistry(services)
@@ -124,6 +140,7 @@ export async function processDueDomainEventById(
       id: domainEvents.id,
       stationId: domainEvents.stationId,
       eventType: domainEvents.eventType,
+      dueAt: domainEvents.dueAt,
     })
     .from(domainEvents)
     .where(eq(domainEvents.id, eventId))
@@ -131,6 +148,10 @@ export async function processDueDomainEventById(
 
   if (!eventRow) {
     return 'missing'
+  }
+
+  if (isNotDueYet(services, eventRow.dueAt)) {
+    return 'not_due'
   }
 
   if (!eventRow.stationId) {
@@ -157,7 +178,7 @@ export async function processDueDomainEventById(
     lockAcquired = await acquireStationLeaseLock(services, {
       stationId,
       lockedBy: options.lockedBy,
-      now,
+      now: services.clock.now(),
       leaseMs: lockLeaseMsFromOptions(options),
     })
 
@@ -166,6 +187,7 @@ export async function processDueDomainEventById(
     }
   }
 
+  let result: ProcessDomainEventResult = 'processed'
   try {
     await services.db.transaction(async (tx) => {
       const [lockedEvent] = await tx
@@ -174,12 +196,18 @@ export async function processDueDomainEventById(
           stationId: domainEvents.stationId,
           eventType: domainEvents.eventType,
           payloadJson: domainEvents.payloadJson,
+          dueAt: domainEvents.dueAt,
         })
         .from(domainEvents)
         .where(eq(domainEvents.id, eventRow.id))
         .limit(1)
 
       if (!lockedEvent) {
+        return
+      }
+
+      if (isNotDueYet(services, lockedEvent.dueAt)) {
+        result = 'not_due'
         return
       }
 
@@ -211,7 +239,7 @@ export async function processDueDomainEventById(
         services,
         eventId: lockedEvent.id,
         stationId: lockedEvent.stationId,
-        now,
+        effectiveAt: lockedEvent.dueAt,
       })
     })
   } finally {
@@ -220,19 +248,25 @@ export async function processDueDomainEventById(
     }
   }
 
-  return 'processed'
+  return result
 }
 
+/**
+ * Processes, once, the events that are due at the services' clock time, oldest first.
+ *
+ * @param services App services.
+ * @param limit Most events to process.
+ * @returns Number of events processed.
+ */
 export async function processDueDomainEventsOnce(
   services: AppServices,
-  now: Date,
   limit = 50,
 ): Promise<number> {
-  const dueEvents = await prefetchDueEventsWindow(services, now, now, limit)
+  const dueEvents = await prefetchDueEventsWindow(services, services.clock.now(), limit)
   let processedCount = 0
 
   for (const event of dueEvents) {
-    const result = await processDueDomainEventById(services, event.id, now, {
+    const result = await processDueDomainEventById(services, event.id, {
       lockedBy: `domain-events-once:${process.pid}`,
     })
     if (result === 'processed') {

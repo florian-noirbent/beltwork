@@ -119,12 +119,15 @@ export async function createStationForPlayer(
     ],
   })
 
+  const spawnedAt = services.clock.now()
   const [insertedStation] = await services.db
     .insert(stations)
     .values({
       playerId,
       x: stationPoint.x,
       y: stationPoint.y,
+      spawnedAt,
+      lastSimulatedAt: spawnedAt,
     })
     .onConflictDoNothing({
       target: stations.playerId,
@@ -404,11 +407,14 @@ export async function createStationBuildingForPlayer(
     }
 
     try {
+      const builtAt = services.clock.now()
       await tx.insert(stationBuildings).values({
         stationId: stationRow.id,
         slotIndex: input.slotIndex,
         buildingType: input.buildingType,
         level: 1,
+        createdAt: builtAt,
+        updatedAt: builtAt,
       })
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -451,7 +457,7 @@ export async function upgradeStationBuildingForPlayer(
     throw new StationBuildError('station_not_found')
   }
 
-  const now = new Date()
+  const now = services.clock.now()
   const dueAt = new Date(now.getTime() + BUILDING_UPGRADE_DURATION_MS)
   const upgradeStartedAtIso = now.toISOString()
   const upgradeEventIdempotencyKey = `station_building_upgrade:${input.buildingId}:${upgradeStartedAtIso}`

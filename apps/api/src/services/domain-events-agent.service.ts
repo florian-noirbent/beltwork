@@ -59,7 +59,7 @@ export function startDomainEventsAgent(
   function requeueWithDelay(eventId: string, delayMs: number) {
     queuedEventsById.set(eventId, {
       id: eventId,
-      dueAtMs: Date.now() + delayMs,
+      dueAtMs: services.clock.now().getTime() + delayMs,
     })
   }
 
@@ -82,7 +82,7 @@ export function startDomainEventsAgent(
       earliestDueAtMs = Math.min(earliestDueAtMs, queuedEvent.dueAtMs)
     }
 
-    const delayMs = Math.max(0, earliestDueAtMs - Date.now())
+    const delayMs = Math.max(0, earliestDueAtMs - services.clock.now().getTime())
     executionTimer = setTimeout(() => {
       void drainDueEvents()
     }, delayMs)
@@ -96,9 +96,8 @@ export function startDomainEventsAgent(
 
     isPolling = true
     try {
-      const now = new Date()
-      const dueBefore = new Date(now.getTime() + windowMs)
-      const dueEvents = await prefetchDueEventsWindow(services, now, dueBefore, batchLimit)
+      const dueBefore = new Date(services.clock.now().getTime() + windowMs)
+      const dueEvents = await prefetchDueEventsWindow(services, dueBefore, batchLimit)
 
       for (const dueEvent of dueEvents) {
         enqueueEvent(dueEvent.id, dueEvent.dueAt)
@@ -119,7 +118,7 @@ export function startDomainEventsAgent(
 
     isDraining = true
     try {
-      const nowMs = Date.now()
+      const nowMs = services.clock.now().getTime()
       const dueEvents = [...queuedEventsById.values()]
         .filter((event) => event.dueAtMs <= nowMs)
         .sort((a, b) => a.dueAtMs - b.dueAtMs)
@@ -127,7 +126,7 @@ export function startDomainEventsAgent(
       for (const dueEvent of dueEvents) {
         queuedEventsById.delete(dueEvent.id)
 
-        const result = await processDueDomainEventById(services, dueEvent.id, new Date(), {
+        const result = await processDueDomainEventById(services, dueEvent.id, {
           lockedBy: agentId,
           lockLeaseMs,
         })

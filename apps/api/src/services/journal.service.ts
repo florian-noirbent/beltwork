@@ -21,7 +21,6 @@ type JournalEventsQuery = {
   importance?: JournalImportance[]
   eventTypes?: JournalEventType[]
   cursor?: JournalEventsCursor | null
-  now?: Date
 }
 
 type CreateJournalEntryInput = {
@@ -40,7 +39,7 @@ export async function getJournalEventsForPlayer(
   query: JournalEventsQuery = {},
 ): Promise<JournalEventsResponse> {
   const effectiveDateRange = query.dateRange ?? 'all'
-  const now = query.now ?? new Date()
+  const now = services.clock.now()
   const conditions = [eq(playerJournalEntries.playerId, playerId)]
   const rangeStart = resolveJournalDateRangeStart(effectiveDateRange, now)
 

@@ -93,7 +93,7 @@ export const stationMiningCompletedEventHandler: DomainEventHandlerDefinition<
       input.tx,
       operationRow.asteroidId,
       deltaQuantity,
-      input.now,
+      input.effectiveAt,
     )
     const nextQuantity = operationRow.quantity + decrementResult.appliedDelta
 
@@ -102,7 +102,7 @@ export const stationMiningCompletedEventHandler: DomainEventHandlerDefinition<
         playerId: stationRow.playerId,
         asteroidId: operationRow.asteroidId,
         remainingUnits: decrementResult.remainingUnits,
-        now: input.now,
+        effectiveAt: input.effectiveAt,
       })
     }
 
@@ -110,7 +110,7 @@ export const stationMiningCompletedEventHandler: DomainEventHandlerDefinition<
       .update(miningOperations)
       .set({
         quantity: nextQuantity,
-        updatedAt: input.now,
+        updatedAt: input.effectiveAt,
       })
       .where(eq(miningOperations.id, operationRow.id))
 
@@ -127,11 +127,11 @@ export const stationMiningCompletedEventHandler: DomainEventHandlerDefinition<
       stationY: stationRow.y,
       asteroidX: asteroidRow.x,
       asteroidY: asteroidRow.y,
-      now: input.now,
+      effectiveAt: input.effectiveAt,
       returnReason,
     })
 
-    await touchStationSimulationTime(input.tx, input.stationId, input.now)
+    await touchStationSimulationTime(input.tx, input.stationId, input.effectiveAt)
     await deleteDomainEvent(input.tx, input.eventId)
   },
 }

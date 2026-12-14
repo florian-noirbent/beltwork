@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AppServices } from '../types/api.js'
+import { systemClock } from '../clock.js'
+import { createTestServices } from '../test/createTestServices.js'
 
 vi.mock('./domain-events.service.js', () => ({
   prefetchDueEventsWindow: vi.fn(),
@@ -9,6 +10,14 @@ vi.mock('./domain-events.service.js', () => ({
 
 import { startDomainEventsAgent } from './domain-events-agent.service.js'
 import { prefetchDueEventsWindow, processDueDomainEventById } from './domain-events.service.js'
+
+/**
+ * The agent schedules real timers, so it runs on the system clock here. Vitest's fake timers also
+ * fake `Date`, which moves the system clock with them.
+ */
+function createAgentServices() {
+  return createTestServices({ clock: systemClock })
+}
 
 describe('startDomainEventsAgent', () => {
   beforeEach(() => {
@@ -24,7 +33,7 @@ describe('startDomainEventsAgent', () => {
   })
 
   it('prefetches 10-second windows and executes events at due time', async () => {
-    const services = {} as AppServices
+    const services = createAgentServices()
     const firstDueAt = new Date(Date.now() + 5_000)
 
     vi.mocked(prefetchDueEventsWindow)
@@ -53,7 +62,7 @@ describe('startDomainEventsAgent', () => {
   })
 
   it('deduplicates queued events across polls before execution', async () => {
-    const services = {} as AppServices
+    const services = createAgentServices()
     const dueAt = new Date(Date.now() + 4_000)
     let pollCount = 0
 
@@ -74,7 +83,6 @@ describe('startDomainEventsAgent', () => {
     expect(vi.mocked(processDueDomainEventById)).toHaveBeenCalledWith(
       services,
       'event-dedup',
-      expect.any(Date),
       expect.objectContaining({ lockedBy: 'agent-test' }),
     )
 
@@ -82,7 +90,7 @@ describe('startDomainEventsAgent', () => {
   })
 
   it('requeues lock-contended events and retries after short delay', async () => {
-    const services = {} as AppServices
+    const services = createAgentServices()
 
     vi.mocked(prefetchDueEventsWindow).mockResolvedValueOnce([
       {

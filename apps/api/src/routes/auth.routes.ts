@@ -157,7 +157,7 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
           .set({
             authType: 'google',
             email: currentPlayer.email ?? claims.email,
-            updatedAt: new Date(),
+            updatedAt: services.clock.now(),
           })
           .where(eq(players.id, auth.playerId)),
       )
@@ -184,7 +184,7 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
       passwordHash?: string
       authType?: 'guest' | 'local' | 'google'
     } = {
-      updatedAt: new Date(),
+      updatedAt: services.clock.now(),
     }
 
     if (display_name) {

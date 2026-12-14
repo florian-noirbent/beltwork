@@ -107,16 +107,16 @@ export const stationMiningRigArrivedEventHandler: DomainEventHandlerDefinition<
         stationY: stationRow.y,
         asteroidX: asteroidRow.x,
         asteroidY: asteroidRow.y,
-        now: input.now,
+        effectiveAt: input.effectiveAt,
         returnReason: 'destination_occupied',
       })
-      await touchStationSimulationTime(input.tx, input.stationId, input.now)
+      await touchStationSimulationTime(input.tx, input.stationId, input.effectiveAt)
       await createPlayerJournalEntry(input.tx, {
         stationId: input.stationId,
         eventType: 'station.mining.rig.arrived.v1',
         importance: 'warning',
         description: 'Mining rig arrived on an occupied destination!',
-        occurredAt: input.now,
+        occurredAt: input.effectiveAt,
         metadataJson: {
           operation_id: operationRow.id,
           asteroid_id: operationRow.asteroidId,
@@ -136,16 +136,16 @@ export const stationMiningRigArrivedEventHandler: DomainEventHandlerDefinition<
         stationY: stationRow.y,
         asteroidX: asteroidRow.x,
         asteroidY: asteroidRow.y,
-        now: input.now,
+        effectiveAt: input.effectiveAt,
         returnReason: 'destination_depleted',
       })
-      await touchStationSimulationTime(input.tx, input.stationId, input.now)
+      await touchStationSimulationTime(input.tx, input.stationId, input.effectiveAt)
       await createPlayerJournalEntry(input.tx, {
         stationId: input.stationId,
         eventType: 'station.mining.rig.arrived.v1',
         importance: 'warning',
         description: 'Mining rig arrived at a depleted destination!',
-        occurredAt: input.now,
+        occurredAt: input.effectiveAt,
         metadataJson: {
           operation_id: operationRow.id,
           asteroid_id: operationRow.asteroidId,
@@ -166,16 +166,16 @@ export const stationMiningRigArrivedEventHandler: DomainEventHandlerDefinition<
         stationY: stationRow.y,
         asteroidX: asteroidRow.x,
         asteroidY: asteroidRow.y,
-        now: input.now,
+        effectiveAt: input.effectiveAt,
         returnReason: 'destination_depleted',
       })
-      await touchStationSimulationTime(input.tx, input.stationId, input.now)
+      await touchStationSimulationTime(input.tx, input.stationId, input.effectiveAt)
       await createPlayerJournalEntry(input.tx, {
         stationId: input.stationId,
         eventType: 'station.mining.rig.arrived.v1',
         importance: 'warning',
         description: 'Mining rig arrived at a depleted destination!',
-        occurredAt: input.now,
+        occurredAt: input.effectiveAt,
         metadataJson: {
           operation_id: operationRow.id,
           asteroid_id: operationRow.asteroidId,
@@ -186,7 +186,7 @@ export const stationMiningRigArrivedEventHandler: DomainEventHandlerDefinition<
       return
     }
 
-    const miningPhaseStartedAt = input.now
+    const miningPhaseStartedAt = input.effectiveAt
     const miningPhaseDuration = miningDurationMs(quantityTarget, rigConfig.miningSpeedUnitsPerMin)
     const miningPhaseFinishAt = new Date(miningPhaseStartedAt.getTime() + miningPhaseDuration)
     const miningPhaseStartedAtIso = miningPhaseStartedAt.toISOString()
@@ -200,7 +200,7 @@ export const stationMiningRigArrivedEventHandler: DomainEventHandlerDefinition<
         phaseStartedAt: miningPhaseStartedAt,
         phaseFinishAt: miningPhaseFinishAt,
         dueAt: miningPhaseFinishAt,
-        updatedAt: input.now,
+        updatedAt: input.effectiveAt,
       })
       .where(eq(miningOperations.id, operationRow.id))
 
@@ -219,13 +219,13 @@ export const stationMiningRigArrivedEventHandler: DomainEventHandlerDefinition<
       dueAt: miningPhaseFinishAt,
     })
 
-    await touchStationSimulationTime(input.tx, input.stationId, input.now)
+    await touchStationSimulationTime(input.tx, input.stationId, input.effectiveAt)
     await createPlayerJournalEntry(input.tx, {
       stationId: input.stationId,
       eventType: 'station.mining.rig.arrived.v1',
       importance: 'info',
       description: 'Mining rig arrived at destination',
-      occurredAt: input.now,
+      occurredAt: input.effectiveAt,
       metadataJson: {
         operation_id: operationRow.id,
         asteroid_id: operationRow.asteroidId,

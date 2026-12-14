@@ -82,7 +82,7 @@ export const stationMiningRigReturnedEventHandler: DomainEventHandlerDefinition<
         await creditStationInventory(input.tx, {
           stationId: input.stationId,
           allocations,
-          now: input.now,
+          effectiveAt: input.effectiveAt,
         })
         journalResourceEntries = [...allocations.entries()].map(([resourceKey, amount]) => ({
           resource_key: resourceKey,
@@ -99,14 +99,14 @@ export const stationMiningRigReturnedEventHandler: DomainEventHandlerDefinition<
     await input.tx
       .update(miningOperations)
       .set({
-        completedAt: input.now,
-        phaseFinishAt: input.now,
+        completedAt: input.effectiveAt,
+        phaseFinishAt: input.effectiveAt,
         dueAt: null,
-        updatedAt: input.now,
+        updatedAt: input.effectiveAt,
       })
       .where(eq(miningOperations.id, operationRow.id))
 
-    await touchStationSimulationTime(input.tx, input.stationId, input.now)
+    await touchStationSimulationTime(input.tx, input.stationId, input.effectiveAt)
     if (journalResourceEntries.length > 0) {
       const formattedResources = formatJournalResourceList(
         input.services.catalog,
@@ -124,7 +124,7 @@ export const stationMiningRigReturnedEventHandler: DomainEventHandlerDefinition<
           eventType: 'station.mining.rig.returned.v1',
           importance: 'important',
           description,
-          occurredAt: input.now,
+          occurredAt: input.effectiveAt,
           metadataJson: {
             operation_id: operationRow.id,
             asteroid_id: operationRow.asteroidId,
