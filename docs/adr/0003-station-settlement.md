@@ -2,7 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-13
-- **Amended:** 2026-12-14 (hub markets; hub stock without reversion; delivery contracts)
+- **Amended:** 2026-12-14 (hub markets; hub stock without reversion; delivery contracts; the
+  Aldrin Cycler and connection rows)
 - **Roadmap decision:** D2 (station locking). It also states the rule from which D15 and D19
   follow. D15 itself is closed by roadmap item `P5-08`, and D19 by `P6-01`.
 - **Supersedes:** none
@@ -231,26 +232,29 @@ Every transaction acquires its locks in this order and never goes back up the li
 2. `domain_events` rows of that station;
 3. mining operation rows;
 4. asteroid rows;
-5. the row of a trading hub (Phase 6);
+5. the row of a trading hub or the row of a contract week (Phase 6);
 6. system account rows of the ledger (Phase 6).
 
-A transaction locks at most one station row and at most one hub row. If it locks several rows of
-one kind, it takes them in ascending `id`.
+A transaction locks at most one station row. A transaction that holds a station lock locks at most
+one row of step 5: one hub or one contract week, never both. One transaction locks two rows of step
+5, and it holds no station lock: the creation of a contract week locks the week before it and then
+inserts the new one (see "Contract weeks" below). If a transaction locks several rows of one kind,
+it takes them in ascending `id`, and contract weeks in the order of their `opens_at`.
 
 The order governs the acquiring of a lock that the transaction does not hold yet. It applies to
-every statement that can acquire one: an `UPDATE` or a `DELETE` as much as a `SELECT` with a
-locking clause. So no code may take the station lock after it has locked an event, an operation,
-an asteroid, a hub or a system account, and no code may claim, move or delete an event row before
-it holds the station lock.
+every statement that can acquire one: an `UPDATE` or a `DELETE` as much as a `SELECT` with a locking
+clause. So no code may take the station lock after it has locked an event, an operation, an
+asteroid, a hub, a contract week or a system account, and no code may claim, move or delete an event
+row before it holds the station lock.
 
-The order does not restrict when a transaction writes a row that a lock it already holds covers.
-The rows covered by the station lock (section 4: the `stations` row, the station's
-`domain_events` rows with its wake row, its inventory, operations, trips and its player's
-accounts) may be written at any point of the transaction, also after a lock further down the
-list was acquired. Such a write waits for nobody, because no other transaction touches these rows
-without holding the same station lock. This is what step 5 of the settle relies on: it saves the
-station row and rewrites the wake row at the end of the transaction, after a command has locked
-an operation, an asteroid or a hub. The same holds for the rows that a held hub lock covers.
+The order does not restrict when a transaction writes a row that a lock it already holds covers. The
+rows covered by the station lock (section 4: the `stations` row, the station's `domain_events` rows
+with its wake row, its inventory, operations, trips and its player's accounts) may be written at any
+point of the transaction, also after a lock further down the list was acquired. Such a write waits
+for nobody, because no other transaction touches these rows without holding the same station lock.
+This is what step 5 of the settle relies on: it saves the station row and rewrites the wake row at
+the end of the transaction, after a command has locked an operation, an asteroid, a hub or a
+contract week. The same holds for the rows that a held hub lock or a held contract week lock covers.
 
 Explicit locks on operation and asteroid rows also use `FOR NO KEY UPDATE`, for the same reason as
 the station lock: an insert that references the row (a mining operation or a scan record
@@ -271,55 +275,94 @@ station could deadlock. For a station-scoped event the processor therefore works
 5. Otherwise it runs the handler with `effectiveAt` set to the `due_at` of the claimed row, and
    deletes or reschedules the row in the same transaction.
 
-Every other write of a station's event row follows the same order, including the retry
-bookkeeping of `P1-04` (`attempts`, `last_error`, `next_attempt_at`, `failed_at`), which runs in a
-new transaction after the handler's transaction has rolled back and takes the station lock first.
-Under the station lock no other transaction can hold the event row, so `SKIP LOCKED` only matters
-if some code breaks this rule: the processor then skips the row instead of waiting in the wrong
-order. An event with no station (the world-scoped events that `P1-04` makes possible) has no
-station lock to take. Its row is claimed directly with `FOR UPDATE SKIP LOCKED`, and its handler
-must not lock a station row afterwards. It may lock rows further down the list. The event that
-opens the weekly delivery contracts of a hub is of this kind: it is scoped to the hub, claims its
-own row and then locks that one hub row.
+Every other write of a station's event row follows the same order, including the retry bookkeeping
+of `P1-04` (`attempts`, `last_error`, `next_attempt_at`, `failed_at`), which runs in a new
+transaction after the handler's transaction has rolled back and takes the station lock first. Under
+the station lock no other transaction can hold the event row, so `SKIP LOCKED` only matters if some
+code breaks this rule: the processor then skips the row instead of waiting in the wrong order. An
+event with no station (the world-scoped events that `P1-04` makes possible) has no station lock to
+take. Its row is claimed directly with `FOR UPDATE SKIP LOCKED`, and its handler must not lock a
+station row afterwards. It may lock rows further down the list. The event that opens a contract week
+is of this kind: it is world-scoped, claims its own row and then locks contract week rows, and never
+a station or a hub.
 
 **Hub and account rows.** The market is a set of NPC trading hubs on the map (roadmap decisions D9,
 D10 and D11, decided on 2026-12-14). A trade is between one station and one hub: the command holds
 its own station lock, then locks the hub row, also with `FOR NO KEY UPDATE`. The hub lock covers the
-hub's stock rows, its delivery contracts with their contribution rows, and the hub's ledger
-accounts, as the station lock covers the rows of a station. A hub is a shared row like an asteroid,
-so it is locked only by a command, after the station, and never by a settle. The accounts of a
-player (wallet and transit) are station-owned rows and need no place in the order. The system
-accounts are the hub accounts, the contract accounts of the hubs that issue delivery contracts, and
-the treasury that pays starting credits. A hub has no settle of its own: its stock changes only when
-a trade is committed (roadmap decision D21, no reversion over time), so no read locks a hub to bring
-it up to date. Two things lock a hub row without being a command, and neither holds a station lock
-at that time. The world bootstrap locks a hub when it stores changed parameters, and leaves the
-stock as it is. The creation of a hub's weekly delivery contracts locks it to read last week's
-contract rows of that hub, from which the new ones are sized, and to insert the week's rows: it is
-run by the bootstrap, by the hub-scoped event described above, and by a contract read route when the
-current week has no rows yet. That route is the one read that locks a hub. It reads without a lock
-first, and only when the week's rows are missing does it open a transaction of its own, take the hub
-lock, look again and insert. So it waits behind the trades of that hub at most a few times per hub
-and week, and the transaction is short. No other read of a hub or of a contract takes a lock. A
-delivery to a contract (roadmap decisions D23, D24 and D26; the first two were decided on
-2026-12-14) is a line of an ordinary trade trip to the issuing hub. It is committed under the same
-two locks as a trade, in the same order, and adds no kind of lock to the list. Every delivery to a
-contract and the creation of its successor take the same hub lock, so the successor is sized from a
-progress that no longer changes: a delivery that gets the lock after the successor exists is
-refused. The size of a contract also depends on how many players were active on each of the last
-seven days (roadmap decision D27). A player's activity row for a day is written by that player's own
-command, under that player's station lock, so it is a station-owned row. The creation counts those
-rows without locking them. ADR-0009 (`P6-01`) defines the hub market and the ledger entries within
-this order, and ADR-0011 (`P6-01`) the delivery contracts.
+hub's stock rows and the hub's ledger account, as the station lock covers the rows of a station. It
+covers no contract row. A hub is a shared row like an asteroid, so it is locked only by a command,
+after the station, and never by a settle. The accounts of a player (wallet and transit) are
+station-owned rows and need no place in the order. The system accounts are the hub accounts, the
+contract accounts of the hubs that issue delivery contracts, and the treasury that pays starting
+credits. A hub has no settle of its own: its stock changes only when a trade is committed (roadmap
+decision D21, no reversion over time), so no read locks a hub to bring it up to date. One thing
+locks a hub row without being a command, and it holds no station lock at that time: the world
+bootstrap locks a hub when it stores changed parameters, and leaves the stock as it is. No read of a
+hub takes a lock.
+
+**Contract weeks and the Aldrin Cycler.** Mars and the Moon open delivery contracts every week
+(roadmap decisions D23 and D24, decided on 2026-12-14). The goods are not flown to the hubs. They
+are flown to the Aldrin Cycler, one vessel per week that crosses the map on a straight line between
+opposite sides (roadmap decisions D26 and D31; the owner decided the cycler on 2026-12-14). Each
+week has one row in `contract_weeks`. It holds the week's two instants and the entry and exit point
+of the cycler's path, which are drawn from a seed when the row is created and never change
+afterwards.
+
+That row is the lock of the week's contracts. `withCyclerLock` takes it with `FOR NO KEY UPDATE`,
+and it covers the week's contract rows and their contribution rows, as the hub lock covers a hub's
+stock rows. It stands at step 5 of the order, in the place of the hub row. A delivery is a trip of
+its own to the cycler, committed under two locks: the station, then the contract week. A trip goes
+to one hub or to the cycler and never to both, so no command holds a hub and a contract week
+together, and the two need no order between them. A trade at a hub and a delivery therefore never
+wait for each other. A delivery for contracts of both issuers posts from two contract accounts and
+locks them at step 6, in ascending `id`.
+
+The cycler has no settle, like a hub. Its position at a time `t` is
+`A + (B - A) * (t - opens_at) / (closes_at - opens_at)`, computed from the stored path by every
+reader. Nothing writes it, so nothing locks a contract week to move the cycler, and a read of the
+path takes no lock: the path is immutable. The delivery command computes at commit when its
+freighter meets the cycler, from the path, the station's position and the commit time, before it
+takes the contract week lock, and stores the result on the trip row.
+
+Two things lock a contract week without being a command, and neither holds a station lock or a hub
+lock. The first is the creation of a week. It locks the latest earlier week, inserts the row of the
+new week with `ON CONFLICT DO NOTHING` on the unique `opens_at`, and, if it did insert, reads the
+latest earlier contract of each template, from which the new one is sized, and inserts this week's
+contracts. It is the one transaction that touches two contract week rows, and it takes them in the
+order of their `opens_at`. A delivery holds only one of them, so the two cannot form a cycle. Every
+delivery to a week and the creation of its successor take the same lock, so the successor is sized
+from a progress that no longer changes: a delivery that gets the lock after the successor exists is
+refused. The first week of a world has no earlier row to lock, and the unique index decides between
+two creators. The creation is run by the bootstrap, by the world-scoped event described above, and
+by a read route when the current week has no row yet. That is the second thing, and the one kind of
+read that locks a contract week: the contract routes and the map route read without a lock first,
+and only when the week's row is missing do they open a transaction of their own, before any station
+lock, and run the creation. So a read waits behind the deliveries of the week before at most a few
+times per week, and the transaction is short. No other read of a contract or of the cycler takes a
+lock.
+
+**Connection rows.** The size of a contract depends on how many players were connected on each of
+the seven days before its week (roadmap decisions D27 and D32). A connection is an authenticated
+request. It updates `players.last_seen_at`, at most once every few minutes, and inserts one row per
+player and UTC day into `player_connection_days`. Both belong to the player and not to the station,
+because a read that settles nothing is a connection too. They are written by the authentication step
+in a statement of its own, which commits before the request's transaction starts. It holds no other
+lock while it runs and no lock afterwards, so it has no place in the order and cannot be part of a
+cycle. The row lock of that `UPDATE` on `players` is `FOR NO KEY UPDATE`, the mode a plain update
+takes, so it does not wait for an insert that references the player. No transaction that holds a
+station lock writes these rows, and the creation of a week counts them without locking them.
+
+ADR-0009 (`P6-01`) defines the hub market and the ledger entries within this order, and ADR-0011
+(`P6-01`) the delivery contracts and the cycler.
 
 ### 6. Settling is station-local
 
 A station's outcome may depend only on its own rows and on values fixed by an earlier command.
 
 Step 3 therefore never reads, locks or writes another station's rows or a shared row such as
-`asteroid` or a trading hub. Anything a station needs from the shared world is taken when a
-command runs, under the locks of section 5, and stored on a row the station owns. From then on it
-is a fixed value.
+`asteroid`, a trading hub or a contract week. Anything a station needs from the shared world is
+taken when a command runs, under the locks of section 5, and stored on a row the station owns. From
+then on it is a fixed value.
 
 This is what makes the result independent of when and in which order stations are settled, and it
 is what allows a settle to hold one station lock and nothing else.
@@ -345,17 +388,18 @@ is what allows a settle to hold one station lock and nothing else.
   entry and the phase times carry `due_at`, but the simulation sees the change, for example the
   credited cargo, only from the station's current `last_simulated_at` onward. This is a known
   gap: mining needs the worker until `P5-09`.
-- **Trading follows the same rule, and no trade touches a second station.** The market is a set
-  of NPC trading hubs (D9, D10), and goods travel by freighter (D11). The price of a trade is
-  fixed by the commit command (D19): under the hub lock, in lock order after the station, the
-  command prices the trade, moves the hub's stock and stores the result on a trip row that the
-  station owns. The hub's stock therefore counts cargo in transit. Arrival and return then read
-  only the trip row and the player's own accounts, so they are rules of `simulateStation` like any
-  other. A trade never involves another player's station, so nothing is delivered into a station
-  from outside and no delivery inbox is needed. ADR-0009 (`P6-01`) records the design. A delivery
-  to a weekly contract follows the same rule: the commit raises the contract's shared progress
-  under the hub lock and stores the fixed reward on the trip line, and the arrival reads only
-  that line. The close of a contract writes nothing to any station.
+- **Trading follows the same rule, and no trade touches a second station.** The market is a set of
+  NPC trading hubs (D9, D10), and goods travel by freighter (D11). The price of a trade is fixed by
+  the commit command (D19): under the hub lock, in lock order after the station, the command prices
+  the trade, moves the hub's stock and stores the result on a trip row that the station owns. The
+  hub's stock therefore counts cargo in transit. Arrival and return then read only the trip row and
+  the player's own accounts, so they are rules of `simulateStation` like any other. A trade never
+  involves another player's station, so nothing is delivered into a station from outside and no
+  delivery inbox is needed. ADR-0009 (`P6-01`) records the design. A delivery to a weekly contract
+  follows the same rule: the commit raises the contract's shared progress under the contract week
+  lock, computes when the freighter meets the Aldrin Cycler, and stores that time and the fixed
+  reward on the trip, and the arrival reads only the trip. A settle never computes the cycler's
+  position. The close of a contract writes nothing to any station.
 - **Reads take a lock and may write.** `GET /v1/station` opens a transaction, locks the station
   row and saves if time has passed. Requests for one station queue behind each other. One player
   owns one station, so contention is low, but the transaction that holds the lock must stay short.
@@ -370,13 +414,15 @@ is what allows a settle to hold one station lock and nothing else.
 - **A crash cannot leave a lock behind.** The lock ends with the transaction, so there is no
   expiry to tune and no dependence on worker clocks.
 - **Shared rows become the contention points.** Two stations whose rigs meet at one asteroid each
-  hold their own station lock and wait for the asteroid row. Because both took their station
-  first and hold only one station, they cannot deadlock. `P1-05` tests this case. Two stations
-  trading at one hub meet at the hub row in the same way (`P6-09`).
+  hold their own station lock and wait for the asteroid row. Because both took their station first
+  and hold only one station, they cannot deadlock. `P1-05` tests this case. Two stations trading at
+  one hub meet at the hub row in the same way, and all deliveries of a week meet at that week's row
+  (`P6-09`).
 - **Rules every later change must respect:**
   - take the station lock through `withStationLock`, first, and never with `FOR UPDATE`;
   - follow the lock order, and extend it in an ADR before adding a new kind of lock;
   - never lock a second station, and never update or delete a row that another station owns;
+  - never lock a hub and a contract week in one transaction;
   - claim, move or delete a station's event row only under its station lock;
   - never read shared or foreign rows from `simulateStation`;
   - use `effectiveAt`, never the wall clock;
@@ -396,13 +442,13 @@ spans several transactions. Nothing here needs that, because a settle is one tra
 exchange, the lease needs an expiry, a renewal for slow work, a cleanup after crashes and a retry
 loop for contention, and it is not atomic with the state it protects.
 
-**Postgres advisory locks (D2 option c).** `pg_advisory_xact_lock` keyed by station is also
-released with the transaction and blocks no row. But the key is a number with no link to the row,
-so nothing ties the lock to the data, and a plain `UPDATE` of a station row elsewhere would not
-conflict with it. The row lock is taken on the row that is about to be read and written, is
-visible with the ordinary row-lock tools, and conflicts with any stray `UPDATE` or `DELETE` of
-that row. Advisory locks remain the right tool where there is no row to lock. Nothing planned
-needs one: a trading hub has a row of its own.
+**Postgres advisory locks (D2 option c).** `pg_advisory_xact_lock` keyed by station is also released
+with the transaction and blocks no row. But the key is a number with no link to the row, so nothing
+ties the lock to the data, and a plain `UPDATE` of a station row elsewhere would not conflict with
+it. The row lock is taken on the row that is about to be read and written, is visible with the
+ordinary row-lock tools, and conflicts with any stray `UPDATE` or `DELETE` of that row. Advisory
+locks remain the right tool where there is no row to lock. Nothing planned needs one: a trading hub
+has a row of its own, and so has a contract week.
 
 **Optimistic concurrency (a version column, retry on conflict).** No waiting, but every command
 and handler needs a retry loop, and a settle that also writes journal entries and the wake row
@@ -416,6 +462,14 @@ insert for another station into a wait for that station's lock, which breaks the
 station lock per transaction and allows deadlocks between stations. `FOR NO KEY UPDATE` gives the
 same exclusion between settles without that side effect. The price is that the database no longer
 stops a stray insert of a child row, so that part of the rule rests on convention.
+
+**Keep the delivery contracts under the lock of the issuing hub.** This was the design before the
+Aldrin Cycler, when a delivery was a line of a trade trip to the hub. With one cycler that collects
+for both issuers, a freighter can carry goods for a contract of Mars and one of the Moon, and its
+commit would lock two hub rows, which the order forbids. Deliveries would also wait behind every
+trade at those hubs. A lock per contract row would avoid both, but the creation of a week would then
+lock every contract of the week before. One row per week is the smallest thing that a delivery and
+the creation of the next week both pass through.
 
 **Claim the event row first, then lock the station.** This is the natural reading of "claim rows
 with `SKIP LOCKED`", and it lets a worker skip a busy event without waiting for a station. But the
