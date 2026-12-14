@@ -1,8 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { BuildingPanelShell } from './BuildingPanelShell'
+import type { StationPanelContext } from './types'
 
-function createContext(overrides: Record<string, unknown> = {}) {
+function createContext(overrides: Partial<StationPanelContext> = {}): StationPanelContext {
   return {
     inventory: [],
     buildableBuildings: [],
@@ -16,7 +17,7 @@ function createContext(overrides: Record<string, unknown> = {}) {
     onRecallMiningOperation: vi.fn(async () => {}),
     onGoToMap: vi.fn(),
     ...overrides,
-  } as any
+  }
 }
 
 describe('BuildingPanelShell', () => {

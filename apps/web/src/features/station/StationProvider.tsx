@@ -1,8 +1,6 @@
 import type { ReactNode } from 'react'
-import { createContext } from 'react'
 import { useStationState } from '../../hooks/useStationState'
-
-export const StationContext = createContext<ReturnType<typeof useStationState> | null>(null)
+import { StationContext } from './stationContext'
 
 type StationProviderProps = {
   children: ReactNode

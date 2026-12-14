@@ -1,0 +1,96 @@
+# Continuous integration for Beltwork (roadmap item P0-05).
+#
+# Only gates that are green on master are enforced here. A gate that is still red is not added
+# as an allowed failure or a skipped job: the roadmap item that makes it green adds its job to
+# this file in the same PR. README.md ("Continuous integration") lists the pending gates.
+#
+# Every job checks out the repository, then runs the local .github/actions/setup action (Node
+# from .nvmrc, npm cache, npm ci). The checkout must come first: a local action is read from the
+# workspace.
+
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+# A new push to a PR cancels the run it supersedes. Runs on master are never cancelled, so every
+# commit there keeps a result.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    name: Format
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: npm run format:check
+
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: npm run typecheck
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: npm run build
+
+  api-test:
+    name: API tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        # Same major version as docker-compose.yml. POSTGRES_DB creates the test database.
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: beltwork_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d beltwork_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      RUN_DB_TESTS: '1'
+      # With NODE_ENV=test the API connects to DATABASE_URL_TEST only. DATABASE_URL must still be
+      # set to a different value, because the test helpers refuse to truncate the main database.
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/beltwork
+      DATABASE_URL_TEST: postgresql://postgres:postgres@localhost:5432/beltwork_test
+      SESSION_COOKIE_SECRET: ci-only-session-secret
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Apply migrations to the test database
+        # With NODE_ENV=test, db:migrate targets DATABASE_URL_TEST.
+        run: npm run db:migrate --workspace @beltwork/api
+      - run: npm test --workspace @beltwork/api
