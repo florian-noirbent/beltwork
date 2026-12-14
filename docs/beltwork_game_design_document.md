@@ -133,6 +133,8 @@ each property is a level that can be upgraded individually, capped by the statio
 2. Players refine and assemble raw materials into advanced items.
 3. Players spend advanced items to upgrade their station, or deliver them to planetary contracts (9.4).
 
+Credits are for trading only. Buildings cost resources, never credits.
+
 ### 9.2 Trading Hubs
 
 Trading hubs are NPC trading posts on the map, run by Mars or the Moon. Each hub lists the commodities it trades, with its own prices and stock.
@@ -151,8 +153,7 @@ Credits enter the game through a small starting grant, sales to hubs and planeta
 Credits leave the game through:
 
 - the bid/ask spread and the sales commission at hubs. The Trade Dock lowers the commission, but never below a floor of a few percent;
-- credit costs on the Trade Dock, extra freighters and the upper levels of buildings;
-- a few hub-exclusive goods, made by Mars or the Moon, that upper upgrades need and players cannot produce.
+- a few hub-exclusive goods, made by Mars or the Moon, that upper upgrades need and players cannot produce. Players buy them with credits at the hubs.
 
 The spread alone is not enough: it scales with trade volume, not with income, so a self-sufficient player barely pays it.
 
@@ -160,17 +161,18 @@ The spread alone is not enough: it scales with trade volume, not with income, so
 
 ### 9.4 Planetary Contracts (Mars and Moon)
 
-Mars and the Moon post delivery contracts for advanced materials. A contract is both the main item sink (delivered goods leave the game) and the main money faucet. Contracts are late game: new players focus on station upgrades first.
+Mars and the Moon post delivery contracts for advanced materials, delivered to the Aldrin Cycler. A contract is both the main item sink (delivered goods leave the game) and the main money faucet. Contracts are late game: new players focus on station upgrades first.
 
+- **Aldrin Cycler.** Contract deliveries go to the Aldrin Cycler, a ship that crosses the map once a week on a random straight trajectory from one side to the opposite side. Freighters fly to its position, so the trip length to the cycler changes over the week and favours different stations at different times.
 - **Weekly.** Each contract is requested weekly, with a large demand sized to take most of the week to complete.
 - **Shared.** A contract is public to all players. Anyone can contribute until the demand is reached.
 - **Reserved at commit.** A delivery counts against the remaining demand when the freighter leaves, the same way hub stock moves at commit. A delivery larger than what is left is trimmed or refused, so no cargo arrives at a full contract.
 - **Self-balancing.** Each contract is tuned from the previous identical contract:
   - a partial contract reduces the amount and increases the unit value next time;
   - a fulfilled contract increases the amount and reduces the unit price;
-  - the next amount follows the fill ratio, or `7 / days taken` when it filled early, with each step capped at about ±25%;
-  - the unit price is derived from the amount: `unit price = weekly budget / amount`, so the credits issued per contract per week are one known number. The price is clamped between a floor and a ceiling.
-- **Scaled by players.** `weekly budget = base value × daily active users`, using a 7-day average that excludes guests (ideally counting only stations able to make advanced materials).
+  - the unit price is derived from the amount: `unit price = weekly budget / amount`, so the credits issued per contract per week are one known number;
+  - the unit price fluctuates between 0.5× and 2× the base value.
+- **Scaled by players.** `weekly budget = base value × daily active users`, counted from each player's last connection date.
 - **Leaderboard.** Each contract shows a participation leaderboard. For the MVP the leaderboard is all there is. After the MVP, top contributors earn perks.
 
 ### 9.5 Selling vs Keeping
