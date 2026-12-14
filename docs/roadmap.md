@@ -744,7 +744,8 @@ on its own CI job when it merges.
   `beltwork_test`, run migrations) and build. Pin Node with `.nvmrc` (22, matching the
   Dockerfiles), cache npm, cancel superseded runs. The jobs that are still red are not added as
   allowed failures. They are added by the item that makes them green: web tests by `P0-01`, API
-  lint by `P0-04`, web lint by `P0-02b`.
+  lint by `P0-04`, web lint by `P0-02b`. Those three items merged before their jobs did, so the lint, web
+  and package test and `config:validate` jobs were added together once all of them were green.
 - **Files:** `.github/workflows/ci.yml`, `.nvmrc`, `package.json` (`engines`), `README.md`.
 - **Acceptance:** The workflow is green on the default branch. A PR with a format error or a
   failing API test is red. `README.md` shows the badge, lists which gates CI enforces so far, and
