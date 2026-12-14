@@ -167,11 +167,12 @@ Mars and the Moon post delivery contracts for advanced materials, delivered to t
 - **Weekly.** Each contract is requested weekly, with a large demand sized to take most of the week to complete.
 - **Shared.** A contract is public to all players. Anyone can contribute until the demand is reached.
 - **Reserved at commit.** A delivery counts against the remaining demand when the freighter leaves, the same way hub stock moves at commit. A delivery larger than what is left is trimmed or refused, so no cargo arrives at a full contract.
-- **Self-balancing.** Each contract is tuned from the previous identical contract:
-  - a partial contract reduces the amount and increases the unit value next time;
-  - a fulfilled contract increases the amount and reduces the unit price;
-  - the unit price is derived from the amount: `unit price = weekly budget / amount`, so the credits issued per contract per week are one known number;
-  - the unit price fluctuates between 0.5× and 2× the base value.
+- **Self-balancing.** Each contract is tuned from the previous identical contract. The reward per unit carries over from week to week, and the amount is what the week's budget buys at that reward (`amount = weekly budget / reward per unit`), so the credits a contract can issue in a week are known when it opens.
+  - a contract filled in the last 15% of the week is on target and repeats unchanged;
+  - a contract filled earlier lowers the reward, and so raises the amount, in proportion to how early it was filled;
+  - a partial contract raises the reward, and so lowers the amount, to match what players delivered;
+  - each weekly step changes the reward by at most a factor of 1.25, up or down;
+  - the reward always stays between 0.5× and 2× the base value.
 - **Scaled by players.** `weekly budget = base value × daily active users`, counted from each player's last connection date.
 - **Leaderboard.** Each contract shows a participation leaderboard. For the MVP the leaderboard is all there is. After the MVP, top contributors earn perks.
 
