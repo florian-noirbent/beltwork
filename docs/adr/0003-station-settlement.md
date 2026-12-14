@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-13
-- **Amended:** 2026-12-14 (hub markets)
+- **Amended:** 2026-12-14 (hub markets; hub stock without reversion)
 - **Roadmap decision:** D2 (station locking). It also states the rule from which D15 and D19
   follow. D15 itself is closed by roadmap item `P5-08`, and D19 by `P6-01`.
 - **Supersedes:** none
@@ -287,8 +287,11 @@ covers the hub's stock rows and the hub's ledger account, as the station lock co
 a station. A hub is a shared row like an asteroid, so it is locked only by a command, after the
 station, and never by a settle. The accounts of a player (wallet and transit) are station-owned
 rows and need no place in the order. The system accounts are the hub accounts and the treasury
-that pays starting credits. ADR-0009 (`P6-01`) defines the hub market, the hub's own settle and
-the ledger entries within this order.
+that pays starting credits. A hub has no settle of its own: its stock changes only when a trade
+is committed (roadmap decision D21, no reversion over time), so no read ever locks a hub.
+The one exception to "only by a command" is the world bootstrap: it locks a hub row when it
+stores changed parameters, holds no station lock then, and leaves the stock as it is.
+ADR-0009 (`P6-01`) defines the hub market and the ledger entries within this order.
 
 ### 6. Settling is station-local
 
