@@ -1,8 +1,12 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import { apiRoutes } from '@beltwork/contracts'
+import type { FastifyInstance } from 'fastify'
+import { registerContractRoute } from '../http/contract-route.js'
 import type { AppServices } from '../types/api.js'
 
+const routes = apiRoutes.health
+
 export function registerHealthRoutes(app: FastifyInstance, services: AppServices): void {
-  async function handleReady(_request: FastifyRequest, reply: FastifyReply) {
+  registerContractRoute(app, routes.ready, async (_request, reply) => {
     try {
       await services.checkReadiness()
       return { status: 'ready' }
@@ -10,12 +14,7 @@ export function registerHealthRoutes(app: FastifyInstance, services: AppServices
       app.log.error({ error }, 'readiness check failed')
       return reply.code(503).send({ status: 'not_ready' })
     }
-  }
+  })
 
-  function handleLive() {
-    return { status: 'ok' }
-  }
-
-  app.get('/ready', handleReady)
-  app.get('/live', handleLive)
+  registerContractRoute(app, routes.live, () => ({ status: 'ok' }))
 }

@@ -1,40 +1,34 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import { apiRoutes } from '@beltwork/contracts'
+import type { FastifyInstance } from 'fastify'
 import { and, eq, sql } from 'drizzle-orm'
-import { z } from 'zod'
-import { resolveAuth } from '../services/auth.service.js'
 import { asteroid, scannedAsteroids } from '../db/schema.js'
+import { registerContractRoute, type ContractRouteHandler } from '../http/contract-route.js'
+import { requireSession } from '../http/session.js'
 import { getMapSnapshotForPlayer } from '../services/map.service.js'
-import type { AppServices } from '../types/api.js'
+import type { AppServices, ResolvedAuthSession } from '../types/api.js'
+
+const routes = apiRoutes.map
 
 export function registerMapRoutes(app: FastifyInstance, services: AppServices): void {
-  async function handleMap(request: FastifyRequest, reply: FastifyReply) {
-    const auth = await resolveAuth(services, request)
-    if (!auth) {
-      return reply.code(401).send({ error: 'unauthorized' })
-    }
-
-    const snapshot = await getMapSnapshotForPlayer(services, auth.playerId)
-    return snapshot
+  const handleMap: ContractRouteHandler<typeof routes.getMap, ResolvedAuthSession> = async (
+    _request,
+    _reply,
+    { auth },
+  ) => {
+    return getMapSnapshotForPlayer(services, auth.playerId)
   }
 
-  async function handleScanAsteroid(request: FastifyRequest, reply: FastifyReply) {
-    const auth = await resolveAuth(services, request)
-    if (!auth) {
-      return reply.code(401).send({ error: 'unauthorized' })
-    }
-
-    const params = z.object({ id: z.string().uuid() }).safeParse(request.params)
-    if (!params.success) {
-      return reply.code(400).send({ error: 'invalid_payload', details: params.error.issues })
-    }
-
+  const handleScanAsteroid: ContractRouteHandler<
+    typeof routes.scanAsteroid,
+    ResolvedAuthSession
+  > = async (_request, reply, { auth, params }) => {
     const [asteroidRow] = await services.db
       .select({
         id: asteroid.id,
         remainingUnits: asteroid.remainingUnits,
       })
       .from(asteroid)
-      .where(and(eq(asteroid.id, params.data.id), eq(asteroid.isDepleted, false)))
+      .where(and(eq(asteroid.id, params.id), eq(asteroid.isDepleted, false)))
       .limit(1)
 
     if (!asteroidRow) {
@@ -70,6 +64,7 @@ export function registerMapRoutes(app: FastifyInstance, services: AppServices): 
     }
   }
 
-  app.get('/v1/map', handleMap)
-  app.post('/v1/asteroids/:id/scan', handleScanAsteroid)
+  const session = requireSession(services)
+  registerContractRoute(app, routes.getMap, handleMap, session)
+  registerContractRoute(app, routes.scanAsteroid, handleScanAsteroid, session)
 }

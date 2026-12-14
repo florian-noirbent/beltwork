@@ -1,0 +1,133 @@
+import { describe, expect, expectTypeOf, it } from 'vitest'
+import { z } from 'zod'
+import {
+  API_ERROR_CODES,
+  apiErrorResponseSchema,
+  invalidPayloadErrorSchema,
+  type ApiErrorResponse,
+} from './errors.js'
+import type { NotReadyResponse } from './health.js'
+import type { RouteContract } from './route.js'
+import { apiRoutes, listApiRoutes } from './routes.js'
+
+/** Union of the body types a route declares for its error statuses (400 and above). */
+type ErrorResponseBody<Route extends RouteContract> = {
+  [Status in keyof Route['responses']]: Status extends number
+    ? `${Status}` extends `${4 | 5}${string}`
+      ? z.infer<Route['responses'][Status]>
+      : never
+    : never
+}[keyof Route['responses']]
+
+/** Every route contract of `apiRoutes`, as a union. */
+type AnyApiRoute = {
+  [Area in keyof typeof apiRoutes]: (typeof apiRoutes)[Area][keyof (typeof apiRoutes)[Area]]
+}[keyof typeof apiRoutes]
+
+/** Union of every error body of every route. */
+type AnyErrorResponseBody = AnyApiRoute extends infer Route
+  ? Route extends RouteContract
+    ? ErrorResponseBody<Route>
+    : never
+  : never
+
+/** Sample error bodies for each code: a bare envelope and one with validation details. */
+const sampleErrorBodies = API_ERROR_CODES.flatMap((code) => [
+  { error: code },
+  { error: code, details: [{ code: 'custom', path: ['field'], message: 'Invalid' }] },
+])
+
+/** Schema a route declares for a status, if any. */
+function declaredSchema(route: RouteContract, status: number): z.ZodType | undefined {
+  return route.responses[status]
+}
+
+describe('apiRoutes', () => {
+  const routes = listApiRoutes()
+
+  it('names every route as <area>.<route>', () => {
+    expect(routes.map(({ name }) => name)).toContain('station.getStation')
+    expect(routes.map(({ name }) => name)).toContain('auth.loginAlias')
+  })
+
+  it('declares each method and path once', () => {
+    const keys = routes.map(({ route }) => `${route.method} ${route.path}`)
+    expect(new Set(keys).size).toBe(keys.length)
+  })
+
+  it('declares exactly one success status per route, and it is 200', () => {
+    for (const { name, route } of routes) {
+      const successStatuses = Object.keys(route.responses)
+        .map(Number)
+        .filter((status) => status < 400)
+      expect(successStatuses, name).toEqual([200])
+    }
+  })
+
+  it('declares 400 invalid_payload on every route that reads an input', () => {
+    for (const { name, route } of routes) {
+      if (!route.params && !route.query && !route.body) {
+        continue
+      }
+
+      const schema = declaredSchema(route, 400)
+      expect(schema, name).toBeDefined()
+      expect(
+        schema?.safeParse({ error: 'invalid_payload', details: [{ message: 'x' }] }).success,
+        name,
+      ).toBe(true)
+    }
+  })
+
+  it('declares path parameters for exactly the routes whose path has some', () => {
+    for (const { name, route } of routes) {
+      const pathParams = [...route.path.matchAll(/:(\w+)/g)].map((match) => match[1])
+      const declared =
+        route.params instanceof z.ZodObject ? Object.keys(route.params.shape).sort() : []
+      expect(declared, name).toEqual(pathParams.sort())
+    }
+  })
+
+  it('accepts only the declared codes for each error status', () => {
+    const notFound = declaredSchema(apiRoutes.station.upgradeBuilding, 404)
+    expect(notFound?.safeParse({ error: 'building_not_found' }).success).toBe(true)
+    expect(notFound?.safeParse({ error: 'asteroid_not_found' }).success).toBe(false)
+    expect(notFound?.safeParse({ error: 'building_not_found', extra: true }).success).toBe(false)
+  })
+
+  it('accepts both invalid_payload and domain codes where a status carries both', () => {
+    const badRequest = declaredSchema(apiRoutes.station.createBuilding, 400)
+    expect(badRequest?.safeParse({ error: 'unsupported_building_type' }).success).toBe(true)
+    expect(badRequest?.safeParse({ error: 'invalid_payload', details: [] }).success).toBe(true)
+    expect(badRequest?.safeParse({ error: 'slot_occupied' }).success).toBe(false)
+  })
+
+  it('uses the error envelope for every error status except the 503 of /ready', () => {
+    for (const { name, route } of routes) {
+      for (const [status, schema] of Object.entries(route.responses)) {
+        if (Number(status) < 400 || route === apiRoutes.health.ready) {
+          continue
+        }
+
+        const accepted = sampleErrorBodies.filter((body) => schema.safeParse(body).success)
+        expect(accepted, `${name} ${status} accepts no API_ERROR_CODES entry`).not.toEqual([])
+        for (const body of accepted) {
+          expect(apiErrorResponseSchema.safeParse(body).success, `${name} ${status}`).toBe(true)
+        }
+      }
+    }
+
+    expect(apiRoutes.health.ready.responses[503].safeParse({ status: 'not_ready' }).success).toBe(
+      true,
+    )
+  })
+
+  it('types every error body as an ApiErrorResponse, except the 503 of /ready', () => {
+    expectTypeOf<Exclude<AnyErrorResponseBody, NotReadyResponse>>().toExtend<ApiErrorResponse>()
+    expectTypeOf<AnyErrorResponseBody>().not.toExtend<ApiErrorResponse>()
+  })
+
+  it('requires details on invalid_payload', () => {
+    expect(invalidPayloadErrorSchema.safeParse({ error: 'invalid_payload' }).success).toBe(false)
+  })
+})

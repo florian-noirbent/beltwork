@@ -1,7 +1,8 @@
+import type { MapSnapshotResponse } from '@beltwork/contracts'
 import { eq } from 'drizzle-orm'
 import { asteroid, players, scannedAsteroids, stations } from '../db/schema.js'
 import { mapRules } from '../map/config.js'
-import type { AppServices, MapSnapshotResponse } from '../types/api.js'
+import type { AppServices } from '../types/api.js'
 
 export async function getMapSnapshotForPlayer(
   services: AppServices,

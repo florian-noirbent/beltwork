@@ -4,12 +4,7 @@ import { env } from './config.js'
 import { db, checkDatabaseConnection } from './db/client.js'
 import type { AppLogger, AppServices, BuildServerOptions } from './types/api.js'
 import { createDefaultVerifyGoogleIdToken } from './utils/google.js'
-import { registerHealthRoutes } from './routes/health.routes.js'
-import { registerAuthRoutes } from './routes/auth.routes.js'
-import { registerStationRoutes } from './routes/station.routes.js'
-import { registerMapRoutes } from './routes/map.routes.js'
-import { registerMiningRoutes } from './routes/mining.routes.js'
-import { registerJournalRoutes } from './routes/journal.routes.js'
+import { registerApiRoutes } from './routes/index.js'
 import { buildGameDomainEventHandlerRegistry } from './services/domain-events/game-domain-event-registry.js'
 
 /**
@@ -50,12 +45,7 @@ export function buildServerWithServices(options: BuildServerOptions) {
     methods: ['GET', 'HEAD', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
   })
 
-  registerHealthRoutes(app, services)
-  registerAuthRoutes(app, services)
-  registerStationRoutes(app, services)
-  registerJournalRoutes(app, services)
-  registerMapRoutes(app, services)
-  registerMiningRoutes(app, services)
+  registerApiRoutes(app, services)
 
   return {
     app,

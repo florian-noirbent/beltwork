@@ -1,0 +1,64 @@
+import type { z } from 'zod'
+
+/** HTTP methods used by the API. */
+export type HttpMethod = 'GET' | 'POST' | 'PATCH'
+
+/**
+ * The contract of one route: where it is served, the schema of each input it reads, and the
+ * schema of the body it sends for each status code.
+ *
+ * - `path` uses the Fastify syntax for parameters (`/v1/asteroids/:id/scan`).
+ * - `params`, `query` and `body` are present only when the route reads that input. A route that
+ *   reads none of them ignores whatever the client sends. The API checks the declared inputs in
+ *   that order (params, query, body) and answers one `400 invalid_payload` whose `details` hold
+ *   the issues of every invalid input, in the same order.
+ * - `responses` lists every status the route itself sends. Errors raised by Fastify before the
+ *   handler runs (an unknown route, a malformed JSON body) and unexpected `500` errors are not
+ *   part of a route contract.
+ */
+export type RouteContract = {
+  readonly method: HttpMethod
+  readonly path: string
+  readonly summary: string
+  readonly params?: z.ZodType
+  readonly query?: z.ZodType
+  readonly body?: z.ZodType
+  readonly responses: Readonly<Record<number, z.ZodType>>
+}
+
+/**
+ * Status code to response body type of a route, for example `{ 200: StationSnapshotResponse;
+ * 401: { error: 'unauthorized' } }`. This is the shape Fastify expects as `RouteGeneric['Reply']`.
+ */
+export type RouteResponses<Route extends RouteContract> = {
+  [Status in keyof Route['responses']]: z.infer<Route['responses'][Status]>
+}
+
+/** Union of every response body type of a route, success and errors. */
+export type RouteResponse<Route extends RouteContract> =
+  RouteResponses<Route>[keyof RouteResponses<Route>]
+
+/** Body type of the `200` response of a route: what a handler returns when it succeeds. */
+export type RouteSuccessResponse<Route extends RouteContract> = Route['responses'] extends {
+  readonly 200: infer Schema extends z.ZodType
+}
+  ? z.infer<Schema>
+  : never
+
+/** Parsed type of one input of a route, or `undefined` when the route does not read it. */
+type DeclaredInput<
+  Route extends RouteContract,
+  Input extends 'params' | 'query' | 'body',
+> = Route extends { readonly [Key in Input]: infer Schema extends z.ZodType }
+  ? z.output<Schema>
+  : undefined
+
+/**
+ * Parsed inputs of a route, for example `{ params: { buildingId: string }; query: undefined;
+ * body: { action: 'upgrade' } }`. An input the route does not read is `undefined`.
+ */
+export type RouteInputs<Route extends RouteContract> = {
+  params: DeclaredInput<Route, 'params'>
+  query: DeclaredInput<Route, 'query'>
+  body: DeclaredInput<Route, 'body'>
+}

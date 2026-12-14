@@ -1,11 +1,7 @@
+import type { AuthProfile } from '@beltwork/contracts'
 import { and, eq } from 'drizzle-orm'
 import { playerIdentities, players } from '../db/schema.js'
-import type {
-  AppServices,
-  AuthProfile,
-  GoogleIdentityClaims,
-  ResolvedAuthSession,
-} from '../types/api.js'
+import type { AppServices, GoogleIdentityClaims, ResolvedAuthSession } from '../types/api.js'
 import { parseCookies, decodeAndVerifySignedSessionCookieValue } from '../utils/cookies.js'
 import { isUniqueViolation } from '../utils/postgres-errors.js'
 import { findActiveSessionByToken, touchSessionLastSeen } from './session.service.js'

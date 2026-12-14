@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { pool } from '../db/client.js'
 import { processDueDomainEventsOnce } from '../services/domain-events.service.js'
 import { buildTestServer, buildTestServerWithServices } from '../test/testServer.js'
-import type { ApiErrorResponse, StationSnapshotResponse } from '../types/api.js'
+import type { ApiErrorResponse, StationSnapshotResponse } from '@beltwork/contracts'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 

@@ -64,6 +64,7 @@ Out of scope:
 - `apps/web`: React UI
 - `apps/api`: HTTP API + event processing (also owns the database schema and migrations)
 - `packages/game-config`: schemas, typed catalog and loader for `gameconfig/*.json`
+- `packages/contracts`: Zod schemas and types for every HTTP request, response and error body
 - `packages/domain` (planned): shared types and pure simulation functions
 
 ## Definition of Done (v1)

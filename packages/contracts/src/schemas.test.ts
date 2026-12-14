@@ -1,0 +1,261 @@
+import { describe, expect, it } from 'vitest'
+import {
+  accountSettingsRequestSchema,
+  loginRequestSchema,
+  sessionBootstrapResponseSchema,
+  type AuthenticatedSessionResponse,
+} from './auth.js'
+import { entityIdSchema, isoDateTimeSchema, requestUuidSchema } from './common.js'
+import { apiErrorResponseSchema, apiErrorSchema } from './errors.js'
+import { journalEventsQuerySchema, journalEventsResponseSchema } from './journal.js'
+import { mapSnapshotResponseSchema, type MapSnapshotResponse } from './map.js'
+import { startMiningOperationRequestSchema } from './mining.js'
+import {
+  createStationBuildingRequestSchema,
+  stationSnapshotResponseSchema,
+  type StationSnapshotResponse,
+} from './station.js'
+
+const stationSnapshot: StationSnapshotResponse = {
+  id: '0f5f1c1e-6a51-4f0a-9d7e-2b8f1a3c4d5e',
+  x: 1234,
+  y: 5678,
+  inventory: [{ resource_key: 'metals', amount: 100.5 }],
+  buildings: [
+    {
+      id: '1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d',
+      building_type: 'mining_docks',
+      level: 1,
+      status: 'upgrading',
+      upgrade_finish_at: '2026-12-13T10:01:00.000Z',
+      slot_index: 1,
+    },
+  ],
+  buildable_buildings: [{ id: 'storage', name: 'Storage' }],
+  mining_rig_capacity: 1,
+  active_mining_operations: [
+    {
+      id: '2b3c4d5e-6f7a-4b2c-9d3e-4f5a6b7c8d9e',
+      asteroid_id: '3c4d5e6f-7a8b-4c3d-8e4f-5a6b7c8d9e0f',
+      status: 'returning',
+      phase_started_at: '2026-12-13T10:00:00.000Z',
+      phase_finish_at: '2026-12-13T10:05:00.000Z',
+      return_origin_progress: 0.5,
+      quantity: 40,
+      quantity_target: 600,
+      cargo_capacity: 600,
+      estimated_asteroid_remaining_units: null,
+      asteroid_remaining_units_at_mining_start: 900,
+    },
+  ],
+}
+
+describe('common schemas', () => {
+  it('accepts any Postgres UUID in responses but only RFC 9562 UUIDs in requests', () => {
+    const nonRfcUuid = '00000000-0000-0000-0000-000000000001'
+    expect(entityIdSchema.safeParse(nonRfcUuid).success).toBe(true)
+    expect(requestUuidSchema.safeParse(nonRfcUuid).success).toBe(false)
+    expect(requestUuidSchema.safeParse(stationSnapshot.id).success).toBe(true)
+  })
+
+  it('accepts the timestamps toISOString produces, and nothing looser', () => {
+    expect(isoDateTimeSchema.safeParse(new Date(0).toISOString()).success).toBe(true)
+    expect(isoDateTimeSchema.safeParse('2026-12-13 10:00:00').success).toBe(false)
+    expect(isoDateTimeSchema.safeParse('2026-12-13T10:00:00+01:00').success).toBe(false)
+  })
+})
+
+describe('error envelope', () => {
+  it('accepts a code with optional Zod issue details', () => {
+    expect(apiErrorResponseSchema.safeParse({ error: 'unauthorized' }).success).toBe(true)
+    expect(
+      apiErrorResponseSchema.safeParse({
+        error: 'invalid_payload',
+        details: [
+          { code: 'invalid_type', expected: 'string', path: ['email', 0], message: 'Required' },
+          { message: 'email and password must be provided together' },
+        ],
+      }).success,
+    ).toBe(true)
+  })
+
+  it('rejects bodies that are not the envelope', () => {
+    expect(apiErrorResponseSchema.safeParse({ error: '' }).success).toBe(false)
+    expect(apiErrorResponseSchema.safeParse({ status: 'not_ready' }).success).toBe(false)
+    expect(apiErrorResponseSchema.safeParse({ error: 'unauthorized', details: [{}] }).success).toBe(
+      false,
+    )
+  })
+
+  it('accepts only the codes of API_ERROR_CODES', () => {
+    expect(apiErrorResponseSchema.safeParse({ error: 'teapot' }).success).toBe(false)
+  })
+
+  it('narrows the code with apiErrorSchema', () => {
+    const schema = apiErrorSchema(['slot_occupied', 'building_type_already_exists'])
+    expect(schema.parse({ error: 'slot_occupied' })).toEqual({ error: 'slot_occupied' })
+    expect(schema.safeParse({ error: 'unauthorized' }).success).toBe(false)
+  })
+})
+
+describe('request schemas', () => {
+  it('trims the login email before checking it', () => {
+    expect(loginRequestSchema.parse({ email: ' pilot@example.com ', password: 'x' })).toEqual({
+      email: 'pilot@example.com',
+      password: 'x',
+    })
+    expect(loginRequestSchema.safeParse({ email: 'pilot', password: 'x' }).success).toBe(false)
+  })
+
+  it('accepts partial account settings and rejects a blank display name', () => {
+    expect(accountSettingsRequestSchema.parse({})).toEqual({})
+    expect(accountSettingsRequestSchema.safeParse({ display_name: '  ' }).success).toBe(false)
+    expect(accountSettingsRequestSchema.safeParse({ display_name: 'x'.repeat(101) }).success).toBe(
+      false,
+    )
+  })
+
+  it('bounds the building slot to the station slots', () => {
+    const build = (slot_index: unknown) =>
+      createStationBuildingRequestSchema.safeParse({ building_type: 'storage', slot_index }).success
+    expect(build(1)).toBe(true)
+    expect(build(10)).toBe(true)
+    expect(build(0)).toBe(false)
+    expect(build(11)).toBe(false)
+    expect(build(1.5)).toBe(false)
+    expect(build('1')).toBe(false)
+  })
+
+  it('keeps unknown body keys out of the parsed value', () => {
+    expect(
+      startMiningOperationRequestSchema.parse({
+        asteroid_id: stationSnapshot.id,
+        player_id: 'ignored',
+      }),
+    ).toEqual({ asteroid_id: stationSnapshot.id })
+  })
+})
+
+describe('journal query', () => {
+  it('parses comma-separated filters, trimming and de-duplicating them in order', () => {
+    expect(
+      journalEventsQuerySchema.parse({
+        date_range: '7d',
+        importance: 'warning, info,warning',
+        event_type: 'station.mining.rig.returned.v1',
+        cursor: 'abc',
+      }),
+    ).toEqual({
+      date_range: '7d',
+      importance: ['warning', 'info'],
+      event_type: ['station.mining.rig.returned.v1'],
+      cursor: 'abc',
+    })
+    expect(journalEventsQuerySchema.parse({})).toEqual({})
+  })
+
+  it('reports the issues the route has always sent', () => {
+    const issues = (query: Record<string, unknown>) =>
+      JSON.parse(JSON.stringify(journalEventsQuerySchema.safeParse(query).error?.issues)) as unknown
+
+    expect(issues({ importance: ['info', 'warning'] })).toEqual([
+      { code: 'custom', path: ['importance'], message: 'Expected query string value' },
+    ])
+    expect(issues({ event_type: 'station.mining.rig.returned.v1,,' })).toEqual([
+      { code: 'custom', path: ['event_type'], message: 'Invalid comma-separated values' },
+    ])
+    expect(issues({ importance: '' })).toEqual([
+      { code: 'custom', path: ['importance'], message: 'Invalid comma-separated values' },
+    ])
+    expect(issues({ importance: 'info,urgent' })).toEqual([
+      expect.objectContaining({ code: 'invalid_value', path: ['importance', 1] }),
+    ])
+    expect(issues({ date_range: '1y' })).toEqual([
+      expect.objectContaining({ code: 'invalid_value', path: ['date_range'] }),
+    ])
+  })
+
+  it('keeps the issue keys in the order the route has always sent them', () => {
+    const [issue] = journalEventsQuerySchema.safeParse({ importance: 'a,,b' }).error?.issues ?? []
+    expect(Object.keys(issue ?? {})).toEqual(['code', 'path', 'message'])
+  })
+})
+
+describe('response schemas', () => {
+  it('accepts a full station snapshot', () => {
+    expect(stationSnapshotResponseSchema.parse(stationSnapshot)).toEqual(stationSnapshot)
+  })
+
+  it('rejects keys the contract does not declare', () => {
+    expect(
+      stationSnapshotResponseSchema.safeParse({ ...stationSnapshot, building_layout: [] }).success,
+    ).toBe(false)
+  })
+
+  it('tells scanned and unscanned asteroids apart', () => {
+    const map: MapSnapshotResponse = {
+      world_bounds: { min_x: 0, max_x: 10_000, min_y: 0, max_y: 10_000 },
+      stations: [{ id: stationSnapshot.id, x: 1, y: 2, name: 'Pilot' }],
+      asteroids: [
+        { id: stationSnapshot.id, x: 3, y: 4, is_scanned: false },
+        {
+          id: '1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d',
+          x: 5,
+          y: 6,
+          is_scanned: true,
+          name: 'Metal-Rich Fragment',
+          yield_multiplier: 1.15,
+          composition: { metals: 0.7, water: 0.3 },
+          template_id: 'metal_rich',
+          scanned_remaining_units: 999,
+          scanned_at: '2026-12-13T10:00:00.000Z',
+        },
+      ],
+    }
+    expect(mapSnapshotResponseSchema.parse(map)).toEqual(map)
+
+    const unscannedWithDetails = {
+      ...map,
+      asteroids: [{ id: stationSnapshot.id, x: 3, y: 4, is_scanned: false, name: 'Leak' }],
+    }
+    expect(mapSnapshotResponseSchema.safeParse(unscannedWithDetails).success).toBe(false)
+  })
+
+  it('accepts both session bootstrap variants', () => {
+    const authenticated: AuthenticatedSessionResponse = {
+      authenticated: true,
+      profile: {
+        id: stationSnapshot.id,
+        display_name: 'Pilot',
+        auth_type: 'guest',
+        email: '',
+        google_linked: false,
+        google_linked_email: '',
+      },
+    }
+    expect(sessionBootstrapResponseSchema.parse(authenticated)).toEqual(authenticated)
+    expect(sessionBootstrapResponseSchema.parse({ authenticated: false })).toEqual({
+      authenticated: false,
+    })
+    expect(
+      sessionBootstrapResponseSchema.safeParse({ authenticated: false, profile: {} }).success,
+    ).toBe(false)
+  })
+
+  it('accepts a journal page with any event type string', () => {
+    expect(
+      journalEventsResponseSchema.safeParse({
+        events: [
+          {
+            id: stationSnapshot.id,
+            event_type: 'tests.journal.entry.v1',
+            importance: 'warning',
+            description: 'Rig returned',
+            occurred_at: '2026-12-13T10:00:00.000Z',
+          },
+        ],
+        next_cursor: null,
+      }).success,
+    ).toBe(true)
+  })
+})

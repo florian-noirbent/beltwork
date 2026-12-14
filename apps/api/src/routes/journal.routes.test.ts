@@ -6,7 +6,7 @@ import type {
   AuthenticatedSessionResponse,
   JournalEventsResponse,
   StationSnapshotResponse,
-} from '../types/api.js'
+} from '@beltwork/contracts'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 

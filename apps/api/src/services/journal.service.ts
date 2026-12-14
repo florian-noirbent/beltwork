@@ -1,22 +1,16 @@
+import type {
+  JournalDateRange,
+  JournalEventType,
+  JournalEventsResponse,
+  JournalImportance,
+} from '@beltwork/contracts'
 import type { GameCatalog } from '@beltwork/game-config'
 import { and, desc, eq, gte, inArray, lt, or } from 'drizzle-orm'
 import type { Tx } from '../db/client.js'
 import { playerJournalEntries, stations } from '../db/schema.js'
-import type { AppServices, JournalEventsResponse } from '../types/api.js'
+import type { AppServices } from '../types/api.js'
 
 export const PLAYER_JOURNAL_PAGE_SIZE = 20
-export const JOURNAL_DATE_RANGE_VALUES = ['all', '24h', '7d', '30d'] as const
-export const JOURNAL_IMPORTANCE_VALUES = ['info', 'important', 'warning'] as const
-export const JOURNAL_EVENT_TYPE_VALUES = [
-  'station.building.upgrade.finalize.v1',
-  'station.mining.rig.arrived.v1',
-  'station.mining.rig.returned.v1',
-] as const
-
-export type JournalDateRange = (typeof JOURNAL_DATE_RANGE_VALUES)[number]
-export type JournalImportance = (typeof JOURNAL_IMPORTANCE_VALUES)[number]
-export type JournalEventType = (typeof JOURNAL_EVENT_TYPE_VALUES)[number]
-
 export type JournalEventsCursor = {
   occurredAt: Date
   id: string
