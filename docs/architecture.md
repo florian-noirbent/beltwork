@@ -310,7 +310,11 @@ Rules that go with the sequence:
 - **Lock order.** Station row, then the station's `domain_events` rows, then mining operation
   rows, then asteroid rows. A transaction locks at most one station. The event processor
   therefore locks the station first and claims the event row second, and treats an event that is
-  gone or no longer due as superseded. Market locks are added to this order by ADR-0009.
+  gone or no longer due as superseded. Phase 6 adds two kinds of row at the end of this order: the
+  row of a trading hub (at most one per transaction), then system account rows of the ledger.
+  ADR-0009 defines the hub market within it. The order governs acquiring a lock that the
+  transaction does not hold yet. Rows covered by the station lock it already holds (the station
+  row and the wake row among them) may be written at any point, so the save of step 5 comes last.
 - **Station-local settling.** Step 3 reads only rows the station owns. A value that comes from the
   shared world (for example what a rig will mine) is fixed by a command and stored on a station
   row before the simulation uses it.

@@ -2,8 +2,9 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-13
-- **Roadmap decision:** D2 (station locking). It also states the rule from which D15 follows. D15
-  itself is closed by roadmap item `P5-08`.
+- **Amended:** 2026-12-14 (hub markets)
+- **Roadmap decision:** D2 (station locking). It also states the rule from which D15 and D19
+  follow. D15 itself is closed by roadmap item `P5-08`, and D19 by `P6-01`.
 - **Supersedes:** none
 - **Superseded by:** none
 
@@ -111,7 +112,7 @@ Phase 1 of the roadmap builds the simulation kernel: a clock port and effective 
 (`P1-03`), event retries and row claiming (`P1-04`), one station lock (`P1-05`), a station
 aggregate and repository (`P1-06`), the pure `simulateStation` and `nextChangeAt` (`P1-07a`) and
 the `settleStation` use case with the wake event (`P1-07b`). Production (Phase 3), power, heat and
-storage (Phase 4), mining (Phase 5) and the market (Phase 6) are then added to the same sequence.
+storage (Phase 4), mining (Phase 5) and hub trading (Phase 6) are then added to the same sequence.
 This record must be accepted before `P1-05`.
 
 ## Decision
@@ -199,21 +200,23 @@ The mode is `FOR NO KEY UPDATE`, not the `FOR UPDATE` that the commands use toda
 second holder of the same lock and any `UPDATE` or `DELETE` of the row. They differ in one point:
 `FOR UPDATE` also conflicts with the `FOR KEY SHARE` lock that Postgres takes on the station row
 whenever a row that references it is inserted, and `FOR NO KEY UPDATE` does not. With
-`FOR UPDATE`, a transaction that holds its own station lock and inserts a row for another station
-(the delivery row of a trade, see the consequences) would wait for that second station's lock.
-Two stations trading with each other could then deadlock, and the rule that a transaction never
-waits for a second station would not hold. `FOR NO KEY UPDATE` is also the lock that a plain
-`UPDATE` of the station row takes, since no code changes `stations.id`, so the save in step 5
-needs nothing stronger. Deleting a station still takes `FOR UPDATE` and waits for everything.
+`FOR UPDATE`, any transaction that inserts a row referencing a station would wait for that
+station's lock, whether or not it holds a station lock of its own. A transaction that holds one
+station lock and inserts such a row for another station would then wait for a second station, two
+such transactions could deadlock, and the rule that a transaction never waits for a second station
+would rest on no code ever writing such an insert. No planned feature writes one: a trade is
+between one station and an NPC hub (see the consequences). With `FOR NO KEY UPDATE` the rule holds
+by construction instead of by review. `FOR NO KEY UPDATE` is also the lock that a plain `UPDATE`
+of the station row takes, since no code changes `stations.id`, so the save in step 5 needs nothing
+stronger. Deleting a station still takes `FOR UPDATE` and waits for everything.
 
 The lock covers every row the station owns: its `stations` row, `station_buildings`,
-`station_inventory`, its `mining_operations`, its `domain_events` and its journal entries. A
-transaction updates or deletes these rows only while it holds the station lock, and with one
-exception it also inserts them only then. The exception is a row that another party delivers to
-the station, such as the delivery row of a trade: it is inserted without the station lock, and
-from then on only the station's own settle reads, changes or deletes it. Because foreign-key
-inserts no longer wait for the station lock, the database does not enforce this rule. It is a
-convention that code review and the concurrency tests of `P1-05` must keep.
+`station_inventory`, its `mining_operations`, its `domain_events` and its journal entries. Phase 6
+adds the station's trade trips and its player's wallet and transit accounts to this list. A
+transaction inserts, updates or deletes these rows only while it holds the station lock. Because
+foreign-key inserts no longer wait for the station lock, the database does not enforce the insert
+part of this rule. It is a convention that code review and the concurrency tests of `P1-05` must
+keep.
 
 The `simulation_locks` table, `acquireStationLeaseLock`, `releaseStationLeaseLock`, the
 `requiresStationLock` flag and the `lock_contended` result with its one-second retry are removed
@@ -222,18 +225,32 @@ retrying.
 
 ### 5. Lock order
 
-Every transaction takes its locks in this order and never goes back up the list:
+Every transaction acquires its locks in this order and never goes back up the list:
 
 1. the station row;
 2. `domain_events` rows of that station;
 3. mining operation rows;
-4. asteroid rows.
+4. asteroid rows;
+5. the row of a trading hub (Phase 6);
+6. system account rows of the ledger (Phase 6).
 
-A transaction locks at most one station row. If it locks several rows of one kind, it takes them
-in ascending `id`. The order applies to every statement that locks a row: an `UPDATE` or a
-`DELETE` as much as a `SELECT` with a locking clause. So no code may write a station row after it
-has locked an event, an operation or an asteroid, and no code may claim, move or delete an event
-row before it holds the station lock.
+A transaction locks at most one station row and at most one hub row. If it locks several rows of
+one kind, it takes them in ascending `id`.
+
+The order governs the acquiring of a lock that the transaction does not hold yet. It applies to
+every statement that can acquire one: an `UPDATE` or a `DELETE` as much as a `SELECT` with a
+locking clause. So no code may take the station lock after it has locked an event, an operation,
+an asteroid, a hub or a system account, and no code may claim, move or delete an event row before
+it holds the station lock.
+
+The order does not restrict when a transaction writes a row that a lock it already holds covers.
+The rows covered by the station lock (section 4: the `stations` row, the station's
+`domain_events` rows with its wake row, its inventory, operations, trips and its player's
+accounts) may be written at any point of the transaction, also after a lock further down the
+list was acquired. Such a write waits for nobody, because no other transaction touches these rows
+without holding the same station lock. This is what step 5 of the settle relies on: it saves the
+station row and rewrites the wake row at the end of the transaction, after a command has locked
+an operation, an asteroid or a hub. The same holds for the rows that a held hub lock covers.
 
 Explicit locks on operation and asteroid rows also use `FOR NO KEY UPDATE`, for the same reason as
 the station lock: an insert that references the row (a mining operation or a scan record
@@ -263,16 +280,24 @@ order. An event with no station (the world-scoped events that `P1-04` makes poss
 station lock to take. Its row is claimed directly with `FOR UPDATE SKIP LOCKED`, and its handler
 must not lock a station row afterwards.
 
-The market adds its own locks after the station row (the resource book, then account rows).
-ADR-0009 (`P6-01`) defines them and their place in this order.
+**Hub and account rows.** The market is a set of NPC trading hubs on the map (roadmap decisions
+D9, D10 and D11, decided on 2026-12-14). A trade is between one station and one hub: the command
+holds its own station lock, then locks the hub row, also with `FOR NO KEY UPDATE`. The hub lock
+covers the hub's stock rows and the hub's ledger account, as the station lock covers the rows of
+a station. A hub is a shared row like an asteroid, so it is locked only by a command, after the
+station, and never by a settle. The accounts of a player (wallet and transit) are station-owned
+rows and need no place in the order. The system accounts are the hub accounts and the treasury
+that pays starting credits. ADR-0009 (`P6-01`) defines the hub market, the hub's own settle and
+the ledger entries within this order.
 
 ### 6. Settling is station-local
 
 A station's outcome may depend only on its own rows and on values fixed by an earlier command.
 
 Step 3 therefore never reads, locks or writes another station's rows or a shared row such as
-`asteroid`. Anything a station needs from the shared world is taken when a command runs, under the
-locks of section 5, and stored on a row the station owns. From then on it is a fixed value.
+`asteroid` or a trading hub. Anything a station needs from the shared world is taken when a
+command runs, under the locks of section 5, and stored on a row the station owns. From then on it
+is a fixed value.
 
 This is what makes the result independent of when and in which order stations are settled, and it
 is what allows a settle to hold one station lock and nothing else.
@@ -298,14 +323,14 @@ is what allows a settle to hold one station lock and nothing else.
   entry and the phase times carry `due_at`, but the simulation sees the change, for example the
   credited cargo, only from the station's current `last_simulated_at` onward. This is a known
   gap: mining needs the worker until `P5-09`.
-- **Goods from another player arrive through a station-owned row.** For the same reason, a trade
-  never writes into another player's station. It inserts a delivery row that the receiving station
-  applies at its next settle (D11, Phase 6). The insert references the receiving station and so
-  takes `FOR KEY SHARE` on its row. That does not conflict with the receiver's
-  `FOR NO KEY UPDATE` station lock, so the trade does not wait for the receiver. The trade cannot
-  write the receiver's wake row either, because that needs the receiver's station lock. How a
-  delivery is applied on time while the receiver is away is for ADR-0009 to define, within these
-  rules.
+- **Trading follows the same rule, and no trade touches a second station.** The market is a set
+  of NPC trading hubs (D9, D10), and goods travel by freighter (D11). The price of a trade is
+  fixed by the commit command (D19): under the hub lock, in lock order after the station, the
+  command prices the trade, moves the hub's stock and stores the result on a trip row that the
+  station owns. The hub's stock therefore counts cargo in transit. Arrival and return then read
+  only the trip row and the player's own accounts, so they are rules of `simulateStation` like any
+  other. A trade never involves another player's station, so nothing is delivered into a station
+  from outside and no delivery inbox is needed. ADR-0009 (`P6-01`) records the design.
 - **Reads take a lock and may write.** `GET /v1/station` opens a transaction, locks the station
   row and saves if time has passed. Requests for one station queue behind each other. One player
   owns one station, so contention is low, but the transaction that holds the lock must stay short.
@@ -321,7 +346,8 @@ is what allows a settle to hold one station lock and nothing else.
   expiry to tune and no dependence on worker clocks.
 - **Shared rows become the contention points.** Two stations whose rigs meet at one asteroid each
   hold their own station lock and wait for the asteroid row. Because both took their station
-  first and hold only one station, they cannot deadlock. `P1-05` tests this case.
+  first and hold only one station, they cannot deadlock. `P1-05` tests this case. Two stations
+  trading at one hub meet at the hub row in the same way (`P6-09`).
 - **Rules every later change must respect:**
   - take the station lock through `withStationLock`, first, and never with `FOR UPDATE`;
   - follow the lock order, and extend it in an ADR before adding a new kind of lock;
@@ -350,8 +376,8 @@ released with the transaction and blocks no row. But the key is a number with no
 so nothing ties the lock to the data, and a plain `UPDATE` of a station row elsewhere would not
 conflict with it. The row lock is taken on the row that is about to be read and written, is
 visible with the ordinary row-lock tools, and conflicts with any stray `UPDATE` or `DELETE` of
-that row. Advisory locks remain
-the right tool where there is no row to lock, and Phase 6 uses one for a resource's order book.
+that row. Advisory locks remain the right tool where there is no row to lock. Nothing planned
+needs one: a trading hub has a row of its own.
 
 **Optimistic concurrency (a version column, retry on conflict).** No waiting, but every command
 and handler needs a retry loop, and a settle that also writes journal entries and the wake row
@@ -384,8 +410,8 @@ wake row per station and one pure function replace all of it.
 **Settle only on wake events, not on requests.** The request path would stay a plain read, but a
 late or stopped worker would again show stale state, which is the gap ADR-0001 sets out to close.
 
-**Let a settle lock shared rows or other stations.** Mining could stay as it is, and a trade could
-write straight into the buyer's inventory. Settling would then need several locks whose set is
-known only after loading, outcomes would depend on settle order, and one slow station could block
-others. The station-local rule avoids all three, at the price of fixing shared outcomes at command
-time (D15) and delivering through an inbox (D11).
+**Let a settle lock shared rows or other stations.** Mining could stay as it is, and a freighter
+could be priced against the hub when it arrives. Settling would then need several locks whose set
+is known only after loading, outcomes would depend on settle order, and one slow station could
+block others. The station-local rule avoids all three, at the price of fixing shared outcomes at
+command time: the haul at launch (D15) and the price of a trade at commit (D19).
