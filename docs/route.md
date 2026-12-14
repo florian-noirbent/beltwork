@@ -108,17 +108,6 @@ Notes:
 }
 ```
 
-## 1.5 Factory (Current Scaffolding)
-
-| Method | Path                                 | Purpose                                |
-| ------ | ------------------------------------ | -------------------------------------- |
-| `POST` | `/v1/factories/:id/select-blueprint` | Select factory blueprint.              |
-| `POST` | `/v1/factories/:id/catch-up`         | Run factory catch-up for elapsed time. |
-| `POST` | `/v1/factories/:id/clear-blueprint`  | Clear current blueprint.               |
-| `GET`  | `/v1/factories/:id`                  | Read factory job state.                |
-
-These endpoints are currently backed by in-memory job scaffolding.
-
 ## 2. Frontend Route Contract (Implemented)
 
 | Path         | Auth Required | Purpose                                               |

@@ -15,15 +15,14 @@ This document reflects the currently implemented web + API behavior in this repo
 - No websocket/push updates.
 - API is authoritative; frontend refreshes by query/mutation responses.
 - Build and upgrade flows for station buildings are temporary and free/instant.
-- Some domain systems remain scaffolded for future iterations (persistent factory simulation).
+- Factory production is not implemented yet. The `factory_jobs` table exists in the schema for a
+  later phase, but no route or service reads or writes it.
 
 ## 2. Runtime Components
 
 - `apps/web`: React + TypeScript SPA.
 - `apps/api`: Fastify + TypeScript API.
 - `postgres`: persistent storage for game/auth state.
-
-Current API process also hosts in-memory factory job scaffolding used by factory routes.
 
 ## 3. Frontend Architecture
 
@@ -146,13 +145,6 @@ Map:
 - `GET /v1/map`
 - `POST /v1/asteroids/:id/scan`
 
-Factory scaffolding:
-
-- `POST /v1/factories/:id/select-blueprint`
-- `POST /v1/factories/:id/catch-up`
-- `POST /v1/factories/:id/clear-blueprint`
-- `GET /v1/factories/:id`
-
 Health:
 
 - `GET /live`
@@ -230,6 +222,6 @@ Migration path used in this branch:
 
 ## 6. Future Work (Not Implemented Yet)
 
-- Persistent factory job orchestration replacing in-memory scaffolding.
+- Factory production (blueprint selection, production cycles, routes) backed by `factory_jobs`.
 - Full event-driven worker loop with durable processing of due domain events.
 - Cost/time-based building upgrade economy replacing temporary instant/free behavior.

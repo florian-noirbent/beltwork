@@ -1,4 +1,3 @@
-import type { FactoryJob } from '../factory-jobs/service.js'
 import type { db } from '../db/client.js'
 import type { env } from '../config.js'
 import type { DomainEventHandlerRegistry } from '../services/domain-events/types.js'
@@ -119,6 +118,5 @@ export type AppServices = {
   env: typeof env
   checkReadiness: () => Promise<void>
   verifyGoogleIdToken: VerifyGoogleIdToken
-  factoryJobs: Map<string, FactoryJob>
   domainEventHandlers?: DomainEventHandlerRegistry<AppServices>
 }
