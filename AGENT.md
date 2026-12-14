@@ -91,6 +91,8 @@ Keep these files updated when scope changes:
 - `docs/style-guide.md`
 - `AGENT.md`
 
+Significant design decisions are recorded as ADRs, see [`docs/adr/README.md`](docs/adr/README.md).
+
 ## Git LFS Asset Policy
 - Git LFS is used for game asset binaries.
 - Tracked extensions: `*.png`, `*.jpg`, `*.jpeg`, `*.webp`, `*.gif`, `*.psd`, `*.aseprite`, `*.wav`, `*.mp3`, `*.ogg`, `*.flac`, `*.mp4`, `*.webm`, `*.glb`, `*.gltf`, `*.fbx`, `*.obj`, `*.blend`, `*.ttf`, `*.otf`, `*.zip`, `*.7z`.

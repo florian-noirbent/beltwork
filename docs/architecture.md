@@ -2,6 +2,9 @@
 
 This document reflects the currently implemented web + API behavior in this repository.
 
+The reasons behind the main design choices are recorded as Architecture Decision Records in
+[`docs/adr/`](adr/README.md).
+
 ## 1. Goals and Constraints
 
 ### Goals
