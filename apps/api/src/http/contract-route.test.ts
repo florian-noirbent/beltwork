@@ -7,7 +7,9 @@ import {
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { z } from 'zod'
+import { ApiError } from '../errors/api-error.js'
 import { registerContractRoute, type ContractRouteHandler } from './contract-route.js'
+import { registerErrorHandler, sendErrorResponse } from './error-handler.js'
 
 /** A route that reads every input, with a transform so the handler sees parsed values. */
 const echoRoute = {
@@ -49,6 +51,7 @@ function authenticate(request: FastifyRequest): Promise<{ playerId: string } | n
 
 function buildServer(): FastifyInstance {
   const app = Fastify()
+  registerErrorHandler(app)
   registerContractRoute(
     app,
     echoRoute,
@@ -116,6 +119,64 @@ describe('registerContractRoute', () => {
     const issues = echoRoute.body.safeParse({ name: 42 }).error?.issues
     expect(response.statusCode).toBe(400)
     expect(response.json()).toEqual({ error: 'invalid_payload', details: issues })
+  })
+
+  it('answers 500 internal_error, and logs it, when a handler throws an ApiError its contract does not declare', async () => {
+    const logLines: Array<Record<string, unknown>> = []
+    const app = Fastify({
+      logger: {
+        level: 'error',
+        stream: { write: (line: string) => logLines.push(JSON.parse(line) as never) },
+      },
+    })
+    app.setErrorHandler(sendErrorResponse)
+    registerContractRoute(app, pingRoute, () => {
+      throw new ApiError('station_not_found')
+    })
+    registerContractRoute(app, echoRoute, () => Promise.reject(new ApiError('unauthorized')), {
+      authenticate,
+    })
+
+    const undeclared = await app.inject({ method: 'POST', url: '/ping' })
+    expect(undeclared.statusCode).toBe(500)
+    expect(undeclared.json()).toEqual({ error: 'internal_error' })
+    expect(logLines).toMatchObject([
+      {
+        msg: 'unexpected error while handling the request',
+        err: {
+          type: 'UndeclaredApiError',
+          message: expect.stringContaining(
+            'POST /ping threw 404 station_not_found, which its contract does not declare',
+          ) as string,
+        },
+      },
+    ])
+
+    const declared = await app.inject({
+      method: 'POST',
+      url: `/echo/${validId}?limit=5`,
+      headers: { 'x-player': 'pilot' },
+      payload: { name: 'Vega' },
+    })
+    expect(declared.statusCode).toBe(401)
+    expect(declared.json()).toEqual({ error: 'unauthorized' })
+  })
+
+  it('answers 500 internal_error when a route without a 400 response gets invalid inputs', async () => {
+    const queryOnlyRoute = {
+      method: 'GET',
+      path: '/strict',
+      summary: 'Read a query without declaring 400.',
+      query: z.object({ limit: z.coerce.number().int() }),
+      responses: { 200: z.strictObject({ limit: z.number() }) },
+    } as const satisfies RouteContract
+    const app = Fastify()
+    registerErrorHandler(app)
+    registerContractRoute(app, queryOnlyRoute, (_request, _reply, { query }) => query)
+
+    const response = await app.inject({ method: 'GET', url: '/strict?limit=x' })
+    expect(response.statusCode).toBe(500)
+    expect(response.json()).toEqual({ error: 'internal_error' })
   })
 
   it('leaves out the inputs a contract does not declare', async () => {

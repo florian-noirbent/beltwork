@@ -4,7 +4,9 @@ import { env } from './config.js'
 import { db, checkDatabaseConnection } from './db/client.js'
 import type { AppLogger, AppServices, BuildServerOptions } from './types/api.js'
 import { createDefaultVerifyGoogleIdToken } from './utils/google.js'
+import { answerClientError, registerErrorHandler, sendErrorResponse } from './http/error-handler.js'
 import { registerApiRoutes } from './routes/index.js'
+import { logSerializers } from './utils/log-serializers.js'
 import { buildGameDomainEventHandlerRegistry } from './services/domain-events/game-domain-event-registry.js'
 
 /**
@@ -35,9 +37,13 @@ function createAppServices(options: BuildServerOptions, logger: AppLogger): AppS
  */
 export function buildServerWithServices(options: BuildServerOptions) {
   const app = Fastify({
-    logger: true,
+    logger: { serializers: logSerializers },
+    frameworkErrors: sendErrorResponse,
+    clientErrorHandler: answerClientError,
   })
   const services = createAppServices(options, app.log)
+
+  registerErrorHandler(app)
 
   void app.register(cors, {
     origin: true,

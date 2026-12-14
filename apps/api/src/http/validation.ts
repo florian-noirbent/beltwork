@@ -1,14 +1,5 @@
-import {
-  INVALID_PAYLOAD_ERROR_CODE,
-  type ApiErrorDetail,
-  type invalidPayloadErrorSchema,
-  type RouteContract,
-  type RouteInputs,
-} from '@beltwork/contracts'
+import type { ApiErrorDetail, RouteContract, RouteInputs } from '@beltwork/contracts'
 import type { z } from 'zod'
-
-/** Body of a `400 invalid_payload` response. */
-export type InvalidPayloadError = z.infer<typeof invalidPayloadErrorSchema>
 
 /** Result of validating the request inputs of a route against its contract. */
 export type InputParseResult<Output> =
@@ -75,14 +66,4 @@ export function toErrorDetails(issues: readonly z.core.$ZodIssue[]): ApiErrorDet
     ...issue,
     path: issue.path.map((segment) => (typeof segment === 'symbol' ? String(segment) : segment)),
   }))
-}
-
-/**
- * Builds the `400 invalid_payload` body.
- *
- * @param details Every issue found in the request.
- * @returns Error envelope with the `invalid_payload` code.
- */
-export function invalidPayload(details: ApiErrorDetail[]): InvalidPayloadError {
-  return { error: INVALID_PAYLOAD_ERROR_CODE, details }
 }

@@ -3,6 +3,7 @@ import {
   apiErrorResponseSchema,
   apiRoutes,
   listApiRoutes,
+  requestErrorResponses,
   type ApiErrorCode,
   type RouteContract,
   type RouteResponses,
@@ -289,6 +290,42 @@ describe('route contracts', () => {
         const body = expectContractResponse(route, 401, response)
         expect(body).toEqual({ error: 'unauthorized' })
       }
+    })
+  })
+
+  describe('request errors outside the route contracts', () => {
+    it('answers them with the envelopes of requestErrorResponses', async () => {
+      const app = buildContractTestServer()
+
+      const unknownRoute = await app.inject({ method: 'GET', url: '/v1/nowhere' })
+      expect(unknownRoute.statusCode).toBe(404)
+      expect(requestErrorResponses[404].parse(unknownRoute.json())).toEqual({ error: 'not_found' })
+
+      // The JSON body is parsed before the session is checked, so no session is needed.
+      const malformedBody = await app.inject({
+        method: 'POST',
+        url: apiRoutes.station.createBuilding.path,
+        headers: { 'content-type': 'application/json' },
+        payload: '{"building_type":',
+      })
+      expect(malformedBody.statusCode).toBe(400)
+      expect(requestErrorResponses[400].parse(malformedBody.json()).details).toEqual([
+        {
+          code: 'FST_ERR_CTP_INVALID_JSON_BODY',
+          message: "Body is not valid JSON but content-type is set to 'application/json'",
+        },
+      ])
+
+      const unsupportedType = await app.inject({
+        method: 'POST',
+        url: apiRoutes.auth.login.path,
+        headers: { 'content-type': 'application/xml' },
+        payload: '<login/>',
+      })
+      expect(unsupportedType.statusCode).toBe(415)
+      expect(requestErrorResponses[415].parse(unsupportedType.json())).toEqual({
+        error: 'unsupported_media_type',
+      })
     })
   })
 

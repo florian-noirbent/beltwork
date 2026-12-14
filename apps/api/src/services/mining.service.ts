@@ -9,6 +9,7 @@ import {
   stations,
 } from '../db/schema.js'
 import type { Tx } from '../db/client.js'
+import { ApiError } from '../errors/api-error.js'
 import {
   MINING_DOCKS_BUILDING_ID,
   minedQuantityByElapsedMs,
@@ -24,19 +25,14 @@ export const STATION_MINING_COMPLETED_EVENT_TYPE = 'station.mining.completed.v1'
 export const STATION_MINING_RIG_RETURNED_EVENT_TYPE = 'station.mining.rig.returned.v1'
 export const IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS = 10_000
 
-export class MiningOperationError extends Error {
-  code:
-    | 'station_not_found'
-    | 'asteroid_not_found'
-    | 'operation_not_found'
-    | 'operation_not_recallable'
-    | 'no_available_mining_rig'
-
-  constructor(code: MiningOperationError['code']) {
-    super(code)
-    this.code = code
-  }
-}
+/** Failure of a mining command, answered by the error handler with its code. */
+export class MiningOperationError extends ApiError<
+  | 'station_not_found'
+  | 'asteroid_not_found'
+  | 'operation_not_found'
+  | 'operation_not_recallable'
+  | 'no_available_mining_rig'
+> {}
 
 type StartMiningOperationInput = {
   asteroidId: string

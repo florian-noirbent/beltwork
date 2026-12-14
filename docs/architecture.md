@@ -183,26 +183,60 @@ each status code it sends. `docs/route.md` names the contract and schemas of eve
   Each handler is registered with `registerContractRoute` (`http/contract-route.ts`), which takes
   the method and path from the contract and runs, in this order, before the handler:
   1. Session, for routes registered with `requireSession(services)` (`http/session.ts`): no
-     valid session cookie answers `401 unauthorized`, before any input is read. The type of
-     `registerContractRoute` only accepts this option on a contract that declares that response.
+     valid session cookie throws `ApiError('unauthorized')` (`401`), before any input is read.
+     The type of `registerContractRoute` only accepts this option on a contract that declares
+     that response. The handler gets the session as `input.auth`, typed and never `null`.
   2. Input: `parseRouteInputs` (`http/validation.ts`) parses the inputs the contract declares, in
-     the order `params`, `query`, `body`. Any failure answers `400 invalid_payload`
-     (`invalidPayload(details)`) whose `details` are the Zod issues of every invalid input, in
-     that order. Inputs the contract does not declare are not read.
+     the order `params`, `query`, `body`. Any failure throws `ApiError('invalid_payload')`
+     (`400`) whose `details` are the Zod issues of every invalid input, in that order. Inputs the
+     contract does not declare are not read.
 - Handlers: `ContractRouteHandler<Route, Auth>` receives `(request, reply, input)`, where `input`
   holds the parsed `params`, `query` and `body` (`RouteInputs<Route>`) and the session as
   `auth`. Its return type is the `200` body of the contract or a reply already sent:
-  `reply.code(404).send(body)` only compiles with a body of the 404 schema, and returning an error
+  `reply.code(503).send(body)` only compiles with a body of the 503 schema, and returning an error
   body without its status does not compile (`http/contract-route.test.ts` holds
-  `@ts-expect-error` cases for both). Rules that span inputs and services (the email and password
-  pair of account settings, journal cursor decoding) stay in the handler.
+  `@ts-expect-error` cases for both). Handlers send errors by throwing an `ApiError`, not with
+  `reply.code`; only the `503` of `/ready`, which is not the error envelope, uses `reply`. Rules
+  that span inputs and services (the email and password pair of account settings, journal cursor
+  decoding) stay in the handler and throw `ApiError('invalid_payload')`.
+- Authentication: there is no Fastify auth plugin decorating `request.auth`. A decorator would be
+  typed once for the whole app (`ResolvedAuthSession | null`), so every handler would check for
+  `null` again, and nothing would tie a protected route to a contract that declares `401`. The
+  `authenticate` option of `registerContractRoute` gives each handler a non-null session typed
+  for its route, and refuses routes whose contract lacks `401 unauthorized`. The one route that
+  reads an optional session, `GET /v1/session/bootstrap`, calls `resolveAuth` itself, because
+  reporting the session state is its job.
 - Output: services return the contract types (`StationSnapshotResponse`, `MapSnapshotResponse`,
   `JournalEventsResponse`, `AuthProfile`). `types/api.ts` keeps only API-internal types (server
   options, `AppServices`, auth helpers). Responses are not validated at runtime.
-- Errors: every error code is listed once in `API_ERROR_CODES` (`ApiErrorCode`), and route
-  contracts pick the codes of each status from it. Each route maps its service error codes to
-  statuses in its handler (`switch` on the code). A code that the contract does not declare for that command is rethrown and answers
-  `500`. Roadmap item `P0-10` moves this mapping to one error handler.
+- Errors: every error code is listed once in `API_ERROR_CODES` (`ApiErrorCode`), with its status
+  in `API_ERROR_STATUS` (exhaustive at compile time), and route contracts pick the codes of each
+  status from it. Services and routes throw `ApiError` (`errors/api-error.ts`) with a code, and
+  never choose a status; `StationBuildError` and `MiningOperationError` are subclasses that
+  narrow the codes of their commands, and `throwOnUniqueViolation` (`utils/postgres-errors.ts`)
+  turns a unique violation into one. The codes only the error handler sends (`not_found`,
+  `payload_too_large`, `unsupported_media_type`, `request_timeout`, `request_header_too_large`,
+  `internal_error`: `RESERVED_ERROR_CODES`) do not compile in an `ApiError`. `registerContractRoute`
+  rethrows an `ApiError` its route's contract does not declare as an `UndeclaredApiError`, which
+  answers `500`, so a route never sends an undeclared error. `registerErrorHandler`
+  (`http/error-handler.ts`, installed by `buildServer`, which also passes `sendErrorResponse` as
+  Fastify's `frameworkErrors` and `answerClientError` as its `clientErrorHandler`) answers every
+  error in the envelope: an `ApiError` with the status of its code, the Fastify errors a request
+  can cause (malformed or empty JSON body, invalid URL, unsupported content type, body too large)
+  with their code, a request the HTTP server cannot parse with `400`, `408` or `431`, an unknown
+  route with `404 not_found`, and anything else with `500 internal_error` and no detail, after
+  logging the error with the request id. It serializes the body itself, so a body JSON cannot
+  carry answers `500` too. `docs/route.md` section 3 lists the table and the responses that are
+  not the envelope.
+- Error layering: `ApiError` belongs to the HTTP edge: its codes are the contract's, and it knows
+  its status. Services throw it until roadmap item `P1-02`, which adds a pure domain error
+  (`{ code: string }`, with no status and no HTTP) in `packages/domain`. The API maps its codes to
+  `ApiError` codes at the HTTP edge; a domain code with no mapping answers `500 internal_error`.
+- Logging: the logger's `err` serializer (`utils/log-serializers.ts`) is pino's, except that the
+  parameters of a failed Drizzle query (`DrizzleQueryError`, in its message, stack and `params`,
+  also as the `cause` of the logged error) are replaced with `params: [redacted]`: they can hold a
+  password hash. The SQL text, with its placeholders, and PostgreSQL's own message and `detail`
+  are kept; a unique violation's `detail` names the duplicated value (an email, for example).
 - Contract test: `routes/contracts.test.ts` checks that the registered routes are exactly
   `apiRoutes`, then drives every route through `app.inject` and parses each real response with the
   schema of its status. Its last test fails when a declared response, one per status and error

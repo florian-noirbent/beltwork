@@ -1,6 +1,11 @@
 import { DrizzleQueryError } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
-import { POSTGRES_UNIQUE_VIOLATION, isUniqueViolation } from './postgres-errors.js'
+import { ApiError } from '../errors/api-error.js'
+import {
+  POSTGRES_UNIQUE_VIOLATION,
+  isUniqueViolation,
+  throwOnUniqueViolation,
+} from './postgres-errors.js'
 
 function postgresError(fields: { code: string; constraint?: string }): Error {
   return Object.assign(new Error('duplicate key value violates unique constraint'), fields)
@@ -55,5 +60,31 @@ describe('isUniqueViolation', () => {
     const wrapped = new DrizzleQueryError('insert ...', [], postgresError({ code: '23503' }))
 
     expect(isUniqueViolation(wrapped)).toBe(false)
+  })
+})
+
+describe('throwOnUniqueViolation', () => {
+  it('returns the result of a query that succeeds', async () => {
+    await expect(throwOnUniqueViolation('email_already_used', Promise.resolve(42))).resolves.toBe(
+      42,
+    )
+  })
+
+  it('turns a unique violation into an ApiError with the given code', async () => {
+    const query = Promise.reject(postgresError({ code: POSTGRES_UNIQUE_VIOLATION }))
+    const error: unknown = await throwOnUniqueViolation('email_already_used', query).catch(
+      (caught: unknown) => caught,
+    )
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({ code: 'email_already_used' })
+  })
+
+  it('rethrows any other error as it is', async () => {
+    const failure = postgresError({ code: '23503' })
+
+    await expect(
+      throwOnUniqueViolation('email_already_used', Promise.reject(failure)),
+    ).rejects.toBe(failure)
   })
 })
