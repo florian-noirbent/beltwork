@@ -14,8 +14,8 @@ import { buildTestServer } from '../test/testServer.js'
  * cost, duration and unmet prerequisites of its construction, roadmap item `P3-04` added the
  * `factory_job` of each building, `null` in this fixture, and roadmap item `P2-04` added the
  * `upgrade_started_at` and the `next_level` of each building. Roadmap item `P5-02` added the
- * docks' mining rate of the station and the mining rate of each operation. The rest of the body
- * is as recorded.
+ * docks' mining rate of the station and the mining rate of each operation, and roadmap item
+ * `P6-07` added the Trade Dock to the buildable list. The rest of the body is as recorded.
  * `<station-id>` stands for the id of the station that the guest start creates.
  */
 const EXPECTED_BODY = [
@@ -41,7 +41,8 @@ const EXPECTED_BODY = [
   '{"id":"life_support","name":"Life Support","cost":[{"resource_key":"metals","amount":35},{"resource_key":"conductors","amount":20},{"resource_key":"water","amount":80}],"duration_sec":140,"unmet_prerequisites":[]},',
   '{"id":"scanner_survey","name":"Scanner and Survey","cost":[{"resource_key":"metals","amount":30},{"resource_key":"conductors","amount":35}],"duration_sec":110,"unmet_prerequisites":[]},',
   '{"id":"assembler","name":"Assembler","cost":[{"resource_key":"metals","amount":90},{"resource_key":"conductors","amount":45},{"resource_key":"carbon_materials","amount":30}],"duration_sec":260,"unmet_prerequisites":[{"building_type":"life_support","level":2,"current_level":0}]},',
-  '{"id":"radiators","name":"Radiators","cost":[{"resource_key":"metals","amount":55},{"resource_key":"water","amount":40}],"duration_sec":130,"unmet_prerequisites":[]}',
+  '{"id":"radiators","name":"Radiators","cost":[{"resource_key":"metals","amount":55},{"resource_key":"water","amount":40}],"duration_sec":130,"unmet_prerequisites":[]},',
+  '{"id":"trade_dock","name":"Trade Dock","cost":[{"resource_key":"metals","amount":70},{"resource_key":"conductors","amount":10},{"resource_key":"carbon_materials","amount":30}],"duration_sec":150,"unmet_prerequisites":[]}',
   ']}',
 ].join('')
 

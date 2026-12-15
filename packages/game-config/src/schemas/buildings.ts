@@ -111,6 +111,17 @@ export const rigRulesSchema = z.strictObject({
   mining_speed_units_per_min: positiveNumberSchema,
 })
 
+/**
+ * The freighter of the Trade Dock (ADR-0009, sections 5 and 7). One freighter carries up to
+ * `cargo_units` on each leg of a trip, out and back, and flies at `move_speed_units_per_min`. How
+ * many freighters a station has and the commission on its sales are level stats of the building,
+ * named by `freighter_slot_stat` and `commission_rate_stat` of `hubs.json`.
+ */
+export const freighterRulesSchema = z.strictObject({
+  cargo_units: positiveIntSchema,
+  move_speed_units_per_min: positiveNumberSchema,
+})
+
 /** Thousandths of a unit in one unit: a consumption rate is a whole number of them per second. */
 export const THOUSANDTHS_PER_UNIT = 1000
 
@@ -158,6 +169,11 @@ export const operationalRulesSchema = z.strictObject({
    */
   dry_power_kw: nonNegativeNumberSchema.optional(),
   rig: rigRulesSchema.optional(),
+  /**
+   * The freighter of the building that trades: the Trade Dock (ADR-0009, section 7). Exactly one
+   * building has it, which the reference rule `trade-dock-defined` checks.
+   */
+  freighter: freighterRulesSchema.optional(),
 })
 
 const levelScalingBaseShape = {
@@ -303,6 +319,7 @@ export type UpgradeCurve = z.infer<typeof upgradeCurveSchema>
 export type PowerRules = z.infer<typeof powerRulesSchema>
 export type HeatRules = z.infer<typeof heatRulesSchema>
 export type RigRules = z.infer<typeof rigRulesSchema>
+export type FreighterRules = z.infer<typeof freighterRulesSchema>
 export type OperationalRules = z.infer<typeof operationalRulesSchema>
 export type MultiplicativeLevelScaling = z.infer<typeof multiplicativeLevelScalingSchema>
 export type AdditiveLevelScaling = z.infer<typeof additiveLevelScalingSchema>

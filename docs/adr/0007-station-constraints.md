@@ -98,12 +98,12 @@ Water acts through the reactor and life support (section 6).
 Each building is in one of two states at an instant, `idle` or `active`. Which buildings can be
 active, and when, follows from what the building does:
 
-| Role                                                              | Building today                            | Active while                                                  |
-| ----------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------- |
-| Factory: a building that some blueprint names in `building_id`    | refinery, assembler                       | a cycle of its job is running (ADR-0006, job state `running`) |
-| Rig dock: a building with `operational_rules.rig`                 | mining docks                              | at least one of the station's rigs is away                    |
-| Generator: a building that scales the generation stat (section 4) | fusion reactor                            | it is supplied with water (section 6)                         |
-| Every other building                                              | storage, life support, scanner, radiators | never                                                         |
+| Role                                                              | Building today                                        | Active while                                                  |
+| ----------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------- |
+| Factory: a building that some blueprint names in `building_id`    | refinery, assembler                                   | a cycle of its job is running (ADR-0006, job state `running`) |
+| Rig dock: a building with `operational_rules.rig`                 | mining docks                                          | at least one of the station's rigs is away                    |
+| Generator: a building that scales the generation stat (section 4) | fusion reactor                                        | it is supplied with water (section 6)                         |
+| Every other building                                              | storage, life support, scanner, radiators, Trade Dock | never                                                         |
 
 A rig is away from its launch until its return, recall included. A factory whose job is blocked or
 completed, or that has no job, is idle. A building under construction (level 0, `P2-02`) does not
@@ -354,8 +354,9 @@ section 8 still applies): `P4-03` adds a cross-file check, applied while `launch
 true, that `dry_power_kw` is at least the largest essential demand that one rig away can cause, which is
 the sum of `idle_kw` of every non-factory building except the rig dock, plus the rig dock's active
 draw at its maximum level, plus (from `P5-07`) one rig's draw at that level. With the current config
-that is `2 + 6 + 4 + 3 + 0 = 15` kW of idle draw (storage, life support, scanner, radiators,
-reactor) plus `18 * 1.11^9 = 46.045` kW, so 61 045 W, and a baseline of at least that.
+that is `2 + 6 + 4 + 3 + 3 + 0 = 18` kW of idle draw (storage, life support, scanner, radiators,
+Trade Dock, reactor) plus `18 * 1.11^9 = 46.045` kW, so 64 045 W, and a baseline of at least that.
+The Trade Dock (`P6-07`) raised it from 61 045 W.
 
 Until `P5-07` the rig dock's draw does not depend on the number of rigs, so the check never refuses
 a launch of a station with a built reactor, with water or without. A station without a reactor

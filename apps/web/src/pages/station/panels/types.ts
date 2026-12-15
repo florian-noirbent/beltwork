@@ -33,6 +33,8 @@ export type StationSlotEntityRef = {
 
 export type StationPanelContext = {
   inventory: InventoryRow[]
+  /** Every building of the station, which the construction panels read for the running job. */
+  buildings: BuildingRow[]
   buildableBuildings: BuildableBuildingRow[]
   miningRigCapacity: number
   activeMiningOperations: ActiveMiningOperationRow[]
@@ -65,6 +67,9 @@ export type BuildingPanelData = {
   status: BuildingRow['status']
   /** The job of a factory building, or `null` when it has none or is not a factory. */
   factoryJob: FactoryJobRow | null
+  upgradeStartedAt: BuildingRow['upgradeStartedAt']
+  upgradeFinishAt: BuildingRow['upgradeFinishAt']
+  nextLevel: BuildingRow['nextLevel']
 }
 
 export type BuildingPanelProps = StationPanelProps<BuildingPanelData>

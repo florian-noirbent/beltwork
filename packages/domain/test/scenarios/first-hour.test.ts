@@ -19,7 +19,12 @@ import {
 
 /** The refinery is built within 20 minutes of the station's creation. */
 const REFINERY_BUDGET_MS = 20 * 60_000
-/** The run stops after two hours, far beyond the budget. */
+/**
+ * The Trade Dock is built within 25 minutes of the station's creation, after the refinery: a new
+ * player reaches level 1 in the first session (roadmap decision D22, item `P6-07`).
+ */
+const TRADE_DOCK_BUDGET_MS = 25 * 60_000
+/** The run stops after two hours, far beyond the budgets. */
 const HORIZON_MS = 2 * 60 * 60_000
 
 const catalog = await loadGameCatalog()
@@ -30,7 +35,28 @@ function configCopy(): GameConfig {
 }
 
 function playToRefinery(config: GameConfig = catalog.config as GameConfig): ScenarioResult {
-  return playFirstHour(config, { target: 'refinery', horizonMs: HORIZON_MS })
+  return playFirstHour(config, { targets: ['refinery'], horizonMs: HORIZON_MS })
+}
+
+/** The guided first session's order (`P8-01`): the refinery, then the Trade Dock. */
+function playToTradeDock(config: GameConfig = catalog.config as GameConfig): ScenarioResult {
+  return playFirstHour(config, { targets: ['refinery', 'trade_dock'], horizonMs: HORIZON_MS })
+}
+
+/** A copy of the config in which one building costs `factor` times as much. */
+function withCostTimes(buildingId: string, factor: number): GameConfig {
+  const config = configCopy()
+  const building = config.buildings.buildings.find((candidate) => candidate.id === buildingId)
+  if (!building) {
+    throw new Error(`the config has no ${buildingId}`)
+  }
+  building.base_build_cost = Object.fromEntries(
+    Object.entries(building.base_build_cost).map(([resource, amount]) => [
+      resource,
+      amount * factor,
+    ]),
+  )
+  return config
 }
 
 /** The run's actions in minutes, so that a failed budget explains itself. */
@@ -61,10 +87,16 @@ describe('first-hour scenario', () => {
   })
 
   it('plans the prerequisites of the refinery that a new station lacks, then the refinery', () => {
-    expect(buildPlan(catalog.config, newScenarioStation(catalog.config), 'refinery')).toEqual([
+    expect(buildPlan(catalog.config, newScenarioStation(catalog.config), ['refinery'])).toEqual([
       'life_support',
       'refinery',
     ])
+  })
+
+  it('plans the Trade Dock after the refinery: the core holds everything the dock requires', () => {
+    expect(
+      buildPlan(catalog.config, newScenarioStation(catalog.config), ['refinery', 'trade_dock']),
+    ).toEqual(['life_support', 'refinery', 'trade_dock'])
   })
 
   it('mines the most frequent asteroid at its expected nearest distance', () => {
@@ -97,19 +129,30 @@ describe('first-hour scenario', () => {
   })
 
   it('misses the budget when the refinery costs three times as much', () => {
-    const config = configCopy()
-    const refinery = config.buildings.buildings.find((building) => building.id === 'refinery')
-    if (!refinery) {
-      throw new Error('the config has no refinery')
-    }
-    refinery.base_build_cost = Object.fromEntries(
-      Object.entries(refinery.base_build_cost).map(([resource, amount]) => [resource, amount * 3]),
-    )
-
-    const result = playToRefinery(config)
+    const result = playToRefinery(withCostTimes('refinery', 3))
 
     expect(result.targetBuiltAfterMs ?? Infinity, report(result)).toBeGreaterThan(
       REFINERY_BUDGET_MS,
+    )
+  })
+
+  it('builds the Trade Dock after the refinery within the first session', () => {
+    const result = playToTradeDock()
+
+    expect(result.builtAfterMs.get('refinery') ?? Infinity, report(result)).toBeLessThanOrEqual(
+      REFINERY_BUDGET_MS,
+    )
+    expect(result.targetBuiltAfterMs, report(result)).not.toBeNull()
+    expect(result.targetBuiltAfterMs ?? Infinity, report(result)).toBeLessThanOrEqual(
+      TRADE_DOCK_BUDGET_MS,
+    )
+  })
+
+  it('misses the first session when the Trade Dock costs three times as much', () => {
+    const result = playToTradeDock(withCostTimes('trade_dock', 3))
+
+    expect(result.targetBuiltAfterMs ?? Infinity, report(result)).toBeGreaterThan(
+      TRADE_DOCK_BUDGET_MS,
     )
   })
 

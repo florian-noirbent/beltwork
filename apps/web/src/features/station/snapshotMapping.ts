@@ -1,10 +1,18 @@
 import type {
+  BuildableBuilding as BuildableBuildingResponse,
+  BuildingNextLevel as BuildingNextLevelResponse,
   MapAsteroid as MapAsteroidResponse,
   MapSnapshotResponse,
   StationFactoryJob,
   StationSnapshotResponse,
 } from '@beltwork/contracts'
-import type { FactoryJobRow, MapAsteroid, MapSnapshot, StationSnapshot } from '../../types/app'
+import type {
+  ConstructionLevelRow,
+  FactoryJobRow,
+  MapAsteroid,
+  MapSnapshot,
+  StationSnapshot,
+} from '../../types/app'
 
 /**
  * Maps the parsed API bodies of the station feature (types from `@beltwork/contracts`) to the
@@ -35,10 +43,14 @@ export function toStationSnapshot(payload: StationSnapshotResponse): StationSnap
       upgradeFinishAt: building.upgrade_finish_at,
       slotIndex: building.slot_index,
       factoryJob: building.factory_job === null ? null : toFactoryJobRow(building.factory_job),
+      nextLevel: building.next_level
+        ? { level: building.next_level.level, ...toConstructionLevel(building.next_level) }
+        : null,
     })),
     buildableBuildings: payload.buildable_buildings.map((building) => ({
       id: building.id,
       name: building.name,
+      ...toConstructionLevel(building),
     })),
     miningRigCapacity: payload.mining_rig_capacity,
     docksMiningRateUnitsPerMin: payload.docks_mining_rate_units_per_min,
@@ -75,6 +87,26 @@ function toFactoryJobRow(job: StationFactoryJob): FactoryJobRow {
     cycleStartedAt: job.cycle_started_at,
     cycleFinishAt: job.cycle_finish_at,
     slowdownReason: job.slowdown_reason,
+  }
+}
+
+/**
+ * Maps what reaching one level takes, shared by a buildable entry and a building's next level.
+ *
+ * @param level A buildable entry or the `next_level` of a building.
+ * @returns Its cost, duration and unmet prerequisites.
+ */
+function toConstructionLevel(
+  level: BuildableBuildingResponse | BuildingNextLevelResponse,
+): ConstructionLevelRow {
+  return {
+    cost: level.cost.map((line) => ({ resourceKey: line.resource_key, amount: line.amount })),
+    durationSec: level.duration_sec,
+    unmetPrerequisites: level.unmet_prerequisites.map((prerequisite) => ({
+      buildingType: prerequisite.building_type,
+      level: prerequisite.level,
+      currentLevel: prerequisite.current_level,
+    })),
   }
 }
 

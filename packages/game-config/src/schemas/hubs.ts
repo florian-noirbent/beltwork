@@ -156,10 +156,28 @@ export function wholeMaxStockCost(pricing: HubCommodityPricing): number {
   return Number.isNaN(cost) ? Infinity : cost
 }
 
-/** Schema of `gameconfig/hubs.json`: the NPC trading hubs on the map and what each trades. */
+/**
+ * `min_commission_rate`: the floor under the commission on sales (ADR-0009, section 7, amendment of
+ * 2026-12-15). A fraction in `[0, 1)`: the commission rate of a sale is the larger of the Trade Dock
+ * level's rate and this floor, so 0 sets no floor.
+ */
+export const minCommissionRateSchema = z.number().min(0).lt(1, 'must be below 1')
+
+/**
+ * Schema of `gameconfig/hubs.json`: the NPC trading hubs on the map and what each trades, and the
+ * trade rules that do not belong to one hub.
+ */
 export const hubsConfigSchema = z
   .strictObject({
     defaults: hubDefaultsSchema,
+    min_commission_rate: minCommissionRateSchema,
+    /**
+     * The Trade Dock stat that gives a station its number of freighters, the way `asteroids.json`
+     * names `rig_slot_stat`. It uses the stepped form of `level_scaling`.
+     */
+    freighter_slot_stat: idSchema,
+    /** The Trade Dock stat that gives the commission rate on sales at a level, before the floor. */
+    commission_rate_stat: idSchema,
     hubs: z.array(hubDefinitionSchema).min(1, 'must define at least one hub'),
   })
   .superRefine((config, ctx) => {

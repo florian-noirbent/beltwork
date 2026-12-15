@@ -129,6 +129,7 @@ describe('water and power rules on the repository config', () => {
       ['refinery', 'factory'],
       ['scanner_survey', 'passive'],
       ['storage', 'passive'],
+      ['trade_dock', 'passive'],
     ])
   })
 

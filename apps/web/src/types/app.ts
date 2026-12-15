@@ -56,6 +56,47 @@ export type ProductionOrder =
   | { blueprintId: string; mode: 'batch'; batchCount: number }
 
 /**
+ * Whole units of one resource, such as one line of a construction cost.
+ */
+export type ResourceAmountRow = {
+  resourceKey: string
+  /** Whole units. */
+  amount: number
+}
+
+/**
+ * A prerequisite of a construction level that the station does not meet yet.
+ */
+export type UnmetPrerequisiteRow = {
+  /** The building type the prerequisite requires. */
+  buildingType: string
+  /** The level it requires. */
+  level: number
+  /** The level the station has: 0 without the building or while it is under construction. */
+  currentLevel: number
+}
+
+/**
+ * What reaching one level of a building takes: a buildable entry (level 1) or the next level of a
+ * placed building, as the station snapshot gives it.
+ */
+export type ConstructionLevelRow = {
+  /** The resources it takes, in config order. */
+  cost: ResourceAmountRow[]
+  /** Whole seconds from the order to the level. */
+  durationSec: number
+  /** The prerequisites the station does not meet for it; the order is refused while any is listed. */
+  unmetPrerequisites: UnmetPrerequisiteRow[]
+}
+
+/**
+ * The level after a placed building's current one, with what reaching it takes.
+ */
+export type BuildingNextLevelRow = ConstructionLevelRow & {
+  level: number
+}
+
+/**
  * Building status row for station operations.
  */
 export type BuildingRow = {
@@ -70,9 +111,19 @@ export type BuildingRow = {
   slotIndex: number
   /** The job of a factory building, or `null` when it has none. */
   factoryJob: FactoryJobRow | null
+  /**
+   * The level after `level`: while the building is constructing or upgrading, the level it is
+   * reaching (its cost was taken at the order), otherwise the level an upgrade would start. `null`
+   * at the building's maximum level and for a building type the game config no longer has.
+   */
+  nextLevel: BuildingNextLevelRow | null
 }
 
-export type BuildableBuildingRow = {
+/**
+ * A building type the station can order in an empty slot, with what its construction (level 1)
+ * takes.
+ */
+export type BuildableBuildingRow = ConstructionLevelRow & {
   id: string
   name: string
 }

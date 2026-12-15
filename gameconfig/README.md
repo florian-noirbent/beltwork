@@ -65,8 +65,17 @@ Validation runs in two steps:
      is at least the largest essential demand that one rig away can cause (ADR-0007, section 10):
      the idle draw of every building that is not a factory or a rig dock, plus the active draw of
      each rig dock at its `max_level` (at level 1 when its scale per level is below 1). With the
-     current config that is 61 045 W against 80 000 W. While the check is false, the bound is not
+     current config that is 64 045 W against 80 000 W. While the check is false, the bound is not
      checked;
+   - no resource is named `credits` and no building cost names it: buildings and upgrades cost
+     resources and time, never credits (decision D8, ADR-0008). Every level costs the resources of
+     level 1, so the check reads `base_build_cost`;
+   - exactly one building has `operational_rules.freighter`: the Trade Dock
+     ([ADR-0009](../docs/adr/0009-hub-markets.md), section 7);
+   - the Trade Dock, and no other building, scales the two stats that `hubs.json` names:
+     `freighter_slot_stat` in the stepped form with at least one freighter at level 1, and
+     `commission_rate_stat` with a rate in `[0, 1)` at every level up to `max_level` that never
+     rises with the level. The two keys name different stats;
    - `rare_profile_ids` name asteroid templates;
    - hub commodities name resources, and every hub lies inside the world bounds of `map.json`;
    - the disks of radius `min_hub_distance` (`map.json`) around the hubs hold at most half of the
@@ -137,7 +146,10 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
   - `operational_rules`: optional `consumes_per_sec` (resources a built building burns per second,
     each a whole number of thousandths, used by the water burn of the domain), `dry_power_kw` (the
     generation of a generator while it has nothing to burn, the D17 baseline, used by the power
-    rules) and `rig` (mining rig cargo and speeds, used by mining);
+    rules), `rig` (mining rig cargo and speeds, used by mining) and `freighter` (the Trade Dock's
+    freighter: `cargo_units`, a whole number of at least 1 that each leg of a trip carries at
+    most, and `move_speed_units_per_min`, above zero; exactly one building has it, roadmap
+    `P6-07`);
   - `level_scaling[]`: one stat per entry, `stat`, `base`, optional `semantics`, and one growth
     form: `per_level_multiplier`, `per_level_add`, or `per_level_add_every_n_levels` with
     `add_value`. The stepped form counts discrete things, so its `base` is a whole number of zero
@@ -151,7 +163,11 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
     [ADR-0006](../docs/adr/0006-factory-jobs.md) specifies: speed shortens a cycle, and efficiency
     raises its output. And by the storage rules of the domain: the stat named by
     `station_constraints.storage_capacity_stat` (`inventory_capacity_m3`, storage) gives the
-    storage capacity.
+    storage capacity. And by the Trade Dock rules of the domain
+    (`packages/domain/src/hub/trade-dock.ts`): the stats named by `hubs.json`
+    `freighter_slot_stat` (`max_active_freighters`, the freighters a station can have in flight at
+    once, stepped form) and `commission_rate_stat` (`commission_rate`, the commission rate on sales
+    at a level, before the floor `min_commission_rate`).
 - Used by: journal text (`name`), mining (the `mining_docks` rig and rig slots), the catalog route
   `GET /v1/catalog` (`id`, `name`, `icon`, `description`, `max_level`, `enabled`, which the web
   client shows), and the build route and station snapshot (`enabled`: only an enabled building
@@ -248,6 +264,15 @@ stores the parameters of each commodity (`apps/api`, roadmap `P6-12`); `GET /v1/
 stored stocks with them. No trade uses the file yet.
 
 - `defaults`: `elasticity` and `spread`, used by every commodity that does not give its own.
+- `min_commission_rate`: the floor under the commission on sales, a fraction in `[0, 1)`. The
+  commission rate of a sale is the larger of the Trade Dock level's rate and this floor
+  (`saleCommissionRate` in `packages/domain`), so 0 sets no floor. Its working value is 0; the
+  owner made it a config value on 2026-12-15 and the balancing pass (`P7-12`) sets it (ADR-0009,
+  section 7). Added by `P6-07`.
+- `freighter_slot_stat` (`max_active_freighters`) and `commission_rate_stat` (`commission_rate`):
+  the Trade Dock stats of `buildings.json` that give the number of freighters at a level and the
+  commission rate at a level, the way `asteroids.json` names `rig_slot_stat`. Used by the Trade
+  Dock rules of the domain.
 - `hubs[]`: `id` (unique), `name`, `operator` (`mars` or `moon`), `x` and `y` (whole world units,
   inside the world bounds of `map.json`, edges included), and `commodities[]`. A hub trades only
   the resources it lists, each at most once. One resource may be listed by several hubs, each with
@@ -428,7 +453,13 @@ npm run assets:generate -- --dry-run
 
 Default provider: `comfyui`.
 
-Generate all icon PNGs (30 files) with ComfyUI:
+An icon whose PNG is missing does not break the web client: the station canvas draws a plain tile
+in its place, and an `<img>` of the build list falls back to the family's fallback icon
+(`iconFallbackPaths` in `apps/web/src/features/station/iconPaths.ts`). This is the case of
+`bld_trade_dock` (roadmap `P6-07`): its entry is in `buildings.json`, its PNG is not generated yet,
+and the dry run above lists it as the one file to generate.
+
+Generate all icon PNGs (31 files) with ComfyUI:
 
 ```powershell
 $env:COMFYUI_CHECKPOINT="your_checkpoint.safetensors"

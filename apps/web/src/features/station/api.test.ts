@@ -43,6 +43,12 @@ describe('station api', () => {
               upgrade_started_at: '2026-03-12T17:57:12.000Z',
               upgrade_finish_at: '2026-03-12T18:00:00.000Z',
               slot_index: 4,
+              next_level: {
+                level: 2,
+                cost: [{ resource_key: 'metals', amount: 128 }],
+                duration_sec: 261,
+                unmet_prerequisites: [],
+              },
             }),
             buildStationBuilding({
               id: fixtureId(202),
@@ -59,7 +65,16 @@ describe('station api', () => {
             }),
           ],
           buildable_buildings: [
-            buildBuildableBuilding({ id: 'life_support', name: 'Life Support' }),
+            buildBuildableBuilding({
+              id: 'refinery',
+              name: 'Refinery',
+              cost: [
+                { resource_key: 'metals', amount: 70 },
+                { resource_key: 'conductors', amount: 25 },
+              ],
+              duration_sec: 240,
+              unmet_prerequisites: [{ building_type: 'life_support', level: 1, current_level: 0 }],
+            }),
           ],
           mining_rig_capacity: 2,
           docks_mining_rate_units_per_min: 65.4,
@@ -89,6 +104,12 @@ describe('station api', () => {
           upgradeFinishAt: '2026-03-12T18:00:00.000Z',
           slotIndex: 4,
           factoryJob: null,
+          nextLevel: {
+            level: 2,
+            cost: [{ resourceKey: 'metals', amount: 128 }],
+            durationSec: 261,
+            unmetPrerequisites: [],
+          },
         },
         {
           id: fixtureId(202),
@@ -108,9 +129,21 @@ describe('station api', () => {
             cycleFinishAt: null,
             slowdownReason: null,
           },
+          nextLevel: null,
         },
       ],
-      buildableBuildings: [{ id: 'life_support', name: 'Life Support' }],
+      buildableBuildings: [
+        {
+          id: 'refinery',
+          name: 'Refinery',
+          cost: [
+            { resourceKey: 'metals', amount: 70 },
+            { resourceKey: 'conductors', amount: 25 },
+          ],
+          durationSec: 240,
+          unmetPrerequisites: [{ buildingType: 'life_support', level: 1, currentLevel: 0 }],
+        },
+      ],
       miningRigCapacity: 2,
       docksMiningRateUnitsPerMin: 65.4,
       activeMiningOperations: [

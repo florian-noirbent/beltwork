@@ -343,6 +343,18 @@ level's `commission_rate` and `min_commission_rate`, a top-level value of `gamec
 alternative, no building and one freighter for every station, is D22 option (b), and the owner has
 not confirmed the choice.
 
+As built by `P6-07`: the Trade Dock is the one building with `operational_rules.freighter`, and
+`hubs.json` names its two stats, `freighter_slot_stat` (`max_active_freighters`, in the stepped form
+of `level_scaling`) and `commission_rate_stat` (`commission_rate`), the way `asteroids.json` names
+`rig_slot_stat`, so no building id is written in code. The reference rules `trade-dock-defined`,
+`trade-dock-scales-its-stats` and `building-costs-hold-no-credits` refuse at boot a config with no
+dock or two, a dock without the two stats, a commission outside `[0, 1)` or one that rises with the
+level, and a building cost in credits. `packages/domain/src/hub/trade-dock.ts` reads the rules
+(`tradeDockRulesFromCatalog`) and gives the level of a station's dock (`stationTradeDockLevel`, zero
+without a built dock), the freighters of a level (`maxActiveFreighters`) and the rate of a sale
+(`saleCommissionRate`). The first-hour scenario of `P2-07` checks that a new player builds level 1
+within 25 minutes, after the refinery.
+
 **Amendment of 2026-12-15: a floor under the commission.** The game design document asked for a
 commission that never falls below a few percent. The owner answered, with the same words as in
 section 1, that it is a config value. `P6-07` adds `min_commission_rate` to `gameconfig/hubs.json`,

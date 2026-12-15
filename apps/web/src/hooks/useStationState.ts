@@ -27,15 +27,40 @@ const defaultWorldBounds = {
   minY: 0,
   maxY: 10000,
 } as const
-const STATION_UPGRADE_OVERDUE_REFRESH_RETRY_MS = 1_000
 /**
- * Least time between the starts of two due-event reloads. A snapshot may still hold a finish time
- * that is past for this browser (its clock is ahead of the server, or the API has not applied the
- * event yet); without this gap the reloads would then follow each other with no delay, at every
- * cycle end of a continuous factory job.
+ * Least time between the starts of two due-event reloads, and the delay of a retry after a failed
+ * one. A snapshot may still hold a finish time that is past for this browser (the API has not
+ * applied the event yet, or the browser clock is ahead of the server's); without this gap the
+ * reloads would then follow each other with no pause, and so would those at every cycle end of a
+ * continuous factory job.
  */
 const STATION_DUE_REFRESH_MIN_GAP_MS = 1_000
 const STATION_LIVE_PROGRESS_TICK_MS = 250
+
+/**
+ * Milliseconds the due-event refresh waits before reloading the snapshots for the earliest finish
+ * time they hold.
+ *
+ * It waits until that finish time, and at least until `STATION_DUE_REFRESH_MIN_GAP_MS` after the
+ * start of the last due-event reload. A past finish time is thus reloaded at once when no reload
+ * ran in the last second, and otherwise once the gap has passed.
+ *
+ * @param earliestFinishAtMs The earliest finish time of the snapshot, in epoch milliseconds.
+ * @param nowMs The current time.
+ * @param lastRefreshStartedAtMs The start of the last due-event reload, or `null` if none ran.
+ * @returns The delay before the next reload.
+ */
+export function dueEventRefreshDelayMs(
+  earliestFinishAtMs: number,
+  nowMs: number,
+  lastRefreshStartedAtMs: number | null,
+): number {
+  const untilGapEndsMs =
+    lastRefreshStartedAtMs === null
+      ? 0
+      : lastRefreshStartedAtMs + STATION_DUE_REFRESH_MIN_GAP_MS - nowMs
+  return Math.max(0, earliestFinishAtMs - nowMs, untilGapEndsMs)
+}
 
 /**
  * Manages station dashboard state and derived selections.
@@ -67,8 +92,8 @@ export function useStationState() {
   const [isStationActionPending, setIsStationActionPending] = useState(false)
   const [isShellRefreshPending, setIsShellRefreshPending] = useState(false)
   const [snapshotRefreshRevision, setSnapshotRefreshRevision] = useState(0)
-  /** Start of the last due-event reload, in milliseconds since the epoch. */
-  const lastDueRefreshAtMsRef = useRef(Number.NEGATIVE_INFINITY)
+  /** Start of the last due-event reload, in epoch milliseconds (`dueEventRefreshDelayMs`). */
+  const lastDueRefreshStartedAtMsRef = useRef<number | null>(null)
 
   const mapEntities = useMemo<MapElement[]>(
     () => [
@@ -204,9 +229,12 @@ export function useStationState() {
   )
 
   useEffect(() => {
-    const upgradingFinishTimes = buildings
-      .filter((building) => building.status === 'upgrading' && building.upgradeFinishAt !== null)
-      .map((building) => Date.parse(building.upgradeFinishAt as string))
+    const constructionFinishTimes = buildings
+      .map((building) =>
+        building.status !== 'idle' && building.upgradeFinishAt
+          ? Date.parse(building.upgradeFinishAt)
+          : Number.NaN,
+      )
       .filter((value) => Number.isFinite(value))
     const miningFinishTimes = activeMiningOperations
       .map((operation) =>
@@ -220,7 +248,7 @@ export function useStationState() {
       .map((value) => Date.parse(value))
       .filter((value) => Number.isFinite(value))
     const refreshAtTimes = [
-      ...upgradingFinishTimes,
+      ...constructionFinishTimes,
       ...miningFinishTimes,
       ...factoryCycleFinishTimes,
     ]
@@ -230,17 +258,16 @@ export function useStationState() {
     }
 
     const earliestFinishAtMs = Math.min(...refreshAtTimes)
-    const nowMs = Date.now()
-    const initialDelayMs = Math.max(
-      0,
-      earliestFinishAtMs - nowMs,
-      lastDueRefreshAtMsRef.current + STATION_DUE_REFRESH_MIN_GAP_MS - nowMs,
+    const initialDelayMs = dueEventRefreshDelayMs(
+      earliestFinishAtMs,
+      Date.now(),
+      lastDueRefreshStartedAtMsRef.current,
     )
     let isCancelled = false
     let timeoutHandle: ReturnType<typeof setTimeout> | undefined
 
     const refreshSnapshots = async () => {
-      lastDueRefreshAtMsRef.current = Date.now()
+      lastDueRefreshStartedAtMsRef.current = Date.now()
       try {
         await Promise.all([refreshStationSnapshot(), refreshMapSnapshot()])
         markSnapshotsRefreshed()
@@ -256,7 +283,7 @@ export function useStationState() {
         if (!isCancelled) {
           scheduleRetry()
         }
-      }, STATION_UPGRADE_OVERDUE_REFRESH_RETRY_MS)
+      }, STATION_DUE_REFRESH_MIN_GAP_MS)
     }
 
     timeoutHandle = setTimeout(async () => {

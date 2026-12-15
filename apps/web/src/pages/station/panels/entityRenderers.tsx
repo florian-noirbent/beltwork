@@ -30,7 +30,9 @@ const buildingSlotRenderer: StationEntityRenderer<BuildingSlotRendererData> = {
     <>
       <p className="m-0 font-semibold text-sky-100">{data.buildingName}</p>
       <p className="m-0">Slot #{data.slotIndex}</p>
-      <p className="m-0">Level {data.level}</p>
+      <p className="m-0">
+        {data.status === 'constructing' ? 'Under construction' : `Level ${data.level}`}
+      </p>
     </>
   ),
   getHitRadius: (data) => Math.min(data.width, data.height) * 0.5,
@@ -44,6 +46,9 @@ const buildingSlotRenderer: StationEntityRenderer<BuildingSlotRendererData> = {
         level: data.level,
         status: data.status,
         factoryJob: data.factoryJob,
+        upgradeStartedAt: data.upgradeStartedAt,
+        upgradeFinishAt: data.upgradeFinishAt,
+        nextLevel: data.nextLevel,
       },
       context,
     }),

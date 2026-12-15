@@ -1,15 +1,9 @@
 import type { StationBuilding } from '@beltwork/contracts'
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
-import { toStationSnapshot } from '../../../../features/station/snapshotMapping'
-import {
-  buildFactoryJob,
-  buildStationBuilding,
-  buildStationSnapshotResponse,
-  fixtureId,
-} from '../../../../test/fixtures/apiResponses'
+import { describe, expect, it, vi } from 'vitest'
+import { buildFactoryJob, fixtureId } from '../../../../test/fixtures/apiResponses'
 import { CatalogTestProvider } from '../../../../test/fixtures/CatalogTestProvider'
-import { buildStationPanelContext } from '../../../../test/fixtures/stationPanelContext'
+import { buildBuildingRow, buildStationPanelContext } from '../../../../test/fixtures/stationRows'
 import type { InventoryRow } from '../../../../types/app'
 import { renderBuildingPanel } from '../buildingPanels'
 import type { BuildingPanelData, StationPanelContext } from '../types'
@@ -17,28 +11,18 @@ import type { BuildingPanelData, StationPanelContext } from '../types'
 const CYCLE_START_MS = Date.parse('2026-03-12T17:00:00.000Z')
 
 /**
- * Panel data of a building of the station snapshot fixture, mapped as the app maps it.
+ * Panel data of a refinery (by default) of the station snapshot fixture, mapped as the app maps it.
  *
  * @param overrides Fields of the `stationBuildingSchema` body of the building.
  * @returns The data a building panel receives.
  */
 function panelData(overrides: Partial<StationBuilding> = {}): BuildingPanelData {
-  const snapshot = toStationSnapshot(
-    buildStationSnapshotResponse({
-      buildings: [
-        buildStationBuilding({
-          id: fixtureId(202),
-          building_type: 'refinery',
-          slot_index: 3,
-          ...overrides,
-        }),
-      ],
-    }),
-  )
-  const [building] = snapshot.buildings
-  if (building === undefined) {
-    throw new Error('the fixture station has a building')
-  }
+  const building = buildBuildingRow({
+    id: fixtureId(202),
+    building_type: 'refinery',
+    slot_index: 3,
+    ...overrides,
+  })
   return {
     buildingId: building.id,
     buildingType: building.type,
@@ -47,6 +31,9 @@ function panelData(overrides: Partial<StationBuilding> = {}): BuildingPanelData 
     level: building.level,
     status: building.status,
     factoryJob: building.factoryJob,
+    upgradeStartedAt: building.upgradeStartedAt,
+    upgradeFinishAt: building.upgradeFinishAt,
+    nextLevel: building.nextLevel,
   }
 }
 
@@ -322,13 +309,43 @@ describe('FactoryPanel', () => {
     })
 
     it('locks every blueprint of a building under construction and offers no start', () => {
-      renderPanel(panelData({ level: 0, status: 'constructing' }), buildStationPanelContext())
+      renderPanel(
+        panelData({
+          level: 0,
+          status: 'constructing',
+          upgrade_started_at: new Date(Date.now() - 30_000).toISOString(),
+          upgrade_finish_at: new Date(Date.now() + 30_000).toISOString(),
+          next_level: { level: 1, cost: [], duration_sec: 60, unmet_prerequisites: [] },
+        }),
+        buildStationPanelContext(),
+      )
 
+      expect(screen.getByText('Status: Under construction')).toBeInTheDocument()
+      expect(screen.getByRole('progressbar', { name: 'Under construction' })).toBeInTheDocument()
       expect(screen.getByRole('radio', { name: 'Metal Plating' })).toBeDisabled()
       expect(screen.getByRole('radio', { name: 'Coolant Cell Filling' })).toBeDisabled()
       expect(screen.getByText('No blueprint is available at this level yet.')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Start production' })).toBeDisabled()
     })
+  })
+
+  it('ends with the next level and the upgrade action of the shared building shell', () => {
+    const onUpgradeBuilding = vi.fn(async () => {})
+    renderPanel(
+      panelData({
+        next_level: {
+          level: 2,
+          cost: [{ resource_key: 'metals', amount: 10 }],
+          duration_sec: 120,
+          unmet_prerequisites: [],
+        },
+      }),
+      buildStationPanelContext({ inventory: [metals(12)], onUpgradeBuilding }),
+    )
+
+    expect(screen.getByText('Next level: 1 -> 2')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Upgrade to level 2' }))
+    expect(onUpgradeBuilding).toHaveBeenCalledWith(fixtureId(202))
   })
 
   it('serves the assembler too, which runs no blueprint of the fixture catalog', () => {

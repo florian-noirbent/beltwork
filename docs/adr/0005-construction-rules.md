@@ -85,6 +85,18 @@ levels never go down, so a built building meets them again unless the config rai
   (`packages/domain/src/station/commands/upgrade.ts`) first refuses a building that runs a job of
   its own (`building_under_construction`, `building_already_upgrading`), then answers the first
   blocker of the next level, `max_level_reached` included, then `insufficient_resources`.
+- The cancel command of `P2-05` (`packages/domain/src/station/commands/cancel.ts`) stops a running
+  construction or upgrade and gives back `constructionCost` of the level the job would have
+  reached: a construction leaves the station with its building, an upgrade leaves the building at
+  its level, and both free the one slot of the queue. The refund is not stored with the job but
+  computed again from the config, so it equals the debit as long as the config did not change the
+  cost of that level while the job ran. A config change in that window would refund the new cost.
+  This is accepted for the MVP: the config changes only with a deployment, a station runs one job
+  at a time (D4), so a deployment that changes a cost can misprice at most one refund per station,
+  by the difference between the two costs of one level, and no player chooses when a deployment
+  happens. Storing the debited cost with the job would close the window at the price of a
+  migration and a second source for a number the config already holds; it is the change to make
+  if costs ever change without a deployment.
 - The snapshot of `P2-03` shows the cost, duration and unmet prerequisites of each construction
   from the same functions as the command, and the snapshot of `P2-04` the same for the next level
   of each building it has (`next_level`), so the panels of `P2-06` need no rule of their own.
