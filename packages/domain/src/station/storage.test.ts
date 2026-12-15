@@ -4,6 +4,7 @@ import { quantityMap } from '../test-support/quantity-map.js'
 import { testStationRules as rules } from '../test-support/station-rules.js'
 import type { StationBuildingState } from './state.js'
 import {
+  buildingCapacityCm3,
   cubicMetresToWholeCm3,
   exceedsCapacity,
   isStationOverCapacity,
@@ -46,6 +47,12 @@ describe('storageCapacityCm3', () => {
     [10, 420_000_000],
   ])('is the stat of storage at level %i, in cm3', (level, capacity) => {
     expect(storageCapacityCm3([refinery, storageBuilding(9, level)], rules.storage)).toBe(capacity)
+  })
+
+  it('gives no capacity for a storage under construction', () => {
+    const constructing = { ...storageBuilding(9, 0), upgrade: { startedAt: 0, finishAt: 60_000 } }
+    expect(storageCapacityCm3([constructing], rules.storage)).toBe(0)
+    expect(buildingCapacityCm3(constructing, rules.storage)).toBe(0)
   })
 
   it('counts a storage whose upgrade is running at its current level', () => {

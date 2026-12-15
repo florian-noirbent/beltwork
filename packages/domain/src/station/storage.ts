@@ -51,10 +51,35 @@ export function cubicMetresToWholeCm3(volumeM3: number): number {
 }
 
 /**
+ * The storage capacity that one building gives, in whole cubic centimetres (ADR-0007, section 8):
+ * the capacity stat at its level, rounded down to whole cm3, for a built building whose type scales
+ * it, and 0 otherwise. A building under construction (level 0) does not exist for the station
+ * rules (ADR-0007, section 2), so it gives none. A building whose upgrade is running counts at its
+ * current level.
+ *
+ * @example
+ * buildingCapacityCm3({ buildingType: 'storage', level: 3 }, rules.storage) // 140_000_000
+ * buildingCapacityCm3({ buildingType: 'storage', level: 0 }, rules.storage) // 0, under construction
+ *
+ * @param building A building of the station, or any value with its type and level.
+ * @param storage The storage rules.
+ * @returns Whole cubic centimetres, at least 0.
+ */
+export function buildingCapacityCm3(
+  building: Pick<StationBuildingState, 'buildingType' | 'level'>,
+  storage: StorageRules,
+): number {
+  const scaling = storage.capacityScaling.get(building.buildingType)
+  if (building.level < 1 || scaling === undefined) {
+    return 0
+  }
+  return cubicMetresToWholeCm3(evaluateStat(scaling, building.level))
+}
+
+/**
  * The storage capacity of a station in whole cubic centimetres (ADR-0007, section 8): the capacity
- * stat of every building that scales it, at the building's level, each rounded down to whole cm3,
- * added up. A station without such a building has a capacity of 0. A building whose upgrade is
- * running counts at its current level.
+ * of every building ({@link buildingCapacityCm3}) added up. A station without a built building
+ * that scales the capacity stat has a capacity of 0.
  *
  * @example
  * // Storage at level 1 (60 m3) and level 3 (60 + 2 * 40 m3).
@@ -71,10 +96,7 @@ export function storageCapacityCm3(
 ): number {
   let capacity = 0
   for (const building of buildings) {
-    const scaling = storage.capacityScaling.get(building.buildingType)
-    if (scaling !== undefined) {
-      capacity += cubicMetresToWholeCm3(evaluateStat(scaling, building.level))
-    }
+    capacity += buildingCapacityCm3(building, storage)
   }
   return capacity
 }

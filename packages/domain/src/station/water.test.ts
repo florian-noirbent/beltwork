@@ -209,6 +209,13 @@ describe('nextConsumptionChangeAt', () => {
     expect(nextConsumptionChangeAt(kit, rules)).toBe(TEN_O_CLOCK + 99_000_000 / 80 + 1)
   })
 
+  it('reports the fits instant of a station whose storage is under construction', () => {
+    // Storage at level 0 gives no capacity, so this is the station without storage above.
+    const constructing = { ...storageBuilding(2, 0), upgrade: { startedAt: 0, finishAt: NOON } }
+    const kit = station([reactor, constructing, lifeSupport], { water: 100 })
+    expect(nextConsumptionChangeAt(kit, rules)).toBe(TEN_O_CLOCK + 99_000_000 / 80 + 1)
+  })
+
   it('reports nothing when nothing burns or what burns is dry and within capacity', () => {
     expect(nextConsumptionChangeAt(station([storageBuilding(2)], { water: 100 }), rules)).toBe(null)
     expect(

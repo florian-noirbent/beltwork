@@ -111,6 +111,7 @@ export {
   type StationRulesCatalog,
 } from './station/rules.js'
 export {
+  buildingCapacityCm3,
   CUBIC_CENTIMETRES_PER_CUBIC_METRE,
   cubicMetresToWholeCm3,
   isStationOverCapacity,
