@@ -10,7 +10,7 @@ import {
   type ApiErrorResponse,
 } from './errors.js'
 import { notModifiedResponseSchema } from './common.js'
-import type { NotReadyResponse } from './health.js'
+import { notReadyReasonSchema, type NotReadyResponse } from './health.js'
 import type { RouteContract } from './route.js'
 import { apiRoutes, listApiRoutes } from './routes.js'
 
@@ -140,8 +140,13 @@ describe('apiRoutes', () => {
       }
     }
 
+    for (const reason of notReadyReasonSchema.options) {
+      expect(
+        apiRoutes.health.ready.responses[503].safeParse({ status: 'not_ready', reason }).success,
+      ).toBe(true)
+    }
     expect(apiRoutes.health.ready.responses[503].safeParse({ status: 'not_ready' }).success).toBe(
-      true,
+      false,
     )
   })
 
