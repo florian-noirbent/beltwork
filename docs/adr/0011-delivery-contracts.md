@@ -2,6 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-15
+- **Amended:** 2026-12-15 (a target ratio of sinks to faucets becomes optional config, sections 3
+  and 10)
 - **Roadmap decision:** D23 (source of credits and sink of goods), D24 (who can fill a contract),
   D25 (contract leaderboard and perks), D26 (how a delivery is made and counted), D27 (size and
   reward of a contract), D28 (limit per player), D29 (demand left at the end of the week), D30 (when
@@ -224,6 +226,7 @@ trade a resource on its market to request it.
 | `min_trade_dock_level`        | file     | 3                   | The Trade Dock level from which a station may deliver (section 12).                           |
 | `cycler.seed`                 | file     | a fixed string      | With `opens_at`, it gives the path of a week (section 2).                                     |
 | `cycler.edge_margin_permille` | file     | 100                 | The part at each end of a map side where the cycler neither enters nor leaves.                |
+| `sink_faucet_target`          | file     | absent (no target)  | Optional range of the weekly ratio of sinks to faucets, for the harness (section 10).         |
 
 The **reference value** of a template is the `base_value_credits` of its resource after the
 rescaling of `P6-10a`: 3,000 credits for `station_parts` and 2,400 for `rig_kits`. The price range
@@ -569,10 +572,12 @@ the units delivered times the reward, contract by contract. Delivered goods are 
 the inventory and enter no stock. A delivery is the only way a finished good leaves the game other
 than being built into a station.
 
-Credits leave the players only through the spread and the commission at hubs (ADR-0008, section 7),
-so the money supply grows by what the contracts issue less what the hubs take back. That is the
-intended result of the owner's decision that credits are for trading, and there is no target for the
-ratio of sinks to faucets. Three things bound the growth: a week adds at most its budgets, a reward
+Credits leave the players only through hub trading (ADR-0008, section 7), so the money supply grows
+by what the contracts issue less what the hubs take back. That is the intended result of the owner's
+decision that credits are for trading. On 2026-12-15 the owner made a target for the ratio of sinks
+to faucets a config value (ADR-0008, amendment): `contracts.json` accepts an optional
+`sink_faucet_target` (`P6-14`), the balancing pass (`P7-12`) decides whether to set it, and no rule
+of this record enforces it. Three things bound the growth: a week adds at most its budgets, a reward
 is never above twice the base value of the goods, and hub prices follow the stock and not the money
 in the game. The harness (`P7-06`) reports per week the budgets, what the contracts issued, what the
 spread and the commission took back, the money supply in total and per player, and the units

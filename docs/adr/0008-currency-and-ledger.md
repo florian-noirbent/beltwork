@@ -2,6 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-15
+- **Amended:** 2026-12-15 (the owner made a floor under the commission, goods that only hubs sell
+  and a target ratio of sinks to faucets config values)
 - **Roadmap decision:** D8 (currency model)
 - **Supersedes:** none
 - **Superseded by:** none
@@ -38,13 +40,27 @@ On 2026-12-14 the owner decided the shape of the economy (roadmap section 4):
   contract questions). Buildings and upgrades cost resources and time only. Credits are earned from
   contracts and hub sales and spent on hub purchases.
 
-The roadmap reads the last answer as closing the question of what credits buy. It plans no credit
-cost on a building, no goods that only hubs sell and no floor under the commission, and it sets no
-target for the ratio of sinks to faucets (roadmap section 12, "Delivery contracts design", point
-9). The game design document still carries these three ideas, each with a note that marks it as a
-question for the owner (section 7.3). Until the owner answers, this record follows the roadmap's
-reading. If the owner adds a sink, a new entry kind with the tag sink is added by a new record that
-amends this one.
+The roadmap reads the last answer as closing the question of what credits buy, and it plans no
+credit cost on a building. When this record was written, the game design document still carried
+three further ideas as questions for the owner (section 7.3): goods that only hubs sell, a floor
+under the commission, and a target of sinks at 80 to 100 percent of faucets.
+
+**Amendment of 2026-12-15.** The owner answered those questions, in these words: "all that these
+values are configureable and will be answered by the game design agent that is planned in the
+roadmap". None of the three is a fixed rule. Each is a config value that the balancing pass of
+roadmap decision D33 (`P7-12`) decides:
+
+- the floor under the commission is `min_commission_rate` in `gameconfig/hubs.json` (`P6-07`; see
+  ADR-0009, section 7);
+- goods that only hubs sell are hub commodities with `hub_buys` set to false, which the hub sells
+  and never buys (`P6-12`; see ADR-0009, section 1);
+- the target ratio of sinks to faucets is the optional `sink_faucet_target` in
+  `gameconfig/contracts.json` (`P6-14`), which the harness (`P7-06`) and the final balance pass
+  (`P8-08`) measure against.
+
+The first two are paid through the existing entry kinds `commission` and `hub_purchase`, both tagged
+sink, so this amendment adds no entry kind and changes no rule of the ledger. A sink that needs an
+entry kind of its own still comes with a new record that amends this one.
 
 ### What is planned
 
@@ -195,14 +211,18 @@ purchases and the commission. The roles are not equal:
 - **The delivery contracts are the renewable source.** `contract_reward` is the only faucet that
   pays again every week. What one week can issue is bounded by the sum of the budgets of its
   contracts, known when the week opens (ADR-0011, section 10).
-- **The spread and the commission are the only sinks.** Both are paid only by players who trade at
-  hubs. Nothing else takes credits out of the game.
+- **The spread and the commission are the sinks.** Both are paid only by players who trade at hubs.
+  If `P7-12` configures goods that only hubs sell, their purchases are a third sink: `hub_purchase`
+  entries that no earlier sale offsets. Nothing else takes credits out of the game, and the sink
+  entry kinds stay `hub_purchase` and `commission`.
 
 The money supply therefore grows, week after week, by what the contracts issue less what the hubs
 take back. This is the intended result of the owner's decision that credits are for trading, and not
-a fault to tune away. The game measures the money supply and what feeds and drains it, and sets no
-target for it: no test asserts a balance of sinks and faucets. A larger money supply does not raise
-a single hub price, because hub prices follow the stock and not the money in the game (ADR-0009).
+a fault to tune away. The game measures the money supply and what feeds and drains it. A target for
+the ratio of sinks to faucets is optional config that `P7-12` decides (`sink_faucet_target`); the
+harness reports the ratio against it, and no test asserts a balance of sinks and faucets. A larger
+money supply does not raise a single hub price, because hub prices follow the stock and not the
+money in the game (ADR-0009).
 
 ## Consequences
 
@@ -217,9 +237,10 @@ a single hub price, because hub prices follow the stock and not the money in the
   the number of active players and the weeks played. The bounds that hold are those of ADR-0009 (per
   hub commodity) and ADR-0011 (per week). The cap on purchases per player of `P7-07` limits what a
   rich player can do with the money.
-- **Open questions for the owner stay open.** Goods that only hubs sell, a floor under the
-  commission and a target ratio of sinks to faucets are possible later sinks (roadmap section 15,
-  "Further credit sinks"). Each would add an entry kind or a rule here, in a new record.
+- **The further sinks are config, decided by the balancing pass.** Goods that only hubs sell, a
+  floor under the commission and a target ratio of sinks to faucets are config values (amendment of
+  2026-12-15). `P7-12` decides whether each is used and its value, and the harness shows the effect
+  on the money supply.
 
 ## Alternatives considered
 
