@@ -353,7 +353,7 @@ may write:
 
 1. `settleStationOfPlayer` (`application/settle-station.ts`) finds the player's station, locks it,
    loads it, simulates it to the clock time and saves it, with the journal entries of what
-   happened in between and the station's wake row (section 6). A command (build, upgrade, start or
+   happened in between and the station's wake row (section 6). A command (build, upgrade, cancel, start or
    stop production, mining launch or recall) answers with the same snapshot, built after its command in the same
    transaction.
 2. `readActiveMiningOperations` reads the station's mining operations that have not completed,
@@ -734,7 +734,7 @@ outside that rule; `apps/api/src/clock-lint-rule.test.ts` checks it against the 
 Columns that code never sets (`created_at` of most rows, and `updated_at` until a row is first
 changed) keep the database default `now()`.
 
-**Commands** (build, upgrade, mining launch and recall, sessions, scans) read the clock once. The
+**Commands** (build, upgrade, cancel, mining launch and recall, sessions, scans) read the clock once. The
 station commands settle with it as `effectiveAt` and act at the settle instant,
 `max(last_simulated_at, effectiveAt)`, which is the clock time unless the station was settled
 later already (section 6): a new building's `created_at` and `updated_at`, an upgrade's start,
@@ -805,7 +805,7 @@ row ([ADR-0003](adr/0003-station-settlement.md), section 4). `withStationLock(tx
 (`apps/api/src/db/row-locks.ts`) runs `SELECT ... FOR NO KEY UPDATE` on the row and is the only way
 to take the lock; a test fails if another API source file contains a locking clause. The settle
 sequence takes it as step 1, through the `StationTransactions` port
-(`infra/station-transactions.ts`), so `GET /v1/station`, `GET /v1/wallet` and the build, upgrade,
+(`infra/station-transactions.ts`), so `GET /v1/station`, `GET /v1/wallet` and the build, upgrade, cancel,
 mining launch and recall commands take it first in their transaction. The deletion of a guest at
 logout takes it before it deletes the player (section 4.15). For a
 station-scoped event the processor takes it as the first statement of the handler's transaction
@@ -1865,7 +1865,7 @@ in `infra/` and are built once by `createStationPorts` (`app-services.ts`):
 | `StationWakeSchedule` | 5    | `DrizzleStationWakeSchedule` (`infra/station-wake-schedule.ts`) | Upserts the station's wake row at `nextChangeAt`, resetting its processing columns, or deletes it (`docs/database.md`, `domain_events`). |
 
 A command is a `StationCommand`, a pure function `(settled, at) => state` applied at the settle
-instant, which the settle follows with the start pass. The build, upgrade and production commands
+instant, which the settle follows with the start pass. The build, upgrade, cancel and production commands
 are of this kind (sections 4.4 and 4.4a), and so, since `P5-09`, are the mining launch and
 recall: their preparation (`prepareCommand`) locks and reads the asteroid on the settled state,
 and the command adds or replaces the operation in the aggregate, so the rigs away that the power
