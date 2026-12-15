@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { entityIdSchema, isoDateTimeSchema } from './common.js'
+import { entityIdSchema, isoDateTimeSchema, singleQueryValueSchema } from './common.js'
 import { invalidPayloadErrorSchema, unauthorizedErrorSchema } from './errors.js'
 import type { RouteContract } from './route.js'
 
@@ -23,14 +23,6 @@ export const journalEventTypeSchema = z.enum(JOURNAL_EVENT_TYPES)
 export type JournalDateRange = z.infer<typeof journalDateRangeSchema>
 export type JournalImportance = z.infer<typeof journalImportanceSchema>
 export type JournalEventType = z.infer<typeof journalEventTypeSchema>
-
-/**
- * A query string parameter given once. A parameter repeated in the URL (`?a=1&a=2`) is parsed by
- * Fastify into an array and is rejected here.
- */
-const singleQueryValueSchema = z.custom<string>((value) => typeof value === 'string', {
-  message: 'Expected query string value',
-})
 
 /**
  * A comma-separated list, such as `info,warning`. Tokens are trimmed and de-duplicated in order,

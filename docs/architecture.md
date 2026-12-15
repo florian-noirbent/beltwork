@@ -317,12 +317,27 @@ Concurrency safety:
 
 `GET /v1/map` returns:
 
-- `world_bounds { min_x, max_x, min_y, max_y }`
+- `world_bounds { min_x, max_x, min_y, max_y }`, always the whole world
 - `stations[]`
 - `asteroids[]`
 
 Asteroids can be scanned per player; scanned rows include additional details such as
-`name`, `yield_multiplier`, `composition`, and scanned snapshot metadata.
+`name`, `yield_multiplier`, `composition`, and scanned snapshot metadata. An optional `bbox` query
+parameter limits `stations` and `asteroids` to a rectangle (`docs/route.md` section 1.4).
+
+Read model (`services/map.service.ts`):
+
+- `getMapSnapshot(services, scope)` builds the response for a `MapReadScope`: the reading player
+  and an area, or `null` for the whole world. It takes no lock and writes nothing.
+- Each part of the map comes from one reader, a `MapReader<Part>`: `readMapStations` joins
+  `stations` to `players` for the names, and `readMapAsteroids` reads the live asteroids with a
+  left join to the reader's own row of `scanned_asteroids`. Each reader selects only the columns it
+  returns and filters by the area in SQL (both tables have an index on `x, y`). The two readers
+  run together, so a map read costs two queries, whatever the number of rows.
+- `toMapAsteroid` is the pure projection of an asteroid row and its scan into the contract's
+  scanned or unscanned entry.
+- A new part of the map is one more reader and one more field of the contract. Roadmap item
+  P7-09 adds the hubs this way, and P7-11 the Aldrin Cycler.
 
 ### 4.6 Game Config
 
