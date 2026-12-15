@@ -42,9 +42,9 @@ const WORLD_SIZE = 2_000
 const worldBounds = { minX: 0, maxX: WORLD_SIZE, minY: 0, maxY: WORLD_SIZE }
 
 /**
- * Placement attempts in the properties. The hub disks cover at most half of the world (as the
- * config check `hub-distance-leaves-room` requires), so the fallback fails with a probability of
- * at most `2^-200`.
+ * Placement attempts in the properties. The hub disks hold at most half of the world's positions
+ * (as the config check `hub-distance-leaves-room` requires), so the fallback fails with a
+ * probability of at most `2^-200`.
  */
 const MAX_ATTEMPTS = 200
 
@@ -54,14 +54,16 @@ const worldPointArbitrary: fc.Arbitrary<Point> = fc.record({
 })
 
 /**
- * Hubs and a hub distance whose disks add up to at most half of the world area, the bound of the
- * config check `hub-distance-leaves-room`.
+ * Hubs and a hub distance that the config check `hub-distance-leaves-room` accepts: the disks,
+ * widened by half a grid cell diagonal, have areas that add up to at most half of the world's
+ * whole-number positions.
  */
 const hubsArbitrary = fc
   .array(worldPointArbitrary, { minLength: 1, maxLength: 4 })
   .chain((hubs) => {
+    const worldPositions = (WORLD_SIZE + 1) * (WORLD_SIZE + 1)
     const largestRadius = Math.floor(
-      Math.sqrt((0.5 * WORLD_SIZE * WORLD_SIZE) / (hubs.length * Math.PI)),
+      Math.sqrt((0.5 * worldPositions) / (hubs.length * Math.PI)) - Math.SQRT1_2,
     )
     return fc.record({
       hubs: fc.constant(hubs),

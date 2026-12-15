@@ -14,7 +14,7 @@ import {
   hubCommodityResourcesExist,
   hubDistanceLeavesRoom,
   hubPositionsInsideWorld,
-  MAX_HUB_EXCLUSION_AREA_SHARE,
+  MAX_HUB_EXCLUSION_SHARE,
   rareAsteroidProfilesExist,
   REFERENCE_RULES,
   startupResourcesExist,
@@ -297,12 +297,13 @@ describe(hubDistanceLeavesRoom.name, () => {
   const setHubDistance = (config: GameConfig, radius: number) =>
     setAt(config, ['map', 'spawn_constraints', 'min_hub_distance'], radius)
 
-  it('allows at most half of the world area to be excluded', () => {
-    expect(MAX_HUB_EXCLUSION_AREA_SHARE).toBe(0.5)
+  it('allows at most half of the world positions to be excluded', () => {
+    expect(MAX_HUB_EXCLUSION_SHARE).toBe(0.5)
   })
 
-  it('accepts the largest whole radius whose disks cover at most half the world', () => {
-    // Two hubs in a 10000 by 10000 world: 2 * PI * 2820^2 is about 4.997e7, below 5e7.
+  it('accepts the largest whole radius whose disks hold at most half the world positions', () => {
+    // Two hubs in a world of 10001 by 10001 positions: 2 * PI * (2820 + 0.707)^2 is about
+    // 4.9991e7, below half of 10001^2, which is about 5.0010e7.
     expect(issuesAfter(hubDistanceLeavesRoom, (config) => setHubDistance(config, 2_820))).toEqual(
       [],
     )
@@ -310,7 +311,7 @@ describe(hubDistanceLeavesRoom.name, () => {
 
   it('reports a radius whose disks would cover more than half the world', () => {
     expect(issuesAfter(hubDistanceLeavesRoom, (config) => setHubDistance(config, 2_821))).toEqual([
-      'map.json at spawn_constraints.min_hub_distance: the 2 hubs of hubs.json exclude disks of radius 2821 whose areas add up to 50001846, more than 0.5 of the world area 100000000',
+      'map.json at spawn_constraints.min_hub_distance: the 2 hubs of hubs.json exclude disks of radius 2821 that can hold up to 50026916 positions, more than 0.5 of the 100020001 positions of the world',
     ])
   })
 
@@ -334,14 +335,85 @@ describe(hubDistanceLeavesRoom.name, () => {
     ).toHaveLength(1)
   })
 
-  it('reads the world area from map.json', () => {
+  it('reports small disks that still exclude most whole-number positions', () => {
+    // A world of 2 by 2 positions with a hub on three of them. Disks of radius 0.1 have a total
+    // area of 0.09, far below half the world area, but they exclude 3 of the 4 positions.
+    expect(
+      issuesAfter(hubDistanceLeavesRoom, (config) => {
+        setHubDistance(config, 0.1)
+        setAt(config, ['map', 'world_bounds'], { min_x: 0, max_x: 1, min_y: 0, max_y: 1 })
+        const firstHub = getAt(config, ['hubs', 'hubs', 0]) as object
+        setAt(config, ['hubs', 'hubs', 0], { ...firstHub, x: 0, y: 0 })
+        setAt(config, ['hubs', 'hubs', 1, 'x'], 1)
+        setAt(config, ['hubs', 'hubs', 1, 'y'], 1)
+        setAt(config, ['hubs', 'hubs', 2], { ...firstHub, id: 'third_hub', x: 0, y: 1 })
+      }),
+    ).toHaveLength(1)
+  })
+
+  it('accepts only configs whose hubs exclude at most half of the positions, counted one by one', () => {
+    const size = 12
+    const hubLayouts = [
+      [{ x: 6, y: 6 }],
+      [{ x: 0, y: 0 }],
+      [
+        { x: 3, y: 3 },
+        { x: 9, y: 9 },
+      ],
+      [
+        { x: 2, y: 2 },
+        { x: 2, y: 10 },
+        { x: 10, y: 6 },
+      ],
+    ]
+    let accepted = 0
+    for (const layout of hubLayouts) {
+      for (let radius = 0.1; radius <= size; radius += 0.1) {
+        const issues = issuesAfter(hubDistanceLeavesRoom, (config) => {
+          setHubDistance(config, radius)
+          setAt(config, ['map', 'world_bounds'], { min_x: 0, max_x: size, min_y: 0, max_y: size })
+          const firstHub = getAt(config, ['hubs', 'hubs', 0]) as object
+          setAt(
+            config,
+            ['hubs', 'hubs'],
+            layout.map((point, index) => ({ ...firstHub, id: `hub_${String(index)}`, ...point })),
+          )
+        })
+        if (issues.length > 0) {
+          continue
+        }
+        accepted += 1
+        let excluded = 0
+        for (let x = 0; x <= size; x += 1) {
+          for (let y = 0; y <= size; y += 1) {
+            if (layout.some((hub) => Math.hypot(x - hub.x, y - hub.y) < radius)) {
+              excluded += 1
+            }
+          }
+        }
+        expect(excluded).toBeLessThanOrEqual(MAX_HUB_EXCLUSION_SHARE * (size + 1) * (size + 1))
+      }
+    }
+    expect(accepted).toBeGreaterThan(0)
+  })
+
+  it('accepts a distance of zero, which excludes no position, in the smallest world', () => {
+    expect(
+      issuesAfter(hubDistanceLeavesRoom, (config) => {
+        setHubDistance(config, 0)
+        setAt(config, ['map', 'world_bounds'], { min_x: 0, max_x: 1, min_y: 0, max_y: 1 })
+      }),
+    ).toEqual([])
+  })
+
+  it('reads the world size from map.json', () => {
     expect(
       issuesAfter(hubDistanceLeavesRoom, (config) => {
         setHubDistance(config, 2_000)
         setAt(config, ['map', 'world_bounds', 'max_x'], 5_000)
       }),
     ).toEqual([
-      'map.json at spawn_constraints.min_hub_distance: the 2 hubs of hubs.json exclude disks of radius 2000 whose areas add up to 25132741, more than 0.5 of the world area 50000000',
+      'map.json at spawn_constraints.min_hub_distance: the 2 hubs of hubs.json exclude disks of radius 2000 that can hold up to 25150516 positions, more than 0.5 of the 50015001 positions of the world',
     ])
   })
 })

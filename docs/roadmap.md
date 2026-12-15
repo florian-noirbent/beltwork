@@ -2776,8 +2776,9 @@ owner confirmed (D32, point 4).
   which distances each keeps. The hub distance is a required rule of `findPointWithFallback`: a
   station that cannot meet every distance falls back to a position that still keeps it, and the
   domain throws `no_valid_position` if even that fails. A cross-file check of the config,
-  `hub-distance-leaves-room`, requires that the disks of radius `min_hub_distance` around the hubs,
-  their areas added up, cover at most half of the world area, so placement always has room. The
+  `hub-distance-leaves-room`, requires that the disks of radius `min_hub_distance` around the hubs
+  hold at most half of the whole-number positions of the world (an upper bound, added up over the
+  hubs), so placement always has room. The
   config does not require a minimum distance between two hubs: close hubs leave more room for
   placement, not less, and the spacing of the hubs is a balancing value (`P7-12`).
 - **Files:** `gameconfig/map.json`, `packages/game-config` (schema and reference rule),

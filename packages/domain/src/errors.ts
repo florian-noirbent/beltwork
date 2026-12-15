@@ -34,7 +34,7 @@
  *   not finite. The state comes from the database or from a domain rule, so this is a bug.
  * - `no_valid_position`: `findPointWithFallback` found no position that meets its required rules
  *   (the keep-out distance around the hubs) within its attempts. The config check
- *   `hub-distance-leaves-room` keeps at least half of the world outside the hub disks, so with
+ *   `hub-distance-leaves-room` keeps at least half of the world's positions outside the hub disks, so with
  *   thousands of attempts this does not happen with a valid config: it is a bug.
  */
 export const DOMAIN_ERROR_CODES = [

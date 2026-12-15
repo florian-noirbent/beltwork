@@ -416,32 +416,47 @@ export const hubPositionsInsideWorld: ReferenceRule = {
 }
 
 /**
- * The largest share of the world area that the hub exclusion disks may cover together. Placement
- * draws random positions and keeps those that meet its rules, so with at most half the world
- * excluded, at least half of the draws pass the hub rule and a fallback that keeps only that rule
- * almost never runs out of attempts. It is a bound on the config, not a game value.
+ * The largest share of the world positions that the hub exclusion disks may hold together.
+ * Placement draws random positions and keeps those that meet its rules, so with at most half of
+ * the positions excluded, at least half of the draws pass the hub rule and a fallback that keeps
+ * only that rule almost never runs out of attempts. It is a bound on the config, not a game value.
  */
-export const MAX_HUB_EXCLUSION_AREA_SHARE = 0.5
+export const MAX_HUB_EXCLUSION_SHARE = 0.5
+
+/**
+ * Half the diagonal of a grid cell. Positions are whole numbers, so a disk can hold more of them
+ * than its area: a disk of radius 0.1 around a position has almost no area and still excludes
+ * that position. Each excluded position owns the unit square centred on it, the squares do not
+ * overlap, and they all lie in the disk widened by this much, so the area of the widened disk is
+ * an upper bound of the positions a disk excludes.
+ */
+const HALF_CELL_DIAGONAL = Math.SQRT1_2
 
 export const hubDistanceLeavesRoom: ReferenceRule = {
   name: 'hub-distance-leaves-room',
   description:
-    'The disks of radius min_hub_distance around the hubs cover at most half of the world area of map.json, overlaps counted twice.',
+    'The disks of radius min_hub_distance around the hubs, widened by half a grid cell diagonal, have areas that add up to at most half of the whole-number positions in the world bounds of map.json, overlaps counted twice.',
   check(config) {
     const { min_x, max_x, min_y, max_y } = config.map.world_bounds
     const radius = config.map.spawn_constraints.min_hub_distance
-    const worldArea = (max_x - min_x) * (max_y - min_y)
-    // The sum of the disk areas is at least the area they cover, whatever the overlaps and
-    // whatever part of a disk lies outside the world, so the bound is safe without geometry.
-    const diskAreaSum = config.hubs.hubs.length * Math.PI * radius * radius
-    if (diskAreaSum <= MAX_HUB_EXCLUSION_AREA_SHARE * worldArea) {
+    // A distance of zero excludes nothing, not even the position of the hub.
+    if (radius === 0) {
+      return []
+    }
+    // The bounds are inclusive, so a side from 0 to 10 has 11 positions.
+    const worldPositions = (max_x - min_x + 1) * (max_y - min_y + 1)
+    // The sum is at least the number of positions the disks exclude, whatever the overlaps and
+    // whatever part of a disk lies outside the world, so the bound is safe without more geometry.
+    const widenedRadius = radius + HALF_CELL_DIAGONAL
+    const excludedPositionsBound = config.hubs.hubs.length * Math.PI * widenedRadius * widenedRadius
+    if (excludedPositionsBound <= MAX_HUB_EXCLUSION_SHARE * worldPositions) {
       return []
     }
     return [
       {
         file: FILE.map,
         path: ['spawn_constraints', 'min_hub_distance'],
-        message: `the ${String(config.hubs.hubs.length)} hubs of ${FILE.hubs} exclude disks of radius ${String(radius)} whose areas add up to ${diskAreaSum.toFixed(0)}, more than ${String(MAX_HUB_EXCLUSION_AREA_SHARE)} of the world area ${String(worldArea)}`,
+        message: `the ${String(config.hubs.hubs.length)} hubs of ${FILE.hubs} exclude disks of radius ${String(radius)} that can hold up to ${excludedPositionsBound.toFixed(0)} positions, more than ${String(MAX_HUB_EXCLUSION_SHARE)} of the ${String(worldPositions)} positions of the world`,
       },
     ]
   },

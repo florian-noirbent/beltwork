@@ -32,7 +32,7 @@ export type DomainErrorApiCodes = Readonly<Record<DomainErrorCode, DomainMappedA
  * - `invalid_station_state`: the station aggregate is read from the database and changed only by
  *   domain rules, so a broken invariant is a bug.
  * - `no_valid_position`: the required placement rules come from the validated config, whose
- *   `hub-distance-leaves-room` check leaves at least half of the world open to placement.
+ *   `hub-distance-leaves-room` check leaves at least half of the world's positions open to placement.
  */
 export const DOMAIN_ERROR_API_CODES: DomainErrorApiCodes = {
   invalid_level: null,

@@ -44,8 +44,10 @@ Validation runs in two steps:
      (`speed_scaling_stat`) exist in some building `level_scaling`;
    - `rare_profile_ids` name asteroid templates;
    - hub commodities name resources, and every hub lies inside the world bounds of `map.json`;
-   - the disks of radius `min_hub_distance` (`map.json`) around the hubs, their areas added up,
-     cover at most half of the world area, so placement has room away from the hubs;
+   - the disks of radius `min_hub_distance` (`map.json`) around the hubs hold at most half of the
+     whole-number positions of the world, so placement has room away from the hubs. The check
+     bounds the positions in a disk by the area of the disk widened by half a grid cell diagonal
+     (about 0.71), and adds the disks up without removing their overlaps;
    - icon ids and generated asset ids are unique across all files, and so are asset output paths.
 
 "Used by" below names what reads a field today. "Descriptive" means the field is validated and
@@ -145,7 +147,7 @@ state in the database.
   asteroid, so that nothing is placed on top of a hub and no station starts next to one. Used by:
   placement. A new station that cannot meet every distance after its attempts falls back to a
   position that still keeps `min_hub_distance` and ignores the others. The cross-file check of the
-  hub disks (step 2 of the validation above) keeps at least half of the world open to placement, so
+  hub disks (step 2 of the validation above) keeps at least half of the world's positions open to placement, so
   the fallback practically always finds a position. Two hubs may lie close together: a pair of close
   hubs leaves more room, not less, and their spacing is a balancing value. The distance applies to
   new positions only: stations and asteroids placed before it was added keep theirs until the

@@ -24,8 +24,8 @@ export type AsteroidBeltReport = {
 /**
  * Brings the number of non-depleted asteroids up to `target_non_depleted_asteroids`: new
  * asteroids get a weighted template and a position that keeps the map spawn constraints from the
- * hubs, from stations and from every existing asteroid, depleted or not. Does nothing when the belt is at or
- * above target, so running it again changes nothing.
+ * hubs, from stations and from every existing asteroid, depleted or not. Does nothing when the
+ * belt is at or above target, so running it again changes nothing.
  *
  * Runs in one transaction that holds the `asteroidBeltTopUp` advisory lock
  * (`db/advisory-locks.ts`), so concurrent runs are serialized: two runs cannot both see the belt
