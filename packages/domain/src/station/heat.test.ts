@@ -469,7 +469,8 @@ describe('the station factor in the simulation', () => {
       { water: 600, metals: 2_000, polymer_parts: 1_200 },
     )
     const started = runStartPass(placed, rules).state
-    const together = cycleMsOf(started, 'b-refinery')
+    // 5 700 mhps against 4 248: a factor of 745.
+    expect(cycleMsOf(started, 'b-refinery')).toBe(80_537)
     const end = START + 3_600_000
 
     const settled = simulateStation(started, START, end, rules)
@@ -478,6 +479,7 @@ describe('the station factor in the simulation', () => {
     expect(
       settled.state.buildings.find((building) => building.id === 'b-assembler')?.job,
     ).toMatchObject({ status: 'completed' })
-    expect(cycleMsOf(settled.state, 'b-refinery')).toBeLessThan(together)
+    // With the assembler idle, 4 500 mhps: a factor of 944.
+    expect(cycleMsOf(settled.state, 'b-refinery')).toBe(63_560)
   })
 })
