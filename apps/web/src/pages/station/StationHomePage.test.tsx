@@ -7,6 +7,12 @@ import { stubCanvasViewport } from '../../test/fixtures/canvasViewport'
 import { buildStationContextValue } from '../../test/fixtures/stationContext'
 import { StationHomePage } from './StationHomePage'
 import { CatalogTestProvider } from '../../test/fixtures/CatalogTestProvider'
+import { buildBuildableBuildingRow } from '../../test/fixtures/stationRows'
+import { ApiRequestError } from '../../api/errors'
+import { apiRoutes } from '@beltwork/contracts'
+
+/** A next level that costs nothing and has no prerequisite, so its upgrade is always allowed. */
+const FREE_NEXT_LEVEL = { level: 2, cost: [], durationSec: 60, unmetPrerequisites: [] }
 
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
@@ -30,9 +36,9 @@ function buildBaseState(overrides: Partial<StationContextValue> = {}) {
     playerStation: { id: 'station-1', x: 140, y: -25 },
     playerAnchor: { id: 'station-1', x: 140, y: -25 },
     buildableBuildings: [
-      { id: 'fusion_reactor', name: 'Fusion Reactor' },
-      { id: 'life_support', name: 'Life Support' },
-      { id: 'storage', name: 'Storage' },
+      buildBuildableBuildingRow({ id: 'fusion_reactor', name: 'Fusion Reactor', cost: [] }),
+      buildBuildableBuildingRow({ id: 'life_support', name: 'Life Support', cost: [] }),
+      buildBuildableBuildingRow({ id: 'storage', name: 'Storage', cost: [] }),
     ],
     ...overrides,
   })
@@ -118,6 +124,7 @@ describe('StationHomePage', () => {
           upgradeStartedAt: null,
           upgradeFinishAt: null,
           slotIndex: 1,
+          nextLevel: FREE_NEXT_LEVEL,
         },
       ],
     })
@@ -146,6 +153,7 @@ describe('StationHomePage', () => {
           upgradeStartedAt: null,
           upgradeFinishAt: null,
           slotIndex: 1,
+          nextLevel: FREE_NEXT_LEVEL,
         },
       ],
     })
@@ -181,6 +189,7 @@ describe('StationHomePage', () => {
           upgradeStartedAt: null,
           upgradeFinishAt: null,
           slotIndex: 1,
+          nextLevel: FREE_NEXT_LEVEL,
         },
       ],
       upgradeBuildingById,
@@ -194,6 +203,38 @@ describe('StationHomePage', () => {
     await waitFor(() => expect(upgradeBuildingById).toHaveBeenCalledWith('building-1'))
   })
 
+  it('shows a build refusal by its code and reloads the station snapshot', async () => {
+    const buildBuildingInSlot = vi.fn(async () => {
+      throw new ApiRequestError(apiRoutes.station.createBuilding, 409, 'insufficient_resources')
+    })
+    const refreshStationSnapshot = vi.fn(async () => {})
+    renderWithState(buildBaseState({ buildBuildingInSlot, refreshStationSnapshot }))
+
+    await waitFor(() => expect(screen.getByLabelText(/station page canvas/i)).toBeInTheDocument())
+    clickSlotOne()
+    fireEvent.click(await screen.findByRole('button', { name: 'Build Fusion Reactor' }))
+
+    expect(
+      await screen.findAllByText('The station does not hold the cost any more.'),
+    ).not.toHaveLength(0)
+    expect(refreshStationSnapshot).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows any other build failure without reloading the snapshot', async () => {
+    const buildBuildingInSlot = vi.fn(async () => {
+      throw new Error('offline')
+    })
+    const refreshStationSnapshot = vi.fn(async () => {})
+    renderWithState(buildBaseState({ buildBuildingInSlot, refreshStationSnapshot }))
+
+    await waitFor(() => expect(screen.getByLabelText(/station page canvas/i)).toBeInTheDocument())
+    clickSlotOne()
+    fireEvent.click(await screen.findByRole('button', { name: 'Build Fusion Reactor' }))
+
+    expect(await screen.findAllByText('Build failed. Please try again.')).not.toHaveLength(0)
+    expect(refreshStationSnapshot).not.toHaveBeenCalled()
+  })
+
   it('navigates to map from scanner and survey panel', async () => {
     const state = buildBaseState({
       buildings: [
@@ -205,6 +246,7 @@ describe('StationHomePage', () => {
           upgradeStartedAt: null,
           upgradeFinishAt: null,
           slotIndex: 1,
+          nextLevel: FREE_NEXT_LEVEL,
         },
       ],
     })
@@ -291,6 +333,7 @@ describe('StationHomePage camera', () => {
       upgradeStartedAt,
       upgradeFinishAt,
       slotIndex: 1,
+      nextLevel: FREE_NEXT_LEVEL,
     }
   }
 
@@ -379,6 +422,25 @@ describe('StationHomePage camera', () => {
     fireEvent.wheel(getStationCanvas(), { deltaY: -100, clientX: 400, clientY: 300 })
 
     expect(getDrawnUpgradeProgress(spies)).toBeCloseTo(0.8)
+  })
+
+  it('redraws construction progress every 250 ms while a building is under construction', () => {
+    vi.useFakeTimers()
+    stubCanvasViewport({ width: 800, height: 600 })
+    const constructingBuilding = {
+      ...buildUpgradingBuilding(
+        new Date().toISOString(),
+        new Date(Date.now() + 60_000).toISOString(),
+      ),
+      level: 0,
+      status: 'constructing' as const,
+      nextLevel: { ...FREE_NEXT_LEVEL, level: 1 },
+    }
+    renderWithState(buildBaseState({ buildings: [constructingBuilding] }))
+
+    const drawsBeforeTicks = countCanvasDraws()
+    advanceFourTicks()
+    expect(countCanvasDraws() - drawsBeforeTicks).toBe(4)
   })
 
   it('redraws upgrade progress every 250 ms only while a building is upgrading', () => {

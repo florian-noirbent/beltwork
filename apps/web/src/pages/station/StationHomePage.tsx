@@ -4,6 +4,11 @@ import { useCatalog } from '../../features/catalog/useCatalog'
 import { useStation } from '../../features/station/useStation'
 import { withStationEntityRenderer } from './panels/entityRenderers'
 import { StationPanel } from './panels/StationPanel'
+import {
+  constructionErrorMessage,
+  isConstructionRefusal,
+  type ConstructionCommand,
+} from './panels/construction/constructionErrors'
 import type { StationSlotEntity } from './panels/types'
 import { loadImage } from '../render/loadImage'
 import {
@@ -24,7 +29,7 @@ const DRAG_THRESHOLD_TOUCH_PX = 12
 const MIN_SCALE_FACTOR = 0.7
 const MAX_SCALE_FACTOR = 3
 const STATION_BACKGROUND_PATH = '/assets/page/station_map.png'
-const UPGRADE_PROGRESS_TICK_MS = 250
+const CONSTRUCTION_PROGRESS_TICK_MS = 250
 
 /**
  * Scale at which the station image just covers the canvas.
@@ -75,6 +80,7 @@ export function StationHomePage() {
     buildBuildingInSlot,
     upgradeBuildingById,
     recallMiningOperationById,
+    refreshStationSnapshot,
     inventoryError,
     isStationActionPending,
   } = useStation()
@@ -103,11 +109,11 @@ export function StationHomePage() {
   const [hoveredSlotIndex, setHoveredSlotIndex] = useState<number | null>(null)
   const [hoverPosition, setHoverPosition] = useState<{ x: number; y: number } | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
-  // Bumped while a building upgrades, so the canvas redraws its progress bar.
-  const [upgradeProgressFrame, setUpgradeProgressFrame] = useState(0)
+  // Bumped while a building is constructing or upgrading, so the canvas redraws its progress bar.
+  const [constructionProgressFrame, setConstructionProgressFrame] = useState(0)
 
-  const hasUpgradingBuildings = useMemo(
-    () => buildings.some((building) => building.status === 'upgrading'),
+  const hasRunningConstructionJob = useMemo(
+    () => buildings.some((building) => building.status !== 'idle'),
     [buildings],
   )
 
@@ -162,18 +168,18 @@ export function StationHomePage() {
   const maximumScale = useMemo(() => minimumScale * MAX_SCALE_FACTOR, [minimumScale])
 
   useEffect(() => {
-    if (!hasUpgradingBuildings) {
+    if (!hasRunningConstructionJob) {
       return
     }
 
     const timer = setInterval(() => {
-      setUpgradeProgressFrame((frame) => frame + 1)
-    }, UPGRADE_PROGRESS_TICK_MS)
+      setConstructionProgressFrame((frame) => frame + 1)
+    }, CONSTRUCTION_PROGRESS_TICK_MS)
 
     return () => {
       clearInterval(timer)
     }
-  }, [hasUpgradingBuildings])
+  }, [hasRunningConstructionJob])
 
   useEffect(() => {
     if (!canvasSize) {
@@ -231,7 +237,7 @@ export function StationHomePage() {
     scale,
     selectedSlotIndex,
     stationEntities,
-    upgradeProgressFrame,
+    constructionProgressFrame,
   ])
 
   function toWorldCoordinates(clientX: number, clientY: number) {
@@ -340,13 +346,30 @@ export function StationHomePage() {
     })
   }
 
+  /**
+   * Shows why a build or an upgrade failed. A refusal (`409`) carries only its code, so the
+   * station snapshot is reloaded for the panel to show the current cost, prerequisites and queue.
+   */
+  async function reportConstructionFailure(command: ConstructionCommand, error: unknown) {
+    setActionError(constructionErrorMessage(command, error))
+    if (!isConstructionRefusal(error)) {
+      return
+    }
+
+    try {
+      await refreshStationSnapshot()
+    } catch {
+      // The message stays; the next refresh brings the snapshot up to date.
+    }
+  }
+
   async function handleBuildBuilding(slotIndex: number, buildingType: string) {
     try {
       setActionError(null)
       await buildBuildingInSlot(slotIndex, buildingType)
       setSelectedSlotIndex(slotIndex)
-    } catch {
-      setActionError('Build failed. Please try another slot.')
+    } catch (error) {
+      await reportConstructionFailure('build', error)
     }
   }
 
@@ -354,8 +377,8 @@ export function StationHomePage() {
     try {
       setActionError(null)
       await upgradeBuildingById(buildingId)
-    } catch {
-      setActionError('Upgrade failed. Please try again.')
+    } catch (error) {
+      await reportConstructionFailure('upgrade', error)
     }
   }
 
@@ -460,6 +483,7 @@ export function StationHomePage() {
           selectedEntity={selectedEntity}
           context={{
             inventory,
+            buildings,
             buildableBuildings,
             miningRigCapacity,
             activeMiningOperations,
