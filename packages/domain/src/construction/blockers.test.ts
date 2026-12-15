@@ -40,7 +40,15 @@ describe('constructionBlockers', () => {
     ])
   })
 
-  it('lists every blocker in the order cap, prerequisites, queue', () => {
+  it('reports a factory level above the life support gate, and nothing at the gate', () => {
+    const gated = { ...idleSite, factoryLevelGate: 3 }
+    expect(constructionBlockers(refinery, 3, gated)).toEqual([])
+    expect(constructionBlockers(refinery, 4, gated)).toEqual([
+      { code: 'life_support_level_too_low', allowedLevel: 3 },
+    ])
+  })
+
+  it('lists every blocker in the order cap, prerequisites, life support gate, queue', () => {
     const assembler: ConstructionGate = {
       max_level: 10,
       unlock_prereqs: { buildings_required: ['refinery:2', 'life_support:2'] },
@@ -51,16 +59,18 @@ describe('constructionBlockers', () => {
         ['life_support', 1],
       ]),
       statuses: ['constructing' as const],
+      factoryLevelGate: 1,
     }
     expect(constructionBlockers(assembler, 11, site).map((blocker) => blocker.code)).toEqual([
       'max_level_reached',
       'prerequisite_not_met',
       'prerequisite_not_met',
+      'life_support_level_too_low',
       'construction_queue_full',
     ])
   })
 
-  it('has no station level: only max_level and prerequisites cap a level (D5)', () => {
+  it('has no station level: only max_level, prerequisites and the factory gate cap a level (D5)', () => {
     const noPrerequisites: ConstructionGate = {
       max_level: 12,
       unlock_prereqs: { buildings_required: [] },

@@ -170,11 +170,18 @@ describe('heat rules and the station factor on the repository config', () => {
     expect(cycleMs(started, 7)).toBe(240_000)
   })
 
-  it('gives the heat of row f of example 1 of ADR-0007: the dry reactor runs cool', () => {
+  it('gives row f of example 1 of ADR-0007: water has run out, and dry life support holds the floor', () => {
     const dry = runStartPass(station(exampleStation(), 0), rules).state
     const balance = stationHeatBalance(dry, rules)
     expect(balance).toEqual({ productionMhps: 3_600, dissipationMhps: 3_600 })
     expect(heatPermille(balance)).toBe(1000)
+    expect(stationEfficiency(dry, rules)).toMatchObject({
+      powerPermille: 1000,
+      heatPermille: 1000,
+      lifeSupportDry: true,
+      stationPermille: 250,
+    })
+    expect(cycleMs(dry, 7)).toBe(240_000)
   })
 
   it('gives row g of example 1 of ADR-0007: power is the lower factor', () => {
@@ -198,6 +205,7 @@ describe('heat rules and the station factor on the repository config', () => {
       heat: { productionMhps: 18_099, dissipationMhps: 15_968 },
       powerPermille: 636,
       heatPermille: 882,
+      lifeSupportDry: false,
       stationPermille: 636,
     })
   })

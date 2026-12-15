@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { constructionCost } from '../../construction/level-cost.js'
 import { expectDomainError } from '../../test-support/expect-domain-error.js'
 import { quantityMap } from '../../test-support/quantity-map.js'
+import { testStationRules as rules } from '../../test-support/station-rules.js'
 import type { FactoryJob } from '../factory.js'
 import { assertStationState, type StationBuildingState, type StationState } from '../state.js'
 import { buildStationBuilding, type BuildingConstruction } from './build.js'
@@ -219,7 +220,7 @@ describe('cancelStationConstruction', () => {
             ['carbon_materials', (cost.carbon_materials ?? 0) + carbon],
           ]),
         }
-        const upgraded = upgradeStationBuilding(before, AT, 'b-storage', definitions)
+        const upgraded = upgradeStationBuilding(before, AT, 'b-storage', definitions, rules)
         expect(upgraded.ok).toBe(true)
         if (!upgraded.ok) {
           return

@@ -105,11 +105,11 @@ Contracts: `apiRoutes.station` (`packages/contracts/src/station.ts`). Every rout
 commands, `createBuilding` and `updateBuilding`, are idempotent: they take an optional
 `Idempotency-Key` header and also return `422 idempotency_key_reused` (section 1.10).
 
-| Method  | Path                                | Contract         | Purpose                                                                              | Input schemas                                                                   | Errors                                                                                                                                                                                                                                                                                            |
-| ------- | ----------------------------------- | ---------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`   | `/v1/station`                       | `getStation`     | Settle the station and return its snapshot.                                          | none                                                                            | `404 station_not_found`                                                                                                                                                                                                                                                                           |
-| `POST`  | `/v1/station/buildings`             | `createBuilding` | Start a construction in an empty slot.                                               | body `createStationBuildingRequestSchema`                                       | `400 invalid_payload \| unsupported_building_type \| invalid_slot_index`, `404 station_not_found`, `409 slot_occupied \| building_type_already_exists \| prerequisite_not_met \| construction_queue_full \| insufficient_resources`, `422 idempotency_key_reused`                                 |
-| `PATCH` | `/v1/station/buildings/:buildingId` | `updateBuilding` | Upgrade a building to its next level, or cancel its running construction or upgrade. | params `stationBuildingParamsSchema`, body `updateStationBuildingRequestSchema` | `400 invalid_payload`, `404 station_not_found \| building_not_found`, `409 building_under_construction \| building_already_upgrading \| max_level_reached \| prerequisite_not_met \| construction_queue_full \| insufficient_resources \| construction_not_running`, `422 idempotency_key_reused` |
+| Method  | Path                                | Contract         | Purpose                                                                              | Input schemas                                                                   | Errors                                                                                                                                                                                                                                                                                                                          |
+| ------- | ----------------------------------- | ---------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`   | `/v1/station`                       | `getStation`     | Settle the station and return its snapshot.                                          | none                                                                            | `404 station_not_found`                                                                                                                                                                                                                                                                                                         |
+| `POST`  | `/v1/station/buildings`             | `createBuilding` | Start a construction in an empty slot.                                               | body `createStationBuildingRequestSchema`                                       | `400 invalid_payload \| unsupported_building_type \| invalid_slot_index`, `404 station_not_found`, `409 slot_occupied \| building_type_already_exists \| prerequisite_not_met \| construction_queue_full \| insufficient_resources`, `422 idempotency_key_reused`                                                               |
+| `PATCH` | `/v1/station/buildings/:buildingId` | `updateBuilding` | Upgrade a building to its next level, or cancel its running construction or upgrade. | params `stationBuildingParamsSchema`, body `updateStationBuildingRequestSchema` | `400 invalid_payload`, `404 station_not_found \| building_not_found`, `409 building_under_construction \| building_already_upgrading \| max_level_reached \| prerequisite_not_met \| life_support_level_too_low \| construction_queue_full \| insufficient_resources \| construction_not_running`, `422 idempotency_key_reused` |
 
 Every route of this section settles the station before it answers (ADR-0003): in one transaction
 it locks the station, brings it to the clock time, applies the command if there is one, saves the
@@ -179,9 +179,15 @@ a build. The checks run in this order, in the settle, at the clock time, by the 
 3. the next level is not above the building's `max_level`, or `409 max_level_reached`;
 4. the station meets every prerequisite of the building, or `409 prerequisite_not_met`. Levels never
    go down, so this fails only when the config raised a prerequisite after the building was built;
-5. no construction or upgrade of another building runs on the station (decision D4), or
+5. for a factory (the refinery or the assembler), the next level is not above the level that life
+   support allows, or `409 life_support_level_too_low`: the stat that
+   `station_constraints.factory_gate_stat` names at the level of life support, rounded down, which
+   is the level of life support today. A station without built life support allows no factory
+   level. The gate reads levels only, so dry life support still allows its level, and life support
+   that is upgrading allows the level it has;
+6. no construction or upgrade of another building runs on the station (decision D4), or
    `409 construction_queue_full`;
-6. the inventory holds the cost of the next level, or `409 insufficient_resources`.
+7. the inventory holds the cost of the next level, or `409 insufficient_resources`.
 
 A building whose type is no longer `enabled` in `gameconfig/buildings.json` can still be upgraded:
 the flag only governs new buildings. The cost and the time of level `n` are `base_build_cost` and
@@ -840,6 +846,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `building_already_upgrading`         | `409`  | The building's upgrade to its next level already runs                                   |
 | `max_level_reached`                  | `409`  | The building is at its `max_level`, so it cannot be upgraded                            |
 | `prerequisite_not_met`               | `409`  | The station does not meet a prerequisite of the level it asks to build or upgrade to    |
+| `life_support_level_too_low`         | `409`  | The factory's next level is above the level that the station's life support allows      |
 | `construction_queue_full`            | `409`  | A construction or an upgrade already runs on the station                                |
 | `insufficient_resources`             | `409`  | The station does not hold the cost of the construction or the upgrade                   |
 | `construction_not_running`           | `409`  | The building runs no construction or upgrade to cancel                                  |

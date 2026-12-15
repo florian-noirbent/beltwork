@@ -117,6 +117,14 @@ export function buildStationBuilding(
         `${order.buildingType} has max_level ${blocker.maxLevel}, so level 1 cannot be built`,
       )
     }
+    if (blocker.code === 'life_support_level_too_low') {
+      // The build passes no factory gate: the gate caps upgrades, and level 1 of a factory needs
+      // life support through its prerequisites (roadmap item `P4-05`).
+      throw new DomainError(
+        'invalid_level',
+        `the life support gate does not apply to a build of ${order.buildingType}`,
+      )
+    }
     return { ok: false, refusal: blocker }
   }
 

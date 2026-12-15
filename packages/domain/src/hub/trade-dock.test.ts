@@ -78,6 +78,7 @@ function catalogWith(
           heat_dissipation_stat: 'heat_dissipation_hps',
           launch_power_check: true,
           efficiency_floor: 0.25,
+          factory_gate_stat: 'max_factory_level_gate',
         },
         buildings: dock === null ? [storage] : [storage, dock],
         icon_master_prompt: 'an icon.',

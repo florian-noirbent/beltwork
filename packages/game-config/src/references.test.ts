@@ -15,8 +15,10 @@ import {
   buildingPrerequisitesExist,
   buildingResourcesExist,
   checkReferences,
+  factoryLevelsWithinGate,
   generatorsConsumeAboveBaseline,
   largestEssentialDemandWatts,
+  largestFactoryLevelGate,
   launchBaselineCoversEssentialDemand,
   hubCommodityResourcesExist,
   hubDistanceLeavesRoom,
@@ -295,8 +297,9 @@ describe(statReferencesExist.name, () => {
       setAt(config, ['buildings', 'station_constraints', 'storage_capacity_stat'], 'capacity')
       setAt(config, ['buildings', 'station_constraints', 'power_generation_stat'], 'power_kw')
       setAt(config, ['buildings', 'station_constraints', 'heat_dissipation_stat'], 'cooling')
+      setAt(config, ['buildings', 'station_constraints', 'factory_gate_stat'], 'gate')
     })
-    expect(issues).toHaveLength(8)
+    expect(issues).toHaveLength(9)
     expect(issues[0]).toMatch(
       /^asteroids\.json at mining_rules\.rig_slot_stat: unknown building level_scaling stat "max_rigs" \(not defined in buildings\.json; known: .*max_active_rigs/,
     )
@@ -315,6 +318,47 @@ describe(statReferencesExist.name, () => {
     expect(issues[7]).toMatch(
       /^buildings\.json at station_constraints\.heat_dissipation_stat: unknown building level_scaling stat "cooling"/,
     )
+    expect(issues[8]).toMatch(
+      /^buildings\.json at station_constraints\.factory_gate_stat: unknown building level_scaling stat "gate"/,
+    )
+  })
+})
+
+describe(factoryLevelsWithinGate.name, () => {
+  /** The index of a building of the real config. */
+  function indexOf(config: GameConfig, id: string): number {
+    return config.buildings.buildings.findIndex((building) => building.id === id)
+  }
+
+  it('reads the gate of life support at its maximum level in the real config', () => {
+    // Life support: 1 plus 1 per level, up to level 10.
+    expect(largestFactoryLevelGate(readRealConfig())).toBe(10)
+  })
+
+  it('reads the larger end of a gate that falls with the level, and 0 without a gate building', () => {
+    const config = readRealConfig()
+    const lifeSupport = indexOf(config, 'life_support')
+    setAt(config, ['buildings', 'buildings', lifeSupport, 'level_scaling', 0], {
+      stat: 'max_factory_level_gate',
+      base: 12.5,
+      per_level_add: -1,
+    })
+    expect(largestFactoryLevelGate(config)).toBe(12)
+    setAt(config, ['buildings', 'buildings', lifeSupport, 'level_scaling'], [])
+    expect(largestFactoryLevelGate(config)).toBe(0)
+  })
+
+  it('reports a factory whose max_level the gate never allows, and no other building', () => {
+    const issues = issuesAfter(factoryLevelsWithinGate, (config) => {
+      setAt(config, ['buildings', 'buildings', indexOf(config, 'life_support'), 'max_level'], 8)
+      setAt(config, ['buildings', 'buildings', indexOf(config, 'storage'), 'max_level'], 20)
+    })
+    const message =
+      'is 10, above the level 8 that max_factory_level_gate allows a factory at the maximum level of life support, so the levels above it cannot be reached'
+    expect(issues).toEqual([
+      `buildings.json at buildings[4].max_level: ${message}`,
+      `buildings.json at buildings[5].max_level: ${message}`,
+    ])
   })
 })
 

@@ -14,6 +14,7 @@ import {
 } from './factory.js'
 import { buildingDissipationMhps, buildingHeatMhps } from './heat.js'
 import { coveragePermille } from './permille.js'
+import { isBuiltLifeSupport } from './life-support.js'
 import { buildingDrawW, buildingGenerationW, isBuildingActive } from './power.js'
 import type { FactoryBatchFinishedEntry, FactoryBlockedEntry } from './journal.js'
 import type { FactoryBlueprint, FactoryBuildingRules, RecipeLine, StationRules } from './rules.js'
@@ -71,9 +72,13 @@ interface FloorLoad {
   readonly generationW: number
 }
 
-/** A built generator: the resources it consumes, by index, and its load in each state. */
-interface FloorGenerator {
+/** A built building that consumes resources: the resources it consumes, by index. */
+interface FloorConsumer {
   readonly resources: readonly number[]
+}
+
+/** A built generator: the resources it consumes, by index, and its load in each state. */
+interface FloorGenerator extends FloorConsumer {
   readonly supplied: FloorLoad
   readonly dry: FloorLoad
 }
@@ -94,10 +99,15 @@ interface FloorLoads {
   /** Every built generator. */
   readonly generators: readonly FloorGenerator[]
   /**
+   * Every built life support building. While one of them is dry the factor is the floor (ADR-0007,
+   * section 7); its load is part of `fixed`, since it is always idle.
+   */
+  readonly lifeSupport: readonly FloorConsumer[]
+  /**
    * Whether the factor is full speed whenever every generator is supplied: with each job's building
    * in the state that draws the most and produces the most heat, and each generator supplied, power
    * and heat are still covered. The factor only rises when draw or heat falls or generation rises,
-   * so while the generators are supplied the floor then needs no factor at all.
+   * so while the generators and life support are supplied the floor then needs no factor at all.
    */
   readonly fullWhileSupplied: boolean
 }
@@ -135,7 +145,8 @@ interface FloorBurn {
  * For the fast path the floor also applies the station factor of a start (`applyStationFactor`,
  * ADR-0007, section 7). The loads it reads depend on levels and on the rigs away, which no factory
  * step changes, except for the state of each job's building and the supply of each generator, so
- * it computes them once, the first time it needs a factor, and then only sums them.
+ * it computes them once, the first time it needs a factor, and then only sums them. While life
+ * support is dry the factor is the floor whatever the loads.
  *
  * Nothing outside the factory terms holds a floor, so its mutability never leaks: a rule still
  * returns a new `StationState` and never changes one in place.
@@ -153,10 +164,11 @@ export class FactoryFloor {
   private readonly capacityCm3: number
   /**
    * Storage use of the amounts in cm3, kept up to date by every change of an amount so that a check
-   * costs one comparison. It is `null` once a sum or a change leaves the safe integer range, where
-   * it could no longer be exact; every check then sums the amounts again (`exceedsCapacity`).
+   * costs one comparison. It is `NaN` once a sum or a change leaves the safe integer range, where
+   * it could no longer be exact; every check then sums the amounts again (`exceedsCapacity`). `NaN`
+   * rather than `null` keeps the field a plain number, which the fast path writes at every change.
    */
-  private useCm3: number | null = 0
+  private useCm3 = 0
   /** Whether the station has a row for each resource. */
   private readonly present: boolean[] = []
   /** Resources without a row that the floor added, in the order it added them. */
@@ -165,8 +177,11 @@ export class FactoryFloor {
   private readonly storage: StorageRules
   /** The resources the station burns, with their rates. */
   private readonly burns: FloorBurn[] = []
-  /** Consumption remainder of each resource the station burns, by resource index. */
-  private readonly remainders = new Map<number, number>()
+  /**
+   * Consumption remainder of each resource, by resource index, in millionths of a unit. A resource
+   * the station does not burn holds 0, and the floor never changes it.
+   */
+  private readonly remainders: number[] = []
   private remaindersChanged = false
   /** The instant the floor is at: the state's `lastSimulatedAt`, and later once it burns. */
   private at: number
@@ -200,7 +215,7 @@ export class FactoryFloor {
       const resource = this.indexOf(resourceKey)
       this.burns.push({ resource, rate })
       this.burned[resource] = true
-      this.remainders.set(resource, state.consumptionRemainders.get(resourceKey) ?? 0)
+      this.remainders[resource] = state.consumptionRemainders.get(resourceKey) ?? 0
     }
     for (const building of state.buildings) {
       if (building.job !== null) {
@@ -246,7 +261,11 @@ export class FactoryFloor {
       if (job.cycleEnd === null || job.cycleEnd > at) {
         continue
       }
-      job.outputs.forEach((output, line) => {
+      for (let line = 0; line < job.outputs.length; line += 1) {
+        const output = job.outputs[line]
+        if (output === undefined) {
+          continue
+        }
         const { added, remainder } = cycleOutput(
           output.amount,
           job.cycleOutputPermille,
@@ -254,7 +273,7 @@ export class FactoryFloor {
         )
         job.remainders[line] = remainder
         this.add(output.resource, added)
-      })
+      }
       job.cyclesCompleted += 1
       job.cycleEnd = null
       if (job.original.targetCycles !== null && job.cyclesCompleted >= job.original.targetCycles) {
@@ -339,7 +358,7 @@ export class FactoryFloor {
    * (`terms/station-factor.ts`) on the floor, for the fast path, and gives the factor that
    * `stationEfficiency` gives on the state: the floor counts the same loads, with each job's
    * building active while its cycle runs and each generator supplied while what it consumes is not
-   * dry.
+   * dry, and gives the floor while life support is dry.
    *
    * The fast path calls it right after `startPass(at)`, so every cycle that started at `at` has
    * the duration at full speed, and nothing is left to do when the factor is full.
@@ -348,7 +367,11 @@ export class FactoryFloor {
    */
   applyStationFactor(at: number): void {
     this.loads ??= this.computeLoads()
-    if (this.loads.fullWhileSupplied && this.loads.generators.every(this.isSupplied)) {
+    if (
+      this.loads.fullWhileSupplied &&
+      this.allSupplied(this.loads.generators) &&
+      this.allSupplied(this.loads.lifeSupport)
+    ) {
       return
     }
     let permille: number | null = null
@@ -377,13 +400,16 @@ export class FactoryFloor {
   }
 
   /**
-   * The station efficiency factor of the floor's jobs and amounts, in whole thousandths. On the
-   * floor the factor depends only on which jobs run a cycle and which generators are supplied, so
-   * the floor keeps the factor of the last such combination: in a long run most starts meet the
-   * combination of the start before.
+   * The station efficiency factor of the floor's jobs and amounts, in whole thousandths: the floor
+   * while life support is dry. Otherwise, on the floor the factor depends only on which jobs run a
+   * cycle and which generators are supplied, so the floor keeps the factor of the last such
+   * combination: in a long run most starts meet the combination of the start before.
    */
   private stationPermille(): number {
     const loads = (this.loads ??= this.computeLoads())
+    if (!this.allSupplied(loads.lifeSupport)) {
+      return this.rules.efficiencyFloorPermille
+    }
     const states = this.loadStates(loads)
     if (states !== null && this.lastPermille?.states === states) {
       return this.lastPermille.permille
@@ -430,16 +456,27 @@ export class FactoryFloor {
       coveragePermille(generationW, drawW),
       coveragePermille(loads.dissipationMhps, heatMhps),
       this.rules.efficiencyFloorPermille,
+      false,
     )
   }
 
   /**
-   * Whether a generator is supplied: every resource it consumes has fuel, whole units or a
-   * consumption remainder (ADR-0007, section 6).
+   * Whether a generator or life support is supplied: every resource it consumes has fuel, whole
+   * units or a consumption remainder (ADR-0007, section 6).
    */
-  private readonly isSupplied = (generator: FloorGenerator): boolean => {
-    for (const resource of generator.resources) {
-      if ((this.amounts[resource] ?? 0) === 0 && (this.remainders.get(resource) ?? 0) === 0) {
+  private isSupplied(consumer: FloorConsumer): boolean {
+    for (const resource of consumer.resources) {
+      if ((this.amounts[resource] ?? 0) === 0 && (this.remainders[resource] ?? 0) === 0) {
+        return false
+      }
+    }
+    return true
+  }
+
+  /** Whether every one of some generators or life support buildings is supplied. */
+  private allSupplied(consumers: readonly FloorConsumer[]): boolean {
+    for (const consumer of consumers) {
+      if (!this.isSupplied(consumer)) {
         return false
       }
     }
@@ -458,8 +495,16 @@ export class FactoryFloor {
     const fixed = { drawW: 0, heatMhps: 0, generationW: 0 }
     let dissipationMhps = 0
     const generators: FloorGenerator[] = []
+    const lifeSupport: FloorConsumer[] = []
+    const consumedResources = (building: StationBuildingState): number[] =>
+      (rules.consumption.get(building.buildingType) ?? []).map(({ resourceKey }) =>
+        this.indexOf(resourceKey),
+      )
     for (const building of this.state.buildings) {
       dissipationMhps += buildingDissipationMhps(building, rules)
+      if (isBuiltLifeSupport(building, rules.lifeSupport)) {
+        lifeSupport.push({ resources: consumedResources(building) })
+      }
       if (building.job !== null) {
         continue
       }
@@ -468,9 +513,7 @@ export class FactoryFloor {
         rules.power.buildings.get(building.buildingType)?.role.kind === 'generator'
       ) {
         generators.push({
-          resources: (rules.consumption.get(building.buildingType) ?? []).map(({ resourceKey }) =>
-            this.indexOf(resourceKey),
-          ),
+          resources: consumedResources(building),
           supplied: loadOf(building, true),
           dry: loadOf(building, false),
         })
@@ -501,6 +544,7 @@ export class FactoryFloor {
       dissipationMhps,
       jobs,
       generators,
+      lifeSupport,
       fullWhileSupplied:
         coveragePermille(worst.generationW, worst.drawW) === FULL_STATION_PERMILLE &&
         coveragePermille(dissipationMhps, worst.heatMhps) === FULL_STATION_PERMILLE,
@@ -523,7 +567,7 @@ export class FactoryFloor {
     this.at = at
     for (const { resource, rate } of this.burns) {
       const amount = this.amounts[resource] ?? 0
-      const remainderMillionths = this.remainders.get(resource) ?? 0
+      const remainderMillionths = this.remainders[resource] ?? 0
       if (amount === 0 && remainderMillionths === 0) {
         continue
       }
@@ -535,7 +579,7 @@ export class FactoryFloor {
       )
       this.add(resource, after.amount - amount, true)
       if (after.remainderMillionths !== remainderMillionths) {
-        this.remainders.set(resource, after.remainderMillionths)
+        this.remainders[resource] = after.remainderMillionths
         this.remaindersChanged = true
       }
     }
@@ -632,8 +676,9 @@ export class FactoryFloor {
    */
   private consumptionRemainders(): Map<string, number> {
     const remainders = new Map(this.state.consumptionRemainders)
-    for (const [resource, remainder] of this.remainders) {
+    for (const { resource } of this.burns) {
       const resourceKey = this.resourceKeys[resource] ?? ''
+      const remainder = this.remainders[resource] ?? 0
       if (remainder === 0) {
         remainders.delete(resourceKey)
       } else {
@@ -653,6 +698,7 @@ export class FactoryFloor {
     this.indexByKey.set(resourceKey, index)
     this.resourceKeys.push(resourceKey)
     this.amounts.push(amount)
+    this.remainders.push(0)
     this.volumesCm3.push(unitVolumeCm3(resourceKey, this.storage))
     this.present.push(present)
     return index
@@ -698,7 +744,9 @@ export class FactoryFloor {
     if (amount === 0) {
       return
     }
-    const wasOver = !burn && this.burns.length > 0 && this.isOverCapacity()
+    // Only a change that is not a burn can move the cached instant, and only while one is cached.
+    const mayMove = !burn && this.burns.length > 0 && this.consumptionChange !== undefined
+    const moves = mayMove && (this.burned[resource] === true || this.isOverCapacity())
     this.amounts[resource] = (this.amounts[resource] ?? 0) + amount
     this.trackUse(amount * (this.volumesCm3[resource] ?? 0))
     if (this.present[resource] !== true) {
@@ -706,27 +754,21 @@ export class FactoryFloor {
       this.added.push(resource)
     }
     this.inventoryChanged = true
-    if (
-      !burn &&
-      this.burns.length > 0 &&
-      (this.burned[resource] === true || wasOver || this.isOverCapacity())
-    ) {
+    if (moves || (mayMove && this.isOverCapacity())) {
       this.consumptionChange = undefined
     }
   }
 
   /** Adds a change of the storage use, or stops tracking the use when it would be inexact. */
   private trackUse(changeCm3: number): void {
-    if (this.useCm3 === null) {
-      return
-    }
+    // Once the use is `NaN` the sum is `NaN` too, so it stays untracked.
     const next = this.useCm3 + changeCm3
-    this.useCm3 = Number.isSafeInteger(changeCm3) && Number.isSafeInteger(next) ? next : null
+    this.useCm3 = Number.isSafeInteger(changeCm3) && Number.isSafeInteger(next) ? next : Number.NaN
   }
 
   /** Whether the amounts need more room than the capacity (ADR-0007, section 8). */
   private isOverCapacity(): boolean {
-    return this.useCm3 === null
+    return Number.isNaN(this.useCm3)
       ? exceedsCapacity(this.amounts, this.volumesCm3, this.capacityCm3)
       : this.useCm3 > this.capacityCm3
   }
@@ -739,7 +781,7 @@ export class FactoryFloor {
     let earliest: number | null = null
     for (const { resource, rate } of this.burns) {
       const fuel =
-        (this.amounts[resource] ?? 0) * MILLIONTHS_PER_UNIT + (this.remainders.get(resource) ?? 0)
+        (this.amounts[resource] ?? 0) * MILLIONTHS_PER_UNIT + (this.remainders[resource] ?? 0)
       if (fuel <= 0) {
         continue
       }
@@ -769,7 +811,7 @@ export class FactoryFloor {
     return this.burns.map(({ resource, rate }) => ({
       fuel:
         BigInt(this.amounts[resource] ?? 0) * BigInt(MILLIONTHS_PER_UNIT) +
-        BigInt(this.remainders.get(resource) ?? 0),
+        BigInt(this.remainders[resource] ?? 0),
       rate,
       volumeCm3: this.volumesCm3[resource] ?? 0,
     }))

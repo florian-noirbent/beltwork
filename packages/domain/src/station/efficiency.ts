@@ -1,4 +1,5 @@
 import { heatPermille, stationHeatBalance, type HeatBalance } from './heat.js'
+import { isLifeSupportDry } from './life-support.js'
 import { PERMILLE } from './permille.js'
 import { powerPermille, stationPowerBalance, type PowerBalance } from './power.js'
 import type { StationRules } from './rules.js'
@@ -7,7 +8,8 @@ import type { StationState } from './state.js'
 /**
  * The station efficiency factor (ADR-0007, section 7): how fast a station's factories run the
  * cycles that start at an instant, in whole thousandths. It combines the power factor and the heat
- * factor and never falls below the configured floor, so a cycle always ends. The station factor
+ * factor and never falls below the configured floor, so a cycle always ends, and it is the floor
+ * while life support is dry (decision D17). The station factor
  * term (`terms/station-factor.ts`) reads it in step `station_factor` of an instant and fixes the
  * duration of every cycle that started at that instant with it.
  */
@@ -22,6 +24,8 @@ export interface StationEfficiency {
   readonly powerPermille: number
   /** The heat factor in whole thousandths (ADR-0007, section 5). */
   readonly heatPermille: number
+  /** Whether life support is dry, which holds the station factor at the floor (section 7). */
+  readonly lifeSupportDry: boolean
   /** The station efficiency factor in whole thousandths (ADR-0007, section 7). */
   readonly stationPermille: number
 }
@@ -42,33 +46,39 @@ export function efficiencyFloorPermille(floor: number): number {
 }
 
 /**
- * The station efficiency factor from the power and heat factors (ADR-0007, section 7):
- * `max(floor, min(power, heat))`. The dry life support branch, which holds the factor at the floor,
- * comes with roadmap item `P4-05`.
+ * The station efficiency factor from the power and heat factors (ADR-0007, section 7): the floor
+ * while life support is dry, and `max(floor, min(power, heat))` otherwise.
  *
  * @example
- * stationFactorPermille(1000, 553, 250) // 553
- * stationFactorPermille(1000, 0, 250) // 250, row e of example 1: no radiators
+ * stationFactorPermille(1000, 553, 250, false) // 553
+ * stationFactorPermille(1000, 0, 250, false) // 250, row e of example 1: no radiators
+ * stationFactorPermille(1000, 1000, 250, true) // 250, row f of example 1: water has run out
  *
  * @param power The power factor in whole thousandths.
  * @param heat The heat factor in whole thousandths.
  * @param floorPermille The efficiency floor in whole thousandths.
+ * @param lifeSupportDry Whether life support is dry (`isLifeSupportDry`).
  * @returns A whole number from `floorPermille` to 1000.
  */
-export function stationFactorPermille(power: number, heat: number, floorPermille: number): number {
-  return Math.max(floorPermille, Math.min(power, heat))
+export function stationFactorPermille(
+  power: number,
+  heat: number,
+  floorPermille: number,
+  lifeSupportDry: boolean,
+): number {
+  return lifeSupportDry ? floorPermille : Math.max(floorPermille, Math.min(power, heat))
 }
 
 /**
- * The power and heat balances of a station at the instant of its state, with its three factors
- * (ADR-0007, sections 4, 5 and 7).
+ * The power and heat balances of a station at the instant of its state, whether its life support
+ * is dry, and its three factors (ADR-0007, sections 4 to 7).
  *
  * @example
  * // Row b of example 1 of ADR-0007: row a with a rig away.
  * stationEfficiency(station, rules)
  * // { power: { generationW: 120_000, demandW: 49_000 },
  * //   heat: { productionMhps: 6_500, dissipationMhps: 3_600 },
- * //   powerPermille: 1000, heatPermille: 553, stationPermille: 553 }
+ * //   powerPermille: 1000, heatPermille: 553, lifeSupportDry: false, stationPermille: 553 }
  *
  * @param station The station.
  * @param rules The station rules.
@@ -81,11 +91,18 @@ export function stationEfficiency(station: StationState, rules: StationRules): S
   const heat = stationHeatBalance(station, rules)
   const powerFactor = powerPermille(power)
   const heatFactor = heatPermille(heat)
+  const lifeSupportDry = isLifeSupportDry(station, rules)
   return {
     power,
     heat,
     powerPermille: powerFactor,
     heatPermille: heatFactor,
-    stationPermille: stationFactorPermille(powerFactor, heatFactor, rules.efficiencyFloorPermille),
+    lifeSupportDry,
+    stationPermille: stationFactorPermille(
+      powerFactor,
+      heatFactor,
+      rules.efficiencyFloorPermille,
+      lifeSupportDry,
+    ),
   }
 }

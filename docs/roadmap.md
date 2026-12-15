@@ -2116,8 +2116,48 @@ is what creates trade.
   factories run at the efficiency floor of `P4-04` and nothing stops (D17): this item adds the dry
   branch of the station factor (ADR-0007, section 7). The gate depends on the level only, not on
   water. In config, add `station_constraints.factory_gate_stat`.
-- **Files:** `packages/domain/src/construction`, `water.ts` (shared consumption helper), the life
-  support term in `station/terms/`, `gameconfig/buildings.json`, `packages/game-config`.
+- **As built:** `construction/factory-gate.ts` computes `allowedFactoryLevel`, the stat that
+  `factory_gate_stat` names at the level of each built building that scales it, rounded down, and
+  the largest of those (0 without built life support; life support that is upgrading counts at
+  the level it has). `constructionBlockers` takes it as the site's optional `factoryLevelGate` and
+  answers `life_support_level_too_low` with the allowed level, in the order cap, prerequisites,
+  gate, queue, so the contract test still reaches `prerequisite_not_met` on an upgrade. The upgrade
+  command takes the station rules (`UpgradeRules`, the factory types and the gate) and gives the
+  gate for a factory only; the build command gives none, because level 1 of a factory needs life
+  support through its prerequisites. `station/life-support.ts` holds `LifeSupportRules` (the gate
+  stat of each type that scales it, which makes a building life support), `isBuiltLifeSupport` and
+  `isLifeSupportDry` (a built life support building lacks a resource it consumes, whole units and
+  remainder, with the same `isBuildingSupplied` as the reactor). Life support needed no term of
+  its own: the water consumption term of `P4-03` already burns its water and reports the dry
+  instant, so `stationFactorPermille` takes whether life support is dry and gives the floor while
+  it is, `stationEfficiency` reports `lifeSupportDry`, and `FactoryFloor` keeps the built life
+  support buildings with its loads, skips the factor only while they are supplied, and gives the
+  floor while one is dry. `StationRules` gains `lifeSupport`, built with a shared `scalingOfStat`
+  that storage now uses too. The API answers `409 life_support_level_too_low` on
+  `PATCH /v1/station/buildings/:buildingId`. In config, `station_constraints` gains
+  `factory_gate_stat` (`max_factory_level_gate`), which the reference rule `stat-references-exist`
+  checks, and the new rule `factory-levels-within-gate` checks that every factory's `max_level` can
+  be reached. Tests: `construction/factory-gate.test.ts`, `blockers.test.ts`,
+  `station/commands/upgrade.test.ts` (the gate, dry life support, an upgrading life support, the
+  order), `station/life-support.test.ts` (the dry check, the floor after the dry instant with the
+  running cycle unchanged, split invariance and the fast path against the replay, and life support
+  that runs dry on a resource of its own), row f of example 1 in `station/heat.test.ts` and
+  `apps/api/src/game-config-heat.test.ts`, the gate on the real config in
+  `apps/api/src/game-config-construction.test.ts`, the route and contract tests, and the schema and
+  reference rule tests. The station snapshot does not show the gate in a building's `next_level`:
+  a factory at the level of life support still shows the next level and its cost, and the player
+  learns of the gate from the refusal. Showing it is part of `P4-06`. The review of this item
+  found the benchmark at its limit (about 16 ms at level 1, 40 ms at level 10 and 48 ms with
+  radiators at level 7, against 50 ms, on the same machine and day as the figures that follow; the
+  figures of `P4-04` were measured on another day) and made the fast path about a fifth cheaper
+  without changing what it computes: `FactoryFloor` keeps the consumption remainders in an array
+  by resource index instead of a map, tracks the storage use as a plain number (`NaN` once it
+  could be inexact), checks the supply of generators and life support in plain loops, and looks
+  at the capacity around a change only while a consumption instant is cached. The benchmark now
+  settles in about 13 ms, 32 ms and 38 ms, and its limit stays 50 ms.
+- **Files:** `packages/domain/src/construction/factory-gate.ts`, `blockers.ts`,
+  `station/life-support.ts`, `efficiency.ts`, `factory-floor.ts`, `rules.ts`, the upgrade command,
+  `gameconfig/buildings.json`, `packages/game-config`, `packages/contracts`, the station service.
 - **Acceptance:** Tests for the gate error, for water consumption and for the dry case, including
   row f of example 1 of ADR-0007. GDD line for life support made precise.
 - **Depends on:** P2-04, P4-03 (consumption helper), P4-04 (floor and station factor). **Lane:** C.
@@ -2129,9 +2169,15 @@ is what creates trade.
   life support and storage panels show real numbers and the effect of the next level. Each factory
   job now carries its `slowdown_reason` (`low_power`, `too_hot`, `no_water`), chosen as section 7
   of ADR-0007 says, which the factory panel of `P3-06` already displays.
+  The snapshot also shows the life support gate, which `P4-05` left out: a factory whose next
+  level is above the level that life support allows says so (the allowed level, from
+  `allowedFactoryLevel`), so that the factory panel names the gate before the player asks for the
+  upgrade and gets `409 life_support_level_too_low`. How the snapshot carries it (a field of
+  `next_level` or of the building) is decided in this item.
 - **Files:** contracts, snapshot mapper, `apps/web/src/components/station/StationLayout.tsx`, the
   four panels, `FactoryPanel`.
-- **Acceptance:** Route test for the new fields. Component tests for normal, throttled, dry and
+- **Acceptance:** Route test for the new fields, with a factory at the level of life support.
+  Component tests for normal, throttled, dry and
   over-capacity states, and for a factory panel that names the reason it is slow. `docs/route.md` and `docs/web_architecture.md` updated.
 - **Depends on:** P4-04, P4-05, P3-06. **Lane:** D.
 
