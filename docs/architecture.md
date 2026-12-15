@@ -764,7 +764,7 @@ and retries.
 ### 4.11 Domain Event Handlers and the Mining Flow
 
 The registry (`services/domain-events/game-domain-event-registry.ts`) holds a handler for each of
-six station event types, in `services/domain-events/handlers/`, and the world-scoped cleanup of
+five station event types, in `services/domain-events/handlers/`, and the world-scoped cleanup of
 idempotency keys. Every station handler settles its station at the event's `due_at` (section 6),
 and the settle does all the work: since roadmap item `P5-09` a mining phase end is a term of the
 station simulation (`miningPhaseEndTerm`, section 4.12), like an upgrade completion. The wake

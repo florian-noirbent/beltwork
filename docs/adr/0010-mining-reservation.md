@@ -80,7 +80,8 @@ The one-miner-per-asteroid rule is replaced by "an asteroid accepts rigs until i
 reach zero". The unique index and the occupied path of the arrival are removed. The arrival outcome
 `occupied_destination` and the return reason `destination_occupied` are no longer produced. The
 domain keeps `destination_occupied` among the return reasons because a return event queued before
-this change may carry it in its payload, and keeps `destination_depleted` for an operation launched
+this change may carry it in its payload (since `P5-09`, the operation of such a rig carries it in
+`return_reason`), and keeps `destination_depleted` for an operation launched
 before this change that reserved nothing.
 
 ### 5. Conservation
