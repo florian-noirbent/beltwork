@@ -195,12 +195,15 @@ Notes:
 - `id`, `x`, `y` are root fields. Slot ownership is represented in `buildings[].slot_index`.
 - `inventory` is ordered by `resource_key`. `amount` is a whole number of units, at least 0
   (ADR-0004).
-- `buildings` is ordered by `slot_index`. `status` is `idle` or `upgrading`;
-  `upgrade_finish_at` is set only while upgrading, to the upgrade start plus 60 seconds.
+- `buildings` is ordered by `slot_index`. `status` is `constructing`, `idle` or `upgrading`;
+  `upgrade_finish_at` is set only while constructing or upgrading, to the instant the building
+  reaches its next level (today the upgrade start plus 60 seconds). A building under construction
+  has `level` 0. No command constructs a building yet: the build command adds it at level 1 at
+  once until roadmap item `P2-03`.
 - `buildable_buildings` lists the building types of the temporary buildable list (eight types,
   `services/station.service.ts`) that the station does not have yet.
 - `mining_rig_capacity` is the number of rigs the station's `mining_docks` level allows, `0`
-  without mining docks. A launch answers `409 no_available_mining_rig` when
+  without mining docks or while they are under construction. A launch answers `409 no_available_mining_rig` when
   `active_mining_operations` already holds that many.
 - `active_mining_operations` lists the operations whose `completed_at` is `null`, oldest launch
   first. `status` is `flying_to_destination`, `mining` or `returning`, and `phase_started_at` and

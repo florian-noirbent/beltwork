@@ -364,6 +364,26 @@ describe('upgradeCompletionTerm', () => {
     expect(journal.map((entry) => entry.occurredAt)).toEqual([FINISH])
   })
 
+  it('completes a construction at its finish, from level 0 to level 1', () => {
+    const constructing: StationBuildingState = { ...refinery, level: 0 }
+    const { state, journal } = upgradeCompletionTerm.applyAt(
+      { ...station, buildings: [docks, constructing] },
+      FINISH,
+      testStationRules,
+    )
+
+    expect(state.buildings).toEqual([docks, { ...refinery, level: 1, upgrade: null }])
+    expect(journal).toEqual([
+      {
+        kind: 'building_upgrade_completed',
+        occurredAt: FINISH,
+        buildingId: 'b-refinery',
+        buildingType: 'refinery',
+        level: 1,
+      },
+    ])
+  })
+
   it('returns the state it was given when no upgrade is due', () => {
     const { state, journal } = upgradeCompletionTerm.applyAt(station, FINISH - 1, testStationRules)
 

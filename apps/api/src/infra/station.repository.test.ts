@@ -1,20 +1,24 @@
 import {
+  BUILDING_STATUSES,
   isDomainError,
   toQuantity,
   type Quantity,
   type StationBuildingState,
   type StationState,
 } from '@beltwork/domain'
+import { sql } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { db, pool } from '../db/client.js'
 import { withStationLock } from '../db/row-locks.js'
+import { buildingStatusEnum } from '../db/schema.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { DrizzleStationRepository } from './station.repository.js'
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
-const UPGRADE_MS = 60_000
-const repository = new DrizzleStationRepository({ upgradeDurationMs: UPGRADE_MS })
+/** Duration of the seeded upgrade and of the one a test starts. No duration is fixed any more. */
+const UPGRADE_MS = 95_000
+const repository = new DrizzleStationRepository()
 
 const PLAYER_ID = '00000000-0000-4000-8000-00000000a001'
 const STATION_ID = '00000000-0000-4000-8000-00000000b001'
@@ -53,11 +57,11 @@ async function seedStations(): Promise<void> {
     ],
   )
   await pool.query(
-    `insert into station_buildings (id, station_id, slot_index, building_type, level, upgrade_started_at, created_at, updated_at) values
-       ($1, $4, 1, 'mining_docks', 2, null, $6, $6),
-       ($2, $4, 3, 'refinery', 1, $7, $6, $6),
-       ($3, $4, 7, 'storage', 4, null, $6, $6),
-       ('00000000-0000-4000-8000-00000000c009', $5, 1, 'storage', 1, null, $6, $6)`,
+    `insert into station_buildings (id, station_id, slot_index, building_type, level, status, upgrade_started_at, finish_at, created_at, updated_at) values
+       ($1, $4, 1, 'mining_docks', 2, 'idle', null, null, $6, $6),
+       ($2, $4, 3, 'refinery', 1, 'upgrading', $7, $8, $6, $6),
+       ($3, $4, 7, 'storage', 4, 'idle', null, null, $6, $6),
+       ('00000000-0000-4000-8000-00000000c009', $5, 1, 'storage', 1, 'idle', null, null, $6, $6)`,
     [
       DOCKS_ID,
       REFINERY_ID,
@@ -66,6 +70,7 @@ async function seedStations(): Promise<void> {
       OTHER_STATION_ID,
       new Date(SPAWNED_AT),
       new Date(UPGRADE_STARTED_AT),
+      new Date(UPGRADE_STARTED_AT + UPGRADE_MS),
     ],
   )
   await pool.query(
@@ -160,14 +165,44 @@ function withBuilding(
   }
 }
 
+/**
+ * Runs `change` on the seeded rows with the two status checks of `station_buildings` dropped, then
+ * loads the station, all in one transaction that is rolled back, so that a test can show what the
+ * repository does with a row the checks would refuse.
+ *
+ * @returns What the load threw.
+ */
+async function loadErrorWithoutStatusChecks(change: string): Promise<unknown> {
+  const rolledBack = new Error('rolled back')
+  let loadError: unknown = undefined
+  await db
+    .transaction(async (tx) => {
+      await tx.execute(
+        sql.raw(`alter table station_buildings
+          drop constraint station_buildings_level_status_chk,
+          drop constraint station_buildings_timer_status_chk`),
+      )
+      await tx.execute(sql.raw(change))
+      loadError = await repository.load(tx, STATION_ID).then(
+        () => undefined,
+        (thrown: unknown) => thrown,
+      )
+      throw rolledBack
+    })
+    .catch((thrown: unknown) => {
+      if (thrown !== rolledBack) {
+        throw thrown
+      }
+    })
+  if (loadError === undefined) {
+    throw new Error('the load did not throw')
+  }
+  return loadError
+}
+
 describe('DrizzleStationRepository', () => {
-  it('refuses an upgrade duration that is not a whole number of milliseconds above zero', () => {
-    expect(() => new DrizzleStationRepository({ upgradeDurationMs: 0 })).toThrow(
-      /upgradeDurationMs/,
-    )
-    expect(() => new DrizzleStationRepository({ upgradeDurationMs: 1.5 })).toThrow(
-      /upgradeDurationMs/,
-    )
+  it('stores the building statuses of the domain, in its order', () => {
+    expect(buildingStatusEnum.enumValues).toEqual([...BUILDING_STATUSES])
   })
 
   describe.runIf(runDbTests)('with the database', () => {
@@ -189,13 +224,74 @@ describe('DrizzleStationRepository', () => {
       expect(await loadStation('00000000-0000-4000-8000-00000000b0ff')).toBeNull()
     })
 
-    it('refuses to load rows that break an invariant of the aggregate', async () => {
+    it('loads a building under construction at level 0, and saves its completion', async () => {
       await seedStations()
-      await pool.query('update station_buildings set level = 0 where id = $1', [STORAGE_ID])
+      const finishAt = LAST_SIMULATED_AT + 30_000
+      await pool.query(
+        `update station_buildings set level = 0, status = 'constructing', upgrade_started_at = $2, finish_at = $3
+         where id = $1`,
+        [STORAGE_ID, new Date(LAST_SIMULATED_AT), new Date(finishAt)],
+      )
 
-      const error: unknown = await loadStation(STATION_ID).catch((thrown: unknown) => thrown)
+      const loaded = await loadStation(STATION_ID)
+      expect(loaded?.buildings[2]).toEqual({
+        id: STORAGE_ID,
+        buildingType: 'storage',
+        slotIndex: 7,
+        level: 0,
+        upgrade: { startedAt: LAST_SIMULATED_AT, finishAt },
+        job: null,
+      })
+
+      await saveChange((state) => ({
+        ...withBuilding(state, STORAGE_ID, { level: 1, upgrade: null }),
+        lastSimulatedAt: finishAt,
+      }))
+      const storage = await pool.query<{
+        level: number
+        status: string
+        upgrade_started_at: Date | null
+        finish_at: Date | null
+      }>(
+        'select level, status, upgrade_started_at, finish_at from station_buildings where id = $1',
+        [STORAGE_ID],
+      )
+      expect(storage.rows[0]).toEqual({
+        level: 1,
+        status: 'idle',
+        upgrade_started_at: null,
+        finish_at: null,
+      })
+    })
+
+    it('refuses to load a building that breaks an invariant of the aggregate', async () => {
+      await seedStations()
+
+      const error = await loadErrorWithoutStatusChecks(
+        `update station_buildings set level = 0 where id = '${STORAGE_ID}'`,
+      )
 
       expect(isDomainError(error) && error.code).toBe('invalid_station_state')
+    })
+
+    it.each([
+      [
+        'a status that is not the one of its level and timer',
+        `update station_buildings set status = 'constructing' where id = '${REFINERY_ID}'`,
+        /stored as constructing but its state is upgrading/,
+      ],
+      [
+        'an upgrade start without a finish',
+        `update station_buildings set finish_at = null where id = '${REFINERY_ID}'`,
+        /stores only one of upgrade_started_at and finish_at/,
+      ],
+    ])('refuses to load %s', async (_name, change, expected) => {
+      await seedStations()
+
+      const error = await loadErrorWithoutStatusChecks(change)
+
+      expect(error).toBeInstanceOf(Error)
+      expect((error as Error).message).toMatch(expected)
     })
 
     it('writes no row when the state did not change', async () => {
@@ -247,14 +343,19 @@ describe('DrizzleStationRepository', () => {
       ])
       const refinery = await pool.query<{
         level: number
+        status: string
         upgrade_started_at: Date | null
+        finish_at: Date | null
         updated_at: Date
-      }>('select level, upgrade_started_at, updated_at from station_buildings where id = $1', [
-        REFINERY_ID,
-      ])
+      }>(
+        'select level, status, upgrade_started_at, finish_at, updated_at from station_buildings where id = $1',
+        [REFINERY_ID],
+      )
       expect(refinery.rows[0]).toEqual({
         level: 2,
+        status: 'idle',
         upgrade_started_at: null,
+        finish_at: null,
         updated_at: new Date(settledAt),
       })
       const metals = await pool.query<{ amount: string; updated_at: Date }>(
@@ -296,6 +397,14 @@ describe('DrizzleStationRepository', () => {
       await saveChange(() => next)
 
       expect(await loadStation(STATION_ID)).toEqual(next)
+      const docks = await pool.query<{ status: string; finish_at: Date | null }>(
+        'select status, finish_at from station_buildings where id = $1',
+        [DOCKS_ID],
+      )
+      expect(docks.rows[0]).toEqual({
+        status: 'upgrading',
+        finish_at: new Date(startedAt + UPGRADE_MS),
+      })
       expect(changedRows(before, await rowVersions())).toEqual([
         `building:${DOCKS_ID}`,
         `building:${STORAGE_ID}`,
@@ -357,6 +466,21 @@ describe('DrizzleStationRepository', () => {
     })
 
     it.each([
+      ['level 0 for a building that is not constructing', `level = 0`],
+      ['a constructing building above level 0', `status = 'constructing'`],
+      ['a negative level', `level = -1, status = 'constructing'`],
+      ['an idle building with a timer', `status = 'idle'`],
+      ['a running upgrade without a finish', `finish_at = null`],
+      ['an upgrade that finishes when it starts', `finish_at = upgrade_started_at`],
+    ])('the building table refuses %s', async (_name, assignment) => {
+      await seedStations()
+
+      await expect(
+        pool.query(`update station_buildings set ${assignment} where id = $1`, [REFINERY_ID]),
+      ).rejects.toThrow(/violates check constraint/)
+    })
+
+    it.each([
       ['an amount above the largest safe integer', `amount = 9007199254740992`],
       ['a negative consumption remainder', `consumption_remainder = -1`],
       ['a consumption remainder of a whole unit', `consumption_remainder = 1000000`],
@@ -382,14 +506,6 @@ describe('DrizzleStationRepository', () => {
         /never change/,
       ],
       ['a moved station', (loaded) => ({ ...loaded, position: { x: 0, y: 0 } }), /never change/],
-      [
-        'an upgrade it cannot store',
-        (loaded) =>
-          withBuilding(loaded, DOCKS_ID, {
-            upgrade: { startedAt: LAST_SIMULATED_AT, finishAt: LAST_SIMULATED_AT + 1 },
-          }),
-        /must finish 60000 ms after it starts/,
-      ],
       [
         'a factory job, which it does not store yet',
         (loaded) =>

@@ -1354,7 +1354,25 @@ sink, it needs only the kernel, and `buildings.json` already carries the numbers
   The station repository then reads and writes `finish_at`, and loses the `upgradeDurationMs`
   setting from which it derives the finish today (`P1-06`). `assertStationState` must then accept
   level 0 for a building under construction.
-- **Files:** `db/schema.ts`, migration, repository, `StationState`, contracts.
+- **As built:** migration `0014_building_lifecycle` creates the enum `building_status`
+  (`constructing`, `idle`, `upgrading`, the `BUILDING_STATUSES` of the domain) and adds
+  `station_buildings.status` (default `idle`) and `finish_at`. It keeps `upgrade_started_at`,
+  which now holds the start of a construction as well as of an upgrade. Existing rows with an
+  upgrade start become `upgrading` and finish 60 seconds after it; the others stay `idle`. Two
+  checks keep the row consistent: `level = 0` exactly when `constructing` (and never below 0), and
+  both instants, `finish_at` after the start, exactly when not `idle`. The aggregate keeps one
+  timer per building, `upgrade`: a building under construction is a building at level 0 with a
+  running `upgrade`, and its status is derived (`stationBuildingStatus`), so the existing upgrade
+  completion term raises it to level 1 at its finish with a `building_upgrade_completed` entry
+  until `P2-03` gives construction its own entry. `assertStationState` accepts level 0 only for a
+  building with a running `upgrade` and no factory job. The repository has no constructor setting
+  any more: it reads and writes both instants and writes `status` from the aggregate, and refuses
+  to load a row whose `status` does not match. `findBuiltStationBuilding` gives no building while
+  it is under construction, so mining docks under construction give no rig (snapshot and mining
+  launch). The contract's `status` gains `constructing` and `level` may be 0. No command constructs
+  yet, and `BUILDING_UPGRADE_DURATION_MS` stays in the upgrade command until `P2-04`.
+- **Files:** `db/schema.ts`, migration, repository, `StationState`, contracts,
+  `construction/queue.ts`, `application/station-snapshot.ts`, `services/mining.service.ts`.
 - **Acceptance:** Migration test with rows in each legacy state. `docs/database.md` updated.
 - **Depends on:** P1-07b. **Lane:** B.
 

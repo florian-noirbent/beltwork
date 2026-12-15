@@ -138,6 +138,62 @@ describe('mining routes', () => {
   )
 
   it.runIf(process.env.RUN_DB_TESTS === '1')(
+    'gives no rig while the mining docks are under construction',
+    async () => {
+      await clearTestDatabase()
+
+      const clock = createTestClock()
+      const { app } = buildTestServerWithServices({ checkReadiness: async () => {}, clock })
+      const startNowResponse = await app.inject({ method: 'POST', url: '/v1/session/start-now' })
+      const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
+      const buildResponse = await app.inject({
+        method: 'POST',
+        url: '/v1/station/buildings',
+        headers: { cookie: cookiePair },
+        payload: { building_type: 'mining_docks', slot_index: 1 },
+      })
+      expect(buildResponse.statusCode).toBe(200)
+      // No command constructs yet (roadmap item P2-03): the row is put under construction by hand.
+      await pool.query(
+        `update station_buildings
+         set level = 0, status = 'constructing', upgrade_started_at = $1, finish_at = $2
+         where building_type = 'mining_docks'`,
+        [clock.now(), new Date(clock.now().getTime() + 600_000)],
+      )
+      const [targetAsteroid] = await db
+        .insert(asteroid)
+        .values({
+          templateId: 'common_chondrite',
+          x: 50,
+          y: 80,
+          remainingUnits: 900,
+          seed: 'mining-seed-constructing',
+          isDepleted: false,
+        })
+        .returning({ id: asteroid.id })
+
+      const stationResponse = await app.inject({
+        method: 'GET',
+        url: '/v1/station',
+        headers: { cookie: cookiePair },
+      })
+      const startOperationResponse = await app.inject({
+        method: 'POST',
+        url: '/v1/mining/operations',
+        headers: { cookie: cookiePair },
+        payload: { asteroid_id: targetAsteroid.id },
+      })
+
+      expect(stationResponse.json<StationSnapshotResponse>()).toMatchObject({
+        mining_rig_capacity: 0,
+        buildings: [{ building_type: 'mining_docks', level: 0, status: 'constructing' }],
+      })
+      expect(startOperationResponse.statusCode).toBe(409)
+      expect(startOperationResponse.json()).toEqual({ error: 'no_available_mining_rig' })
+    },
+  )
+
+  it.runIf(process.env.RUN_DB_TESTS === '1')(
     'writes an info journal entry when the rig arrives and starts mining',
     async () => {
       await clearTestDatabase()

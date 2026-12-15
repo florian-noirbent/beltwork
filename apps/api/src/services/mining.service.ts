@@ -1,6 +1,6 @@
 import type { StationSnapshotResponse } from '@beltwork/contracts'
 import {
-  findStationBuilding,
+  findBuiltStationBuilding,
   isStationOverCapacity,
   launchMiningOperation,
   miningRecallRefusal,
@@ -64,14 +64,15 @@ type RecallMiningOperationInput = {
 }
 
 /**
- * Rigs of a station: the rig slots of its mining docks at their level, and 0 without docks.
+ * Rigs of a station: the rig slots of its mining docks at their level, and 0 without docks or
+ * while they are under construction.
  *
  * @param station The settled station.
  * @param rigConfig Rig settings, for the rig slot scaling.
  * @returns The number of rigs.
  */
 function miningRigCapacityOf(station: StationState, rigConfig: MiningDockRigConfig): number {
-  const miningDocks = findStationBuilding(station, MINING_DOCKS_BUILDING_ID)
+  const miningDocks = findBuiltStationBuilding(station, MINING_DOCKS_BUILDING_ID)
   return miningDocks ? miningRigCapacityForLevel(miningDocks.level, rigConfig.rigSlotScaling) : 0
 }
 

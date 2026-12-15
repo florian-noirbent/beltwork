@@ -6,6 +6,10 @@ import type { StationTerm } from '../term.js'
  * Upgrade completion: a building with a running upgrade reaches its next level at the upgrade's
  * `finishAt`, and its upgrade ends. Each completion writes a `building_upgrade_completed` journal
  * entry dated at `finishAt`, also when the station is settled later.
+ *
+ * A building under construction completes the same way, from level 0 to level 1, with the same
+ * journal entry. No command starts a construction yet: roadmap item `P2-03` does, and gives the
+ * completed construction its own journal entry.
  */
 export const upgradeCompletionTerm: StationTerm = {
   name: 'upgrade_completion',

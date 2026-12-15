@@ -286,9 +286,9 @@ describe('processDueDomainEventById', () => {
 
       await seedStation(stationId, playerId)
       await pool.query(
-        `insert into station_buildings (id, station_id, slot_index, building_type, level, upgrade_started_at)
-         values ($1, $2, 1, 'storage', 1, $3)`,
-        [buildingId, stationId, upgradeStartedAt],
+        `insert into station_buildings (id, station_id, slot_index, building_type, level, status, upgrade_started_at, finish_at)
+         values ($1, $2, 1, 'storage', 1, 'upgrading', $3, $4)`,
+        [buildingId, stationId, upgradeStartedAt, upgradeFinishAt],
       )
       await pool.query(
         `insert into domain_events (id, scope_type, scope_id, station_id, event_type, payload_json, idempotency_key, due_at)

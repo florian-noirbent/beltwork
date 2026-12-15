@@ -1,5 +1,6 @@
 import {
   assertStationState,
+  stationBuildingStatus,
   toQuantity,
   type Quantity,
   type StationBuildingState,
@@ -11,39 +12,62 @@ import type { StationRepository } from '../application/ports/station-repository.
 import type { Tx } from '../db/client.js'
 import { stationBuildings, stationInventory, stations } from '../db/schema.js'
 
-/** Settings of the Drizzle station repository. */
-export type DrizzleStationRepositoryOptions = {
-  /**
-   * Duration of every building upgrade. The table stores only `upgrade_started_at`, so the
-   * repository derives `finishAt` from it on load, and refuses on save an upgrade whose `finishAt`
-   * is not `startedAt` plus this duration, which it could not store. Roadmap item `P2-02` adds a
-   * `finish_at` column and removes this setting.
-   */
-  upgradeDurationMs: number
-}
-
 type StationBuildingRow = typeof stationBuildings.$inferSelect
 
+/** The columns of a `station_buildings` row that the aggregate holds. */
+type StoredBuilding = Pick<
+  StationBuildingRow,
+  'id' | 'buildingType' | 'slotIndex' | 'level' | 'status' | 'upgradeStartedAt' | 'finishAt'
+>
+
 /**
- * Turns a `station_buildings` row into a building of the aggregate.
+ * Turns a `station_buildings` row into a building of the aggregate. The row's checks keep its
+ * `status` in step with its level and timer; the repository checks it again, so that a row the
+ * aggregate would read with another status is refused rather than changed on its next save.
  *
  * @param row Stored building.
- * @param upgradeDurationMs Duration of an upgrade.
- * @returns The building, with its upgrade finish derived from its start.
+ * @returns The building, with its running construction or upgrade when it has one.
+ * @throws Error when only one of the two instants is stored, or when `status` is not the one the
+ *   aggregate gives the building.
  */
-function buildingFromRow(
-  row: Pick<StationBuildingRow, 'id' | 'buildingType' | 'slotIndex' | 'level' | 'upgradeStartedAt'>,
-  upgradeDurationMs: number,
-): StationBuildingState {
-  const startedAt = row.upgradeStartedAt?.getTime()
-  return {
+function buildingFromRow(row: StoredBuilding): StationBuildingState {
+  if ((row.upgradeStartedAt === null) !== (row.finishAt === null)) {
+    throw new Error(
+      `building ${row.id} stores only one of upgrade_started_at and finish_at, it needs both or neither`,
+    )
+  }
+  const building: StationBuildingState = {
     id: row.id,
     buildingType: row.buildingType,
     slotIndex: row.slotIndex,
     level: row.level,
     upgrade:
-      startedAt === undefined ? null : { startedAt, finishAt: startedAt + upgradeDurationMs },
+      row.upgradeStartedAt === null || row.finishAt === null
+        ? null
+        : { startedAt: row.upgradeStartedAt.getTime(), finishAt: row.finishAt.getTime() },
     job: null,
+  }
+  const status = stationBuildingStatus(building)
+  if (row.status !== status) {
+    throw new Error(`building ${row.id} is stored as ${row.status} but its state is ${status}`)
+  }
+  return building
+}
+
+/**
+ * The stored columns of a building of the aggregate, its station's id aside.
+ *
+ * @param building A building of the aggregate.
+ * @returns The values of the row's building columns.
+ */
+function buildingColumns(building: StationBuildingState): Omit<StoredBuilding, 'id'> {
+  return {
+    buildingType: building.buildingType,
+    slotIndex: building.slotIndex,
+    level: building.level,
+    status: stationBuildingStatus(building),
+    upgradeStartedAt: building.upgrade ? new Date(building.upgrade.startedAt) : null,
+    finishAt: building.upgrade ? new Date(building.upgrade.finishAt) : null,
   }
 }
 
@@ -59,14 +83,18 @@ function buildingChanged(before: StationBuildingState, after: StationBuildingSta
     before.buildingType !== after.buildingType ||
     before.slotIndex !== after.slotIndex ||
     before.level !== after.level ||
-    before.upgrade?.startedAt !== after.upgrade?.startedAt
+    before.upgrade?.startedAt !== after.upgrade?.startedAt ||
+    before.upgrade?.finishAt !== after.upgrade?.finishAt
   )
 }
 
 /**
  * `StationRepository` over the Drizzle schema. A state is stored in three tables: the station's
  * row in `stations` (`last_simulated_at`), its `station_buildings` rows and its
- * `station_inventory` rows.
+ * `station_inventory` rows. A building's running construction or upgrade is stored in
+ * `upgrade_started_at` and `finish_at`, and its `status` is written from the aggregate
+ * (`stationBuildingStatus`); the status is not part of the aggregate, which derives it from the
+ * level and the timer.
  *
  * `save` writes, in this order: the station row when `lastSimulatedAt` changed; then the
  * buildings, deletes first, then updates, then inserts, so a building may take the slot or the
@@ -86,21 +114,6 @@ function buildingChanged(before: StationBuildingState, after: StationBuildingSta
  * that holds one. Roadmap item `P3-03` reshapes `factory_jobs` and stores them.
  */
 export class DrizzleStationRepository implements StationRepository<Tx> {
-  private readonly upgradeDurationMs: number
-
-  /**
-   * @param options Repository settings.
-   * @throws Error when the upgrade duration is not a whole number of milliseconds above zero.
-   */
-  constructor(options: DrizzleStationRepositoryOptions) {
-    if (!Number.isSafeInteger(options.upgradeDurationMs) || options.upgradeDurationMs <= 0) {
-      throw new Error(
-        `upgradeDurationMs must be a whole number of milliseconds above zero, got ${options.upgradeDurationMs}`,
-      )
-    }
-    this.upgradeDurationMs = options.upgradeDurationMs
-  }
-
   async findStationIdOfPlayer(tx: Tx, playerId: string): Promise<string | null> {
     const [row] = await tx
       .select({ id: stations.id })
@@ -132,7 +145,9 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
         buildingType: stationBuildings.buildingType,
         slotIndex: stationBuildings.slotIndex,
         level: stationBuildings.level,
+        status: stationBuildings.status,
         upgradeStartedAt: stationBuildings.upgradeStartedAt,
+        finishAt: stationBuildings.finishAt,
       })
       .from(stationBuildings)
       .where(eq(stationBuildings.stationId, stationId))
@@ -149,7 +164,7 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
       playerId: stationRow.playerId,
       position: { x: stationRow.x, y: stationRow.y },
       lastSimulatedAt: stationRow.lastSimulatedAt.getTime(),
-      buildings: buildingRows.map((row) => buildingFromRow(row, this.upgradeDurationMs)),
+      buildings: buildingRows.map(buildingFromRow),
       inventory: new Map(
         inventoryRows.map((row) => [row.resourceKey, toQuantity(row.amount, row.resourceKey)]),
       ),
@@ -202,14 +217,6 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
           `cannot store the factory job of building ${building.id}: factory jobs are stored from roadmap item P3-03`,
         )
       }
-      if (
-        building.upgrade !== null &&
-        building.upgrade.finishAt !== building.upgrade.startedAt + this.upgradeDurationMs
-      ) {
-        throw new Error(
-          `cannot store the upgrade of building ${building.id}: it must finish ${this.upgradeDurationMs} ms after it starts`,
-        )
-      }
     }
   }
 
@@ -241,13 +248,7 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
       } else if (buildingChanged(before, building)) {
         await tx
           .update(stationBuildings)
-          .set({
-            buildingType: building.buildingType,
-            slotIndex: building.slotIndex,
-            level: building.level,
-            upgradeStartedAt: building.upgrade ? new Date(building.upgrade.startedAt) : null,
-            updatedAt: writtenAt,
-          })
+          .set({ ...buildingColumns(building), updatedAt: writtenAt })
           .where(and(eq(stationBuildings.id, building.id), eq(stationBuildings.stationId, next.id)))
       }
     }
@@ -257,10 +258,7 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
         inserted.map((building) => ({
           id: building.id,
           stationId: next.id,
-          buildingType: building.buildingType,
-          slotIndex: building.slotIndex,
-          level: building.level,
-          upgradeStartedAt: building.upgrade ? new Date(building.upgrade.startedAt) : null,
+          ...buildingColumns(building),
           createdAt: writtenAt,
           updatedAt: writtenAt,
         })),

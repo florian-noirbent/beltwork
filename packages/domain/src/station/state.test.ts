@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { toQuantity, type Quantity } from '../quantity.js'
 import { expectDomainError } from '../test-support/expect-domain-error.js'
+import { blockedJob } from '../test-support/factory-jobs.js'
 import {
   assertStationState,
+  findBuiltStationBuilding,
   findStationBuilding,
   stationBuildingLevels,
   stationBuildingStatus,
@@ -58,8 +60,12 @@ function withRefinery(changes: Partial<StationBuildingState>): StationState {
   return withState({ buildings: [docks, { ...refinery, ...changes }] })
 }
 
+/** The refinery of the fixture under construction: level 0 with its timer running. */
+const constructingRefinery: StationBuildingState = { ...refinery, level: 0 }
+
 describe('stationBuildingStatus', () => {
-  it('is upgrading while an upgrade runs and idle otherwise', () => {
+  it('is constructing at level 0, upgrading while an upgrade runs and idle otherwise', () => {
+    expect(stationBuildingStatus(constructingRefinery)).toBe('constructing')
     expect(stationBuildingStatus(refinery)).toBe('upgrading')
     expect(stationBuildingStatus(docks)).toBe('idle')
   })
@@ -83,9 +89,26 @@ describe('findStationBuilding', () => {
   })
 })
 
+describe('findBuiltStationBuilding', () => {
+  it('finds the building of a type once it is built, upgrading or not', () => {
+    expect(findBuiltStationBuilding(station, 'refinery')).toBe(refinery)
+    expect(findBuiltStationBuilding(station, 'mining_docks')).toBe(docks)
+    expect(findBuiltStationBuilding(station, 'assembler')).toBeUndefined()
+  })
+
+  it('finds nothing while the building is under construction', () => {
+    const state = withState({ buildings: [docks, constructingRefinery] })
+    expect(findStationBuilding(state, 'refinery')).toBe(constructingRefinery)
+    expect(findBuiltStationBuilding(state, 'refinery')).toBeUndefined()
+  })
+})
+
 describe('assertStationState', () => {
   it('accepts a valid station, also one with no building and no inventory', () => {
     expect(() => assertStationState(station)).not.toThrow()
+    expect(() =>
+      assertStationState(withState({ buildings: [docks, constructingRefinery] })),
+    ).not.toThrow()
     expect(() =>
       assertStationState(withState({ buildings: [], inventory: new Map() })),
     ).not.toThrow()
@@ -104,7 +127,12 @@ describe('assertStationState', () => {
       'an upgrade that ends before it starts',
       withRefinery({ upgrade: { startedAt: 7, finishAt: 6 } }),
     ],
-    ['level 0', withRefinery({ level: 0 })],
+    ['level 0 without a running construction', withRefinery({ level: 0, upgrade: null })],
+    ['a negative level', withRefinery({ level: -1 })],
+    [
+      'a factory job on a building under construction',
+      withRefinery({ level: 0, job: blockedJob('refine_ore') }),
+    ],
     ['a fractional level', withRefinery({ level: 1.5 })],
     ['slot 0', withState({ buildings: [{ ...docks, slotIndex: 0 }] })],
     ['a fractional slot', withRefinery({ slotIndex: 4.5 })],
