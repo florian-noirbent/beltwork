@@ -18,13 +18,43 @@ export const MIN_BASE_VALUE_CREDITS = 100
 /** Category tags of a resource. `raw` resources come from asteroids, the others are produced. */
 export const resourceTagSchema = z.enum(['raw', 'component', 'advanced_component'])
 
+/** Cubic centimetres in one cubic metre. Storage counts volumes in whole cm3 (ADR-0007, section 3). */
+export const CUBIC_CENTIMETRES_PER_CUBIC_METRE = 1_000_000
+
+/**
+ * How far a volume in cm3 may lie from a whole number and still count as that whole number. A
+ * decimal such as `0.0007` has no exact binary form, so its product with
+ * {@link CUBIC_CENTIMETRES_PER_CUBIC_METRE} can miss the whole number by a tiny amount.
+ */
+const WHOLE_CM3_TOLERANCE = 1e-6
+
+/**
+ * Whether a volume in cubic metres is a whole number of cubic centimetres, such as `0.0007` (700
+ * cm3) and unlike `0.0000015` (1.5 cm3).
+ *
+ * @param volumeM3 A volume in cubic metres.
+ * @returns `true` when `volumeM3 * 1 000 000` is a whole number.
+ */
+export function isWholeCubicCentimetres(volumeM3: number): boolean {
+  const cm3 = volumeM3 * CUBIC_CENTIMETRES_PER_CUBIC_METRE
+  return Math.abs(cm3 - Math.round(cm3)) <= WHOLE_CM3_TOLERANCE
+}
+
 export const resourceDefinitionSchema = z.strictObject({
   id: idSchema,
   name: textSchema,
   ...iconFieldsShape,
   tags: z.array(resourceTagSchema).min(1, 'must list at least one tag'),
+  /** Mass of one unit. Descriptive: mass is not a storage constraint (ADR-0007, section 8). */
   base_mass_kg: positiveNumberSchema,
-  base_volume_m3: positiveNumberSchema,
+  /**
+   * Room one unit takes in storage, a whole number of cubic centimetres given in m3 (ADR-0007,
+   * section 8). Read by the storage rules of the domain.
+   */
+  base_volume_m3: positiveNumberSchema.refine(
+    isWholeCubicCentimetres,
+    'must be a whole number of cubic centimetres (a multiple of 0.000001 m3)',
+  ),
   /**
    * Reference value of one unit, in whole credits, at least {@link MIN_BASE_VALUE_CREDITS}. Hub
    * base prices and contract rewards are set around it. No code reads it yet.
@@ -35,17 +65,9 @@ export const resourceDefinitionSchema = z.strictObject({
     .min(MIN_BASE_VALUE_CREDITS, `must be at least ${String(MIN_BASE_VALUE_CREDITS)} credits`),
 })
 
-/** How inventory capacity is measured. Descriptive: capacity is not simulated yet. */
-export const inventoryModelSchema = z.strictObject({
-  primary_capacity_metric: z.enum(['volume_m3', 'mass_kg']),
-  secondary_metric: z.enum(['volume_m3', 'mass_kg']),
-  model: z.literal('list_quantity'),
-})
-
 /** Schema of `gameconfig/resources.json`: the item and resource catalog. */
 export const resourcesConfigSchema = z
   .strictObject({
-    inventory_model: inventoryModelSchema,
     resources: z.array(resourceDefinitionSchema).min(1, 'must define at least one resource'),
     ...iconFamilyShape,
   })
@@ -64,18 +86,8 @@ export const resourcesConfigSchema = z
         'tag',
       )
     })
-    if (
-      config.inventory_model.primary_capacity_metric === config.inventory_model.secondary_metric
-    ) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['inventory_model', 'secondary_metric'],
-        message: 'must differ from primary_capacity_metric',
-      })
-    }
   })
 
 export type ResourceTag = z.infer<typeof resourceTagSchema>
 export type ResourceDefinition = z.infer<typeof resourceDefinitionSchema>
-export type InventoryModel = z.infer<typeof inventoryModelSchema>
 export type ResourcesConfig = z.infer<typeof resourcesConfigSchema>

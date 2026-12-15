@@ -51,6 +51,7 @@ const EXPECTED_STATUS: ReadonlyArray<readonly [ApiErrorCode, number]> = [
   ['building_type_already_exists', 409],
   ['building_already_upgrading', 409],
   ['no_available_mining_rig', 409],
+  ['storage_full', 409],
   ['operation_not_recallable', 409],
   ['wallet_not_found', 404],
   ['idempotency_key_reused', 422],

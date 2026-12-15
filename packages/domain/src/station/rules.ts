@@ -1,5 +1,6 @@
 import type { DeepReadonly, GameCatalog, LevelScaling } from '@beltwork/game-config'
 import { findLevelScaling } from '../buildings/level-scaling.js'
+import { cubicMetresToWholeCm3, type StorageRules } from './storage.js'
 
 /** One input or output line of a blueprint: a whole number of units of one resource. */
 export interface RecipeLine {
@@ -44,22 +45,28 @@ export interface StationRules {
   readonly blueprints: ReadonlyMap<string, FactoryBlueprint>
   /** The stats of every building type that runs at least one blueprint, by building type. */
   readonly factoryBuildings: ReadonlyMap<string, FactoryBuildingRules>
+  /** Unit volumes and storage capacity (ADR-0007, section 8). */
+  readonly storage: StorageRules
 }
 
 /** The part of the catalog that {@link stationRulesFromCatalog} reads. */
 export type StationRulesCatalog = {
-  readonly config: Pick<GameCatalog['config'], 'blueprints' | 'buildings'>
+  readonly config: Pick<GameCatalog['config'], 'blueprints' | 'buildings' | 'resources'>
 }
 
 /**
  * Builds the station rules from the validated game catalog: the blueprints of `blueprints.json`,
  * and for each building that runs one, its `level_scaling` entries of the stats that
- * `global_rules.speed_scaling_stat` and `global_rules.efficiency_scaling_stat` name.
+ * `global_rules.speed_scaling_stat` and `global_rules.efficiency_scaling_stat` name; the
+ * `base_volume_m3` of every resource of `resources.json` in whole cubic centimetres, and the
+ * `level_scaling` entry of every building that scales the stat that
+ * `station_constraints.storage_capacity_stat` of `buildings.json` names.
  *
  * @example
  * // At API boot, next to the catalog:
  * const stationRules = stationRulesFromCatalog(catalog)
  * // stationRules.factoryBuildings.get('refinery')?.speed.stat === 'production_speed_multiplier'
+ * // stationRules.storage.volumesCm3.get('metals') === 800
  *
  * @param catalog The validated catalog (`loadGameCatalog`), or any value with its `config`.
  * @returns The station rules.
@@ -106,6 +113,31 @@ export function stationRulesFromCatalog(catalog: StationRulesCatalog): StationRu
       ]),
     ),
     factoryBuildings,
+    storage: storageRulesFromCatalog(catalog),
+  }
+}
+
+/**
+ * The storage rules of the catalog. Config refuses a volume that is not a whole number of cm3, so
+ * the conversion only removes the binary error of the decimal value.
+ */
+function storageRulesFromCatalog(catalog: StationRulesCatalog): StorageRules {
+  const capacityStat = catalog.config.buildings.station_constraints.storage_capacity_stat
+  const capacityScaling = new Map<string, DeepReadonly<LevelScaling>>()
+  for (const building of catalog.config.buildings.buildings) {
+    const scaling = findLevelScaling(building.level_scaling, capacityStat)
+    if (scaling !== undefined) {
+      capacityScaling.set(building.id, scaling)
+    }
+  }
+  return {
+    volumesCm3: new Map(
+      catalog.config.resources.resources.map((resource): [string, number] => [
+        resource.id,
+        cubicMetresToWholeCm3(resource.base_volume_m3),
+      ]),
+    ),
+    capacityScaling,
   }
 }
 

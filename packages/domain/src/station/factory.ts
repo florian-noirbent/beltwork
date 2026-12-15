@@ -16,8 +16,8 @@ export const FULL_STATION_FACTOR = 1
  * Why a job cannot start its next cycle (ADR-0006, section 5). When both hold, the reason is
  * `storage_full`.
  *
- * - `storage_full`: the station's storage is over capacity. Capacity is unlimited until roadmap
- *   item `P4-02`, so this reason does not occur yet.
+ * - `storage_full`: the station is over capacity: its storage use is above its storage capacity
+ *   (ADR-0007, section 8, `isStationOverCapacity`).
  * - `missing_inputs`: the inventory lacks at least one input of one cycle.
  */
 export const FACTORY_BLOCKED_REASONS = ['storage_full', 'missing_inputs'] as const
@@ -179,21 +179,31 @@ export function cycleOutput(
 }
 
 /**
- * Why the next cycle of a job cannot start, or `null` when it can (ADR-0006, section 5). Storage
- * capacity is unlimited until roadmap item `P4-02`, which adds the `storage_full` check here, so
- * today the one reason is `missing_inputs`.
+ * Why the next cycle of a job cannot start, or `null` when it can (ADR-0006, section 5): the
+ * station is over capacity (`storage_full`, ADR-0007, section 8), or it lacks an input
+ * (`missing_inputs`). When both hold, the reason is `storage_full`. The start pass on a state and
+ * its fast path on `FactoryFloor` both call it.
  *
  * @example
- * factoryStartBlocker(blueprint.inputs, (line) => inventory.get(line.resourceKey) ?? 0)
+ * factoryStartBlocker(
+ *   blueprint.inputs,
+ *   (line) => inventory.get(line.resourceKey) ?? 0,
+ *   isStationOverCapacity(state, rules),
+ * )
  *
  * @param inputs The input lines of the blueprint, in any form that carries the amount.
  * @param held The amount the station holds of a line's resource, 0 when it has none.
+ * @param overCapacity Whether the station is over capacity at the job's turn in the start pass.
  * @returns The reason, or `null`.
  */
 export function factoryStartBlocker<Line extends { readonly amount: number }>(
   inputs: readonly Line[],
   held: (line: Line) => number,
+  overCapacity: boolean,
 ): FactoryBlockedReason | null {
+  if (overCapacity) {
+    return 'storage_full'
+  }
   for (const input of inputs) {
     if (held(input) < input.amount) {
       return 'missing_inputs'

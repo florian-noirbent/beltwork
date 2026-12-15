@@ -13,6 +13,7 @@ import { buildTestServer, buildTestServerWithServices } from '../test/testServer
 import type { AuthenticatedSessionResponse, StationSnapshotResponse } from '@beltwork/contracts'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
+import { buildStorage } from '../test/stationFixtures.js'
 
 type JournalEntryRow = {
   importance: string
@@ -87,6 +88,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
+      await buildStorage(app, cookiePair)
       expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
@@ -169,6 +171,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
+      await buildStorage(app, cookiePair)
 
       const [targetAsteroid] = await db
         .insert(asteroid)
@@ -246,6 +249,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
+      await buildStorage(app, cookiePair)
 
       const [targetAsteroid] = await db
         .insert(asteroid)
@@ -340,6 +344,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
+      await buildStorage(app, cookiePair)
 
       const stationResponse = await app.inject({
         method: 'GET',
@@ -425,6 +430,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
+      await buildStorage(app, cookiePair)
       expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
@@ -575,6 +581,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
+      await buildStorage(app, cookiePair)
       expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
@@ -711,6 +718,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
+      await buildStorage(app, cookiePair)
       expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
@@ -856,6 +864,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
+      await buildStorage(app, cookiePair)
       expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
@@ -1003,6 +1012,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
+      await buildStorage(app, cookiePair)
       expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
@@ -1103,6 +1113,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
+      await buildStorage(app, cookiePair)
 
       const stationResponse = await app.inject({
         method: 'GET',
