@@ -1,4 +1,5 @@
 import type { MiningJournalEntry } from '../mining/journal.js'
+import type { FactoryBlockedReason } from './factory.js'
 
 /**
  * A building finished an upgrade and reached its next level.
@@ -60,16 +61,59 @@ export interface TradeTripReturnedEntry {
 }
 
 /**
+ * A factory job in batch mode ran the last cycle of its target and became `completed` (ADR-0006,
+ * section 3). A continuous job never finishes, and a cycle that is not the last writes no entry.
+ */
+export interface FactoryBatchFinishedEntry {
+  readonly kind: 'factory_batch_finished'
+  /** Instant of the change: the end of the last cycle, in whole milliseconds since the epoch. */
+  readonly occurredAt: number
+  /** Id of the building that runs the job. */
+  readonly buildingId: string
+  /** Building id in `buildings.json`, such as `refinery`. */
+  readonly buildingType: string
+  /** Blueprint id in `blueprints.json`. */
+  readonly blueprintId: string
+  /** Cycles the batch ran: its target. */
+  readonly cyclesCompleted: number
+}
+
+/**
+ * A factory job became blocked (ADR-0006, section 5): the start pass could not start its next
+ * cycle, and the job was not blocked for that reason already. A job that stays blocked writes no
+ * second entry, however often the start pass tries it again; one that unblocks and blocks again
+ * writes one entry per block, and a blocked job whose reason changes writes one with the new
+ * reason.
+ */
+export interface FactoryBlockedEntry {
+  readonly kind: 'factory_blocked'
+  /** Instant of the change: the instant of the start pass, in whole milliseconds since the epoch. */
+  readonly occurredAt: number
+  /** Id of the building that runs the job. */
+  readonly buildingId: string
+  /** Building id in `buildings.json`, such as `refinery`. */
+  readonly buildingType: string
+  /** Blueprint id in `blueprints.json`. */
+  readonly blueprintId: string
+  /** Why the job cannot start its next cycle. */
+  readonly reason: FactoryBlockedReason
+}
+
+/**
  * Something that happened to a station by itself while it was simulated, for the player's journal.
  * The domain says what happened and when; the application turns an entry into a journal row (event
  * type, display text in the player's catalog terms, metadata). Each term of the simulation that
  * writes to the journal adds its own entry kind here: the construction and upgrade completions,
- * the mining phase end with the arrival and the return of a rig (`MiningJournalEntry`), and the
- * arrival and the return of a trade trip.
+ * the mining phase end with the arrival and the return of a rig (`MiningJournalEntry`), the
+ * arrival and the return of a trade trip, and the factory changes: a batch that finishes and a job
+ * that becomes blocked. A factory cycle that ends or starts writes no entry, so a long absence
+ * gives one entry per change of a job, not one per cycle.
  */
 export type StationJournalEntry =
   | BuildingConstructionCompletedEntry
   | BuildingUpgradeCompletedEntry
+  | FactoryBatchFinishedEntry
+  | FactoryBlockedEntry
   | MiningJournalEntry
   | TradeTripArrivedEntry
   | TradeTripReturnedEntry

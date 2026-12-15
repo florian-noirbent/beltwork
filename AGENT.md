@@ -34,7 +34,8 @@ documents that match the code matter as much as features.
 - **Inventory and journal.** The station keeps an inventory, seeded from the starting kit in
   `gameconfig/new-station.json`. Every amount is a whole number of units (D3,
   [ADR-0004](docs/adr/0004-quantities-and-data-policy.md)). A journal page lists the station's
-  events, and banners announce completions.
+  events, and banners announce the new ones: completions, and warnings such as a factory job
+  that became blocked.
 - **Storage capacity.** The storage building's level gives the station a capacity, and every unit
   takes its volume ([ADR-0007](docs/adr/0007-station-constraints.md), section 8). While the
   inventory takes more room than the capacity, no rig can be launched (`409 storage_full`) and the

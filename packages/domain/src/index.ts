@@ -157,6 +157,8 @@ export {
 export type {
   BuildingConstructionCompletedEntry,
   BuildingUpgradeCompletedEntry,
+  FactoryBatchFinishedEntry,
+  FactoryBlockedEntry,
   StationJournalEntry,
   TradeTripArrivedEntry,
   TradeTripReturnedEntry,

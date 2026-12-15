@@ -1561,7 +1561,7 @@ cycles in memory in time order, so no database event exists per cycle.
   remainder of zero is not stored in `outputRemainders`, and a batch that completes drops its
   remainders (ADR-0006, section 3). `removeUnrunnableFactoryJobs` removes a job whose
   blueprint the config no longer runs in its building; the simulation throws
-  `invalid_station_state` for such a job. Factory changes write no journal entry: `P3-07` adds
+  `invalid_station_state` for such a job. Factory changes wrote no journal entry: `P3-07` added
   them. `nextChangeAt` still reports every cycle end, so the wake event is due at each one until
   `P3-08` separates the wake instant: the wake may be due later than the next change of the state
   when no one outside the station sees the changes before it (ADR-0003, section 3, amended). The
@@ -1629,7 +1629,7 @@ cycles in memory in time order, so no database event exists per cycle.
   `factory_jobs` columns; the body schema only asks for a whole number of at least 1. The start
   pass is not called by each command: the settle use case runs `runStartPass` after every
   command (`application/settle-station.ts`), so the build and upgrade commands, and those that
-  replace them, get it too, and the entries it will return from `P3-07` reach the journal. The
+  replace them, get it too, and the entries it returns since `P3-07` reach the journal. The
   rig-returned handler needs nothing more: with `P5-09`, which merged first, a rig's return is a
   term of the simulation that credits the cargo before the start pass of the same instant, so the
   `startPassOnly` settle that the branch first added after the handler was dropped at the merge.
@@ -1691,11 +1691,41 @@ cycles in memory in time order, so no database event exists per cycle.
 
 ### P3-07 Production in the journal
 
-- **Scope:** Replace the hard-coded `JOURNAL_EVENT_TYPE_VALUES` with a registry. Add entries for
+- **Scope:** Replace the hard-coded `JOURNAL_EVENT_TYPES` with a registry. Add entries for
   batch finished and factory blocked, as `StationJournalEntry` kinds that the factory terms of
   `P3-02` return (from the fast path `skipAhead` as well) and that the settle use case turns into
   rows. Entries are written on state change only, so a long absence produces one line per change,
   not one per cycle.
+- **As built:** the registry is `JOURNAL_EVENT_TYPE_REGISTRY` (`packages/contracts/src/journal.ts`),
+  an object from each journal event type to its definition, today its `label`, in the order of
+  the journal page's filter chips. `JournalEventType` is its key type, and `JOURNAL_EVENT_TYPES`
+  (the values of the `event_type` filter) its keys, so the filter, the type of the rows the settle
+  writes (`StationJournalRecord.eventType`) and the web client's labels all come from it. It holds
+  the six earlier types, those of the trade trips of `P6-13` included, and two new ones:
+  `station.factory.batch.finished.v1` and `station.factory.blocked.v1`. The web client reads the
+  labels through `features/journal/journalEventTypes.ts`, which replaces the filter list of
+  `JournalPage` and the label function of the banners; the banners of trade trips now say `Trade
+arrival` and `Trade return`, the page's labels, instead of `Trade`. The domain kinds are
+  `factory_batch_finished` (dated at the end of the batch's last cycle, with the cycles run) and
+  `factory_blocked` (dated at the start pass that blocked the job, with the reason). `FactoryFloor`
+  writes them, so the per-instant terms, the fast path `skipAhead` and `runStartPass` return the
+  same entries; a blocked entry is written when a job becomes blocked or its reason changes, never
+  while it stays blocked, so a job blocked by the command that placed it without inputs gets one
+  too. A job that resumes and blocks again writes one entry per block, so a factory that a slower
+  one feeds writes one each time it waits: with the test rules, a level 10 assembler fed by a
+  level 1 refinery writes 386 entries in 8 hours for 540 cycles, which a test of
+  `simulate-factory.test.ts` states as a known gap. The acceptance below holds for a job with
+  enough inputs and for factories of the same level, where the refinery is the faster one.
+  Nothing summarises the waits yet: that needs a rule for what one line stands for, which is the
+  summary of an oscillating condition that `P4-07` builds, so `P4-07` now names this case. No
+  player meets it before then, since the web client has no factory panel until `P3-06`. The
+  banner of a `warning` entry, such as a blocked job, reads `Needs attention` beside its badge
+  instead of `Completion registered` (`journalBannerTagline`). The settle use case
+  needed no change beyond its comments: it already wrote the entries of the simulation and of the
+  start pass. The API maps the new kinds in `application/factory-journal-records.ts` (a batch is
+  `important`, a block a `warning`). `services/journal.service.ts` lost the unused
+  `createPlayerJournalEntry`, which wrote any event type string, and `routes/journal.routes.ts`
+  needed no change, since its filter is the contract's.
 - **Files:** `packages/domain/src/station/journal.ts` and the factory terms, the settle use case,
   `services/journal.service.ts`, `routes/journal.routes.ts`, contracts,
   `apps/web/src/pages/JournalPage.tsx`.
@@ -1950,11 +1980,16 @@ is what creates trade.
 ### P4-07 Constraint warnings in the journal
 
 - **Scope:** `warning` entries when throttling starts, storage goes over capacity or water runs
-  out, and `info` entries when the condition clears. Written on transitions only.
+  out, and `info` entries when the condition clears. Written on transitions only. Summarise an
+  oscillating condition, and with the same rule the `factory_blocked` entries of `P3-07`: a
+  factory that a slower one feeds blocks and resumes at almost every cycle and writes one entry
+  per wait today (386 in 8 hours in the test that `P3-07` left in `simulate-factory.test.ts`,
+  which this item replaces). The summary must keep the journal of a settle independent of where
+  the settle stops, as the entries of `P3-07` are.
 - **Files:** `packages/domain/src/station/journal.ts` (new entry kinds), the terms that write
-  them, journal registry.
+  them, `packages/domain/src/station/factory-floor.ts`, journal registry.
 - **Acceptance:** Test: an oscillating condition over a long absence is summarised, not listed
-  cycle by cycle.
+  cycle by cycle, and so are the waits of a factory that a slower one feeds.
 - **Depends on:** P4-04, P3-07. **Lane:** D.
 
 ### P4-08 Balance pass on constraints
@@ -3458,9 +3493,10 @@ owner confirmed (D32, point 4).
   (`createStationPorts` builds both), reads the balances through it (zero for a player without
   accounts), and posts one `transit_release` transaction per arrived trip. Its save refuses a trip
   that it did not load, so `P6-05` extends it to insert its trip rows (or writes them after the
-  save) and posts the commit's own transaction. The journal registry of `P3-07` does not exist yet:
-  the event types `station.trade.trip.arrived.v1` and `station.trade.trip.returned.v1` join
-  `JOURNAL_EVENT_TYPES` in the contracts and the journal page's filters. Tests insert trips with
+  save) and posts the commit's own transaction. The event types `station.trade.trip.arrived.v1`
+  and `station.trade.trip.returned.v1` joined `JOURNAL_EVENT_TYPES` in the contracts and the
+  journal page's filters, since the journal registry of `P3-07` did not exist yet; `P3-07` moved
+  them into it with the other types. Tests insert trips with
   `test/tradeTripFixtures.ts`, which also posts the commit's ledger transaction;
   `services/trade-trip-settle.test.ts` holds the acceptance tests with the API, and
   `station/simulate.property.test.ts` the split invariance with a trip and an upgrade, and with a

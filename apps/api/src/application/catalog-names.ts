@@ -23,6 +23,17 @@ export function resolveResourceDisplayName(catalog: GameCatalog, resourceKey: st
 }
 
 /**
+ * Display name of a blueprint for journal text.
+ *
+ * @param catalog Game catalog.
+ * @param blueprintId Blueprint id stored on a factory job.
+ * @returns The configured name, or the id itself for a blueprint that is not in the config any more.
+ */
+export function resolveBlueprintDisplayName(catalog: GameCatalog, blueprintId: string): string {
+  return catalog.blueprintsById.get(blueprintId)?.name ?? blueprintId
+}
+
+/**
  * Display name of a hub for journal text.
  *
  * @param catalog Game catalog.

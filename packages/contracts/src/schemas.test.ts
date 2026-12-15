@@ -25,7 +25,13 @@ import {
   type Hub,
   type HubCommodity,
 } from './hub.js'
-import { journalEventsQuerySchema, journalEventsResponseSchema } from './journal.js'
+import {
+  JOURNAL_EVENT_TYPE_REGISTRY,
+  JOURNAL_EVENT_TYPES,
+  journalEventsQuerySchema,
+  journalEventsResponseSchema,
+  journalEventTypeSchema,
+} from './journal.js'
 import {
   walletEntriesQuerySchema,
   walletEntriesResponseSchema,
@@ -222,6 +228,36 @@ describe('request schemas', () => {
         player_id: 'ignored',
       }),
     ).toEqual({ asteroid_id: stationSnapshot.id })
+  })
+})
+
+describe('journal event type registry', () => {
+  it('lists every registered type, in the order of the registry', () => {
+    expect(JOURNAL_EVENT_TYPES).toEqual([
+      'station.building.construction.completed.v1',
+      'station.building.upgrade.finalize.v1',
+      'station.mining.rig.arrived.v1',
+      'station.mining.rig.returned.v1',
+      'station.trade.trip.arrived.v1',
+      'station.trade.trip.returned.v1',
+      'station.factory.batch.finished.v1',
+      'station.factory.blocked.v1',
+    ])
+  })
+
+  it('accepts exactly the registered types as filter values', () => {
+    for (const eventType of JOURNAL_EVENT_TYPES) {
+      expect(journalEventTypeSchema.parse(eventType)).toBe(eventType)
+    }
+    expect(journalEventTypeSchema.safeParse('station.unknown.v1').success).toBe(false)
+  })
+
+  it('gives every type a label of its own', () => {
+    const labels = JOURNAL_EVENT_TYPES.map(
+      (eventType) => JOURNAL_EVENT_TYPE_REGISTRY[eventType].label,
+    )
+    expect(labels.every((label) => label.length > 0)).toBe(true)
+    expect(new Set(labels).size).toBe(labels.length)
   })
 })
 
