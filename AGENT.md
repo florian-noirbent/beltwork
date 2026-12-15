@@ -37,10 +37,11 @@ documents that match the code matter as much as features.
 - **Storage capacity.** The storage building's level gives the station a capacity, and every unit
   takes its volume ([ADR-0007](docs/adr/0007-station-constraints.md), section 8). While the
   inventory takes more room than the capacity, no rig can be launched (`409 storage_full`) and the
-  factory rules of the domain start no cycle, but nothing is lost: a rig's cargo arrives in full. A station without
-  storage has no capacity, so a new player builds storage before their first launch until the
-  starter station of roadmap item `P2-07`. The web client does not show the capacity yet
-  (`P4-06`).
+  factory rules of the domain start no cycle, but nothing is lost: a rig's cargo arrives in full.
+  A station without storage has no capacity, so a new player builds storage before their first
+  launch until the starter station of roadmap item `P2-07`. The web client does not show the
+  capacity yet (`P4-06`); its asteroid panel names the cause of a launch refused with
+  `storage_full`.
 - **Credits.** Every new player gets a wallet with the starting credits of
   `gameconfig/new-station.json`, paid from the world's treasury through a double-entry ledger
   ([ADR-0008](docs/adr/0008-currency-and-ledger.md)). `GET /v1/wallet` and

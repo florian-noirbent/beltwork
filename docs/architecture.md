@@ -802,9 +802,10 @@ commands follow the same load, call and save steps with `launchMiningOperation` 
    operations are fewer than `mining_rig_capacity`, which the `mining_docks` level gives), the
    asteroid must exist and not be depleted, and the settled station must not be over its storage
    capacity (`409 storage_full`, `isStationOverCapacity`, ADR-0007, section 8). A rig that is
-   already out is never stopped by the capacity, and its cargo arrives in full. The request inserts an operation in
-   `flying_to_destination`, with the rig's cargo capacity and the player's latest scan of the
-   asteroid, and the arrival event, due after the travel time (distance over the rig speed).
+   already out is never stopped by the capacity, and its cargo arrives in full. The request
+   inserts an operation in `flying_to_destination`, with the rig's cargo capacity and the
+   player's latest scan of the asteroid, and the arrival event, due after the travel time
+   (distance over the rig speed).
 2. Arrival, mining and return run in the handlers above. Mining lasts the time the rig needs to
    mine `quantity_target` at the rig's mining speed. The return lasts the full travel time.
 3. Recall (`PATCH /v1/mining/operations/:operationId` with `{ action: 'recall' }`), allowed in
@@ -999,10 +1000,11 @@ constraints and the market to it.
   `StationRules`, which `stationRulesFromCatalog(catalog)` builds from the catalog's
   `blueprints.json`, `buildings.json` and `resources.json` (the stats named by
   `global_rules.speed_scaling_stat`, `global_rules.efficiency_scaling_stat` and
-  `station_constraints.storage_capacity_stat`, and the volume of each resource). It is passed like the time, rather than built into the
-  terms, so `STATION_TERMS` is a list of constants and a test passes small rules of its own. The
-  API builds it once at boot, next to the catalog, in `loadApiGameConfig`, and the settle use
-  case passes it to the simulation (`SettleStationDeps.stationRules`).
+  `station_constraints.storage_capacity_stat`, and the volume of each resource). It is passed
+  like the time, rather than built into the terms, so `STATION_TERMS` is a list of constants and
+  a test passes small rules of its own. The API builds it once at boot, next to the catalog, in
+  `loadApiGameConfig`, and the settle use case passes it to the simulation
+  (`SettleStationDeps.stationRules`).
 - Errors: `DomainError` has no status. `registerContractRoute` turns one into the `ApiError` its
   code maps to in `DOMAIN_ERROR_API_CODES` (`apps/api/src/errors/domain-error.ts`). That table is
   typed over every `DomainErrorCode`, so a new domain code does not compile until the API decides

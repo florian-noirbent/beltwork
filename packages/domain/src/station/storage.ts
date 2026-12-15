@@ -95,7 +95,7 @@ export function unitVolumeCm3(resourceKey: string, storage: StorageRules): numbe
  * The storage use of an inventory in cubic centimetres (ADR-0007, section 8): the sum of
  * `amount * volume` over its rows. Only what the inventory holds counts: cargo on its way, inputs
  * held by a running cycle and a consumption remainder do not. The sum is exact while it stays
- * below 2^53 cm3 (about 9 billion m3); {@link isOverCapacity} compares without that bound.
+ * below 2^53 cm3 (about 9 billion m3); {@link exceedsCapacity} compares without that bound.
  *
  * @example
  * // 40 000 metals of 800 cm3 and 28 010 water of 1 000 cm3.

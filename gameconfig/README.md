@@ -60,11 +60,11 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
 
 - `resources[]`: `id`, `name`, `icon`, `icon_visual_description`, `tags` (`raw`, `component`,
   `advanced_component`), `base_mass_kg`, `base_volume_m3` (the room one unit takes in storage, a
-  whole number of cubic centimetres written in m3, such as `0.0007` for 700 cm3), `base_value_credits` (reference value
-  of one unit, in whole credits, at least 100 so that the cheapest unit is worth about 100 credits
-  and the rounding of the price of a trade line, at most one credit, is at most one percent of the
-  reference value of one unit; the base prices of `hubs.json` are set around it, and contract
-  rewards will be). Used by: journal text (`name`), the catalog route `GET /v1/catalog` (`id`,
+  whole number of cubic centimetres written in m3, such as `0.0007` for 700 cm3),
+  `base_value_credits` (reference value of one unit, in whole credits, at least 100 so that the
+  cheapest unit is worth about 100 credits and the rounding of the price of a trade line, at most
+  one credit, is at most one percent of the reference value of one unit; the base prices of
+  `hubs.json` are set around it, and contract rewards will be). Used by: journal text (`name`), the catalog route `GET /v1/catalog` (`id`,
   `name`, `icon`, `tags`, which the web client shows), and the storage rules of the domain
   (`base_volume_m3`, see "Power, heat, water and storage" below). The rest is descriptive: mass is
   not a storage constraint. Volume is the only capacity metric
