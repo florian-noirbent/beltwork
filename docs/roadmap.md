@@ -1573,6 +1573,17 @@ multiplies its importance.
 
 - **Scope:** Query stations with player names in one join, select only needed columns, accept an
   optional bounding box, and stop loading the whole `players` table.
+- **As built:** `GET /v1/map` takes an optional `bbox=min_x,min_y,max_x,max_y` query parameter of
+  integer map coordinates, bounds included (`mapQuerySchema` in `packages/contracts/src/map.ts`),
+  and answers `400 invalid_payload` for a malformed box. The box filters stations and asteroids;
+  `world_bounds` stays the whole world. `services/map.service.ts` is the read model:
+  `getMapSnapshot(services, scope)` runs one `MapReader` per part of the map, `readMapStations`
+  (stations joined to `players`) and `readMapAsteroids` (live asteroids with a left join to the
+  reader's own scans), so a read costs two queries. `P7-09` and `P7-11` each add one reader and one
+  response field. The single query value schema of the journal moved to `common.ts` to be shared.
+  The web `fetchMapSnapshot` takes an optional `MapArea`; the map page still loads the whole
+  world. The scale test is in `services/map.service.test.ts`: 500 stations and 2,000 asteroids,
+  with and without a box, read in exactly two queries counted by a Drizzle query logger.
 - **Files:** `services/map.service.ts`, `routes/map.routes.ts`, contracts,
   `apps/web/src/features/station/api.ts`.
 - **Acceptance:** Existing map route tests pass. A test with 2,000 asteroids and 500 stations

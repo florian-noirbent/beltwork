@@ -194,8 +194,23 @@ Contracts: `apiRoutes.map` (`packages/contracts/src/map.ts`). Both routes return
 
 | Method | Path                     | Contract       | Purpose                                                     | Input schemas                 | 200 body                     | Errors                                          |
 | ------ | ------------------------ | -------------- | ----------------------------------------------------------- | ----------------------------- | ---------------------------- | ----------------------------------------------- |
-| `GET`  | `/v1/map`                | `getMap`       | World bounds, stations and asteroids for the map view.      | none                          | `mapSnapshotResponseSchema`  | none                                            |
+| `GET`  | `/v1/map`                | `getMap`       | World bounds, stations and asteroids for the map view.      | query `mapQuerySchema`        | `mapSnapshotResponseSchema`  | `400 invalid_payload`                           |
 | `POST` | `/v1/asteroids/:id/scan` | `scanAsteroid` | Store or refresh the player's scan snapshot of an asteroid. | params `asteroidParamsSchema` | `asteroidScanResponseSchema` | `400 invalid_payload`, `404 asteroid_not_found` |
+
+### Map Query
+
+`mapQuerySchema` has one optional parameter, `bbox` (`mapBoundingBoxSchema`): four integer map
+coordinates separated by commas, in the order `min_x,min_y,max_x,max_y`, such as
+`GET /v1/map?bbox=0,0,2500,2500`. With it, `stations` and `asteroids` hold only the entries whose
+position lies inside the box, bounds included. Without it, they hold the whole world.
+`world_bounds` is always the whole world. The route answers `400 invalid_payload` when `bbox` does
+not have four values, when a value is not an integer, when a minimum is above its maximum, or when
+the parameter is given more than once.
+
+The route reads the map with one query for the stations, joined to their owners' names, and one
+query for the asteroids, joined to the reader's own scans (`getMapSnapshot` in
+`apps/api/src/services/map.service.ts`). The number of queries does not grow with the number of
+stations, players or asteroids, and the route takes no lock.
 
 ### Map Snapshot Response Shape
 
