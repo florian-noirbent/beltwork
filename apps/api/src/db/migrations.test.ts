@@ -457,10 +457,11 @@ describe.runIf(runDbTests)('migrations over existing rows', () => {
         )
         await pool.query(
           `insert into mining_operations (id, station_id, asteroid_id, status, cargo_capacity,
-             quantity, quantity_target, rig_power, distance_multiplier)
-           values ('00000000-0000-4000-8000-00000000f001', $1, $2, 'mining', 600, 0, 300, 1, 1),
+             quantity, quantity_target, rig_power, distance_multiplier, idempotency_key)
+           values ('00000000-0000-4000-8000-00000000f001', $1, $2, 'mining', 600, 0, 300, 1, 1,
+                   null),
                   ('00000000-0000-4000-8000-00000000f002', $1, $2, 'flying_to_destination', 600,
-                   0, 600, 1, 1)`,
+                   0, 600, 1, 1, 'never-written')`,
           [STATION_ID, ASTEROID_ID],
         )
       })
@@ -476,7 +477,8 @@ describe.runIf(runDbTests)('migrations over existing rows', () => {
       const columns = await pool.query<{ column_name: string; column_default: string | null }>(
         `select column_name, column_default from information_schema.columns
          where table_name = 'mining_operations'
-           and column_name in ('rig_power', 'distance_multiplier', 'mining_rate_units_per_min')`,
+           and column_name in ('rig_power', 'distance_multiplier', 'idempotency_key',
+             'mining_rate_units_per_min')`,
       )
       // The default only filled the existing rows: a launch always writes the rate.
       expect(columns.rows).toEqual([

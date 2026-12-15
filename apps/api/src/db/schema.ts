@@ -320,7 +320,6 @@ export const miningOperations = pgTable(
     estimatedAsteroidRemainingUnits: integer('estimated_asteroid_remaining_units'),
     asteroidRemainingUnitsAtLaunch: integer('asteroid_remaining_units_at_launch'),
     returnReason: text('return_reason'),
-    idempotencyKey: text('idempotency_key'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -332,9 +331,6 @@ export const miningOperations = pgTable(
     index('mining_operations_active_asteroid_idx')
       .on(table.asteroidId)
       .where(sql`${table.completedAt} is null`),
-    uniqueIndex('mining_operations_idempotency_key_unique_idx')
-      .on(table.idempotencyKey)
-      .where(sql`${table.idempotencyKey} is not null`),
     check('mining_operations_cargo_capacity_non_negative_chk', sql`${table.cargoCapacity} >= 0`),
     check('mining_operations_travel_ms_non_negative_chk', sql`${table.travelMs} >= 0`),
     check(

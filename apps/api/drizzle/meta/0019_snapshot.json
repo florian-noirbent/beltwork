@@ -1,5 +1,5 @@
 {
-  "id": "f3c08e93-3e02-46c6-950f-0eac278f47ed",
+  "id": "f78d695f-3d45-470a-9240-0b3f4324c24c",
   "prevId": "6b0184e6-aef7-4e1b-a627-a9a571750567",
   "version": "7",
   "dialect": "postgresql",
@@ -1314,12 +1314,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "idempotency_key": {
-          "name": "idempotency_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1420,22 +1414,6 @@
           ],
           "isUnique": false,
           "where": "\"mining_operations\".\"completed_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "mining_operations_idempotency_key_unique_idx": {
-          "name": "mining_operations_idempotency_key_unique_idx",
-          "columns": [
-            {
-              "expression": "idempotency_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"mining_operations\".\"idempotency_key\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
