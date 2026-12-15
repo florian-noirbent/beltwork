@@ -260,12 +260,6 @@
           "stat": "production_speed_multiplier",
           "base": 1,
           "per_level_multiplier": 1.1
-        },
-        {
-          "stat": "queue_slots",
-          "base": 1,
-          "per_level_add_every_n_levels": 3,
-          "add_value": 1
         }
       ],
       "icon_visual_description": "precision assembly bench with robotic arm and component tray, friendly utility aesthetic.",

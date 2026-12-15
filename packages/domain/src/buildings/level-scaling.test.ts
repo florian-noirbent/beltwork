@@ -41,7 +41,7 @@ describe('evaluateStat', () => {
 
   it('adds add_value once every per_level_add_every_n_levels levels above the first', () => {
     const scaling: LevelScaling = {
-      stat: 'queue_slots',
+      stat: 'max_active_rigs',
       base: 1,
       per_level_add_every_n_levels: 3,
       add_value: 1,
