@@ -795,8 +795,10 @@ Rules that go with the sequence:
   rows, then asteroid rows. A transaction locks at most one station. The event processor
   therefore locks the station first and claims the event row second, and treats an event that is
   gone or no longer due as superseded. Phase 6 adds two kinds of row at the end of this order: the
-  row of a trading hub (at most one per transaction), then system account rows of the ledger.
-  ADR-0009 defines the hub market within it. The order governs acquiring a lock that the
+  row of a trading hub or of a contract week (at most one of them per transaction), then system
+  account rows of the ledger. [ADR-0008](adr/0008-currency-and-ledger.md) defines the ledger,
+  [ADR-0009](adr/0009-hub-markets.md) the hub market and
+  [ADR-0011](adr/0011-delivery-contracts.md) the delivery contracts within it. The order governs acquiring a lock that the
   transaction does not hold yet. Rows covered by the station lock it already holds (the station
   row and the wake row among them) may be written at any point, so the save of step 5 comes last.
 - **Station-local settling.** Step 3 reads only rows the station owns. A value that comes from the

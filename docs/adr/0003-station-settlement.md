@@ -352,8 +352,8 @@ cycle. The row lock of that `UPDATE` on `players` is `FOR NO KEY UPDATE`, the mo
 takes, so it does not wait for an insert that references the player. No transaction that holds a
 station lock writes these rows, and the creation of a week counts them without locking them.
 
-ADR-0009 (`P6-01`) defines the hub market and the ledger entries within this order, and ADR-0011
-(`P6-01`) the delivery contracts and the cycler.
+ADR-0008 (`P6-01`) defines the ledger and its accounts within this order, ADR-0009 (`P6-01`) the
+hub market, and ADR-0011 (`P6-01`) the delivery contracts and the cycler.
 
 ### 6. Settling is station-local
 
