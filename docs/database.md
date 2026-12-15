@@ -557,6 +557,21 @@ Key constraints:
 | `effective_at`   | `timestamptz`       | Effective time of the command or settle that wrote the row (ADR-0003, section 2).          |
 | `created_at`     | `timestamptz`       | Insert timestamp.                                                                          |
 
+What the database does not enforce:
+
+- That a balance equals the sum of its entries. Nothing in the database ties `accounts.balance` to
+  `ledger_entries`: an `UPDATE` of a balance, or an `INSERT` of an account with a balance, written
+  beside `DrizzleLedger.post` would pass. The rule holds because `post` is the only writer, and
+  `apps/api/src/infra/ledger.property.test.ts` checks it.
+- That a movement follows the rule of its kind (a `starting_grant` from the treasury to a wallet,
+  and so on). `ledgerPostings` of `@beltwork/domain` checks it before `post` writes.
+- Anything against the owner of the tables or a superuser, and the API of the local stack connects
+  as both (`docker-compose.yml`). Both triggers can be switched off
+  (`ALTER TABLE ... DISABLE TRIGGER`, or `session_replication_role = replica` for a superuser), and
+  `TRUNCATE ledger_entries` alone empties the ledger and leaves every balance as it was. The
+  triggers guard against a bug in the API's code, not against someone with the database's
+  credentials.
+
 ### `sessions`
 
 Purpose: server-side auth sessions.
