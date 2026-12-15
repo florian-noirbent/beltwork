@@ -2,10 +2,13 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-15
+- **Amended:** 2026-12-15 (the owner made the power check on a mining launch a config rule, D34,
+  section 10)
 - **Roadmap decision:** D6 (power and heat model), D7 (storage overflow), D17 (reactor and life
-  support without water), and D34 (power check on a mining launch), which this record adds as a
-  recommended default for the owner to confirm. It also fixes the unit of the consumption
-  remainder of D3, and it settles the `storage_full` retry that section 5 of ADR-0006 leaves open.
+  support without water), and D34 (power check on a mining launch), which this record added as a
+  recommended default and which the owner then decided as a config rule. It also fixes the unit of
+  the consumption remainder of D3, and it settles the `storage_full` retry that section 5 of
+  ADR-0006 leaves open.
 - **Supersedes:** none
 - **Superseded by:** none
 
@@ -83,7 +86,7 @@ state at that instant, and nothing accumulates over time. They act on one thing:
 factory cycle, through the station efficiency factor (section 7) that a cycle reads when it starts
 (ADR-0006, section 2). They never stop a running cycle, never refuse a construction, and never
 slow a rig. The one command they can refuse is a mining launch that the station's power cannot
-carry (section 10).
+carry, and only while the config rule of section 10 is on.
 
 Storage acts on two things: a factory cycle does not start while the station is over capacity, and
 a mining launch is refused while it is (section 8). Nothing that is under way is ever reduced.
@@ -235,8 +238,9 @@ never owed.
 
 The reactor and life support burn from the same water, so they run dry at the same instant, and
 while life support is built a dry station's factories run at the floor whatever the reactor
-baseline. The baseline therefore matters for the power gauge and for the mining launch check of
-section 10, and that check is what makes it guarantee that power never prevents a recovery.
+baseline. The baseline therefore matters for the power gauge and, while it is on, for the mining
+launch check of section 10, and that check is what makes it guarantee that power never prevents a
+recovery.
 
 ### 7. The station efficiency factor
 
@@ -336,15 +340,16 @@ instants the simulation already processes (a level change, a cycle start or end,
 return, an arrival, a dry instant). A factor is read only at a cycle start, so between two instants
 nothing depends on it.
 
-### 10. Power check on a mining launch (D34, recommended default)
+### 10. Power check on a mining launch (D34, a config rule)
 
-A mining launch is refused with the error `insufficient_power` when the station's generation is
-below the **essential demand** that it would have with the new rig away. The essential demand is
-the demand of section 4 without the factories: the draw of every building that is not a factory,
-with the rig dock active, and, from `P5-07`, the draw of every rig away including the new one.
+While `station_constraints.launch_power_check` is true, a mining launch is refused with the error
+`insufficient_power` when the station's generation is below the **essential demand** that it would
+have with the new rig away. The essential demand is the demand of section 4 without the factories:
+the draw of every building that is not a factory, with the rig dock active, and, from `P5-07`, the
+draw of every rig away including the new one.
 
 Config guarantees that power never keeps a dry station from launching one rig (the storage check of
-section 8 still applies): `P4-03` adds a cross-file check
+section 8 still applies): while the check is on, `P4-03` adds a cross-file check
 that `dry_power_kw` is at least the largest essential demand that one rig away can cause, which is
 the sum of `idle_kw` of every non-factory building except the rig dock, plus the rig dock's active
 draw at its maximum level, plus (from `P5-07`) one rig's draw at that level. With the current config
@@ -355,11 +360,17 @@ Until `P5-07` the rig dock's draw does not depend on the number of rigs, so the 
 a launch, with water or without. From `P5-07` it can refuse a second rig to a dry station, or more
 rigs than a small reactor carries. It never stops a rig that is away.
 
-This rule is the recommended default of the new roadmap decision D34. It goes beyond D6, which
-names only factories, so the owner is asked to confirm it (roadmap section 4). The alternative is
-that power refuses nothing. Under that alternative a dry station can launch any number of rigs, and
-the reactor baseline has no effect on play while life support is built (section 6), only on the
-power gauge.
+While `launch_power_check` is false, power refuses no launch and the baseline bound is not checked.
+A dry station can then launch any number of rigs, and the reactor baseline has no effect on play
+while life support is built (section 6), only on the power gauge.
+
+This record first added the check as the recommended default of the new roadmap decision D34,
+because it goes beyond D6, which names only factories, and put it to the owner (roadmap section 4).
+**Amendment of 2026-12-15.** The owner answered: "all that these values are configureable and will
+be answered by the game design agent that is planned in the roadmap". The check is therefore a
+config rule, the boolean `station_constraints.launch_power_check` of `buildings.json`, which
+`P4-03` adds with the check and the bound, and `P5-07` extends to the rig's draw. Its working value
+is true, the earlier recommendation, and the balancing pass `P7-12` decides it.
 
 ### 11. The source of every number
 
@@ -382,6 +393,7 @@ which also makes the schema refuse them. After Phase 4 no power or heat key in c
 | Water burn                              | `operational_rules.consumes_per_sec` of the reactor and life support                            | `P4-03`, `P4-05` |
 | Life support role                       | the building that scales `station_constraints.factory_gate_stat` (`max_factory_level_gate`)     | `P4-05`          |
 | Storage capacity                        | the stat named by `station_constraints.storage_capacity_stat`: storage `inventory_capacity_m3`  | `P4-02`          |
+| Power check on a launch (D34)           | new `station_constraints.launch_power_check`, a boolean, working value true                     | `P4-03`          |
 | Volume of a unit                        | resource `base_volume_m3`                                                                       | `P4-02`          |
 
 `station_constraints` is a new top-level block of `gameconfig/buildings.json`. It names the stats
@@ -417,10 +429,10 @@ The storage numbers: `inventory_capacity_m3` and `base_volume_m3` are used (`P4-
 only capacity metric. `base_mass_kg` stays descriptive.
 
 Further config checks: `P4-03` checks that every `consumes_per_sec` rate is a whole number of
-thousandths, that each generator consumes something and has `dry_power_kw`, that its generation
-stat at level 1 is at least `dry_power_kw` (water never lowers the output), and the baseline bound
-of section 10. `P4-02` checks that every volume is a whole number of cm3. `P4-04` checks that the
-floor is a whole number of thousandths above 0 and at most 1.
+thousandths, that each generator consumes something and has `dry_power_kw`, that its generation stat
+at level 1 is at least `dry_power_kw` (water never lowers the output), and the baseline bound of
+section 10 while `launch_power_check` is true. `P4-02` checks that every volume is a whole number of
+cm3. `P4-04` checks that the floor is a whole number of thousandths above 0 and at most 1.
 
 ### 12. Worked examples
 
@@ -608,4 +620,5 @@ capacity, and the refinery's Metal Plating job is blocked with `storage_full`.
   number is easier to show and to tune. The config check of section 10 gives the same guarantee.
 - **No power check on a launch (D34, option b).** Simpler, and power then refuses nothing. It is
   the alternative put to the owner in section 10: the D17 baseline would then have no effect on play
-  while life support is built.
+  while life support is built. It is not rejected: since the owner's answer of 2026-12-15 it is the
+  value false of `launch_power_check`, and `P7-12` chooses between the two.
