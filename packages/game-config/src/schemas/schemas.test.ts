@@ -229,6 +229,45 @@ describe('buildingsConfigSchema', () => {
     ])
   })
 
+  it('requires the heat keys of station_constraints', () => {
+    const missing = realFile('buildings')
+    deleteAt(missing, ['station_constraints', 'heat_dissipation_stat'])
+    deleteAt(missing, ['station_constraints', 'efficiency_floor'])
+    expect(issuesOf(buildingsConfigSchema, missing)).toEqual([
+      'station_constraints.heat_dissipation_stat: Invalid input: expected string, received undefined',
+      'station_constraints.efficiency_floor: Invalid input: expected number, received undefined',
+    ])
+  })
+
+  it('refuses an efficiency floor that is not a whole number of thousandths in (0, 1]', () => {
+    const floorIssues = (floor: number): string[] => {
+      const file = realFile('buildings')
+      setAt(file, ['station_constraints', 'efficiency_floor'], floor)
+      return issuesOf(buildingsConfigSchema, file)
+    }
+    expect(floorIssues(0.001)).toEqual([])
+    expect(floorIssues(1)).toEqual([])
+    expect(floorIssues(0)).toEqual([
+      'station_constraints.efficiency_floor: Too small: expected number to be >0',
+    ])
+    expect(floorIssues(1.001)).toEqual([
+      'station_constraints.efficiency_floor: Too big: expected number to be <=1',
+    ])
+    expect(floorIssues(0.2505)).toEqual([
+      'station_constraints.efficiency_floor: must be a whole number of thousandths (a multiple of 0.001)',
+    ])
+  })
+
+  it('refuses a negative heat value, the old form of dissipation', () => {
+    const file = realFile('buildings')
+    setAt(file, ['buildings', 7, 'heat_rules', 'idle_hps'], -1)
+    setAt(file, ['buildings', 7, 'heat_rules', 'active_hps'], -3.6)
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([
+      'buildings[7].heat_rules.idle_hps: Too small: expected number to be >=0',
+      'buildings[7].heat_rules.active_hps: Too small: expected number to be >=0',
+    ])
+  })
+
   it('refuses a consumption rate that is not a whole number of thousandths per second', () => {
     expect(isWholeThousandths(0.05)).toBe(true)
     expect(isWholeThousandths(0.03)).toBe(true)
