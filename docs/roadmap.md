@@ -939,13 +939,16 @@ The pattern every later item follows:
 
 1. Lock the station row.
 2. Load the station state.
-3. `simulateStation(state, lastSimulatedAt, effectiveAt)` in the domain.
+3. `simulateStation(state, lastSimulatedAt, effectiveAt, rules)` in the domain, where `rules` is
+   the game config that the simulation reads (`StationRules`, from `P3-02`).
 4. Apply the command, if any, in the domain.
 5. Save the state and journal entries, and schedule one wake event at the next change.
 
 The wake event is `station.wake.v1`. Each station has at most one, due at
-`nextChangeAt(state)`. Both are defined in `P1-07a` and wired in `P1-07b`. Later phases only add
-terms to `nextChangeAt` (factories in `P3-08`, mining in `P5-09`).
+`nextChangeAt(state, rules)`. Both are defined in `P1-07a` and wired in `P1-07b`. Later phases
+only add terms to the simulation and to `nextChangeAt` (factories in `P3-02`, mining in `P5-09`).
+`P3-08` lets the wake event be due later than the next change when no one outside the station
+sees the changes before it, so that a running factory has no wake per cycle.
 
 **Lanes.** Most of this phase rewrites the same few files (`station.service.ts`,
 `mining.service.ts`, `domain-events.service.ts`, the handlers), so it is one sequence with three
@@ -1144,11 +1147,11 @@ taken before the station lock would be the reverse of the order in which the exi
   `invalid_simulation_interval` is thrown, mapped to `null` (`500`). A change overdue in a stored
   state (an upgrade that finished at or before `lastSimulatedAt`) is applied at its own instant
   without moving the station back, and `nextChangeAt` then returns that past instant.
-  Two things are left to the items that first need them. A term receives the state and nothing
-  else, so no game config reaches it: `P3-02`, the first rule that reads config, decides how it
-  does, and `simulateStation` and `nextChangeAt` gain that input then. A term's `nextChangeAt` is
-  both the instant the simulation stops at and the instant of the wake event: `P3-08`, which wants
-  a wake event later than the next cycle end, has to separate the two.
+  Two things were left to the items that first need them. A term received the state and nothing
+  else, so no game config reached it: `P3-02` added the config as a last argument of
+  `simulateStation`, `nextChangeAt` and every term method (`StationRules`). A term's
+  `nextChangeAt` is both the instant the simulation stops at and the instant of the wake event:
+  `P3-08`, which wants a wake event later than the next cycle end, has to separate the two.
 - **Files:** `packages/domain/src/station/simulate.ts`, `next-change.ts`, `term.ts`, `journal.ts`,
   `station-terms.ts`, `terms/upgrade-completion.ts`, tests (`simulate.test.ts`,
   `simulate.property.test.ts`), `packages/domain/src/errors.ts`,
@@ -1433,9 +1436,52 @@ cycles in memory in time order, so no database event exists per cycle.
   blueprint `mode` and `global_rules.continuous_blueprint_behavior` and `batch_blueprint_behavior`,
   add `global_rules.efficiency_scaling_stat` with its cross-file check, and rewrite
   `duration_formula` to the formula of the ADR.
-- **Files:** `packages/domain/src/station/factory.ts`, the factory terms in `station/terms/` (one
-  per step of the instant) with their entries in `station-terms.ts`, the config input of the terms
-  in `term.ts`, `simulate.ts` and `next-change.ts` (`P1-07a`), tests, `gameconfig/blueprints.json`, `packages/game-config`, `gameconfig/README.md`.
+- **As built:** the config reaches the terms as an extra input of the simulation, not by building
+  the terms from the catalog: `StationRules` (`station/rules.ts`) holds the blueprints and the
+  speed and efficiency `level_scaling` entries of each building that runs one, and
+  `stationRulesFromCatalog(catalog)` builds it. The API builds it once at boot, in
+  `loadApiGameConfig` (`AppServices.stationRules`), and the settle use case of `P1-07b` passes it
+  to `simulateStation` and `nextChangeAt`; every station state the API builds has `job: null`
+  until `P3-03`.
+  `simulateStation(state, from, to, rules)`, `nextChangeAt(state, rules)`,
+  `runStartPass(state, rules)` and every method of a term take it as their last argument, so `STATION_TERMS` stays a list of constants and a test passes
+  small rules of its own (`test-support/station-rules.ts`). A building of the aggregate carries
+  its `job` (`FactoryJob`, `station/factory.ts`): `running` with its cycle, `blocked` with its
+  reason, `completed`, or `pending`, the state of a job between the end of its cycle (or its
+  placement by a command) and the start pass of the same instant, which `assertStationState`
+  refuses in a stored state. Two terms run the factories: `factoryCycleEndTerm`
+  (`terms/factory-cycle-end.ts`, step `arrivals`) reports the earliest cycle end and adds the
+  outputs there with the remainders, and `factoryStartPassTerm` (`terms/factory-start-pass.ts`,
+  step `start_pass`) starts or blocks every pending and blocked job in slot order at every
+  instant. The start pass reports `lastSimulatedAt` as an overdue instant when a stored job waits
+  for it, so such a state starts the job on the next settle. `runStartPass` runs steps 3 and 4
+  of an instant at `lastSimulatedAt`, for the commands. Both terms work on `FactoryFloor`
+  (`factory-floor.ts`), a mutable working copy of the jobs and of the inventory as an array
+  indexed by resource. A term may have a fast path, `skipAhead`, which the simulation calls when
+  the term reports the earliest instant and no other term reports one before the bound it passes:
+  the cycle end term replays the run of cycle ends up to that bound on one floor, with the start
+  pass at each of them, instead of building a state per instant. The property tests compare it
+  with `REPLAY_TERMS` (`test-support/replay-terms.ts`, the terms without fast path), also on
+  stations whose two factories run for hours, and unit tests pin the bound of the fast path. A
+  remainder of zero is not stored in `outputRemainders`, and a batch that completes drops its
+  remainders (ADR-0006, section 3). `removeUnrunnableFactoryJobs` removes a job whose
+  blueprint the config no longer runs in its building; the simulation throws
+  `invalid_station_state` for such a job. Factory changes write no journal entry: `P3-07` adds
+  them. `nextChangeAt` still reports every cycle end, so the wake event is due at each one until
+  `P3-08` separates the wake instant: the wake may be due later than the next change of the state
+  when no one outside the station sees the changes before it (ADR-0003, section 3, amended). The
+  station repository loads every building with `job: null` and refuses to save a job until
+  `P3-03`. The benchmark (`station/simulate.bench.ts`, `npm run bench -w @beltwork/domain`)
+  settles 30 days of a refinery feeding an assembler, both running all the time, in about 7 ms
+  with both factories at level 1 and 18 ms at level 10 (the replay without fast path takes about
+  170 ms and 500 ms), and fails above 50 ms. `apps/api/src/game-config-factory.test.ts` builds the
+  rules from the real config and checks worked example 1 of ADR-0006 against it.
+- **Files:** `packages/domain/src/station/factory.ts`, `factory-floor.ts`, `rules.ts`,
+  `state.ts`, the factory terms in `station/terms/` (`factory-cycle-end.ts`,
+  `factory-start-pass.ts`) with their entries in `station-terms.ts`, the config input and the fast
+  path in `term.ts`, `simulate.ts` and `next-change.ts` (`P1-07a`), tests and the benchmark,
+  `apps/api/src/infra/station.repository.ts`, `gameconfig/blueprints.json`,
+  `packages/game-config`, `gameconfig/README.md`.
 - **Acceptance:** Unit tests for each transition, including the cases kept from P0-12. Property
   tests: conservation of inputs and outputs, split invariance with two chained factories, and no
   negative inventory. A benchmark shows 30 simulated days settle in well under 50 ms.
@@ -1446,7 +1492,10 @@ cycles in memory in time order, so no database event exists per cycle.
 - **Scope:** Reshape `factory_jobs` for the model of ADR-0006 (`status`, `blocked_reason`,
   `cycle_started_at`, `cycle_duration_ms`, `cycle_output_permille`, `cycles_completed`,
   `target_cycles`, and `output_remainder` with one remainder in thousandths per output line), at
-  most one job per building. Extend the station repository.
+  most one job per building. Extend the station repository: it loads and saves the `job` of each
+  building of the aggregate (`P3-02` left it loading `null` and refusing to save a job), and every
+  loaded state goes through `removeUnrunnableFactoryJobs` before it is simulated (ADR-0006, Known
+  gaps), so the repository or the settle use case needs the `StationRules`.
 - **Files:** `db/schema.ts`, migration, `infra/station.repository.ts`.
 - **Acceptance:** Repository round-trip tests. `docs/database.md` lists every column.
 - **Depends on:** P3-02. **Lane:** B.
@@ -1457,9 +1506,9 @@ cycles in memory in time order, so no database event exists per cycle.
   count) and `DELETE` (stop and return the inputs of the running cycle), as section 7 of ADR-0006
   specifies: a start replaces the building's job and is never refused for missing inputs. Check
   ownership, building type and `building_level_min`, and set an upper bound on the batch count.
-  Every command and every handler that changes the inventory, a level or a job calls the start pass
-  of `P3-02` before it saves (section 6 of the ADR), the rig-returned handler included until
-  `P5-09`.
+  A start places the new job as `pending`. Every command and every handler that changes the
+  inventory, a level or a job calls the start pass of `P3-02` (`runStartPass`) before it saves
+  (section 6 of the ADR), the rig-returned handler included until `P5-09`.
 - **Files:** domain commands, new `routes/production.routes.ts`, contracts.
 - **Acceptance:** Route tests for each error and for offline results: start a job, advance the
   clock 8 hours with the worker stopped, read the station, inventory matches the domain result.
@@ -1508,9 +1557,12 @@ cycles in memory in time order, so no database event exists per cycle.
 ### P3-07 Production in the journal
 
 - **Scope:** Replace the hard-coded `JOURNAL_EVENT_TYPE_VALUES` with a registry. Add entries for
-  batch finished and factory blocked. Entries are written on state change only, so a long absence
-  produces one line per change, not one per cycle.
-- **Files:** `services/journal.service.ts`, `routes/journal.routes.ts`, contracts,
+  batch finished and factory blocked, as `StationJournalEntry` kinds that the factory terms of
+  `P3-02` return (from the fast path `skipAhead` as well) and that the settle use case turns into
+  rows. Entries are written on state change only, so a long absence produces one line per change,
+  not one per cycle.
+- **Files:** `packages/domain/src/station/journal.ts` and the factory terms, the settle use case,
+  `services/journal.service.ts`, `routes/journal.routes.ts`, contracts,
   `apps/web/src/pages/JournalPage.tsx`.
 - **Acceptance:** Test: 8 hours of continuous production yields no more than a handful of entries.
   Filters list the new types. `docs/route.md` updated.
@@ -1520,8 +1572,14 @@ cycles in memory in time order, so no database event exists per cycle.
 
 - **Scope:** Add the factory terms to `nextChangeAt` (from `P1-07a`): a batch target reached, a
   factory that will block, a factory that will unblock. A continuous job with enough inputs has no
-  term per cycle. The wake event itself needs no change. Expose `next_change_at` in the snapshot,
+  term per cycle: ADR-0003, section 3 (amended by `P3-02`) lets the wake be due later than the
+  next change of the state when no one outside the station sees the changes before it. Until this
+  item, `nextChangeAt` reports every cycle end of `factoryCycleEndTerm`. The wake event itself
+  needs no change. Expose `next_change_at` in the snapshot,
   and make the web due-time refresh use it instead of scanning buildings and mining operations.
+  The instant that the client refreshes at cannot be the later wake instant: an open panel would
+  then show a stale inventory after each cycle end (ADR-0003, section 3). This item decides
+  whether the snapshot carries the next change of the state or the client computes the cycles.
 - **Files:** the factory terms in `packages/domain/src/station/terms/`, and `term.ts` and
   `next-change.ts` for a wake instant apart from the instants the simulation stops at (the cycle
   ends, see `P1-07a`), snapshot mapper, contracts,
@@ -1602,8 +1660,11 @@ is what creates trade.
   and new mining launches are refused. Deliveries already under way always arrive. (Purchases at a
   hub get the same check in `P6-05`.) In config, add `station_constraints.storage_capacity_stat`
   to `buildings.json`, check that every volume is a whole number of cubic centimetres, and delete
-  `resources.json` `inventory_model`.
-- **Files:** `packages/domain/src/station/storage.ts`, `factory.ts`, mining command,
+  `resources.json` `inventory_model`. The `storage_full` check goes into `factoryStartBlocker`
+  (`factory.ts`), which both the start pass and its fast path on `FactoryFloor` call, so the floor
+  must then know the storage use of its amounts. The capacity and volumes join `StationRules`.
+- **Files:** `packages/domain/src/station/storage.ts`, `factory.ts`, `factory-floor.ts`,
+  `rules.ts`, mining command,
   `gameconfig/buildings.json`, `gameconfig/resources.json`, `packages/game-config`.
 - **Acceptance:** Unit and property tests (a delivery is never reduced). Route test for the refused
   launch.
@@ -1623,11 +1684,16 @@ is what creates trade.
   a config rule on 2026-12-15, with its value decided by `P7-12`; the working value is true. The
   station state that `simulateStation` reads gains whether a rig is away and the consumption
   remainder of each inventory row (`P1-09` left it out of the aggregate), which the station
-  repository then loads and saves. In config, add `station_constraints.power_generation_stat`, the
-  boolean `station_constraints.launch_power_check` and the reactor's
-  `operational_rules.dry_power_kw`, check that every rate is a whole number of thousandths, that the
-  baseline covers the essential demand with one rig away (while `launch_power_check` is true) and is
-  not above the generation at level 1, and delete the power keys that `P4-01` marked as redundant.
+  repository then loads and saves. The fast path of the factory cycle end term
+  (`StationTerm.skipAhead`, `P3-02`) skips instants only when no other term reports an earlier
+  one, and the simulation runs the other terms' `advance` over a skipped span in one piece. Water
+  is a factory input (coolant blueprints), so the water term's dry instant moves with factory
+  starts: the fast path must stop where it would move, or the water term must account for it. In
+  config, add `station_constraints.power_generation_stat`, the boolean
+  `station_constraints.launch_power_check` and the reactor's `operational_rules.dry_power_kw`,
+  check that every rate is a whole number of thousandths, that the baseline covers the essential
+  demand with one rig away (while `launch_power_check` is true) and is not above the generation at
+  level 1, and delete the power keys that `P4-01` marked as redundant.
 - **Files:** `packages/domain/src/station/power.ts`, `water.ts`, their terms in `station/terms/`
   (water with a continuous `advance`) and `station-terms.ts`,
   mining command, `gameconfig/buildings.json`, `packages/game-config`.
@@ -1646,7 +1712,8 @@ is what creates trade.
   `efficiency_floor`, set the radiators' idle heat to 0, make every heat value zero or more, and
   delete the heat keys that `P4-01` marked as redundant.
 - **Files:** `packages/domain/src/station/heat.ts`, the station factor term in `station/terms/`
-  (step `station_factor`), `factory.ts`,
+  (step `station_factor`), which fixes the duration of every cycle started at its instant (the
+  start pass of `P3-02` uses `FULL_STATION_FACTOR` until then), `factory.ts`, `factory-floor.ts`,
   `gameconfig/buildings.json`, `packages/game-config`.
 - **Acceptance:** Table tests per building level, including rows a to e and g of example 1 of
   ADR-0007 (row f needs the dry life support rule of `P4-05`). Scenario: adding a second factory

@@ -287,14 +287,14 @@ describe('blueprintsConfigSchema', () => {
     ])
   })
 
-  it('rejects an unknown mode, empty outputs and a non-integer amount', () => {
+  it('rejects a mode, empty outputs and a non-integer amount', () => {
     const file = realFile('blueprints')
-    setAt(file, ['blueprints', 0, 'mode'], 'once')
+    setAt(file, ['blueprints', 0, 'mode'], 'batch')
     setAt(file, ['blueprints', 0, 'outputs'], [])
     setAt(file, ['blueprints', 1, 'inputs', 0, 'amount'], 0.5)
     expect(issuesOf(blueprintsConfigSchema, file)).toEqual([
-      'blueprints[0].mode: Invalid option: expected one of "continuous"|"batch"',
       'blueprints[0].outputs: must list at least one output',
+      'blueprints[0]: Unrecognized key: "mode"',
       'blueprints[1].inputs[0].amount: Invalid input: expected int, received number',
     ])
   })
@@ -302,8 +302,10 @@ describe('blueprintsConfigSchema', () => {
   it('requires the global rules', () => {
     const file = realFile('blueprints')
     deleteAt(file, ['global_rules', 'speed_scaling_stat'])
+    deleteAt(file, ['global_rules', 'efficiency_scaling_stat'])
     expect(issuesOf(blueprintsConfigSchema, file)).toEqual([
       'global_rules.speed_scaling_stat: Invalid input: expected string, received undefined',
+      'global_rules.efficiency_scaling_stat: Invalid input: expected string, received undefined',
     ])
   })
 })

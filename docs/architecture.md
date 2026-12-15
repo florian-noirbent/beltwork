@@ -20,8 +20,9 @@ The reasons behind the main design choices are recorded as Architecture Decision
 - Building construction is free and instant. A building upgrade is free and takes 60 seconds,
   then the first settle of the station at or after its finish completes it (sections 4.4 and 6). Neither has a cost, a prerequisite or a level
   cap yet.
-- Factory production is not implemented yet. The `factory_jobs` table exists in the schema for a
-  later phase, but no route or service reads or writes it.
+- Factory production is not available to players yet. The domain runs factory cycles in the
+  station simulation (section 4.12), but no route starts a job, and the `factory_jobs` table
+  exists in the schema for a later phase without any route or service reading or writing it.
 
 ## 2. Runtime Components
 
@@ -427,11 +428,13 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   rules, and builds the `GameCatalog`: its data is deeply frozen and its id indexes have no
   mutating methods. It then reads the settings the API looks up by name, which fails when one is
   missing: `miningDockRigConfig` (`mining-config.service.ts`) gives the `mining_docks` rig and
-  rig slot scaling.
+  rig slot scaling. Last, `stationRulesFromCatalog` of `@beltwork/domain` builds the
+  `StationRules` that the station simulation reads (section 4.12).
 - Failure: any issue stops the process before it listens. Every issue is printed to standard
   error as `file at path: message`, and the process exits with code 1.
 - Injection: the result, `ApiGameConfig`, is passed to `buildServerWithServices` and reaches
-  services and domain event handlers as `AppServices.catalog` and `AppServices.miningDockRig`. No
+  services and domain event handlers as `AppServices.catalog`, `AppServices.miningDockRig` and
+  `AppServices.stationRules`. No
   module reads config files or recomputes these settings on its own, and nothing is cached at
   module level. Small pure projections, such as `mapRules` (`map/config.ts`), turn catalog data
   into the shapes services use.
@@ -797,8 +800,9 @@ The rig speeds and cargo come from `operational_rules.rig` of the `mining_docks`
 `packages/domain` (`@beltwork/domain`) holds the pure game rules. It was created by roadmap item
 `P1-02` with the first rules extracted from the API services, `P1-06` added the station
 aggregate, `P1-07a` the station simulation (`simulateStation` and `nextChangeAt`), `P1-09` the
-quantity type, `P2-01` the construction rules, `P6-11` the hub pricing, `P6-15` the delivery
-contracts and the Aldrin Cycler, and `P6-02` the rules of the ledger. Later items add production
+quantity type, `P2-01` the construction rules, `P3-02` the factory cycles, `P6-11` the hub pricing,
+`P6-15` the delivery contracts and the Aldrin Cycler, and `P6-02` the rules of the ledger. Later
+items add the station constraints
 and the market to it.
 [ADR-0002](adr/0002-package-boundaries.md) sets its place in the layering.
 
@@ -818,12 +822,15 @@ and the market to it.
 | `src/construction/level-cost.ts`    | `constructionCost` and `constructionDurationMs`: cost (whole units per resource) and duration (whole seconds, in milliseconds) of a level, `base * multiplier ^ (level - 1)` rounded up ([ADR-0005](adr/0005-construction-rules.md)).                                                                                                                                                                                     |
 | `src/construction/prerequisites.ts` | `parsePrerequisite` (`"life_support:1"`), `isPrerequisiteMet` and `unmetPrerequisites`, against the built levels of a station.                                                                                                                                                                                                                                                                                            |
 | `src/construction/queue.ts`         | `CONSTRUCTION_QUEUE_SLOTS` (one job per station, decision D4), `constructionJobCount` and `isConstructionQueueFull`.                                                                                                                                                                                                                                                                                                      |
-| `src/station/state.ts`              | `StationState`, the station aggregate (section 4.13), with `stationBuildingStatus`, `stationBuildingLevels`, `findStationBuilding` and `assertStationState`, which checks its invariants.                                                                                                                                                                                                                                 |
-| `src/station/simulate.ts`           | `simulateStation(state, from, to)`: step 3 of the settle sequence (section 6). It brings a station to an instant and returns the new state with its journal entries. See below.                                                                                                                                                                                                                                           |
-| `src/station/next-change.ts`        | `nextChangeAt(state)`: the earliest instant at which the station changes without a command, or `null`. The wake event of section 6 is due then.                                                                                                                                                                                                                                                                           |
-| `src/station/term.ts`               | `StationTerm`, one rule of the simulation, and `STATION_INSTANT_STEPS`, the order of the steps at one instant (ADR-0006, section 6).                                                                                                                                                                                                                                                                                      |
+| `src/station/state.ts`              | `StationState`, the station aggregate (section 4.13), with `stationBuildingStatus`, `stationBuildingLevels`, `findStationBuilding` and `assertStationState`, which checks its invariants. Each building carries its factory job, or `null`.                                                                                                                                                                               |
+| `src/station/simulate.ts`           | `simulateStation(state, from, to, rules)`: step 3 of the settle sequence (section 6). It brings a station to an instant and returns the new state with its journal entries. `runStartPass(state, rules)`: the start pass that a command runs before it saves. See below.                                                                                                                                                  |
+| `src/station/next-change.ts`        | `nextChangeAt(state, rules)`: the earliest instant at which the station changes without a command, or `null`. The wake event of section 6 is due then.                                                                                                                                                                                                                                                                    |
+| `src/station/term.ts`               | `StationTerm`, one rule of the simulation, with its optional continuous part (`advance`) and fast path (`skipAhead`), and `STATION_INSTANT_STEPS`, the order of the steps at one instant (ADR-0006, section 6).                                                                                                                                                                                                           |
 | `src/station/station-terms.ts`      | `STATION_TERMS`, the list of terms that `simulateStation` and `nextChangeAt` run. A new rule is a module in `src/station/terms/` and one entry here.                                                                                                                                                                                                                                                                      |
-| `src/station/terms/*.ts`            | The terms. Today one: `upgradeCompletionTerm` (`upgrade-completion.ts`), which completes an upgrade at its `finishAt`.                                                                                                                                                                                                                                                                                                    |
+| `src/station/rules.ts`              | `StationRules`, the game config that the simulation reads (the blueprints, and the speed and efficiency `level_scaling` entries of each building that runs one), and `stationRulesFromCatalog`, which builds it from the catalog.                                                                                                                                                                                         |
+| `src/station/factory.ts`            | The factory job (`FactoryJob`: `pending`, `running` with its `FactoryCycle`, `blocked` with its reason, `completed`) and the rules of ADR-0006: `factoryCycleDurationMs`, `factoryOutputPermille`, `cycleOutput` (whole units and the remainder in thousandths), `factoryStartBlocker`, `assertFactoryJob` and `removeUnrunnableFactoryJobs`.                                                                             |
+| `src/station/factory-floor.ts`      | `FactoryFloor`, the mutable working copy of a station's jobs and inventory on which both factory terms and the fast path run the steps of an instant.                                                                                                                                                                                                                                                                     |
+| `src/station/terms/*.ts`            | The terms: `upgradeCompletionTerm` (`upgrade-completion.ts`), which completes an upgrade at its `finishAt`; `factoryCycleEndTerm` (`factory-cycle-end.ts`), which adds the outputs of a cycle at its end and has the fast path; `factoryStartPassTerm` (`factory-start-pass.ts`), which starts or blocks factory jobs in slot order.                                                                                      |
 | `src/station/journal.ts`            | `StationJournalEntry`, what the simulation reports for the player's journal: today `building_upgrade_completed`, dated at the upgrade's finish.                                                                                                                                                                                                                                                                           |
 | `src/construction/blockers.ts`      | `constructionBlockers`: every reason a level may not start (`max_level_reached`, `prerequisite_not_met`, `construction_queue_full`). The build and upgrade commands of Phase 2 will call it.                                                                                                                                                                                                                              |
 | `src/hub/parameters.ts`             | `HubCommodityParameters`, the pricing parameters of one commodity at one hub, and the checks of parameters, stocks and trade quantities.                                                                                                                                                                                                                                                                                  |
@@ -839,7 +846,7 @@ and the market to it.
 | `src/ledger/transaction.ts`         | `ledgerPostings`: checks the movements of one ledger transaction and turns each into a negative and a positive posting of its kind, so the postings sum to zero; and `accountBalanceChanges`, the net change of each account, in ascending account id.                                                                                                                                                                    |
 | `src/errors.ts`                     | `DomainError`, the error a rule throws when it refuses its input, with a stable `code` from `DOMAIN_ERROR_CODES` and nothing about HTTP.                                                                                                                                                                                                                                                                                  |
 
-- Station simulation (`P1-07a`): `simulateStation(state, from, to)` requires `from` to be the
+- Station simulation (`P1-07a`): `simulateStation(state, from, to, rules)` requires `from` to be the
   state's `lastSimulatedAt` and `to` to be a whole millisecond not before it, and otherwise throws
   `invalid_simulation_interval`. It repeatedly takes the earliest instant that any term of
   `STATION_TERMS` reports (`StationTerm.nextChangeAt`), stops when there is none up to `to`, and
@@ -853,8 +860,35 @@ and the market to it.
   upgrade that finished at or before `lastSimulatedAt`, possible for rows written before the settle
   sequence) is applied at its own instant without moving `lastSimulatedAt` back, and `nextChangeAt`
   returns that past instant until it is applied. The journal entries are domain values
-  (`StationJournalEntry`); the settle use case turns them into `player_journal_entries` rows, with
-  the catalog's display names (`toStationJournalRecord`, `apps/api/src/application/station-journal-records.ts`).
+  (`StationJournalEntry`); turning them into `player_journal_entries` rows, with the catalog's
+  display names, is the job of the settle use case (`toStationJournalRecord`,
+  `apps/api/src/application/station-journal-records.ts`). Every term method and the simulation
+  take the game config as their last argument, a `StationRules` (`P3-02`). A term may have a fast
+  path, `skipAhead`: when it reports the earliest instant and no other term reports
+  one before the next instant of the others (or before `to`, included), the simulation lets it
+  apply that whole run of its own instants at once, with what every other term would change at
+  them. Its result must equal the instant-by-instant replay, which the property tests check.
+- Factory production (`P3-02`, [ADR-0006](adr/0006-factory-jobs.md)): a building of the aggregate
+  has at most one `job`. At a cycle end (step `arrivals`) each output line adds the whole units of
+  `amount * outputPermille + remainder` thousandths and keeps the rest as its remainder; a batch
+  job that reaches its target becomes `completed` and drops its remainders, any other `pending`. The start pass (step
+  `start_pass`) then goes through the buildings in ascending slot order: a `pending` or `blocked`
+  job whose inputs are all there takes them and starts a cycle at the instant, and any other is
+  `blocked` on `missing_inputs` (`storage_full` comes with `P4-02`). A cycle's duration,
+  `ceil(base_duration_sec * 1000 / speed)` milliseconds, and its output efficiency,
+  `round(1000 * efficiency)` thousandths, come from the building's level at its start and stay
+  fixed until it ends. The start pass runs at every instant, so a blocked job retries at every
+  later change of the station. `runStartPass` runs steps 3 and 4 at `lastSimulatedAt` for a
+  command that placed a job or changed the inventory, a level or a job. A stored state never holds
+  a `pending` job (`assertStationState` refuses one), and a stored blocked job that could start is
+  reported by `nextChangeAt` as due at `lastSimulatedAt`. The fast path of the cycle end term
+  replays a run of cycle ends on one `FactoryFloor`, which holds the inventory as an array indexed
+  by resource: 30 days of a refinery feeding an assembler settle in about 7 ms at level 1 and
+  18 ms at level 10 (`station/simulate.bench.ts`, `npm run bench -w @beltwork/domain`). Factory
+  changes write no journal entry until `P3-07`, and `nextChangeAt` reports every cycle end until
+  `P3-08` lets the wake be later (ADR-0003, section 3). A job whose blueprint the config no longer
+  runs in its building makes the simulation throw `invalid_station_state`;
+  `removeUnrunnableFactoryJobs` removes such jobs when a station is loaded (`P3-03`).
 - Hub pricing (`P6-11`): `spotPrice`, `bidPrice` and `askPrice` give the prices at a stock,
   `priceRange` the bid at the maximum stock and the ask at a stock of zero, and
   `tradableQuantities` the largest sale (`max(0, maxStock - stock)`, and zero at any stock for a
@@ -923,7 +957,13 @@ and the market to it.
 - Config: rules take the config values they need as arguments, typed with the
   `@beltwork/game-config` types (a `LevelScaling` entry, for example). The API reads them from the
   catalog at boot (`miningDockRigConfig` keeps the docks' rig slot `level_scaling` entry for
-  `miningRigCapacityForLevel`).
+  `miningRigCapacityForLevel`). The station simulation takes its config as one value,
+  `StationRules`, which `stationRulesFromCatalog(catalog)` builds from the catalog's
+  `blueprints.json` and `buildings.json` (the stats named by `global_rules.speed_scaling_stat` and
+  `global_rules.efficiency_scaling_stat`). It is passed like the time, rather than built into the
+  terms, so `STATION_TERMS` is a list of constants and a test passes small rules of its own. The
+  API builds it once at boot, next to the catalog, in `loadApiGameConfig`, and the settle use
+  case passes it to the simulation (`SettleStationDeps.stationRules`).
 - Errors: `DomainError` has no status. `registerContractRoute` turns one into the `ApiError` its
   code maps to in `DOMAIN_ERROR_API_CODES` (`apps/api/src/errors/domain-error.ts`). That table is
   typed over every `DomainErrorCode`, so a new domain code does not compile until the API decides
@@ -936,7 +976,8 @@ and the market to it.
   line, or one commodity twice in a trip), `invalid_contract_input` (an instant, a week, the
   map bounds, a margin, a freighter speed, a controller value, a predecessor, a budget, a delivery
   line or contract state out of range, or one contract or resource twice in a delivery trip),
-  `invalid_station_state` (a station aggregate that breaks an invariant of `assertStationState`),
+  `invalid_station_state` (a station aggregate that breaks an invariant of `assertStationState`,
+  its factory jobs included, or a factory job whose blueprint the station rules do not run),
   `invalid_quantity` (an amount that is not a whole number from 0 to the largest safe integer, a
   subtraction below zero, or a consumption remainder, rate or duration out of range),
   `invalid_simulation_interval` (a simulation that does not start at the station's
@@ -964,25 +1005,36 @@ and the market to it.
   demand, the settling of the controller under a supply that grows less than in proportion to the
   reward, the consistency of progress, contributions and rewards over any deliveries, and the
   total order of the leaderboard. The station simulation tests complete an upgrade before, at and
-  after its finish and check, for random stations and random cuts of an interval, that the
-  simulation is split-invariant (also with a test term that has a continuous part), that settling
-  twice to one instant changes nothing, and that nothing changes before `nextChangeAt`. The ledger
-  tests check that every entry kind has exactly one tag, that a kind without one or a rule against
-  its tag does not compile (`@ts-expect-error`, checked by `npm run typecheck`), that only the
-  movements of ADR-0008 are allowed, and, for random transactions, that the postings sum to zero
-  and change the money supply by the faucets minus the sinks. The tests
+  after its finish, reproduce the three worked examples of ADR-0006 and test each factory
+  transition (start, cycle end, block, unblock, batch completion, a level change during and at a
+  cycle, a stored pending job, an unrunnable job). For random stations with both factories, their
+  jobs and random cuts of an interval, the property tests check that the simulation is
+  split-invariant (also without the fast path, and with a test term that has a continuous part),
+  that the fast path gives the result of the cycle-by-cycle replay, that settling twice to one
+  instant changes nothing, that nothing changes before `nextChangeAt`, that no amount goes below
+  zero, and that inputs and outputs are conserved: every unit comes from a cycle, with the
+  remainders. Factory tests use copies of the factory values of `gameconfig/`
+  (`test-support/station-rules.ts`). The ledger tests check that every entry kind has exactly one
+  tag, that a kind without one or a rule against its tag does not compile (`@ts-expect-error`,
+  checked by `npm run typecheck`), that only the movements of ADR-0008 are allowed, and, for
+  random transactions, that the postings sum to zero and change the money supply by the faucets
+  minus the sinks. The tests
   need no database, and CI runs them in
   the "Web and package tests" job. The domain may not load the config, so its construction tests
   use fixed copies of the building curves, and `apps/api/src/game-config-construction.test.ts`
   applies the rules to the real `gameconfig/`: the domain parses every prerequisite like the
   config package, every level up to `max_level` has a whole cost and duration, and a station with
-  every building at `max_level` is blocked nowhere.
+  every building at `max_level` is blocked nowhere. In the same way
+  `apps/api/src/game-config-factory.test.ts` builds the `StationRules` from the real config and
+  checks worked example 1 of ADR-0006 with it.
 - Consumers: the API imports the package for station spawning, the station aggregate (its
   repository and the snapshot mapper, section 4.13), the mining commands, the mining event
   handlers and the ledger (section 4.15). Nothing calls the construction rules yet: the build and
   upgrade commands of `P2-03` and `P2-04` will. The `settleStation` use case
   (`apps/api/src/application/settle-station.ts`, section 6) calls `simulateStation` and
-  `nextChangeAt`. The web client does not import the package yet.
+  `nextChangeAt` with the `StationRules` that `stationRulesFromCatalog` builds once at boot
+  (`AppServices.stationRules`). Nothing calls `runStartPass` yet: the production commands of
+  `P3-04` will. The web client does not import the package yet.
 - Build: like the other packages, it exports its TypeScript sources under the `@beltwork/source`
   condition and its compiled `dist/` otherwise (section 4.6). Its only dependency is
   `@beltwork/game-config`, for types, so `npm run build` builds `game-config` before `domain`,
@@ -1003,13 +1055,15 @@ needs.
 
 - **Aggregate.** `StationState` (`packages/domain/src/station/state.ts`) is everything step 2 of
   the settle sequence (section 6) loads and step 5 saves: the station's id, owner and position,
-  `lastSimulatedAt`, its buildings in ascending slot order, each with its level and its running
-  upgrade (`startedAt` and `finishAt`, the station's timers), and its inventory as a map from
+  `lastSimulatedAt`, its buildings in ascending slot order, each with its level, its running
+  upgrade (`startedAt` and `finishAt`) and its factory job with its running cycle (the station's
+  timers), and its inventory as a map from
   resource key to amount, a `Quantity` of whole units (ADR-0004). Instants are whole milliseconds since the Unix epoch. The state is
   immutable: a rule returns a new state, so the caller keeps the loaded one. Mining operations are
   not part of it until `P5-09`. `assertStationState` checks the invariants (whole instants, an
   upgrade that finishes after it starts, strictly ascending slots, distinct building ids and types,
-  slots and levels of at least 1, amounts that are whole numbers of at least zero) and throws
+  slots and levels of at least 1, amounts that are whole numbers of at least zero, factory jobs
+  with whole counts and cycles, remainders below 1000 and no `pending` job) and throws
   `invalid_station_state`. The consumption remainder of each inventory row is not part of it until
   `P4-03`.
 - **Port.** `StationRepository<TTx>` (`application/ports/station-repository.ts`) has
@@ -1022,7 +1076,9 @@ needs.
   `assertStationState`. It reads each `bigint` amount as a number and brands it with `toQuantity`,
   and writes amounts as numbers; it neither reads nor writes `consumption_remainder`. The table stores only `upgrade_started_at`, so the repository is built with
   the upgrade duration (`BUILDING_UPGRADE_DURATION_MS`) and derives `finishAt` from it; `save`
-  refuses an upgrade it could not store. `save` writes only what differs between `loaded` and
+  refuses an upgrade it could not store. Factory jobs are not stored until `P3-03`: every building
+  loads with `job: null`, and `save` refuses a state with a job. `save` writes only what differs
+  between `loaded` and
   `next`: the station row when `lastSimulatedAt` moved, then building deletes, updates and inserts,
   then inventory deletes, updates and inserts. Equal states write nothing. A written row gets
   `next.lastSimulatedAt` as its `updated_at`: the instant the station was settled to, also for a
@@ -1341,7 +1397,7 @@ sequenceDiagram
     DB-->>S: state, lastSimulatedAt
     Note over S: settleAt = max(lastSimulatedAt, effectiveAt)
 
-    S->>D: simulateStation(state, lastSimulatedAt, settleAt)
+    S->>D: simulateStation(state, lastSimulatedAt, settleAt, rules)
     D-->>S: settled state, journal entries
 
     opt a command was given
@@ -1350,7 +1406,7 @@ sequenceDiagram
         Note over S,DB: A typed error rolls back the whole transaction,<br/>the settle included
     end
 
-    S->>D: nextChangeAt(state)
+    S->>D: nextChangeAt(state, rules)
     D-->>S: next instant, or none
 
     S->>DB: save changed rows, last_simulated_at = settleAt
@@ -1363,6 +1419,8 @@ sequenceDiagram
 
 Rules that go with the sequence:
 
+- **Station rules.** `rules` is the `StationRules` that `loadApiGameConfig` builds once at boot
+  (`AppServices.stationRules`, section 4.6); the settle reads no config file.
 - **Effective time.** A request uses the injected clock, read once. An event handler uses the
   event's `due_at`, so an event processed late gives the same state as one processed on time.
   Nothing in a service or handler reads the wall clock.
@@ -1372,9 +1430,9 @@ Rules that go with the sequence:
 - **A rejected command saves nothing.** A typed error from the command rolls back the transaction,
   and the settle with it. The next settle computes the same state again.
 - **One wake event.** Each station has at most one `station.wake.v1` row in `domain_events`, due
-  at `nextChangeAt(state)`. The row has the fixed idempotency key `station.wake.v1:<stationId>`
-  and is upserted on the existing unique index on `idempotency_key`. Its handler runs the same
-  sequence with no command. A late or repeated wake changes nothing, because settling twice to the
+  at `nextChangeAt(state, rules)`. The row has the fixed idempotency key
+  `station.wake.v1:<stationId>` and is upserted on the existing unique index on
+  `idempotency_key`. Its handler runs the same sequence with no command. A late or repeated wake changes nothing, because settling twice to the
   same instant changes nothing.
 - **One station lock.** The lock is a `FOR NO KEY UPDATE` row lock on `stations` taken in step 1.
   It excludes other settles of the same station, but not inserts that reference the station,
@@ -1424,6 +1482,7 @@ and result. `application/settle-station.test.ts` tests the use case against in-m
 
 ## 7. Future Work (Not Implemented Yet)
 
-- Factory production (blueprint selection, production cycles, routes) backed by `factory_jobs`.
+- Factory production for players: the domain runs factory cycles (`P3-02`), but no route starts
+  a job (`P3-04`) and no code reads or writes `factory_jobs` (`P3-03`).
 - Building costs, prerequisites, level caps and configured durations, replacing the free build
   and the fixed 60-second upgrade.

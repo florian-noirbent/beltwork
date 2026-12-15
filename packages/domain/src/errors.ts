@@ -30,9 +30,13 @@
  * - `invalid_station_state`: a station aggregate breaks one of its invariants
  *   (`assertStationState`): an instant that is not a whole number of milliseconds, an upgrade that
  *   does not finish after it starts, buildings out of slot order or sharing an id or a type, a slot
- *   or a level that is not a whole number of at least 1, or an inventory amount that is not a
- *   whole number of at least zero. The state comes from the database or from a domain rule, so
- *   this is a bug.
+ *   or a level that is not a whole number of at least 1, an inventory amount that is not a whole
+ *   number of at least zero, or a factory job that breaks an invariant of `assertFactoryJob` (a
+ *   count that is not whole, a batch target passed, a remainder outside `[0, 1000)`, a cycle that is
+ *   not whole milliseconds, an unknown blocked reason, or a job left `pending` without the start
+ *   pass). The simulation also throws it for a factory job whose blueprint the station rules do not
+ *   run in its building, which `removeUnrunnableFactoryJobs` removes when the station is loaded.
+ *   The state comes from the database or from a domain rule, so this is a bug.
  * - `invalid_quantity`: a quantity rule (`toQuantity`, `addQuantities`, `subtractQuantities`,
  *   `consumeContinuously`) was given or would produce an amount that is not a whole number of
  *   units from 0 to `Number.MAX_SAFE_INTEGER`, a consumption remainder outside `[0, 1 000 000)`, or
