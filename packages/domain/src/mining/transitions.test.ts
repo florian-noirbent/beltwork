@@ -7,6 +7,7 @@ import {
   arriveAtAsteroid,
   completeMining,
   launchMiningOperation,
+  miningRecallRefusal,
   miningTravelMs,
   recallMiningOperation,
   returnHome,
@@ -462,5 +463,14 @@ describe('a whole trip', () => {
         },
       ),
     )
+  })
+})
+
+describe('miningRecallRefusal', () => {
+  it('refuses only a rig that is flying home', () => {
+    expect(miningRecallRefusal(launched())).toBeNull()
+    expect(miningRecallRefusal(mining())).toBeNull()
+    const returning = completeMining(mining(), ARRIVAL + 100_000, route, 1_000).operation
+    expect(miningRecallRefusal(returning)).toEqual({ code: 'operation_not_recallable' })
   })
 })

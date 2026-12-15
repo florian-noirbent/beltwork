@@ -91,6 +91,7 @@ export {
   arriveAtAsteroid,
   completeMining,
   launchMiningOperation,
+  miningRecallRefusal,
   miningTravelMs,
   recallMiningOperation,
   returnHome,

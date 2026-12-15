@@ -383,6 +383,17 @@ export function returnHome(
   )
 }
 
+/**
+ * Why a recall of an active operation would be refused, before anything else is read for it: a
+ * rig that is already flying home cannot be recalled.
+ *
+ * @param operation An active operation.
+ * @returns The refusal, or `null` when the rig can be recalled.
+ */
+export function miningRecallRefusal(operation: MiningOperation): MiningRecallRefusal | null {
+  return operation.phase === 'returning' ? { code: 'operation_not_recallable' } : null
+}
+
 /** What a recall needs besides the operation and its route. */
 export interface MiningRecallInput {
   /** Instant of the recall: the instant the station was settled to. */
@@ -425,8 +436,9 @@ export function recallMiningOperation(
       `mining operation ${operation.id}: a completed operation cannot be recalled`,
     )
   }
-  if (operation.phase === 'returning') {
-    return { ok: false, refusal: { code: 'operation_not_recallable' } }
+  const refusal = miningRecallRefusal(operation)
+  if (refusal !== null) {
+    return { ok: false, refusal }
   }
 
   const { at } = input
