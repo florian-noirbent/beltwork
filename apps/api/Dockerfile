@@ -60,4 +60,7 @@ COPY gameconfig ./gameconfig
 COPY apps/api/drizzle ./apps/api/drizzle
 USER node
 EXPOSE 3000
+# The API by default. The worker runs from this image too, with `node apps/api/dist/worker.js`
+# (the Compose `worker` service). Both are PID 1 and handle SIGTERM themselves: they finish the
+# work in progress, close the database pool and exit.
 CMD ["node", "apps/api/dist/index.js"]

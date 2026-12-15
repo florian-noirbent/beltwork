@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { systemClock } from '../clock.js'
 import { createTestServices } from '../test/createTestServices.js'
+import { createDeferred } from '../test/rowLocks.js'
 import { createTestLogger } from '../test/testLogger.js'
 
 vi.mock('./domain-events.service.js', () => ({
@@ -57,7 +58,7 @@ describe('startDomainEventsAgent', () => {
     await vi.advanceTimersByTimeAsync(10_000)
     expect(vi.mocked(prefetchDueEventsWindow)).toHaveBeenCalledTimes(2)
 
-    stopAgent()
+    await stopAgent()
   })
 
   it('deduplicates queued events across polls before execution', async () => {
@@ -80,7 +81,7 @@ describe('startDomainEventsAgent', () => {
     expect(vi.mocked(processDueDomainEventById)).toHaveBeenCalledTimes(1)
     expect(vi.mocked(processDueDomainEventById)).toHaveBeenCalledWith(services, 'event-dedup', {})
 
-    stopAgent()
+    await stopAgent()
   })
 
   it('keeps processing the other due events when one of them throws', async () => {
@@ -111,7 +112,7 @@ describe('startDomainEventsAgent', () => {
       'domain_event_processing_failed',
     )
 
-    stopAgent()
+    await stopAgent()
   })
 
   it('passes its retry policy to the processor', async () => {
@@ -128,6 +129,101 @@ describe('startDomainEventsAgent', () => {
       retryPolicy,
     })
 
-    stopAgent()
+    await stopAgent()
+  })
+
+  it('waits for the event in progress when stopped, and starts no other', async () => {
+    const services = createAgentServices()
+    const dueAt = new Date(Date.now() + 1_000)
+    const firstEventRelease = createDeferred<'processed'>()
+    vi.mocked(prefetchDueEventsWindow)
+      .mockResolvedValueOnce([
+        { id: 'event-in-progress', attemptAt: dueAt },
+        { id: 'event-not-started', attemptAt: dueAt },
+      ])
+      .mockResolvedValue([])
+    vi.mocked(processDueDomainEventById).mockImplementation((_services, eventId) =>
+      eventId === 'event-in-progress' ? firstEventRelease.promise : Promise.resolve('processed'),
+    )
+
+    const stopAgent = startDomainEventsAgent(services, { pollIntervalMs: 10_000 })
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(vi.mocked(processDueDomainEventById)).toHaveBeenCalledTimes(1)
+
+    let stopped = false
+    const stopping = stopAgent().then(() => {
+      stopped = true
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(stopped).toBe(false)
+
+    firstEventRelease.resolve('processed')
+    await stopping
+
+    expect(vi.mocked(processDueDomainEventById).mock.calls.map((call) => call[1])).toEqual([
+      'event-in-progress',
+    ])
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(vi.mocked(prefetchDueEventsWindow)).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(processDueDomainEventById)).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for the poll in progress when stopped, and queues nothing from it', async () => {
+    const services = createAgentServices()
+    const pollRelease = createDeferred<{ id: string; attemptAt: Date }[]>()
+    vi.mocked(prefetchDueEventsWindow).mockReturnValueOnce(pollRelease.promise)
+
+    const stopAgent = startDomainEventsAgent(services, { pollIntervalMs: 10_000 })
+    await vi.advanceTimersByTimeAsync(0)
+
+    let stopped = false
+    const stopping = stopAgent().then(() => {
+      stopped = true
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(stopped).toBe(false)
+
+    pollRelease.resolve([{ id: 'event-late', attemptAt: new Date(Date.now()) }])
+    await stopping
+    await vi.advanceTimersByTimeAsync(30_000)
+
+    expect(vi.mocked(processDueDomainEventById)).not.toHaveBeenCalled()
+  })
+
+  it('resolves at once when stopped while idle', async () => {
+    const stopAgent = startDomainEventsAgent(createAgentServices(), { pollIntervalMs: 10_000 })
+    await vi.advanceTimersByTimeAsync(0)
+
+    await expect(stopAgent()).resolves.toBeUndefined()
+  })
+
+  it('logs its start and its stop once, however often it is stopped', async () => {
+    const logger = createTestLogger()
+    const stopAgent = startDomainEventsAgent(createTestServices({ clock: systemClock, logger }), {
+      pollIntervalMs: 2_000,
+    })
+    expect(logger.info).toHaveBeenCalledWith(
+      { pollIntervalMs: 2_000, windowMs: 10_000 },
+      'domain_events_agent_started',
+    )
+
+    const first = stopAgent()
+    expect(stopAgent()).toBe(first)
+    await first
+
+    expect(
+      logger.info.mock.calls.filter((call) => call[0] === 'domain_events_agent_stopped'),
+    ).toHaveLength(1)
+  })
+
+  it('polls at DOMAIN_EVENTS_POLL_INTERVAL_MS of the environment by default', async () => {
+    const services = createAgentServices()
+    services.env = { ...services.env, DOMAIN_EVENTS_POLL_INTERVAL_MS: 3_000 }
+
+    const stopAgent = startDomainEventsAgent(services)
+    await vi.advanceTimersByTimeAsync(6_000)
+
+    expect(vi.mocked(prefetchDueEventsWindow)).toHaveBeenCalledTimes(3)
+    await stopAgent()
   })
 })

@@ -1068,6 +1068,26 @@ taken before the station lock would be the reverse of the order in which the exi
 - **Scope:** Domain type `StationState` (buildings, inventory, timers). Port `StationRepository`
   with `load(tx, stationId)` and `save(tx, state)`, and a Drizzle adapter. Snapshot mapping moves
   out of `getStationSnapshotForPlayer` into a mapper from `StationState` to the contract type.
+- **As built:** `StationState` (`packages/domain/src/station/state.ts`) holds the station's id,
+  owner, position, `lastSimulatedAt`, its buildings in slot order with their running upgrade
+  (`startedAt` and `finishAt`, the timers) and its inventory as a map. Instants are whole
+  milliseconds. Mining operations stay outside it until `P5-09`. `assertStationState` checks its
+  invariants and throws the new domain code `invalid_station_state`, mapped to `null` (`500`).
+  The port is generic over the adapter's transaction handle, `StationRepository<TTx>`, and `save`
+  takes the loaded state beside the new one, `save(tx, loaded, next)`, so that it can write only
+  the rows that differ without reading them again; it refuses a state that moves the station back
+  in time. The port also has `findStationIdOfPlayer`. The table stores only
+  `upgrade_started_at`, so the Drizzle adapter, `DrizzleStationRepository`, is built with the
+  upgrade duration and derives `finishAt`; `P2-02` removes that setting. The mapper is
+  `toStationSnapshot` (`apps/api/src/application/station-snapshot.ts`). The active mining
+  operations of the snapshot are read beside the aggregate, and `getStationSnapshotForPlayer` now
+  reads in one transaction, still without a lock. Only the snapshot uses the repository: the
+  commands keep writing their rows until `P1-07b` and Phase 2. The one repository instance is built by
+  `createAppServices` and reached as `AppServices.stationRepository`. A new ESLint block,
+  `beltwork/api-application`, keeps Drizzle, `pg`, Fastify, the adapters and the services (all
+  but the pure `mining-config.service.ts`) out of `apps/api/src/application`. The byte check is `routes/station-snapshot.test.ts`, recorded before
+  the change; the repository tests compare the `xmin` of every row to show which rows a save
+  wrote.
 - **Files:** `packages/domain/src/station/**`, `apps/api/src/application/ports/*`,
   `apps/api/src/infra/station.repository.ts`, `station.service.ts`.
 - **Acceptance:** Repository integration tests (round trip, save writes only changed rows).
@@ -1116,7 +1136,27 @@ taken before the station lock would be the reverse of the order in which the exi
 - **Scope:** `apps/api/src/worker.ts` runs the agent alone. The API process runs it only when
   `RUN_WORKER_IN_PROCESS=true` (default in development). Graceful shutdown for both. Add a `worker`
   service to Compose.
-- **Files:** `apps/api/src/index.ts`, `worker.ts`, `config.ts`, `docker-compose.yml`, `README.md`.
+- **As built:** the switch is `RUN_WORKER_IN_PROCESS` in `env-schema.ts` (where the schema lives;
+  `config.ts` only parses it): `true` or `false`, any other value refused, and when unset `true` in
+  development and `false` in test and production. A second variable,
+  `DOMAIN_EVENTS_POLL_INTERVAL_MS`, sets the agent's poll interval wherever it runs; the
+  integration test uses it to make three agents race. The API and the worker share their boot and
+  shutdown in `process-lifecycle.ts` (`loadGameConfigOrExit`, `exitOnShutdownSignal`) and their
+  service container in `app-services.ts` (`createAppServices`, moved out of `server.ts`). The
+  agent's stop function now resolves once the poll and the event in progress have finished, starts
+  nothing more, and logs `domain_events_agent_stopped`; the worker's agent keeps the process alive
+  (`keepProcessAlive`). Shutdown on SIGTERM or SIGINT closes the server (API), stops the agent,
+  closes the pool and exits with code 0; a second signal exits with code 1 at once. The Compose
+  `worker` service uses the API image with `node apps/api/dist/worker.js` and has no fixed
+  container name, so it scales; `api` sets `RUN_WORKER_IN_PROCESS=false`. `npm run dev:worker`
+  starts it locally. `src/worker.test.ts` starts two workers and an API with its agent on one
+  database, seeds 40 upgrades due once all three have started, and checks every building rose one
+  level, the journal holds one entry each and all three exit with code 0 on SIGTERM.
+- **Files:** `apps/api/src/index.ts`, `worker.ts`, `env-schema.ts`, `app-services.ts`,
+  `process-lifecycle.ts`, `services/domain-events-agent.service.ts`, `docker-compose.yml`,
+  `apps/api/Dockerfile` (comment only), `README.md`, `docs/architecture.md`,
+  `docs/adr/0001-tick-less-event-simulation.md` (a dated note: its "What exists today" section
+  describes the code on the ADR's date, when the agent ran only in the API process).
 - **Acceptance:** Two workers and one API run together in an integration test without double
   processing. README and architecture document describe both modes.
 - **Depends on:** P1-04. **Lane:** C.
@@ -1194,6 +1234,9 @@ sink, it needs only the kernel, and `buildings.json` already carries the numbers
 
 - **Scope:** Give `station_buildings` an explicit `status` (`constructing`, `idle`, `upgrading`)
   and `finish_at`. A building under construction has level 0. Backfill from `upgrade_started_at`.
+  The station repository then reads and writes `finish_at`, and loses the `upgradeDurationMs`
+  setting from which it derives the finish today (`P1-06`). `assertStationState` must then accept
+  level 0 for a building under construction.
 - **Files:** `db/schema.ts`, migration, repository, `StationState`, contracts.
 - **Acceptance:** Migration test with rows in each legacy state. `docs/database.md` updated.
 - **Depends on:** P1-07b. **Lane:** B.

@@ -26,7 +26,32 @@ The reasons behind the main design choices are recorded as Architecture Decision
 ## 2. Runtime Components
 
 - `apps/web`: React + TypeScript SPA.
-- `apps/api`: Fastify + TypeScript API.
+- `apps/api`: Fastify + TypeScript API. Its workspace builds two long-running processes from the
+  same code and the same environment (section 4.7):
+  - the API (`src/index.ts`, `npm run dev:api`, `node apps/api/dist/index.js`), which answers
+    HTTP;
+  - the worker (`src/worker.ts`, `npm run dev:worker`, `node apps/api/dist/worker.js`), which runs
+    the domain event agent alone (section 4.10) and opens no port.
+
+  The agent runs in the worker, in the API, or in both. The API starts its own agent only when
+  `RUN_WORKER_IN_PROCESS` is `true`, the default in development, so `npm run dev:api` alone still
+  finalizes upgrades and advances mining. Test and production default to `false`, where a separate
+  worker runs it. Any number of agents may run at once: each event is claimed under its locks and
+  runs once (section 4.10, "Claiming an event"). `src/worker.test.ts` starts two workers and an API
+  with its agent on one database, lets all three race for the same 40 events, and checks that each
+  ran once.
+
+  Both processes boot the same way (`src/process-lifecycle.ts`): `loadGameConfigOrExit` validates
+  the game config and exits with code 1 and every issue on standard error before the API listens
+  or the agent polls; `createAppServices` (`src/app-services.ts`) builds the same service container.
+  Both shut down gracefully on SIGTERM (`docker stop`) or SIGINT (Ctrl+C) through
+  `exitOnShutdownSignal`: the API stops accepting connections and finishes the requests in
+  progress (`server.close()`), the agent starts no new poll or event and finishes the event in
+  progress, then the database pool closes and the process exits with code 0. A failure during the
+  shutdown exits with code 1, and a second signal exits with code 1 at once. The log lines are
+  `shutdown_started`, `shutdown_completed`, `shutdown_failed` and `shutdown_forced`. The worker logs
+  with pino and the same serializers as the API's Fastify logger.
+
 - `packages/game-config` (`@beltwork/game-config`): Zod schemas, the typed `GameCatalog`,
   cross-file reference checks and the loader for `gameconfig/*.json`. Used by the API. It may
   import only `zod` and Node built-ins (enforced by ESLint) and holds no game rules.
@@ -39,8 +64,9 @@ The reasons behind the main design choices are recorded as Architecture Decision
   filters).
 - `postgres`: persistent storage for game/auth state.
 
-Docker Compose runs them as five services (section 4.9): `postgres`, the one-shot `migrate` and
-`bootstrap` commands of the API image, `api`, and `web`, the static build served by nginx.
+Docker Compose runs them as six services (section 4.9): `postgres`, the one-shot `migrate` and
+`bootstrap` commands of the API image, `api`, `worker` (the same image), and `web`, the static
+build served by nginx.
 
 ## 3. Frontend Architecture
 
@@ -292,6 +318,22 @@ each status code it sends. `docs/route.md` names the contract and schemas of eve
 
 Placement is read from `station_buildings.slot_index`; there is no `stations.building_layout` in current contract.
 
+How the snapshot is built (`getStationSnapshotForPlayer`, `services/station.service.ts`), in one
+read transaction that takes no lock and writes nothing:
+
+1. `services.stationRepository.findStationIdOfPlayer` and `services.stationRepository.load` read
+   the station aggregate (section 4.13).
+2. `readActiveMiningOperations` reads the station's mining operations that have not completed,
+   oldest first, with the asteroid positions for the progress of a return and the player's latest
+   scan of each asteroid. Mining is not part of the aggregate until roadmap item `P5-09`.
+3. `toStationSnapshot` (`application/station-snapshot.ts`) maps the aggregate to the contract:
+   inventory lines sorted by resource key in code unit order, buildings in slot order with
+   `status` and `upgrade_finish_at` from their upgrade, `mining_rig_capacity` from the level of the
+   mining docks (0 without docks), and the buildable buildings the station does not have yet.
+
+`routes/station-snapshot.test.ts` pins the exact bytes of `GET /v1/station` for a fixed station,
+recorded before the aggregate existed.
+
 ### 4.4 Station Build/Upgrade Rules (Current Temporary Rules)
 
 Build (`POST /v1/station/buildings`):
@@ -397,6 +439,10 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   `env-schema.ts`, which has no side effect, so tests and `runScript` import them without reading
   the environment. `parseEnv` throws `EnvConfigError`, whose message lists every issue as
   `NAME: problem`; `env-schema.test.ts` covers each rule.
+- Processes: the API, the worker and the scripts validate this one schema. `RUN_WORKER_IN_PROCESS`
+  (`true` or `false`, in any case; anything else is refused) turns the API's own domain event
+  agent on or off. Not set, it is `true` in development and `false` in test and production.
+  `DOMAIN_EVENTS_POLL_INTERVAL_MS` (default 10000) is the agent's poll interval, wherever it runs.
 - Production refusals (`NODE_ENV=production`): the default `SESSION_COOKIE_SECRET` (it is public),
   a secret shorter than 32 characters, and a missing `WEB_APP_URL`. Development and test keep the
   permissive defaults: the default secret is accepted and `WEB_APP_URL` is optional.
@@ -421,7 +467,8 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   proxies that every request passes through: a client that reaches the API directly from a
   trusted address could set its own `X-Forwarded-For`.
 - Wiring: `buildServerWithServices` creates Fastify with the log serializers, `frameworkErrors`
-  and `clientErrorHandler` of the error handling, and `httpServerOptions(env)`; it then installs
+  and `clientErrorHandler` of the error handling, and `httpServerOptions(env)`, and builds the
+  services with `createAppServices` (`app-services.ts`), which the worker calls too; it then installs
   the error handler (`registerErrorHandler`), and `registerHttpPlugins(app, env)`
   (`http/plugins.ts`) registers both plugins, before the routes.
 
@@ -472,17 +519,22 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
 2. `migrate` (API image, `node apps/api/dist/scripts/migrate.js`) applies the migrations and exits.
 3. `bootstrap` (API image, `worldBootstrap.js`) starts once `migrate` completed successfully,
    bootstraps the world and exits.
-4. `api` starts once `bootstrap` completed successfully (`service_completed_successfully`). A
-   failed step stops the chain, and the API does not start.
+4. `api` and `worker` (API image, `node apps/api/dist/worker.js`) start once `bootstrap` completed
+   successfully (`service_completed_successfully`). A failed step stops the chain, and neither
+   starts. The worker runs the domain event agent, and `api` sets `RUN_WORKER_IN_PROCESS=false`
+   (the production default, stated in the file), so the API only answers HTTP. The worker has no
+   port and no fixed container name, so `docker compose up --scale worker=2` runs two.
 5. `web` is independent: it only serves files.
 
-The three API services share one image (`apps/api/Dockerfile`, runs as the `node` user, contains
+The four API services share one image (`apps/api/Dockerfile`, runs as the `node` user, contains
 `gameconfig/`, `apps/api/drizzle` and the run-time dependencies only, installed by a separate
 `npm ci --omit=dev` stage) and one environment block. Compose runs them with
 `NODE_ENV=production`, so they pass the production refusals: `WEB_APP_URL` defaults to
 `http://localhost:5173`, and `SESSION_COOKIE_SECRET` falls back to a public, local-only value that
-any shared deployment must replace. `migrate` and `bootstrap` sign no cookie: they receive these
-two variables only so that the environment validation passes.
+any shared deployment must replace. `worker`, `migrate` and `bootstrap` sign no cookie: they
+receive these two variables only so that the environment validation passes. The API and the worker
+run as PID 1 of their containers and handle SIGTERM themselves (section 2), so `docker compose
+stop` lets them finish the work in progress.
 
 The stack is for the machine it runs on: Compose publishes every port (Postgres 5433, API 3000,
 web 5173) on `127.0.0.1` only, which is what makes the public fallback secret acceptable. With
@@ -527,15 +579,21 @@ times, session expiry. A new station gets the clock time as `spawned_at` and `la
 Reads that depend on the time (session validity, the journal's date-range filter) use the clock too.
 
 **Deferred events.** A change that happens later is a `domain_events` row with a `due_at`. The
-in-process agent (`startDomainEventsAgent`, `services/domain-events-agent.service.ts`) polls every
-10 seconds for the pending events whose next attempt falls within the next 10 seconds, keeps them
+agent (`startDomainEventsAgent`, `services/domain-events-agent.service.ts`) runs in the worker
+process, or in the API process when `RUN_WORKER_IN_PROCESS` is on (section 2). It polls every
+`DOMAIN_EVENTS_POLL_INTERVAL_MS` (10 seconds by default) for the pending events whose next attempt
+falls within the next 10 seconds, keeps them
 in memory and sets a timer at each attempt time; its timing also reads `services.clock`. The next
 attempt is `next_attempt_at` after a failure and `due_at` before any. `processDueDomainEventById`
 (`services/domain-events.service.ts`) then runs the handler of the event type, registered in
 `services/domain-events/game-domain-event-registry.ts`, inside one transaction. It first checks the
 event against the clock: an event whose next attempt is still after the clock time is left
 untouched (`not_due`), and a later poll picks it up. The agent processes each event on its own, so
-an event that throws is logged (`domain_event_processing_failed`) and the others still run.
+an event that throws is logged (`domain_event_processing_failed`) and the others still run. It logs
+`domain_events_agent_started` and `domain_events_agent_stopped`. Its stop function starts no new
+poll or event and resolves once the poll and the event in progress have finished; the events it
+had queued but not started stay pending in the table for the next poll of any agent. Its poll
+timer keeps the process alive only in the worker (`keepProcessAlive`), where nothing else does.
 
 **Event scope.** Each event row has a scope (`scope_type`, `scope_id`). A station-scoped event
 belongs to one station, and its handler, registered with `registerStationDomainEventHandler`
@@ -674,8 +732,9 @@ The rig speeds and cargo come from `operational_rules.rig` of the `mining_docks`
 ### 4.12 Domain Package
 
 `packages/domain` (`@beltwork/domain`) holds the pure game rules. It was created by roadmap item
-`P1-02` with the first rules extracted from the API services, `P2-01` added the construction
-rules, `P6-11` the hub pricing and `P6-15` the delivery contracts and the Aldrin Cycler. Later items
+`P1-02` with the first rules extracted from the API services, `P1-06` added the station
+aggregate, `P2-01` the construction rules, `P6-11` the hub pricing and `P6-15` the delivery
+contracts and the Aldrin Cycler. Later items
 add the station simulation (`simulateStation` and `nextChangeAt`, `P1-07a`), production and the
 market to it. [ADR-0002](adr/0002-package-boundaries.md) sets its place in the layering.
 
@@ -693,6 +752,7 @@ market to it. [ADR-0002](adr/0002-package-boundaries.md) sets its place in the l
 | `src/construction/level-cost.ts`    | `constructionCost` and `constructionDurationMs`: cost (whole units per resource) and duration (whole seconds, in milliseconds) of a level, `base * multiplier ^ (level - 1)` rounded up ([ADR-0005](adr/0005-construction-rules.md)). |
 | `src/construction/prerequisites.ts` | `parsePrerequisite` (`"life_support:1"`), `isPrerequisiteMet` and `unmetPrerequisites`, against the built levels of a station.                                                                                                        |
 | `src/construction/queue.ts`         | `CONSTRUCTION_QUEUE_SLOTS` (one job per station, decision D4), `constructionJobCount` and `isConstructionQueueFull`.                                                                                                                  |
+| `src/station/state.ts`              | `StationState`, the station aggregate (section 4.13), with `stationBuildingStatus`, `stationBuildingLevels`, `findStationBuilding` and `assertStationState`, which checks its invariants.                                             |
 | `src/construction/blockers.ts`      | `constructionBlockers`: every reason a level may not start (`max_level_reached`, `prerequisite_not_met`, `construction_queue_full`). The build and upgrade commands of Phase 2 will call it.                                          |
 | `src/hub/parameters.ts`             | `HubCommodityParameters`, the pricing parameters of one commodity at one hub, and the checks of parameters, stocks and trade quantities.                                                                                              |
 | `src/hub/pricing.ts`                | Hub prices (roadmap section 12, point 2): spot, bid, ask, price range, tradable quantities, the curve integral, `quoteSale` and `quotePurchase`. See below.                                                                           |
@@ -769,9 +829,10 @@ market to it. [ADR-0002](adr/0002-package-boundaries.md) sets its place in the l
   number of at least 1), `invalid_prerequisite` (a building prerequisite that is not of the form
   `<building_id>:<level>`), `invalid_hub_parameters` (hub parameters or a hub stock out of range),
   `invalid_trade_input` (a trade quantity, a price limit or a commission rate out of range, no
-  line, or one commodity twice in a trip) and `invalid_contract_input` (an instant, a week, the
+  line, or one commodity twice in a trip), `invalid_contract_input` (an instant, a week, the
   map bounds, a margin, a freighter speed, a controller value, a predecessor, a budget, a delivery
-  line or contract state out of range, or one contract or resource twice in a delivery trip).
+  line or contract state out of range, or one contract or resource twice in a delivery trip) and
+  `invalid_station_state` (a station aggregate that breaks an invariant of `assertStationState`).
 - Tests: Vitest, next to each module, with property tests in `fast-check` for the invariants: the
   cargo allocation always sums to the hauled quantity, durations never decrease when the distance
   or the quantity grows, mined units never decrease with time and reach the target at the end of
@@ -795,14 +856,62 @@ market to it. [ADR-0002](adr/0002-package-boundaries.md) sets its place in the l
   applies the rules to the real `gameconfig/`: the domain parses every prerequisite like the
   config package, every level up to `max_level` has a whole cost and duration, and a station with
   every building at `max_level` is blocked nowhere.
-- Consumers: the API imports the package for station spawning, the station snapshot, the mining
-  commands and the mining event handlers. Nothing calls the construction rules yet: the build and
+- Consumers: the API imports the package for station spawning, the station aggregate (its
+  repository and the snapshot mapper, section 4.13), the mining commands and the mining event
+  handlers. Nothing calls the construction rules yet: the build and
   upgrade commands of `P2-03` and `P2-04` will. The web client does not import the package yet.
 - Build: like the other packages, it exports its TypeScript sources under the `@beltwork/source`
   condition and its compiled `dist/` otherwise (section 4.6). Its only dependency is
   `@beltwork/game-config`, for types, so `npm run build` builds `game-config` before `domain`,
   and `domain` before the API. The compiled JavaScript imports nothing from `game-config`. The
   API Docker image copies the package `dist/`.
+
+### 4.13 Station Aggregate and Repository
+
+Roadmap item `P1-06` added the station aggregate and the first two API layers of roadmap section
+3.1 beside the existing services: `apps/api/src/application` (use cases, mappers and the port
+interfaces in `application/ports`) and `apps/api/src/infra` (the adapters that implement the ports
+with Drizzle). The ESLint block `beltwork/api-application` (`eslint.config.mjs`) forbids
+application code to import `drizzle-orm`, `pg`, `fastify` or any module under `db/`, `infra/`,
+`routes/`, `http/` or `services/`, also as a type; `application/application-lint-rule.test.ts`
+checks it. The services still hold SQL, which is why they are forbidden. The one exception is
+`services/mining-config.service.ts`, a pure reader of the game config that the snapshot mapper
+needs.
+
+- **Aggregate.** `StationState` (`packages/domain/src/station/state.ts`) is everything step 2 of
+  the settle sequence (section 6) loads and step 5 saves: the station's id, owner and position,
+  `lastSimulatedAt`, its buildings in ascending slot order, each with its level and its running
+  upgrade (`startedAt` and `finishAt`, the station's timers), and its inventory as a map from
+  resource key to amount. Instants are whole milliseconds since the Unix epoch. The state is
+  immutable: a rule returns a new state, so the caller keeps the loaded one. Mining operations are
+  not part of it until `P5-09`. `assertStationState` checks the invariants (whole instants, an
+  upgrade that finishes after it starts, strictly ascending slots, distinct building ids and types,
+  slots and levels of at least 1, finite non-negative amounts) and throws `invalid_station_state`.
+- **Port.** `StationRepository<TTx>` (`application/ports/station-repository.ts`) has
+  `findStationIdOfPlayer(tx, playerId)`, `load(tx, stationId)` and `save(tx, loaded, next)`. Every
+  method runs in the caller's transaction, and `TTx` is the adapter's transaction handle, which
+  application code passes along without looking inside it. A state that will be saved is loaded
+  under the station lock, in the transaction that saves it.
+- **Adapter.** `DrizzleStationRepository` (`infra/station.repository.ts`) reads the `stations`,
+  `station_buildings` and `station_inventory` rows and checks the result with
+  `assertStationState`. The table stores only `upgrade_started_at`, so the repository is built with
+  the upgrade duration (`BUILDING_UPGRADE_DURATION_MS`) and derives `finishAt` from it; `save`
+  refuses an upgrade it could not store. `save` writes only what differs between `loaded` and
+  `next`: the station row when `lastSimulatedAt` moved, then building deletes, updates and inserts,
+  then inventory deletes, updates and inserts. Equal states write nothing. A written row gets
+  `next.lastSimulatedAt` as its `updated_at`: the instant the station was settled to, also for a
+  change that the simulation dates earlier in the settled interval.
+  `save` refuses a `next` that breaks an invariant, belongs to another station, moves the station
+  or moves `lastSimulatedAt` back. It trusts `loaded`: between the load and the save nothing else
+  may write the station's rows in that transaction. The composition root (`createAppServices`,
+  `app-services.ts`) builds the one instance, and services reach it as `AppServices.stationRepository`.
+- **Consumers.** Today only the snapshot reads through the repository (section 4.3), and nothing
+  calls `save` yet. The build and upgrade commands still write their rows directly. The
+  `settleStation` use case of `P1-07b` loads, simulates and saves through it.
+- **Tests.** `infra/station.repository.test.ts` runs against Postgres: a round trip through
+  inserts, updates and deletes, and, by comparing the `xmin` of every row before and after,
+  that a save writes exactly the rows that changed and nothing when the state is equal.
+  `application/station-snapshot.test.ts` tests the mapper without a database.
 
 ## 5. Persistence and Data Ownership
 
@@ -835,7 +944,8 @@ index and migration.
 Today the API does not settle a station. `GET /v1/station` returns the stored rows, and each
 change is applied by its own deferred event (section 4.11). The station lock of step 1 and the lock
 order are already in place (`P1-05`, section 4.10): commands and event handlers take the same
-`FOR NO KEY UPDATE` row lock on `stations`.
+`FOR NO KEY UPDATE` row lock on `stations`. The load of step 2 and the save of step 5 exist as the
+station repository (`P1-06`, section 4.13), without the journal entries and the wake row.
 
 In the target design, every code path that reads or changes a station runs the same five steps in
 one database transaction:

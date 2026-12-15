@@ -1,0 +1,89 @@
+import type {
+  ActiveMiningOperation,
+  BuildableBuilding,
+  StationSnapshotResponse,
+} from '@beltwork/contracts'
+import {
+  findStationBuilding,
+  miningRigCapacityForLevel,
+  stationBuildingStatus,
+  type StationState,
+} from '@beltwork/domain'
+import {
+  MINING_DOCKS_BUILDING_ID,
+  type MiningDockRigConfig,
+} from '../services/mining-config.service.js'
+
+/** What the station snapshot shows beside the station aggregate. */
+export type StationSnapshotContext = {
+  /**
+   * Every building the game lets a station build, in the order the snapshot lists them. The
+   * snapshot leaves out the types the station already has.
+   */
+  buildableBuildings: readonly BuildableBuilding[]
+  /** Rig settings of the mining docks, for the rig capacity. */
+  miningDockRig: Pick<MiningDockRigConfig, 'rigSlotScaling'>
+  /**
+   * The station's mining operations that have not completed, in the order the snapshot lists
+   * them. Mining is not part of the aggregate until roadmap item `P5-09`, so they are read
+   * beside it.
+   */
+  activeMiningOperations: readonly ActiveMiningOperation[]
+}
+
+/**
+ * Compares two strings by UTF-16 code units, the order of `Array.prototype.sort` without a
+ * comparator and of PostgreSQL's `C` collation.
+ */
+function compareCodeUnits(a: string, b: string): number {
+  if (a < b) {
+    return -1
+  }
+  return a > b ? 1 : 0
+}
+
+/**
+ * Builds the HTTP station snapshot (`GET /v1/station` and the command responses) from the station
+ * aggregate. Inventory lines are sorted by resource key in code unit order, and buildings keep the
+ * ascending slot order of the aggregate. A building is `upgrading` with its `upgrade_finish_at`
+ * while its upgrade runs, and `idle` with `null` otherwise. The rig capacity is the mining docks'
+ * rig slots at their level, and 0 without docks.
+ *
+ * @param state The station.
+ * @param context The values the snapshot shows that are not part of the aggregate.
+ * @returns The snapshot, with its keys in the order the API sent before the aggregate existed
+ *   (`routes/station-snapshot.test.ts` pins the bytes of the response).
+ */
+export function toStationSnapshot(
+  state: StationState,
+  context: StationSnapshotContext,
+): StationSnapshotResponse {
+  const miningDocks = findStationBuilding(state, MINING_DOCKS_BUILDING_ID)
+  const builtTypes = new Set(state.buildings.map((building) => building.buildingType))
+
+  return {
+    id: state.id,
+    x: state.position.x,
+    y: state.position.y,
+    inventory: [...state.inventory]
+      .sort(([a], [b]) => compareCodeUnits(a, b))
+      .map(([resourceKey, amount]) => ({ resource_key: resourceKey, amount })),
+    buildings: state.buildings.map((building) => ({
+      id: building.id,
+      building_type: building.buildingType,
+      level: building.level,
+      status: stationBuildingStatus(building),
+      upgrade_finish_at: building.upgrade
+        ? new Date(building.upgrade.finishAt).toISOString()
+        : null,
+      slot_index: building.slotIndex,
+    })),
+    mining_rig_capacity: miningDocks
+      ? miningRigCapacityForLevel(miningDocks.level, context.miningDockRig.rigSlotScaling)
+      : 0,
+    active_mining_operations: [...context.activeMiningOperations],
+    buildable_buildings: context.buildableBuildings
+      .filter((building) => !builtTypes.has(building.id))
+      .map((building) => ({ id: building.id, name: building.name })),
+  }
+}

@@ -6,10 +6,12 @@
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch --conditions=@beltwork/source src/index.ts",
+    "dev:worker": "tsx watch --conditions=@beltwork/source src/worker.ts",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json",
     "lint": "eslint . --max-warnings=0",
     "start": "node dist/index.js",
+    "start:worker": "node dist/worker.js",
     "test": "vitest run src --maxWorkers=1",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --conditions=@beltwork/source src/scripts/migrate.ts",
