@@ -749,6 +749,30 @@ describe('DrizzleStationRepository', () => {
         expect(isDomainError(error) && error.code).toBe('invalid_station_state')
       })
 
+      it('refuses to load a job of a building under construction (P2-02)', async () => {
+        await seedStations()
+        await pool.query(
+          `update station_buildings set level = 0, status = 'constructing' where id = $1`,
+          [REFINERY_ID],
+        )
+
+        const error: unknown = await loadStation(STATION_ID).catch((thrown: unknown) => thrown)
+
+        expect(isDomainError(error) && error.code).toBe('invalid_station_state')
+      })
+
+      it('refuses to save a job on a building under construction', async () => {
+        await seedStations()
+        const before = await rowVersions()
+
+        const error: unknown = await saveChange((loaded) =>
+          withBuilding(loaded, REFINERY_ID, { level: 0 }),
+        ).catch((thrown: unknown) => thrown)
+
+        expect(isDomainError(error) && error.code).toBe('invalid_station_state')
+        expect(changedRows(before, await rowVersions())).toEqual([])
+      })
+
       it.each([
         ['a running job without its cycle start', `cycle_started_at = null`],
         ['a cycle of zero milliseconds', `cycle_duration_ms = 0`],

@@ -290,10 +290,21 @@ describe('settleStation', () => {
     }
     const DURATION_MS = 60_000
 
-    /** A station whose refinery in slot 3 has a job running a cycle from `T0`. */
+    /**
+     * A station whose refinery in slot 3 has a job running a cycle from `T0`, with an idle storage
+     * in slot 1 so that the station has the capacity for the cycle's output (ADR-0007, section 8).
+     */
     function refineryStation(blueprintId: string, buildingType = 'refinery'): StationState {
       return storageStation({
         buildings: [
+          {
+            id: 'b-storage',
+            buildingType: 'storage',
+            slotIndex: 1,
+            level: 1,
+            upgrade: null,
+            job: null,
+          },
           {
             id: 'b-refinery',
             buildingType,
@@ -325,7 +336,7 @@ describe('settleStation', () => {
       )
 
       expect(settled?.state.inventory.get(output.resourceKey)).toBe(output.amount)
-      expect(settled?.state.buildings[0]?.job).toEqual({
+      expect(settled?.state.buildings[1]?.job).toEqual({
         status: 'blocked',
         blockedReason: 'missing_inputs',
         blueprintId: blueprint.id,
@@ -355,7 +366,7 @@ describe('settleStation', () => {
         // The in-memory `save` checks that it received the state as loaded, so the repository
         // sees the job go and deletes its row.
         expect(tx.calls).toEqual(['lock', 'load', 'save', 'journal', 'wake'])
-        expect(settled?.state.buildings[0]?.job).toBeNull()
+        expect(settled?.state.buildings[1]?.job).toBeNull()
         expect(settled?.state.inventory).toEqual(new Map())
         expect(store.station).toBe(settled?.state)
       },

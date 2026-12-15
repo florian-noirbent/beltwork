@@ -513,6 +513,9 @@ describe('settle on request', () => {
         if (!blueprint || !output) {
           throw new Error('the test config has no refine_metal_plates blueprint with an output')
         }
+        // Storage gives the station the capacity for the output (ADR-0007, section 8), so the
+        // next cycle is blocked on its inputs only.
+        await build(game, 'storage', 1)
         const refineryId = await build(game, 'refinery', 2)
         // No input is left for a second cycle.
         await pool.query(
