@@ -13,8 +13,8 @@ import {
  * The first-hour scenario of roadmap item `P2-07` on the repository's config (`gameconfig/`): a
  * new player who plays sensibly builds a refinery within {@link REFINERY_BUDGET_MS}. The budget is
  * the pacing target that `gameconfig/README.md` records for the starter station. A config change
- * that breaks it updates the scenario, or the budget, in the same pull request (roadmap section
- * 3.2).
+ * that breaks the scenario is fixed in the same pull request (roadmap section 3.2), by other
+ * values that keep the target. Only the balancing pass (`P7-12`), which owns the target, moves it.
  */
 
 /** The refinery is built within 20 minutes of the station's creation. */

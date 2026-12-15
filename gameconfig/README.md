@@ -303,9 +303,12 @@ it builds life support at once from the kit, keeps its rig mining the most frequ
 template at the expected distance to the nearest one (559 map units for the common chondrite of
 the current belt), and builds the refinery as soon as it can pay for it. With the current values
 the refinery is ordered when the first rig comes home, about 13.7 minutes in, and built about 17
-minutes in. A change to these files that breaks the target updates the scenario, or the target,
-in the same pull request. These values are a first iteration: the balancing pass (`P7-12`) and
-the constraint pass (`P4-08`) may replace them.
+minutes in. The target is the constant `REFINERY_BUDGET_MS` of that test and not a value of
+these files, since nothing in the game reads it. The kit and the target are a first iteration.
+The balancing pass (`P7-12`) owns both and may replace them. An earlier item that changes these
+files, such as the constraint pass (`P4-08`), keeps the scenario within the target and does not
+move it: a change that breaks the scenario is fixed in the same pull request (roadmap section
+3.2).
 
 ### `game_assets.json` and `page-assets.json`: standalone generated images
 

@@ -1478,14 +1478,20 @@ sink, it needs only the kernel, and `buildings.json` already carries the numbers
   template at the expected distance to the nearest one (559 map units), and lets the station run
   to its next change. The budget is 20 minutes, which `gameconfig/README.md` records as the
   pacing target; with the current config the refinery is built after about 17 minutes, and a run
-  with a refinery three times as costly misses the budget. The scenarios load the config with
+  with a refinery three times as costly misses the budget. The target is not a config value,
+  since nothing in the game reads it: it is the constant `REFINERY_BUDGET_MS` of the scenario
+  test, stated in the README. Like the values it guards, it is a working value that the
+  balancing pass (`P7-12`) owns and may change with them. An item that retunes values before
+  that pass (`P4-08`, `P5-02`, `P3-09`) keeps the scenario within the target and does not move
+  it. The scenarios load the config with
   `@beltwork/game-config/loader`, so `packages/domain/test` has its own `tsconfig.json` with the
   Node types, the ESLint block `beltwork/domain-scenarios` allows that import there, and the
   domain's Vitest config resolves the workspace sources as the API's does. The API test server
   keeps a bare new station: `test/testGameConfig.ts` injects the repository config without startup
   buildings, so the tests of other features still place exactly what they need, and
   `routes/starter-station.routes.test.ts` runs on the repository config as it is: a new station
-  has its core and its kit, launches a rig at once, and pays for life support.
+  has its core and its kit, launches a rig at once, pays for life support, and from its first
+  read burns the water of its reactor since the creation instant and has its wake event.
 - **Files:** `gameconfig/new-station.json`, `packages/game-config`, `station.service.ts`
   (`createStationForPlayer`), `packages/domain/test/scenarios/first-hour.test.ts`.
 - **Acceptance:** The scenario test passes and fails if costs are raised beyond the budget. A
@@ -1973,7 +1979,7 @@ is what creates trade.
   starter station runs one factory comfortably and a second one needs investment. The starter
   station of D14 has no radiators, and without them a factory runs at the efficiency floor
   (ADR-0007, example 1, row e), so the numbers or the first steps must account for it. Retune
-  water: today the reactor alone burns 180 water per hour against a 100-water kit and about 90
+  water: today the reactor alone burns 180 water per hour against a 200-water kit and about 90
   water per rig trip, so pick burn rates, the baseline output and the starting water such that
   normal play keeps the reactor fed with a fraction of the mining income. Encode all of this as
   scenario tests, including an offline one: a station left alone for 7 days with a continuous job
