@@ -71,7 +71,9 @@ export interface StationState {
  * @param building A building of a station.
  * @returns `upgrading` while an upgrade runs, `idle` otherwise.
  */
-export function stationBuildingStatus(building: StationBuildingState): BuildingStatus {
+export function stationBuildingStatus(
+  building: StationBuildingState,
+): Extract<BuildingStatus, 'idle' | 'upgrading'> {
   return building.upgrade === null ? 'idle' : 'upgrading'
 }
 

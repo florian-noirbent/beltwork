@@ -1,15 +1,18 @@
 import {
   STATION_SLOT_COUNT,
+  type ActiveMiningOperation,
   type MiningOperationStatus,
   type StationSnapshotResponse,
 } from '@beltwork/contracts'
 import {
   distanceUnits,
   findPointWithFallback,
-  miningRigCapacityForLevel,
   travelDurationMs,
+  type StationState,
 } from '@beltwork/domain'
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
+import { toStationSnapshot } from '../application/station-snapshot.js'
+import type { Tx } from '../db/client.js'
 import { withStationLock } from '../db/row-locks.js'
 import {
   asteroid,
@@ -24,7 +27,8 @@ import { ApiError } from '../errors/api-error.js'
 import { mapRules } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
 import { isUniqueViolation } from '../utils/postgres-errors.js'
-import { MINING_DOCKS_BUILDING_ID } from './mining-config.service.js'
+import { DrizzleStationRepository } from '../infra/station.repository.js'
+import type { MiningDockRigConfig } from './mining-config.service.js'
 import { stationEventScope } from './domain-events/event-scope.js'
 
 const STATION_SPAWN_MAX_ATTEMPTS = 5_000
@@ -72,10 +76,6 @@ function clampUnitInterval(value: number): number {
 
 function isTemporaryBuildableBuildingId(value: string): value is TemporaryBuildableBuildingId {
   return temporaryBuildableBuildings.some((building) => building.id === value)
-}
-
-function resolveBuildableBuildings(existingBuildingTypes: Set<string>) {
-  return temporaryBuildableBuildings.filter((building) => !existingBuildingTypes.has(building.id))
 }
 
 export async function createStationForPlayer(
@@ -174,45 +174,30 @@ export async function createStationForPlayer(
   return insertedStation.id
 }
 
-export async function getStationSnapshotForPlayer(
-  services: AppServices,
-  playerId: string,
-): Promise<StationSnapshotResponse | null> {
-  const [stationRow] = await services.db
-    .select({
-      id: stations.id,
-      x: stations.x,
-      y: stations.y,
-    })
-    .from(stations)
-    .where(eq(stations.playerId, playerId))
-    .limit(1)
+/**
+ * Station repository of the API. It is stateless, so one instance serves every request.
+ */
+export const stationRepository = new DrizzleStationRepository({
+  upgradeDurationMs: BUILDING_UPGRADE_DURATION_MS,
+})
 
-  if (!stationRow) {
-    return null
-  }
-
-  const inventoryRows = await services.db
-    .select({
-      resource_key: stationInventory.resourceKey,
-      amount: stationInventory.amount,
-    })
-    .from(stationInventory)
-    .where(eq(stationInventory.stationId, stationRow.id))
-    .orderBy(asc(stationInventory.resourceKey))
-
-  const buildingRows = await services.db
-    .select({
-      id: stationBuildings.id,
-      building_type: stationBuildings.buildingType,
-      level: stationBuildings.level,
-      upgrade_started_at: stationBuildings.upgradeStartedAt,
-      slot_index: stationBuildings.slotIndex,
-    })
-    .from(stationBuildings)
-    .where(eq(stationBuildings.stationId, stationRow.id))
-    .orderBy(asc(stationBuildings.slotIndex))
-  const activeMiningOperations = await services.db
+/**
+ * Reads the station's mining operations that have not completed, in the form of the snapshot,
+ * oldest first. Mining is not part of the station aggregate until roadmap item `P5-09`, so the
+ * snapshot reads it beside the aggregate: the asteroid positions give the progress of a return,
+ * and the player's latest scan of each asteroid gives its estimated remaining units.
+ *
+ * @param tx Transaction of the read.
+ * @param station The station, for its id, owner and position.
+ * @param rigConfig Rig settings, for the speed of a return.
+ * @returns The operations in snapshot form.
+ */
+async function readActiveMiningOperations(
+  tx: Tx,
+  station: StationState,
+  rigConfig: MiningDockRigConfig,
+): Promise<ActiveMiningOperation[]> {
+  const activeMiningOperations = await tx
     .select({
       id: miningOperations.id,
       asteroid_id: miningOperations.asteroidId,
@@ -227,7 +212,7 @@ export async function getStationSnapshotForPlayer(
         miningOperations.asteroidRemainingUnitsAtMiningStart,
     })
     .from(miningOperations)
-    .where(and(eq(miningOperations.stationId, stationRow.id), isNull(miningOperations.completedAt)))
+    .where(and(eq(miningOperations.stationId, station.id), isNull(miningOperations.completedAt)))
     .orderBy(asc(miningOperations.startedAt), asc(miningOperations.id))
 
   const activeOperationAsteroidIds = activeMiningOperations.map(
@@ -236,7 +221,7 @@ export async function getStationSnapshotForPlayer(
   const operationAsteroidRows =
     activeOperationAsteroidIds.length === 0
       ? []
-      : await services.db
+      : await tx
           .select({
             id: asteroid.id,
             x: asteroid.x,
@@ -250,7 +235,7 @@ export async function getStationSnapshotForPlayer(
   const scanRows =
     activeOperationAsteroidIds.length === 0
       ? []
-      : await services.db
+      : await tx
           .select({
             asteroidId: scannedAsteroids.asteroidId,
             remainingUnits: scannedAsteroids.remainingUnits,
@@ -258,7 +243,7 @@ export async function getStationSnapshotForPlayer(
           .from(scannedAsteroids)
           .where(
             and(
-              eq(scannedAsteroids.playerId, playerId),
+              eq(scannedAsteroids.playerId, station.playerId),
               inArray(scannedAsteroids.asteroidId, activeOperationAsteroidIds),
             ),
           )
@@ -266,13 +251,6 @@ export async function getStationSnapshotForPlayer(
     scanRows.map((scanRow) => [scanRow.asteroidId, scanRow.remainingUnits]),
   )
 
-  const rigConfig = services.miningDockRig
-  const miningDockBuilding = buildingRows.find(
-    (building) => building.building_type === MINING_DOCKS_BUILDING_ID,
-  )
-  const miningRigCapacity = miningDockBuilding
-    ? miningRigCapacityForLevel(miningDockBuilding.level, rigConfig.rigSlotScaling)
-    : 0
   const resolveReturnOriginProgress = (operation: (typeof activeMiningOperations)[number]) => {
     if (operation.status !== 'returning') {
       return null
@@ -284,7 +262,7 @@ export async function getStationSnapshotForPlayer(
     }
 
     const fullTravelMs = travelDurationMs(
-      distanceUnits(stationRow, asteroidCoordinates),
+      distanceUnits(station.position, asteroidCoordinates),
       rigConfig.moveSpeedUnitsPerMin,
     )
     if (fullTravelMs <= 0) {
@@ -299,45 +277,52 @@ export async function getStationSnapshotForPlayer(
     const currentReturnMs = returnPhaseFinishAtMs - operation.phase_started_at.getTime()
     return clampUnitInterval(currentReturnMs / fullTravelMs)
   }
-  const buildingTypes = new Set(buildingRows.map((row) => row.building_type))
 
-  return {
-    id: stationRow.id,
-    x: stationRow.x,
-    y: stationRow.y,
-    inventory: inventoryRows.map((row) => ({
-      resource_key: row.resource_key,
-      amount: Number(row.amount),
-    })),
-    buildings: buildingRows.map((row) => ({
-      id: row.id,
-      building_type: row.building_type,
-      level: row.level,
-      status: row.upgrade_started_at ? 'upgrading' : 'idle',
-      upgrade_finish_at: row.upgrade_started_at
-        ? new Date(row.upgrade_started_at.getTime() + BUILDING_UPGRADE_DURATION_MS).toISOString()
-        : null,
-      slot_index: row.slot_index,
-    })),
-    mining_rig_capacity: miningRigCapacity,
-    active_mining_operations: activeMiningOperations.map((operation) => ({
-      id: operation.id,
-      asteroid_id: operation.asteroid_id,
-      status: operation.status as MiningOperationStatus,
-      phase_started_at: operation.phase_started_at.toISOString(),
-      phase_finish_at: operation.phase_finish_at ? operation.phase_finish_at.toISOString() : null,
-      return_origin_progress: resolveReturnOriginProgress(operation),
-      quantity: operation.quantity,
-      quantity_target: operation.quantity_target,
-      cargo_capacity: operation.cargo_capacity,
-      estimated_asteroid_remaining_units:
-        scannedRemainingByAsteroidId.get(operation.asteroid_id) ??
-        operation.estimated_asteroid_remaining_units ??
-        null,
-      asteroid_remaining_units_at_mining_start: operation.asteroid_remaining_units_at_mining_start,
-    })),
-    buildable_buildings: resolveBuildableBuildings(buildingTypes),
-  }
+  return activeMiningOperations.map((operation) => ({
+    id: operation.id,
+    asteroid_id: operation.asteroid_id,
+    status: operation.status as MiningOperationStatus,
+    phase_started_at: operation.phase_started_at.toISOString(),
+    phase_finish_at: operation.phase_finish_at ? operation.phase_finish_at.toISOString() : null,
+    return_origin_progress: resolveReturnOriginProgress(operation),
+    quantity: operation.quantity,
+    quantity_target: operation.quantity_target,
+    cargo_capacity: operation.cargo_capacity,
+    estimated_asteroid_remaining_units:
+      scannedRemainingByAsteroidId.get(operation.asteroid_id) ??
+      operation.estimated_asteroid_remaining_units ??
+      null,
+    asteroid_remaining_units_at_mining_start: operation.asteroid_remaining_units_at_mining_start,
+  }))
+}
+
+/**
+ * Reads the player's station as the HTTP snapshot: the station aggregate from the repository,
+ * mapped by `toStationSnapshot`, with the active mining operations beside it. All reads run in one
+ * transaction. It takes no station lock and writes nothing: settling on read comes with roadmap
+ * item `P1-07b`.
+ *
+ * @param services Application services.
+ * @param playerId Owner of the station.
+ * @returns The snapshot, or `null` when the player has no station.
+ */
+export async function getStationSnapshotForPlayer(
+  services: AppServices,
+  playerId: string,
+): Promise<StationSnapshotResponse | null> {
+  return services.db.transaction(async (tx) => {
+    const stationId = await stationRepository.findStationIdOfPlayer(tx, playerId)
+    const station = stationId === null ? null : await stationRepository.load(tx, stationId)
+    if (!station) {
+      return null
+    }
+
+    return toStationSnapshot(station, {
+      buildableBuildings: temporaryBuildableBuildings,
+      miningDockRig: services.miningDockRig,
+      activeMiningOperations: await readActiveMiningOperations(tx, station, services.miningDockRig),
+    })
+  })
 }
 
 export async function createStationBuildingForPlayer(
