@@ -35,8 +35,11 @@ arguments and reads no clock and no database (architecture section 4.12).
 ### 1. D5: there is no station level
 
 A building's level is capped by its own `max_level` and by the levels of the buildings it
-requires (`buildings_required`, written `"<building_id>:<level>"`). The life support gate on
-factories (`P4-05`) adds a third cap later. `station_level_min` is removed from
+requires (`buildings_required`, written `"<building_id>:<level>"`). Since roadmap item `P4-05`
+the life support gate of [ADR-0007](0007-station-constraints.md) adds a third cap on the
+upgrade of a factory: its next level may not be above the stat that
+`station_constraints.factory_gate_stat` names (`max_factory_level_gate`), at the level of life
+support and rounded down. The gate reads levels only, never water. `station_level_min` is removed from
 `buildings.json` and from its schema, which now refuses the key.
 
 ### 2. D4: one construction job per station
@@ -66,9 +69,12 @@ from `n - 1`.
 
 The rules are pure functions in `packages/domain/src/construction/`: `constructionCost`,
 `constructionDurationMs`, `parsePrerequisite`, `isPrerequisiteMet`, `unmetPrerequisites`,
-`isConstructionQueueFull` and `constructionBlockers`. The last one lists every reason why a level
-may not start, in a fixed order, with the codes the commands answer: `max_level_reached`,
-`prerequisite_not_met` (one per unmet prerequisite) and `construction_queue_full`. A building under
+`isConstructionQueueFull`, `allowedFactoryLevel` (the life support gate, `P4-05`) and
+`constructionBlockers`. The last one lists every reason why a level may not start, in a fixed
+order, with the codes the commands answer: `max_level_reached`, `prerequisite_not_met` (one per
+unmet prerequisite), `life_support_level_too_low` (only when the caller gives the gate, which the
+upgrade command does for a factory) and `construction_queue_full`. A life support building under
+construction allows no factory level, and one being upgraded allows the level it has. A building under
 construction has level 0 and so meets no prerequisite. A building being upgraded keeps its level
 until the upgrade completes. Prerequisites are checked for every level and not only level 1;
 levels never go down, so a built building meets them again unless the config raised them.
@@ -84,7 +90,9 @@ levels never go down, so a built building meets them again unless the config rai
   build is a bug (`invalid_level`). The upgrade command of `P2-04`
   (`packages/domain/src/station/commands/upgrade.ts`) first refuses a building that runs a job of
   its own (`building_under_construction`, `building_already_upgrading`), then answers the first
-  blocker of the next level, `max_level_reached` included, then `insufficient_resources`.
+  blocker of the next level, `max_level_reached` included, then `insufficient_resources`. The
+  build command passes no gate: level 1 of a factory needs life support through its
+  prerequisites, so a `life_support_level_too_low` blocker on a build is a bug (`invalid_level`).
 - The snapshot of `P2-03` shows the cost, duration and unmet prerequisites of each construction
   from the same functions as the command, and the snapshot of `P2-04` the same for the next level
   of each building it has (`next_level`), so the panels of `P2-06` need no rule of their own.
