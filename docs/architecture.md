@@ -633,7 +633,11 @@ the layering.
   the mining duration, rig slots and stats with non-negative growth never decrease with level,
   placement returns points inside the bounds that meet every rule, construction costs and
   durations never decrease with level, and a met prerequisite stays met after an upgrade. The
-  tests need no database, and CI runs them in the "Web and package tests" job.
+  tests need no database, and CI runs them in the "Web and package tests" job. The domain may not
+  load the config, so its construction tests use fixed copies of the building curves, and
+  `apps/api/src/game-config-construction.test.ts` applies the rules to the real `gameconfig/`:
+  the domain parses every prerequisite like the config package, every level up to `max_level` has
+  a whole cost and duration, and a station with every building at `max_level` is blocked nowhere.
 - Consumers: the API imports the package for station spawning, the station snapshot, the mining
   commands and the mining event handlers. Nothing calls the construction rules yet: the build and
   upgrade commands of `P2-03` and `P2-04` will. The web client does not import the package yet.

@@ -84,7 +84,9 @@ levels never go down, so a built building meets them again unless the config rai
 - The domain may import only types from `@beltwork/game-config`, so it parses prerequisites with
   its own copy of the pattern that the config schema checks at boot. A malformed prerequisite in
   the domain is therefore a bug, and `parsePrerequisite` throws the domain code
-  `invalid_prerequisite`, which the API answers with `500`.
+  `invalid_prerequisite`, which the API answers with `500`. An API test
+  (`apps/api/src/game-config-construction.test.ts`) checks on the real config that both parsers
+  agree and that every level of every building has a whole cost and duration.
 - The balancing work (`P2-07`, `P7-12`) tunes `base_build_cost`, `base_build_time_sec` and the
   multipliers in `buildings.json`. The rules do not change when the numbers do.
 

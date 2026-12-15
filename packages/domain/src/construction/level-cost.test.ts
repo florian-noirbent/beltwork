@@ -8,7 +8,10 @@ import {
   type ResourceQuantities,
 } from './level-cost.js'
 
-/** A building's curve as in `gameconfig/buildings.json`, with values computed by hand from it. */
+/**
+ * A building's curve as `gameconfig/buildings.json` had it in `P2-01`, with values computed by
+ * hand from it.
+ */
 type BuildingCase = {
   id: string
   curve: ConstructionCurve
@@ -33,9 +36,12 @@ function curve(
 }
 
 /**
- * Every building of `gameconfig/buildings.json`. The expected values are the exact products,
- * rounded up: for example the storage's metals at level 2 are 50 * 1.55 = 77.5, so 78, and the
- * fusion reactor's metals at level 3 are 80 * 1.6^2 = 204.8, so 205.
+ * Every building of `gameconfig/buildings.json`, with the curves it had when `P2-01` wrote the
+ * rules. They are copies: the domain may not load the config, so a later tuning of the file does
+ * not change them, and they stay a test of the formula. The API checks the rules against the
+ * real file (`apps/api/src/game-config-construction.test.ts`). The expected values are the exact
+ * products, rounded up: for example the storage's metals at level 2 are 50 * 1.55 = 77.5, so 78,
+ * and the fusion reactor's metals at level 3 are 80 * 1.6^2 = 204.8, so 205.
  */
 const BUILDINGS: BuildingCase[] = [
   {
@@ -199,7 +205,7 @@ describe('constructionCost', () => {
     )
   })
 
-  it('grows with every level for every building of the config', () => {
+  it('grows with every level for every building of the table', () => {
     for (const { curve: buildingCurve } of BUILDINGS) {
       for (let level = 1; level < 12; level += 1) {
         const lower = constructionCost(buildingCurve, level)
@@ -247,7 +253,7 @@ describe('constructionDurationMs', () => {
     )
   })
 
-  it('grows with every level for every building of the config', () => {
+  it('grows with every level for every building of the table', () => {
     for (const { curve: buildingCurve } of BUILDINGS) {
       for (let level = 1; level < 12; level += 1) {
         expect(constructionDurationMs(buildingCurve, level + 1)).toBeGreaterThan(
