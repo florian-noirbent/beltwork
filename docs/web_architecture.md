@@ -198,7 +198,9 @@ What this feature owns:
 - Station build and upgrade calls
 - Mining start and recall calls (`POST /v1/mining/operations`,
   `PATCH /v1/mining/operations/:operationId`)
-- Map snapshot fetch and asteroid scan call
+- Map snapshot fetch and asteroid scan call. `fetchMapSnapshot(area?)` takes an optional
+  `MapArea` and sends it as the `bbox` query parameter of `GET /v1/map`. The map page calls it
+  without an area today, so it loads the whole world.
 - Icon path conventions for resources/buildings/asteroids/stations
 
 ## 7.3 Journal Feature (`features/journal`)

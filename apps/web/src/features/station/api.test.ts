@@ -117,6 +117,22 @@ describe('station api', () => {
     })
   })
 
+  it('loads the whole map without a bounding box, and an area with one', async () => {
+    const fetchSpy = vi
+      .spyOn(window, 'fetch')
+      .mockImplementation(async () =>
+        routeResponse(apiRoutes.map.getMap, 200, buildMapSnapshotResponse()),
+      )
+
+    await fetchMapSnapshot()
+    await fetchMapSnapshot({ minX: -100, maxX: 2500, minY: 0, maxY: 750 })
+
+    expect(fetchSpy.mock.calls.map(([url]) => String(url))).toEqual([
+      'http://localhost:3000/v1/map',
+      `http://localhost:3000/v1/map?bbox=${encodeURIComponent('-100,0,2500,750')}`,
+    ])
+  })
+
   it('sends each station command as its route contract describes', async () => {
     const fetchSpy = vi
       .spyOn(window, 'fetch')

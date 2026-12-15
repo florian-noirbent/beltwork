@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import type { Tx } from './client.js'
-import { asteroid, miningOperations, stations } from './schema.js'
+import { asteroid, domainEvents, miningOperations, stations } from './schema.js'
 
 /**
  * Row locks of the simulation, in one place so the lock mode and the lock order of ADR-0003 are
@@ -16,7 +16,7 @@ import { asteroid, miningOperations, stations } from './schema.js'
  * back up the list:
  *
  * 1. the station row (`withStationLock`), at most one per transaction;
- * 2. `domain_events` rows of that station;
+ * 2. `domain_events` rows of that station (`claimDomainEventRow`);
  * 3. mining operation rows (`lockMiningOperationRow`);
  * 4. asteroid rows (`lockAsteroidRow`).
  *
@@ -24,6 +24,12 @@ import { asteroid, miningOperations, stations } from './schema.js'
  * operations, events and journal entries. A transaction writes those rows only while it holds the
  * station lock, and may write them at any point once it does.
  */
+
+/**
+ * Transactions that claimed a world-scoped event. Their first lock is an event row, so a station
+ * lock taken afterwards would go back up the lock order, and `withStationLock` refuses it.
+ */
+const worldEventTransactions = new WeakSet<Tx>()
 
 /**
  * Takes the station lock: `SELECT ... FOR NO KEY UPDATE` on the station's row, held until the
@@ -36,8 +42,16 @@ import { asteroid, miningOperations, stations } from './schema.js'
  * @param stationId Station to lock.
  * @returns `true` when the station exists and is now locked, `false` when there is no such
  *   station.
+ * @throws Error when `tx` has claimed a world-scoped event (`claimDomainEventRow` with no
+ *   station): the handler of such an event must not lock a station.
  */
 export async function withStationLock(tx: Tx, stationId: string): Promise<boolean> {
+  if (worldEventTransactions.has(tx)) {
+    throw new Error(
+      'withStationLock was called in the transaction of a world-scoped event, which must not lock a station (ADR-0003, section 5)',
+    )
+  }
+
   const lockedRows = await tx
     .select({ id: stations.id })
     .from(stations)
@@ -45,6 +59,73 @@ export async function withStationLock(tx: Tx, stationId: string): Promise<boolea
     .for('no key update')
 
   return lockedRows.length > 0
+}
+
+/** The columns of a claimed `domain_events` row that the event processor needs. */
+export type ClaimedDomainEventRow = {
+  id: string
+  eventType: string
+  payloadJson: unknown
+  dueAt: Date
+  nextAttemptAt: Date | null
+  attempts: number
+  processedAt: Date | null
+  failedAt: Date | null
+}
+
+/**
+ * Claims one event row: `SELECT ... FOR UPDATE SKIP LOCKED`, held until the transaction ends.
+ * `FOR UPDATE` because the processor then deletes or rewrites the row.
+ *
+ * For a station-scoped event, call it only while holding that station's lock (`withStationLock`):
+ * the event rows of a station come after the station row in the lock order, and every other
+ * transaction writes them only under the same station lock. For a world-scoped event, pass `null`
+ * as the station; the claim is then the first lock of the transaction, and the transaction must
+ * not take a station lock afterwards: from this call on, `withStationLock` throws for `tx`. The
+ * guard knows this transaction object only. It does not see a savepoint opened from it with
+ * `tx.transaction`, nor an `UPDATE` of a `stations` row, which locks that row as well.
+ *
+ * `SKIP LOCKED` returns no row instead of waiting when another transaction holds the row: for a
+ * world-scoped event, another worker that claimed it first; for a station-scoped event, only code
+ * that broke the lock order. Both cases are treated like a row that is gone.
+ *
+ * @param tx Transaction that does the work.
+ * @param eventId Event to claim.
+ * @param stationId Station the event must belong to, or `null` for a world-scoped event.
+ * @returns The claimed row, or `undefined` when it is gone, belongs to another scope or is held.
+ */
+export async function claimDomainEventRow(
+  tx: Tx,
+  eventId: string,
+  stationId: string | null,
+): Promise<ClaimedDomainEventRow | undefined> {
+  if (stationId === null) {
+    worldEventTransactions.add(tx)
+  }
+
+  const [claimedRow] = await tx
+    .select({
+      id: domainEvents.id,
+      eventType: domainEvents.eventType,
+      payloadJson: domainEvents.payloadJson,
+      dueAt: domainEvents.dueAt,
+      nextAttemptAt: domainEvents.nextAttemptAt,
+      attempts: domainEvents.attempts,
+      processedAt: domainEvents.processedAt,
+      failedAt: domainEvents.failedAt,
+    })
+    .from(domainEvents)
+    .where(
+      and(
+        eq(domainEvents.id, eventId),
+        stationId === null
+          ? eq(domainEvents.scopeType, 'world')
+          : and(eq(domainEvents.scopeType, 'station'), eq(domainEvents.stationId, stationId)),
+      ),
+    )
+    .for('update', { skipLocked: true })
+
+  return claimedRow
 }
 
 /**

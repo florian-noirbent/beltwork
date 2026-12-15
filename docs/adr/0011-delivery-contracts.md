@@ -34,7 +34,7 @@ Nothing of the contracts is built, and neither is the currency (ADR-0008) or the
 
 - `gameconfig/resources.json` tags two resources `advanced_component`: `rig_kits` and
   `station_parts`, the outputs of the assembler's advanced blueprints. Their `base_value_credits`
-  are 24 and 30, which `P6-10a` multiplies by 100.
+  were 24 and 30 when this ADR was written, and are 2,400 and 3,000 since `P6-10a`.
 - `gameconfig/map.json` sets `world_bounds` to a rectangle from (0, 0) to (10000, 10000).
 - `travelDurationMs` in `packages/domain/src/mining/durations.ts` turns a distance and a speed per
   minute into whole milliseconds, rounded up.

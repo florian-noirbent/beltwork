@@ -12,6 +12,7 @@ import type { Tx } from '../../db/client.js'
 import { lockAsteroidRow } from '../../db/row-locks.js'
 import type { MiningDockRigConfig } from '../mining-config.service.js'
 import { STATION_MINING_RIG_RETURNED_EVENT_TYPE } from '../mining.service.js'
+import { stationEventScope } from './event-scope.js'
 
 export function sameTimestamp(left: Date, right: Date): boolean {
   return left.getTime() === right.getTime()
@@ -94,7 +95,7 @@ export async function transitionToReturningAndEnqueue(
     .where(eq(miningOperations.id, input.operationId))
 
   await tx.insert(domainEvents).values({
-    stationId: input.stationId,
+    ...stationEventScope(input.stationId),
     eventType: STATION_MINING_RIG_RETURNED_EVENT_TYPE,
     payloadJson: {
       operation_id: input.operationId,
