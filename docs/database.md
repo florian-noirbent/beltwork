@@ -58,8 +58,10 @@ clause.
 
 - **Station lock.** `withStationLock(tx, stationId)` runs `SELECT ... FOR NO KEY UPDATE` on the
   station row and holds it until the transaction ends. It is the only way to take the station
-  lock. The build, upgrade, mining launch and recall commands take it as their first lock, and the
-  event processor takes it as the first statement of the transaction of each station-scoped event. Two transactions
+  lock. The settle sequence takes it as its first lock (step 1 of ADR-0003, through the
+  `StationTransactions` port), so every read of `GET /v1/station` and every build, upgrade, mining
+  launch and recall takes it first, and the event processor takes it as the first statement of the
+  transaction of each station-scoped event. Two transactions
   for one station therefore run one after the other, and transactions for different stations run
   in parallel. A transaction that waits for the lock waits for the row; nothing fails and retries.
 - **Why `FOR NO KEY UPDATE`.** It excludes a second holder and any `UPDATE` or `DELETE` of the
@@ -77,7 +79,9 @@ clause.
   `mining_operations` rows (`lockMiningOperationRow`), then `asteroid` rows (`lockAsteroidRow`).
   Operation and asteroid locks are `FOR NO KEY UPDATE` too, so inserting a row that references them
   does not wait. Rows covered by a lock the transaction already holds may be written at any point: a
-  recall deletes the station's queued arrival event after it has locked the operation.
+  recall deletes the station's queued arrival event after it has locked the operation, and the
+  settle of a mining handler has rewritten the station's wake row before the handler locks the
+  operation.
 - **Event rows.** The event processor claims an event row with `claimDomainEventRow`, a
   `SELECT ... FOR UPDATE SKIP LOCKED`. For a station-scoped event it does so only after it has taken
   the station lock, as the lock order requires, so a worker and a command for the same station never
@@ -169,12 +173,12 @@ Key constraints:
 | `created_at`        | `timestamptz` | Creation timestamp.    |
 | `updated_at`        | `timestamptz` | Last update timestamp. |
 
-`last_simulated_at` holds the spawn time, then the latest `due_at` of a handled event; it becomes
-the settle cursor in P1-07b. A new station gets the clock time as both `spawned_at` and
-`last_simulated_at`. An event handler that changes the station sets it to
-`greatest(last_simulated_at, due_at)` of its event, so it never decreases, even when an event is
-processed late (`docs/architecture.md` section 4.10). `updated_at` follows the
-same rule when a handler writes it.
+`last_simulated_at` is the settle cursor: the instant up to which the station has been simulated
+(ADR-0003, section 2). A new station gets the clock time as both `spawned_at` and
+`last_simulated_at`. Every settle (`docs/architecture.md`, section 6) moves it to
+`max(last_simulated_at, effectiveAt)`, where `effectiveAt` is the clock time of a request or the
+`due_at` of an event, so it never decreases, even when an event is processed late. A settle that
+moves it also sets `updated_at` to the same instant.
 
 ### `station_buildings`
 
@@ -184,6 +188,11 @@ Status inference:
 
 - `upgrade_started_at IS NULL` -> `idle`
 - `upgrade_started_at IS NOT NULL` -> `upgrading`
+
+An upgrade finishes `BUILDING_UPGRADE_DURATION_MS` (60 seconds) after `upgrade_started_at`. The
+row keeps `upgrade_started_at` past that instant until the next settle of the station completes
+the upgrade: it raises `level` and clears `upgrade_started_at`. Every read settles first, so no
+response shows such a row as `upgrading`.
 
 Key constraints:
 
@@ -370,29 +379,42 @@ Key constraints:
   `scope_id`; a `world` row has neither
 - Check `domain_events_attempts_non_negative_chk`: `attempts >= 0`
 
-| Column            | Type                      | Description                                                                                           |
-| ----------------- | ------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `id`              | `uuid`                    | Event id.                                                                                             |
-| `station_id`      | `uuid \| null`            | Station of a station-scoped event, `null` for a world-scoped one. Deletes the event with its station. |
-| `scope_type`      | `domain_event_scope_type` | `station` or `world`: which lock the processor takes before it claims the row.                        |
-| `scope_id`        | `uuid \| null`            | Id of the row the scope names: the station id, or `null` for the world scope.                         |
-| `event_type`      | `text`                    | Versioned event type, such as `station.mining.rig.arrived.v1`.                                        |
-| `payload_json`    | `jsonb`                   | Event payload. Default `{}`.                                                                          |
-| `idempotency_key` | `text`                    | Unique key built from the change, the target row id and the start time of its phase.                  |
-| `due_at`          | `timestamptz`             | Time at which the event applies. Every attempt runs with it as its effective time.                    |
-| `processed_at`    | `timestamptz \| null`     | Never set yet. The processor only runs rows where it is `null`.                                       |
-| `attempts`        | `integer`                 | Failed attempts so far. Default `0`.                                                                  |
-| `last_error`      | `text \| null`            | Message of the last failure, cut to 2000 characters.                                                  |
-| `next_attempt_at` | `timestamptz \| null`     | Time of the next attempt after a failure. `null` means at `due_at`.                                   |
-| `failed_at`       | `timestamptz \| null`     | Time at which the event was parked after its last allowed attempt failed.                             |
-| `created_at`      | `timestamptz`             | Creation timestamp.                                                                                   |
+| Column            | Type                      | Description                                                                                                                                    |
+| ----------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`              | `uuid`                    | Event id.                                                                                                                                      |
+| `station_id`      | `uuid \| null`            | Station of a station-scoped event, `null` for a world-scoped one. Deletes the event with its station.                                          |
+| `scope_type`      | `domain_event_scope_type` | `station` or `world`: which lock the processor takes before it claims the row.                                                                 |
+| `scope_id`        | `uuid \| null`            | Id of the row the scope names: the station id, or `null` for the world scope.                                                                  |
+| `event_type`      | `text`                    | Versioned event type, such as `station.mining.rig.arrived.v1`.                                                                                 |
+| `payload_json`    | `jsonb`                   | Event payload. Default `{}`.                                                                                                                   |
+| `idempotency_key` | `text`                    | Unique key: `station.wake.v1:<station id>` for a wake row, otherwise built from the change, the target row id and the start time of its phase. |
+| `due_at`          | `timestamptz`             | Time at which the event applies. Every attempt runs with it as its effective time.                                                             |
+| `processed_at`    | `timestamptz \| null`     | Never set yet. The processor only runs rows where it is `null`, and the wake upsert resets it.                                                 |
+| `attempts`        | `integer`                 | Failed attempts so far. Default `0`.                                                                                                           |
+| `last_error`      | `text \| null`            | Message of the last failure, cut to 2000 characters.                                                                                           |
+| `next_attempt_at` | `timestamptz \| null`     | Time of the next attempt after a failure. `null` means at `due_at`.                                                                            |
+| `failed_at`       | `timestamptz \| null`     | Time at which the event was parked after its last allowed attempt failed.                                                                      |
+| `created_at`      | `timestamptz`             | Creation timestamp.                                                                                                                            |
 
 Current runtime behavior:
 
-- A row is inserted for each change that happens later. Commands insert the upgrade finalisation,
-  the rig arrival and the rig return of a recall; the mining handlers insert the end of mining and
-  the other rig returns. All of these are station-scoped. No world-scoped event type exists yet;
-  the processor supports them for the items that add one.
+- Each station has at most one wake row (`station.wake.v1`), due at the next instant at which the
+  station changes without a command (today the finish of its earliest running upgrade). Every
+  settle writes it in step 5 (`DrizzleStationWakeSchedule`, `apps/api/src/infra/station-wake-schedule.ts`):
+  `INSERT ... ON CONFLICT (idempotency_key) DO UPDATE` with the fixed key
+  `station.wake.v1:<station id>`, which sets `due_at` and puts `processed_at`, `attempts`,
+  `last_error`, `next_attempt_at` and `failed_at` back to their defaults, so a wake parked after
+  repeated failures is pending again. The update's `WHERE` skips a row that is already pending at
+  that `due_at` with no failure, so a settle that does not move the wake writes nothing. When the
+  station has no next change, the settle deletes the row. The existing unique index on
+  `idempotency_key` is what keeps a station to one wake row; no other index exists for it. The
+  payload is `{}`.
+- Other rows are inserted for each mining change that happens later: commands insert the rig
+  arrival and the rig return of a recall, and the mining handlers insert the end of mining and the
+  other rig returns. Rows of `station.building.upgrade.finalize.v1`, which the upgrade command
+  inserted before the wake row existed, are still handled until none is left; nothing inserts
+  them any more. All of these are station-scoped. No world-scoped event type exists yet; the
+  processor supports them for the items that add one.
 - A row is pending while `processed_at` and `failed_at` are both `null`. A pending row is
   processed once its next attempt (`next_attempt_at`, or `due_at` before any failure) is at or
   before the clock time.

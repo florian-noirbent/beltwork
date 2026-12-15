@@ -18,7 +18,7 @@ The reasons behind the main design choices are recorded as Architecture Decision
 - No websocket/push updates.
 - API is authoritative; frontend refreshes by query/mutation responses.
 - Building construction is free and instant. A building upgrade is free and takes 60 seconds,
-  then a deferred event finalises it (section 4.4). Neither has a cost, a prerequisite or a level
+  then the first settle of the station at or after its finish completes it (sections 4.4 and 6). Neither has a cost, a prerequisite or a level
   cap yet.
 - Factory production is not implemented yet. The `factory_jobs` table exists in the schema for a
   later phase, but no route or service reads or writes it.
@@ -36,7 +36,7 @@ The reasons behind the main design choices are recorded as Architecture Decision
 
   The agent runs in the worker, in the API, or in both. The API starts its own agent only when
   `RUN_WORKER_IN_PROCESS` is `true`, the default in development, so `npm run dev:api` alone still
-  finalizes upgrades and advances mining. Test and production default to `false`, where a separate
+  wakes stations on time and advances mining. Test and production default to `false`, where a separate
   worker runs it. Any number of agents may run at once: each event is claimed under its locks and
   runs once (section 4.10, "Claiming an event"). `src/worker.test.ts` starts two workers and an API
   with its agent on one database, lets all three race for the same 40 events, and checks that each
@@ -323,15 +323,19 @@ each status code it sends. `docs/route.md` names the contract and schemas of eve
 
 Placement is read from `station_buildings.slot_index`; there is no `stations.building_layout` in current contract.
 
-How the snapshot is built (`getStationSnapshotForPlayer`, `services/station.service.ts`), in one
-read transaction that takes no lock and writes nothing:
+How the snapshot is built (`getStationSnapshotForPlayer`, `services/station.service.ts`). A read is
+a settle with no command (section 6), so it runs in one transaction that holds the station lock and
+may write:
 
-1. `services.stationRepository.findStationIdOfPlayer` and `services.stationRepository.load` read
-   the station aggregate (section 4.13).
+1. `settleStationOfPlayer` (`application/settle-station.ts`) finds the player's station, locks it,
+   loads it, simulates it to the clock time and saves it, with the journal entries of what
+   happened in between and the station's wake row (section 6). A command (build, upgrade, mining
+   launch or recall) answers with the same snapshot, built after its command in the same
+   transaction.
 2. `readActiveMiningOperations` reads the station's mining operations that have not completed,
    oldest first, with the asteroid positions for the progress of a return and the player's latest
    scan of each asteroid. Mining is not part of the aggregate until roadmap item `P5-09`.
-3. `toStationSnapshot` (`application/station-snapshot.ts`) maps the aggregate to the contract:
+3. `toStationSnapshot` (`application/station-snapshot.ts`) maps the settled aggregate to the contract:
    inventory lines sorted by resource key in code unit order, buildings in slot order with
    `status` and `upgrade_finish_at` from their upgrade, `mining_rig_capacity` from the level of the
    mining docks (0 without docks), and the buildable buildings the station does not have yet.
@@ -354,19 +358,28 @@ Upgrade (`PATCH /v1/station/buildings/:buildingId` with `{ action: 'upgrade' }`)
 
 - building must belong to current player station
 - building must not be upgrading already (`409 building_already_upgrading`)
-- the request sets `upgrade_started_at` to the clock time and inserts a
-  `station.building.upgrade.finalize.v1` event due 60 seconds later
-  (`BUILDING_UPGRADE_DURATION_MS`, `services/station.service.ts`); the snapshot then shows the
-  building as `upgrading` with its `upgrade_finish_at`
-- the event's handler increments the level by 1, clears `upgrade_started_at` and writes a journal
-  entry (section 4.11); it changes nothing when `upgrade_started_at` no longer matches its payload
+- the upgrade starts at the settle instant and finishes 60 seconds later
+  (`BUILDING_UPGRADE_DURATION_MS`, `services/station.service.ts`); the snapshot shows the building
+  as `upgrading` with its `upgrade_finish_at`, and the station's wake row is due at the earliest
+  running finish (section 6)
+- the first settle at or after the finish (a read, a command or the wake event) raises the level
+  by 1, clears `upgrade_started_at` and writes a journal entry dated at the finish; an upgrade
+  that finished before the request is complete when the command checks the building, so it may be
+  upgraded again at once
 - free, and no level cap
+
+Both are commands of the settle sequence (`buildCommand` and `upgradeCommand`, pure functions of
+the settled `StationState`): they check the rules above against the settled state and return the
+new state, which the settle saves. A rule that fails throws its `StationBuildError`, and the
+transaction rolls back with the settle. The new building's id is a UUID chosen by the service.
+Roadmap items `P2-03` and `P2-04` replace these temporary rules with the construction rules of the
+domain.
 
 Concurrency safety:
 
-- both requests run in one transaction that first takes the station lock (`withStationLock`,
-  section 4.10), so two builds or two upgrades of one station run one after the other: the second
-  sees the slot taken or the building already upgrading.
+- both requests run in one transaction that first takes the station lock (step 1 of the settle),
+  so two builds or two upgrades of one station run one after the other: the second sees the slot
+  taken or the building already upgrading.
 
 ### 4.5 Map Contract
 
@@ -587,10 +600,13 @@ outside that rule; `apps/api/src/clock-lint-rule.test.ts` checks it against the 
 Columns that code never sets (`created_at` of most rows, and `updated_at` until a row is first
 changed) keep the database default `now()`.
 
-**Commands** (build, upgrade, mining launch and recall, sessions, scans) read the clock once and use
-that instant for everything they write: a new building's `created_at` and `updated_at`, phase
-starts, finish and due times, the `phase_started_at` in event payloads and idempotency keys, scan
-times, session expiry. A new station gets the clock time as `spawned_at` and `last_simulated_at`.
+**Commands** (build, upgrade, mining launch and recall, sessions, scans) read the clock once. The
+station commands settle with it as `effectiveAt` and act at the settle instant,
+`max(last_simulated_at, effectiveAt)`, which is the clock time unless the station was settled
+later already (section 6): a new building's `created_at` and `updated_at`, an upgrade's start,
+mining phase starts, finish and due times, the `phase_started_at` in event payloads and
+idempotency keys. Sessions and scans use the clock time for scan times and session expiry. A new
+station gets the clock time as `spawned_at` and `last_simulated_at`.
 Reads that depend on the time (session validity, the journal's date-range filter) use the clock too.
 
 **Deferred events.** A change that happens later is a `domain_events` row with a `due_at`. The
@@ -652,8 +668,10 @@ an attempt: it is thrown to the agent, which logs it, and a later poll tries aga
 **Station lock.** Commands and event handlers that change a station serialize on its `stations`
 row ([ADR-0003](adr/0003-station-settlement.md), section 4). `withStationLock(tx, stationId)`
 (`apps/api/src/db/row-locks.ts`) runs `SELECT ... FOR NO KEY UPDATE` on the row and is the only way
-to take the lock; a test fails if another API source file contains a locking clause. The build,
-upgrade, mining launch and recall commands take it first in their transaction. For a
+to take the lock; a test fails if another API source file contains a locking clause. The settle
+sequence takes it as step 1, through the `StationTransactions` port
+(`infra/station-transactions.ts`), so `GET /v1/station` and the build, upgrade, mining launch and
+recall commands take it first in their transaction. For a
 station-scoped event the processor takes it as the first statement of the handler's transaction
 and claims the event row after it, as described above; if the row is gone (a recall deleted it
 while the processor waited), it returns `superseded` and runs nothing. Two
@@ -664,8 +682,12 @@ in parallel. A transaction waits for the row instead of failing: there is no lea
 Every transaction then follows the lock order of ADR-0003, section 5: station row, the station's
 event rows (`claimDomainEventRow`), mining operation rows (`lockMiningOperationRow`), asteroid rows (`lockAsteroidRow`),
 all `FOR NO KEY UPDATE`. The rig-arrived handler locks the asteroid before it looks for another
-miner, so two rigs that reach one asteroid together are handled one after the other.
-`services/station-lock.test.ts` and `db/row-locks.test.ts` hold the concurrency tests.
+miner, so two rigs that reach one asteroid together are handled one after the other. The settle
+writes the station's wake row (an event row) at its end, after the lock of an operation or an
+asteroid that a mining command took; the station lock already covers that row, so the write
+waits for nobody. `services/station-lock.test.ts` and `db/row-locks.test.ts` hold the concurrency
+tests, among them a worker processing a station's wake row against a read of the same station, in
+both orders.
 `processDueDomainEventsOnce(services)` processes once the events due at the clock's current time.
 Tests call it after moving the test clock; the API process does not use it.
 
@@ -677,10 +699,10 @@ finish and due time, `completed_at`, the journal entry's `occurred_at`, and the 
 rows it changes. An event that the worker reaches late therefore gives the same timeline as one
 processed on time. For example, a rig that arrives at 12:00 starts mining at 12:00 even when the
 arrival is processed at 12:10, and the whole operation ends when it would have ended anyway. Every
-handler that changes a station calls `touchStationSimulationTime(tx, stationId, effectiveAt)`, which
-sets `stations.last_simulated_at` to `greatest(last_simulated_at, effectiveAt)` (and `updated_at`
-the same way): a station never moves back in time. A late event for a station that is already at a
-later instant leaves `last_simulated_at` where it is, while its phase times and journal entry still
+handler settles its station first, with `effectiveAt` as the effective time (section 6), which moves
+`stations.last_simulated_at` to `greatest(last_simulated_at, effectiveAt)`: a station never moves
+back in time. A late event for a station that is already at a later instant leaves
+`last_simulated_at` where it is, while a mining handler's phase times and journal entry still
 carry the event's `due_at`. The other shared rows a handler touches follow the same rule: the
 asteroid's `updated_at`, the player's `scanned_asteroids.scanned_at` and `updated_at` (the snapshot
 holds the units left when the handler runs, so its time must not move back behind an earlier scan)
@@ -701,18 +723,24 @@ and retries.
 
 ### 4.11 Domain Event Handlers and the Mining Flow
 
-The registry (`services/domain-events/game-domain-event-registry.ts`) holds four handlers, one
-per event type, in `services/domain-events/handlers/`:
+The registry (`services/domain-events/game-domain-event-registry.ts`) holds five handlers, one
+per event type, in `services/domain-events/handlers/`. Every one settles its station at the
+event's `due_at` first (section 6). The wake handler and the old upgrade handler do nothing else;
+the mining handlers are wrapped by `settleBeforeHandling`
+(`services/domain-events/settle-before-handling.ts`) and then change their mining rows with direct
+writes, since mining is not part of the station simulation until roadmap item `P5-09`:
 
-| Event type                             | Inserted by                             | Handler does                                                                                                                                                                                                              | Journal entry                                                             |
-| -------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `station.building.upgrade.finalize.v1` | Upgrade request                         | Increments the building level and clears `upgrade_started_at`.                                                                                                                                                            | `important`, `<building name> upgraded to level <N>!`                     |
-| `station.mining.rig.arrived.v1`        | Mining launch                           | If another rig mines the asteroid, or it is depleted, starts the return. Otherwise sets `quantity_target` to `min(cargo_capacity, remaining units)`, starts the `mining` phase and inserts `station.mining.completed.v1`. | `info` when mining starts, `warning` for an occupied or depleted asteroid |
-| `station.mining.completed.v1`          | Arrival handler                         | Takes the mined units from the asteroid (at most what is left), refreshes the player's scan of it when it took any, and starts the return with reason `cargo_full` or `asteroid_depleted`.                                | none                                                                      |
-| `station.mining.rig.returned.v1`       | Recall, arrival handler, mining handler | Splits the cargo by the asteroid template's composition, credits the station inventory and sets `completed_at`.                                                                                                           | `important`, with the resources, when the cargo is not empty              |
+| Event type                             | Inserted by                                            | Handler does                                                                                                                                                                                                              | Journal entry                                                              |
+| -------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `station.wake.v1`                      | Every settle (step 5)                                  | Nothing beyond the settle, which completes what is due and moves or deletes this row (section 6).                                                                                                                         | Those of the settle: `important`, `<building name> upgraded to level <N>!` |
+| `station.building.upgrade.finalize.v1` | Nothing any more (the upgrade request before `P1-07b`) | Deletes its row after the settle, which completed the upgrade unless an earlier settle did. Kept for the rows still queued.                                                                                               | Those of the settle                                                        |
+| `station.mining.rig.arrived.v1`        | Mining launch                                          | If another rig mines the asteroid, or it is depleted, starts the return. Otherwise sets `quantity_target` to `min(cargo_capacity, remaining units)`, starts the `mining` phase and inserts `station.mining.completed.v1`. | `info` when mining starts, `warning` for an occupied or depleted asteroid  |
+| `station.mining.completed.v1`          | Arrival handler                                        | Takes the mined units from the asteroid (at most what is left), refreshes the player's scan of it when it took any, and starts the return with reason `cargo_full` or `asteroid_depleted`.                                | none                                                                       |
+| `station.mining.rig.returned.v1`       | Recall, arrival handler, mining handler                | Splits the cargo by the asteroid template's composition, credits the station inventory and sets `completed_at`.                                                                                                           | `important`, with the resources, when the cargo is not empty               |
 
 Every event payload carries the id of the row it changes and the start time of the phase it ends
-(`phase_started_at`, or `upgrade_started_at`). A return event that a handler inserts also carries
+(`phase_started_at`, or `upgrade_started_at`); the wake payload is empty. A return event that a
+handler inserts also carries
 a `return_reason` (`cargo_full`, `asteroid_depleted`, `destination_occupied` or
 `destination_depleted`), which the return handler only uses for its journal entry; the return
 event of a recall has none. A handler whose row has moved to another phase
@@ -802,8 +830,8 @@ contracts and the Aldrin Cycler. Later items add production and the market to it
   upgrade that finished at or before `lastSimulatedAt`, possible for rows written before the settle
   sequence) is applied at its own instant without moving `lastSimulatedAt` back, and `nextChangeAt`
   returns that past instant until it is applied. The journal entries are domain values
-  (`StationJournalEntry`); turning them into `player_journal_entries` rows, with the catalog's
-  display names, is the job of the settle use case (`P1-07b`).
+  (`StationJournalEntry`); the settle use case turns them into `player_journal_entries` rows, with
+  the catalog's display names (`toStationJournalRecord`, `apps/api/src/application/station-journal-records.ts`).
 - Hub pricing (`P6-11`): `spotPrice`, `bidPrice` and `askPrice` give the prices at a stock,
   `priceRange` the bid at the maximum stock and the ask at a stock of zero, and
   `tradableQuantities` the largest sale (`max(0, maxStock - stock)`) and the largest purchase (the
@@ -911,8 +939,9 @@ contracts and the Aldrin Cycler. Later items add production and the market to it
 - Consumers: the API imports the package for station spawning, the station aggregate (its
   repository and the snapshot mapper, section 4.13), the mining commands and the mining event
   handlers. Nothing calls the construction rules yet: the build and
-  upgrade commands of `P2-03` and `P2-04` will. Nothing calls `simulateStation` or `nextChangeAt`
-  yet either: the `settleStation` use case of `P1-07b` will. The web client does not import the package yet.
+  upgrade commands of `P2-03` and `P2-04` will. The `settleStation` use case
+  (`apps/api/src/application/settle-station.ts`, section 6) calls `simulateStation` and
+  `nextChangeAt`. The web client does not import the package yet.
 - Build: like the other packages, it exports its TypeScript sources under the `@beltwork/source`
   condition and its compiled `dist/` otherwise (section 4.6). Its only dependency is
   `@beltwork/game-config`, for types, so `npm run build` builds `game-config` before `domain`,
@@ -959,11 +988,12 @@ needs.
   change that the simulation dates earlier in the settled interval.
   `save` refuses a `next` that breaks an invariant, belongs to another station, moves the station
   or moves `lastSimulatedAt` back. It trusts `loaded`: between the load and the save nothing else
-  may write the station's rows in that transaction. The composition root (`createAppServices`,
-  `app-services.ts`) builds the one instance, and services reach it as `AppServices.stationRepository`.
-- **Consumers.** Today only the snapshot reads through the repository (section 4.3), and nothing
-  calls `save` yet. The build and upgrade commands still write their rows directly. The
-  `settleStation` use case of `P1-07b` loads, simulates and saves through it.
+  may write the station's rows in that transaction. The composition root builds the one instance
+  with the other station ports (`createStationPorts`, `app-services.ts`), and services reach it as
+  `AppServices.stationRepository`.
+- **Consumers.** The `settleStation` use case (section 6) is the one caller of `load` and `save`:
+  every read, command and station-scoped handler goes through it. The mining commands and
+  handlers still write their mining rows directly, after the settle has saved.
 - **Tests.** `infra/station.repository.test.ts` runs against Postgres: a round trip through
   inserts, updates and deletes, and, by comparing the `xmin` of every row before and after,
   that a save writes exactly the rows that changed and nothing when the state is equal. It also
@@ -1042,34 +1072,34 @@ The metrics hold no player data, but they show traffic and failures.
 Label values never come from a request or a player: `method` is one of `GET`, `HEAD`, `POST`,
 `PUT`, `PATCH`, `DELETE`, `OPTIONS` or `other`; `route` is a route template or `unmatched`;
 `status_code` is the status the API set; `event_type` is the `event_type` of a `domain_events`
-row, which only the code writes, from its constants; `result`, `state` and `collector` are
-constants. The number of series is therefore bounded by the routes and event types of the code.
+row, which only the code writes, from its constants; `trigger`, `result`, `state` and `collector`
+are constants. The number of series is therefore bounded by the routes and event types of the code.
 
-| Metric                                          | Type      | Labels                               | Process     | Meaning                                                                                                                                                                                                              |
-| ----------------------------------------------- | --------- | ------------------------------------ | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `beltwork_http_requests_total`                  | counter   | `method`, `route`, `status_code`     | API         | Requests answered. `route` is the route template (`/v1/station/buildings/:buildingId`), or `unmatched` for an unknown path or a URL refused before routing; `method` is `other` for a method the API does not serve. |
-| `beltwork_http_request_duration_seconds`        | histogram | `method`, `route`                    | API         | Time to answer a request (Fastify's `elapsedTime`).                                                                                                                                                                  |
-| `beltwork_domain_event_runs_total`              | counter   | `event_type`, `result`               | each agent  | Calls of `processDueDomainEventById` by result: `processed`, `not_due`, `superseded`, `retry_scheduled` or `failed` (parked). `event_type` is `unknown` for a row already gone.                                      |
-| `beltwork_domain_event_duration_seconds`        | histogram | `event_type`, `result`               | each agent  | Time from the claim of an event to its outcome, the failure record included. Only for runs that reached the handler.                                                                                                 |
-| `beltwork_domain_event_start_lag_seconds`       | histogram | `event_type`                         | each agent  | Delay between the time an attempt fell due (`next_attempt_at`, else `due_at`) and its claim, by `services.clock`.                                                                                                    |
-| `beltwork_domain_events_due`                    | gauge     | none                                 | API         | Pending events whose next attempt has passed, read from `domain_events` on each scrape (`readDomainEventBacklog`). Every event type counts, also one without a handler.                                              |
-| `beltwork_domain_events_oldest_due_age_seconds` | gauge     | none                                 | API         | Event lag: seconds since the oldest of those fell due, `0` when none is. It grows when no agent runs or the agents fall behind.                                                                                      |
-| `beltwork_domain_events_failed`                 | gauge     | none                                 | API         | Parked events (`failed_at` set). Each one needs a look; `last_error` says why.                                                                                                                                       |
-| `beltwork_db_pool_connections`                  | gauge     | `state` (`total`, `idle`, `waiting`) | API, worker | Connections of the database pool; `waiting` counts the queries queued for a connection.                                                                                                                              |
-| `beltwork_db_pool_client_errors_total`          | counter   | none                                 | API, worker | Database connections lost while idle in the pool (`handlePoolErrors`).                                                                                                                                               |
-| `beltwork_metrics_collector_failures_total`     | counter   | `collector`                          | API, worker | Scrapes in which a collector (`process`, `db_pool`, `domain_event_backlog`) failed; its gauges are absent from that scrape rather than stale.                                                                        |
-| `process_resident_memory_bytes`                 | gauge     | none                                 | API, worker | Resident memory of the process.                                                                                                                                                                                      |
-| `nodejs_heap_used_bytes`                        | gauge     | none                                 | API, worker | V8 heap in use.                                                                                                                                                                                                      |
-| `process_uptime_seconds`                        | gauge     | none                                 | API, worker | Seconds since the process started.                                                                                                                                                                                   |
+| Metric                                          | Type      | Labels                               | Process         | Meaning                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ----------------------------------------------- | --------- | ------------------------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `beltwork_http_requests_total`                  | counter   | `method`, `route`, `status_code`     | API             | Requests answered. `route` is the route template (`/v1/station/buildings/:buildingId`), or `unmatched` for an unknown path or a URL refused before routing; `method` is `other` for a method the API does not serve.                                                                                                                                                                                    |
+| `beltwork_http_request_duration_seconds`        | histogram | `method`, `route`                    | API             | Time to answer a request (Fastify's `elapsedTime`).                                                                                                                                                                                                                                                                                                                                                     |
+| `beltwork_domain_event_runs_total`              | counter   | `event_type`, `result`               | each agent      | Calls of `processDueDomainEventById` by result: `processed`, `not_due`, `superseded`, `retry_scheduled` or `failed` (parked). `event_type` is `unknown` for a row already gone.                                                                                                                                                                                                                         |
+| `beltwork_domain_event_duration_seconds`        | histogram | `event_type`, `result`               | each agent      | Time from the claim of an event to its outcome, the failure record included. Only for runs that reached the handler.                                                                                                                                                                                                                                                                                    |
+| `beltwork_domain_event_start_lag_seconds`       | histogram | `event_type`                         | each agent      | Delay between the time an attempt fell due (`next_attempt_at`, else `due_at`) and its claim, by `services.clock`.                                                                                                                                                                                                                                                                                       |
+| `beltwork_station_settle_duration_seconds`      | histogram | `trigger`, `result`                  | API, each agent | One settle of a station (section 6), from the request of the station lock to the end of step 5, or to the throw: the wait for the lock is included. `trigger` is `read`, `command` or `event`; `result` is `settled`, `rejected` (the command threw), `missing` (no such station) or `failed` (anything else threw). A command applied after the settle, as the mining commands are, is not part of it. |
+| `beltwork_domain_events_due`                    | gauge     | none                                 | API             | Pending events whose next attempt has passed, read from `domain_events` on each scrape (`readDomainEventBacklog`). Every event type counts, also one without a handler.                                                                                                                                                                                                                                 |
+| `beltwork_domain_events_oldest_due_age_seconds` | gauge     | none                                 | API             | Event lag: seconds since the oldest of those fell due, `0` when none is. It grows when no agent runs or the agents fall behind.                                                                                                                                                                                                                                                                         |
+| `beltwork_domain_events_failed`                 | gauge     | none                                 | API             | Parked events (`failed_at` set). Each one needs a look; `last_error` says why.                                                                                                                                                                                                                                                                                                                          |
+| `beltwork_db_pool_connections`                  | gauge     | `state` (`total`, `idle`, `waiting`) | API, worker     | Connections of the database pool; `waiting` counts the queries queued for a connection.                                                                                                                                                                                                                                                                                                                 |
+| `beltwork_db_pool_client_errors_total`          | counter   | none                                 | API, worker     | Database connections lost while idle in the pool (`handlePoolErrors`).                                                                                                                                                                                                                                                                                                                                  |
+| `beltwork_metrics_collector_failures_total`     | counter   | `collector`                          | API, worker     | Scrapes in which a collector (`process`, `db_pool`, `domain_event_backlog`) failed; its gauges are absent from that scrape rather than stale.                                                                                                                                                                                                                                                           |
+| `process_resident_memory_bytes`                 | gauge     | none                                 | API, worker     | Resident memory of the process.                                                                                                                                                                                                                                                                                                                                                                         |
+| `nodejs_heap_used_bytes`                        | gauge     | none                                 | API, worker     | V8 heap in use.                                                                                                                                                                                                                                                                                                                                                                                         |
+| `process_uptime_seconds`                        | gauge     | none                                 | API, worker     | Seconds since the process started.                                                                                                                                                                                                                                                                                                                                                                      |
 
 The backlog gauges are read from the shared table, so only the API adds their collector
 (`addDomainEventBacklogCollector` in `buildServerWithServices`): a worker would report the same
 values again. Durations use `startStopwatch` (`clock.ts`), a monotonic timer that is never game
 time; the start lag uses `services.clock`, so tests can fix it.
 
-Not measured yet, because the code they measure does not exist: the settle duration
-(`settleStation`, `P1-07b`), the money supply and the faucet and sink totals per ledger entry kind
-(`P6-02`) and the trade throughput (`P6-05`). Each of those items adds its metric to
+Not measured yet, because the code they measure does not exist: the money supply and the faucet
+and sink totals per ledger entry kind (`P6-02`) and the trade throughput (`P6-05`). Each of those items adds its metric to
 `createAppMetrics`, or a collector to the API like the backlog's, and a row to this table.
 
 **Lost database connections.** `handlePoolErrors(pool, logger, onError)` (`db/client.ts`), called
@@ -1104,22 +1134,17 @@ Event processing ownership:
 `factory_jobs` is reserved for factory production. `docs/database.md` lists every table, column,
 index and migration.
 
-## 6. Target Design: Station Settle Sequence (Phase 1, Not Current Behaviour)
+## 6. Station Settle Sequence
 
-> **Status: target design, not implemented.** This section shows the sequence that roadmap
-> Phase 1 introduces. It is decided in
-> [ADR-0003](adr/0003-station-settlement.md). Sections 1 to 5 describe what the code does today.
+Decided in [ADR-0003](adr/0003-station-settlement.md) and built by roadmap Phase 1: the clock and
+effective time (`P1-03`), event claiming (`P1-04`), the station lock (`P1-05`), the station
+aggregate and repository (`P1-06`), the simulation (`P1-07a`) and the use case with the wake event
+(`P1-07b`). The sequence covers building upgrades. Mining keeps its own events until `P5-09`: its
+commands and handlers settle the station first and then change their mining rows with direct
+writes, in the same transaction.
 
-Today the API does not settle a station. `GET /v1/station` returns the stored rows, and each
-change is applied by its own deferred event (section 4.11). The station lock of step 1 and the lock
-order are already in place (`P1-05`, section 4.10): commands and event handlers take the same
-`FOR NO KEY UPDATE` row lock on `stations`. The load of step 2 and the save of step 5 exist as the
-station repository (`P1-06`, section 4.13), without the journal entries and the wake row. The
-simulation of step 3 and the instant of the wake event exist in the domain as `simulateStation`
-and `nextChangeAt` (`P1-07a`, section 4.12), and nothing calls them yet.
-
-In the target design, every code path that reads or changes a station runs the same five steps in
-one database transaction:
+Every code path that reads or changes a station runs the same five steps in one database
+transaction:
 
 1. Lock the station row.
 2. Load the station state.
@@ -1198,10 +1223,33 @@ Rules that go with the sequence:
   shared world (for example what a rig will mine) is fixed by a command and stored on a station
   row before the simulation uses it.
 
-Roadmap items that build this: `P1-03` (clock and effective time), `P1-04` (event claiming),
-`P1-05` (station lock), `P1-06` (station state and repository), `P1-07a` (`simulateStation`,
-`nextChangeAt`) and `P1-07b` (the use case, the routes and the wake event). At first the sequence
-covers building upgrades. Mining keeps its own events until `P5-09`.
+**In the code.** `settleStation(deps, tx, request)` (`apps/api/src/application/settle-station.ts`)
+runs the five steps in a caller's transaction, and `settleStationOfPlayer(deps, request, andThen)`
+opens the transaction through the `StationTransactions` port, finds the player's station, settles
+it and runs `andThen` in the same transaction before it commits. The use case is application code:
+it reaches the database only through four ports (`application/ports/`), whose Drizzle adapters are
+in `infra/` and are built once by `createStationPorts` (`app-services.ts`):
+
+| Port                  | Step | Adapter                                                         | What it does                                                                                                                             |
+| --------------------- | ---- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `StationTransactions` | 1    | `DrizzleStationTransactions` (`infra/station-transactions.ts`)  | Opens a transaction (`db.transaction`) and takes the station lock in it (`withStationLock`).                                             |
+| `StationRepository`   | 2, 5 | `DrizzleStationRepository` (`infra/station.repository.ts`)      | Loads the aggregate and saves the rows that differ (section 4.13).                                                                       |
+| `StationJournal`      | 5    | `DrizzleStationJournal` (`infra/station-journal.ts`)            | Appends `player_journal_entries` rows, mapped from the simulation's entries by `toStationJournalRecord`.                                 |
+| `StationWakeSchedule` | 5    | `DrizzleStationWakeSchedule` (`infra/station-wake-schedule.ts`) | Upserts the station's wake row at `nextChangeAt`, resetting its processing columns, or deletes it (`docs/database.md`, `domain_events`). |
+
+A command is a `StationCommand`, a pure function `(settled, at) => state` applied at the settle
+instant. The build and upgrade commands are of this kind (section 4.4). The mining commands are
+not yet: they run in `andThen`, after the save, and write their mining rows directly; they write
+no row of the aggregate, so the saved state stays the station's state and the wake row stays
+right. Event handlers settle in the processor's transaction, which holds the station lock already
+(`settleEventStation`, `services/domain-events/settle-before-handling.ts`). Between the load and the
+save only pure code runs, which is what the repository's `save` relies on.
+
+`services/station-settlement.ts` builds the use case's dependencies from `AppServices`
+(`settleStationDeps`): the four ports, the game catalog for the journal text, and the histogram
+`beltwork_station_settle_duration_seconds` (section 4.14), which records every settle by trigger
+and result. `application/settle-station.test.ts` tests the use case against in-memory ports, and
+`services/settle-station.test.ts` against Postgres through the routes and the processor.
 
 ## 7. Future Work (Not Implemented Yet)
 

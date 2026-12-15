@@ -79,8 +79,9 @@ Start API:
 npm run dev:api
 ```
 
-In development the API also runs the domain event agent, which finalizes building upgrades and
-advances mining operations when they fall due, so this one command is enough to play. To run the
+In development the API also runs the domain event agent, which wakes stations when an upgrade
+finishes and advances mining operations when they fall due, so this one command is enough to
+play. Upgrades complete without it too: every read of the station settles it to the current time. To run the
 agent in its own process, as Compose and production do, set `RUN_WORKER_IN_PROCESS=false` in
 `apps/api/.env` and start the worker beside the API:
 
