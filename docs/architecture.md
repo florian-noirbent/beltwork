@@ -21,8 +21,8 @@ The reasons behind the main design choices are recorded as Architecture Decision
   then the first settle of the station at or after its finish completes it (sections 4.4 and 6). Neither has a cost, a prerequisite or a level
   cap yet.
 - Factory production is not available to players yet. The domain runs factory cycles in the
-  station simulation (section 4.12), but no route starts a job, and the `factory_jobs` table
-  exists in the schema for a later phase without any route or service reading or writing it.
+  station simulation (section 4.12), and the station repository stores each building's job in
+  `factory_jobs` (section 4.13), but no route starts a job until roadmap item `P3-04`.
 
 ## 2. Runtime Components
 
@@ -917,8 +917,8 @@ and the market to it.
   18 ms at level 10 (`station/simulate.bench.ts`, `npm run bench -w @beltwork/domain`). Factory
   changes write no journal entry until `P3-07`, and `nextChangeAt` reports every cycle end until
   `P3-08` lets the wake be later (ADR-0003, section 3). A job whose blueprint the config no longer
-  runs in its building makes the simulation throw `invalid_station_state`;
-  `removeUnrunnableFactoryJobs` removes such jobs when a station is loaded (`P3-03`).
+  runs in its building makes the simulation throw `invalid_station_state`; the settle use case
+  removes such jobs with `removeUnrunnableFactoryJobs` after it loads a station (section 6).
 - Hub pricing (`P6-11`): `spotPrice`, `bidPrice` and `askPrice` give the prices at a stock,
   `priceRange` the bid at the maximum stock and the ask at a stock of zero, and
   `tradableQuantities` the largest sale (`max(0, maxStock - stock)`, and zero at any stock for a
@@ -1102,15 +1102,19 @@ needs.
   application code passes along without looking inside it. A state that will be saved is loaded
   under the station lock, in the transaction that saves it.
 - **Adapter.** `DrizzleStationRepository` (`infra/station.repository.ts`) reads the `stations`,
-  `station_buildings` and `station_inventory` rows and checks the result with
+  `station_buildings`, `factory_jobs` and `station_inventory` rows and checks the result with
   `assertStationState`. It reads each `bigint` amount as a number and brands it with `toQuantity`,
   and writes amounts as numbers; it neither reads nor writes `consumption_remainder`. The table stores only `upgrade_started_at`, so the repository is built with
   the upgrade duration (`BUILDING_UPGRADE_DURATION_MS`) and derives `finishAt` from it; `save`
-  refuses an upgrade it could not store. Factory jobs are not stored until `P3-03`: every building
-  loads with `job: null`, and `save` refuses a state with a job. `save` writes only what differs
-  between `loaded` and
-  `next`: the station row when `lastSimulatedAt` moved, then building deletes, updates and inserts,
-  then inventory deletes, updates and inserts. Equal states write nothing. A written row gets
+  refuses an upgrade it could not store. The job of a building is one `factory_jobs` row
+  (`infra/factory-job-rows.ts` maps a job to its columns and back: the cycle columns of a
+  `running` job, the `blocked_reason` of a `blocked` one, and the remainders as a JSON object). It
+  loads every job as stored, also one whose blueprint the config no longer runs, since removing it
+  is a game rule that the settle applies; it refuses a job row whose building is not the station's.
+  `save` writes only what differs between `loaded` and `next`: the station row when
+  `lastSimulatedAt` moved, then building deletes, updates and inserts, then job deletes, updates
+  and inserts (a new job of a building updates the row of the job it replaces, and the job of a
+  deleted building goes with it by cascade), then inventory deletes, updates and inserts. Equal states write nothing. A written row gets
   `next.lastSimulatedAt` as its `updated_at`: the instant the station was settled to, also for a
   change that the simulation dates earlier in the settled interval.
   `save` refuses a `next` that breaks an invariant, belongs to another station, moves the station
@@ -1125,9 +1129,13 @@ needs.
   inserts, updates and deletes, and, by comparing the `xmin` of every row before and after,
   that a save writes exactly the rows that changed and nothing when the state is equal. It also
   checks that the largest safe amount round-trips, that an update keeps the row's consumption
-  remainder and that the table refuses an amount or a remainder out of range.
+  remainder and that the table refuses an amount or a remainder out of range. Its factory job
+  tests round-trip a job of each status, check which job rows a save writes, and check that the
+  table refuses each row its checks forbid. `infra/factory-job-rows.test.ts` tests the mapping
+  without a database.
   `db/migrations.test.ts` seeds fractional amounts in the schema before `0010_integer_quantities`
-  and checks what the migration makes of them. `application/station-snapshot.test.ts` tests the mapper without a database.
+  and checks what the migration makes of them, and rows of the old `factory_jobs` shape, which
+  `0014_factory_job_persistence` deletes. `application/station-snapshot.test.ts` tests the mapper without a database.
 
 ### 4.14 Observability
 
@@ -1438,8 +1446,8 @@ Event processing ownership:
 - `domain_events`: transient internal scheduler records for deferred execution
 - `player_journal_entries`: retained player-facing history of completed events
 
-`factory_jobs` is reserved for factory production. `docs/database.md` lists every table, column,
-index and migration.
+`factory_jobs` holds the factory job of each building (section 4.13). `docs/database.md` lists
+every table, column, index and migration.
 
 ## 6. Station Settle Sequence
 
@@ -1455,7 +1463,8 @@ transaction:
 
 1. Lock the station row.
 2. Load the station state.
-3. Simulate from `last_simulated_at` to the effective time, in the domain.
+3. Remove the factory jobs that the config no longer runs, then simulate from
+   `last_simulated_at` to the effective time, in the domain.
 4. Apply the command, if any, in the domain.
 5. Save the state and journal entries, and schedule one wake event at the next change.
 
@@ -1473,11 +1482,13 @@ sequenceDiagram
     S->>DB: BEGIN
     S->>DB: SELECT ... FROM stations WHERE id = ? FOR NO KEY UPDATE
     Note over S,DB: Step 1. A second transaction for the same station waits here
-    S->>DB: load buildings, inventory, timers
+    S->>DB: load buildings, factory jobs, inventory
     DB-->>S: state, lastSimulatedAt
     Note over S: settleAt = max(lastSimulatedAt, effectiveAt)
 
-    S->>D: simulateStation(state, lastSimulatedAt, settleAt, rules)
+    S->>D: removeUnrunnableFactoryJobs(state, rules)
+    D-->>S: runnable state
+    S->>D: simulateStation(runnable state, lastSimulatedAt, settleAt, rules)
     D-->>S: settled state, journal entries
 
     opt a command was given
@@ -1501,6 +1512,10 @@ Rules that go with the sequence:
 
 - **Station rules.** `rules` is the `StationRules` that `loadApiGameConfig` builds once at boot
   (`AppServices.stationRules`, section 4.6); the settle reads no config file.
+- **Jobs the config no longer runs.** A factory job whose blueprint was removed from the config,
+  or now runs in another building type, is removed before the simulation (ADR-0006, Known gaps).
+  The save compares the new state with the state as loaded, so it deletes the job's row. The
+  inputs of a running cycle of such a job are lost.
 - **Effective time.** A request uses the injected clock, read once. An event handler uses the
   event's `due_at`, so an event processed late gives the same state as one processed on time.
   Nothing in a service or handler reads the wall clock.
@@ -1568,7 +1583,7 @@ the same transaction.
 
 ## 7. Future Work (Not Implemented Yet)
 
-- Factory production for players: the domain runs factory cycles (`P3-02`), but no route starts
-  a job (`P3-04`) and no code reads or writes `factory_jobs` (`P3-03`).
+- Factory production for players: the domain runs factory cycles (`P3-02`) and the repository
+  stores jobs (`P3-03`), but no route starts a job (`P3-04`).
 - Building costs, prerequisites, level caps and configured durations, replacing the free build
   and the fixed 60-second upgrade.
