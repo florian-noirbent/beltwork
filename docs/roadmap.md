@@ -1168,6 +1168,19 @@ taken before the station lock would be the reverse of the order in which the exi
   millionths of a unit (ADR-0007, section 6) and zero until `P4-03` uses it, so that continuous
   consumption needs no later migration. Add a branded `Quantity` type in the domain and remove
   `Number(row.amount)` conversions.
+- **As built:** ADR-0004 records D3 and D16. Migration `0010_integer_quantities` converts each
+  amount to `least(trunc(amount), 9007199254740991)` and adds two checks: the amount is at most
+  `Number.MAX_SAFE_INTEGER`, so Drizzle reads the `bigint` as an exact `number`, and
+  `consumption_remainder` in `[0, 1 000 000)`. `Quantity` is a branded `number` with `toQuantity`,
+  `isQuantity`, `addQuantities` and `subtractQuantities` and the new domain code `invalid_quantity`
+  (mapped to `500`). `StationInventory` holds `Quantity` values, and `allocateResourceBreakdown`
+  returns them. The remainder is not part of `StationState` yet: the repository leaves it untouched
+  and `P4-03` adds it. `consumeContinuously` in `quantity.ts` is the exact burn of ADR-0007, section
+  6, on which the property test runs, and which `P4-03` will call. The snapshot contract types
+  `amount` as a whole number, and the storage panel no longer formats decimals. The migration is
+  tested on seeded rows by `apps/api/src/db/migrations.test.ts`, with a reusable `migrateUpTo`
+  helper (`apps/api/src/test/migrationTesting.ts`); `db/reset.ts` exports `dropDatabaseSchemas` for
+  it. The byte check of `GET /v1/station` now seeds whole amounts.
 - **Files:** `db/schema.ts`, migration, `packages/domain/src/quantity.ts`, repository, contracts,
   `docs/adr/0004-quantities-and-data-policy.md`.
 - **Acceptance:** The migration applies on a database with fractional values. Property test: a
@@ -1528,7 +1541,8 @@ is what creates trade.
   `min(1, generation / demand)` in whole thousandths. A mining launch is refused with
   `insufficient_power` when generation is below the essential demand with the new rig away (D34,
   ADR-0007, section 10). The station state that `simulateStation` reads gains whether a rig is
-  away. In config, add `station_constraints.power_generation_stat` and the reactor's
+  away and the consumption remainder of each inventory row (`P1-09` left it out of the aggregate),
+  which the station repository then loads and saves. In config, add `station_constraints.power_generation_stat` and the reactor's
   `operational_rules.dry_power_kw`, check that every rate is a whole number of thousandths, that
   the baseline covers the essential demand with one rig away and is not above the generation at
   level 1, and delete the power keys that
