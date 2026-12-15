@@ -2688,8 +2688,9 @@ owner confirmed (D32, point 4).
 ### P6-10b Hub config
 
 - **Scope:** `gameconfig/hubs.json` as in point 1 of the design: hubs with id, name, operator,
-  position and commodities, each commodity with `target_stock`, `max_stock`, `base_price`,
-  `elasticity` and `spread` (the last two may come from file-level defaults). At least two hubs
+  position (`x` and `y`, whole world units) and commodities, each commodity with `resource_id`,
+  `target_stock`, `max_stock`, `base_price`, `elasticity` and `spread` (the last two may come from
+  the file-level `defaults`, and `resolveHubCommodityPricing` applies them). At least two hubs
   with different commodity lists and prices (for example, a Mars depot that pays well for
   advanced components and a Moon relay that sells water). Base prices are set around the rescaled
   `base_value_credits` of `P6-10a`. The schema and the typed loader in `packages/game-config`.

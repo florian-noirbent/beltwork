@@ -1,7 +1,7 @@
 # Beltwork Game Config
 
 This folder holds the content data of Beltwork: resources, buildings, blueprints, asteroids, the
-map, the starting kit of a station, and the prompts of the generated images.
+map, the trading hubs, the starting kit of a station, and the prompts of the generated images.
 
 Purpose:
 
@@ -32,7 +32,8 @@ ranges; this file describes what each part is for.
 Validation runs in two steps:
 
 1. Each file against its schema: types, ranges, required fields, unique ids, and per-file rules
-   (world bounds not empty, asteroid composition sums to 1, prerequisite format).
+   (world bounds not empty, asteroid composition sums to 1, prerequisite format, hub stock and
+   price bounds).
 2. Cross-file references, once every schema passes:
    - starting inventory, build costs, upkeep, blueprint inputs and outputs, and asteroid
      compositions name resources from `resources.json`;
@@ -42,6 +43,7 @@ Validation runs in two steps:
    - stat names in `asteroids.json` (`rig_slot_stat`, `rare_chance_stat`) and `blueprints.json`
      (`speed_scaling_stat`) exist in some building `level_scaling`;
    - `rare_profile_ids` name asteroid templates;
+   - hub commodities name resources, and every hub lies inside the world bounds of `map.json`;
    - icon ids and generated asset ids are unique across all files, and so are asset output paths.
 
 "Used by" below names what reads a field today. "Descriptive" means the field is validated and
@@ -58,8 +60,8 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
   `advanced_component`), `base_mass_kg`, `base_volume_m3`, `base_value_credits` (reference value
   of one unit, in whole credits, at least 100 so that the cheapest unit is worth about 100 credits
   and the rounding of the price of a trade line, at most one credit, is at most one percent of the
-  reference value of one unit; hub base prices and contract rewards will be set around it). Used
-  by: journal text (`name`). The rest is descriptive. `base_volume_m3` becomes the storage use of a
+  reference value of one unit; the base prices of `hubs.json` are set around it, and contract
+  rewards will be). Used by: journal text (`name`). The rest is descriptive. `base_volume_m3` becomes the storage use of a
   unit in `P4-02` (see "Power, heat, water and storage" below).
 - `icon_master_prompt`, `icon_output_background`: icon generation (see below).
 
@@ -139,6 +141,48 @@ state in the database.
   replenishes asteroids during play (roadmap item P5-04 adds that and removes the field), but
   every run of the world bootstrap replaces the asteroids depleted since the previous run.
 
+### `hubs.json`: NPC trading hubs
+
+The hubs are fixed NPC trading posts on the map, run by Mars or the Moon. A player will trade with
+them by sending a freighter ([ADR-0009](../docs/adr/0009-hub-markets.md), roadmap section 12, "Hub
+market design"). The file is validated and typed (the catalog indexes the hubs by id), but no game
+code reads it yet. The hub state (`P6-12`) is the first item that does.
+
+- `defaults`: `elasticity` and `spread`, used by every commodity that does not give its own.
+- `hubs[]`: `id` (unique), `name`, `operator` (`mars` or `moon`), `x` and `y` (whole world units,
+  inside the world bounds of `map.json`, edges included), and `commodities[]`. A hub trades only
+  the resources it lists, each at most once. One resource may be listed by several hubs, each with
+  its own values, so it has a different price at each hub.
+- `commodities[]`:
+  - `resource_id`: a resource of `resources.json`.
+  - `target_stock` (S0): whole, at least 1. The stock at which the spot price is `base_price`. The
+    world bootstrap will seed the stock at this value. The stock itself is runtime state, not
+    config.
+  - `max_stock` (S_max): whole and greater than `target_stock`. The hub buys nothing that would
+    take its stock above it. The pricing in the domain accepts any `max_stock` of at least 1, so
+    this schema is the only place that requires `max_stock > target_stock`.
+  - `base_price` (P0): whole credits per unit, at least 1.
+  - `elasticity` (k, optional): above zero. How fast the price moves with the stock.
+  - `spread` (optional): at least 0 and below 2. The gap between ask and bid as a fraction of the
+    spot price.
+
+The spot price is `P0 * exp(k * (1 - S / S0))`, so the price rises as the stock falls and falls as
+it rises, and a trade is priced over the stock change it causes (ADR-0009, section 2). The schema
+also requires that buying a commodity's whole `max_stock`, `(1 + spread / 2) * value(0, max_stock)`
+with `value(0, b) = (P0 * S0 / k) * (exp(k) - exp(k * (1 - b / S0)))`, costs less than `1e10`
+credits. The domain evaluates prices in double precision, and below that size the error of a
+total stays near a thousandth of a credit. With the stock between zero and `max_stock`, no trade
+line can reach a larger total.
+
+The current values are working values for the balancing pass (`P7-12`): two hubs with different
+lists. The Ares Freight Depot (Mars) pays above the reference value for advanced components
+(`rig_kits`, `station_parts`) and for water, which is scarce on Mars. The Tranquility Relay (the
+Moon) sells water below the reference value, with a deeper stock and a lower elasticity, and
+trades carbon materials, conductors, polymer parts, coolant cells and rig kits near their
+reference value. Each base price lies between 0.8 and 1.4 times the `base_value_credits` of its
+resource. The default elasticity is 1 and the default spread 0.1. The advanced components use a
+spread of 0.15.
+
 ### `new-station.json`: starting kit of a new station
 
 - `startup_resources[]`: `resource_key` (resource id) and whole `amount`. Used by: station
@@ -180,7 +224,8 @@ stats the rules read, as `rig_slot_stat` and `speed_scaling_stat` do.
 
 - All values are draft numbers. Times are in seconds, masses in kilograms, volumes in cubic
   meters, power in kW, and heat in abstract heat-units per second.
-- There is no market simulation yet; `base_value_credits` is reference-only.
+- No code trades with a hub yet. `hubs.json` and `base_value_credits` are validated and typed, and
+  the hub state, the trips and the trading routes come in roadmap phase 6.
 - Adding a field: add it to the file's schema in `packages/game-config/src/schemas/`, describe it
   here, and run `npm run config:validate`. Adding a file: also register it in
   `packages/game-config/src/files.ts`.
