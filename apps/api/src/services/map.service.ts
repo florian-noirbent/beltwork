@@ -5,9 +5,9 @@ import type {
   MapStation,
 } from '@beltwork/contracts'
 import type { GameCatalog } from '@beltwork/game-config'
-import { and, between, eq } from 'drizzle-orm'
+import { and, between, eq, exists, isNull, or } from 'drizzle-orm'
 import type { PgColumn } from 'drizzle-orm/pg-core'
-import { asteroid, players, scannedAsteroids, stations } from '../db/schema.js'
+import { asteroid, miningOperations, players, scannedAsteroids, stations } from '../db/schema.js'
 import { mapRules } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
 
@@ -117,8 +117,17 @@ export function toMapAsteroid(
 }
 
 /**
- * Reads the asteroids that are not depleted in the scope's area, in one query that joins the
- * reader's own scans (`scanned_asteroids` holds at most one row per player and asteroid).
+ * Reads the asteroids in the scope's area that are not depleted, or that are depleted while an
+ * operation of any station on them is still active, in one query that joins the reader's own scans
+ * (`scanned_asteroids` holds at most one row per player and asteroid).
+ *
+ * A launch that reserves an asteroid's last units depletes it at once (ADR-0010), long before the
+ * rig arrives. The asteroid stays on the map until no operation on it is active, so the rig's
+ * target, its overlay and the panel with the recall button stay reachable for the whole trip, and
+ * a recall that gives units back finds it in place. An operation is active until a settle of its
+ * station records its return, so a depleted asteroid may stay a little after the rig is home,
+ * until the station's wake event or a request settles it. The check uses the partial index
+ * `mining_operations_active_asteroid_idx`.
  */
 export const readMapAsteroids: MapReader<MapAsteroid[]> = async (
   { db, catalog },
@@ -138,7 +147,25 @@ export const readMapAsteroids: MapReader<MapAsteroid[]> = async (
       scannedAsteroids,
       and(eq(scannedAsteroids.asteroidId, asteroid.id), eq(scannedAsteroids.playerId, playerId)),
     )
-    .where(and(eq(asteroid.isDepleted, false), inArea(asteroid, area)))
+    .where(
+      and(
+        or(
+          eq(asteroid.isDepleted, false),
+          exists(
+            db
+              .select({ id: miningOperations.id })
+              .from(miningOperations)
+              .where(
+                and(
+                  eq(miningOperations.asteroidId, asteroid.id),
+                  isNull(miningOperations.completedAt),
+                ),
+              ),
+          ),
+        ),
+        inArea(asteroid, area),
+      ),
+    )
 
   return rows.map((row) => toMapAsteroid(row, catalog.asteroidTemplatesById))
 }
