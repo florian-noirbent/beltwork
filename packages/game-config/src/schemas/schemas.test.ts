@@ -15,7 +15,7 @@ import {
 import { idSchema, textSchema } from './common.js'
 import { mapConfigSchema } from './map.js'
 import { newStationConfigSchema } from './new-station.js'
-import { resourcesConfigSchema } from './resources.js'
+import { MIN_BASE_VALUE_CREDITS, resourcesConfigSchema } from './resources.js'
 
 /** A fresh copy of one real config file, as parsed JSON, for building broken variants. */
 function realFile(key: keyof typeof GAME_CONFIG_FILES): object {
@@ -89,12 +89,37 @@ describe('resourcesConfigSchema', () => {
     ])
   })
 
-  it('rejects non-positive mass and volume and a negative value', () => {
+  it('rejects non-positive mass and volume', () => {
     const file = realFile('resources')
     setAt(file, ['resources', 0, 'base_mass_kg'], 0)
     setAt(file, ['resources', 0, 'base_volume_m3'], -1)
-    setAt(file, ['resources', 0, 'base_value_credits'], -1)
-    expect(issuesOf(resourcesConfigSchema, file)).toHaveLength(3)
+    expect(issuesOf(resourcesConfigSchema, file)).toHaveLength(2)
+  })
+
+  it('gives every real resource a whole base value of at least 100 credits', () => {
+    const { resources } = resourcesConfigSchema.parse(realFile('resources'))
+    for (const resource of resources) {
+      expect(Number.isInteger(resource.base_value_credits), resource.id).toBe(true)
+      expect(resource.base_value_credits, resource.id).toBeGreaterThanOrEqual(
+        MIN_BASE_VALUE_CREDITS,
+      )
+    }
+  })
+
+  it('accepts a base value of exactly 100 credits', () => {
+    const file = realFile('resources')
+    setAt(file, ['resources', 0, 'base_value_credits'], MIN_BASE_VALUE_CREDITS)
+    expect(issuesOf(resourcesConfigSchema, file)).toEqual([])
+  })
+
+  it.each([
+    [99, 'resources[0].base_value_credits: must be at least 100 credits'],
+    [0, 'resources[0].base_value_credits: must be at least 100 credits'],
+    [150.5, 'resources[0].base_value_credits: Invalid input: expected int, received number'],
+  ])('rejects a base value of %s credits', (value, issue) => {
+    const file = realFile('resources')
+    setAt(file, ['resources', 0, 'base_value_credits'], value)
+    expect(issuesOf(resourcesConfigSchema, file)).toEqual([issue])
   })
 
   it('rejects identical primary and secondary capacity metrics', () => {

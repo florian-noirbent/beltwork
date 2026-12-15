@@ -55,9 +55,12 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
   [ADR-0007](../docs/adr/0007-station-constraints.md) volume is the only capacity metric, and
   roadmap item `P4-02` deletes this block.
 - `resources[]`: `id`, `name`, `icon`, `icon_visual_description`, `tags` (`raw`, `component`,
-  `advanced_component`), `base_mass_kg`, `base_volume_m3`, `base_value_credits` (reference price,
-  no market yet). Used by: journal text (`name`). The rest is descriptive. `base_volume_m3` becomes
-  the storage use of a unit in `P4-02` (see "Power, heat, water and storage" below).
+  `advanced_component`), `base_mass_kg`, `base_volume_m3`, `base_value_credits` (reference value
+  of one unit, in whole credits, at least 100 so that the cheapest unit is worth about 100 credits
+  and the rounding of the price of a trade line, at most one credit, is at most one percent of the
+  reference value of one unit; hub base prices and contract rewards will be set around it). Used
+  by: journal text (`name`). The rest is descriptive. `base_volume_m3` becomes the storage use of a
+  unit in `P4-02` (see "Power, heat, water and storage" below).
 - `icon_master_prompt`, `icon_output_background`: icon generation (see below).
 
 ### `buildings.json`: station building definitions and scaling

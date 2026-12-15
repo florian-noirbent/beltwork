@@ -1001,6 +1001,26 @@ taken before the station lock would be the reverse of the order in which the exi
   looping. The retry bookkeeping runs in a new transaction after the handler's transaction has
   rolled back, and takes the station lock before it writes the event row. Log through the
   Fastify logger.
+- **As built:** the scope is a new enum `domain_event_scope_type` (`station`, `world`) and
+  `scope_id`. `station_id` stays, as the foreign key that deletes a station's events with it, and
+  the check `domain_events_scope_chk` keeps it equal to `scope_id` for a station and `null` for the
+  world. Inserts take the three columns from `stationEventScope` or `WORLD_EVENT_SCOPE`
+  (`services/domain-events/event-scope.ts`). Handlers are registered with
+  `registerStationDomainEventHandler` or `registerWorldDomainEventHandler`; a world-scoped
+  handler's context has no `stationId`, and a row whose handler has the other scope is logged and
+  deleted. The claim is `claimDomainEventRow` in `db/row-locks.ts`, beside the other row locks.
+  A claim with no station marks its transaction, and `withStationLock` throws in a marked
+  transaction, so a world-scoped handler cannot take a station lock through the helper.
+  The processor returns `processed`, `not_due`, `superseded` (which replaces `missing`),
+  `retry_scheduled` or `failed`. The policy is `DEFAULT_DOMAIN_EVENT_RETRY_POLICY` in
+  `services/domain-events/retry-policy.ts`: five attempts, 5 seconds after the first failure,
+  doubling, at most 5 minutes. A failure is not recorded if the row was deleted, moved or reset
+  between the rolled-back attempt and the bookkeeping. The agent schedules each event at its next
+  attempt (`next_attempt_at`, or `due_at` before any failure) and processes every event on its own,
+  so one that throws does not stop the others. The `(due_at, processed_at)` index is replaced by a
+  partial index on `coalesce(next_attempt_at, due_at)` of pending rows. The deadlock test against a
+  recall is the one `P1-05` added in `services/station-lock.test.ts`, which now runs through the
+  claim. Migration `0009_event_scheduler_hardening.sql`.
 - **Files:** `db/schema.ts`, new migration, `domain-events.service.ts`,
   `domain-events-agent.service.ts`, `domain-events/types.ts`.
 - **Acceptance:** Tests: a throwing handler is retried N times with growing delay and then parked;
@@ -1615,6 +1635,17 @@ multiplies its importance.
 
 - **Scope:** Query stations with player names in one join, select only needed columns, accept an
   optional bounding box, and stop loading the whole `players` table.
+- **As built:** `GET /v1/map` takes an optional `bbox=min_x,min_y,max_x,max_y` query parameter of
+  integer map coordinates, bounds included (`mapQuerySchema` in `packages/contracts/src/map.ts`),
+  and answers `400 invalid_payload` for a malformed box. The box filters stations and asteroids;
+  `world_bounds` stays the whole world. `services/map.service.ts` is the read model:
+  `getMapSnapshot(services, scope)` runs one `MapReader` per part of the map, `readMapStations`
+  (stations joined to `players`) and `readMapAsteroids` (live asteroids with a left join to the
+  reader's own scans), so a read costs two queries. `P7-09` and `P7-11` each add one reader and one
+  response field. The single query value schema of the journal moved to `common.ts` to be shared.
+  The web `fetchMapSnapshot` takes an optional `MapArea`; the map page still loads the whole
+  world. The scale test is in `services/map.service.test.ts`: 500 stations and 2,000 asteroids,
+  with and without a box, read in exactly two queries counted by a Drizzle query logger.
 - **Files:** `services/map.service.ts`, `routes/map.routes.ts`, contracts,
   `apps/web/src/features/station/api.ts`.
 - **Acceptance:** Existing map route tests pass. A test with 2,000 asteroids and 500 stations
@@ -1639,8 +1670,9 @@ multiplies its importance.
 ### P5-04 Belt replenishment
 
 - **Scope:** A world-scoped event (enabled by `P1-04`) tops the belt up to
-  `target_non_depleted_asteroids`, using the generator logic moved into the domain with a seeded
-  random source. It runs when an asteroid depletes and on a slow schedule. The world bootstrap of
+  `target_non_depleted_asteroids`, using the generator logic moved into the domain with the seeded
+  random source that `P6-15` added (`seededRandom01` in `packages/domain/src/random/seeded.ts`).
+  It runs when an asteroid depletes and on a slow schedule. The world bootstrap of
   `P0-11` calls the same function.
 - **Files:** `packages/domain/src/world/asteroid-generation.ts`, `scripts/generateAsteroids.ts`,
   `scripts/worldBootstrap.ts`, new handler, `gameconfig/map.json` (`spawn_once` removed).
@@ -2028,12 +2060,13 @@ B         = the point of the opposite side at the fraction m + rng() * (1 - 2 * 
 ```
 
 `A` is the entry point and `B` the exit point. Both are stored on the week's row (`entry_x`,
-`entry_y`, `exit_x`, `exit_y`) and never change. The generator is the seeded random source that
-`P5-04` adds to the domain for the belt, and it takes `rng()` in a fixed order (direction, `A`, `B`). The path depends only on
-the config and on `opens_at`, so it is the same whoever creates the week and whenever, and a test
-can name the path of any week. Everything after the creation reads the stored points, so a later
-change of the map, of the margin or of the seed does not move a cycler that is under way. The margin
-keeps the path away from the corners, where it would run along an edge of the map.
+`entry_y`, `exit_x`, `exit_y`) and never change. The generator is the seeded random source of the
+domain (`seededRandom01`, added by `P6-15` and used by `P5-04` for the belt), and it takes `rng()`
+in a fixed order (direction, `A`, `B`). The path depends only on the config and on `opens_at`, so
+it is the same whoever creates the week and whenever, and a test can name the path of any week.
+Everything after the creation reads the stored points, so a later change of the map, of the margin
+or of the seed does not move a cycler that is under way. The margin keeps the path away from the
+corners, where it would run along an edge of the map.
 
 _Position._ The cycler moves on the straight line from `A` to `B` at constant speed:
 
@@ -2338,16 +2371,17 @@ return_at = arrive_at + back_ms
 
 The equation is `a * tau^2 - 2 * b * tau - d = 0`. The freighter is faster than the cycler (`P6-14`
 checks it), so `a > 0`, the value under the square root is not negative and exactly one root is not
-negative: a meeting always exists, and it is the earliest one. The distance the freighter still
-lacks falls as `tau` grows, so rounding `tau` up to a whole millisecond keeps the meeting point
-within the freighter's reach. The freighter flies back from `M`, not from where the cycler was at
-commit. It flew straight from the station to `M`, so the two legs cover the same distance and their
-durations differ only by the rounding to whole milliseconds. The values are computed in double
-precision from the stored path, the station's position and the commit time. Addition,
-multiplication, division and the square root are rounded the same way on every platform, so the API,
-the browser and the harness get the same result from the same inputs. A length is therefore the
-square root of the sum of the squares, and not `Math.hypot`, whose rounding the language leaves to
-the engine. `arrive_at`, `return_at` and `M` are computed once, at commit, and
+negative: a meeting always exists, and it is the earliest one. When `b < 0` the domain evaluates
+the same root as `d / (sqrt(b^2 + a * d) - b)`, which loses no digits to cancellation. The
+distance the freighter still lacks falls as `tau` grows, so rounding `tau` up to a whole
+millisecond keeps the meeting point within the freighter's reach. The freighter flies back from `M`,
+not from where the cycler was at commit. It flew straight from the station to `M`, so the two legs
+cover the same distance and their durations differ only by the rounding to whole milliseconds. The
+values are computed in double precision from the stored path, the station's position and the commit
+time. Addition, multiplication, division and the square root are rounded the same way on every
+platform, so the API, the browser and the harness get the same result from the same inputs. A length
+is therefore the square root of the sum of the squares, and not `Math.hypot`, whose rounding the
+language leaves to the engine. `arrive_at`, `return_at` and `M` are computed once, at commit, and
 stored on the trip row. Nothing computes them again.
 
 _Reach._ A trip is refused with `cycler_out_of_reach` when `arrive_at >= closes_at`: the cycler
@@ -2355,10 +2389,11 @@ would have left the map before the freighter met it. A freighter that leaves lat
 earlier, so each station has one last instant at which a delivery is still accepted. It is the
 week's end less the flight to the exit point,
 `closes_at - travelDurationMs(distance(B, S), freighter speed)`, moved back by the millisecond or
-two that the rounding takes: the domain function starts from that value and steps back until
-`meetCycler` accepts. The refusal carries that instant and `closes_at`, and the read route gives it
-per station, so the page can say "deliver before". With the first values it lies at most about 47
-minutes before the end of the week.
+two that the rounding takes: the domain function starts from that value, steps back until
+`meetCycler` accepts, and then forward while the next millisecond is still accepted. The refusal
+carries that instant and `closes_at`, and the read route gives it per station, so the page can say
+"deliver before". With the first values it lies at most about 47 minutes before the end of the
+week.
 
 | When        | Delivery trip                                                                                                                                                                                                               |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2880,10 +2915,15 @@ owner confirmed (D32, point 4).
 - **Acceptance:** Schema and cross-reference tests: every `hub_id` exists in `hubs.json` and appears
   once; every `resource_id` exists and carries the tag `advanced_component`; a hub lists a resource
   at most once; all numbers are whole and, but for the margin, positive;
-  `min_price_permille <= max_price_permille`; `0 < target_fill_permille <= 1000`;
-  `max_step_permille > 1000`; every
-  `seed_price_credits` lies in the price range of its template; every `base_budget_credits` is at
-  least the highest price of its template, so that a contract always asks for at least one unit;
+  `min_price_permille <= max_price_permille`; `500 <= target_fill_permille <= 900`: the lower
+  bound is the owner's "most of the week" (D27), and the upper keeps the target band at least a
+  tenth of the week wide, so that a whole reward lies on target (`P6-15` found that the reward
+  swings around a band that is much narrower); `max_step_permille > 1000`; every
+  `seed_price_credits` lies in the price range of its template; every
+  `base_budget_credits * min_daily_active_players` is at least
+  `ceil(1000 / (1000 - target_fill_permille))` times the highest price of its template (7 times
+  with the first values), so that the smallest contract asks for enough units for a whole demand
+  to lie in the target band (`P6-15` found that the reward swings when a contract asks for fewer);
   `min_trade_dock_level` is a level the Trade Dock has; `0 <= cycler.edge_margin_permille < 500`;
   `cycler.seed` is not empty. A test checks the freighter against the cycler: the freighter speed of
   every Trade Dock level is greater than the highest speed a cycler can have on the configured map,
@@ -2915,8 +2955,43 @@ owner confirmed (D32, point 4).
   count of active player days, the seed and the config values are arguments, so the item needs
   neither the database nor the config file. The API, the web estimate, the map and the harness of
   `P7-06` all call these functions.
+- **As built:** five modules in `contract/`: `week.ts` (`WEEK_MS`, `weekOf`), `cycler.ts`,
+  `controller.ts`, `delivery.ts` (`quoteDeliveryTrip`, `deliveryAllowed`) and `leaderboard.ts`
+  (`rankContributions`). Instants are whole milliseconds since the Unix epoch. `P5-04` has not
+  landed, so this item adds the seeded random source to the domain (`random/seeded.ts`,
+  `seededRandom01`: FNV-1a of the seed, then Mulberry32), and `cyclerPath` seeds it with
+  `"<cycler.seed>:<opens_at>"`; `cyclerPathFromRandom` draws a path from any source, which the
+  tests use for the draws of ADR-0011. The meeting uses `portableDistanceUnits`
+  (`geometry/point.ts`), a plain square root, and evaluates the root as
+  `d / (sqrt(b^2 + a * d) - b)` when `b < 0`, an equal form without cancellation. `cyclerPosition`
+  accepts `[opens_at, closes_at]` and keeps each coordinate between those of the entry and the exit
+  point. `lastDeliveryInstant` also steps forward while the next millisecond is accepted, and is
+  `null` when no commit of the week reaches the cycler. `closestApproach` returns the instant.
+  Beside the functions named above, the package exports `cyclerVelocity`, `contractPriceRange`
+  (`p_min` and `p_max` from the reference value), `activePlayerDays`, `targetFillMs` and
+  `sizeContract`, which runs the budget, the reward and the demand for a new contract in one call.
+  The trip lines moved to `trip/lines.ts`: `TradeLine`, `DeliveryLine` (side `deliver`, a contract
+  id and a quantity) and their union `TripLine`. `quoteTrip` and `quoteDeliveryTrip` both take a
+  `TripLine[]` and refuse a line of the other kind with `trip_mixed_destination`, before any other
+  check. `quoteDeliveryTrip` then checks `contract_closed` (a commit outside the week, or a week
+  whose successor exists, which the caller passes as `hasSuccessor`), `cycler_out_of_reach`,
+  `contract_not_found` and `contract_demand_limit` (every line over its demand), and returns per
+  line the reward, the progress before and after and whether the line fills the contract. A
+  refusal is a returned value. Input that the API should never pass throws a `DomainError` with
+  the new code `invalid_contract_input`, mapped to `null` (`500`) in `DOMAIN_ERROR_API_CODES`; one
+  resource twice in a delivery trip is such input. A request schema cannot see it, because a line
+  names a contract and not a resource, so the use case of `P6-18` refuses it before it quotes.
+  The settling property is tested for a target between 50 and 90 percent of the week and a base
+  budget that buys at least 100 units at the top of the price range. The controller settles only
+  when a whole reward and a whole demand lie in the target band. A band much narrower than the
+  first value of 15 percent can fall between two whole rewards (98.6 percent with rewards near 60
+  credits does), and so can a band of a contract of a few units between two whole demands (a
+  budget of four units at the top of the range with a target of 89 percent does). The reward then
+  swings around the band. `P6-14` therefore bounds `target_fill_permille` and the smallest budget.
 - **Files:** `packages/domain/src/contract/**` (with `cycler.ts`), `packages/domain/src/hub/**`
-  (`quoteTrip`).
+  (`quoteTrip`), `packages/domain/src/trip/lines.ts`, `packages/domain/src/random/seeded.ts`,
+  `packages/domain/src/geometry/point.ts`, `packages/domain/src/errors.ts`,
+  `packages/domain/src/index.ts`, `apps/api/src/errors/domain-error.ts` (the new domain code).
 - **Acceptance:** Example tests with fixed weeks, including the two instants around a Monday 00:00
   UTC, with the two tables of point 4, week by week, and with one path and three stations (on the
   path, beside it and in a corner) whose meeting times are worked out by hand. Property tests
@@ -3064,7 +3139,11 @@ owner confirmed (D32, point 4).
   the reward per line, the largest quantity each contract can still take, `arrive_at`, the meeting
   point and `return_at` for a commit now; it locks and writes nothing). `POST /v1/trade/trips`
   accepts a trip to the cycler: the destination `cycler` and delivery lines (`contract_id`,
-  `quantity`), with no trade line. The commit follows point 10 of the contract design with the
+  `quantity`), with no trade line. The request schema refuses a contract that is named twice. Two
+  lines whose contracts ask for the same resource, which is possible when both issuers have a
+  template for it, are refused with `400 invalid_payload` by the use case, for a quote and for a
+  commit, after it has read the contracts and before it calls `quoteDeliveryTrip`, which throws
+  for such input (`P6-15`). The commit follows point 10 of the contract design with the
   checks and writes of point 6: in one transaction it computes the meeting from the week's path and
   the commit time, takes the cycler lock, lowers the inventory, raises `committed_units` and the
   contribution, writes `filled_at` when the contract becomes full, posts the reward to transit and
@@ -3083,8 +3162,11 @@ owner confirmed (D32, point 4).
   a commit whose freighter would meet the cycler after `closes_at` is refused with
   `cycler_out_of_reach` and the caller's last instant, changes no row, and a commit at that last
   instant is accepted; a request with a sale line and a delivery line is refused with
-  `trip_mixed_destination`. Tests for the shared demand: a second player sees the progress as soon
-  as the first has committed, long before the freighter meets the cycler; two players commit for the
+  `trip_mixed_destination`; a request with two lines for contracts of the same resource (two
+  issuers with a template for one resource, inserted by the test) is refused with
+  `invalid_payload` and changes no row. Tests for the shared demand: a second player sees the
+  progress as soon as the first has committed, long before the freighter meets the cycler; two
+  players commit for the
   last units at the same instant, one succeeds and the other gets `contract_demand_limit` with the
   quantity left, and no row of the refused trip is written; one player delivers the whole demand in
   several trips and no limit stops them; the commit that fills the contract writes `filled_at` once,

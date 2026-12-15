@@ -1,9 +1,9 @@
 import { DomainError } from '../errors.js'
 import { assertTradeQuantity, type HubCommodityParameters } from './parameters.js'
 import { quotePurchase, quoteSale, type LineQuoteResult } from './pricing.js'
+import { isDeliveryLine, type TradeLine, type TradeSide, type TripLine } from '../trip/lines.js'
 
-/** Direction of a trade line, seen from the player: a sale to the hub or a purchase from it. */
-export type TradeSide = 'sale' | 'purchase'
+export type { TradeLine, TradeSide } from '../trip/lines.js'
 
 /** One commodity a hub trades: its parameters and its current stock. */
 export interface HubCommodityState {
@@ -14,19 +14,6 @@ export interface HubCommodityState {
 
 /** The commodities of one hub, by resource id. A resource the map lacks is not traded there. */
 export type HubState = ReadonlyMap<string, HubCommodityState>
-
-/** One line of a trip, as the player confirmed it. */
-export interface TradeLine {
-  readonly resourceId: string
-  readonly side: TradeSide
-  /** Units, a whole number of at least 1. */
-  readonly quantity: number
-  /**
-   * `limit_total_credits`: the least proceeds accepted for a sale, the highest cost accepted for
-   * a purchase, in whole credits. Absent for an estimate, which binds nobody.
-   */
-  readonly limitTotalCredits?: number
-}
 
 /** One priced line of a trip. */
 export interface QuotedTradeLine {
@@ -71,12 +58,15 @@ export interface StockLimitBreach {
  * Why a trip is refused. A trip is all or nothing, so one refused line refuses it. The checks run
  * in this order, and the refusal lists every line that fails the first failing check:
  *
+ * - `trip_mixed_destination`: the request carries delivery lines, which go to the week's cycler and
+ *   never to a hub (ADR-0011, section 7).
  * - `commodity_not_traded`: the hub does not list these resources.
  * - `hub_stock_limit`: these lines would take a stock above `maxStock` or below zero.
  * - `price_moved`: the price of these lines is worse than their `limitTotalCredits`. The refusal
  *   carries the fresh quote, so the player can confirm again.
  */
 export type TripRefusal =
+  | { readonly code: 'trip_mixed_destination' }
   | { readonly code: 'commodity_not_traded'; readonly resourceIds: readonly string[] }
   | { readonly code: 'hub_stock_limit'; readonly lines: readonly StockLimitBreach[] }
   | {
@@ -98,7 +88,8 @@ export type TripQuoteResult =
  *
  * @param hub The hub's commodities and stocks, read under the hub lock for a commit and without
  *   one for an estimate.
- * @param lines The lines of the trip, at least one, each commodity at most once.
+ * @param lines The lines of the trip, at least one, each commodity at most once. A delivery line
+ *   refuses the whole trip with `trip_mixed_destination`, before anything else is checked.
  * @param commissionRate Commission on sales as a fraction, in `[0, 1)`, from the Trade Dock level.
  * @returns The quote, or the refusal. Nothing is changed: the caller writes the new stocks.
  * @throws DomainError `invalid_trade_input` for no line, a commodity given twice, a quantity or a
@@ -107,9 +98,13 @@ export type TripQuoteResult =
  */
 export function quoteTrip(
   hub: HubState,
-  lines: readonly TradeLine[],
+  tripLines: readonly TripLine[],
   commissionRate: number,
 ): TripQuoteResult {
+  if (tripLines.some(isDeliveryLine)) {
+    return { ok: false, refusal: { code: 'trip_mixed_destination' } }
+  }
+  const lines = tripLines.filter((line): line is TradeLine => !isDeliveryLine(line))
   assertTripInput(lines, commissionRate)
 
   const notTraded = lines.filter((line) => !hub.has(line.resourceId))

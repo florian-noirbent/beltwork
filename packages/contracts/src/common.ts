@@ -16,8 +16,20 @@ export const requestUuidSchema = z.uuid()
 /** UTC timestamp as produced by `Date.prototype.toISOString()`, for example `2026-01-01T00:00:00.000Z`. */
 export const isoDateTimeSchema = z.iso.datetime()
 
-/** Integer map coordinate, as stored in the `x` and `y` columns. */
-export const coordinateSchema = z.int()
+/**
+ * Integer map coordinate, as stored in the `x` and `y` columns: a 32-bit signed integer, the range
+ * of a PostgreSQL `integer`. A request value outside that range is rejected here, before it reaches
+ * a query.
+ */
+export const coordinateSchema = z.int32()
 
 /** Count of units, levels or slots: a non-negative integer. */
 export const countSchema = z.int().nonnegative()
+
+/**
+ * A query string parameter given once. A parameter repeated in the URL (`?a=1&a=2`) is parsed by
+ * Fastify into an array and is rejected here.
+ */
+export const singleQueryValueSchema = z.custom<string>((value) => typeof value === 'string', {
+  message: 'Expected query string value',
+})

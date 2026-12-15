@@ -34,13 +34,13 @@ Nothing of the contracts is built, and neither is the currency (ADR-0008) or the
 
 - `gameconfig/resources.json` tags two resources `advanced_component`: `rig_kits` and
   `station_parts`, the outputs of the assembler's advanced blueprints. Their `base_value_credits`
-  are 24 and 30, which `P6-10a` multiplies by 100.
+  were 24 and 30 when this ADR was written, and are 2,400 and 3,000 since `P6-10a`.
 - `gameconfig/map.json` sets `world_bounds` to a rectangle from (0, 0) to (10000, 10000).
 - `travelDurationMs` in `packages/domain/src/mining/durations.ts` turns a distance and a speed per
   minute into whole milliseconds, rounded up.
 - The asteroid generator in `apps/api/src/map/asteroid-spawn.ts` takes its randomness as an argument
-  (`random01`, `Math.random` by default). `P5-04` moves it into the domain with a seeded random
-  source, which the cycler's path uses.
+  (`random01`, `Math.random` by default). `P6-15` adds a seeded random source to the domain
+  (`seededRandom01`), which the cycler's path uses, and `P5-04` moves the generator onto it.
 - A player has an `auth_type` of `guest`, `local` or `google` (`players` in
   `apps/api/src/db/schema.ts`). `players` has no last connection date. Each session has a
   `last_seen_at`, which `resolveAuth` (`apps/api/src/services/auth.service.ts`) sets on every
@@ -160,14 +160,15 @@ A         = the point of the entry side at the fraction m + rng() * (1 - 2 * m) 
 B         = the point of the opposite side at the fraction m + rng() * (1 - 2 * m) of its length
 ```
 
-The random source is the seeded one of the domain (`P5-04`), and it is called in a fixed order:
-direction, then `A`, then `B`. A fraction is measured along the side from its end with the lower
-coordinate. `A` is the entry point and `B` the exit point. Both are stored on the week's row
-(`entry_x`, `entry_y`, `exit_x`, `exit_y`) and never change. The path depends only on the config and
-on `opens_at`, so it is the same whoever creates the week and whenever, and a test can name the path
-of any week. Everything after the creation reads the stored points, so a later change of the map, of
-the margin or of the seed does not move a cycler that is under way. The margin keeps the path away
-from the corners, where it would run along an edge.
+The random source is the seeded one of the domain (`seededRandom01`, added by `P6-15`), seeded
+with `"<cycler.seed>:<opens_at>"`, and it is called in a fixed order: direction, then `A`, then `B`.
+A fraction is measured along the side from its end with the lower coordinate. `A` is the entry point
+and `B` the exit point. Both are stored on the week's row (`entry_x`, `entry_y`, `exit_x`, `exit_y`)
+and never change. The path depends only on the config and on `opens_at`, so it is the same whoever
+creates the week and whenever, and a test can name the path of any week. Everything after the
+creation reads the stored points, so a later change of the map, of the margin or of the seed does
+not move a cycler that is under way. The margin keeps the path away from the corners, where it would
+run along an edge.
 
 **The position.** The cycler moves on the straight line from `A` to `B` at constant speed:
 
@@ -360,6 +361,11 @@ step, and otherwise it overshoots by less than it missed, as long as the supply 
 proportion to the reward. That is the expected case: what a station can assemble in a week is bounded
 by its factories and its mining, whatever the reward. If the supply reacts more strongly, the reward
 can swing around the interval, and the step bound keeps the swing within a factor of 1.25 per week.
+Rewards and demands are whole numbers, so the interval must also hold a whole reward and a whole
+demand. `P6-15` found that it may hold neither when the target band is much narrower than 15 percent
+of the week or when a contract asks for only a few units, and that the reward then swings as well.
+`P6-14` therefore keeps `target_fill_permille` at 900 or below and makes the smallest budget buy at
+least `ceil(1000 / (1000 - target_fill_permille))` units at `p_max`, 7 with the first values.
 
 Both the budget and `S(p)` grow with the number of players, so the interval does not move when the
 world grows, as long as the new players deliver like the old ones. At first they do not: a new
@@ -440,7 +446,9 @@ tau = (b + sqrt(b^2 + a * d)) / a
 
 Every freighter is faster than every cycler (`P6-14`), so `a > 0`. Then `b^2 + a * d` is not
 negative, and since the product of the two roots is `-d / a <= 0`, exactly one root is not negative:
-a meeting always exists, and the formula gives it. It is the earliest meeting. Then:
+a meeting always exists, and the formula gives it. It is the earliest meeting. When `b < 0` the sum
+in the numerator loses digits to cancellation, so `meetCycler` evaluates the same root as
+`d / (sqrt(b^2 + a * d) - b)`, which is equal to it and has none. Then:
 
 ```text
 out_ms    = ceil(tau)
@@ -468,10 +476,13 @@ would have left the map before the freighter met it (open question 6). A freight
 never arrives earlier, so each station has one last instant at which a delivery is still accepted:
 the week's end less the flight to the exit point,
 `closes_at - travelDurationMs(distance(B, S), freighter speed)`, moved back by the millisecond or two
-that the rounding takes. `lastDeliveryInstant` starts from that value and steps back until
-`meetCycler` accepts. The refusal carries that instant and `closes_at`, and the read route gives it
-per station, so that the page can say "deliver before". With the current map and a freighter of 300
-units per minute it lies at most about 47 minutes before the end of the week.
+that the rounding takes. `lastDeliveryInstant` starts from that value, steps back until
+`meetCycler` accepts, and then forward while the next millisecond is still accepted. In exact
+arithmetic the start is never too early, so the forward step is a guard against the rounding of the
+start: with it the result is the last accepted instant by construction. The refusal carries that
+instant and `closes_at`, and the read route gives it per station, so that the page can say "deliver
+before". With the current map and a freighter of 300 units per minute it lies at most about 47
+minutes before the end of the week.
 
 | When        | Delivery trip                                                                                                                                                                                                                   |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

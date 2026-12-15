@@ -18,12 +18,22 @@
  *   of at least 1, a price limit that is not a whole number of at least zero, a commission rate
  *   outside `[0, 1)`, or the same commodity twice in one trip. The request contract rules these
  *   out, so this is a bug too.
+ * - `invalid_contract_input`: a contract or cycler rule was given an input out of range: an instant
+ *   that is not a whole number of milliseconds or lies outside the week it is read in, an interval
+ *   that is not a contract week, world bounds that are empty, an edge margin outside `[0, 500)`
+ *   permille, a freighter that is not faster than the cycler, controller values or a predecessor
+ *   contract that break their stated ranges, a budget below one reward, no delivery line, a
+ *   delivery quantity that is not a whole number of at least 1, the same contract or resource twice
+ *   in one delivery trip, contract state out of range, or a contribution that is not whole.
+ *   Instants come from the injected clock and the stored week, the values from the validated
+ *   config and the database, and the commit route checks the lines, so this is a bug too.
  */
 export const DOMAIN_ERROR_CODES = [
   'invalid_level',
   'invalid_prerequisite',
   'invalid_hub_parameters',
   'invalid_trade_input',
+  'invalid_contract_input',
 ] as const
 
 /** A code from `DOMAIN_ERROR_CODES`. */

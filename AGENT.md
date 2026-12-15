@@ -85,7 +85,8 @@ hubs, delivery contracts and the Aldrin Cycler. The roadmap plans each of them.
 - `packages/contracts`: Zod schemas and types for every HTTP request, response and error body.
 - `packages/domain`: pure game rules, with no I/O, clock or random source of their own. It holds
   the construction rules of Phase 2 (cost, duration, prerequisites and queue, not yet called by a
-  route). The station simulation joins it in Phase 1 (`P1-07a`).
+  route), and the hub pricing and the delivery contract rules of Phase 6 (not called yet either).
+  The station simulation joins it in Phase 1 (`P1-07a`).
 
 There is no `packages/db`: only the API uses the database (ADR-0002). The target layering and its
 import rules are in section 3.1 of the roadmap.

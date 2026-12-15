@@ -5,7 +5,7 @@ import { asteroid, scannedAsteroids } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import { registerContractRoute, type ContractRouteHandler } from '../http/contract-route.js'
 import { requireSession } from '../http/session.js'
-import { getMapSnapshotForPlayer } from '../services/map.service.js'
+import { getMapSnapshot } from '../services/map.service.js'
 import type { AppServices, ResolvedAuthSession } from '../types/api.js'
 
 const routes = apiRoutes.map
@@ -14,9 +14,9 @@ export function registerMapRoutes(app: FastifyInstance, services: AppServices): 
   const handleMap: ContractRouteHandler<typeof routes.getMap, ResolvedAuthSession> = async (
     _request,
     _reply,
-    { auth },
+    { auth, query },
   ) => {
-    return getMapSnapshotForPlayer(services, auth.playerId)
+    return getMapSnapshot(services, { playerId: auth.playerId, area: query.bbox ?? null })
   }
 
   const handleScanAsteroid: ContractRouteHandler<

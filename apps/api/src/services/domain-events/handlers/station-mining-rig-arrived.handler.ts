@@ -18,6 +18,7 @@ import {
   transitionToReturningAndEnqueue,
 } from '../game-domain-event-utils.js'
 import type { DomainEventHandlerDefinition } from '../types.js'
+import { stationEventScope } from '../event-scope.js'
 
 export const stationMiningRigArrivedEventHandler: DomainEventHandlerDefinition<
   MiningOperationPhasePayload,
@@ -207,7 +208,7 @@ export const stationMiningRigArrivedEventHandler: DomainEventHandlerDefinition<
       .where(eq(miningOperations.id, operationRow.id))
 
     await input.tx.insert(domainEvents).values({
-      stationId: input.stationId,
+      ...stationEventScope(input.stationId),
       eventType: STATION_MINING_COMPLETED_EVENT_TYPE,
       payloadJson: {
         operation_id: operationRow.id,
