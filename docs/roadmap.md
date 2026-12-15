@@ -1785,6 +1785,37 @@ is what creates trade.
   check that every rate is a whole number of thousandths, that the baseline covers the essential
   demand with one rig away (while `launch_power_check` is true) and is not above the generation at
   level 1, and delete the power keys that `P4-01` marked as redundant.
+- **As built:** The water burn is generic: every built building with `consumes_per_sec` burns
+  each resource at its rate in millionths per millisecond (`station/water.ts`), so life support
+  burns already and `P4-05` adds only its dry branch. `StationState` gains
+  `consumptionRemainders` (millionths, no zero entries) and `miningRigsAway`, the number of rigs
+  away rather than a flag, which `P5-07` needs for the rig's draw. `waterConsumptionTerm`
+  (`terms/water-consumption.ts`, step `level_changes`) burns in its `advance` with
+  `consumeCheckedStock` (`quantity.ts`) and reports the dry instant and, over capacity, the fits
+  instant; `fitsAfterMs` searches the general case of several burned resources that ADR-0007,
+  section 8, left to a later item, and gives the closed formula for one. Power has no term:
+  `station/power.ts` computes roles, draws, generation, `powerPermille` and
+  `isLaunchUnderpowered`, which `P4-04` will read at a cycle start. `StationRules` gains
+  `consumption` and `power`, and each blueprint its `basePowerKw`. The fast path of the cycle end
+  term burns on `FactoryFloor` between two cycle ends and stops before the floor's next dry or
+  fits instant, which it recomputes when a cycle takes or adds water; `StationTerm` gains
+  `skipAheadAdvances`, and `simulateStation` runs the other terms' `advance` over a skipped span.
+  The benchmark station now burns water too and settles 30 days in about 15 ms at level 1 and
+  37 ms at level 10. In config, `power_rules.active_kw` and its scale remain only on the docks,
+  the factories keep only the scale, and the reference rules `building-power-keys-match-role`,
+  `generators-consume-above-baseline` and `launch-baseline-covers-essential-demand` check the
+  roles, the baseline at most the level 1 generation, and the 61 045 W bound. The repository
+  loads and saves each row's `consumption_remainder` and reads `miningRigsAway` as the count of
+  open mining operations; it refuses to save a different count. The launch refusal
+  `insufficient_power` (`409`) comes after `storage_full`. A station without a reactor generates
+  nothing, so until the starter station of `P2-07` a new player builds a reactor before the first
+  launch, as they build storage; the API tests do (`buildLaunchSupport` and `seedMiningStation`).
+  The mining handlers settle again after their work, so the wake row follows the instants a cargo
+  moves. The web asteroid panel names the cause of the refusal. Tests:
+  `station/power.test.ts` (rows a to g of example 1 and the breakpoints), `station/water.test.ts`
+  (examples 2 and 3), the property tests (burn split invariance, the closed fits formula,
+  conservation with the burn), `apps/api/src/game-config-power.test.ts` against the real config,
+  and `routes/mining-power.routes.test.ts`.
 - **Files:** `packages/domain/src/station/power.ts`, `water.ts`, their terms in `station/terms/`
   (water with a continuous `advance`) and `station-terms.ts`,
   mining command, `gameconfig/buildings.json`, `packages/game-config`.
@@ -1815,7 +1846,7 @@ is what creates trade.
 ### P4-05 Life support gate
 
 - **Scope:** Apply `max_factory_level_gate`: a factory cannot be upgraded above the level allowed
-  by life support. Life support burns water with the same helper as the reactor. When it is dry,
+  by life support. Life support burns water with the same helper as the reactor (`P4-03` already burns it). When it is dry,
   factories run at the efficiency floor of `P4-04` and nothing stops (D17): this item adds the dry
   branch of the station factor (ADR-0007, section 7). The gate depends on the level only, not on
   water. In config, add `station_constraints.factory_gate_stat`.

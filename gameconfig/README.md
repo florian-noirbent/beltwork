@@ -33,7 +33,8 @@ Validation runs in two steps:
 
 1. Each file against its schema: types, ranges, required fields, unique ids, and per-file rules
    (world bounds not empty, asteroid composition sums to 1, prerequisite format, hub stock and
-   price bounds, every resource volume a whole number of cubic centimetres).
+   price bounds, every resource volume a whole number of cubic centimetres, every
+   `consumes_per_sec` rate a whole number of thousandths of a unit).
 2. Cross-file references, once every schema passes:
    - starting inventory, build costs, upkeep, blueprint inputs and outputs, and asteroid
      compositions name resources from `resources.json`;
@@ -42,7 +43,21 @@ Validation runs in two steps:
      building has the `global_rules.speed_scaling_stat` stat;
    - stat names in `asteroids.json` (`rig_slot_stat`, `rare_chance_stat`), `blueprints.json`
      (`speed_scaling_stat`, `efficiency_scaling_stat`) and `buildings.json`
-     (`station_constraints.storage_capacity_stat`) exist in some building `level_scaling`;
+     (`station_constraints.storage_capacity_stat` and `power_generation_stat`) exist in some
+     building `level_scaling`;
+   - each building has at most one power role and the power keys of that role only (ADR-0007,
+     section 11): a factory
+     (a building that runs a blueprint) has `power_rules.active_kw_scale_per_level` and no
+     `active_kw`, the rig dock (a building with `operational_rules.rig`) has both, a generator (a
+     building that scales `power_generation_stat`) has neither, consumes something and has
+     `operational_rules.dry_power_kw`, and any other building has neither and no `dry_power_kw`;
+   - a generator's `dry_power_kw` is at most its generation at level 1, so water never lowers the
+     output;
+   - while `station_constraints.launch_power_check` is true, the `dry_power_kw` of every generator
+     is at least the largest essential demand that one rig away can cause (ADR-0007, section 10):
+     the idle draw of every building that is not a factory or a rig dock, plus the active draw of
+     each rig dock at its `max_level`. With the current config that is 61 045 W against 80 000 W.
+     While the check is false, the bound is not checked;
    - `rare_profile_ids` name asteroid templates;
    - hub commodities name resources, and every hub lies inside the world bounds of `map.json`;
    - the disks of radius `min_hub_distance` (`map.json`) around the hubs hold at most half of the
@@ -79,8 +94,13 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
 - `station_constraints`: the station-wide constraint rules of
   [ADR-0007](../docs/adr/0007-station-constraints.md). Each key names a building `level_scaling`
   stat, so no building id is written in code. `storage_capacity_stat` (`inventory_capacity_m3`)
-  names the stat that gives a station its storage capacity, in m3. Used by the storage rules of the
-  domain. Roadmap items `P4-03` and `P4-04` add the power and heat keys.
+  names the stat that gives a station its storage capacity, in m3. `power_generation_stat`
+  (`power_generation_kw`) names the stat that a generator gives while it is supplied with what it
+  consumes, in kW. `launch_power_check` (a boolean, working value true, which the balancing pass
+  `P7-12` decides, D34) turns on the power check on a mining launch: while it is true, a launch is
+  refused with `insufficient_power` when the station generates less than its buildings other than
+  the factories draw with the new rig away. Used by the storage and power rules of the domain.
+  Roadmap item `P4-04` adds the heat keys.
 - `buildings[]`:
   - identity: `id`, `name`, `icon`, `icon_visual_description`, `description`, `enabled`;
   - construction: `max_level`, `unlock_prereqs` (`buildings_required` as
@@ -93,11 +113,15 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
     these values (`packages/domain/src/construction/`), but no route applies them yet: building is
     free and instant, and an upgrade is free and takes a fixed 60 seconds set in the API code,
     until roadmap items `P2-03` and `P2-04`;
-  - energy and heat: `power_rules`, `heat_rules` (negative values generate power or remove heat).
-    Descriptive. Which of these keys the Phase 4 rules read, and which are deleted, is listed in
-    "Power, heat, water and storage" below;
-  - `operational_rules`: optional `consumes_per_sec` (upkeep, descriptive until `P4-03`) and `rig`
-    (mining rig cargo and speeds, used by mining);
+  - power: `power_rules`, with `idle_kw` (the draw of the building while it is idle, zero or more)
+    on every building, `active_kw_scale_per_level` on the factories and the rig dock, and
+    `active_kw` on the rig dock only. Used by the power rules of the domain, as "Power, heat,
+    water and storage" below lists;
+  - heat: `heat_rules` (negative values remove heat). Descriptive until `P4-04`;
+  - `operational_rules`: optional `consumes_per_sec` (resources a built building burns per second,
+    each a whole number of thousandths, used by the water burn of the domain), `dry_power_kw` (the
+    generation of a generator while it has nothing to burn, the D17 baseline, used by the power
+    rules) and `rig` (mining rig cargo and speeds, used by mining);
   - `level_scaling[]`: one stat per entry, `stat`, `base`, optional `semantics`, and one growth
     form: `per_level_multiplier`, `per_level_add`, or `per_level_add_every_n_levels` with
     `add_value`. The stepped form counts discrete things, so its `base` is a whole number of zero
@@ -263,7 +287,7 @@ spread of 0.15.
 [ADR-0007](../docs/adr/0007-station-constraints.md) fixes the rules that roadmap items `P4-02` to
 `P4-05` implement, and names one source for every number. Its section 11 lists every power and heat
 key of `buildings.json` with what happens to it. The storage numbers are read today (`P4-02`); no
-code reads the power, heat and water numbers yet.
+power and water numbers are read since `P4-03`; no code reads the heat numbers yet.
 
 Storage works in whole cubic centimetres. The capacity is the stat that
 `station_constraints.storage_capacity_stat` names, summed over the buildings that scale it at their
@@ -272,6 +296,14 @@ station without storage holds nothing. The use is the sum of `amount * base_volu
 inventory. While the use is above the capacity (exactly full is not over), no factory cycle starts
 (the job is blocked with `storage_full`) and no mining rig is launched, but everything that arrives
 (a rig's cargo, the outputs of a cycle) is added in full.
+
+Water and power work in whole units too. Every built building with `consumes_per_sec` burns each
+resource continuously, in millionths of a unit per millisecond (the rate per second times 1 000),
+and the part of a unit already burned is the inventory row's consumption remainder. The reactor
+generates its `power_generation_kw` at its level while it has water and its `dry_power_kw` once
+the water is gone. Draws are in whole watts. The power factor is
+`min(1000, floor(1000 * generation / demand))` in thousandths; it slows factories from `P4-04`
+on.
 
 | Number                                   | Single source                                                                                                                                            | Read from        |
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
@@ -288,12 +320,14 @@ inventory. While the use is above the capacity (exactly full is not over), no fa
 | Storage use of a unit                    | resource `base_volume_m3`                                                                                                                                | `P4-02`          |
 | Power check on a mining launch (D34)     | `station_constraints.launch_power_check`, a boolean (added by `P4-03`, working value true, decided by `P7-12`)                                           | `P4-03`, `P5-07` |
 
-The active keys that this table does not name are deleted: the reactor's `power_rules.active_kw`
-and its scale, the factories' own `active_kw` and `active_hps`, and every active key of storage,
-life support, scanner and radiators. The radiators' negative idle heat becomes 0, because their
-dissipation is the stat. `station_constraints` is the block of `buildings.json` that names the
-stats the rules read, as `rig_slot_stat` and `speed_scaling_stat` do; `P4-02` added it with
-`storage_capacity_stat`.
+`P4-03` deleted the power keys that this table does not name: the reactor's `power_rules.active_kw`
+and its scale, the factories' own `active_kw`, and the `active_kw` and scale of storage, life
+support, scanner and radiators. `P4-04` deletes the heat keys that it does not name: the factories'
+own `active_hps` and every active heat key of storage, life support, scanner and radiators, and
+the radiators' negative idle heat becomes 0, because their dissipation is the stat.
+`station_constraints` is the block of `buildings.json` that names the stats the rules read, as
+`rig_slot_stat` and `speed_scaling_stat` do; `P4-02` added it with `storage_capacity_stat`, and
+`P4-03` added `power_generation_stat` and `launch_power_check`.
 
 ## Notes
 
