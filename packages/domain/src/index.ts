@@ -102,8 +102,46 @@ export { allocateResourceBreakdown } from './mining/cargo.js'
 export { minedQuantityByElapsedMs, miningDurationMs, travelDurationMs } from './mining/durations.js'
 export { miningRigCapacityForLevel } from './mining/rig-capacity.js'
 export {
+  assertMiningOperation,
+  isMiningOperationActive,
+  MINING_PHASES,
+  MINING_RETURN_REASONS,
+  miningPhaseEndsAt,
+  type MiningOperation,
+  type MiningPhase,
+  type MiningReturnReason,
+  type MiningRig,
+} from './mining/operation.js'
+export {
+  arriveAtAsteroid,
+  completeMining,
+  launchMiningOperation,
+  miningRecallRefusal,
+  miningTravelMs,
+  recallMiningOperation,
+  returnHome,
+  type AsteroidTake,
+  type MiningArrivalSite,
+  type MiningLaunchInput,
+  type MiningLaunchRefusal,
+  type MiningLaunchResult,
+  type MiningLaunchTarget,
+  type MiningRecallInput,
+  type MiningRecallRefusal,
+  type MiningRecallResult,
+  type MiningRoute,
+  type MiningTransition,
+} from './mining/transitions.js'
+export type {
+  MiningArrivalOutcome,
+  MiningJournalEntry,
+  MiningRigArrivedEntry,
+  MiningRigReturnedEntry,
+} from './mining/journal.js'
+export {
   assertHubCommodityParameters,
   assertHubStock,
+  hubBuysCommodity,
   type HubCommodityParameters,
 } from './hub/parameters.js'
 export {

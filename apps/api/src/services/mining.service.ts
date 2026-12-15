@@ -1,30 +1,47 @@
 import type { StationSnapshotResponse } from '@beltwork/contracts'
 import {
-  distanceUnits,
   findStationBuilding,
-  minedQuantityByElapsedMs,
+  launchMiningOperation,
+  miningRecallRefusal,
   miningRigCapacityForLevel,
-  travelDurationMs,
+  recallMiningOperation,
+  type MiningOperation,
+  type MiningTransition,
   type StationState,
 } from '@beltwork/domain'
-import { and, eq, isNull, sql } from 'drizzle-orm'
+import { randomUUID } from 'node:crypto'
 import {
   settleStationOfPlayerIdempotently,
   type IdempotentRequest,
 } from '../application/idempotent-command.js'
-import { asteroid, domainEvents, miningOperations, scannedAsteroids } from '../db/schema.js'
 import type { Tx } from '../db/client.js'
-import { lockAsteroidRow, lockMiningOperationRow } from '../db/row-locks.js'
+import { lockMiningOperationRow } from '../db/row-locks.js'
 import { ApiError } from '../errors/api-error.js'
+import {
+  countActiveMiningOperations,
+  insertMiningOperation,
+  loadMiningAsteroid,
+  loadMiningOperation,
+  loadScannedRemainingUnits,
+  saveMiningTransition,
+  type MiningStation,
+} from '../infra/mining-operations.js'
 import { MINING_DOCKS_BUILDING_ID, type MiningDockRigConfig } from './mining-config.service.js'
+import { toMiningJournalRecord } from './mining-journal.js'
 import { readStationSnapshot } from './station.service.js'
 import { idempotentSettleDeps } from './station-settlement.js'
-import { stationEventScope } from './domain-events/event-scope.js'
 import type { AppServices } from '../types/api.js'
 
-export const STATION_MINING_RIG_ARRIVED_EVENT_TYPE = 'station.mining.rig.arrived.v1'
-export const STATION_MINING_COMPLETED_EVENT_TYPE = 'station.mining.completed.v1'
-export const STATION_MINING_RIG_RETURNED_EVENT_TYPE = 'station.mining.rig.returned.v1'
+export {
+  STATION_MINING_COMPLETED_EVENT_TYPE,
+  STATION_MINING_RIG_ARRIVED_EVENT_TYPE,
+  STATION_MINING_RIG_RETURNED_EVENT_TYPE,
+} from '../infra/mining-operations.js'
+
+/**
+ * Time after its launch within which a recalled rig is home at once, with nothing mined
+ * (`recallMiningOperation` of `@beltwork/domain`).
+ */
 export const IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS = 10_000
 
 /** Failure of a mining command, answered by the error handler with its code. */
@@ -44,38 +61,6 @@ type RecallMiningOperationInput = {
   operationId: string
 }
 
-function eventIdempotencyKey(eventType: string, operationId: string, phaseStartedAtIso: string) {
-  return `${eventType}:${operationId}:${phaseStartedAtIso}`
-}
-
-async function upsertScannedAsteroidSnapshot(
-  tx: Tx,
-  input: {
-    playerId: string
-    asteroidId: string
-    remainingUnits: number
-    now: Date
-  },
-): Promise<void> {
-  await tx
-    .insert(scannedAsteroids)
-    .values({
-      playerId: input.playerId,
-      asteroidId: input.asteroidId,
-      remainingUnits: input.remainingUnits,
-      scannedAt: input.now,
-      updatedAt: input.now,
-    })
-    .onConflictDoUpdate({
-      target: [scannedAsteroids.playerId, scannedAsteroids.asteroidId],
-      set: {
-        remainingUnits: input.remainingUnits,
-        scannedAt: input.now,
-        updatedAt: input.now,
-      },
-    })
-}
-
 /**
  * Rigs of a station: the rig slots of its mining docks at their level, and 0 without docks.
  *
@@ -89,10 +74,39 @@ function miningRigCapacityOf(station: StationState, rigConfig: MiningDockRigConf
 }
 
 /**
+ * Saves a transition of a mining operation (`saveMiningTransition`) and appends its journal
+ * entries to the player's journal. The mining command and the mining event handlers call it after
+ * the domain transition: they load, call the domain and save through this one function.
+ *
+ * @param services Application services, for the journal and the catalog.
+ * @param tx Transaction that holds the station lock and the operation's row lock.
+ * @param station Station of the operation.
+ * @param before The operation as loaded.
+ * @param transition What the domain returned.
+ * @param at Instant of the transition.
+ */
+export async function applyMiningTransition(
+  services: AppServices,
+  tx: Tx,
+  station: MiningStation,
+  before: MiningOperation,
+  transition: MiningTransition,
+  at: Date,
+): Promise<void> {
+  await saveMiningTransition(tx, station, before, transition, at)
+  await services.stationJournal.append(
+    tx,
+    station,
+    transition.journal.map((entry) => toMiningJournalRecord(entry, services.catalog)),
+  )
+}
+
+/**
  * Launches a mining rig from the player's station (`POST /v1/mining/operations`). The station is
  * settled at the clock time first, under its lock, and the launch runs in the same transaction at
- * the settle instant, with direct writes: mining is not part of the station simulation until
- * roadmap item `P5-09`. A refused launch rolls the settle back with it.
+ * the settle instant: it loads what `launchMiningOperation` needs, calls it, and stores the new
+ * operation with its arrival event. Mining is not part of the station simulation until roadmap
+ * item `P5-09`. A refused launch rolls the settle back with it.
  *
  * @param services Application services.
  * @param playerId Owner of the station.
@@ -116,100 +130,24 @@ export async function startMiningOperationForPlayer(
     idempotentSettleDeps(services),
     { playerId, effectiveAt: services.clock.now().getTime(), trigger: 'command', idempotency },
     async (tx, { state: station }) => {
-      const now = new Date(station.lastSimulatedAt)
-      const capacity = miningRigCapacityOf(station, rigConfig)
-      if (capacity <= 0) {
-        throw new MiningOperationError('no_available_mining_rig')
-      }
-
-      const [activeOps] = await tx
-        .select({
-          count: sql<number>`count(*)::integer`,
-        })
-        .from(miningOperations)
-        .where(
-          and(eq(miningOperations.stationId, station.id), isNull(miningOperations.completedAt)),
-        )
-        .limit(1)
-
-      if ((activeOps?.count ?? 0) >= capacity) {
-        throw new MiningOperationError('no_available_mining_rig')
-      }
-
-      const [asteroidRow] = await tx
-        .select({
-          id: asteroid.id,
-          x: asteroid.x,
-          y: asteroid.y,
-        })
-        .from(asteroid)
-        .where(and(eq(asteroid.id, input.asteroidId), eq(asteroid.isDepleted, false)))
-        .limit(1)
-
-      if (!asteroidRow) {
-        throw new MiningOperationError('asteroid_not_found')
-      }
-
-      const [scanRow] = await tx
-        .select({
-          remainingUnits: scannedAsteroids.remainingUnits,
-        })
-        .from(scannedAsteroids)
-        .where(
-          and(
-            eq(scannedAsteroids.playerId, playerId),
-            eq(scannedAsteroids.asteroidId, asteroidRow.id),
-          ),
-        )
-        .limit(1)
-
-      const outboundDurationMs = travelDurationMs(
-        distanceUnits(station.position, asteroidRow),
-        rigConfig.moveSpeedUnitsPerMin,
-      )
-      const phaseFinishAt = new Date(now.getTime() + outboundDurationMs)
-
-      const [createdOperation] = await tx
-        .insert(miningOperations)
-        .values({
-          stationId: station.id,
-          asteroidId: asteroidRow.id,
-          status: 'flying_to_destination',
-          startedAt: now,
-          phaseStartedAt: now,
-          phaseFinishAt,
-          dueAt: phaseFinishAt,
-          cargoCapacity: rigConfig.cargoUnits,
-          quantity: 0,
-          quantityTarget: 0,
-          estimatedAsteroidRemainingUnits: scanRow?.remainingUnits ?? null,
-          asteroidRemainingUnitsAtMiningStart: null,
-        })
-        .returning({
-          id: miningOperations.id,
-          phaseStartedAt: miningOperations.phaseStartedAt,
-        })
-
-      if (!createdOperation) {
-        throw new Error('failed_to_create_mining_operation')
-      }
-
-      const phaseStartedAtIso = createdOperation.phaseStartedAt.toISOString()
-      await tx.insert(domainEvents).values({
-        ...stationEventScope(station.id),
-        eventType: STATION_MINING_RIG_ARRIVED_EVENT_TYPE,
-        payloadJson: {
-          operation_id: createdOperation.id,
-          phase_started_at: phaseStartedAtIso,
-        },
-        idempotencyKey: eventIdempotencyKey(
-          STATION_MINING_RIG_ARRIVED_EVENT_TYPE,
-          createdOperation.id,
-          phaseStartedAtIso,
-        ),
-        dueAt: phaseFinishAt,
+      const asteroidRow = await loadMiningAsteroid(tx, input.asteroidId, { lock: false })
+      const launch = launchMiningOperation({
+        id: randomUUID(),
+        at: station.lastSimulatedAt,
+        rig: rigConfig,
+        rigSlots: miningRigCapacityOf(station, rigConfig),
+        activeOperations: await countActiveMiningOperations(tx, station.id),
+        stationPosition: station.position,
+        asteroid: asteroidRow,
+        estimatedAsteroidRemainingUnits: asteroidRow
+          ? await loadScannedRemainingUnits(tx, playerId, asteroidRow.id)
+          : null,
       })
+      if (!launch.ok) {
+        throw new MiningOperationError(launch.refusal.code)
+      }
 
+      await insertMiningOperation(tx, station.id, launch.operation)
       // The launch writes no row of the station aggregate, so the settled state is current.
       return readStationSnapshot(services, tx, station)
     },
@@ -221,53 +159,12 @@ export async function startMiningOperationForPlayer(
   return snapshot
 }
 
-async function decrementAsteroidRemainingUnits(
-  tx: Tx,
-  asteroidId: string,
-  deltaQuantity: number,
-  now: Date,
-): Promise<{ appliedDelta: number; remainingUnits: number | null }> {
-  if (deltaQuantity <= 0) {
-    return { appliedDelta: 0, remainingUnits: null }
-  }
-
-  await lockAsteroidRow(tx, asteroidId)
-
-  const [asteroidRow] = await tx
-    .select({
-      remainingUnits: asteroid.remainingUnits,
-    })
-    .from(asteroid)
-    .where(eq(asteroid.id, asteroidId))
-    .limit(1)
-
-  if (!asteroidRow) {
-    return { appliedDelta: 0, remainingUnits: null }
-  }
-
-  const appliedDelta = Math.max(0, Math.min(deltaQuantity, asteroidRow.remainingUnits))
-  const nextRemainingUnits = asteroidRow.remainingUnits - appliedDelta
-
-  if (appliedDelta > 0) {
-    await tx
-      .update(asteroid)
-      .set({
-        remainingUnits: nextRemainingUnits,
-        isDepleted: nextRemainingUnits <= 0,
-        updatedAt: now,
-      })
-      .where(eq(asteroid.id, asteroidId))
-  }
-
-  return { appliedDelta, remainingUnits: nextRemainingUnits }
-}
-
 /**
  * Recalls a mining rig of the player's station (`PATCH /v1/mining/operations/:operationId`). The
  * station is settled at the clock time first, under its lock, and the recall runs in the same
- * transaction at the settle instant, with direct writes, after it locks the operation and, when
- * it takes mined units, the asteroid (the lock order of ADR-0003, section 5). A refused recall
- * rolls the settle back with it.
+ * transaction at the settle instant: it locks the operation and then the asteroid (the lock order
+ * of ADR-0003, section 5), loads them, calls `recallMiningOperation` and saves the transition. A
+ * refused recall rolls the settle back with it.
  *
  * @param services Application services.
  * @param playerId Owner of the station.
@@ -284,172 +181,44 @@ export async function recallMiningOperationForPlayer(
   input: RecallMiningOperationInput,
   idempotency: IdempotentRequest<StationSnapshotResponse> | null = null,
 ): Promise<StationSnapshotResponse> {
-  const rigConfig = services.miningDockRig
-
   const snapshot = await settleStationOfPlayerIdempotently(
     idempotentSettleDeps(services),
     { playerId, effectiveAt: services.clock.now().getTime(), trigger: 'command', idempotency },
     async (tx, { state: station }) => {
-      const now = new Date(station.lastSimulatedAt)
+      const at = station.lastSimulatedAt
       await lockMiningOperationRow(tx, input.operationId, station.id)
-
-      const [operationRow] = await tx
-        .select({
-          id: miningOperations.id,
-          asteroidId: miningOperations.asteroidId,
-          status: miningOperations.status,
-          phaseStartedAt: miningOperations.phaseStartedAt,
-          phaseFinishAt: miningOperations.phaseFinishAt,
-          quantity: miningOperations.quantity,
-          quantityTarget: miningOperations.quantityTarget,
-        })
-        .from(miningOperations)
-        .where(
-          and(
-            eq(miningOperations.id, input.operationId),
-            eq(miningOperations.stationId, station.id),
-            isNull(miningOperations.completedAt),
-          ),
-        )
-        .limit(1)
-
-      if (!operationRow) {
+      const operation = await loadMiningOperation(tx, station.id, input.operationId)
+      if (!operation || operation.completedAt !== null) {
         throw new MiningOperationError('operation_not_found')
       }
-
-      if (operationRow.status === 'returning') {
-        throw new MiningOperationError('operation_not_recallable')
+      const refusal = miningRecallRefusal(operation)
+      if (refusal) {
+        throw new MiningOperationError(refusal.code)
       }
 
-      const [asteroidRow] = await tx
-        .select({
-          id: asteroid.id,
-          x: asteroid.x,
-          y: asteroid.y,
-        })
-        .from(asteroid)
-        .where(eq(asteroid.id, operationRow.asteroidId))
-        .limit(1)
-
+      const asteroidRow = await loadMiningAsteroid(tx, operation.asteroidId, { lock: true })
       if (!asteroidRow) {
         throw new MiningOperationError('asteroid_not_found')
       }
 
-      let nextQuantity = operationRow.quantity
-      if (operationRow.status === 'mining') {
-        const elapsedMs = Math.max(0, now.getTime() - operationRow.phaseStartedAt.getTime())
-        const minedByElapsed = minedQuantityByElapsedMs(
-          elapsedMs,
-          operationRow.quantityTarget,
-          rigConfig.miningSpeedUnitsPerMin,
-        )
-        const desiredQuantity = Math.max(operationRow.quantity, minedByElapsed)
-        const delta = desiredQuantity - operationRow.quantity
-        const decrementResult = await decrementAsteroidRemainingUnits(
-          tx,
-          operationRow.asteroidId,
-          delta,
-          now,
-        )
-        nextQuantity = operationRow.quantity + decrementResult.appliedDelta
-
-        if (decrementResult.remainingUnits !== null && decrementResult.appliedDelta > 0) {
-          await upsertScannedAsteroidSnapshot(tx, {
-            playerId: station.playerId,
-            asteroidId: operationRow.asteroidId,
-            remainingUnits: decrementResult.remainingUnits,
-            now,
-          })
-        }
-      }
-
-      const fullTravelDurationMs = travelDurationMs(
-        distanceUnits(station.position, asteroidRow),
-        rigConfig.moveSpeedUnitsPerMin,
-      )
-
-      let returnDurationMs = fullTravelDurationMs
-      if (operationRow.status === 'flying_to_destination') {
-        const elapsedSinceDepartureMs = Math.max(
-          0,
-          now.getTime() - operationRow.phaseStartedAt.getTime(),
-        )
-        if (elapsedSinceDepartureMs <= IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS) {
-          await tx
-            .update(miningOperations)
-            .set({
-              status: 'returning',
-              quantity: nextQuantity,
-              completedAt: now,
-              phaseStartedAt: now,
-              phaseFinishAt: now,
-              dueAt: null,
-              updatedAt: now,
-            })
-            .where(eq(miningOperations.id, operationRow.id))
-
-          const outboundPhaseStartedAtIso = operationRow.phaseStartedAt.toISOString()
-          const outboundArrivalIdempotencyKey = eventIdempotencyKey(
-            STATION_MINING_RIG_ARRIVED_EVENT_TYPE,
-            operationRow.id,
-            outboundPhaseStartedAtIso,
-          )
-
-          await tx
-            .delete(domainEvents)
-            .where(
-              and(
-                eq(domainEvents.stationId, station.id),
-                eq(domainEvents.eventType, STATION_MINING_RIG_ARRIVED_EVENT_TYPE),
-                eq(domainEvents.idempotencyKey, outboundArrivalIdempotencyKey),
-              ),
-            )
-
-          return readStationSnapshot(services, tx, station)
-        }
-
-        const outboundTravelDurationMs = operationRow.phaseFinishAt
-          ? Math.max(
-              0,
-              operationRow.phaseFinishAt.getTime() - operationRow.phaseStartedAt.getTime(),
-            )
-          : fullTravelDurationMs
-        const maxOutboundTravelMs = Math.max(0, outboundTravelDurationMs)
-
-        // Past the instant-recall window, return travel mirrors outbound elapsed travel time.
-        returnDurationMs = Math.min(elapsedSinceDepartureMs, maxOutboundTravelMs)
-      }
-
-      const returnPhaseFinishAt = new Date(now.getTime() + returnDurationMs)
-
-      await tx
-        .update(miningOperations)
-        .set({
-          status: 'returning',
-          quantity: nextQuantity,
-          phaseStartedAt: now,
-          phaseFinishAt: returnPhaseFinishAt,
-          dueAt: returnPhaseFinishAt,
-          updatedAt: now,
-        })
-        .where(eq(miningOperations.id, operationRow.id))
-
-      const returnPhaseStartedAtIso = now.toISOString()
-      await tx.insert(domainEvents).values({
-        ...stationEventScope(station.id),
-        eventType: STATION_MINING_RIG_RETURNED_EVENT_TYPE,
-        payloadJson: {
-          operation_id: operationRow.id,
-          phase_started_at: returnPhaseStartedAtIso,
+      const recall = recallMiningOperation(
+        operation,
+        {
+          rig: services.miningDockRig,
+          stationPosition: station.position,
+          asteroidPosition: asteroidRow.position,
         },
-        idempotencyKey: eventIdempotencyKey(
-          STATION_MINING_RIG_RETURNED_EVENT_TYPE,
-          operationRow.id,
-          returnPhaseStartedAtIso,
-        ),
-        dueAt: returnPhaseFinishAt,
-      })
+        {
+          at,
+          asteroidRemainingUnits: asteroidRow.remainingUnits,
+          instantRecallWindowMs: IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS,
+        },
+      )
+      if (!recall.ok) {
+        throw new MiningOperationError(recall.refusal.code)
+      }
 
+      await applyMiningTransition(services, tx, station, operation, recall.transition, new Date(at))
       // The recall writes no row of the station aggregate, so the settled state is current.
       return readStationSnapshot(services, tx, station)
     },

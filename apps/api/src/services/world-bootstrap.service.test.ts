@@ -1,16 +1,17 @@
 import { asc, eq, sql } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { db, pool } from '../db/client.js'
-import { accounts, asteroid, domainEvents } from '../db/schema.js'
+import { accounts, asteroid, domainEvents, hubCommodities, hubTrades } from '../db/schema.js'
 import { mapRules } from '../map/config.js'
 import { isFarEnoughFromPoints } from '@beltwork/domain'
 import { testGameCatalog } from '../test/testGameConfig.js'
+import { createTestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { IDEMPOTENCY_KEYS_CLEANUP_EVENT_TYPE } from './idempotency-keys-cleanup.service.js'
 import { bootstrapWorld, describeWorldBootstrapReport } from './world-bootstrap.service.js'
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
-const services = { db, catalog: testGameCatalog }
+const services = { db, catalog: testGameCatalog, clock: createTestClock() }
 const mapConfig = mapRules(testGameCatalog)
 const target = mapConfig.asteroidSpawnRules.targetNonDepletedAsteroids
 
@@ -38,6 +39,23 @@ function snapshotCleanupEvents() {
     .where(eq(domainEvents.eventType, IDEMPOTENCY_KEYS_CLEANUP_EVENT_TYPE))
 }
 
+/** Every hub commodity and hub history row, in a stable order. */
+async function snapshotHubState() {
+  return {
+    commodities: await db
+      .select()
+      .from(hubCommodities)
+      .orderBy(asc(hubCommodities.hubId), asc(hubCommodities.resourceId)),
+    trades: await db.select().from(hubTrades).orderBy(asc(hubTrades.id)),
+  }
+}
+
+const hubCount = testGameCatalog.config.hubs.hubs.length
+const commodityCount = testGameCatalog.config.hubs.hubs.reduce(
+  (count, hub) => count + hub.commodities.length,
+  0,
+)
+
 /** A migrated database with no row at all: `clearTestDatabase` creates the treasury too. */
 async function clearToEmptyDatabase() {
   await clearTestDatabase()
@@ -53,17 +71,23 @@ async function countNonDepleted(): Promise<number> {
 }
 
 describe.runIf(runDbTests)('bootstrapWorld', () => {
-  it('fills an empty belt to its target, with the map spacing between asteroids and from hubs, creates the treasury and schedules the key cleanup', async () => {
+  it('fills an empty belt to its target, with the map spacing between asteroids and from hubs, and creates the treasury and the hubs and schedules the key cleanup', async () => {
     await clearToEmptyDatabase()
 
     const report = await bootstrapWorld(services)
 
     expect(report.asteroidBelt).toEqual({ target, before: 0, generated: target })
     expect(report.systemAccounts).toEqual({ treasury: 'created' })
+    expect(report.hubs).toMatchObject({
+      createdCommodities: commodityCount,
+      retunedCommodities: [],
+    })
+    expect(report.hubs.createdHubs).toHaveLength(hubCount)
     expect(report.idempotencyKeys).toEqual({ cleanupEvent: 'created' })
     expect(describeWorldBootstrapReport(report)).toEqual([
       `Asteroid belt: generated ${target}, non-depleted ${target}/${target}.`,
       'System accounts: created the treasury.',
+      `Hubs: created ${hubCount} hubs and ${commodityCount} commodities, retuned 0 commodities.`,
       'Idempotency keys: scheduled the cleanup event.',
     ])
     expect(await snapshotCleanupEvents()).toEqual([
@@ -73,9 +97,18 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
         idempotencyKey: IDEMPOTENCY_KEYS_CLEANUP_EVENT_TYPE,
       }),
     ])
-    expect(await snapshotAccounts()).toEqual([
-      expect.objectContaining({ kind: 'treasury', playerId: null, balance: 0 }),
+    const createdAccounts = await snapshotAccounts()
+    expect(createdAccounts.filter((account) => account.kind === 'treasury')).toEqual([
+      expect.objectContaining({ playerId: null, hubId: null, balance: 0 }),
     ])
+    expect(
+      createdAccounts
+        .filter((account) => account.kind === 'hub')
+        .map((account) => account.hubId)
+        .sort(),
+    ).toEqual(testGameCatalog.config.hubs.hubs.map((hub) => hub.id).sort())
+    expect(createdAccounts).toHaveLength(1 + hubCount)
+    expect((await snapshotHubState()).commodities).toHaveLength(commodityCount)
     const rows = await snapshotAsteroids()
     expect(rows).toHaveLength(target)
     const separation = mapConfig.spawnConstraints.minAsteroidSeparation
@@ -100,6 +133,7 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
     const snapshotWorld = async () => ({
       asteroids: await snapshotAsteroids(),
       accounts: await snapshotAccounts(),
+      hubs: await snapshotHubState(),
       cleanupEvents: await snapshotCleanupEvents(),
     })
     const afterOnce = await snapshotWorld()
@@ -108,10 +142,12 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
 
     expect(second.asteroidBelt).toEqual({ target, before: target, generated: 0 })
     expect(second.systemAccounts).toEqual({ treasury: 'existing' })
+    expect(second.hubs).toEqual({ createdHubs: [], createdCommodities: 0, retunedCommodities: [] })
     expect(second.idempotencyKeys).toEqual({ cleanupEvent: 'existing' })
     expect(describeWorldBootstrapReport(second)).toEqual([
       `Asteroid belt: nothing to generate, non-depleted ${target}/${target}.`,
       'System accounts: nothing to create, the treasury exists.',
+      'Hubs: nothing to create or retune.',
       'Idempotency keys: nothing to schedule, the cleanup event exists.',
     ])
     expect(afterTwice).toEqual(afterOnce)
@@ -135,7 +171,7 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
     expect(await countNonDepleted()).toBe(target)
   })
 
-  it('does not overfill the belt nor create two treasuries or cleanup events when two runs overlap', async () => {
+  it('does not overfill the belt nor create two treasuries, two hubs or two cleanup events when two runs overlap', async () => {
     await clearToEmptyDatabase()
     // Open a second idle connection first, so both runs start at once instead of the second
     // waiting for a new connection while the first finishes.
@@ -153,7 +189,12 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
       'created',
       'existing',
     ])
-    expect(await snapshotAccounts()).toHaveLength(1)
+    expect(await snapshotAccounts()).toHaveLength(1 + hubCount)
+    expect(reports.flatMap((report) => report.hubs.createdHubs)).toHaveLength(hubCount)
+    expect(reports.reduce((count, report) => count + report.hubs.createdCommodities, 0)).toBe(
+      commodityCount,
+    )
+    expect((await snapshotHubState()).commodities).toHaveLength(commodityCount)
     expect(reports.map((report) => report.idempotencyKeys.cleanupEvent).sort()).toEqual([
       'created',
       'existing',

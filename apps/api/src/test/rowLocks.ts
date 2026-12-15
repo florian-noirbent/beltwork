@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm'
 import type { PoolClient } from 'pg'
 import { db, pool, type Tx } from '../db/client.js'
-import { withStationLock } from '../db/row-locks.js'
+import { withHubLock, withStationLock } from '../db/row-locks.js'
 
 /** How long `waitUntilBlockedBy` polls before it gives up, below the 5-second test timeout. */
 const BLOCKED_BACKEND_TIMEOUT_MS = 3_000
@@ -95,18 +95,19 @@ export async function beginHeldTransaction(): Promise<HeldTransaction> {
 }
 
 /**
- * Opens a transaction that takes the station lock with `withStationLock` and keeps it, standing in
- * for a command or a handler that is still running.
+ * Opens a transaction that takes one row lock with `lock` and keeps it, standing in for a command,
+ * a handler or a bootstrap run that is still going.
  *
- * @param stationId Station to lock.
+ * @param lock Takes the lock in the transaction; returns `false` when the row does not exist.
+ * @param label Names the row in the error when it does not exist.
  * @returns The held lock.
  */
-export async function holdStationLock(stationId: string): Promise<HeldLock> {
+async function holdRowLock(lock: (tx: Tx) => Promise<boolean>, label: string): Promise<HeldLock> {
   const locked = createDeferred<number>()
   const release = createDeferred()
   const transaction = db.transaction(async (tx) => {
-    if (!(await withStationLock(tx, stationId))) {
-      throw new Error(`station ${stationId} does not exist`)
+    if (!(await lock(tx))) {
+      throw new Error(`${label} does not exist`)
     }
     locked.resolve(await backendPid(tx))
     await release.promise
@@ -123,6 +124,28 @@ export async function holdStationLock(stationId: string): Promise<HeldLock> {
       await transaction
     },
   }
+}
+
+/**
+ * Opens a transaction that takes the station lock with `withStationLock` and keeps it, standing in
+ * for a command or a handler that is still running.
+ *
+ * @param stationId Station to lock.
+ * @returns The held lock.
+ */
+export function holdStationLock(stationId: string): Promise<HeldLock> {
+  return holdRowLock((tx) => withStationLock(tx, stationId), `station ${stationId}`)
+}
+
+/**
+ * Opens a transaction that takes the hub lock with `withHubLock` and keeps it, standing in for a
+ * trade commit or a bootstrap run that is still going.
+ *
+ * @param hubId Hub to lock.
+ * @returns The held lock.
+ */
+export function holdHubLock(hubId: string): Promise<HeldLock> {
+  return holdRowLock((tx) => withHubLock(tx, hubId), `hub ${hubId}`)
 }
 
 /**

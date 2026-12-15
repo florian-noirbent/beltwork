@@ -18,7 +18,7 @@ Every route handles a request in the same order:
 2. A route that returns `401 unauthorized` checks the session cookie next. Without a valid
    session it answers `401 unauthorized`, even when the inputs are also invalid.
 3. The inputs the contract declares are validated in the order path parameters, query, body,
-   then, on an idempotent command (section 1.9), the `Idempotency-Key` header. When any is invalid
+   then, on an idempotent command (section 1.10), the `Idempotency-Key` header. When any is invalid
    the route answers `400 invalid_payload`, and `details` lists the issues of every invalid input,
    in that order. With a single invalid input, `details` holds exactly the Zod issues of that
    input. Inputs a route does not declare are ignored.
@@ -102,7 +102,7 @@ single detail `{ "message": "email and password must be provided together" }`.
 Contracts: `apiRoutes.station` (`packages/contracts/src/station.ts`). Every route returns
 `401 unauthorized` without a session. Every `200` body is `stationSnapshotResponseSchema`. The two
 commands, `createBuilding` and `upgradeBuilding`, are idempotent: they take an optional
-`Idempotency-Key` header and also return `422 idempotency_key_reused` (section 1.9).
+`Idempotency-Key` header and also return `422 idempotency_key_reused` (section 1.10).
 
 | Method  | Path                                | Contract          | Purpose                                              | Input schemas                                                                    | Errors                                                                                                                                                                               |
 | ------- | ----------------------------------- | ----------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -294,7 +294,7 @@ asteroid template (left out when the template is no longer in the config).
 Contracts: `apiRoutes.mining` (`packages/contracts/src/mining.ts`). Both routes return
 `401 unauthorized` without a session, and answer with `stationSnapshotResponseSchema`. Both are
 idempotent: they take an optional `Idempotency-Key` header and also return
-`422 idempotency_key_reused` (section 1.9).
+`422 idempotency_key_reused` (section 1.10).
 
 | Method  | Path                                 | Contract          | Purpose                                    | Input schemas                                                                   | Errors                                                                                                                                                    |
 | ------- | ------------------------------------ | ----------------- | ------------------------------------------ | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -415,7 +415,45 @@ is not shown.
 Both routes answer `404 wallet_not_found` for a player who has no wallet: a player created before
 migration `0011_wallet_ledger` (roadmap section 3.8). Every player created since has one.
 
-## 1.9 Idempotent Commands
+## 1.9 Hubs
+
+Contracts: `apiRoutes.hub` (`packages/contracts/src/hub.ts`).
+
+| Method | Path       | Contract   | Purpose                                                        | Input schemas | 200 body             | Errors             |
+| ------ | ---------- | ---------- | -------------------------------------------------------------- | ------------- | -------------------- | ------------------ |
+| `GET`  | `/v1/hubs` | `listHubs` | The trading hubs, their positions, stocks and price estimates. | none          | `hubsResponseSchema` | `401 unauthorized` |
+
+`GET /v1/hubs` lists every hub of `gameconfig/hubs.json`, in the order of the file
+([ADR-0009](adr/0009-hub-markets.md)). It takes no lock and writes nothing: it reads the player's
+station position and the stored hub commodities, so it never waits for a trade, and it does not
+settle the station. Each hub (`hubSchema`) has:
+
+- `id`, `name`, `operator` (`mars` or `moon`), `x` and `y`, from the config;
+- `distance_units`: the straight-line distance from the player's station, in map units, or `null`
+  when the player has no station;
+- `commodities`: the commodities the hub trades, in the order of the config. A commodity is listed
+  once the world bootstrap has stored it; one that the config no longer lists is not shown.
+
+Each commodity (`hubCommoditySchema`) is an estimate that binds nobody (ADR-0009, section 3). It is
+the stored stock priced with the parameters last applied by the world bootstrap, so it stays exact
+for as long as nobody trades that commodity at that hub, however much time passes:
+
+- `resource_id` and `hub_buys`: false for a good the hub sells and never buys;
+- `stock_units`, `target_stock_units` and `max_stock_units`: the stock, which may lie above
+  `max_stock_units` after a change of parameters, against its target and its maximum;
+- `spot_price_credits`, `bid_price_credits` and `ask_price_credits`: the spot price at the stock,
+  and what the hub pays and charges per unit for a very small trade, in credits per unit, not
+  rounded. `bid_price_credits` is `null` when the hub does not buy the commodity;
+- `price_range`: `lowest_bid_credits`, the bid at `max_stock_units` (the least the hub ever pays
+  for a unit, `null` when it does not buy the commodity), and `highest_ask_credits`, the ask at a
+  stock of zero (the most it ever charges);
+- `max_sale_units`: the most a player can still sell to the hub, `max_stock_units - stock_units`,
+  zero when the stock is at or above its maximum and always zero when `hub_buys` is false;
+- `max_purchase_units`: the most a player can still buy, the whole stock.
+
+The quotes and trades of roadmap item `P6-05` use the same prices, from `@beltwork/domain`.
+
+## 1.10 Idempotent Commands
 
 A command a client may need to send again, because it does not know whether the first request ran
 (the connection dropped, a proxy answered `504`), is marked `idempotent: true` in its contract.
@@ -454,7 +492,7 @@ Two requests with one key that arrive together wait for each other on the statio
 second finds the key of the first. A command that answers an error stores nothing, because its
 transaction rolls back: the key stays unused, and a request that repeats it runs the command
 again. The API keeps a key for `IDEMPOTENCY_KEY_RETENTION_HOURS` (24 by default) after its command
-ran; the hourly cleanup event deletes it after that time (`docs/architecture.md`, section 4.16), so
+ran; the hourly cleanup event deletes it after that time (`docs/architecture.md`, section 4.17), so
 a key may be honoured for up to an hour longer, and for as long as the worker is stopped. A key sent again after it was deleted runs the
 command again.
 
@@ -535,7 +573,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `building_already_upgrading`   | `409`  | The building is already upgrading                                                   |
 | `no_available_mining_rig`      | `409`  | The station has no free mining rig                                                  |
 | `operation_not_recallable`     | `409`  | The mining operation is already returning                                           |
-| `idempotency_key_reused`       | `422`  | The player used the `Idempotency-Key` for another request (section 1.9)             |
+| `idempotency_key_reused`       | `422`  | The player used the `Idempotency-Key` for another request (section 1.10)            |
 | `payload_too_large`            | `413`  | The body is larger than Fastify's body limit (1 MiB)                                |
 | `unsupported_media_type`       | `415`  | The body's content type has no parser (the API reads JSON and plain text)           |
 | `rate_limited`                 | `429`  | The client used its budget on the rate-limited routes (section 1.2)                 |

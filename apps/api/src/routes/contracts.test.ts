@@ -25,6 +25,7 @@ import {
 import { IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS } from '../services/mining.service.js'
 import { registerErrorHandler } from '../http/error-handler.js'
 import { createTestServices } from '../test/createTestServices.js'
+import { bootstrapTestHubs } from '../test/hubFixtures.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { TEST_CLOCK_START } from '../test/testClock.js'
@@ -1032,6 +1033,24 @@ describe('route contracts', () => {
         expectContractResponse(routes.getWallet, 404, await get(routes.getWallet.path)),
       ).toEqual({ error: 'wallet_not_found' })
       expectContractResponse(routes.listEntries, 404, await get(routes.listEntries.path))
+    })
+
+    it('hub routes', async () => {
+      await clearTestDatabase()
+      await bootstrapTestHubs()
+      const app = buildContractTestServer()
+      const route = apiRoutes.hub.listHubs
+      const cookie = await startGuestSession(app)
+
+      const body = expectContractResponse(
+        route,
+        200,
+        await app.inject({ method: 'GET', url: route.path, headers: { cookie } }),
+      )
+      expect(body.hubs.map((hub) => hub.id)).toEqual(
+        testGameCatalog.config.hubs.hubs.map((hub) => hub.id),
+      )
+      expect(body.hubs.every((hub) => hub.distance_units !== null)).toBe(true)
     })
 
     // Must stay the last test of the file. It reads `exercisedResponses`, which every other test

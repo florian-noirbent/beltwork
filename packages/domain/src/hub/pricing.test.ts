@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DomainError } from '../errors.js'
-import type { HubCommodityParameters } from './parameters.js'
+import { hubBuysCommodity, type HubCommodityParameters } from './parameters.js'
 import {
   askPrice,
   bidPrice,
@@ -86,6 +86,33 @@ describe('hub stock limits', () => {
     expect(tradableQuantities(EXAMPLE, 25_000)).toEqual({ maxSale: 0, maxPurchase: 25_000 })
   })
 
+  it('treats an absent hubBuys as true', () => {
+    expect(tradableQuantities({ ...EXAMPLE, hubBuys: true }, 10_000)).toEqual(
+      tradableQuantities(EXAMPLE, 10_000),
+    )
+    expect(hubBuysCommodity(EXAMPLE)).toBe(true)
+    expect(hubBuysCommodity({ ...EXAMPLE, hubBuys: true })).toBe(true)
+    expect(hubBuysCommodity({ ...EXAMPLE, hubBuys: false })).toBe(false)
+  })
+
+  it('leaves nothing the hub can still buy of a commodity it does not buy, at any stock', () => {
+    const sellOnly = { ...EXAMPLE, hubBuys: false }
+    for (const stock of [0, 10_000, 20_000, 25_000]) {
+      expect(tradableQuantities(sellOnly, stock)).toEqual({ maxSale: 0, maxPurchase: stock })
+    }
+    expect(quoteSale(sellOnly, 0, 1)).toEqual({
+      ok: false,
+      refusal: { code: 'hub_stock_limit', maxQuantity: 0 },
+    })
+  })
+
+  it('prices a purchase of a commodity the hub does not buy as usual', () => {
+    const sellOnly = { ...EXAMPLE, hubBuys: false }
+    expect(quotePurchase(sellOnly, 10_000, 1_000)).toEqual(quotePurchase(EXAMPLE, 10_000, 1_000))
+    expect(priceRange(sellOnly)).toEqual(priceRange(EXAMPLE))
+    expect(spotPrice(sellOnly, 7_000)).toBe(spotPrice(EXAMPLE, 7_000))
+  })
+
   it('refuses a sale above max stock as a whole, with the largest quantity that fits', () => {
     expect(quoteSale(EXAMPLE, 19_000, 1_001)).toEqual({
       ok: false,
@@ -127,6 +154,7 @@ describe('hub pricing input checks', () => {
     ['a negative spread', { spread: -0.1 }],
     ['a spread of 2', { spread: 2 }],
     ['a NaN spread', { spread: Number.NaN }],
+    ['a hubBuys that is not a boolean', { hubBuys: 'false' as unknown as boolean }],
   ]
 
   it.each(invalidParameters)('refuses %s with invalid_hub_parameters', (_label, change) => {

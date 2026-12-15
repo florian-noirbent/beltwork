@@ -3,7 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-15
 - **Amended:** 2026-12-15 (goods that only hubs sell and a floor under the commission become config
-  values: sections 1, 2 and 7)
+  values: sections 1, 2 and 7); 2026-12-15 (`P6-12`: a hub or a commodity removed from the config,
+  and the parameters a `retune` row keeps: section 4)
 - **Roadmap decision:** D9 (market mechanism), D10 (market geography), D11 (delivery of traded
   goods), D13 (guest accounts and trading), D19 (when the price of a trade is fixed), D20
   (recalling a committed trip), D21 (hub stock over time) and D22 (station building for trade)
@@ -249,6 +250,31 @@ the hub lock and writes a `retune` row to `hub_trades` with the spot price befor
 the price history shows the step (`P6-12`). The bounds of section 2 are stated for one set of
 parameters: they hold between two changes, once the stock is inside the new limits. A change of
 parameters is an act of the operator and is checked with the harness (`P7-06`) before it ships.
+
+**Amendment of 2026-12-15: a hub or a commodity removed from the config (`P6-12`).** The decision
+above says what a changed value does and not what a removed entry does. A hub's stock is goods that
+players sold to it, and its account holds credits of the ledger, so neither is deleted: a hub or a
+commodity that leaves `hubs.json` keeps its rows, its stock and its account as they are. From the
+moment the API runs with the new config it is not listed by any route and not traded: a line of a
+removed commodity is refused with `commodity_not_traded`, like a commodity the hub never listed,
+and a removed hub is no destination. A trip committed
+before the removal is not affected, because its price and its times were fixed at commit (section
+3). When the entry is added again, the next world bootstrap finds the rows: the stock is the one
+that was kept, and parameters that differ from the stored ones are a retune like any other. Nothing
+is seeded twice, so removing an entry and adding it again creates no goods (D21). The alternative,
+deleting the rows, would destroy goods and break the references of `hub_trades`, of the ledger and
+of past trips.
+
+**Amendment of 2026-12-15: a `retune` row keeps the parameters it replaced (`P6-12`).** A commodity
+row stores only the parameters last applied, so a retune would otherwise erase the ones before it,
+and the trades of an earlier period could not be priced again. Each `retune` row therefore stores,
+beside the two spot prices, the six parameters it replaced (`previous_target_stock`,
+`previous_max_stock`, `previous_base_price`, `previous_elasticity`, `previous_spread`,
+`previous_hub_buys`). The parameters of every period follow: those of the trades before a `retune`
+row are the ones that row keeps, and those after the last `retune` are on the commodity row. The
+seed of a commodity is the `previous_target_stock` of its first `retune`, or its `target_stock`
+when it has none. The invariant suite (`P6-09`) replays the trade rows through the pricing module
+with them.
 
 ### 5. Trips (D11, D20)
 

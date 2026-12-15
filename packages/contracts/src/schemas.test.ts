@@ -18,6 +18,13 @@ import {
   requestUuidSchema,
 } from './common.js'
 import { apiErrorResponseSchema, apiErrorSchema } from './errors.js'
+import {
+  hubCommoditySchema,
+  hubSchema,
+  hubsResponseSchema,
+  type Hub,
+  type HubCommodity,
+} from './hub.js'
 import { journalEventsQuerySchema, journalEventsResponseSchema } from './journal.js'
 import {
   walletEntriesQuerySchema,
@@ -424,5 +431,58 @@ describe('wallet schemas', () => {
     expect(walletEntriesQuerySchema.parse({})).toEqual({})
     expect(walletEntriesQuerySchema.parse({ cursor: 'abc' })).toEqual({ cursor: 'abc' })
     expect(walletEntriesQuerySchema.safeParse({ cursor: ['a', 'b'] }).success).toBe(false)
+  })
+})
+
+describe('hub schemas', () => {
+  const commodity: HubCommodity = {
+    resource_id: 'water',
+    hub_buys: true,
+    stock_units: 20_000,
+    target_stock_units: 20_000,
+    max_stock_units: 50_000,
+    spot_price_credits: 140,
+    bid_price_credits: 133,
+    ask_price_credits: 147,
+    price_range: { lowest_bid_credits: 29.5, highest_ask_credits: 401.2 },
+    max_sale_units: 30_000,
+    max_purchase_units: 20_000,
+  }
+  const hub: Hub = {
+    id: 'ares_depot',
+    name: 'Ares Freight Depot',
+    operator: 'mars',
+    x: 8400,
+    y: 1800,
+    distance_units: 1250.5,
+    commodities: [commodity],
+  }
+
+  it('accepts a hub with fractional prices and distance', () => {
+    expect(hubsResponseSchema.parse({ hubs: [hub] })).toEqual({ hubs: [hub] })
+  })
+
+  it('accepts no bid for a commodity the hub does not buy, and no distance without a station', () => {
+    const sellOnly = {
+      ...commodity,
+      hub_buys: false,
+      bid_price_credits: null,
+      price_range: { lowest_bid_credits: null, highest_ask_credits: 401.2 },
+      max_sale_units: 0,
+    }
+    expect(hubSchema.parse({ ...hub, distance_units: null, commodities: [sellOnly] })).toEqual({
+      ...hub,
+      distance_units: null,
+      commodities: [sellOnly],
+    })
+  })
+
+  it('refuses a negative or fractional stock, a negative price and an unknown operator', () => {
+    expect(hubCommoditySchema.safeParse({ ...commodity, stock_units: -1 }).success).toBe(false)
+    expect(hubCommoditySchema.safeParse({ ...commodity, max_sale_units: 1.5 }).success).toBe(false)
+    expect(hubCommoditySchema.safeParse({ ...commodity, ask_price_credits: -1 }).success).toBe(
+      false,
+    )
+    expect(hubSchema.safeParse({ ...hub, operator: 'earth' }).success).toBe(false)
   })
 })

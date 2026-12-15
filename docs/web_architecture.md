@@ -251,7 +251,7 @@ it:
   their usual failure state for it and the disagreement would otherwise leave no trace.
 
 A route whose contract is `idempotent` (building, upgrading, launching and recalling a mining
-rig) is sent with an `Idempotency-Key` header (`docs/route.md`, section 1.9). The key is the
+rig) is sent with an `Idempotency-Key` header (`docs/route.md`, section 1.10). The key is the
 caller's `idempotencyKey` input, which only such a route accepts, or a new one for each call
 (`newIdempotencyKey`, 32 hexadecimal characters from `crypto.getRandomValues`, which also exists on
 a page served over plain HTTP from a LAN address, unlike `crypto.randomUUID`). When the request

@@ -1,6 +1,7 @@
 import { authRoutes } from './auth.js'
 import { catalogRoutes } from './catalog.js'
 import { healthRoutes } from './health.js'
+import { hubRoutes } from './hub.js'
 import { journalRoutes } from './journal.js'
 import { mapRoutes } from './map.js'
 import { miningRoutes } from './mining.js'
@@ -21,6 +22,7 @@ export const apiRoutes = {
   journal: journalRoutes,
   catalog: catalogRoutes,
   wallet: walletRoutes,
+  hub: hubRoutes,
 } as const satisfies Record<string, Record<string, RouteContract>>
 
 /** Name of a route in `apiRoutes`, as `<area>.<route>`, for example `station.getStation`. */

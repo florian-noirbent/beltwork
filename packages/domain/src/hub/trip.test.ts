@@ -102,6 +102,35 @@ describe('quoteTrip', () => {
     })
   })
 
+  it('refuses a sale line of a commodity the hub does not buy with commodity_not_traded', () => {
+    const hub: HubState = new Map([
+      ...HUB,
+      ['rig_kits', { parameters: { ...EXAMPLE, hubBuys: false }, stock: 10_000 }],
+    ])
+
+    expect(
+      quoteTrip(
+        hub,
+        [
+          { resourceId: 'iron_ore', side: 'sale', quantity: 10 },
+          { resourceId: 'rig_kits', side: 'sale', quantity: 1 },
+        ],
+        0,
+      ),
+    ).toEqual({ ok: false, refusal: { code: 'commodity_not_traded', resourceIds: ['rig_kits'] } })
+  })
+
+  it('prices a purchase line of a commodity the hub does not buy as usual', () => {
+    const hub: HubState = new Map([
+      ['rig_kits', { parameters: { ...EXAMPLE, hubBuys: false }, stock: 10_000 }],
+    ])
+    const usual: HubState = new Map([['rig_kits', { parameters: EXAMPLE, stock: 10_000 }]])
+    const lines: TradeLine[] = [{ resourceId: 'rig_kits', side: 'purchase', quantity: 1_000 }]
+
+    expect(quoteTrip(hub, lines, 0)).toEqual(quoteTrip(usual, lines, 0))
+    expect(quoteOf(quoteTrip(hub, lines, 0)).purchaseCostCredits).toBe(110_430)
+  })
+
   it('refuses the whole trip on a stock limit and lists every line with what fits', () => {
     expect(
       quoteTrip(

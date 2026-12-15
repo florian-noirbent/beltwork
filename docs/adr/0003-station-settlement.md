@@ -404,7 +404,7 @@ is what allows a settle to hold one station lock and nothing else.
 
 - **One place to add a rule.** Upgrades, production, power, heat and storage become terms of
   `simulateStation` and `nextChangeAt`. `station.wake.v1` replaces
-  `station.building.upgrade.finalize.v1` in `P1-07b` and the four mining event types in `P5-09`.
+  `station.building.upgrade.finalize.v1` in `P1-07b` and the three mining event types in `P5-09`.
   Events of the old types that are still queued are handled until they have drained.
 - **The worker is no longer needed for correctness** of anything inside `simulateStation`. With
   the worker stopped, the first request after a change is due applies it at its due time.

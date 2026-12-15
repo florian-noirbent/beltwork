@@ -38,6 +38,9 @@ export type DomainErrorApiCodes = Readonly<Record<DomainErrorCode, DomainMappedA
  *   `lastSimulatedAt` to an instant that is never earlier (ADR-0003, section 2).
  * - `invalid_ledger_transaction`: every ledger transaction is built by the API from the rules of
  *   its feature and the accounts it read under its locks (`DrizzleLedger.post`).
+ * - `invalid_mining_operation`: mining operations are read from the database and changed only by
+ *   the transitions of the domain, and the mining service and handlers check an operation's phase
+ *   before they apply one.
  * - `no_valid_position`: the required placement rules come from the validated config, whose
  *   `hub-distance-leaves-room` check leaves at least half of the world's positions open to placement.
  */
@@ -51,6 +54,7 @@ export const DOMAIN_ERROR_API_CODES: DomainErrorApiCodes = {
   invalid_quantity: null,
   invalid_simulation_interval: null,
   invalid_ledger_transaction: null,
+  invalid_mining_operation: null,
   no_valid_position: null,
 }
 

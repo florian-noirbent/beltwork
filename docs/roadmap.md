@@ -1296,7 +1296,7 @@ taken before the station lock would be the reverse of the order in which the exi
   the first world-scoped event type: the world bootstrap creates its one row, and it runs hourly
   and deletes keys older than `IDEMPOTENCY_KEY_RETENTION_HOURS` (24 by default). The web client
   (`contractClient.ts`) sends a new key with each idempotent command and sends it again with the
-  same key after a network failure or a `502`, `503` or `504`. Migration `0012_idempotency_keys`.
+  same key after a network failure or a `502`, `503` or `504`. Migration `0013_idempotency_keys`.
 - **Files:** `db/schema.ts`, migration, `http/idempotency.ts`, `http/contract-route.ts`,
   `application/idempotent-command.ts`, `application/ports/idempotency-keys.ts`,
   `infra/idempotency-keys.ts`, `services/idempotency-keys-cleanup.service.ts`, the cleanup handler,
@@ -1827,7 +1827,29 @@ multiplies its importance.
 - **Scope:** Move phase transitions (arrive, start mining, complete, recall, return) into pure
   functions over an operation state. Handlers become load, call, save. Behaviour does not change:
   occupancy and depletion are still decided as today.
-- **Files:** `packages/domain/src/mining/**`, the four handlers, `mining.service.ts`,
+- **As built:** `packages/domain/src/mining/operation.ts` holds the operation value
+  (`MiningOperation`, its phases and return reasons, `assertMiningOperation` with the new domain
+  code `invalid_mining_operation`, mapped to `500`) and `miningPhaseEndsAt`, the instant at which
+  an operation changes by itself. `transitions.ts` holds the five transitions, each a pure function
+  of the operation and of what its caller read: `launchMiningOperation` and
+  `recallMiningOperation` return a refusal (`no_available_mining_rig`, `asteroid_not_found`,
+  `operation_not_recallable`) instead of throwing, and every transition returns one
+  `MiningTransition` (the new operation, the units taken from the asteroid, the return reason, the
+  cargo and the journal entries of `journal.ts`). The asteroid is still read under its row lock by
+  the arrival, completion and recall, and its occupancy is still a query, passed to
+  `arriveAtAsteroid` as a flag. On the API side, the row reads and writes moved to
+  `apps/api/src/infra/mining-operations.ts` (the event type constants too, re-exported by
+  `mining.service.ts`); `applyMiningTransition` saves a transition and its journal entries
+  (mapped by `services/mining-journal.ts` and written through the `StationJournal` port), and
+  `loadMiningPhaseEventSubject` (`game-domain-event-utils.ts`) is the load step the three mining
+  handlers share. To make `P5-09` a term rather than a rewrite: the three phase-ending transitions
+  take the instant they apply at, and the journal entry kinds are ready to join
+  `StationJournalEntry`. Three details changed without changing an outcome: the launch generates
+  the operation id (`randomUUID`) and dates `created_at` and `updated_at` at the launch instant
+  instead of the database clock; a recall takes the asteroid's row lock whenever it runs, not only
+  when it takes units; and a recall writes the asteroid's and the scan's times as
+  `greatest(current, at)`, like the handlers, instead of `at`.
+- **Files:** `packages/domain/src/mining/**`, the three mining handlers, `mining.service.ts`,
   `game-domain-event-utils.ts`.
 - **Acceptance:** The existing `mining.routes.test.ts` suite passes unchanged. New unit tests cover
   each transition without a database.
@@ -1855,10 +1877,12 @@ multiplies its importance.
 - **Scope:** Make mining part of `simulateStation`. With the haul fixed at launch, every phase
   time and the cargo are functions of the operation row, so the kernel can advance an operation
   through arrival, mining and return and credit the cargo at the return time. Add the mining terms
-  to `nextChangeAt`. The four mining event types are replaced by the station wake event; queued
-  old events are still handled.
+  to `nextChangeAt`. The three mining event types are replaced by the station wake event; queued
+  old events are still handled. The reason a rig flies home is carried today by the payload of its
+  return event and passed to `returnHome` by the handler (`P5-01`), so this item also gives it a
+  place that outlives the event, on the operation.
 - **Files:** `packages/domain/src/station/state.ts` (operations join the aggregate), a mining term
-  in `station/terms/` with its entry in `station-terms.ts`, `packages/domain/src/mining`, `application/settle-station.ts`, the four handlers, registry.
+  in `station/terms/` with its entry in `station-terms.ts`, `packages/domain/src/mining`, `application/settle-station.ts`, the three mining handlers, registry.
 - **Acceptance:** Integration test with the worker stopped for the whole trip: launch, advance the
   clock past the return time, read the station, and the cargo is in inventory with journal entries
   at the phase times. The same test with the worker running gives the same inventory and journal.
@@ -2126,7 +2150,8 @@ change. If the new `max_stock` is below the current stock, the hub buys none of 
 until purchases bring the stock below it, and nothing is removed. Each commodity row stores the
 parameters last applied. When the world bootstrap finds that the config differs, it stores the
 new ones under the hub lock and writes a `retune` row to `hub_trades` with the spot price before
-and after, so the price history shows the step. `hub_buys` (point 1) is one of the stored
+and after and the parameters it replaced, so the price history shows the step and the trades of
+every period can be priced again. `hub_buys` (point 1) is one of the stored
 parameters: a change of it moves no price and applies from the next trade. The bounds of point 2 (the price range, the
 round trip and the total paid out) are stated for one set of parameters: they hold between two
 changes, once the stock is inside the new limits. A change of parameters is an operator's act
@@ -3119,6 +3144,29 @@ owner confirmed (D32, point 4).
   `hub_buys` is false has nothing the hub can still buy in `tradableQuantities`, and `quoteTrip`
   refuses a sale line of it with `commodity_not_traded`. The route shows that the hub buys none of
   it. The first values of `hubs.json` keep every commodity bought.
+- **As built:** migration `0012_hub_state`. The column of `hub_trades` that the scope calls side is
+  `kind` (enum `hub_trade_kind`: `sale`, `purchase`, `retune`), its time is `occurred_at`, and the
+  spot price before a `retune` is `spot_price_before`, which a trade row leaves null; a check ties
+  each kind to its quantities. A `retune` row also stores the six parameters it replaced
+  (`previous_target_stock` to `previous_hub_buys`, null on a trade row), so that the history gives
+  the parameters of every period and the seed, which the replay of `P6-09` needs (ADR-0009, section
+  4, amended 2026-12-15). A hub's account names its hub in the new column `accounts.hub_id`
+  (one account of each kind per hub, so `P6-16` can add the contract accounts the same way), and
+  the hub row stores only its config id: the name, the operator and the position stay in the config.
+  The bootstrap step lives in `application/hub/bootstrap-hubs.ts`, called by
+  `services/world-bootstrap.service.ts`, which now takes the clock to date the `retune` rows. A hub
+  or a commodity removed from the config keeps its rows and its stock and is neither listed nor
+  traded, and it is traded again from that stock when the config lists it again (ADR-0009, section
+  4, amended 2026-12-15); prices
+  always use the stored parameters, so a config change takes effect when the bootstrap stores it.
+  The ports are `HubRepository` and a generic `Transactions`, and `services/hub.service.ts` builds
+  their adapters, so `AppServices` is unchanged. `GET /v1/hubs` answers `distance_units: null` for
+  a player without a station, and shows a commodity whose `hub_buys` is false with no bid, no lowest
+  bid and `max_sale_units` zero. In the domain, `hubBuys` is an optional field of
+  `HubCommodityParameters` (`hubBuysCommodity`); `quoteSale` alone refuses such a sale with
+  `hub_stock_limit` and zero, and `quoteTrip` refuses it earlier with `commodity_not_traded`. Until
+  `P6-05` writes trades, tests move a stock with `test/hubFixtures.ts`, which commits lines through
+  `quoteTrip` under the hub lock.
 - **Files:** `db/schema.ts`, migration, `infra/hub.repository.ts`,
   `apps/api/src/application/hub/**`, `scripts/worldBootstrap.ts`, new `routes/hub.routes.ts`,
   contracts, `packages/domain/src/hub/**` and `packages/game-config` (`hub_buys`),
@@ -3525,7 +3573,9 @@ owner confirmed (D32, point 4).
   between, against real Postgres. It then checks all invariants from section 3.2, and that each
   hub's stock equals exactly its seeded stock plus the units sold minus the units bought in its
   `hub_trades` rows, and that replaying those rows through the domain functions in commit order
-  gives the stored totals. The random trips include delivery trips to the cycler, and the clock
+  gives the stored totals. The replay takes the seed and the parameters of each period from the
+  history: a `retune` row keeps the parameters it replaced, and the commodity row holds the last
+  ones (`P6-12`). The random trips include delivery trips to the cycler, and the clock
   advances cross a week boundary: the suite checks that every delivery trip has its `arrive_at`
   before the `closes_at` of its week and its meeting point at the cycler's position at that time,
   that no trip has both trade lines and delivery lines, that every contract's `committed_units`
