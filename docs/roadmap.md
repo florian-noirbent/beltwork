@@ -3683,7 +3683,9 @@ this a finished portfolio piece.
   safe (1 to 128 letters, digits, `-`, `_`, `.` or `:`), a new UUID otherwise, logged as `reqId`
   and sent back as `X-Request-Id`. `GET /metrics` serves a small dependency-free registry
   (`observability/`) in the Prometheus text format, behind `METRICS_TOKEN` (required in
-  production, at least 32 characters); the worker serves its own on `WORKER_METRICS_PORT`. The
+  production, at least 32 characters; network isolation is added by the deployment, not chosen
+  instead); the worker serves its own on `WORKER_METRICS_PORT`. No label holds a value a client
+  chose. The
   metrics are HTTP requests and durations, domain event runs by type and result with their
   duration and start lag, the event backlog read from the database by the API only (due events,
   the age of the oldest one, which is the event lag, and parked events, which are the failed

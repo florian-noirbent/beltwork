@@ -58,7 +58,8 @@ not the error envelope of section 3.
 requires, a request without `Authorization: Bearer <METRICS_TOKEN>` gets `401 unauthorized`; no
 session is involved. The worker serves the same route on `WORKER_METRICS_PORT`, outside the API.
 
-Every response carries `X-Request-Id`: the id of the request in the API's logs. A request may send
+Every response carries `X-Request-Id`, the id of the request in the API's logs, except the answer
+to a request the HTTP parser refuses (section 3), which never becomes a request. A request may send
 its own `X-Request-Id` (1 to 128 letters, digits, `-`, `_`, `.` or `:`); any other value is
 replaced with a new UUID.
 

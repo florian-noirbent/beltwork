@@ -935,14 +935,28 @@ metrics that a Prometheus-compatible scraper reads. Nothing here needs a depende
 pino: the metrics registry (`observability/metrics-registry.ts`) renders the Prometheus text
 exposition format (version 0.0.4) itself.
 
+The registry is written here rather than taken from `prom-client` because the API needs little
+of it: counters, gauges and histograms with fixed buckets, rendered as text. What it adds over
+the library is a check the code relies on: a metric declares its label names in its type, and an
+update with other labels does not compile and throws, so a series cannot appear by accident. What
+it lacks is `prom-client`'s default Node metrics (event loop lag, garbage collection, handles);
+the day those are needed, replace the registry with `prom-client` behind `createAppMetrics`
+rather than rewrite them. `observability/metrics-registry.test.ts` fixes the format: `# HELP`
+and `# TYPE` lines, escaping (`\\`, `\n` in help; also `\"` in label values), and for a histogram
+the cumulative `_bucket` lines with `+Inf` last, `_sum` and `_count`.
+
 **Request ids.** `requestIdOf` (`http/request-observability.ts`), Fastify's `genReqId`, gives each
 request the `X-Request-Id` it sent when that is 1 to 128 letters, digits, `-`, `_`, `.` or `:`,
 and a new UUID otherwise, so one id can follow a request from a proxy's logs into the API's.
 Fastify logs it as `reqId` on every line of the request logger (`incoming request`,
 `request completed`, the error handler's `unexpected error while handling the request`, the
-readiness failures), and an `onRequest` hook sends it back as `X-Request-Id`. A client can choose
-the id of its own request: it correlates logs and proves nothing. Lines logged through
-`services.logger` from a service carry no request id.
+readiness failures), and an `onRequest` hook sends it back as `X-Request-Id`. A URL Fastify cannot
+decode (`/%zz`) is answered before routing, where no hook runs: `observedFrameworkErrors` sends the
+id and counts the request there. Only a request the HTTP parser refuses (`answerClientError`,
+section 4.2) is answered without an id, since it never becomes a request. A client can choose
+the id of its own request: it correlates logs and proves nothing. The accepted characters cannot
+break a log line or a header, and pino writes the id as a JSON string in any case. Lines logged
+through `services.logger` from a service carry no request id.
 
 **Structured logs.** Every line is one JSON object with a stable `msg` in snake case and its
 details as fields, such as `domain_event_processed` with `eventId`, `eventType`,
@@ -950,7 +964,8 @@ details as fields, such as `domain_event_processed` with `eventId`, `eventType`,
 4.7 removes the parameters of failed queries. The lines of the event agent and processor are
 listed in section 4.10, the shutdown lines in section 2; this item adds `domain_event_processed`,
 `readiness_check_failed` (with `reason`), `metrics_collector_failed` (with `collector`),
-`metrics_server_listening`, `metrics_render_failed` and `database_pool_client_error`.
+`metrics_server_listening`, `metrics_render_failed`, `metrics_server_error` and
+`database_pool_client_error`.
 
 **Readiness.** `GET /ready` runs `services.checkReadiness`, by default
 `createDatabaseReadinessCheck(pool)` (`db/readiness.ts`). It reads the latest migration of the
@@ -972,22 +987,36 @@ least 32 characters), a scrape must send `Authorization: Bearer <token>`, compar
 (`isAuthorizedScrape`); otherwise it gets `401 unauthorized`. Counters count from the start of
 their process, so a scraper reads each process as its own target and sums them.
 
-| Metric                                          | Type      | Labels                               | Process     | Meaning                                                                                                                                                                         |
-| ----------------------------------------------- | --------- | ------------------------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `beltwork_http_requests_total`                  | counter   | `method`, `route`, `status_code`     | API         | Requests answered. `route` is the route template (`/v1/station/buildings/:buildingId`), or `unmatched` for an unknown path, so the number of series stays bounded.              |
-| `beltwork_http_request_duration_seconds`        | histogram | `method`, `route`                    | API         | Time to answer a request (Fastify's `elapsedTime`).                                                                                                                             |
-| `beltwork_domain_event_runs_total`              | counter   | `event_type`, `result`               | each agent  | Calls of `processDueDomainEventById` by result: `processed`, `not_due`, `superseded`, `retry_scheduled` or `failed` (parked). `event_type` is `unknown` for a row already gone. |
-| `beltwork_domain_event_duration_seconds`        | histogram | `event_type`, `result`               | each agent  | Time from the claim of an event to its outcome, the failure record included. Only for runs that reached the handler.                                                            |
-| `beltwork_domain_event_start_lag_seconds`       | histogram | `event_type`                         | each agent  | Delay between the time an attempt fell due (`next_attempt_at`, else `due_at`) and its claim, by `services.clock`.                                                               |
-| `beltwork_domain_events_due`                    | gauge     | none                                 | API         | Pending events whose next attempt has passed, read from `domain_events` on each scrape (`readDomainEventBacklog`). Every event type counts, also one without a handler.         |
-| `beltwork_domain_events_oldest_due_age_seconds` | gauge     | none                                 | API         | Event lag: seconds since the oldest of those fell due, `0` when none is. It grows when no agent runs or the agents fall behind.                                                 |
-| `beltwork_domain_events_failed`                 | gauge     | none                                 | API         | Parked events (`failed_at` set). Each one needs a look; `last_error` says why.                                                                                                  |
-| `beltwork_db_pool_connections`                  | gauge     | `state` (`total`, `idle`, `waiting`) | API, worker | Connections of the database pool; `waiting` counts the queries queued for a connection.                                                                                         |
-| `beltwork_db_pool_client_errors_total`          | counter   | none                                 | API, worker | Database connections lost while idle in the pool (`handlePoolErrors`).                                                                                                          |
-| `beltwork_metrics_collector_failures_total`     | counter   | `collector`                          | API, worker | Scrapes in which a collector (`process`, `db_pool`, `domain_event_backlog`) failed; its gauges are absent from that scrape rather than stale.                                   |
-| `process_resident_memory_bytes`                 | gauge     | none                                 | API, worker | Resident memory of the process.                                                                                                                                                 |
-| `nodejs_heap_used_bytes`                        | gauge     | none                                 | API, worker | V8 heap in use.                                                                                                                                                                 |
-| `process_uptime_seconds`                        | gauge     | none                                 | API, worker | Seconds since the process started.                                                                                                                                              |
+Access to the metrics: the token is the required control, and network isolation is added to it,
+not chosen instead of it. The API serves `/metrics` on the port that serves the game, so
+isolation there is a rule of whatever proxy stands in front, which the API cannot check at start;
+the token it can, and production refuses to start without one. A deployment should still keep
+`/metrics` off the public proxy and scrape the API and the workers from the private network
+(Compose publishes no worker port), so the token is the second barrier and not the only one.
+The metrics hold no player data, but they show traffic and failures.
+
+Label values never come from a request or a player: `method` is one of `GET`, `HEAD`, `POST`,
+`PUT`, `PATCH`, `DELETE`, `OPTIONS` or `other`; `route` is a route template or `unmatched`;
+`status_code` is the status the API set; `event_type` is the `event_type` of a `domain_events`
+row, which only the code writes, from its constants; `result`, `state` and `collector` are
+constants. The number of series is therefore bounded by the routes and event types of the code.
+
+| Metric                                          | Type      | Labels                               | Process     | Meaning                                                                                                                                                                                                              |
+| ----------------------------------------------- | --------- | ------------------------------------ | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `beltwork_http_requests_total`                  | counter   | `method`, `route`, `status_code`     | API         | Requests answered. `route` is the route template (`/v1/station/buildings/:buildingId`), or `unmatched` for an unknown path or a URL refused before routing; `method` is `other` for a method the API does not serve. |
+| `beltwork_http_request_duration_seconds`        | histogram | `method`, `route`                    | API         | Time to answer a request (Fastify's `elapsedTime`).                                                                                                                                                                  |
+| `beltwork_domain_event_runs_total`              | counter   | `event_type`, `result`               | each agent  | Calls of `processDueDomainEventById` by result: `processed`, `not_due`, `superseded`, `retry_scheduled` or `failed` (parked). `event_type` is `unknown` for a row already gone.                                      |
+| `beltwork_domain_event_duration_seconds`        | histogram | `event_type`, `result`               | each agent  | Time from the claim of an event to its outcome, the failure record included. Only for runs that reached the handler.                                                                                                 |
+| `beltwork_domain_event_start_lag_seconds`       | histogram | `event_type`                         | each agent  | Delay between the time an attempt fell due (`next_attempt_at`, else `due_at`) and its claim, by `services.clock`.                                                                                                    |
+| `beltwork_domain_events_due`                    | gauge     | none                                 | API         | Pending events whose next attempt has passed, read from `domain_events` on each scrape (`readDomainEventBacklog`). Every event type counts, also one without a handler.                                              |
+| `beltwork_domain_events_oldest_due_age_seconds` | gauge     | none                                 | API         | Event lag: seconds since the oldest of those fell due, `0` when none is. It grows when no agent runs or the agents fall behind.                                                                                      |
+| `beltwork_domain_events_failed`                 | gauge     | none                                 | API         | Parked events (`failed_at` set). Each one needs a look; `last_error` says why.                                                                                                                                       |
+| `beltwork_db_pool_connections`                  | gauge     | `state` (`total`, `idle`, `waiting`) | API, worker | Connections of the database pool; `waiting` counts the queries queued for a connection.                                                                                                                              |
+| `beltwork_db_pool_client_errors_total`          | counter   | none                                 | API, worker | Database connections lost while idle in the pool (`handlePoolErrors`).                                                                                                                                               |
+| `beltwork_metrics_collector_failures_total`     | counter   | `collector`                          | API, worker | Scrapes in which a collector (`process`, `db_pool`, `domain_event_backlog`) failed; its gauges are absent from that scrape rather than stale.                                                                        |
+| `process_resident_memory_bytes`                 | gauge     | none                                 | API, worker | Resident memory of the process.                                                                                                                                                                                      |
+| `nodejs_heap_used_bytes`                        | gauge     | none                                 | API, worker | V8 heap in use.                                                                                                                                                                                                      |
+| `process_uptime_seconds`                        | gauge     | none                                 | API, worker | Seconds since the process started.                                                                                                                                                                                   |
 
 The backlog gauges are read from the shared table, so only the API adds their collector
 (`addDomainEventBacklogCollector` in `buildServerWithServices`): a worker would report the same
