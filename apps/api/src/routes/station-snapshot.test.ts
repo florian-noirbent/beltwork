@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest'
+import { pool } from '../db/client.js'
+import { clearTestDatabase } from '../test/testDatabase.js'
+import { getSessionCookiePair } from '../test/sessionCookie.js'
+import { buildTestServer } from '../test/testServer.js'
+
+/**
+ * `GET /v1/station` must answer with exactly these bytes for the fixture below. The expected body
+ * was recorded from the snapshot code before roadmap item `P1-06` moved it to the station
+ * aggregate (`StationState`), its repository and the snapshot mapper, so any change in field
+ * order, number format, sort order or derived value shows up here. `<station-id>` stands for the
+ * id of the station that the guest start creates.
+ */
+const EXPECTED_BODY = [
+  '{"id":"<station-id>","x":1200,"y":-340,',
+  '"inventory":[{"resource_key":"carbon_materials","amount":0},{"resource_key":"metal_plates","amount":12.5},',
+  '{"resource_key":"metals","amount":1234567.8901},{"resource_key":"water","amount":40}],',
+  '"buildings":[',
+  '{"id":"00000000-0000-4000-8000-000000000101","building_type":"mining_docks","level":3,"status":"idle","upgrade_finish_at":null,"slot_index":1},',
+  '{"id":"00000000-0000-4000-8000-000000000102","building_type":"refinery","level":2,"status":"upgrading","upgrade_finish_at":"2026-03-11T18:01:30.000Z","slot_index":4},',
+  '{"id":"00000000-0000-4000-8000-000000000103","building_type":"storage","level":1,"status":"idle","upgrade_finish_at":null,"slot_index":10}],',
+  '"mining_rig_capacity":2,',
+  '"active_mining_operations":[',
+  '{"id":"00000000-0000-4000-8000-000000000301","asteroid_id":"00000000-0000-4000-8000-000000000201","status":"flying_to_destination","phase_started_at":"2026-03-11T17:50:00.000Z","phase_finish_at":"2026-03-11T18:05:00.000Z","return_origin_progress":null,"quantity":0,"quantity_target":0,"cargo_capacity":600,"estimated_asteroid_remaining_units":777,"asteroid_remaining_units_at_mining_start":null},',
+  '{"id":"00000000-0000-4000-8000-000000000302","asteroid_id":"00000000-0000-4000-8000-000000000202","status":"mining","phase_started_at":"2026-03-11T17:51:00.000Z","phase_finish_at":"2026-03-11T18:10:00.000Z","return_origin_progress":null,"quantity":0,"quantity_target":500,"cargo_capacity":600,"estimated_asteroid_remaining_units":4000,"asteroid_remaining_units_at_mining_start":4500},',
+  '{"id":"00000000-0000-4000-8000-000000000303","asteroid_id":"00000000-0000-4000-8000-000000000203","status":"returning","phase_started_at":"2026-03-11T17:52:00.000Z","phase_finish_at":"2026-03-11T17:53:00.000Z","return_origin_progress":0.3,"quantity":0,"quantity_target":0,"cargo_capacity":600,"estimated_asteroid_remaining_units":null,"asteroid_remaining_units_at_mining_start":null}',
+  '],',
+  '"buildable_buildings":[{"id":"fusion_reactor","name":"Fusion Reactor"},{"id":"life_support","name":"Life Support"},',
+  '{"id":"radiators","name":"Radiators"},{"id":"scanner_survey","name":"Scanner and Survey"},',
+  '{"id":"assembler","name":"Assembler"}]}',
+].join('')
+
+/**
+ * Replaces the station that a guest start creates with a fixed fixture: position, inventory with
+ * decimal and zero amounts, buildings that are idle and upgrading, and mining operations in each
+ * phase, with and without a scan of their asteroid, plus a completed one that the snapshot leaves
+ * out.
+ *
+ * @param stationId Station of the guest.
+ * @param playerId Owner of the station.
+ */
+async function seedSnapshotFixture(stationId: string, playerId: string): Promise<void> {
+  await pool.query('update stations set x = 1200, y = -340 where id = $1', [stationId])
+  await pool.query('delete from station_inventory where station_id = $1', [stationId])
+  await pool.query(
+    `insert into station_inventory (station_id, resource_key, amount) values
+       ($1, 'water', '40'), ($1, 'metals', '1234567.8901'),
+       ($1, 'metal_plates', '12.5000'), ($1, 'carbon_materials', '0')`,
+    [stationId],
+  )
+  await pool.query(
+    `insert into station_buildings (id, station_id, slot_index, building_type, level, upgrade_started_at) values
+       ('00000000-0000-4000-8000-000000000103', $1, 10, 'storage', 1, null),
+       ('00000000-0000-4000-8000-000000000102', $1, 4, 'refinery', 2, '2026-03-11T18:00:30.000Z'),
+       ('00000000-0000-4000-8000-000000000101', $1, 1, 'mining_docks', 3, null)`,
+    [stationId],
+  )
+  await pool.query(
+    `insert into asteroid (id, template_id, x, y, remaining_units, seed) values
+       ('00000000-0000-4000-8000-000000000201', 'common_chondrite', 1500, -340, 800, 'a'),
+       ('00000000-0000-4000-8000-000000000202', 'common_chondrite', 1200, 0, 4000, 'b'),
+       ('00000000-0000-4000-8000-000000000203', 'common_chondrite', 2000, 260, 900, 'c')`,
+  )
+  await pool.query(
+    `insert into scanned_asteroids (player_id, asteroid_id, remaining_units) values
+       ($1, '00000000-0000-4000-8000-000000000201', 777)`,
+    [playerId],
+  )
+  await pool.query(
+    `insert into mining_operations
+       (id, station_id, asteroid_id, status, started_at, phase_started_at, phase_finish_at,
+        completed_at, cargo_capacity, quantity, quantity_target,
+        estimated_asteroid_remaining_units, asteroid_remaining_units_at_mining_start)
+     values
+       ('00000000-0000-4000-8000-000000000303', $1, '00000000-0000-4000-8000-000000000203',
+        'returning', '2026-03-11T17:52:00.000Z', '2026-03-11T17:52:00.000Z',
+        '2026-03-11T17:53:00.000Z', null, 600, 0, 0, null, null),
+       ('00000000-0000-4000-8000-000000000302', $1, '00000000-0000-4000-8000-000000000202',
+        'mining', '2026-03-11T17:41:00.000Z', '2026-03-11T17:51:00.000Z',
+        '2026-03-11T18:10:00.000Z', null, 600, 0, 500, 4000, 4500),
+       ('00000000-0000-4000-8000-000000000301', $1, '00000000-0000-4000-8000-000000000201',
+        'flying_to_destination', '2026-03-11T17:40:00.000Z', '2026-03-11T17:50:00.000Z',
+        '2026-03-11T18:05:00.000Z', null, 600, 0, 0, 900, null),
+       ('00000000-0000-4000-8000-000000000304', $1, '00000000-0000-4000-8000-000000000203',
+        'returning', '2026-03-11T17:00:00.000Z', '2026-03-11T17:10:00.000Z',
+        '2026-03-11T17:20:00.000Z', '2026-03-11T17:20:00.000Z', 600, 100, 100, null, null)`,
+    [stationId],
+  )
+}
+
+describe('GET /v1/station output', () => {
+  it.runIf(process.env.RUN_DB_TESTS === '1')(
+    'returns the recorded bytes for a fixed station',
+    async () => {
+      await clearTestDatabase()
+      const app = buildTestServer({ checkReadiness: async () => {} })
+
+      const startNowResponse = await app.inject({ method: 'POST', url: '/v1/session/start-now' })
+      const cookie = getSessionCookiePair(startNowResponse.headers['set-cookie'])
+      const stationResult = await pool.query<{ id: string; player_id: string }>(
+        'select id, player_id from stations',
+      )
+      const [station] = stationResult.rows
+      if (!station) {
+        throw new Error('the guest start created no station')
+      }
+      await seedSnapshotFixture(station.id, station.player_id)
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/v1/station',
+        headers: { cookie },
+      })
+
+      expect(response.statusCode).toBe(200)
+      expect(response.body).toBe(EXPECTED_BODY.replace('<station-id>', station.id))
+      await app.close()
+    },
+  )
+})
