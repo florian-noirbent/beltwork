@@ -2,7 +2,23 @@
 
 [![CI](https://github.com/florian-noirbent/beltwork/actions/workflows/ci.yml/badge.svg)](https://github.com/florian-noirbent/beltwork/actions/workflows/ci.yml)
 
-Monorepo for the Beltwork web client and API.
+Monorepo for the Beltwork web client and API. Beltwork is a cozy, browser-based automation and
+trading game set in the asteroid belt: players run a station, mine shared asteroids and build up a
+supply chain at their own pace.
+
+## Documentation
+
+- [`AGENT.md`](AGENT.md): the entry point for contributors, with what is built today and the rules
+  of the code.
+- [`docs/beltwork_game_design_document.md`](docs/beltwork_game_design_document.md): the game design.
+- [`docs/roadmap.md`](docs/roadmap.md): the plan from the current proof of concept to the MVP, and
+  the open design decisions.
+- [`docs/architecture.md`](docs/architecture.md), [`docs/web_architecture.md`](docs/web_architecture.md),
+  [`docs/route.md`](docs/route.md), [`docs/database.md`](docs/database.md): how the API and the web
+  client are built, every route, every table.
+- [`docs/adr/README.md`](docs/adr/README.md): architecture decision records.
+- [`docs/style-guide.md`](docs/style-guide.md): lint and formatting rules.
+- [`gameconfig/README.md`](gameconfig/README.md): the game config files.
 
 ## Stack
 
@@ -24,8 +40,8 @@ Monorepo for the Beltwork web client and API.
 
 ## Prerequisites
 
-- Node.js 22 (pinned in `.nvmrc`, same major as the Dockerfiles; run `nvm use`)
-- npm 10+
+- Node.js 26 (pinned in `.nvmrc`, same major as the Dockerfiles and CI; run `nvm use`)
+- npm, the version bundled with Node.js 26
 - Docker Desktop (optional, for containerized Postgres/API)
 
 ## Install
@@ -80,7 +96,7 @@ Format files:
 npm run format
 ```
 
-Lint and typecheck (separate commands; lint covers scripts, web and API):
+Lint and typecheck (separate commands):
 
 ```bash
 npm run lint
@@ -138,7 +154,7 @@ Gates CI enforces, one job each. Together they are `npm run check`:
 
 ### Run the CI checks locally
 
-Use Node 22 (`nvm use`), then:
+Use Node 26 (`nvm use`), then:
 
 ```bash
 npm ci
@@ -271,4 +287,8 @@ docker compose down
 
 ## Asset scripts env
 
-Root `/.env.example` now contains only root tooling variables used by asset generation scripts in `scripts/`.
+The root `.env.example` holds two groups of variables: the ones of the asset generation scripts in
+`scripts/` (`ASSET_IMAGE_PROVIDER`, `COMFYUI_URL`, `COMFYUI_CHECKPOINT`, `OPENAI_API_KEY`), and
+the optional Docker Compose values of the table above. Docker Compose reads a root `.env` file
+itself. The asset scripts do not load it: they read their variables from the shell environment.
+The asset commands are described in `gameconfig/README.md` ("Icon generation").

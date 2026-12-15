@@ -32,8 +32,12 @@ Run from the repository root with `--workspace @beltwork/web`, or from `apps/web
 - `src/main.tsx`, `src/App.tsx`: entry point, routes and providers.
 - `src/features/`: API clients and context per domain (auth, station, journal).
 - `src/hooks/`: state orchestration hooks.
-- `src/pages/`: route pages, with map and station canvas renderers.
+- `src/pages/`: route pages (login, station, map, journal, account). The station and the map are
+  canvas scenes: their renderers are in `src/pages/station/render/` and `src/pages/map/render/`,
+  and the shared camera and image loading in `src/pages/render/`.
 - `src/components/`: shared presentational components.
+- `src/types/`: client-side view types.
+- `src/test/`: test setup (`setup.ts`) and fixtures for the canvas and the station context.
 
 [`docs/web_architecture.md`](../../docs/web_architecture.md) explains the architecture, data flow
 and patterns in detail. Lint rules and formatting are in
