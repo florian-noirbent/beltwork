@@ -251,8 +251,9 @@ active on a UTC day when they connected on that day.
 Two things record it (`P6-16`):
 
 - `players.last_seen_at` is the last connection date. The authentication step sets it to the
-  request's time when the stored value is older than `last_seen_throttle_seconds` (an API setting, 300) or lies in an earlier UTC day. It writes it with `greatest`, so the column never moves back,
-  and at most once every five minutes per player within a day.
+  request's time when the stored value is older than `last_seen_throttle_seconds`
+  (an API setting, 300) or lies in an earlier UTC day. It writes it with `greatest`, so the column
+  never moves back, and at most once every five minutes per player within a day.
 - `player_connection_days` holds one row per player and UTC day, unique on both. The same step
   inserts the row of the request's day, with `INSERT ... ON CONFLICT DO NOTHING`, when `last_seen_at`
   shows that this is the player's first connection of that day. So a row for a player and a day
@@ -459,8 +460,8 @@ stored path, the station's position and the commit time. Addition, multiplicatio
 square root are correctly rounded on every platform, so the API, the browser and the harness get the
 same result from the same inputs. For that reason a length is computed here as the square root of
 the sum of the squares, and not with `Math.hypot`, which `distanceUnits` uses today and whose
-rounding the language leaves to the engine. `arrive_at`, `return_at` and `M` are computed once, at commit, and stored on
-the trip row (`meet_x`, `meet_y`). Nothing computes them again.
+rounding the language leaves to the engine. `arrive_at`, `return_at` and `M` are computed once, at
+commit, and stored on the trip row (`meet_x`, `meet_y`). Nothing computes them again.
 
 **Reach.** A trip is refused with `cycler_out_of_reach` when `arrive_at >= closes_at`: the cycler
 would have left the map before the freighter met it (open question 6). A freighter that leaves later

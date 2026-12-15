@@ -260,7 +260,8 @@ Both are fixed at commit and stored on the trip row, which the station owns.
 
 The freighter is free again at `return_at`, with or without return cargo. The steps at `arrive_at`
 and `return_at` are rules of `simulateStation` and terms of `nextChangeAt` (`P6-13`). They read only
-the trip rows and the player's own two accounts, so the settle stays station-local (ADR-0003, section 6) and a player who is away gets the same result at the same times, with or
+the trip rows and the player's own two accounts, so the settle stays station-local
+(ADR-0003, section 6) and a player who is away gets the same result at the same times, with or
 without the worker.
 
 A committed trip cannot be recalled (D20, decided by the owner). A free recall would let a player
@@ -418,8 +419,9 @@ at 11:00:00.000, from their own stations.
 5. Cal's request gets the hub lock. Its read of the commodity row is a new statement, so it sees
    Bea's stock of 2,200. His line is priced on it: `floor(0.95 * value(2200, 2300)) = 41,922`.
    - If Cal's limit is 43,190 (2 percent below his quote, rounded down), the line is worse than its
-     limit. The trip is refused with `price_moved` and the fresh quote of 41,922. The transaction rolls back,
-     with the settle of Cal's station, and no row is written. Cal can commit again with a new limit.
+     limit. The trip is refused with `price_moved` and the fresh quote of 41,922. The transaction
+     rolls back, with the settle of Cal's station, and no row is written. Cal can commit again with
+     a new limit.
    - If Cal's limit is 41,000, the line is accepted at 41,922, the stock becomes 2,300, and Cal's
      trip is written like Ada's.
 
