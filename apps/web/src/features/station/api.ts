@@ -40,7 +40,7 @@ export async function createStationBuilding(
  */
 export async function upgradeStationBuilding(buildingId: string): Promise<StationSnapshot> {
   return toStationSnapshot(
-    await callRoute(apiRoutes.station.upgradeBuilding, {
+    await callRoute(apiRoutes.station.updateBuilding, {
       params: { buildingId },
       body: { action: 'upgrade' },
     }),
