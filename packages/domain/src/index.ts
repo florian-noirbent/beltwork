@@ -104,7 +104,19 @@ export {
   storageUseCm3,
   type StorageRules,
 } from './station/storage.js'
-export type { BuildingUpgradeCompletedEntry, StationJournalEntry } from './station/journal.js'
+export {
+  buildStationBuilding,
+  resourceShortfall,
+  type BuildOrder,
+  type BuildRefusal,
+  type BuildResult,
+  type BuildingConstruction,
+} from './station/commands/build.js'
+export type {
+  BuildingConstructionCompletedEntry,
+  BuildingUpgradeCompletedEntry,
+  StationJournalEntry,
+} from './station/journal.js'
 export type { StationSimulation } from './station/term.js'
 export { nextChangeAt } from './station/next-change.js'
 export { runStartPass, simulateStation } from './station/simulate.js'

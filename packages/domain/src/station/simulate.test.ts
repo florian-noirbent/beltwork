@@ -375,11 +375,10 @@ describe('upgradeCompletionTerm', () => {
     expect(state.buildings).toEqual([docks, { ...refinery, level: 1, upgrade: null }])
     expect(journal).toEqual([
       {
-        kind: 'building_upgrade_completed',
+        kind: 'building_construction_completed',
         occurredAt: FINISH,
         buildingId: 'b-refinery',
         buildingType: 'refinery',
-        level: 1,
       },
     ])
   })

@@ -81,9 +81,9 @@ export interface StationState {
 }
 
 /**
- * What a building is doing, as the construction rules see it. No command constructs a building
- * yet: the build command adds it at level 1 at once until roadmap item `P2-03` gives construction
- * a time, but a stored building can already be under construction.
+ * What a building is doing, as the construction rules see it. The build command
+ * (`buildStationBuilding`) adds a building at level 0 with a running construction, and the
+ * upgrade completion term raises it to level 1 at the construction's finish.
  *
  * @param building A building of a station.
  * @returns `constructing` while it is at level 0, `upgrading` while an upgrade runs, `idle`
