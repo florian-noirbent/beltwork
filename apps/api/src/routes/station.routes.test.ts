@@ -445,7 +445,7 @@ describe('station routes', () => {
   )
 
   it.runIf(process.env.RUN_DB_TESTS === '1')(
-    'starts timed upgrade event and returns upgrading status with finish time',
+    'starts a timed upgrade, schedules the wake row at its finish and returns the finish time',
     async () => {
       await clearTestDatabase()
 
@@ -505,16 +505,14 @@ describe('station routes', () => {
       }>('select event_type, payload_json, due_at from domain_events where station_id = $1', [
         payload.id,
       ])
-      expect(eventsResult.rows).toHaveLength(1)
-      const eventRow = eventsResult.rows[0]
-      expect(eventRow?.event_type).toBe('station.building.upgrade.finalize.v1')
-      expect(eventRow?.payload_json).toMatchObject({
-        building_id: buildingId,
-        upgrade_started_at: anyString,
-      })
-      expect(eventRow?.due_at).toEqual(
-        new Date(TEST_CLOCK_START.getTime() + BUILDING_UPGRADE_DURATION_MS),
-      )
+      // The station's one wake row, due when the upgrade finishes.
+      expect(eventsResult.rows).toEqual([
+        {
+          event_type: 'station.wake.v1',
+          payload_json: {},
+          due_at: new Date(TEST_CLOCK_START.getTime() + BUILDING_UPGRADE_DURATION_MS),
+        },
+      ])
     },
   )
 

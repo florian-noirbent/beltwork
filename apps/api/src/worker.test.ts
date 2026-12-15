@@ -148,11 +148,11 @@ describe('worker entry point', () => {
   /**
    * Three agents race for every event: two workers and the API running its own agent. The events
    * fall due after all three have started, so each agent has queued all of them and fires at the
-   * same instant. Processing an upgrade event twice would show: the building would be finalized
-   * again (or, since the handler checks `upgrade_started_at`, the second run would log
-   * `domain_event_upgrade_finalize_skipped`) and the journal would hold a second entry. The
-   * metrics of the three processes (the workers' metrics servers and the API's `/metrics`) add up
-   * to one processed run per event.
+   * same instant. The events are of the old upgrade type, which the handler still settles. Each
+   * upgrade completes once, with one journal entry, and the metrics of the three processes (the
+   * workers' metrics servers and the API's `/metrics`) add up to one processed run per event: an
+   * event processed twice would count twice there. The settle itself is idempotent, so the
+   * journal alone would not show a second run.
    */
   it.runIf(process.env.RUN_DB_TESTS === '1')(
     'runs beside a second worker and the API without processing an event twice',
@@ -198,7 +198,6 @@ describe('worker entry point', () => {
       )
       expect(journal.rows[0]?.count).toBe(STATION_COUNT)
       for (const child of processes) {
-        expect(child.output()).not.toContain('domain_event_upgrade_finalize_skipped')
         expect(child.output()).not.toContain('domain_event_processing_failed')
       }
 

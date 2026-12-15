@@ -1,12 +1,15 @@
 import { and, asc, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
+import { STATION_WAKE_EVENT_TYPE } from '../application/ports/station-wake-schedule.js'
 import { db, pool } from '../db/client.js'
 import {
   asteroid,
   domainEvents,
   miningOperations,
   playerJournalEntries,
+  players,
   stationBuildings,
+  stations,
 } from '../db/schema.js'
 import { createTestServices } from '../test/createTestServices.js'
 import {
@@ -30,7 +33,11 @@ import {
   startMiningOperationForPlayer,
   STATION_MINING_RIG_ARRIVED_EVENT_TYPE,
 } from './mining.service.js'
-import { upgradeStationBuildingForPlayer } from './station.service.js'
+import {
+  createSessionForPlayer,
+  revokeSessionAndDeleteEphemeralGuestIfNeeded,
+} from './session.service.js'
+import { getStationSnapshotForPlayer, upgradeStationBuildingForPlayer } from './station.service.js'
 
 /**
  * Concurrency acceptance tests of the station lock (roadmap item P1-05, ADR-0003 sections 4 and
@@ -52,7 +59,10 @@ type TestStation = {
 
 let stationCounter = 0
 
-/** Inserts a player and a station with mining docks at level 1 (one rig). */
+/**
+ * Inserts a player and a station with mining docks at level 1 (one rig), simulated up to
+ * `TEST_CLOCK_START`.
+ */
 async function seedMiningStation(x: number, y: number): Promise<TestStation> {
   stationCounter += 1
   const suffix = String(stationCounter).padStart(12, '0')
@@ -62,12 +72,11 @@ async function seedMiningStation(x: number, y: number): Promise<TestStation> {
     `insert into players (id, display_name, auth_type) values ($1, 'Lock', 'guest')`,
     [playerId],
   )
-  await pool.query(`insert into stations (id, player_id, x, y) values ($1, $2, $3, $4)`, [
-    stationId,
-    playerId,
-    x,
-    y,
-  ])
+  await pool.query(
+    `insert into stations (id, player_id, x, y, spawned_at, last_simulated_at)
+     values ($1, $2, $3, $4, $5, $5)`,
+    [stationId, playerId, x, y, TEST_CLOCK_START],
+  )
   const [docks] = await db
     .insert(stationBuildings)
     .values({ stationId, slotIndex: 1, buildingType: 'mining_docks', level: 1 })
@@ -113,24 +122,26 @@ async function launchRig(services: AppServices, station: TestStation, asteroidId
 }
 
 /**
- * The game's handler registry, with the rig-arrived handler wrapped so that `beforeHandle` runs
- * first, inside the handler's transaction, after the processor took the station lock.
+ * The game's handler registry, with the handler of `eventType` wrapped so that `beforeHandle` runs
+ * first, inside the handler's transaction, after the processor took the station lock and claimed
+ * the row.
  */
-function registryWithArrivalHook(
+function registryWithHook(
+  eventType: string,
   beforeHandle: (context: StationDomainEventContext<AppServices>) => Promise<void>,
 ): DomainEventHandlerRegistry<AppServices> {
   const registry = buildGameDomainEventHandlerRegistry()
-  const arrivalHandler = registry[STATION_MINING_RIG_ARRIVED_EVENT_TYPE]
-  if (arrivalHandler?.scope !== 'station') {
-    throw new Error('no station-scoped rig-arrived handler registered')
+  const handler = registry[eventType]
+  if (handler?.scope !== 'station') {
+    throw new Error(`no station-scoped handler registered for ${eventType}`)
   }
 
   return {
     ...registry,
-    [STATION_MINING_RIG_ARRIVED_EVENT_TYPE]: {
+    [eventType]: {
       scope: 'station',
       preparePayload(payloadJson) {
-        const handle = arrivalHandler.preparePayload(payloadJson)
+        const handle = handler.preparePayload(payloadJson)
         if (!handle) {
           return null
         }
@@ -141,6 +152,54 @@ function registryWithArrivalHook(
       },
     },
   }
+}
+
+/** `registryWithHook` for the rig-arrived handler. */
+function registryWithArrivalHook(
+  beforeHandle: (context: StationDomainEventContext<AppServices>) => Promise<void>,
+): DomainEventHandlerRegistry<AppServices> {
+  return registryWithHook(STATION_MINING_RIG_ARRIVED_EVENT_TYPE, beforeHandle)
+}
+
+/** Starts an upgrade of the station's docks at the clock time and returns its wake row. */
+async function upgradeDocks(services: AppServices, station: TestStation) {
+  await upgradeStationBuildingForPlayer(services, station.playerId, {
+    buildingId: station.docksBuildingId,
+  })
+  const [wake] = await db
+    .select({ id: domainEvents.id, dueAt: domainEvents.dueAt })
+    .from(domainEvents)
+    .where(
+      and(
+        eq(domainEvents.stationId, station.stationId),
+        eq(domainEvents.eventType, STATION_WAKE_EVENT_TYPE),
+      ),
+    )
+  if (!wake) {
+    throw new Error('the upgrade scheduled no wake row')
+  }
+  return wake
+}
+
+async function selectDocksLevel(station: TestStation) {
+  const [docks] = await db
+    .select({ level: stationBuildings.level })
+    .from(stationBuildings)
+    .where(eq(stationBuildings.id, station.docksBuildingId))
+  return docks?.level
+}
+
+async function selectUpgradeJournalTimes(stationId: string) {
+  const rows = await db
+    .select({ occurredAt: playerJournalEntries.occurredAt })
+    .from(playerJournalEntries)
+    .where(
+      and(
+        eq(playerJournalEntries.stationId, stationId),
+        eq(playerJournalEntries.eventType, 'station.building.upgrade.finalize.v1'),
+      ),
+    )
+  return rows.map((row) => row.occurredAt)
 }
 
 async function selectOperation(operationId: string) {
@@ -339,9 +398,48 @@ describe('station lock', () => {
       }
 
       await upgrade.promise
-      expect(await selectQueuedEventTypes(station.stationId)).toEqual([
-        'station.building.upgrade.finalize.v1',
-      ])
+      expect(await selectQueuedEventTypes(station.stationId)).toEqual([STATION_WAKE_EVENT_TYPE])
+    },
+  )
+
+  it.runIf(runDbTests)(
+    'the deletion of a guest at logout takes the station lock first, so a settle that holds it and writes a journal entry of the player does not deadlock',
+    async () => {
+      await clearTestDatabase()
+      const station = await seedMiningStation(0, 0)
+      const services = createTestServices({ clock: newClock() })
+      const sessionToken = await createSessionForPlayer(services, station.playerId)
+
+      // Stands in for a settle between its station lock and its journal write.
+      const settle = await beginHeldTransaction()
+      let logout: ReturnType<typeof track<unknown>>
+      try {
+        await settle.query('select id from stations where id = $1 for no key update', [
+          station.stationId,
+        ])
+        logout = track(revokeSessionAndDeleteEphemeralGuestIfNeeded(services, sessionToken))
+        await waitUntilBlockedBy(settle.pid)
+        expect(logout.state.settled).toBe(false)
+
+        // The journal row references the player, so its insert needs the player's row. Had the
+        // deletion locked that row before the station, this insert would wait for the deletion
+        // while the deletion waits for the station: a deadlock, which PostgreSQL would abort.
+        await settle.query(
+          `insert into player_journal_entries
+             (player_id, station_id, event_type, importance, description, occurred_at)
+           values ($1, $2, 'station.wake.v1', 'info', 'Settled', $3)`,
+          [station.playerId, station.stationId, TEST_CLOCK_START],
+        )
+      } finally {
+        await settle.commit()
+      }
+
+      await logout.promise
+      expect(await db.select({ id: players.id }).from(players)).toEqual([])
+      expect(await db.select({ id: stations.id }).from(stations)).toEqual([])
+      expect(await db.select({ id: playerJournalEntries.id }).from(playerJournalEntries)).toEqual(
+        [],
+      )
     },
   )
 
@@ -438,6 +536,134 @@ describe('station lock', () => {
         (await selectOperation(eastRig.operationId))?.status,
       ].sort()
       expect(statuses).toEqual(['mining', 'returning'])
+    },
+  )
+  it.runIf(runDbTests)(
+    'a read waits for the worker processing the wake row of its station, then reads the settled station',
+    async () => {
+      await clearTestDatabase()
+      const station = await seedMiningStation(0, 0)
+      const clock = newClock()
+      const services = createTestServices({ clock })
+      const wake = await upgradeDocks(services, station)
+      clock.set(wake.dueAt)
+
+      const handlerEntered = createDeferred<number>()
+      const handlerMayGo = createDeferred()
+      const workerServices = createTestServices({
+        clock,
+        domainEventHandlers: registryWithHook(STATION_WAKE_EVENT_TYPE, async (context) => {
+          handlerEntered.resolve(await backendPid(context.tx))
+          await handlerMayGo.promise
+        }),
+      })
+
+      // The worker holds the station lock and the claimed wake row; the read waits for the
+      // station lock, which it asks for first, so it holds nothing the worker needs.
+      const processing = processDueDomainEventById(workerServices, wake.id)
+      let read: ReturnType<typeof track<unknown>> | undefined
+      try {
+        const workerPid = await handlerEntered.promise
+        read = track(getStationSnapshotForPlayer(services, station.playerId))
+        await waitUntilBlockedBy(workerPid)
+        expect(read.state.settled).toBe(false)
+      } finally {
+        handlerMayGo.resolve()
+      }
+
+      expect(await processing).toBe('processed')
+      await read?.promise
+      expect(await selectDocksLevel(station)).toBe(2)
+      expect(await selectUpgradeJournalTimes(station.stationId)).toEqual([wake.dueAt])
+      expect(await selectQueuedEventTypes(station.stationId)).toEqual([])
+    },
+  )
+
+  it.runIf(runDbTests)(
+    'a worker waits for a read that settles its station and deletes the wake row, then skips it',
+    async () => {
+      await clearTestDatabase()
+      const station = await seedMiningStation(0, 0)
+      const clock = newClock()
+      const services = createTestServices({ clock })
+      const wake = await upgradeDocks(services, station)
+      clock.set(wake.dueAt)
+      const workerServices = createTestServices({ clock })
+
+      // Hold the wake row so the read stops after it has taken the station lock and settled, at
+      // the write of the wake row in step 5.
+      const wakeHolder = await beginHeldTransaction()
+      let read: Promise<unknown> | undefined
+      let processing: Promise<string> | undefined
+      try {
+        await wakeHolder.query('select id from domain_events where id = $1 for update', [wake.id])
+        read = getStationSnapshotForPlayer(services, station.playerId)
+        const [readPid] = await waitUntilBlockedBy(wakeHolder.pid)
+        if (readPid === undefined) {
+          throw new Error('the read did not wait')
+        }
+
+        // The worker asks for the station lock and waits for the read, which holds it. It has
+        // locked nothing yet, so the read can finish: no deadlock.
+        processing = processDueDomainEventById(workerServices, wake.id)
+        await waitUntilBlockedBy(readPid)
+      } finally {
+        await wakeHolder.commit()
+      }
+
+      await read
+      expect(await processing).toBe('superseded')
+      expect(await selectDocksLevel(station)).toBe(2)
+      expect(await selectUpgradeJournalTimes(station.stationId)).toEqual([wake.dueAt])
+      expect(await selectQueuedEventTypes(station.stationId)).toEqual([])
+    },
+  )
+
+  it.runIf(runDbTests)(
+    'a worker that reaches the wake row while a read is between its station lock and its wake write waits for the station, and neither deadlocks',
+    async () => {
+      await clearTestDatabase()
+      const station = await seedMiningStation(0, 0)
+      const clock = newClock()
+      const services = createTestServices({ clock })
+      const wake = await upgradeDocks(services, station)
+      clock.set(wake.dueAt)
+      const workerServices = createTestServices({ clock })
+
+      // Pause the read in step 5, before it writes the wake row: it holds the station lock and
+      // has not locked the wake row yet, so the row is free for a worker that would claim it
+      // before the station lock.
+      const readAtWakeWrite = createDeferred<number>()
+      const readMayGo = createDeferred()
+      const readServices = createTestServices({
+        clock,
+        stationWakeSchedule: {
+          async schedule(tx, stationId, dueAt) {
+            readAtWakeWrite.resolve(await backendPid(tx))
+            await readMayGo.promise
+            await services.stationWakeSchedule.schedule(tx, stationId, dueAt)
+          },
+        },
+      })
+
+      const read = getStationSnapshotForPlayer(readServices, station.playerId)
+      let processing: Promise<string> | undefined
+      try {
+        const readPid = await readAtWakeWrite.promise
+        // The worker asks for the station lock first and waits there, holding nothing. Had it
+        // claimed the wake row first, the read's write of that row would now wait for the worker
+        // while the worker waits for the read: a deadlock.
+        processing = processDueDomainEventById(workerServices, wake.id)
+        await waitUntilBlockedBy(readPid)
+      } finally {
+        readMayGo.resolve()
+      }
+
+      await read
+      expect(await processing).toBe('superseded')
+      expect(await selectDocksLevel(station)).toBe(2)
+      expect(await selectUpgradeJournalTimes(station.stationId)).toEqual([wake.dueAt])
+      expect(await selectQueuedEventTypes(station.stationId)).toEqual([])
     },
   )
 })

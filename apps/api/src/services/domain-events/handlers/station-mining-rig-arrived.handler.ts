@@ -14,7 +14,6 @@ import {
   isAsteroidOccupiedByMiningOperation,
   miningEventIdempotencyKey,
   sameTimestamp,
-  touchStationSimulationTime,
   transitionToReturningAndEnqueue,
 } from '../game-domain-event-utils.js'
 import type { DomainEventHandlerDefinition } from '../types.js'
@@ -113,7 +112,6 @@ export const stationMiningRigArrivedEventHandler: DomainEventHandlerDefinition<
         effectiveAt: input.effectiveAt,
         returnReason: 'destination_occupied',
       })
-      await touchStationSimulationTime(input.tx, input.stationId, input.effectiveAt)
       await createPlayerJournalEntry(input.tx, {
         stationId: input.stationId,
         eventType: 'station.mining.rig.arrived.v1',
@@ -142,7 +140,6 @@ export const stationMiningRigArrivedEventHandler: DomainEventHandlerDefinition<
         effectiveAt: input.effectiveAt,
         returnReason: 'destination_depleted',
       })
-      await touchStationSimulationTime(input.tx, input.stationId, input.effectiveAt)
       await createPlayerJournalEntry(input.tx, {
         stationId: input.stationId,
         eventType: 'station.mining.rig.arrived.v1',
@@ -172,7 +169,6 @@ export const stationMiningRigArrivedEventHandler: DomainEventHandlerDefinition<
         effectiveAt: input.effectiveAt,
         returnReason: 'destination_depleted',
       })
-      await touchStationSimulationTime(input.tx, input.stationId, input.effectiveAt)
       await createPlayerJournalEntry(input.tx, {
         stationId: input.stationId,
         eventType: 'station.mining.rig.arrived.v1',
@@ -222,7 +218,6 @@ export const stationMiningRigArrivedEventHandler: DomainEventHandlerDefinition<
       dueAt: miningPhaseFinishAt,
     })
 
-    await touchStationSimulationTime(input.tx, input.stationId, input.effectiveAt)
     await createPlayerJournalEntry(input.tx, {
       stationId: input.stationId,
       eventType: 'station.mining.rig.arrived.v1',

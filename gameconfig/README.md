@@ -241,6 +241,7 @@ that roadmap items `P4-02` to `P4-05` implement, and names one source for every 
 | Water burn                               | `operational_rules.consumes_per_sec` of the reactor and life support                                                                                     | `P4-03`, `P4-05` |
 | Storage capacity                         | storage `level_scaling` stat `inventory_capacity_m3`                                                                                                     | `P4-02`          |
 | Storage use of a unit                    | resource `base_volume_m3`                                                                                                                                | `P4-02`          |
+| Power check on a mining launch (D34)     | `station_constraints.launch_power_check`, a boolean (added by `P4-03`, working value true, decided by `P7-12`)                                           | `P4-03`, `P5-07` |
 
 The active keys that this table does not name are deleted: the reactor's `power_rules.active_kw`
 and its scale, the factories' own `active_kw` and `active_hps`, and every active key of storage,

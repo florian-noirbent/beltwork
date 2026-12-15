@@ -60,10 +60,12 @@ credits, trading hubs, delivery contracts and the Aldrin Cycler. The roadmap pla
 - No global game tick and no per-second loop on the server (roadmap decision D1, ADR-0001). The
   backend does work only on an HTTP request or when a scheduled domain event is due (for example
   an upgrade or a mining trip that completes).
-- Domain events are rows of the `domain_events` table. Today a background agent inside the API
-  process polls for due events every 10 seconds and applies them. The roadmap moves this to
-  settlement on request, where every read and command first brings the station up to the current
-  time (`P1-07a`, `P1-07b`), and to a separate worker process (`P1-08`).
+- A station is settled on request (ADR-0003): every read and command, and every event handler,
+  first brings the station to its effective time in one locked transaction, with the pure
+  simulation of `packages/domain`, and keeps one wake event (`station.wake.v1`) at its next change
+  (`P1-07b`). Domain events are rows of the `domain_events` table, run by an agent that polls
+  every 10 seconds, in the worker process or in the API (`P1-08`). Mining keeps its own events
+  until `P5-09`.
 - API code reads the current time only from `services.clock.now()` (`apps/api/src/clock.ts`). A
   lint rule forbids `Date.now()`, `new Date()` without arguments and the database clock.
 - The server never pushes state: updates reach the browser when a page loads, after a command,
@@ -92,7 +94,7 @@ credits, trading hubs, delivery contracts and the Aldrin Cycler. The roadmap pla
   the construction rules of Phase 2 (cost, duration, prerequisites and queue, not yet called by a
   route), the hub pricing and the delivery contract rules of Phase 6 (not called yet either), and
   the station simulation (`simulateStation` and `nextChangeAt`, `P1-07a`), which the settle use
-  case of `P1-07b` will call.
+  case of `P1-07b` (`apps/api/src/application/settle-station.ts`) calls.
 
 There is no `packages/db`: only the API uses the database (ADR-0002). The target layering and its
 import rules are in section 3.1 of the roadmap.

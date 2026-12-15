@@ -1,0 +1,221 @@
+import {
+  nextChangeAt,
+  simulateStation,
+  type StationJournalEntry,
+  type StationState,
+} from '@beltwork/domain'
+import type { GameCatalog } from '@beltwork/game-config'
+import { startStopwatch } from '../clock.js'
+import type { StationJournal } from './ports/station-journal.js'
+import type { StationRepository } from './ports/station-repository.js'
+import type { StationTransactions } from './ports/station-transactions.js'
+import type { StationWakeSchedule } from './ports/station-wake-schedule.js'
+import { toStationJournalRecord } from './station-journal-records.js'
+
+/**
+ * Step 4 of the settle sequence: a command applied to the settled station. It is a pure function
+ * of the settled state and of the settle instant, and returns the new state; it never changes the
+ * state it receives and leaves `lastSimulatedAt` as it is. It rejects the command by throwing, a
+ * typed error with a stable code, and the transaction then rolls back with the settle.
+ */
+export type StationCommand = (settled: StationState, at: number) => StationState
+
+/**
+ * What started a settle, a label of `beltwork_station_settle_duration_seconds`: `read` for
+ * `GET /v1/station` and `GET /v1/wallet`, `command` for a station or mining command, `event` for
+ * an event handler.
+ */
+export type SettleTrigger = 'read' | 'command' | 'event'
+
+/**
+ * How a settle ended, a label of `beltwork_station_settle_duration_seconds`: `settled` when it
+ * saved, `rejected` when its command threw, `missing` when the station does not exist, and
+ * `failed` when anything else threw (the load, the simulation or a write).
+ */
+export type SettleResult = 'settled' | 'rejected' | 'missing' | 'failed'
+
+/** One settle, for the metrics. */
+export type SettleObservation = {
+  readonly trigger: SettleTrigger
+  readonly result: SettleResult
+  /** Time from the request of the station lock to the end of step 5, or to the throw. */
+  readonly seconds: number
+}
+
+/** The ports and settings the settle sequence runs on. `TTx` is the adapters' transaction. */
+export type SettleStationDeps<TTx> = {
+  readonly transactions: StationTransactions<TTx>
+  readonly stations: StationRepository<TTx>
+  readonly journal: StationJournal<TTx>
+  readonly wakeSchedule: StationWakeSchedule<TTx>
+  /** Game catalog, for the text of journal entries. */
+  readonly catalog: GameCatalog
+  /** Records the duration of each settle, whatever its result. */
+  readonly observeSettle: (observation: SettleObservation) => void
+}
+
+/** One settle of one station. */
+export type SettleStationRequest = {
+  readonly stationId: string
+  /**
+   * The instant the settle is for (ADR-0003, section 2), in whole milliseconds since the Unix
+   * epoch: the clock time read once for a request, the event's `due_at` for a handler.
+   */
+  readonly effectiveAt: number
+  readonly trigger: SettleTrigger
+  /** The command of step 4, or none for a read or a wake. */
+  readonly command?: StationCommand
+}
+
+/** The outcome of a settle, as saved. */
+export type SettledStation = {
+  /**
+   * The station as saved: simulated to the settle instant and changed by the command. Its
+   * `lastSimulatedAt` is the settle instant, `max(lastSimulatedAt as loaded, effectiveAt)`.
+   */
+  readonly state: StationState
+  /** The journal entries of step 3 that were written, in the order they were applied. */
+  readonly journal: readonly StationJournalEntry[]
+  /** The instant the wake row is now due at, or `null` when the station has none. */
+  readonly nextChangeAt: number | null
+}
+
+/**
+ * Carries an error thrown by the command up to `settleStation`, which records the settle as
+ * `rejected` and throws the original error again. It never leaves this module.
+ */
+class CommandRejection extends Error {
+  constructor(readonly rejection: unknown) {
+    super('station command rejected')
+  }
+}
+
+/**
+ * The five steps of the settle sequence (ADR-0003, section 1), in a transaction that the caller
+ * opened:
+ *
+ * 1. locks the station with `transactions.lockStation`;
+ * 2. loads it with `stations.load`;
+ * 3. simulates it in the domain from its `lastSimulatedAt` to the settle instant,
+ *    `max(lastSimulatedAt, effectiveAt)`, so a station never moves back in time;
+ * 4. applies the command, if any, at the settle instant;
+ * 5. saves the difference with `stations.save`, appends the journal entries of step 3, and keeps
+ *    the station's one wake row due at `nextChangeAt` of the new state, or deletes it.
+ *
+ * Steps 2 and 5 are adjacent: nothing but pure code runs between the load and the save, which is
+ * what the repository's `save` relies on. The caller may write other rows of the station after
+ * this function returns, in the same transaction; a mining command does, for example. Such a
+ * write must not change anything `nextChangeAt` reads, since the wake row would then be due at
+ * the wrong instant.
+ *
+ * A command that throws rejects the settle: nothing is written here, and the error is thrown
+ * again so that the caller's transaction rolls back. Every call is recorded with
+ * `observeSettle`.
+ *
+ * @param deps Ports and settings.
+ * @param tx Transaction of the caller. An event handler passes the processor's transaction, which
+ *   holds the station lock already.
+ * @param request Station, effective time, trigger and command.
+ * @returns The settled station, or `null` when there is no such station.
+ * @throws What the command throws, and any error of the ports or of the domain.
+ */
+export async function settleStation<TTx>(
+  deps: SettleStationDeps<TTx>,
+  tx: TTx,
+  request: SettleStationRequest,
+): Promise<SettledStation | null> {
+  const elapsedSeconds = startStopwatch()
+  const observe = (result: SettleResult) =>
+    deps.observeSettle({ trigger: request.trigger, result, seconds: elapsedSeconds() })
+
+  try {
+    const settled = await runSettleSteps(deps, tx, request)
+    observe(settled === null ? 'missing' : 'settled')
+    return settled
+  } catch (error) {
+    if (error instanceof CommandRejection) {
+      observe('rejected')
+      throw error.rejection
+    }
+    observe('failed')
+    throw error
+  }
+}
+
+async function runSettleSteps<TTx>(
+  deps: SettleStationDeps<TTx>,
+  tx: TTx,
+  request: SettleStationRequest,
+): Promise<SettledStation | null> {
+  if (!(await deps.transactions.lockStation(tx, request.stationId))) {
+    return null
+  }
+  const loaded = await deps.stations.load(tx, request.stationId)
+  if (loaded === null) {
+    return null
+  }
+
+  const settleAt = Math.max(loaded.lastSimulatedAt, request.effectiveAt)
+  const simulation = simulateStation(loaded, loaded.lastSimulatedAt, settleAt)
+  const next = request.command
+    ? applyCommand(request.command, simulation.state, settleAt)
+    : simulation.state
+  const wakeAt = nextChangeAt(next)
+
+  await deps.stations.save(tx, loaded, next)
+  await deps.journal.append(
+    tx,
+    next,
+    simulation.journal.map((entry) => toStationJournalRecord(entry, deps.catalog)),
+  )
+  await deps.wakeSchedule.schedule(tx, next.id, wakeAt)
+
+  return { state: next, journal: simulation.journal, nextChangeAt: wakeAt }
+}
+
+function applyCommand(command: StationCommand, settled: StationState, at: number): StationState {
+  let next: StationState
+  try {
+    next = command(settled, at)
+  } catch (error) {
+    throw new CommandRejection(error)
+  }
+  if (next.lastSimulatedAt !== at) {
+    // A command acts at the settle instant and never moves the station in time. This is a bug of
+    // the command, not a rejection.
+    throw new Error(`a station command moved lastSimulatedAt from ${at} to ${next.lastSimulatedAt}`)
+  }
+  return next
+}
+
+/**
+ * The settle sequence for a player's station, in a transaction of its own: it finds the
+ * player's station, runs {@link settleStation}, then `andThen` in the same transaction, while the
+ * station lock is still held, and commits. A command that `andThen` applies with direct writes
+ * (the mining commands until roadmap item `P5-09`) therefore commits or rolls back together with
+ * the settle, and so does the read of a snapshot.
+ *
+ * The station of a player never changes, so it is found before the lock without one; a station
+ * deleted in between is reported like a missing one.
+ *
+ * @param deps Ports and settings.
+ * @param request Player, effective time, trigger and command.
+ * @param andThen Work to run after the settle, in its transaction.
+ * @returns What `andThen` returned, or `null` when the player has no station.
+ * @throws What the command or `andThen` throws, after the transaction rolled back.
+ */
+export async function settleStationOfPlayer<TTx, T>(
+  deps: SettleStationDeps<TTx>,
+  request: Omit<SettleStationRequest, 'stationId'> & { readonly playerId: string },
+  andThen: (tx: TTx, settled: SettledStation) => Promise<T>,
+): Promise<T | null> {
+  const { playerId, ...settle } = request
+  return deps.transactions.run(async (tx) => {
+    const stationId = await deps.stations.findStationIdOfPlayer(tx, playerId)
+    if (stationId === null) {
+      return null
+    }
+    const settled = await settleStation(deps, tx, { ...settle, stationId })
+    return settled === null ? null : andThen(tx, settled)
+  })
+}

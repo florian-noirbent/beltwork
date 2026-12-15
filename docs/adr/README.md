@@ -33,6 +33,13 @@ An accepted ADR is not rewritten to change its decision. A new decision gets a n
 supersedes the old one, and the old one only gains its new status and a "Superseded by" link.
 Fixing a typo, a broken link or a factual error about the code is allowed in place.
 
+An accepted ADR may be **amended** in place in two cases only: a later decision extends it without
+reversing anything it decided, or the owner answers a question that the record itself left open
+(for example a recommended default put to the owner). An amendment adds an `Amended` line with its
+date and the sections it touches below the `Date` line, and a dated paragraph that says what
+changed and why, so that a reader can tell the first text from the later one. A change that
+reverses a decision of the record still needs a new ADR that supersedes it.
+
 ## Naming and numbering
 
 - Files are named `NNNN-short-title.md`: a four-digit number, then a lowercase, hyphenated title
