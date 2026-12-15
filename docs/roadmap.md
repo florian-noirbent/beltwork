@@ -1455,7 +1455,9 @@ sink, it needs only the kernel, and `buildings.json` already carries the numbers
   domain scenario: a new player who plays sensibly can build a refinery within a set time budget.
   The scenario models mining income as round trips computed with the duration, capacity and cargo
   allocation functions that `P1-02` moved into the domain. It does not need the mining state
-  machine of `P5-01`, and it is updated when `P5-02` changes the haul formula.
+  machine of `P5-01`. `P5-02` left the haul as it was (`min(cargo, units left)`) and made the
+  mining time depend on the docks level and the asteroid's yield: the scenario times the mining
+  phase of a round trip at `miningRateUnitsPerMin` of `packages/domain/src/mining/rate.ts`.
 - **Files:** `gameconfig/new-station.json`, `packages/game-config`, `station.service.ts`
   (`createStationForPlayer`), `packages/domain/test/scenarios/first-hour.test.ts`.
 - **Acceptance:** The scenario test passes and fails if costs are raised beyond the budget. A
@@ -2102,6 +2104,35 @@ multiplies its importance.
   (reuse or drop `rig_power` and `distance_multiplier`). Delete the unused `mining_rules` formulas
   from `asteroids.json` or implement them, so config, code and docs agree. Update the first-hour
   scenario of `P2-07` for the new haul.
+- **As built:** the two multipliers scale the mining rate, not the haul, as the descriptive
+  `dock_rate_formula` of the config had it: the haul stays the reservation of ADR-0010, so units
+  stay conserved, and better docks or a richer asteroid fill the cargo sooner. The new
+  `mining/rate.ts` holds `miningRateMultiplierForLevel` (the docks' stat at a level) and
+  `miningRateUnitsPerMin` (rig speed times docks multiplier times yield multiplier, rounded to the
+  millionth). `launchMiningOperation` takes `docksRateMultiplier` and the asteroid's
+  `yieldMultiplier` (`null` for a template the config no longer has, which counts as 1) and stores
+  the rate on the operation (`miningRateUnitsPerMin`). `arriveAtAsteroid` and
+  `recallMiningOperation` read it from the operation and no longer take the rig, so
+  `MiningRules` and `StationRules.mining` hold no rig and `stationRulesFromCatalog(catalog)` takes
+  no rig parameter. `asteroids.json` `mining_rules` keeps `rig_slot_stat` and gains
+  `mining_rate_stat` (`mining_rate_multiplier`), checked by the stat reference rule and required on
+  the docks by `miningDockRigConfig`; the cycle, yield and distance formulas, which no code
+  evaluated, are deleted. Migration `0019_mining_rate` adds
+  `mining_operations.mining_rate_units_per_min` (`double precision`, above 0 and finite; `60` for
+  existing rows, the rate the code applied to them) and drops `rig_power`, `distance_multiplier`
+  and `idempotency_key` with its index, which no code wrote (a mining command keeps its key in
+  `idempotency_keys`). The station snapshot gains `docks_mining_rate_units_per_min` (rig speed
+  times the docks' multiplier, `null` without built docks; `miningDocksCapacity` reads the slots and
+  the multiplier for the launch and the snapshot) and each active operation its
+  `mining_rate_units_per_min`. The asteroid panel shows the rate a rig sent now would get (the
+  docks' rate times the yield multiplier of the map, with the server's rounding), and the operation
+  card the rate its launch fixed. The first-hour scenario of `P2-07` is not on master yet, so its
+  item text now says how it times mining. The `scanner_integration` block and the scanner stats are
+  left to `P5-03` (D18). Tests: the table of hauls by template and docks level in
+  `mining/rate.test.ts`, rate tests in `transitions.test.ts`, varied rates in the property tests,
+  `game-config-mining.test.ts` (the domain copies against the real config),
+  `routes/mining-rate.routes.test.ts` (the panel's product equals the stored rate, and an upgrade
+  during the trip leaves the mining time unchanged), and the migration test.
 - **Files:** `packages/domain/src/mining`, `db/schema.ts`, migration, `gameconfig/asteroids.json`,
   `gameconfig/README.md`, scenario tests.
 - **Acceptance:** Table tests for hauls by template and dock level. The asteroid panel shows the

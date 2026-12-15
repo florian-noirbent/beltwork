@@ -360,7 +360,7 @@ This hook is the gameplay read-model orchestrator.
 Owns:
 
 - Station data: `inventory`, `buildings`, `buildableBuildings`, `playerStation` (also exposed as
-  `playerAnchor`), `miningRigCapacity`, `activeMiningOperations`
+  `playerAnchor`), `miningRigCapacity`, `docksMiningRateUnitsPerMin`, `activeMiningOperations`
 - Map data: `mapSnapshot`, `mapEntities`, selection refs
 - Loading/error state for map/station actions: `inventoryError`, `mapError`, `isMapLoading`,
   `isStationActionPending` (also exposed as `isBuildingPending`), `isShellRefreshPending`
@@ -462,8 +462,15 @@ Journal history screen responsibilities:
 `components/mining/MiningOperationCard.tsx` renders one mining operation, with a recall button,
 in the mining docks panel and the asteroid panel. While the rig mines, it shows the units the
 asteroid had left just after the launch reserved its haul (`asteroidRemainingUnitsAtLaunch`),
-which mining does not lower. Its progress maths (phase progress, live cargo, status label) lives
+which mining does not lower, and always the mining rate its launch fixed
+(`miningRateUnitsPerMin`). Its progress maths (phase progress, live cargo, status label) lives
 in `components/mining/miningOperationProgress.ts`.
+
+`components/mining/miningRate.ts` holds `launchMiningRateUnitsPerMin`, the rate a rig sent now
+would get at an asteroid: the docks' rate of the station snapshot (`docksMiningRateUnitsPerMin`)
+times the asteroid's yield multiplier, rounded to the millionth as the server rounds it
+(roadmap item `P5-02`). The asteroid panel shows it under the yield multiplier of a scanned
+asteroid, so the player sees the rate the launch will store.
 
 ## 11. Renderer + Panel Pattern
 

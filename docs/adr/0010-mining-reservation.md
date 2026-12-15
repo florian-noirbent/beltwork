@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-15
 - **Amended:** 2026-12-15 (mining settled on request and the map rule for a depleted asteroid,
-  `P5-09`, Consequences)
+  `P5-09`, Consequences); 2026-12-15 (the mining rate fixed at launch, `P5-02`, section 2)
 - **Roadmap decision:** D15 (when a mining outcome is fixed), decided by the owner on 2026-12-13 as
   option (a): at launch.
 - **Supersedes:** none
@@ -62,8 +62,12 @@ return reason is `asteroid_depleted` when the launch reserved the asteroid's las
 (`asteroid_remaining_units_at_launch` is `0`) and `cargo_full` otherwise. Neither transition reads,
 locks or writes the asteroid, so their result does not depend on when, or in which order, the
 worker handles the events. The return still reads the asteroid's template for its composition,
-which never changes. The mining speed still comes from the config until roadmap item `P5-02`
-stores the rate on the operation.
+which never changes. Since roadmap item `P5-02` the launch also fixes the mining rate, the rig's
+mining speed times the docks' rate multiplier at their level times the asteroid's yield
+multiplier, and stores it as `mining_rate_units_per_min`: the arrival times the mining phase from
+it and a recall counts the units mined with it, so neither reads the config or the docks. The
+rate changes how long the rig mines its reservation, never the reservation, so the conservation of
+section 5 is untouched.
 
 ### 3. A recall gives the unmined part back
 
