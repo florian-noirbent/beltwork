@@ -34,7 +34,7 @@ function createFakeDb(options: FakeDbOptions) {
     insertedInventoryValues: Array<{
       stationId: string
       resourceKey: string
-      amount: string
+      amount: number
     }> | null
   } = {
     insertedStationValues: null,
@@ -99,7 +99,7 @@ function createFakeDb(options: FakeDbOptions) {
 
       if (table === stationInventory) {
         return {
-          values(payload: Array<{ stationId: string; resourceKey: string; amount: string }>) {
+          values(payload: Array<{ stationId: string; resourceKey: string; amount: number }>) {
             captures.insertedInventoryValues = payload
             return Promise.resolve([])
           },
@@ -161,7 +161,7 @@ describe('createStationForPlayer', () => {
       testGameCatalog.config.newStation.startup_resources.map((resource) => ({
         stationId: 'st-new',
         resourceKey: resource.resource_key,
-        amount: String(resource.amount),
+        amount: resource.amount,
       })),
     )
   })

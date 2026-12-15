@@ -1,5 +1,7 @@
 import {
   assertStationState,
+  toQuantity,
+  type Quantity,
   type StationBuildingState,
   type StationInventory,
   type StationState,
@@ -61,16 +63,6 @@ function buildingChanged(before: StationBuildingState, after: StationBuildingSta
 }
 
 /**
- * Converts an inventory amount to the text that the `numeric` column takes.
- *
- * @param amount Finite, non-negative amount.
- * @returns Decimal text.
- */
-function amountText(amount: number): string {
-  return String(amount)
-}
-
-/**
  * `StationRepository` over the Drizzle schema. A state is stored in three tables: the station's
  * row in `stations` (`last_simulated_at`), its `station_buildings` rows and its
  * `station_inventory` rows.
@@ -84,9 +76,10 @@ function amountText(amount: number): string {
  * station was settled to, at which a settle applies its command (ADR-0003, section 2). A change
  * that the simulation dates earlier in the settled interval gets that instant as well.
  *
- * Inventory amounts are stored in a `numeric(20, 4)` column, so an amount with more than four
- * decimals is rounded by the database and loads back as another number. Roadmap item `P1-09`
- * makes quantities whole numbers.
+ * Inventory amounts are whole units in a `bigint` column that holds at most
+ * `Number.MAX_SAFE_INTEGER` (ADR-0004), so every amount round-trips exactly. The repository does
+ * not read or write the row's `consumption_remainder`: a new row takes its default of zero, and an
+ * update leaves it as it is. Roadmap item `P4-03` adds it to the aggregate.
  */
 export class DrizzleStationRepository implements StationRepository<Tx> {
   private readonly upgradeDurationMs: number
@@ -153,7 +146,9 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
       position: { x: stationRow.x, y: stationRow.y },
       lastSimulatedAt: stationRow.lastSimulatedAt.getTime(),
       buildings: buildingRows.map((row) => buildingFromRow(row, this.upgradeDurationMs)),
-      inventory: new Map(inventoryRows.map((row) => [row.resourceKey, Number(row.amount)])),
+      inventory: new Map(
+        inventoryRows.map((row) => [row.resourceKey, toQuantity(row.amount, row.resourceKey)]),
+      ),
     }
     assertStationState(state)
     return state
@@ -283,7 +278,7 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
         )
     }
 
-    const inserted: Array<[string, number]> = []
+    const inserted: Array<[string, Quantity]> = []
     for (const [resourceKey, amount] of next) {
       const before = loaded.get(resourceKey)
       if (before === undefined) {
@@ -291,7 +286,7 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
       } else if (before !== amount) {
         await tx
           .update(stationInventory)
-          .set({ amount: amountText(amount), updatedAt: writtenAt })
+          .set({ amount, updatedAt: writtenAt })
           .where(
             and(
               eq(stationInventory.stationId, stationId),
@@ -306,7 +301,7 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
         inserted.map(([resourceKey, amount]) => ({
           stationId,
           resourceKey,
-          amount: amountText(amount),
+          amount,
           createdAt: writtenAt,
           updatedAt: writtenAt,
         })),
