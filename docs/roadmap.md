@@ -2063,8 +2063,17 @@ is what creates trade.
   that runs dry on a resource of its own), row f of example 1 in `station/heat.test.ts` and
   `apps/api/src/game-config-heat.test.ts`, the gate on the real config in
   `apps/api/src/game-config-construction.test.ts`, the route and contract tests, and the schema and
-  reference rule tests. The station snapshot does not show the gate in a building's `next_level`
-  yet.
+  reference rule tests. The station snapshot does not show the gate in a building's `next_level`:
+  a factory at the level of life support still shows the next level and its cost, and the player
+  learns of the gate from the refusal. Showing it is part of `P4-06`. The review of this item
+  found the benchmark at its limit (about 16 ms at level 1, 40 ms at level 10 and 48 ms with
+  radiators at level 7, against 50 ms, on the same machine and day as the figures that follow; the
+  figures of `P4-04` were measured on another day) and made the fast path about a fifth cheaper
+  without changing what it computes: `FactoryFloor` keeps the consumption remainders in an array
+  by resource index instead of a map, tracks the storage use as a plain number (`NaN` once it
+  could be inexact), checks the supply of generators and life support in plain loops, and looks
+  at the capacity around a change only while a consumption instant is cached. The benchmark now
+  settles in about 13 ms, 32 ms and 38 ms, and its limit stays 50 ms.
 - **Files:** `packages/domain/src/construction/factory-gate.ts`, `blockers.ts`,
   `station/life-support.ts`, `efficiency.ts`, `factory-floor.ts`, `rules.ts`, the upgrade command,
   `gameconfig/buildings.json`, `packages/game-config`, `packages/contracts`, the station service.
@@ -2079,9 +2088,15 @@ is what creates trade.
   life support and storage panels show real numbers and the effect of the next level. Each factory
   job now carries its `slowdown_reason` (`low_power`, `too_hot`, `no_water`), chosen as section 7
   of ADR-0007 says, which the factory panel of `P3-06` already displays.
+  The snapshot also shows the life support gate, which `P4-05` left out: a factory whose next
+  level is above the level that life support allows says so (the allowed level, from
+  `allowedFactoryLevel`), so that the factory panel names the gate before the player asks for the
+  upgrade and gets `409 life_support_level_too_low`. How the snapshot carries it (a field of
+  `next_level` or of the building) is decided in this item.
 - **Files:** contracts, snapshot mapper, `apps/web/src/components/station/StationLayout.tsx`, the
   four panels, `FactoryPanel`.
-- **Acceptance:** Route test for the new fields. Component tests for normal, throttled, dry and
+- **Acceptance:** Route test for the new fields, with a factory at the level of life support.
+  Component tests for normal, throttled, dry and
   over-capacity states, and for a factory panel that names the reason it is slow. `docs/route.md` and `docs/web_architecture.md` updated.
 - **Depends on:** P4-04, P4-05, P3-06. **Lane:** D.
 

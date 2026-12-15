@@ -164,10 +164,11 @@ export class FactoryFloor {
   private readonly capacityCm3: number
   /**
    * Storage use of the amounts in cm3, kept up to date by every change of an amount so that a check
-   * costs one comparison. It is `null` once a sum or a change leaves the safe integer range, where
-   * it could no longer be exact; every check then sums the amounts again (`exceedsCapacity`).
+   * costs one comparison. It is `NaN` once a sum or a change leaves the safe integer range, where
+   * it could no longer be exact; every check then sums the amounts again (`exceedsCapacity`). `NaN`
+   * rather than `null` keeps the field a plain number, which the fast path writes at every change.
    */
-  private useCm3: number | null = 0
+  private useCm3 = 0
   /** Whether the station has a row for each resource. */
   private readonly present: boolean[] = []
   /** Resources without a row that the floor added, in the order it added them. */
@@ -176,8 +177,11 @@ export class FactoryFloor {
   private readonly storage: StorageRules
   /** The resources the station burns, with their rates. */
   private readonly burns: FloorBurn[] = []
-  /** Consumption remainder of each resource the station burns, by resource index. */
-  private readonly remainders = new Map<number, number>()
+  /**
+   * Consumption remainder of each resource, by resource index, in millionths of a unit. A resource
+   * the station does not burn holds 0, and the floor never changes it.
+   */
+  private readonly remainders: number[] = []
   private remaindersChanged = false
   /** The instant the floor is at: the state's `lastSimulatedAt`, and later once it burns. */
   private at: number
@@ -211,7 +215,7 @@ export class FactoryFloor {
       const resource = this.indexOf(resourceKey)
       this.burns.push({ resource, rate })
       this.burned[resource] = true
-      this.remainders.set(resource, state.consumptionRemainders.get(resourceKey) ?? 0)
+      this.remainders[resource] = state.consumptionRemainders.get(resourceKey) ?? 0
     }
     for (const building of state.buildings) {
       if (building.job !== null) {
@@ -257,7 +261,11 @@ export class FactoryFloor {
       if (job.cycleEnd === null || job.cycleEnd > at) {
         continue
       }
-      job.outputs.forEach((output, line) => {
+      for (let line = 0; line < job.outputs.length; line += 1) {
+        const output = job.outputs[line]
+        if (output === undefined) {
+          continue
+        }
         const { added, remainder } = cycleOutput(
           output.amount,
           job.cycleOutputPermille,
@@ -265,7 +273,7 @@ export class FactoryFloor {
         )
         job.remainders[line] = remainder
         this.add(output.resource, added)
-      })
+      }
       job.cyclesCompleted += 1
       job.cycleEnd = null
       if (job.original.targetCycles !== null && job.cyclesCompleted >= job.original.targetCycles) {
@@ -361,8 +369,8 @@ export class FactoryFloor {
     this.loads ??= this.computeLoads()
     if (
       this.loads.fullWhileSupplied &&
-      this.loads.generators.every(this.isSupplied) &&
-      this.loads.lifeSupport.every(this.isSupplied)
+      this.allSupplied(this.loads.generators) &&
+      this.allSupplied(this.loads.lifeSupport)
     ) {
       return
     }
@@ -399,7 +407,7 @@ export class FactoryFloor {
    */
   private stationPermille(): number {
     const loads = (this.loads ??= this.computeLoads())
-    if (!loads.lifeSupport.every(this.isSupplied)) {
+    if (!this.allSupplied(loads.lifeSupport)) {
       return this.rules.efficiencyFloorPermille
     }
     const states = this.loadStates(loads)
@@ -456,9 +464,19 @@ export class FactoryFloor {
    * Whether a generator or life support is supplied: every resource it consumes has fuel, whole
    * units or a consumption remainder (ADR-0007, section 6).
    */
-  private readonly isSupplied = (consumer: FloorConsumer): boolean => {
+  private isSupplied(consumer: FloorConsumer): boolean {
     for (const resource of consumer.resources) {
-      if ((this.amounts[resource] ?? 0) === 0 && (this.remainders.get(resource) ?? 0) === 0) {
+      if ((this.amounts[resource] ?? 0) === 0 && (this.remainders[resource] ?? 0) === 0) {
+        return false
+      }
+    }
+    return true
+  }
+
+  /** Whether every one of some generators or life support buildings is supplied. */
+  private allSupplied(consumers: readonly FloorConsumer[]): boolean {
+    for (const consumer of consumers) {
+      if (!this.isSupplied(consumer)) {
         return false
       }
     }
@@ -549,7 +567,7 @@ export class FactoryFloor {
     this.at = at
     for (const { resource, rate } of this.burns) {
       const amount = this.amounts[resource] ?? 0
-      const remainderMillionths = this.remainders.get(resource) ?? 0
+      const remainderMillionths = this.remainders[resource] ?? 0
       if (amount === 0 && remainderMillionths === 0) {
         continue
       }
@@ -561,7 +579,7 @@ export class FactoryFloor {
       )
       this.add(resource, after.amount - amount, true)
       if (after.remainderMillionths !== remainderMillionths) {
-        this.remainders.set(resource, after.remainderMillionths)
+        this.remainders[resource] = after.remainderMillionths
         this.remaindersChanged = true
       }
     }
@@ -658,8 +676,9 @@ export class FactoryFloor {
    */
   private consumptionRemainders(): Map<string, number> {
     const remainders = new Map(this.state.consumptionRemainders)
-    for (const [resource, remainder] of this.remainders) {
+    for (const { resource } of this.burns) {
       const resourceKey = this.resourceKeys[resource] ?? ''
+      const remainder = this.remainders[resource] ?? 0
       if (remainder === 0) {
         remainders.delete(resourceKey)
       } else {
@@ -679,6 +698,7 @@ export class FactoryFloor {
     this.indexByKey.set(resourceKey, index)
     this.resourceKeys.push(resourceKey)
     this.amounts.push(amount)
+    this.remainders.push(0)
     this.volumesCm3.push(unitVolumeCm3(resourceKey, this.storage))
     this.present.push(present)
     return index
@@ -724,7 +744,9 @@ export class FactoryFloor {
     if (amount === 0) {
       return
     }
-    const wasOver = !burn && this.burns.length > 0 && this.isOverCapacity()
+    // Only a change that is not a burn can move the cached instant, and only while one is cached.
+    const mayMove = !burn && this.burns.length > 0 && this.consumptionChange !== undefined
+    const moves = mayMove && (this.burned[resource] === true || this.isOverCapacity())
     this.amounts[resource] = (this.amounts[resource] ?? 0) + amount
     this.trackUse(amount * (this.volumesCm3[resource] ?? 0))
     if (this.present[resource] !== true) {
@@ -732,27 +754,21 @@ export class FactoryFloor {
       this.added.push(resource)
     }
     this.inventoryChanged = true
-    if (
-      !burn &&
-      this.burns.length > 0 &&
-      (this.burned[resource] === true || wasOver || this.isOverCapacity())
-    ) {
+    if (moves || (mayMove && this.isOverCapacity())) {
       this.consumptionChange = undefined
     }
   }
 
   /** Adds a change of the storage use, or stops tracking the use when it would be inexact. */
   private trackUse(changeCm3: number): void {
-    if (this.useCm3 === null) {
-      return
-    }
+    // Once the use is `NaN` the sum is `NaN` too, so it stays untracked.
     const next = this.useCm3 + changeCm3
-    this.useCm3 = Number.isSafeInteger(changeCm3) && Number.isSafeInteger(next) ? next : null
+    this.useCm3 = Number.isSafeInteger(changeCm3) && Number.isSafeInteger(next) ? next : Number.NaN
   }
 
   /** Whether the amounts need more room than the capacity (ADR-0007, section 8). */
   private isOverCapacity(): boolean {
-    return this.useCm3 === null
+    return Number.isNaN(this.useCm3)
       ? exceedsCapacity(this.amounts, this.volumesCm3, this.capacityCm3)
       : this.useCm3 > this.capacityCm3
   }
@@ -765,7 +781,7 @@ export class FactoryFloor {
     let earliest: number | null = null
     for (const { resource, rate } of this.burns) {
       const fuel =
-        (this.amounts[resource] ?? 0) * MILLIONTHS_PER_UNIT + (this.remainders.get(resource) ?? 0)
+        (this.amounts[resource] ?? 0) * MILLIONTHS_PER_UNIT + (this.remainders[resource] ?? 0)
       if (fuel <= 0) {
         continue
       }
@@ -795,7 +811,7 @@ export class FactoryFloor {
     return this.burns.map(({ resource, rate }) => ({
       fuel:
         BigInt(this.amounts[resource] ?? 0) * BigInt(MILLIONTHS_PER_UNIT) +
-        BigInt(this.remainders.get(resource) ?? 0),
+        BigInt(this.remainders[resource] ?? 0),
       rate,
       volumeCm3: this.volumesCm3[resource] ?? 0,
     }))

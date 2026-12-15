@@ -1096,10 +1096,11 @@ constraints and the market to it.
   support are supplied, and gives the floor while life support is dry. Below full speed it keeps
   the factor of the last combination of running jobs and supplied generators, and each job the duration of its last factor. 30 days of a refinery
   feeding an assembler that takes water, with a reactor and life support burning it and radiators
-  that keep the factor at full speed, settle in about 15 ms at level 1 and 35 ms at level 10, and
-  in about 40 ms at level 10 with radiators at level 7, which hold the factor at 937
-  (`station/simulate.bench.ts`, `npm run bench -w @beltwork/domain`; before `P4-03`, without the
-  burn, about 7 ms and 18 ms). The journal
+  that keep the factor at full speed, settle in about 13 ms at level 1 and 32 ms at level 10, and
+  in about 38 ms at level 10 with radiators at level 7, which hold the factor at 937
+  (`station/simulate.bench.ts`, `npm run bench -w @beltwork/domain`, which fails above 50 ms;
+  measured on a quiet machine, and a busy one can double them; before `P4-03`, without the burn,
+  about 7 ms and 18 ms). The journal
   records the changes of a job, not its cycles (`P3-07`): `FactoryFloor` writes a
   `factory_batch_finished` entry when a batch reaches its target, and a `factory_blocked` entry
   when the start pass blocks a job that was not blocked for that reason already, so a job that
