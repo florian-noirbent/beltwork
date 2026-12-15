@@ -38,8 +38,8 @@ export interface MiningRigReturnedEntry {
 
 /**
  * Something that happened to a mining operation by itself, for the player's journal. Like a
- * `StationJournalEntry`, it says what happened and when, and the application turns it into a
- * journal row. Roadmap item `P5-09` adds these kinds to `StationJournalEntry` when mining joins the
- * station simulation.
+ * `StationJournalEntry`, of which it is a part since mining joined the station simulation
+ * (roadmap item `P5-09`), it says what happened and when, and the application turns it into a
+ * journal row.
  */
 export type MiningJournalEntry = MiningRigArrivedEntry | MiningRigReturnedEntry
