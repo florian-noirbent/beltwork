@@ -92,7 +92,7 @@ jobs:
       # The API tests need PostgreSQL and run in their own job. Add every new workspace here.
       - run: >-
           npm test --workspace @beltwork/web --workspace @beltwork/contracts
-          --workspace @beltwork/game-config
+          --workspace @beltwork/game-config --workspace @beltwork/domain
 
   api-test:
     name: API tests

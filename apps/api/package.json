@@ -22,6 +22,7 @@
   "type": "module",
   "dependencies": {
     "@beltwork/contracts": "0.1.0",
+    "@beltwork/domain": "0.1.0",
     "@beltwork/game-config": "0.1.0",
     "@fastify/cors": "^11.4.3",
     "@fastify/rate-limit": "^11.3.0",
