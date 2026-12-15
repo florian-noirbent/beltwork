@@ -208,7 +208,8 @@ const handlerClockRestrictions = [
  * - `apps/web`: React client (browser globals, React hooks and refresh rules).
  * - `apps/api`: Fastify API, with type-aware rules for `apps/api/src`. All source code but the clock
  *   implementation, scripts and tests reads the time from the injected clock only, and event
- *   handlers do not read it at all.
+ *   handlers do not read it at all. Application code (`src/application`) imports no SQL, Drizzle,
+ *   `pg`, Fastify or adapter module.
  * - `packages/game-config`: config schemas and loader, with type-aware rules.
  * - `packages/contracts`: HTTP schemas shared by the API and the web client, with type-aware
  *   rules. It runs in both, so it gets no Node or browser globals.
@@ -300,6 +301,27 @@ export default defineConfig([
     ignores: ['**/*.test.ts'],
     rules: {
       'no-restricted-syntax': ['error', ...clockSyntaxRestrictions, ...handlerClockRestrictions],
+    },
+  },
+
+  {
+    // Roadmap section 3.1: application code depends on the domain, contracts and port interfaces,
+    // never on SQL, Drizzle, `pg`, Fastify or the adapters that implement its ports.
+    name: 'beltwork/api-application',
+    files: ['apps/api/src/application/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^(drizzle-orm|pg|fastify)(/|$)|/(db|infra|routes|http)/',
+              message:
+                'Application code may not import SQL, Fastify or adapters: declare a port in application/ports and implement it in infra/.',
+            },
+          ],
+        },
+      ],
     },
   },
 
