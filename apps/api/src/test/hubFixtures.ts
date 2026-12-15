@@ -100,6 +100,7 @@ export function commitTestHubTrade(
         stockAfter: line.stockAfter,
         spotPriceBefore: null,
         spotPriceAfter: line.spotPriceAfter,
+        previousParameters: null,
         occurredAt,
       })),
     )

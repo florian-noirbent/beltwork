@@ -47,7 +47,7 @@ export type BootstrapHubsReport = {
  * 4. insert each configured commodity that is missing, with its stock at `target_stock`;
  * 5. for each stored commodity whose parameters differ from the config, store the new parameters,
  *    leave the stock as it is, and append one `retune` row to `hub_trades` with the spot price at
- *    that stock before and after.
+ *    that stock before and after and the parameters it replaced.
  *
  * It never changes a stock and never deletes anything: a hub or a commodity removed from the config
  * keeps its rows and is no longer traded. Running it again with the same config changes nothing, and
@@ -118,6 +118,7 @@ export async function bootstrapHubs<TTx>(
           stockAfter: existing.stock,
           spotPriceBefore: retuned.spotPriceBefore,
           spotPriceAfter: retuned.spotPriceAfter,
+          previousParameters: existing.parameters,
           occurredAt: input.effectiveAt,
         })
         report.retunedCommodities.push(retuned)

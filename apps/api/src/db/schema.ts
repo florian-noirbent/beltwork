@@ -613,7 +613,8 @@ export const hubCommodities = pgTable(
  * What happened to a hub stock, in commit order (`id`): one row per trade line (`sale` or
  * `purchase`, written by the trip commit of roadmap item `P6-05`) and one `retune` row per change of
  * a commodity's parameters (ADR-0009, section 4). The spot price after the row is stored, never
- * derived later, so a change of parameters does not rewrite the past. No column names a player or
+ * derived later, so a change of parameters does not rewrite the past, and a `retune` row keeps the
+ * parameters it replaced, so the rows can be priced again in commit order (`P6-09`). No column names a player or
  * a station.
  */
 export const hubTrades = pgTable(
@@ -634,6 +635,17 @@ export const hubTrades = pgTable(
     spotPriceBefore: doublePrecision('spot_price_before'),
     /** Spot price at `stock_after`, under the parameters in force after the row. */
     spotPriceAfter: doublePrecision('spot_price_after').notNull(),
+    /**
+     * The parameters a `retune` replaced, those in force until the row; `null` for a trade. The
+     * parameters in force after the last `retune` are in `hub_commodities`, so the history gives the
+     * parameters of every period, and the first `previous_target_stock` is the seed.
+     */
+    previousTargetStock: bigint('previous_target_stock', { mode: 'number' }),
+    previousMaxStock: bigint('previous_max_stock', { mode: 'number' }),
+    previousBasePrice: bigint('previous_base_price', { mode: 'number' }),
+    previousElasticity: doublePrecision('previous_elasticity'),
+    previousSpread: doublePrecision('previous_spread'),
+    previousHubBuys: boolean('previous_hub_buys'),
     /** Effective time of the commit or of the bootstrap run that wrote the row. */
     occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
   },
@@ -652,6 +664,10 @@ export const hubTrades = pgTable(
     check(
       'hub_trades_quantity_chk',
       sql`case when ${table.kind} = 'retune' then ${table.quantity} = 0 and ${table.totalCredits} = 0 and ${table.spotPriceBefore} is not null else ${table.quantity} >= 1 and ${table.totalCredits} >= 0 and ${table.spotPriceBefore} is null end`,
+    ),
+    check(
+      'hub_trades_previous_parameters_chk',
+      sql`num_nulls(${table.previousTargetStock}, ${table.previousMaxStock}, ${table.previousBasePrice}, ${table.previousElasticity}, ${table.previousSpread}, ${table.previousHubBuys}) = case when ${table.kind} = 'retune' then 0 else 6 end`,
     ),
     check(
       'hub_trades_amounts_chk',

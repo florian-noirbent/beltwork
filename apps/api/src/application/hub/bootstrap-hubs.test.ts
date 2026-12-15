@@ -250,6 +250,7 @@ describe('bootstrapHubs', () => {
           stockAfter: 130,
           spotPriceBefore,
           spotPriceAfter,
+          previousParameters: moved.parameters,
           occurredAt: later,
         },
       ])
@@ -288,6 +289,31 @@ describe('bootstrapHubs', () => {
 
     expect(report).toEqual({ createdHubs: [], createdCommodities: 0, retunedCommodities: [] })
     expect(state.commodities.get(key('ares_depot', 'metals'))).toEqual(metals)
+  })
+
+  it('keeps the rows of a hub removed from the config, and restores both when they are listed again', async () => {
+    const state = new InMemoryHubs()
+    await bootstrapHubs(state.deps(), { hubs: config(ARES, RELAY), effectiveAt: T0 })
+    const water = state.commodities.get(key('ares_depot', 'water'))!
+    state.commodities.set(key('ares_depot', 'water'), { ...water, stock: 130 })
+
+    const removed = await bootstrapHubs(state.deps(), { hubs: config(RELAY), effectiveAt: T0 })
+
+    expect(removed).toEqual({ createdHubs: [], createdCommodities: 0, retunedCommodities: [] })
+    expect(state.hubs.has('ares_depot')).toBe(true)
+    expect(state.stock('ares_depot', 'water')).toBe(130)
+
+    const listedAgain = await bootstrapHubs(state.deps(), {
+      hubs: config(aresWith({ base_price: 60 }), RELAY),
+      effectiveAt: T0,
+    })
+
+    expect(listedAgain.createdHubs).toEqual([])
+    expect(listedAgain.createdCommodities).toBe(0)
+    expect(listedAgain.retunedCommodities.map(({ resourceId }) => resourceId)).toEqual(['water'])
+    expect(state.stock('ares_depot', 'water')).toBe(130)
+    expect(state.commodities.get(key('ares_depot', 'water'))?.parameters.basePrice).toBe(60)
+    expect(state.trades).toHaveLength(1)
   })
 
   it('fails when a hub cannot be locked after it was ensured', async () => {

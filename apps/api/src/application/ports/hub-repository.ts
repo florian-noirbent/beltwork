@@ -47,6 +47,11 @@ export interface HubTradeRecord {
   readonly spotPriceBefore: number | null
   /** The spot price at `stockAfter`, under the parameters in force after the row. */
   readonly spotPriceAfter: number
+  /**
+   * The parameters a `retune` replaced, those in force until the row; `null` for a trade. With the
+   * parameters stored on the commodity, they give the parameters of every period of the history.
+   */
+  readonly previousParameters: StoredHubParameters | null
   /** Effective time of the commit or of the bootstrap run that wrote the row. */
   readonly occurredAt: Date
 }

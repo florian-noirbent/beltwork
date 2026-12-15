@@ -81,8 +81,16 @@ export class DrizzleHubRepository implements HubRepository<Tx> {
 
   async appendTrades(tx: Tx, records: readonly HubTradeRecord[]): Promise<void> {
     // One statement per row keeps the identity order equal to the order given.
-    for (const record of records) {
-      await tx.insert(hubTrades).values({ ...record })
+    for (const { previousParameters: previous, ...row } of records) {
+      await tx.insert(hubTrades).values({
+        ...row,
+        previousTargetStock: previous?.targetStock ?? null,
+        previousMaxStock: previous?.maxStock ?? null,
+        previousBasePrice: previous?.basePrice ?? null,
+        previousElasticity: previous?.elasticity ?? null,
+        previousSpread: previous?.spread ?? null,
+        previousHubBuys: previous?.hubBuys ?? null,
+      })
     }
   }
 }

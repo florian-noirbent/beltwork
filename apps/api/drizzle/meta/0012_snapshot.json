@@ -1,5 +1,5 @@
 {
-  "id": "b1005388-26e0-490b-9632-801e97b70f11",
+  "id": "762a6143-c9a7-4312-87e6-3eb87058d806",
   "prevId": "ba76d28a-90ff-4a69-b27e-68412c6332ba",
   "version": "7",
   "dialect": "postgresql",
@@ -830,6 +830,42 @@
           "primaryKey": false,
           "notNull": true
         },
+        "previous_target_stock": {
+          "name": "previous_target_stock",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "previous_max_stock": {
+          "name": "previous_max_stock",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "previous_base_price": {
+          "name": "previous_base_price",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "previous_elasticity": {
+          "name": "previous_elasticity",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "previous_spread": {
+          "name": "previous_spread",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "previous_hub_buys": {
+          "name": "previous_hub_buys",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
         "occurred_at": {
           "name": "occurred_at",
           "type": "timestamp with time zone",
@@ -896,6 +932,10 @@
         "hub_trades_quantity_chk": {
           "name": "hub_trades_quantity_chk",
           "value": "case when \"hub_trades\".\"kind\" = 'retune' then \"hub_trades\".\"quantity\" = 0 and \"hub_trades\".\"total_credits\" = 0 and \"hub_trades\".\"spot_price_before\" is not null else \"hub_trades\".\"quantity\" >= 1 and \"hub_trades\".\"total_credits\" >= 0 and \"hub_trades\".\"spot_price_before\" is null end"
+        },
+        "hub_trades_previous_parameters_chk": {
+          "name": "hub_trades_previous_parameters_chk",
+          "value": "num_nulls(\"hub_trades\".\"previous_target_stock\", \"hub_trades\".\"previous_max_stock\", \"hub_trades\".\"previous_base_price\", \"hub_trades\".\"previous_elasticity\", \"hub_trades\".\"previous_spread\", \"hub_trades\".\"previous_hub_buys\") = case when \"hub_trades\".\"kind\" = 'retune' then 0 else 6 end"
         },
         "hub_trades_amounts_chk": {
           "name": "hub_trades_amounts_chk",

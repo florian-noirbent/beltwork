@@ -182,6 +182,12 @@ describe.runIf(runDbTests)('hub state bootstrap on the database', () => {
           stockAfter: moved.stock,
           spotPriceBefore,
           spotPriceAfter,
+          previousTargetStock: moved.targetStock,
+          previousMaxStock: moved.maxStock,
+          previousBasePrice: moved.basePrice,
+          previousElasticity: moved.elasticity,
+          previousSpread: moved.spread,
+          previousHubBuys: moved.hubBuys,
           occurredAt: T1,
         },
       ])
@@ -192,6 +198,94 @@ describe.runIf(runDbTests)('hub state bootstrap on the database', () => {
       expect(await snapshotHubState()).toEqual(before)
     },
   )
+
+  it('keeps the stock of a commodity and of a hub removed from the config, unlisted and not traded, and lists them again with it', async () => {
+    await clearTestDatabase()
+    await bootstrapTestHubs()
+    const [sale] = await commitTestHubTrade(
+      HUB_ID,
+      [{ resourceId: RESOURCE_ID, side: 'sale', quantity: 750 }],
+      T0,
+    )
+    const before = await snapshotHubState()
+    const withoutCommodity: typeof testHubsConfig = {
+      ...testHubsConfig,
+      hubs: testHubsConfig.hubs.map((hub) =>
+        hub.id !== HUB_ID
+          ? hub
+          : {
+              ...hub,
+              commodities: hub.commodities.filter(
+                (commodity) => commodity.resource_id !== RESOURCE_ID,
+              ),
+            },
+      ),
+    }
+    const withoutHub: typeof testHubsConfig = {
+      ...testHubsConfig,
+      hubs: testHubsConfig.hubs.filter((hub) => hub.id !== HUB_ID),
+    }
+    const reader = '00000000-0000-4000-8000-000000000000'
+    const marketOf = (hubs: typeof testHubsConfig) =>
+      getHubMarketForPlayer(
+        { db, catalog: { ...testGameCatalog, config: { ...testGameCatalog.config, hubs } } },
+        reader,
+      )
+
+    const nothing = { createdHubs: [], createdCommodities: 0, retunedCommodities: [] }
+    expect(await bootstrapTestHubs(withoutCommodity, T1)).toEqual(nothing)
+    expect(await snapshotHubState()).toEqual(before)
+    const unlisted = (await marketOf(withoutCommodity)).hubs.find((hub) => hub.id === HUB_ID)
+    expect(unlisted?.commodities.map((commodity) => commodity.resource_id)).not.toContain(
+      RESOURCE_ID,
+    )
+    await expect(
+      commitTestHubTrade(
+        HUB_ID,
+        [{ resourceId: RESOURCE_ID, side: 'purchase', quantity: 1 }],
+        T1,
+        withoutCommodity,
+      ),
+    ).rejects.toThrow('commodity_not_traded')
+
+    expect(await bootstrapTestHubs(withoutHub, T1)).toEqual(nothing)
+    expect(await snapshotHubState()).toEqual(before)
+    expect((await marketOf(withoutHub)).hubs.map((hub) => hub.id)).not.toContain(HUB_ID)
+
+    expect(await bootstrapTestHubs(testHubsConfig, T1)).toEqual(nothing)
+    expect(await snapshotHubState()).toEqual(before)
+    const listedAgain = (await marketOf(testHubsConfig)).hubs
+      .find((hub) => hub.id === HUB_ID)
+      ?.commodities.find((commodity) => commodity.resource_id === RESOURCE_ID)
+    expect(listedAgain).toMatchObject({
+      stock_units: sale.stockAfter,
+      spot_price_credits: sale.spotPriceAfter,
+    })
+  })
+
+  it('creates each row once and writes one retune row when two runs happen at once', async () => {
+    await clearTestDatabase()
+
+    const created = await Promise.all([bootstrapTestHubs(), bootstrapTestHubs()])
+
+    const configured = testHubsConfig.hubs.flatMap((hub) => hub.commodities)
+    expect(created.flatMap((report) => report.createdHubs).sort()).toEqual(
+      testHubsConfig.hubs.map((hub) => hub.id).sort(),
+    )
+    expect(created[0].createdCommodities + created[1].createdCommodities).toBe(configured.length)
+    const state = await snapshotHubState()
+    expect(state.commodities).toHaveLength(configured.length)
+    expect(state.accounts).toHaveLength(testHubsConfig.hubs.length)
+
+    const retunedConfig = hubsConfigWith(HUB_ID, RESOURCE_ID, { spread: 0.2 })
+    const retuned = await Promise.all([
+      bootstrapTestHubs(retunedConfig, T1),
+      bootstrapTestHubs(retunedConfig, T1),
+    ])
+
+    expect(retuned.flatMap((report) => report.retunedCommodities)).toHaveLength(1)
+    expect((await snapshotHubState()).trades).toHaveLength(1)
+  })
 
   it('stores hub_buys false as a retune, and the market then shows that the hub buys none of it', async () => {
     await clearTestDatabase()

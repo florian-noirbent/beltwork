@@ -30,6 +30,16 @@ const PARAMETERS: StoredHubParameters = {
   hubBuys: true,
 }
 
+/** The parameters a retune replaced: every value differs from `PARAMETERS`. */
+const PREVIOUS_PARAMETERS: StoredHubParameters = {
+  targetStock: 8_000,
+  maxStock: 16_000,
+  basePrice: 90,
+  elasticity: 0.75,
+  spread: 0.2,
+  hubBuys: false,
+}
+
 function commodity(
   hubId: string,
   resourceId: string,
@@ -99,7 +109,7 @@ describe.runIf(runDbTests)('DrizzleHubRepository', () => {
     ])
   })
 
-  it('appends history rows in the order given, the retune with its price before', async () => {
+  it('appends history rows in the order given, the retune with its price before and the parameters it replaced', async () => {
     await clearTestDatabase()
     await seedHub('ares_depot', ['water', 'metals'])
     const records: HubTradeRecord[] = [
@@ -112,6 +122,7 @@ describe.runIf(runDbTests)('DrizzleHubRepository', () => {
         stockAfter: 10_100,
         spotPriceBefore: null,
         spotPriceAfter: 99.0,
+        previousParameters: null,
         occurredAt: T0,
       },
       {
@@ -123,6 +134,7 @@ describe.runIf(runDbTests)('DrizzleHubRepository', () => {
         stockAfter: 10_000,
         spotPriceBefore: 100,
         spotPriceAfter: 120.5,
+        previousParameters: PREVIOUS_PARAMETERS,
         occurredAt: T0,
       },
     ]
@@ -131,7 +143,18 @@ describe.runIf(runDbTests)('DrizzleHubRepository', () => {
     await db.transaction((tx) => repository.appendTrades(tx, []))
 
     const rows = await db.select().from(hubTrades).orderBy(asc(hubTrades.id))
-    expect(rows).toEqual(records.map((record) => ({ id: expect.any(Number) as number, ...record })))
+    expect(rows).toEqual(
+      records.map(({ previousParameters: previous, ...record }) => ({
+        id: expect.any(Number) as number,
+        ...record,
+        previousTargetStock: previous?.targetStock ?? null,
+        previousMaxStock: previous?.maxStock ?? null,
+        previousBasePrice: previous?.basePrice ?? null,
+        previousElasticity: previous?.elasticity ?? null,
+        previousSpread: previous?.spread ?? null,
+        previousHubBuys: previous?.hubBuys ?? null,
+      })),
+    )
     expect(rows.map((row) => row.id)).toEqual([1, 2])
   })
 
@@ -153,15 +176,32 @@ describe.runIf(runDbTests)('DrizzleHubRepository', () => {
     it('refuses a retune row that moves units or credits, and a trade row of zero units', async () => {
       await clearTestDatabase()
       await seedHub('ares_depot')
-      const insert = `insert into hub_trades (hub_id, resource_id, kind, quantity, total_credits, stock_after, spot_price_before, spot_price_after, occurred_at)
+      const previous = `previous_target_stock, previous_max_stock, previous_base_price, previous_elasticity, previous_spread, previous_hub_buys`
+      const retune = `insert into hub_trades (hub_id, resource_id, kind, quantity, total_credits, stock_after, spot_price_before, spot_price_after, occurred_at, ${previous})
+        values ('ares_depot', 'water', 'retune', $1, $2, 10000, $3, 100, now(), 10000, 20000, 100, 1, 0.1, true)`
+      const trade = `insert into hub_trades (hub_id, resource_id, kind, quantity, total_credits, stock_after, spot_price_before, spot_price_after, occurred_at)
         values ('ares_depot', 'water', $1, $2, $3, 10000, $4, 100, now())`
 
-      await expectRefused(insert, ['retune', 1, 0, 100])
-      await expectRefused(insert, ['retune', 0, 5, 100])
-      await expectRefused(insert, ['retune', 0, 0, null])
-      await expectRefused(insert, ['sale', 0, 0, null])
-      await expectRefused(insert, ['purchase', 1, 10, 100])
-      await expect(pool.query(insert, ['purchase', 1, 10, null])).resolves.toBeDefined()
+      await expectRefused(retune, [1, 0, 100])
+      await expectRefused(retune, [0, 5, 100])
+      await expectRefused(retune, [0, 0, null])
+      await expect(pool.query(retune, [0, 0, 100])).resolves.toBeDefined()
+      await expectRefused(trade, ['sale', 0, 0, null])
+      await expectRefused(trade, ['purchase', 1, 10, 100])
+      await expect(pool.query(trade, ['purchase', 1, 10, null])).resolves.toBeDefined()
+    })
+
+    it('refuses a retune row without all the parameters it replaced, and a trade row with any', async () => {
+      await clearTestDatabase()
+      await seedHub('ares_depot')
+      const insert = `insert into hub_trades (hub_id, resource_id, kind, quantity, total_credits, stock_after, spot_price_before, spot_price_after, occurred_at,
+          previous_target_stock, previous_max_stock, previous_base_price, previous_elasticity, previous_spread, previous_hub_buys)
+        values ('ares_depot', 'water', $1, $2, 0, 10000, $3, 100, now(), $4, 20000, 100, 1, 0.1, $5)`
+
+      await expectRefused(insert, ['retune', 0, 100, null, true])
+      await expectRefused(insert, ['retune', 0, 100, 10000, null])
+      await expectRefused(insert, ['sale', 1, null, 10000, true])
+      await expect(pool.query(insert, ['retune', 0, 100, 10000, true])).resolves.toBeDefined()
     })
 
     it('refuses a history row for a commodity the hub does not have', async () => {

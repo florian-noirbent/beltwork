@@ -25,8 +25,15 @@ CREATE TABLE "hub_trades" (
 	"stock_after" bigint NOT NULL,
 	"spot_price_before" double precision,
 	"spot_price_after" double precision NOT NULL,
+	"previous_target_stock" bigint,
+	"previous_max_stock" bigint,
+	"previous_base_price" bigint,
+	"previous_elasticity" double precision,
+	"previous_spread" double precision,
+	"previous_hub_buys" boolean,
 	"occurred_at" timestamp with time zone NOT NULL,
 	CONSTRAINT "hub_trades_quantity_chk" CHECK (case when "hub_trades"."kind" = 'retune' then "hub_trades"."quantity" = 0 and "hub_trades"."total_credits" = 0 and "hub_trades"."spot_price_before" is not null else "hub_trades"."quantity" >= 1 and "hub_trades"."total_credits" >= 0 and "hub_trades"."spot_price_before" is null end),
+	CONSTRAINT "hub_trades_previous_parameters_chk" CHECK (num_nulls("hub_trades"."previous_target_stock", "hub_trades"."previous_max_stock", "hub_trades"."previous_base_price", "hub_trades"."previous_elasticity", "hub_trades"."previous_spread", "hub_trades"."previous_hub_buys") = case when "hub_trades"."kind" = 'retune' then 0 else 6 end),
 	CONSTRAINT "hub_trades_amounts_chk" CHECK ("hub_trades"."quantity" <= 9007199254740991 and "hub_trades"."total_credits" <= 9007199254740991 and "hub_trades"."stock_after" >= 0 and "hub_trades"."stock_after" <= 9007199254740991)
 );
 --> statement-breakpoint
