@@ -1,0 +1,145 @@
+import type { StationSnapshotResponse } from '@beltwork/contracts'
+import { and, eq } from 'drizzle-orm'
+import type { FastifyInstance } from 'fastify'
+import { describe, expect, it } from 'vitest'
+import { db, pool } from '../db/client.js'
+import { asteroid, stationInventory } from '../db/schema.js'
+import { getSessionCookiePair } from '../test/sessionCookie.js'
+import { buildLaunchSupport, buildReactor, buildStorage } from '../test/stationFixtures.js'
+import { createTestClock } from '../test/testClock.js'
+import { clearTestDatabase } from '../test/testDatabase.js'
+import { buildTestServerWithServices } from '../test/testServer.js'
+
+/**
+ * Power and water on a mining launch (roadmap item `P4-03`, ADR-0007, sections 4, 6 and 10): while
+ * `station_constraints.launch_power_check` is on, as in the repository config, a launch is refused
+ * with `409 insufficient_power` when the station generates less than its buildings other than the
+ * factories draw with the new rig away. A reactor burns water, and a dry reactor gives its baseline,
+ * which carries the launch. The domain tests cover the check while it is off.
+ */
+
+const runDbTests = process.env.RUN_DB_TESTS === '1'
+
+type Pilot = { cookie: string; station: StationSnapshotResponse }
+
+async function startPilot(app: FastifyInstance): Promise<Pilot> {
+  const started = await app.inject({ method: 'POST', url: '/v1/session/start-now' })
+  const cookie = getSessionCookiePair(started.headers['set-cookie'])
+  const station = await app.inject({ method: 'GET', url: '/v1/station', headers: { cookie } })
+  return { cookie, station: station.json<StationSnapshotResponse>() }
+}
+
+async function buildDocks(app: FastifyInstance, pilot: Pilot): Promise<void> {
+  const response = await app.inject({
+    method: 'POST',
+    url: '/v1/station/buildings',
+    headers: { cookie: pilot.cookie },
+    payload: { building_type: 'mining_docks', slot_index: 1 },
+  })
+  expect(response.statusCode).toBe(200)
+}
+
+/** An asteroid of 300 units at the station's position, so a trip is short. */
+async function insertAsteroidAt(pilot: Pilot, seed = 'power-seed'): Promise<string> {
+  const [target] = await db
+    .insert(asteroid)
+    .values({
+      templateId: 'common_chondrite',
+      x: pilot.station.x,
+      y: pilot.station.y,
+      remainingUnits: 300,
+      seed,
+      isDepleted: false,
+    })
+    .returning({ id: asteroid.id })
+  if (!target) {
+    throw new Error('no asteroid inserted')
+  }
+  return target.id
+}
+
+function launch(app: FastifyInstance, pilot: Pilot, asteroidId: string) {
+  return app.inject({
+    method: 'POST',
+    url: '/v1/mining/operations',
+    headers: { cookie: pilot.cookie },
+    payload: { asteroid_id: asteroidId },
+  })
+}
+
+async function inventoryOf(app: FastifyInstance, pilot: Pilot): Promise<Map<string, number>> {
+  const response = await app.inject({
+    method: 'GET',
+    url: '/v1/station',
+    headers: { cookie: pilot.cookie },
+  })
+  return new Map(
+    response
+      .json<StationSnapshotResponse>()
+      .inventory.map((line) => [line.resource_key, line.amount] as const),
+  )
+}
+
+async function countRows(sql: string, ...params: string[]): Promise<number> {
+  const result = await pool.query<{ count: number }>(sql, params)
+  return result.rows[0]?.count ?? 0
+}
+
+describe('power and water on a mining launch', () => {
+  it.runIf(runDbTests)(
+    'refuses a launch with 409 insufficient_power while the station has no reactor, and sends no rig',
+    async () => {
+      await clearTestDatabase()
+      const { app } = buildTestServerWithServices({ checkReadiness: async () => {} })
+      const pilot = await startPilot(app)
+      const asteroidId = await insertAsteroidAt(pilot)
+      await buildDocks(app, pilot)
+      await buildStorage(app, pilot.cookie)
+
+      const refused = await launch(app, pilot, asteroidId)
+      expect(refused.statusCode).toBe(409)
+      expect(refused.json()).toEqual({ error: 'insufficient_power' })
+      expect(
+        await countRows(
+          'select count(*)::integer as count from mining_operations where station_id = $1',
+          pilot.station.id,
+        ),
+      ).toBe(0)
+
+      await buildReactor(app, pilot.cookie)
+      expect((await launch(app, pilot, asteroidId)).statusCode).toBe(200)
+    },
+  )
+
+  it.runIf(runDbTests)('burns the water of the reactor at its rate, to the unit', async () => {
+    await clearTestDatabase()
+    const clock = createTestClock()
+    const { app } = buildTestServerWithServices({ checkReadiness: async () => {}, clock })
+    const pilot = await startPilot(app)
+    await buildLaunchSupport(app, pilot.cookie)
+    const before = (await inventoryOf(app, pilot)).get('water') ?? 0
+
+    // 0.05 units per second for 100 seconds.
+    clock.advance(100_000)
+    expect((await inventoryOf(app, pilot)).get('water')).toBe(before - 5)
+  })
+
+  it.runIf(runDbTests)('launches with a dry reactor, which gives its baseline', async () => {
+    await clearTestDatabase()
+    const { app } = buildTestServerWithServices({ checkReadiness: async () => {} })
+    const pilot = await startPilot(app)
+    const asteroidId = await insertAsteroidAt(pilot)
+    await buildDocks(app, pilot)
+    await buildLaunchSupport(app, pilot.cookie)
+    await db
+      .delete(stationInventory)
+      .where(
+        and(
+          eq(stationInventory.stationId, pilot.station.id),
+          eq(stationInventory.resourceKey, 'water'),
+        ),
+      )
+
+    expect((await launch(app, pilot, asteroidId)).statusCode).toBe(200)
+  })
+})

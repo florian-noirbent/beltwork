@@ -6,7 +6,7 @@ import { startMiningOperationForPlayer } from '../services/mining.service.js'
 import type { AppServices } from '../types/api.js'
 import { TEST_CLOCK_START } from './testClock.js'
 
-/** A seeded station with mining docks at level 1 (one rig). */
+/** A seeded station with mining docks at level 1 (one rig) and a fusion reactor without water. */
 export type TestMiningStation = {
   playerId: string
   stationId: string
@@ -16,8 +16,10 @@ export type TestMiningStation = {
 let stationCounter = 0
 
 /**
- * Inserts a player and a station with mining docks at level 1 (one rig), simulated up to
- * `TEST_CLOCK_START`. Each call uses new ids, so a test may seed several stations.
+ * Inserts a player and a station with mining docks at level 1 (one rig) and a fusion reactor in
+ * slot 2, simulated up to `TEST_CLOCK_START`. The station holds no water, so the reactor gives its
+ * dry baseline, which carries the launch power check of ADR-0007, section 10. Each call uses new
+ * ids, so a test may seed several stations.
  *
  * @param x Station position.
  * @param y Station position.
@@ -41,6 +43,9 @@ export async function seedMiningStation(x: number, y: number): Promise<TestMinin
     .insert(stationBuildings)
     .values({ stationId, slotIndex: 1, buildingType: 'mining_docks', level: 1 })
     .returning({ id: stationBuildings.id })
+  await db
+    .insert(stationBuildings)
+    .values({ stationId, slotIndex: 2, buildingType: 'fusion_reactor', level: 1 })
   return { playerId, stationId, docksBuildingId: docks.id }
 }
 

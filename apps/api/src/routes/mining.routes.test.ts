@@ -13,7 +13,8 @@ import { buildTestServer, buildTestServerWithServices } from '../test/testServer
 import type { AuthenticatedSessionResponse, StationSnapshotResponse } from '@beltwork/contracts'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
-import { buildStorage } from '../test/stationFixtures.js'
+import { buildLaunchSupport } from '../test/stationFixtures.js'
+import { STATION_WAKE_EVENT_TYPE } from '../application/ports/station-wake-schedule.js'
 
 type JournalEntryRow = {
   importance: string
@@ -88,7 +89,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
-      await buildStorage(app, cookiePair)
+      await buildLaunchSupport(app, cookiePair)
       expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
@@ -252,7 +253,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
-      await buildStorage(app, cookiePair)
+      await buildLaunchSupport(app, cookiePair)
 
       const [targetAsteroid] = await db
         .insert(asteroid)
@@ -311,7 +312,7 @@ describe('mining routes', () => {
           payload: { building_type: 'mining_docks', slot_index: 1 },
         })
         expect(buildResponse.statusCode).toBe(200)
-        await buildStorage(app, cookie)
+        await buildLaunchSupport(app, cookie)
         return cookie
       }
       const launch = (cookie: string, asteroidId: string) =>
@@ -413,7 +414,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
-      await buildStorage(app, cookiePair)
+      await buildLaunchSupport(app, cookiePair)
 
       const stationResponse = await app.inject({
         method: 'GET',
@@ -505,7 +506,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
-      await buildStorage(app, cookiePair)
+      await buildLaunchSupport(app, cookiePair)
       expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
@@ -657,7 +658,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
-      await buildStorage(app, cookiePair)
+      await buildLaunchSupport(app, cookiePair)
       expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
@@ -794,7 +795,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
-      await buildStorage(app, cookiePair)
+      await buildLaunchSupport(app, cookiePair)
       expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
@@ -940,7 +941,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
-      await buildStorage(app, cookiePair)
+      await buildLaunchSupport(app, cookiePair)
       expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
@@ -1022,10 +1023,11 @@ describe('mining routes', () => {
         .limit(1)
       expect(scanAfterMining?.remainingUnits).toBe(0)
 
-      const eventsResult = await pool.query<{ count: number }>(
-        'select count(*)::integer as count from domain_events',
+      // Only the wake of the station is left: its reactor runs dry of water later.
+      const eventsResult = await pool.query<{ event_type: string }>(
+        'select event_type from domain_events',
       )
-      expect(eventsResult.rows[0]?.count).toBe(0)
+      expect(eventsResult.rows.map((row) => row.event_type)).toEqual([STATION_WAKE_EVENT_TYPE])
 
       const composition = asteroidCompositionForTemplate(testGameCatalog, 'common_chondrite')
       if (!composition) {
@@ -1088,7 +1090,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
-      await buildStorage(app, cookiePair)
+      await buildLaunchSupport(app, cookiePair)
       expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
@@ -1189,7 +1191,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
-      await buildStorage(app, cookiePair)
+      await buildLaunchSupport(app, cookiePair)
 
       const stationResponse = await app.inject({
         method: 'GET',

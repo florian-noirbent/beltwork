@@ -45,6 +45,8 @@ function storageStation(overrides: Partial<StationState> = {}): StationState {
       },
     ],
     inventory: new Map([['metals', toQuantity(5)]]),
+    consumptionRemainders: new Map(),
+    miningRigsAway: 0,
     ...overrides,
   }
 }

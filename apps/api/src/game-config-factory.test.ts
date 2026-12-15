@@ -43,6 +43,7 @@ describe('factory rules on the repository config', () => {
         })),
         baseDurationSec: source?.base_duration_sec,
         minBuildingLevel: source?.unlock_prereqs.building_level_min,
+        basePowerKw: source?.base_power_kw,
       })
     }
     expect([...rules.factoryBuildings.keys()].sort()).toEqual(['assembler', 'refinery'])
@@ -104,6 +105,8 @@ describe('factory rules on the repository config', () => {
         },
       ],
       inventory: new Map([['metals', toQuantity(45)]]),
+      consumptionRemainders: new Map(),
+      miningRigsAway: 0,
     }
     const started = runStartPass(placed, rules).state
     const blockedAt = Date.parse('2027-01-04T10:03:11.328Z')

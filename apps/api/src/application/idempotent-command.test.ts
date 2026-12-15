@@ -38,6 +38,8 @@ function emptyStation(): StationState {
     lastSimulatedAt: T0,
     buildings: [],
     inventory: new Map(),
+    consumptionRemainders: new Map(),
+    miningRigsAway: 0,
   }
 }
 

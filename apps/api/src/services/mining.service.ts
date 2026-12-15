@@ -1,6 +1,7 @@
 import type { StationSnapshotResponse } from '@beltwork/contracts'
 import {
   findBuiltStationBuilding,
+  isLaunchUnderpowered,
   isStationOverCapacity,
   launchMiningOperation,
   miningRecallRefusal,
@@ -19,7 +20,6 @@ import type { Tx } from '../db/client.js'
 import { lockMiningOperationRow } from '../db/row-locks.js'
 import { ApiError } from '../errors/api-error.js'
 import {
-  countActiveMiningOperations,
   insertMiningOperation,
   loadMiningAsteroid,
   loadMiningOperation,
@@ -54,6 +54,7 @@ export class MiningOperationError extends ApiError<
   | 'operation_not_recallable'
   | 'no_available_mining_rig'
   | 'storage_full'
+  | 'insufficient_power'
 > {}
 
 type StartMiningOperationInput = {
@@ -114,8 +115,10 @@ export async function applyMiningTransition(
  * launch at one asteroid at once queue on the asteroid's lock, so the second reserves from what
  * the first left. Mining is not part of the station simulation until roadmap item `P5-09`. A
  * refused launch rolls the settle back with it. The launch is refused while the settled station
- * is over its storage capacity (ADR-0007, section 8); rigs already out are never stopped by it,
- * and their cargo arrives in full.
+ * is over its storage capacity (ADR-0007, section 8), and, while the config check
+ * `station_constraints.launch_power_check` is on, when its generation is below the draw of its
+ * buildings other than the factories with the new rig away (ADR-0007, section 10). Rigs already out
+ * are never stopped by either, and their cargo arrives in full.
  *
  * @param services Application services.
  * @param playerId Owner of the station.
@@ -125,8 +128,9 @@ export async function applyMiningTransition(
  *   (`settleStationOfPlayerIdempotently`).
  * @returns The snapshot after the launch.
  * @throws MiningOperationError when the player has no station or no free rig, the asteroid is
- *   missing (`asteroid_not_found`), it has no unreserved unit left (`asteroid_exhausted`), or the
- *   station is over capacity (`storage_full`).
+ *   missing (`asteroid_not_found`), it has no unreserved unit left (`asteroid_exhausted`), the
+ *   station is over capacity (`storage_full`), or its power cannot carry the new rig
+ *   (`insufficient_power`).
  */
 export async function startMiningOperationForPlayer(
   services: AppServices,
@@ -146,13 +150,14 @@ export async function startMiningOperationForPlayer(
         at: station.lastSimulatedAt,
         rig: rigConfig,
         rigSlots: miningRigCapacityOf(station, rigConfig),
-        activeOperations: await countActiveMiningOperations(tx, station.id),
+        activeOperations: station.miningRigsAway,
         stationPosition: station.position,
         asteroid: asteroidRow,
         estimatedAsteroidRemainingUnits: asteroidRow
           ? await loadScannedRemainingUnits(tx, playerId, asteroidRow.id)
           : null,
         stationOverCapacity: isStationOverCapacity(station, services.stationRules),
+        launchUnderpowered: isLaunchUnderpowered(station, services.stationRules),
       })
       if (!launch.ok) {
         throw new MiningOperationError(launch.refusal.code)

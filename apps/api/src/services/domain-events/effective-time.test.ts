@@ -1,5 +1,5 @@
 import type { StationSnapshotResponse } from '@beltwork/contracts'
-import { asc, eq } from 'drizzle-orm'
+import { and, asc, eq, ne } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { db } from '../../db/client.js'
 import {
@@ -18,7 +18,8 @@ import type { AppServices } from '../../types/api.js'
 import { processDueDomainEventsOnce } from '../domain-events.service.js'
 import { STATION_MINING_RIG_ARRIVED_EVENT_TYPE } from '../mining.service.js'
 import { BUILDING_UPGRADE_DURATION_MS } from '../station.service.js'
-import { buildStorage } from '../../test/stationFixtures.js'
+import { buildLaunchSupport } from '../../test/stationFixtures.js'
+import { STATION_WAKE_EVENT_TYPE } from '../../application/ports/station-wake-schedule.js'
 
 const TEN_MINUTES_MS = 10 * 60_000
 
@@ -54,7 +55,7 @@ async function launchMiningOperation(): Promise<LaunchedOperation> {
     headers: { cookie },
     payload: { building_type: 'mining_docks', slot_index: 1 },
   })
-  await buildStorage(app, cookie)
+  await buildLaunchSupport(app, cookie)
 
   const [targetAsteroid] = await db
     .insert(asteroid)
@@ -80,11 +81,20 @@ async function launchMiningOperation(): Promise<LaunchedOperation> {
   return { clock, services, stationId: station.id, operationId }
 }
 
+/**
+ * The next queued mining or building event of a station. The wake of the station is left out: its
+ * reactor runs dry of water after the trip, and that wake is not part of what these tests follow.
+ */
 async function nextQueuedEvent(stationId: string) {
   const [event] = await db
     .select({ eventType: domainEvents.eventType, dueAt: domainEvents.dueAt })
     .from(domainEvents)
-    .where(eq(domainEvents.stationId, stationId))
+    .where(
+      and(
+        eq(domainEvents.stationId, stationId),
+        ne(domainEvents.eventType, STATION_WAKE_EVENT_TYPE),
+      ),
+    )
     .orderBy(asc(domainEvents.dueAt))
     .limit(1)
   return event ?? null
