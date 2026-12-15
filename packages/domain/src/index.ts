@@ -12,10 +12,17 @@ export {
   isFarEnoughFromPoints,
   randomIntInRange,
   type DistanceRule,
+  type FallbackPlacementOptions,
   type PlacementOptions,
   type Random01,
   type WorldBounds,
 } from './map/placement.js'
+export {
+  asteroidSpawnRules,
+  stationSpawnRules,
+  type OccupiedMap,
+  type SpawnDistances,
+} from './map/spawn-rules.js'
 export { evaluateStat, findLevelScaling } from './buildings/level-scaling.js'
 export {
   constructionBlockers,

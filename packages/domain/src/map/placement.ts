@@ -1,3 +1,4 @@
+import { DomainError } from '../errors.js'
 import type { Point } from '../geometry/point.js'
 
 /** Inclusive rectangle of the world map, in map units. */
@@ -102,27 +103,42 @@ export function findConstrainedPoint({
   return null
 }
 
+/** Options of `findPointWithFallback`: those of `findConstrainedPoint`, and the rules it keeps. */
+export type FallbackPlacementOptions = PlacementOptions & {
+  /**
+   * Rules that every returned point meets, the fallback included. The keep-out distance around the
+   * hubs is one: no station may start next to a hub, however crowded the map is.
+   */
+  requiredRules: readonly DistanceRule[]
+}
+
 /**
- * Like `findConstrainedPoint`, but never fails: when no valid position is found, it returns one
- * more random position in the bounds that ignores the rules, and says so.
+ * Like `findConstrainedPoint`, but drops the optional rules when they cannot all be met: it first
+ * tries `maxAttempts` positions that meet `requiredRules` and `rules`, then, as the fallback, up to
+ * `maxAttempts` more that meet `requiredRules` alone, and says whether it fell back.
  *
- * @param options Bounds, attempt limit, rules and randomness.
- * @returns The position, and whether it is the fallback that ignores the rules.
+ * @param options Bounds, attempt limit, optional rules, required rules and randomness.
+ * @returns The position, and whether it is the fallback that ignores `rules`.
+ * @throws DomainError `no_valid_position` when no position meets `requiredRules` within the
+ *   attempts of the fallback either.
  */
-export function findPointWithFallback(options: PlacementOptions): {
+export function findPointWithFallback(options: FallbackPlacementOptions): {
   point: Point
   usedFallback: boolean
 } {
-  const constrainedPoint = findConstrainedPoint(options)
+  const { requiredRules, rules, ...search } = options
+  const constrainedPoint = findConstrainedPoint({ ...search, rules: [...requiredRules, ...rules] })
   if (constrainedPoint) {
     return { point: constrainedPoint, usedFallback: false }
   }
 
-  return {
-    point: {
-      x: randomIntInRange(options.worldBounds.minX, options.worldBounds.maxX, options.random01),
-      y: randomIntInRange(options.worldBounds.minY, options.worldBounds.maxY, options.random01),
-    },
-    usedFallback: true,
+  const fallbackPoint = findConstrainedPoint({ ...search, rules: requiredRules })
+  if (fallbackPoint) {
+    return { point: fallbackPoint, usedFallback: true }
   }
+
+  throw new DomainError(
+    'no_valid_position',
+    `no position met the required placement rules in ${String(search.maxAttempts)} attempts`,
+  )
 }

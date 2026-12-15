@@ -32,6 +32,10 @@
  *   does not finish after it starts, buildings out of slot order or sharing an id or a type, a slot
  *   or a level that is not a whole number of at least 1, or an inventory amount that is negative or
  *   not finite. The state comes from the database or from a domain rule, so this is a bug.
+ * - `no_valid_position`: `findPointWithFallback` found no position that meets its required rules
+ *   (the keep-out distance around the hubs) within its attempts. The config check
+ *   `hub-distance-leaves-room` keeps at least half of the world outside the hub disks, so with
+ *   thousands of attempts this does not happen with a valid config: it is a bug.
  */
 export const DOMAIN_ERROR_CODES = [
   'invalid_level',
@@ -40,6 +44,7 @@ export const DOMAIN_ERROR_CODES = [
   'invalid_trade_input',
   'invalid_contract_input',
   'invalid_station_state',
+  'no_valid_position',
 ] as const
 
 /** A code from `DOMAIN_ERROR_CODES`. */
