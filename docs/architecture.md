@@ -136,6 +136,8 @@ State is managed through `StationProvider` / `useStationState`:
   the snapshot the API answers. A scan refreshes the map snapshot.
 - When a building upgrade or a mining phase reaches its finish time, the hook reloads the station
   and map snapshots, and keeps reloading while that finish time is past and still in the snapshot.
+  These reloads follow each other with no delay (known defect, `docs/web_architecture.md`
+  section 8.2).
 - While a mining operation is active, a 250 ms tick (`uiNowMs`) advances its displayed progress.
 - Successful shell refreshes, due-event refreshes, and station actions increment a shared refresh revision.
 - Shell-wide completion banners poll the journal endpoint after those refreshes and show new journal entries for 8 seconds.
@@ -540,11 +542,14 @@ per event type, in `services/domain-events/handlers/`:
 | -------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------- |
 | `station.building.upgrade.finalize.v1` | Upgrade request                         | Increments the building level and clears `upgrade_started_at`.                                                                                                                                                            | Yes           | `important`, `<building name> upgraded to level <N>!`                     |
 | `station.mining.rig.arrived.v1`        | Mining launch                           | If another rig mines the asteroid, or it is depleted, starts the return. Otherwise sets `quantity_target` to `min(cargo_capacity, remaining units)`, starts the `mining` phase and inserts `station.mining.completed.v1`. | No            | `info` when mining starts, `warning` for an occupied or depleted asteroid |
-| `station.mining.completed.v1`          | Arrival handler                         | Takes the mined units from the asteroid (at most what is left), refreshes the player's scan of it, and starts the return with reason `cargo_full` or `asteroid_depleted`.                                                 | No            | none                                                                      |
+| `station.mining.completed.v1`          | Arrival handler                         | Takes the mined units from the asteroid (at most what is left), refreshes the player's scan of it when it took any, and starts the return with reason `cargo_full` or `asteroid_depleted`.                                | No            | none                                                                      |
 | `station.mining.rig.returned.v1`       | Recall, arrival handler, mining handler | Splits the cargo by the asteroid template's composition, credits the station inventory and sets `completed_at`.                                                                                                           | Yes           | `important`, with the resources, when the cargo is not empty              |
 
 Every event payload carries the id of the row it changes and the start time of the phase it ends
-(`phase_started_at`, or `upgrade_started_at`). A handler whose row has moved to another phase
+(`phase_started_at`, or `upgrade_started_at`). A return event that a handler inserts also carries
+a `return_reason` (`cargo_full`, `asteroid_depleted`, `destination_occupied` or
+`destination_depleted`), which the return handler only uses for its journal entry; the return
+event of a recall has none. A handler whose row has moved to another phase
 since, or has completed, deletes the event and changes nothing, so an event made stale by a
 recall does no harm.
 
@@ -564,8 +569,8 @@ Mining flow (`services/mining.service.ts`, contract in `docs/route.md` section 1
    - Later on the way out, the request sets `returning` and inserts the return event. The return
      lasts as long as the rig has flown so far.
    - While mining, the request first takes the units mined so far (by elapsed time) from the
-     asteroid and refreshes the player's scan, then sets `returning` and inserts the return event.
-     The return lasts the full travel time.
+     asteroid and, when it took any, refreshes the player's scan, then sets `returning` and
+     inserts the return event. The return lasts the full travel time.
    - An operation already `returning` answers `409 operation_not_recallable`. The arrival or
      mining event left pending by a recall is deleted unused when it comes due.
 

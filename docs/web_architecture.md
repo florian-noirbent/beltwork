@@ -250,10 +250,15 @@ Important behavior:
 - Station actions (build, upgrade, start and recall mining) apply the station snapshot the API
   answers. The asteroid scan is called by the asteroid panel, which then calls
   `refreshMapSnapshot`.
-- Due-event refresh: when the earliest building `upgradeFinishAt` or mining `phaseFinishAt`
-  passes, reloads the station and map snapshots, and schedules a retry every second after that.
-  Each reload that succeeds stores new `buildings` and `activeMiningOperations` arrays, which
-  restarts the effect from the new finish times.
+- Due-event refresh: an effect waits for the earliest building `upgradeFinishAt` or mining
+  `phaseFinishAt`, then reloads the station and map snapshots. A reload that fails is retried
+  one second later. A reload that succeeds stores new `buildings` and `activeMiningOperations`
+  arrays, which restarts the effect from the finish times of the new snapshot.
+- Known defect of the due-event refresh: when the new snapshot still holds a finish time that is
+  past (the API has not applied the event yet, or the browser clock is ahead of the server), the
+  restarted effect waits 0 ms, so the reloads follow each other with no delay, one pair of
+  requests per round trip, until the snapshot no longer holds that time. The one-second retry
+  does not apply to this case.
 - Live progress tick: while any mining operation is active, updates `uiNowMs` every 250 ms, so the
   mining cards and map overlays advance between snapshots
 - Increments a shared refresh revision after successful shell refreshes, due-event refreshes, and successful station actions
