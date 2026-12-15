@@ -49,6 +49,13 @@
  *   both leaves and reaches, or whose kind the entry kind does not allow on that side, a player
  *   account whose player was deleted, or player accounts of more than one player. Every caller builds
  *   its movements from the rules of its feature and the accounts it read, so this is a bug.
+ * - `invalid_mining_operation`: a mining operation breaks one of its invariants
+ *   (`assertMiningOperation`): a phase that is not one of `MINING_PHASES`, an instant that is not a
+ *   whole number of milliseconds, a quantity that is not a whole number of at least zero, units
+ *   mined above the target, or a completed operation that is not in the phase `returning`; or a
+ *   transition was applied to an operation in another phase, or a recall to a completed operation.
+ *   Operations come from the database and change only through the transitions, and every caller
+ *   checks the phase first, so this is a bug.
  * - `no_valid_position`: `findPointWithFallback` found no position that meets its required rules
  *   (the keep-out distance around the hubs) within its attempts. The config check
  *   `hub-distance-leaves-room` keeps at least half of the world's positions outside the hub disks, so with
@@ -64,6 +71,7 @@ export const DOMAIN_ERROR_CODES = [
   'invalid_quantity',
   'invalid_simulation_interval',
   'invalid_ledger_transaction',
+  'invalid_mining_operation',
   'no_valid_position',
 ] as const
 
