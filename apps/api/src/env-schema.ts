@@ -138,6 +138,13 @@ const envSchema = z
      */
     DOMAIN_EVENTS_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(10_000),
     /**
+     * How long the response of an idempotent command is kept for its `Idempotency-Key`, in hours.
+     * A key sent again within this time replays the response; the cleanup event
+     * `world.idempotency_keys.cleanup.v1` deletes older keys, so a key may be honoured for up to
+     * one cleanup interval longer.
+     */
+    IDEMPOTENCY_KEY_RETENTION_HOURS: z.coerce.number().int().positive().default(24),
+    /**
      * Bearer token a scrape of `GET /metrics` (and of the worker's metrics server) must send.
      * Optional outside production, where unset leaves the metrics open; required in production.
      */

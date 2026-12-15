@@ -199,6 +199,20 @@ describe('parseEnv', () => {
     })
   })
 
+  describe('IDEMPOTENCY_KEY_RETENTION_HOURS', () => {
+    it('defaults to 24 hours and refuses zero and fractions', () => {
+      expect(parseEnv({}).IDEMPOTENCY_KEY_RETENTION_HOURS).toBe(24)
+      expect(
+        parseEnv({ IDEMPOTENCY_KEY_RETENTION_HOURS: '48' }).IDEMPOTENCY_KEY_RETENTION_HOURS,
+      ).toBe(48)
+      for (const value of ['0', '1.5']) {
+        expect(refusal({ IDEMPOTENCY_KEY_RETENTION_HOURS: value })).toMatch(
+          /IDEMPOTENCY_KEY_RETENTION_HOURS/,
+        )
+      }
+    })
+  })
+
   describe('metrics', () => {
     it('leaves the metrics open and the worker without a metrics server by default', () => {
       const env = parseEnv({ NODE_ENV: 'test' })

@@ -5,6 +5,11 @@ import {
   type AsteroidBeltReport,
 } from './asteroid-belt.service.js'
 import {
+  describeIdempotencyKeysCleanupReport,
+  ensureIdempotencyKeysCleanupScheduled,
+  type IdempotencyKeysCleanupReport,
+} from './idempotency-keys-cleanup.service.js'
+import {
   describeSystemAccountsReport,
   ensureSystemAccounts,
   type SystemAccountsReport,
@@ -26,6 +31,7 @@ export type WorldBootstrapOptions = {
 export type WorldBootstrapReport = {
   asteroidBelt: AsteroidBeltReport
   systemAccounts: SystemAccountsReport
+  idempotencyKeys: IdempotencyKeysCleanupReport
 }
 
 /**
@@ -38,6 +44,8 @@ export type WorldBootstrapReport = {
  * 1. Asteroid belt: top up the non-depleted asteroids to the map target (`topUpAsteroidBelt`).
  * 2. System accounts: create the ledger's treasury if it is missing (`ensureSystemAccounts`).
  *    Player creation pays the starting grant from it, so a database is not playable without it.
+ * 3. Idempotency keys: create the world-scoped event that deletes old idempotency keys if it is
+ *    missing (`ensureIdempotencyKeysCleanupScheduled`). Without it the keys are never deleted.
  *
  * Later roadmap items add steps here (the hubs with their stock and accounts in `P6-12`, the
  * current contract week in `P6-16`).
@@ -52,7 +60,8 @@ export async function bootstrapWorld(
 ): Promise<WorldBootstrapReport> {
   const asteroidBelt = await topUpAsteroidBelt(services, options.asteroidBelt)
   const systemAccounts = await ensureSystemAccounts(services)
-  return { asteroidBelt, systemAccounts }
+  const idempotencyKeys = await ensureIdempotencyKeysCleanupScheduled(services)
+  return { asteroidBelt, systemAccounts, idempotencyKeys }
 }
 
 /**
@@ -65,5 +74,6 @@ export function describeWorldBootstrapReport(report: WorldBootstrapReport): stri
   return [
     describeAsteroidBeltReport(report.asteroidBelt),
     describeSystemAccountsReport(report.systemAccounts),
+    describeIdempotencyKeysCleanupReport(report.idempotencyKeys),
   ]
 }
