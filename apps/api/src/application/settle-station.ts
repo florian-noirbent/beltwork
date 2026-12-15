@@ -31,6 +31,10 @@ export type StationCommand = (settled: StationState, at: number) => StationState
  * changed station rows outside the aggregate, at the settle instant and in the same transaction,
  * settles again with it to let the factories react: the rig-returned handler does, after it
  * credited the cargo, until roadmap item `P5-09` makes mining part of the simulation.
+ *
+ * A settle with no command would start such a job too, since the simulation treats a stored
+ * blocked job that could start as overdue at `lastSimulatedAt` (`factoryStartPassTerm`). The
+ * command states the intent and does not rest on that recovery rule.
  */
 export const startPassOnly: StationCommand = (settled) => settled
 

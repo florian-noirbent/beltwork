@@ -403,7 +403,9 @@ describe('settleStation', () => {
         { stationId: 'station-1', effectiveAt: T0 + DURATION_MS, trigger: 'read' },
       )
       expect(store.station?.buildings[1]?.job?.status).toBe('blocked')
-      // A write outside the aggregate, as the rig-returned handler makes it.
+      // A write outside the aggregate, as the rig-returned handler makes it. The second settle
+      // starts the job; the test does not tell the start pass after the command from the
+      // simulation's own start pass at an overdue instant, which would start it as well.
       const blocked = store.station as StationState
       store.station = {
         ...blocked,
