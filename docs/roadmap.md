@@ -1386,7 +1386,8 @@ cycles in memory in time order, so no database event exists per cycle.
 - **As built:** the config reaches the terms as an extra input of the simulation, not by building
   the terms from the catalog: `StationRules` (`station/rules.ts`) holds the blueprints and the
   speed and efficiency `level_scaling` entries of each building that runs one, and
-  `stationRulesFromCatalog(catalog)` builds it once at API boot.
+  `stationRulesFromCatalog(catalog)` builds it. The API is to build it once at boot with the
+  settle use case of `P1-07b`; until then only `apps/api/src/game-config-factory.test.ts` does.
   `simulateStation(state, from, to, rules)`, `nextChangeAt(state, rules)`,
   `runStartPass(state, rules)` and every method of a term take it as their last argument, so `STATION_TERMS` stays a list of constants and a test passes
   small rules of its own (`test-support/station-rules.ts`). A building of the aggregate carries
@@ -1405,8 +1406,10 @@ cycles in memory in time order, so no database event exists per cycle.
   the term reports the earliest instant and no other term reports one before the bound it passes:
   the cycle end term replays the run of cycle ends up to that bound on one floor, with the start
   pass at each of them, instead of building a state per instant. The property tests compare it
-  with `REPLAY_TERMS` (`test-support/replay-terms.ts`, the terms without fast path). A remainder
-  of zero is not stored in `outputRemainders`. `removeUnrunnableFactoryJobs` removes a job whose
+  with `REPLAY_TERMS` (`test-support/replay-terms.ts`, the terms without fast path), also on
+  stations whose two factories run for hours, and unit tests pin the bound of the fast path. A
+  remainder of zero is not stored in `outputRemainders`, and a batch that completes drops its
+  remainders (ADR-0006, section 3). `removeUnrunnableFactoryJobs` removes a job whose
   blueprint the config no longer runs in its building; the simulation throws
   `invalid_station_state` for such a job. Factory changes write no journal entry: `P3-07` adds
   them. `nextChangeAt` still reports every cycle end, so the wake event is due at each one until
@@ -1519,6 +1522,9 @@ cycles in memory in time order, so no database event exists per cycle.
   item, `nextChangeAt` reports every cycle end of `factoryCycleEndTerm`. The wake event itself
   needs no change. Expose `next_change_at` in the snapshot,
   and make the web due-time refresh use it instead of scanning buildings and mining operations.
+  The instant that the client refreshes at cannot be the later wake instant: an open panel would
+  then show a stale inventory after each cycle end (ADR-0003, section 3). This item decides
+  whether the snapshot carries the next change of the state or the client computes the cycles.
 - **Files:** the factory terms in `packages/domain/src/station/terms/`, and `term.ts` and
   `next-change.ts` for a wake instant apart from the instants the simulation stops at (the cycle
   ends, see `P1-07a`), snapshot mapper, contracts,

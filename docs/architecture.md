@@ -817,7 +817,7 @@ and the market to it.
 - Factory production (`P3-02`, [ADR-0006](adr/0006-factory-jobs.md)): a building of the aggregate
   has at most one `job`. At a cycle end (step `arrivals`) each output line adds the whole units of
   `amount * outputPermille + remainder` thousandths and keeps the rest as its remainder; a batch
-  job that reaches its target becomes `completed`, any other `pending`. The start pass (step
+  job that reaches its target becomes `completed` and drops its remainders, any other `pending`. The start pass (step
   `start_pass`) then goes through the buildings in ascending slot order: a `pending` or `blocked`
   job whose inputs are all there takes them and starts a cycle at the instant, and any other is
   `blocked` on `missing_inputs` (`storage_full` comes with `P4-02`). A cycle's duration,

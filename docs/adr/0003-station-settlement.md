@@ -189,8 +189,10 @@ the same state, because settling twice to the same instant changes nothing.
 
 The wake may be due later than the next change of the state, when no one outside the station
 sees the changes before it and they write no journal entry. Every read settles first, so such a
-change is applied on time for anyone who looks, and a wake at a later instant reaches the same
-state. A factory job that runs cycle after cycle changes the state at each cycle end, and it must
+change is applied on time for anyone who asks the server, and a wake at a later instant reaches
+the same state. A client that shows a snapshot it already holds asks nothing: what it shows goes
+stale at the next change of the state, so the instant of the wake cannot serve as the instant at
+which it refreshes. A factory job that runs cycle after cycle changes the state at each cycle end, and it must
 not cause a wake per cycle (ADR-0006, Consequences). The simulation still stops at each such
 change, so the instants at which `simulateStation` stops and the instant of the wake are two
 things: roadmap item `P3-08` separates them. Until then the wake is due at the next change.
