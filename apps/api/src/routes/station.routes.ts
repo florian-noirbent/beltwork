@@ -4,6 +4,7 @@ import { ApiError } from '../errors/api-error.js'
 import { registerContractRoute, type ContractRouteHandler } from '../http/contract-route.js'
 import { requireSession } from '../http/session.js'
 import {
+  cancelStationConstructionForPlayer,
   createStationBuildingForPlayer,
   getStationSnapshotForPlayer,
   upgradeStationBuildingForPlayer,
@@ -37,19 +38,21 @@ export function registerStationRoutes(app: FastifyInstance, services: AppService
       idempotency,
     )
 
-  const handleUpgradeBuilding: ContractRouteHandler<
-    typeof routes.upgradeBuilding,
+  const handleUpdateBuilding: ContractRouteHandler<
+    typeof routes.updateBuilding,
     ResolvedAuthSession
-  > = (_request, _reply, { auth, params, idempotency }) =>
-    upgradeStationBuildingForPlayer(
-      services,
-      auth.playerId,
-      { buildingId: params.buildingId },
-      idempotency,
-    )
+  > = (_request, _reply, { auth, params, body, idempotency }) => {
+    const input = { buildingId: params.buildingId }
+    switch (body.action) {
+      case 'upgrade':
+        return upgradeStationBuildingForPlayer(services, auth.playerId, input, idempotency)
+      case 'cancel':
+        return cancelStationConstructionForPlayer(services, auth.playerId, input, idempotency)
+    }
+  }
 
   const session = requireSession(services)
   registerContractRoute(app, routes.getStation, handleStation, session)
   registerContractRoute(app, routes.createBuilding, handleCreateBuilding, session)
-  registerContractRoute(app, routes.upgradeBuilding, handleUpgradeBuilding, session)
+  registerContractRoute(app, routes.updateBuilding, handleUpdateBuilding, session)
 }
