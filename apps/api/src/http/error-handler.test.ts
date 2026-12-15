@@ -50,6 +50,7 @@ const EXPECTED_STATUS: ReadonlyArray<readonly [ApiErrorCode, number]> = [
   ['slot_occupied', 409],
   ['building_type_already_exists', 409],
   ['building_already_upgrading', 409],
+  ['max_level_reached', 409],
   ['prerequisite_not_met', 409],
   ['construction_queue_full', 409],
   ['insufficient_resources', 409],

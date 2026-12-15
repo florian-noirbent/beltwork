@@ -265,7 +265,8 @@ export const stationRoutes = {
   upgradeBuilding: {
     method: 'PATCH',
     path: '/v1/station/buildings/:buildingId',
-    summary: 'Start a building upgrade (free, finalised by a deferred event).',
+    summary:
+      'Start the upgrade of a built building to its next level: takes its cost and starts its timer.',
     params: stationBuildingParamsSchema,
     body: upgradeStationBuildingRequestSchema,
     idempotent: true,
@@ -274,7 +275,14 @@ export const stationRoutes = {
       400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
       404: apiErrorSchema(['station_not_found', 'building_not_found']),
-      409: apiErrorSchema(['building_already_upgrading']),
+      409: apiErrorSchema([
+        'building_under_construction',
+        'building_already_upgrading',
+        'max_level_reached',
+        'prerequisite_not_met',
+        'construction_queue_full',
+        'insufficient_resources',
+      ]),
       422: idempotencyKeyReusedErrorSchema,
     },
   },

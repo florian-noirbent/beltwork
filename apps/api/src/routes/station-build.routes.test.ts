@@ -8,7 +8,7 @@ import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { placeBuilding, setStationInventory } from '../test/stationFixtures.js'
 import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
-import { testGameCatalog, testGameConfig } from '../test/testGameConfig.js'
+import { testCatalogWithBuilding, testGameCatalog, testGameConfig } from '../test/testGameConfig.js'
 import { buildTestServer } from '../test/testServer.js'
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
@@ -102,21 +102,6 @@ async function journal(stationId: string) {
     [stationId],
   )
   return result.rows
-}
-
-/** The test catalog with one building no longer enabled. */
-function catalogWithDisabled(buildingType: string): GameCatalog {
-  const buildings = testGameCatalog.config.buildings.buildings.map((building) =>
-    building.id === buildingType ? { ...building, enabled: false } : building,
-  )
-  return {
-    ...testGameCatalog,
-    config: {
-      ...testGameCatalog.config,
-      buildings: { ...testGameCatalog.config.buildings, buildings },
-    },
-    buildingsById: new Map(buildings.map((building) => [building.id, building])),
-  }
 }
 
 describe('POST /v1/station/buildings', () => {
@@ -288,7 +273,7 @@ describe('POST /v1/station/buildings', () => {
   it.runIf(runDbTests)(
     'answers 400 for a type the catalog does not enable, and does not list it',
     async () => {
-      const pilot = await startPilot(catalogWithDisabled('life_support'))
+      const pilot = await startPilot(testCatalogWithBuilding('life_support', { enabled: false }))
 
       const response = await build(pilot, 'life_support', 1)
 
@@ -349,7 +334,12 @@ describe('POST /v1/station/buildings', () => {
     'answers 409 construction_queue_full while a construction or an upgrade runs',
     async () => {
       const pilot = await startPilot()
-      await setStationInventory(pilot.stationId, { metals: 500, conductors: 500, water: 500 })
+      await setStationInventory(pilot.stationId, {
+        carbon_materials: 500,
+        metals: 500,
+        conductors: 500,
+        water: 500,
+      })
       const storageId = await placeBuilding(pilot.app, pilot.cookie, 'storage', 5)
 
       expect((await build(pilot, 'life_support', 1)).statusCode).toBe(200)

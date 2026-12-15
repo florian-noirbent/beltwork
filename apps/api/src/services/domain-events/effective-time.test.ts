@@ -16,8 +16,14 @@ import { clearTestDatabase } from '../../test/testDatabase.js'
 import { buildTestServerWithServices } from '../../test/testServer.js'
 import type { AppServices } from '../../types/api.js'
 import { processDueDomainEventsOnce } from '../domain-events.service.js'
-import { BUILDING_UPGRADE_DURATION_MS } from '../station.service.js'
-import { buildLaunchSupport, placeBuilding, readTestStationId } from '../../test/stationFixtures.js'
+import {
+  buildLaunchSupport,
+  placeBuilding,
+  readTestStationId,
+  setStationInventory,
+  TEST_UPGRADE_FUNDS,
+  testConstruction,
+} from '../../test/stationFixtures.js'
 
 const TEN_MINUTES_MS = 10 * 60_000
 
@@ -249,14 +255,18 @@ describe('effective event time', () => {
       const cookie = getSessionCookiePair(startNowResponse.headers['set-cookie'])
       const stationId = await readTestStationId(app, cookie)
       const buildingId = await placeBuilding(app, cookie, 'storage', 1)
-      await app.inject({
+      await setStationInventory(stationId, TEST_UPGRADE_FUNDS)
+      const upgradeResponse = await app.inject({
         method: 'PATCH',
         url: `/v1/station/buildings/${buildingId}`,
         headers: { cookie },
         payload: { action: 'upgrade' },
       })
+      expect(upgradeResponse.statusCode).toBe(200)
 
-      const upgradeDueAt = new Date(clock.now().getTime() + BUILDING_UPGRADE_DURATION_MS)
+      const upgradeDueAt = new Date(
+        clock.now().getTime() + testConstruction('storage', 2).durationMs,
+      )
       clock.set(new Date(upgradeDueAt.getTime() + TEN_MINUTES_MS))
       await processDueDomainEventsOnce(services)
 

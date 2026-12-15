@@ -280,15 +280,10 @@ describe('production routes', () => {
       const { app, clock } = buildApp()
       const pilot = await refineryPilot(app)
       const assemblerId = await place(pilot, 'assembler', ASSEMBLER_SLOT)
-      // Only enough water for one of the two jobs. The refinery reaches level 2 for coolant cells.
+      // Only enough water for one of the two jobs. The refinery is at level 2 for coolant cells.
       await setAmount(pilot, 'water', 14)
       await setAmount(pilot, 'polymer_parts', 6)
-      await app.inject({
-        method: 'PATCH',
-        url: `/v1/station/buildings/${pilot.refineryId}`,
-        headers: { cookie: pilot.cookie },
-        payload: { action: 'upgrade' },
-      })
+      await pool.query('update station_buildings set level = 2 where id = $1', [pilot.refineryId])
       clock.advance(60_000)
       await startProduction(app, pilot, pilot.refineryId, {
         blueprint_id: 'refine_coolant_cells',
