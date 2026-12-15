@@ -80,7 +80,7 @@ Each balance lives in one row of `accounts`. An account has a kind:
 - The **wallet** holds what a player can spend.
 - The **transit** account holds what a player has been credited at a commit and is not yet theirs to
   spend: the net proceeds of a sale and the reward of a delivery, until the freighter reaches the
-  hub or meets the Aldrin Cycler (ADR-0009, section 5; ADR-0011, section 6). It is a separate
+  hub or meets the Aldrin Cycler (ADR-0009, section 5; ADR-0011, section 7). It is a separate
   account, and not a flag on the wallet, so that the wallet balance is exactly what a purchase may
   draw on and each step of a trip is one balanced posting.
 - A **hub** account pays for what the hub buys and receives what it sells. Its balance is the
@@ -157,9 +157,9 @@ nothing:
 
 - **Hub trades** (ADR-0009, section 2): proceeds are rounded down and costs up, once per trade line,
   so rounding favours the hub. The commission is rounded up: `ceil(proceeds * commission_rate)`.
-- **Contract rewards** (ADR-0011, section 6): `quantity * reward_per_unit`, a product of two whole
+- **Contract rewards** (ADR-0011, section 7): `quantity * reward_per_unit`, a product of two whole
   numbers, so nothing is rounded. The reward per unit and the budget are rounded when the contract
-  is created, with the rule of ADR-0011, section 4, so that a filled contract never pays more than
+  is created, with the rule of ADR-0011, section 5, so that a filled contract never pays more than
   its budget.
 - **The starting grant** is a whole number in the config.
 - **Transfers** move a stored balance and are never rounded.
@@ -193,7 +193,7 @@ purchases and the commission. The roles are not equal:
   taken net.
 - **The delivery contracts are the renewable source.** `contract_reward` is the only faucet that
   pays again every week. What one week can issue is bounded by the sum of the budgets of its
-  contracts, known when the week opens (ADR-0011, section 9).
+  contracts, known when the week opens (ADR-0011, section 10).
 - **The spread and the commission are the only sinks.** Both are paid only by players who trade at
   hubs. Nothing else takes credits out of the game.
 

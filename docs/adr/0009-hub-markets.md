@@ -192,6 +192,11 @@ either side. The splitting bound and the bounds above therefore allow one more c
 that case, and `P6-11` exports the error bound its tests use. The same stock and the same line always
 give the same total.
 
+The commission is the ceiling of the exact product of the proceeds and the rate, with the rate taken
+as the decimal the config writes. The product is evaluated in floating point, so a product that lies
+within its rounding error of a whole number counts as that whole number: 100 credits at a rate of
+0.07 pay a commission of 7, although the floating-point product is just above 7.
+
 ### 3. The price is fixed at commit, and the stock counts cargo in transit (D19)
 
 Committing a trip prices every line under the hub lock and moves the hub's stock in the same
@@ -236,7 +241,7 @@ parameters is an act of the operator and is checked with the harness (`P7-06`) b
 A station needs a Trade Dock and a free freighter (section 7). A trip goes to one hub. Its outbound
 leg carries the goods sold and its return leg the goods bought, each up to the freighter's
 `cargo_units`. A commodity appears at most once in a trip. A trip to a hub carries no delivery to a
-contract: a delivery is a trip of its own to the Aldrin Cycler (ADR-0011, section 6), and a request
+contract: a delivery is a trip of its own to the Aldrin Cycler (ADR-0011, section 7), and a request
 that mixes the two is refused with `trip_mixed_destination`. One leg lasts
 `travelDurationMs(distance(station, hub), freighter speed)`, so
 
@@ -255,7 +260,8 @@ Both are fixed at commit and stored on the trip row, which the station owns.
 
 The freighter is free again at `return_at`, with or without return cargo. The steps at `arrive_at`
 and `return_at` are rules of `simulateStation` and terms of `nextChangeAt` (`P6-13`). They read only
-the trip rows and the player's own two accounts, so the settle stays station-local (ADR-0003, section 6) and a player who is away gets the same result at the same times, with or without the worker.
+the trip rows and the player's own two accounts, so the settle stays station-local (ADR-0003, section 6) and a player who is away gets the same result at the same times, with or
+without the worker.
 
 A committed trip cannot be recalled (D20, decided by the owner). A free recall would let a player
 move a price with cargo that never arrives. A mistake is undone by the opposite trade, which costs
@@ -359,7 +365,7 @@ The values below are illustrative and are not the config of `P6-10b` and `P6-07`
 `moon_relay`, stands at (6000, 4000). It trades `metal_plates` with `P0 = 500`, `S0 = 2,000`,
 `S_max = 4,000`, `k = 1` and `spread = 0.1`, and `water` with `P0 = 100`, `S0 = 10,000`,
 `S_max = 20,000`, `k = 0.5` and `spread = 0.1`. Both stocks are at their targets. Player Ada's
-station stands at (2000, 1000), 5,000 units from the hub. Its Trade Dock gives one free freighter
+station stands at (3300, 400), 4,500 units from the hub. Its Trade Dock gives one free freighter
 with 500 cargo units at 300 units per minute and a commission rate of 0.05. Ada's wallet holds 10,000
 credits and her transit account 0.
 
@@ -380,8 +386,8 @@ At 10:00:00 UTC Ada commits a trip: sell 100 `metal_plates` with a limit of 46,0
    - `hub_commodities`: `metal_plates` 2,000 to 2,100 (spot 475.61), `water` 10,000 to 9,800
      (spot 101.01);
    - `station_inventory`: `metal_plates` minus 100;
-   - `trade_trips`: hub `moon_relay`, launched 10:00:00, `arrive_at` 10:16:40 and `return_at`
-     10:33:20, since one leg is `travelDurationMs(5000, 300) = 1,000,000` ms;
+   - `trade_trips`: hub `moon_relay`, launched 10:00:00, `arrive_at` 10:15:00 and `return_at`
+     10:30:00, since one leg is `travelDurationMs(4500, 300) = 900,000` ms;
    - two `trade_trip_lines`: sale of 100 plates for 46,332 with commission 2,317, purchase of 200
      water for 21,106;
    - one ledger transaction of three movements: `hub_sale` hub to transit 46,332; `commission`
@@ -389,11 +395,11 @@ At 10:00:00 UTC Ada commits a trip: sell 100 `metal_plates` with a limit of 46,0
      now holds 22,909, the wallet still 10,000, and the hub account is 22,909 lower;
    - two `hub_trades` rows with the stock and spot price after each line;
    - the journal entry for the trip;
-   - the station row, and the wake row moved to 10:16:40, the trip's `arrive_at`.
+   - the station row, and the wake row moved to 10:15:00, the trip's `arrive_at`.
 
-The transaction commits and releases both locks. At 10:16:40 the wake event, or Ada's first request
+The transaction commits and releases both locks. At 10:15:00 the wake event, or Ada's first request
 after it, settles the station: `transit_release` moves 22,909 from transit to the wallet, which now
-holds 32,909, with an entry dated 10:16:40, and the wake row moves to 10:33:20. At 10:33:20 the 200
+holds 32,909, with an entry dated 10:15:00, and the wake row moves to 10:30:00. At 10:30:00 the 200
 water enter the inventory and the freighter is free. Neither step reads or locks the hub.
 
 ### 11. Worked example: two players at the same hub at the same instant
@@ -411,8 +417,8 @@ at 11:00:00.000, from their own stations.
    2,200 and her trip, and commits. Her station lock and the hub lock are released.
 5. Cal's request gets the hub lock. Its read of the commodity row is a new statement, so it sees
    Bea's stock of 2,200. His line is priced on it: `floor(0.95 * value(2200, 2300)) = 41,922`.
-   - If Cal's limit is 43,190 (2 percent below his quote, rounded down), the line is worse than its limit. The
-     trip is refused with `price_moved` and the fresh quote of 41,922. The transaction rolls back,
+   - If Cal's limit is 43,190 (2 percent below his quote, rounded down), the line is worse than its
+     limit. The trip is refused with `price_moved` and the fresh quote of 41,922. The transaction rolls back,
      with the settle of Cal's station, and no row is written. Cal can commit again with a new limit.
    - If Cal's limit is 41,000, the line is accepted at 41,922, the stock becomes 2,300, and Cal's
      trip is written like Ada's.

@@ -60,3 +60,6 @@ Fixing a typo, a broken link or a factual error about the code is allowed in pla
 | [0008](0008-currency-and-ledger.md)        | Currency and double-entry ledger                 | Accepted | D8                                    |
 | [0009](0009-hub-markets.md)                | Hub markets                                      | Accepted | D9, D10, D11, D13, D19, D20, D21, D22 |
 | [0011](0011-delivery-contracts.md)         | Delivery contracts and the Aldrin Cycler         | Accepted | D23 to D32                            |
+
+The numbers 0004 to 0007 are reserved by the roadmap for records that are not written yet (`P1-09`,
+`P2-01`, `P3-01` and `P4-01`). No record has the number 0010.

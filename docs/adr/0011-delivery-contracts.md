@@ -454,10 +454,12 @@ rounding `tau` up to a whole millisecond keeps `M` within the freighter's reach:
 `distance(M, S) <= v * out_ms`. The return leg is computed from `M`, the point where the freighter
 actually is, and not from where the cycler was at commit. Since the freighter flew straight from `S`
 to `M`, the two legs cover the same distance, and `back_ms` differs from `out_ms` only by the
-rounding to whole milliseconds, by at most one. The values are computed in double precision from the stored path, the
-station's position and the commit time. Addition, multiplication, division and the square root are
-correctly rounded on every platform, so the API, the browser and the harness get the same result
-from the same inputs. `arrive_at`, `return_at` and `M` are computed once, at commit, and stored on
+rounding to whole milliseconds, by at most one. The values are computed in double precision from the
+stored path, the station's position and the commit time. Addition, multiplication, division and the
+square root are correctly rounded on every platform, so the API, the browser and the harness get the
+same result from the same inputs. For that reason a length is computed here as the square root of
+the sum of the squares, and not with `Math.hypot`, which `distanceUnits` uses today and whose
+rounding the language leaves to the engine. `arrive_at`, `return_at` and `M` are computed once, at commit, and stored on
 the trip row (`meet_x`, `meet_y`). Nothing computes them again.
 
 **Reach.** A trip is refused with `cycler_out_of_reach` when `arrive_at >= closes_at`: the cycler
@@ -577,8 +579,8 @@ The commit of a delivery trip runs in one transaction:
 
 1. Lock the own station row (`withStationLock`) and settle it.
 2. Check the command against the settled station (Trade Dock level, free freighter, cargo,
-   inventory) and compute the meeting with the cycler from the week's path, read without a lock. Refuse
-   with `cycler_out_of_reach` if it comes too late.
+   inventory) and compute the meeting with the cycler from the week's path, read without a lock.
+   Refuse with `cycler_out_of_reach` if it comes too late.
 3. Lock the contract week row (`withCyclerLock`).
 4. Check the week (open, no successor) and every line against its contract.
 5. Lock the contract accounts of the issuers named, in ascending account id (step 6 of ADR-0003).

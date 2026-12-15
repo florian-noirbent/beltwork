@@ -2265,10 +2265,12 @@ negative: a meeting always exists, and it is the earliest one. The distance the 
 lacks falls as `tau` grows, so rounding `tau` up to a whole millisecond keeps the meeting point
 within the freighter's reach. The freighter flies back from `M`, not from where the cycler was at
 commit. It flew straight from the station to `M`, so the two legs cover the same distance and their
-durations differ only by the rounding to whole milliseconds. The values are computed in double precision from the stored path,
-the station's position and the commit time. Addition, multiplication, division and the square root
-are rounded the same way on every platform, so the API, the browser and the harness get the same
-result from the same inputs. `arrive_at`, `return_at` and `M` are computed once, at commit, and
+durations differ only by the rounding to whole milliseconds. The values are computed in double
+precision from the stored path, the station's position and the commit time. Addition,
+multiplication, division and the square root are rounded the same way on every platform, so the API,
+the browser and the harness get the same result from the same inputs. A length is therefore the
+square root of the sum of the squares, and not `Math.hypot`, whose rounding the language leaves to
+the engine. `arrive_at`, `return_at` and `M` are computed once, at commit, and
 stored on the trip row. Nothing computes them again.
 
 _Reach._ A trip is refused with `cycler_out_of_reach` when `arrive_at >= closes_at`: the cycler

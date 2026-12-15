@@ -201,7 +201,7 @@ The spread alone is not enough: it scales with trade volume, not with income, so
 
 ### 7.4 Planetary Contracts (Mars and Moon)
 
-Every week Mars and the Moon ask for advanced materials, the goods the assembler makes. Stations fly them to the Aldrin Cycler, and they are used up. A contract is both the main item sink (delivered goods leave the game) and the main money faucet.
+Every week Mars and the Moon ask for advanced materials, the most refined goods a station assembles (rig kits and station parts). Stations fly them to the Aldrin Cycler, and they are used up. A contract is both the main item sink (delivered goods leave the game) and the main money faucet.
 
 - **Late game.** A station can deliver once its Trade Dock reaches a set level. New players focus on station upgrades first, and the game shows them no contracts until then.
 
