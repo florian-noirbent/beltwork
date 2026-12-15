@@ -30,6 +30,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0005_lumpy_lilandra.sql`            | Adds `station_buildings.slot_index`, fills it from `building_layout`, adds the slot index and check, and drops `stations.building_layout`.                                                                                  |
 | `0006_restful_mining_operations.sql` | Adds the mining phase columns of `mining_operations` and their checks, and replaces the open-operation index with the active-mining index (section `mining_operations`).                                                    |
 | `0007_naive_ma_gnuci.sql`            | Creates `journal_importance` and `player_journal_entries`.                                                                                                                                                                  |
+| `0008_drop_simulation_locks.sql`     | Drops `simulation_locks`. The station lock is now a row lock on `stations` (section "Row locks").                                                                                                                           |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -41,6 +42,40 @@ Every foreign key deletes the referencing rows with the referenced row (`ON DELE
 operation references, completed or not, cannot be deleted. Deleting a player therefore deletes
 their station, sessions, identities, scans and journal entries, and everything that belongs to
 the station. Logout deletes a guest player that has no email and no password this way.
+
+## Row locks
+
+Transactions that change a station serialize on its `stations` row, as decided in
+[ADR-0003](adr/0003-station-settlement.md). The lock functions live in
+`apps/api/src/db/row-locks.ts`, and a test fails if any other API source file contains a locking
+clause.
+
+- **Station lock.** `withStationLock(tx, stationId)` runs `SELECT ... FOR NO KEY UPDATE` on the
+  station row and holds it until the transaction ends. It is the only way to take the station
+  lock. The build, upgrade, mining launch and recall commands take it as their first lock, and the
+  event processor takes it as the first statement of each handler's transaction. Two transactions
+  for one station therefore run one after the other, and transactions for different stations run
+  in parallel. A transaction that waits for the lock waits for the row; nothing fails and retries.
+- **Why `FOR NO KEY UPDATE`.** It excludes a second holder and any `UPDATE` or `DELETE` of the
+  row, but not the `FOR KEY SHARE` lock that PostgreSQL takes on the station row when a row that
+  references it (an event, an inventory row, a journal entry) is inserted. Such an insert never
+  waits for the station lock. `FOR UPDATE` would make it wait.
+- **What it covers.** The station lock covers the rows the station owns: `station_buildings`,
+  `station_inventory`, its `mining_operations`, its `domain_events` and its
+  `player_journal_entries`. Commands and event handlers change these rows only while they hold
+  the station lock. The exceptions are the creation of a station, which inserts its starting
+  rows without the lock, and the deletion of a player, which removes everything by cascade. The database does not enforce the rule for inserts; the code and the
+  concurrency tests do.
+- **Lock order.** A transaction takes its locks in this order and never goes back up the list:
+  the station row (at most one), that station's `domain_events` rows, `mining_operations` rows
+  (`lockMiningOperationRow`), then `asteroid` rows (`lockAsteroidRow`). Operation and asteroid
+  locks are `FOR NO KEY UPDATE` too, so inserting a row that references them does not wait. Rows
+  covered by a lock the transaction already holds may be written at any point: a recall deletes
+  the station's queued arrival event after it has locked the operation.
+- **Asteroids.** The rig-arrived handler locks the asteroid before it checks whether another rig
+  mines it, so two rigs that reach one asteroid together are handled one after the other, and the
+  second turns around (`destination_occupied`). The mining-completed handler and a recall of a
+  mining rig lock the asteroid before they take units from it.
 
 ## Enums
 
@@ -332,8 +367,11 @@ Current runtime behavior:
 - A row is processed only once its `due_at` is at or before the clock time.
 - A handler runs with the row's `due_at` as its effective time, not the time it is processed, and
   dates what it writes with it.
-- The handler deletes the row in the same transaction as its changes. A row with no station or an
-  invalid payload is logged and deleted too.
+- The processor reads the row's `station_id` without a lock, then opens the handler's
+  transaction, takes the station lock (section "Row locks") and reads the row again. A row that is
+  gone by then was deleted while the processor waited, and nothing runs.
+- The handler deletes the row in the same transaction as its changes. A row with no station, an
+  event type with no handler or an invalid payload is logged and deleted too.
 - The agent only selects rows whose `event_type` has a registered handler. A row of any other type
   is never processed and stays in the table.
 - A recall within 10 seconds of launch deletes the pending arrival row.
@@ -359,26 +397,6 @@ Key constraints:
 | `occurred_at`   | `timestamptz`        | Due time of the writing event; newest-first order.    |
 | `metadata_json` | `jsonb`              | Structured event context reserved for future filters. |
 | `created_at`    | `timestamptz`        | Insert timestamp.                                     |
-
-### `simulation_locks`
-
-Purpose: station lease locks taken by the event processor. Before it runs a handler that asks for
-one (`requiresStationLock`: the upgrade finalisation and the rig return), the processor inserts the
-station's row, or takes over a row whose `expires_at` has passed, and deletes it after the
-handler. The lease lasts 30 seconds by default. Commands do not use it: the build and mining
-commands lock the `stations` row with `SELECT ... FOR UPDATE`, and the upgrade command locks its
-`station_buildings` row.
-
-Key constraints:
-
-- Primary key and foreign key: `station_id -> stations.id`
-
-| Column       | Type          | Description                                   |
-| ------------ | ------------- | --------------------------------------------- |
-| `station_id` | `uuid`        | Locked station.                               |
-| `locked_by`  | `text`        | Holder id (the agent's host, process and id). |
-| `locked_at`  | `timestamptz` | Time the lease was taken.                     |
-| `expires_at` | `timestamptz` | Time after which another worker may take it.  |
 
 ### `sessions`
 

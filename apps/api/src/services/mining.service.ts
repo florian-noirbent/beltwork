@@ -15,6 +15,7 @@ import {
   stations,
 } from '../db/schema.js'
 import type { Tx } from '../db/client.js'
+import { lockAsteroidRow, lockMiningOperationRow, withStationLock } from '../db/row-locks.js'
 import { ApiError } from '../errors/api-error.js'
 import { MINING_DOCKS_BUILDING_ID, type MiningDockRigConfig } from './mining-config.service.js'
 import { getStationSnapshotForPlayer } from './station.service.js'
@@ -118,11 +119,10 @@ export async function startMiningOperationForPlayer(
       .where(eq(stations.playerId, playerId))
       .limit(1)
 
-    if (!stationRow) {
+    // The station may have been deleted between the read and the lock.
+    if (!stationRow || !(await withStationLock(tx, stationRow.id))) {
       throw new MiningOperationError('station_not_found')
     }
-
-    await tx.execute(sql`select id from stations where id = ${stationRow.id} for update`)
 
     const capacity = await resolveMiningRigCapacity(tx, stationRow.id, rigConfig)
     if (capacity <= 0) {
@@ -236,7 +236,7 @@ async function decrementAsteroidRemainingUnits(
     return { appliedDelta: 0, remainingUnits: null }
   }
 
-  await tx.execute(sql`select id from asteroid where id = ${asteroidId} for update`)
+  await lockAsteroidRow(tx, asteroidId)
 
   const [asteroidRow] = await tx
     .select({
@@ -287,14 +287,11 @@ export async function recallMiningOperationForPlayer(
       .where(eq(stations.playerId, playerId))
       .limit(1)
 
-    if (!stationRow) {
+    // The station may have been deleted between the read and the lock.
+    if (!stationRow || !(await withStationLock(tx, stationRow.id))) {
       throw new MiningOperationError('station_not_found')
     }
-
-    await tx.execute(sql`select id from stations where id = ${stationRow.id} for update`)
-    await tx.execute(
-      sql`select id from mining_operations where id = ${input.operationId} and station_id = ${stationRow.id} for update`,
-    )
+    await lockMiningOperationRow(tx, input.operationId, stationRow.id)
 
     const [operationRow] = await tx
       .select({

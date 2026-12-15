@@ -1008,6 +1008,17 @@ taken before the station lock would be the reverse of the order in which the exi
   row, in the order fixed by `P1-01`. Explicit locks on operation and asteroid rows also become
   `FOR NO KEY UPDATE`. Remove `requiresStationLock` from the handler type. Drop `simulation_locks`
   and the lease functions.
+- **As built:** `withStationLock`, `lockMiningOperationRow` and `lockAsteroidRow` live in
+  `apps/api/src/db/row-locks.ts`, beside `db/advisory-locks.ts`, and a test fails if any other API
+  source file contains a locking clause. `withStationLock` returns whether the station exists.
+  The processor locks the station before it reads the event row again, and returns `missing` when
+  the row is gone by then; the agent lost its lease options and its one-second retry. The upgrade
+  command takes the station lock instead of locking its building row. The rig-arrived handler now
+  locks the asteroid before it looks for another miner, so two rigs that reach one asteroid
+  together are handled one after the other and the second turns around, where before the second
+  failed on the active-mining index. The tests are in `db/row-locks.test.ts` and
+  `services/station-lock.test.ts`, with helpers in `src/test/rowLocks.ts` that read
+  `pg_blocking_pids` instead of sleeping. Migration `0008_drop_simulation_locks.sql`.
 - **Files:** `domain-events.service.ts`, `domain-events/types.ts`, `station.service.ts`,
   `mining.service.ts`, all four handlers, `db/schema.ts`, migration, `test/testDatabase.ts`.
 - **Acceptance:** Concurrency tests: a command and an event for the same station run strictly one

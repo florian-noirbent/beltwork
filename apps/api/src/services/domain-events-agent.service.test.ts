@@ -5,7 +5,6 @@ import { createTestServices } from '../test/createTestServices.js'
 vi.mock('./domain-events.service.js', () => ({
   prefetchDueEventsWindow: vi.fn(),
   processDueDomainEventById: vi.fn(),
-  DEFAULT_STATION_LOCK_LEASE_MS: 30_000,
 }))
 
 import { startDomainEventsAgent } from './domain-events-agent.service.js'
@@ -43,7 +42,6 @@ describe('startDomainEventsAgent', () => {
     const stopAgent = startDomainEventsAgent(services, {
       pollIntervalMs: 10_000,
       windowMs: 10_000,
-      agentId: 'agent-test',
     })
 
     await vi.advanceTimersByTimeAsync(0)
@@ -74,49 +72,12 @@ describe('startDomainEventsAgent', () => {
     const stopAgent = startDomainEventsAgent(services, {
       pollIntervalMs: 1_000,
       windowMs: 10_000,
-      agentId: 'agent-test',
     })
 
     await vi.advanceTimersByTimeAsync(6_000)
 
     expect(vi.mocked(processDueDomainEventById)).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(processDueDomainEventById)).toHaveBeenCalledWith(
-      services,
-      'event-dedup',
-      expect.objectContaining({ lockedBy: 'agent-test' }),
-    )
-
-    stopAgent()
-  })
-
-  it('requeues lock-contended events and retries after short delay', async () => {
-    const services = createAgentServices()
-
-    vi.mocked(prefetchDueEventsWindow).mockResolvedValueOnce([
-      {
-        id: 'event-lock',
-        dueAt: new Date(Date.now()),
-      },
-    ])
-    vi.mocked(processDueDomainEventById)
-      .mockResolvedValueOnce('lock_contended')
-      .mockResolvedValueOnce('processed')
-
-    const stopAgent = startDomainEventsAgent(services, {
-      pollIntervalMs: 10_000,
-      windowMs: 10_000,
-      lockRetryMs: 1_000,
-      agentId: 'agent-test',
-    })
-
-    await vi.advanceTimersByTimeAsync(0)
-    expect(vi.mocked(processDueDomainEventById)).toHaveBeenCalledTimes(1)
-
-    await vi.advanceTimersByTimeAsync(999)
-    expect(vi.mocked(processDueDomainEventById)).toHaveBeenCalledTimes(1)
-
-    await vi.advanceTimersByTimeAsync(1)
-    expect(vi.mocked(processDueDomainEventById)).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(processDueDomainEventById)).toHaveBeenCalledWith(services, 'event-dedup')
 
     stopAgent()
   })
