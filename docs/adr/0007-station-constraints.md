@@ -556,8 +556,8 @@ capacity, and the refinery's Metal Plating job is blocked with `storage_full`.
   must load whether a rig is away into the station state that `simulateStation` reads. Until
   `P5-09`, a settle that runs after a rig's return is due and before its handler has run still sees
   the rig away, so a cycle that starts in between reads the docks as active. This is the limit of
-  the mining handlers that do not go through `settleStation` yet (ADR-0003), and it ends with
-  `P5-09`. The split-invariance
+  the mining handlers that do not go through `settleStation` yet (ADR-0003), and it ended with
+  `P5-09`, which made the phase ends part of `simulateStation`. The split-invariance
   tests of `P4-03` and `P4-04` therefore hold the rigs fixed inside an interval.
 - **A dry station over capacity recovers through its inventory, not through a rig.** The storage
   check refuses a launch whatever the power, and a dry station burns nothing, so no fits instant

@@ -229,8 +229,10 @@ cancelling a construction with its refund may therefore let a blocked job start 
 result, a stored station state never holds a blocked job that could start.
 
 The same holds for an event handler that changes the inventory as step 4 of its settle instead of
-inside `simulateStation`. Until `P5-09` makes mining part of the simulation, the handler of a
-returning rig credits the cargo in that way, so it runs the start pass like a command.
+inside `simulateStation`. Until `P5-09` made mining part of the simulation, the handler of a
+returning rig credited the cargo in that way, so it ran the start pass like a command. Since then
+a rig's cargo comes home inside the simulation, in the step of the cycle ends, so the start pass
+of that instant sees it.
 
 ### 7. Commands on a job
 

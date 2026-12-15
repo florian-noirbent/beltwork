@@ -2,6 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-15
+- **Amended:** 2026-12-15 (mining settled on request and the map rule for a depleted asteroid,
+  `P5-09`, Consequences)
 - **Roadmap decision:** D15 (when a mining outcome is fixed), decided by the owner on 2026-12-13 as
   option (a): at launch.
 - **Supersedes:** none
@@ -91,7 +93,16 @@ launches, recalls and late, unordered phase ends.
 ## Consequences
 
 - **Mining can join the station simulation.** Every phase time and the cargo are functions of the
-  operation row, which is what `P5-09` needs to make mining a term of `simulateStation`.
+  operation row, which is what `P5-09` needed to make mining a term of `simulateStation`. It did:
+  a read or a command applies every phase end that is due, each at its own time, with the worker
+  stopped as well as running, and a recall sees the rig in the phase it has at the recall's
+  instant.
+- **A launch can deplete an asteroid for a whole trip.** A launch that reserves an asteroid's
+  last units marks it depleted at once, while its rig is still on the way. `GET /v1/map` therefore
+  lists a depleted asteroid as long as an operation that has not completed targets it (`P5-09`),
+  so the asteroid, the rig drawn over it and its recall button stay reachable until the rig is
+  home. The rule is a display rule only: the asteroid accepts no launch, and the world bootstrap
+  still counts it as depleted.
 - **A rival's launch is what a player competes with,** not its arrival (game design document,
   section 5.1). A rig never arrives to find the asteroid taken.
 - **Units leave the asteroid before they are mined.** A rig's reservation is out of reach of other

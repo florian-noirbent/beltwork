@@ -242,6 +242,12 @@ columns), when a minimum is above its maximum, or when the parameter is given mo
 box filters every station alike: the reader's own station is in `stations` only when it lies
 inside the box. Its position is always in `GET /v1/station`.
 
+`asteroids` holds the asteroids that are not depleted, and a depleted one while a mining
+operation that has not completed targets it. A launch that reserves an asteroid's last units
+depletes it at once (ADR-0010), so without that rule the asteroid, the rig drawn over it and the
+panel with its recall button would vanish for the whole trip. The asteroid leaves the map when its
+last operation completes.
+
 The route reads the map with one query for the stations, joined to their owners' names, and one
 query for the asteroids, joined to the reader's own scans (`getMapSnapshot` in
 `apps/api/src/services/map.service.ts`). The number of queries does not grow with the number of
@@ -322,10 +328,12 @@ On recall,
 mining operation references cannot be deleted (`mining_operations.asteroid_id` has no
 `ON DELETE`). A recall of an operation that is `returning` answers
 `409 operation_not_recallable`; one that has completed, or belongs to another station, answers
-`404 operation_not_found`. Both routes settle the station first, in the transaction of the
+`404 operation_not_found`. The settle that runs first ends every phase that is due, so a rig
+whose return is already over when the recall arrives counts as completed, and a rig whose
+arrival is overdue is recalled while mining, with the units it mined since. Both routes settle the station first, in the transaction of the
 command, as the station routes do (section 1.3), and a refused command rolls the settle back.
-`docs/architecture.md` section 4.11 describes what a launch and a recall do, and the deferred
-events that follow.
+`docs/architecture.md` section 4.11 describes what a launch and a recall do, and how the
+simulation ends each phase at its own time.
 
 ## 1.6 Journal
 
