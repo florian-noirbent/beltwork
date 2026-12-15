@@ -5,7 +5,7 @@
 - **Amended:** 2026-12-14 (hub markets; hub stock without reversion; delivery contracts; the
   Aldrin Cycler and connection rows); 2026-12-15 (the mining handlers settle before their own
   work, `P1-07b`; a wake may be due later than the next change, section 3; idempotency keys,
-  `P1-10`)
+  `P1-10`; D15 closed by ADR-0010, `P5-08`, Consequences)
 - **Roadmap decision:** D2 (station locking). It also states the rule from which D15 and D19
   follow. D15 itself is closed by roadmap item `P5-08`, and D19 by `P6-01`.
 - **Supersedes:** none
@@ -414,8 +414,10 @@ is what allows a settle to hold one station lock and nothing else.
   `min(rig capacity, unreserved units)` and stores it on the operation. Arrival and completion
   then read only the operation row. This is option (a) of D15. It replaces the
   one-miner-per-asteroid rule and changes the game design document, so it is closed by its own ADR
-  in `P5-08`, and mining joins `simulateStation` in `P5-09`. Until then the mining handlers keep
-  their own events and still read the asteroid when they run. From `P1-03` they date each phase
+  in `P5-08`, and mining joins `simulateStation` in `P5-09`. Until `P5-08` the arrival and
+  completion handlers read the asteroid when they ran. On 2026-12-15 ADR-0010 closed D15 with
+  option (a), and from `P5-08` they read only the operation row; the mining handlers keep their
+  own events until `P5-09`. From `P1-03` they date each phase
   change at the event's `due_at`, even when a request has settled the station to a later instant
   in the meantime. `last_simulated_at` does not move back in that case (section 2): the journal
   entry and the phase times carry `due_at`, but the simulation sees the change, for example the

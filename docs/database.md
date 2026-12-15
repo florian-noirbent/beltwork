@@ -30,22 +30,23 @@ This document describes the current PostgreSQL schema implemented in
 
 The schema in `apps/api/src/db/schema.ts` is the result of these migrations, applied in order:
 
-| Migration                            | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0000_fair_shinobi_shaw.sql`         | Creates `auth_type` (`guest`, `local`) and the tables `players`, `sessions`, `stations`, `station_buildings`, `station_inventory`, `asteroid`, `mining_operations`, `factory_jobs`, `domain_events` and `simulation_locks`.                                                                                                                                                                                                                                      |
-| `0001_vivid_google_identity.sql`     | Adds `google` to `auth_type` and creates `player_identities`.                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `0002_adorable_sheva_callister.sql`  | Creates `scanned_asteroids`.                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `0003_fancy_blueprint_rename.sql`    | Renames `factory_jobs.recipe_key` to `blueprint_key`.                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `0004_stormy_mimic.sql`              | Adds `stations.building_layout` (`jsonb`), a temporary slot layout.                                                                                                                                                                                                                                                                                                                                                                                              |
-| `0005_lumpy_lilandra.sql`            | Adds `station_buildings.slot_index`, fills it from `building_layout`, adds the slot index and check, and drops `stations.building_layout`.                                                                                                                                                                                                                                                                                                                       |
-| `0006_restful_mining_operations.sql` | Adds the mining phase columns of `mining_operations` and their checks, and replaces the open-operation index with the active-mining index (section `mining_operations`).                                                                                                                                                                                                                                                                                         |
-| `0007_naive_ma_gnuci.sql`            | Creates `journal_importance` and `player_journal_entries`.                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `0008_drop_simulation_locks.sql`     | Drops `simulation_locks`. The station lock is now a row lock on `stations` (section "Row locks").                                                                                                                                                                                                                                                                                                                                                                |
-| `0009_event_scheduler_hardening.sql` | Creates `domain_event_scope_type` (`station`, `world`) and adds the scope and retry columns of `domain_events` (section `domain_events`). Existing rows take their scope from `station_id`. Replaces the `(due_at, processed_at)` index with the pending-attempt index.                                                                                                                                                                                          |
-| `0010_integer_quantities.sql`        | Turns `station_inventory.amount` into a `bigint` of whole units (ADR-0004) and adds `consumption_remainder` and the two checks of section `station_inventory`. Existing amounts are truncated to whole units and lowered to `9007199254740991` if above it; every remainder starts at 0. No wipe is needed.                                                                                                                                                      |
-| `0011_wallet_ledger.sql`             | Creates `account_kind`, `ledger_entry_kind`, `accounts` and `ledger_entries` ([ADR-0008](adr/0008-currency-and-ledger.md)), with the triggers `ledger_entries_append_only` and `ledger_entries_balanced_transaction` and their functions. Existing players get no wallet (roadmap section 3.8): the wallet routes answer `404 wallet_not_found` for them. No wipe is needed; a database that should give every player a wallet is reset with `npm run db:reset`. |
-| `0012_hub_state.sql`                 | Creates `hub_trade_kind`, `hubs`, `hub_commodities` and `hub_trades` ([ADR-0009](adr/0009-hub-markets.md)), and adds `accounts.hub_id` with the index `accounts_hub_kind_unique_idx` and the check `accounts_hub_account_has_hub_chk`. Existing accounts are a treasury and player accounts, which keep `hub_id` null. No wipe is needed: the next run of the world bootstrap creates the hubs.                                                                  |
-| `0013_idempotency_keys.sql`          | Creates `idempotency_keys` (section `idempotency_keys`). No wipe is needed. The cleanup event is created by the next `npm run world:bootstrap`; until then no key is deleted.                                                                                                                                                                                                                                                                                    |
+| Migration                            | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0000_fair_shinobi_shaw.sql`         | Creates `auth_type` (`guest`, `local`) and the tables `players`, `sessions`, `stations`, `station_buildings`, `station_inventory`, `asteroid`, `mining_operations`, `factory_jobs`, `domain_events` and `simulation_locks`.                                                                                                                                                                                                                                                            |
+| `0001_vivid_google_identity.sql`     | Adds `google` to `auth_type` and creates `player_identities`.                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `0002_adorable_sheva_callister.sql`  | Creates `scanned_asteroids`.                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `0003_fancy_blueprint_rename.sql`    | Renames `factory_jobs.recipe_key` to `blueprint_key`.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `0004_stormy_mimic.sql`              | Adds `stations.building_layout` (`jsonb`), a temporary slot layout.                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `0005_lumpy_lilandra.sql`            | Adds `station_buildings.slot_index`, fills it from `building_layout`, adds the slot index and check, and drops `stations.building_layout`.                                                                                                                                                                                                                                                                                                                                             |
+| `0006_restful_mining_operations.sql` | Adds the mining phase columns of `mining_operations` and their checks, and replaces the open-operation index with the active-mining index (section `mining_operations`).                                                                                                                                                                                                                                                                                                               |
+| `0007_naive_ma_gnuci.sql`            | Creates `journal_importance` and `player_journal_entries`.                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `0008_drop_simulation_locks.sql`     | Drops `simulation_locks`. The station lock is now a row lock on `stations` (section "Row locks").                                                                                                                                                                                                                                                                                                                                                                                      |
+| `0009_event_scheduler_hardening.sql` | Creates `domain_event_scope_type` (`station`, `world`) and adds the scope and retry columns of `domain_events` (section `domain_events`). Existing rows take their scope from `station_id`. Replaces the `(due_at, processed_at)` index with the pending-attempt index.                                                                                                                                                                                                                |
+| `0010_integer_quantities.sql`        | Turns `station_inventory.amount` into a `bigint` of whole units (ADR-0004) and adds `consumption_remainder` and the two checks of section `station_inventory`. Existing amounts are truncated to whole units and lowered to `9007199254740991` if above it; every remainder starts at 0. No wipe is needed.                                                                                                                                                                            |
+| `0011_wallet_ledger.sql`             | Creates `account_kind`, `ledger_entry_kind`, `accounts` and `ledger_entries` ([ADR-0008](adr/0008-currency-and-ledger.md)), with the triggers `ledger_entries_append_only` and `ledger_entries_balanced_transaction` and their functions. Existing players get no wallet (roadmap section 3.8): the wallet routes answer `404 wallet_not_found` for them. No wipe is needed; a database that should give every player a wallet is reset with `npm run db:reset`.                       |
+| `0012_hub_state.sql`                 | Creates `hub_trade_kind`, `hubs`, `hub_commodities` and `hub_trades` ([ADR-0009](adr/0009-hub-markets.md)), and adds `accounts.hub_id` with the index `accounts_hub_kind_unique_idx` and the check `accounts_hub_account_has_hub_chk`. Existing accounts are a treasury and player accounts, which keep `hub_id` null. No wipe is needed: the next run of the world bootstrap creates the hubs.                                                                                        |
+| `0013_idempotency_keys.sql`          | Creates `idempotency_keys` (section `idempotency_keys`). No wipe is needed. The cleanup event is created by the next `npm run world:bootstrap`; until then no key is deleted.                                                                                                                                                                                                                                                                                                          |
+| `0014_mining_reservation.sql`        | Fixes the mining haul at launch ([ADR-0010](adr/0010-mining-reservation.md)): adds `mining_operations.travel_ms` and `asteroid_remaining_units_at_launch`, drops `asteroid_remaining_units_at_mining_start` and the one-miner index `mining_operations_active_asteroid_mining_unique_idx`. Active operations reserve their units now: the rig in phase `mining` first, then the rigs flying out in launch order, and `travel_ms` is read back from the phase times. No wipe is needed. |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -137,10 +138,11 @@ clause.
   its hub lock, so locking them never waits.
   Creating a player locks the treasury to pay the starting grant, so concurrent sign-ups queue on
   that row.
-- **Asteroids.** The rig-arrived handler locks the asteroid before it checks whether another rig
-  mines it, so two rigs that reach one asteroid together are handled one after the other, and the
-  second turns around (`destination_occupied`). The mining-completed handler and a recall of a
-  mining rig lock the asteroid before they take units from it.
+- **Asteroids.** Only the two mining commands lock an asteroid, after their station lock
+  ([ADR-0010](adr/0010-mining-reservation.md)): the launch, before it reserves units on it, and the
+  recall, before it gives back the units its rig did not mine. Two stations that launch at one
+  asteroid together are handled one after the other, and the second reserves from what the first
+  left. The mining event handlers neither read nor lock the asteroid's units.
 
 ## Enums
 
@@ -325,8 +327,9 @@ Key constraints:
 ### `asteroid`
 
 Purpose: runtime asteroid entities in world space. Created by the world bootstrap
-(`topUpAsteroidBelt`), never by a route. Mining lowers `remaining_units` and sets `is_depleted`
-when it reaches zero.
+(`topUpAsteroidBelt`), never by a route. A mining launch lowers `remaining_units` by the haul it
+reserves and sets `is_depleted` when it reaches zero; a recall adds back the units its rig did not
+mine and clears `is_depleted` when units are left ([ADR-0010](adr/0010-mining-reservation.md)).
 
 Key constraints:
 
@@ -334,23 +337,24 @@ Key constraints:
 - Indexes: `(is_depleted, template_id)`, `(x, y)`
 - Non-negative units check: `remaining_units >= 0`
 
-| Column            | Type          | Description                  |
-| ----------------- | ------------- | ---------------------------- |
-| `id`              | `uuid`        | Asteroid id.                 |
-| `template_id`     | `text`        | Template key from config.    |
-| `x`               | `integer`     | World X coordinate.          |
-| `y`               | `integer`     | World Y coordinate.          |
-| `remaining_units` | `integer`     | Remaining extractable units. |
-| `seed`            | `text`        | Generation seed.             |
-| `spawned_at`      | `timestamptz` | Spawn timestamp.             |
-| `is_depleted`     | `boolean`     | Depletion flag.              |
-| `created_at`      | `timestamptz` | Creation timestamp.          |
-| `updated_at`      | `timestamptz` | Last update timestamp.       |
+| Column            | Type          | Description                |
+| ----------------- | ------------- | -------------------------- |
+| `id`              | `uuid`        | Asteroid id.               |
+| `template_id`     | `text`        | Template key from config.  |
+| `x`               | `integer`     | World X coordinate.        |
+| `y`               | `integer`     | World Y coordinate.        |
+| `remaining_units` | `integer`     | Units no rig has reserved. |
+| `seed`            | `text`        | Generation seed.           |
+| `spawned_at`      | `timestamptz` | Spawn timestamp.           |
+| `is_depleted`     | `boolean`     | Depletion flag.            |
+| `created_at`      | `timestamptz` | Creation timestamp.        |
+| `updated_at`      | `timestamptz` | Last update timestamp.     |
 
 ### `scanned_asteroids`
 
 Purpose: per-player asteroid scan snapshot. Written by `POST /v1/asteroids/:id/scan`, and
-refreshed when the player's rig mines the asteroid (end of mining or recall while mining).
+refreshed with the asteroid's new units when the player's mining launch reserves units on it or a
+recall gives units back.
 
 Key constraints:
 
@@ -379,9 +383,9 @@ Purpose: one trip of a mining rig, from launch to its return to the station. Cre
 Phases (`status`):
 
 - `flying_to_destination`: the rig flies to the asteroid. The launch sets it.
-- `mining`: the rig mines. Set when the rig arrives and the asteroid is free and not depleted.
-- `returning`: the rig flies home. Set by a recall, by a full cargo or a depleted asteroid at the
-  end of mining, and by an arrival at an occupied or depleted asteroid.
+- `mining`: the rig mines the haul its launch reserved. Set when the rig arrives.
+- `returning`: the rig flies home. Set by a recall, at the end of mining, and by the arrival of an
+  operation that holds nothing (only one launched before migration `0014`).
 
 An operation is complete when `completed_at` is set; its `status` then stays `returning`. The
 return handler sets it when the rig is home and credits the cargo to the station inventory. A
@@ -392,34 +396,34 @@ Key constraints:
 - Primary key: `id`
 - Foreign keys: `station_id -> stations.id` (cascade), `asteroid_id -> asteroid.id` (no action)
 - Indexes: `(station_id, completed_at)`, `(completed_at)`, `(due_at)`, `(status, completed_at)`
-- One rig mining an asteroid at a time: unique `(asteroid_id)` where
-  `completed_at IS NULL AND status = 'mining'` (`mining_operations_active_asteroid_mining_unique_idx`).
-  Several rigs may fly to or from the same asteroid.
+- Several rigs may work one asteroid at once; an asteroid accepts launches until its
+  `remaining_units` reach zero ([ADR-0010](adr/0010-mining-reservation.md)).
 - Unique `idempotency_key` when present
-- Checks: `cargo_capacity >= 0`, `quantity >= 0`, `quantity_target >= 0`,
+- Checks: `cargo_capacity >= 0`, `travel_ms >= 0`, `quantity >= 0`, `quantity_target >= 0`,
   `quantity <= quantity_target`
 
-| Column                                     | Type                  | Description                                                                                                |
-| ------------------------------------------ | --------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `id`                                       | `uuid`                | Operation id.                                                                                              |
-| `station_id`                               | `uuid`                | Station that sent the rig.                                                                                 |
-| `asteroid_id`                              | `uuid`                | Target asteroid.                                                                                           |
-| `status`                                   | `text`                | `flying_to_destination` (default), `mining` or `returning`. Not constrained by the database.               |
-| `started_at`                               | `timestamptz`         | Launch time.                                                                                               |
-| `phase_started_at`                         | `timestamptz`         | Start of the current phase. Also part of the payload and idempotency key of the phase's event.             |
-| `phase_finish_at`                          | `timestamptz \| null` | Planned end of the current phase; the completion time once complete. Every phase the API starts sets it.   |
-| `completed_at`                             | `timestamptz \| null` | Time the operation completed; `null` while it is active.                                                   |
-| `due_at`                                   | `timestamptz \| null` | Due time of the operation's pending event (the phase end); `null` once complete.                           |
-| `cargo_capacity`                           | `integer`             | Rig cargo in units, copied from the `mining_docks` rig config at launch. Default `0`.                      |
-| `quantity`                                 | `integer`             | Units taken from the asteroid. Written at the end of mining or by a recall while mining; `0` before.       |
-| `quantity_target`                          | `integer`             | Units the rig mines in this trip, `min(cargo_capacity, asteroid remaining units)` at arrival. Default `0`. |
-| `estimated_asteroid_remaining_units`       | `integer \| null`     | The player's latest scan of the asteroid at launch, if any.                                                |
-| `asteroid_remaining_units_at_mining_start` | `integer \| null`     | The asteroid's remaining units when mining started.                                                        |
-| `rig_power`                                | `integer`             | Unused: no code reads or writes it, so it keeps its default `1`.                                           |
-| `distance_multiplier`                      | `numeric(12,6)`       | Unused: no code reads or writes it, so it keeps its default `1`.                                           |
-| `idempotency_key`                          | `text \| null`        | Unused: no code writes it.                                                                                 |
-| `created_at`                               | `timestamptz`         | Creation timestamp.                                                                                        |
-| `updated_at`                               | `timestamptz`         | Last update timestamp.                                                                                     |
+| Column                               | Type                  | Description                                                                                                                                                                                      |
+| ------------------------------------ | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`                                 | `uuid`                | Operation id.                                                                                                                                                                                    |
+| `station_id`                         | `uuid`                | Station that sent the rig.                                                                                                                                                                       |
+| `asteroid_id`                        | `uuid`                | Target asteroid.                                                                                                                                                                                 |
+| `status`                             | `text`                | `flying_to_destination` (default), `mining` or `returning`. Not constrained by the database.                                                                                                     |
+| `started_at`                         | `timestamptz`         | Launch time.                                                                                                                                                                                     |
+| `phase_started_at`                   | `timestamptz`         | Start of the current phase. Also part of the payload and idempotency key of the phase's event.                                                                                                   |
+| `phase_finish_at`                    | `timestamptz \| null` | Planned end of the current phase; the completion time once complete. Every phase the API starts sets it.                                                                                         |
+| `completed_at`                       | `timestamptz \| null` | Time the operation completed; `null` while it is active.                                                                                                                                         |
+| `due_at`                             | `timestamptz \| null` | Due time of the operation's pending event (the phase end); `null` once complete.                                                                                                                 |
+| `cargo_capacity`                     | `integer`             | Rig cargo in units, copied from the `mining_docks` rig config at launch. Default `0`.                                                                                                            |
+| `travel_ms`                          | `integer`             | One-way flight time in milliseconds, fixed at launch. Default `0`, kept by rows that were flying home or complete when migration `0014` ran.                                                     |
+| `quantity`                           | `integer`             | Units mined: set to the whole haul at the end of mining, or to the units mined so far by a recall while mining; `0` before.                                                                      |
+| `quantity_target`                    | `integer`             | The haul: `min(cargo_capacity, asteroid remaining_units)` reserved at launch. A recall lowers it to `quantity`, having given the rest back to the asteroid. Default `0`.                         |
+| `estimated_asteroid_remaining_units` | `integer \| null`     | The player's latest scan of the asteroid at launch, if any.                                                                                                                                      |
+| `asteroid_remaining_units_at_launch` | `integer \| null`     | The asteroid's `remaining_units` just after this launch's reservation; `0` when it took the last units. `null` for rows launched before migration `0014` that were flying home or complete then. |
+| `rig_power`                          | `integer`             | Unused: no code reads or writes it, so it keeps its default `1`.                                                                                                                                 |
+| `distance_multiplier`                | `numeric(12,6)`       | Unused: no code reads or writes it, so it keeps its default `1`.                                                                                                                                 |
+| `idempotency_key`                    | `text \| null`        | Unused: no code writes it.                                                                                                                                                                       |
+| `created_at`                         | `timestamptz`         | Creation timestamp.                                                                                                                                                                              |
+| `updated_at`                         | `timestamptz`         | Last update timestamp.                                                                                                                                                                           |
 
 ### `factory_jobs`
 
