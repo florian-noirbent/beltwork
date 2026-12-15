@@ -293,7 +293,7 @@ describe(statReferencesExist.name, () => {
       setAt(config, ['buildings', 'station_constraints', 'power_generation_stat'], 'power_kw')
       setAt(config, ['buildings', 'station_constraints', 'heat_dissipation_stat'], 'cooling')
     })
-    expect(issues).toHaveLength(7)
+    expect(issues).toHaveLength(8)
     expect(issues[0]).toMatch(
       /^asteroids\.json at mining_rules\.rig_slot_stat: unknown building level_scaling stat "max_rigs" \(not defined in buildings\.json; known: .*max_active_rigs/,
     )
@@ -309,7 +309,7 @@ describe(statReferencesExist.name, () => {
     expect(issues[6]).toMatch(
       /^buildings\.json at station_constraints\.power_generation_stat: unknown building level_scaling stat "power_kw"/,
     )
-    expect(issues[6]).toMatch(
+    expect(issues[7]).toMatch(
       /^buildings\.json at station_constraints\.heat_dissipation_stat: unknown building level_scaling stat "cooling"/,
     )
   })

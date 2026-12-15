@@ -50,6 +50,7 @@ function rigAway(index: number): MiningOperation {
     completedAt: null,
     cargoCapacity: 600,
     travelMs: 0,
+    miningRateUnitsPerMin: 60,
     quantity: 0,
     quantityTarget: 600,
     returnReason: null,
