@@ -19,7 +19,8 @@ one is rounded. [ADR-0009](0009-hub-markets.md) uses it for the hub markets and
 
 There is no currency in the code. No table stores a balance, no route returns one, and no command
 costs or pays anything. The only number in credits is `base_value_credits` in
-`gameconfig/resources.json` (from 1 for `water` to 30 for `station_parts`), which the schema in
+`gameconfig/resources.json` (from 1 for `water` to 30 for `station_parts` when this ADR was
+written, and 100 times that since `P6-10a`), which the schema in
 `packages/game-config/src/schemas/resources.ts` validates and which nothing else reads.
 `gameconfig/README.md` calls it reference-only. Buildings cost nothing yet, and no building in
 `gameconfig/buildings.json` names credits. A new station gets the resources of
