@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest'
 import {
   blockedJob,
   factoryBuilding,
+  pendingJob,
   stationBuilding,
   storageBuilding,
 } from '../test-support/factory-jobs.js'
 import { quantityMap } from '../test-support/quantity-map.js'
 import { testStationRules as rules } from '../test-support/station-rules.js'
 import { nextChangeAt } from './next-change.js'
-import { simulateStation } from './simulate.js'
+import { runStartPass, simulateStation } from './simulate.js'
 import type { StationBuildingState, StationState } from './state.js'
 import {
   burnFor,
@@ -235,6 +236,36 @@ describe('water in the simulation (example 2 of ADR-0007)', () => {
     const dry = simulateStation(kit, TEN_O_CLOCK, TEN_O_CLOCK + 40 * MINUTE_MS, rules).state
     const delivered = { ...dry, inventory: quantityMap([['water', 90]]) }
     expect(nextChangeAt(delivered, rules)).toBe(TEN_O_CLOCK + 58 * MINUTE_MS + 45_000)
+  })
+})
+
+describe('water over a run of factory cycles', () => {
+  it('keeps the remainder of a resource that nothing burns, as the burn between instants does', () => {
+    const placed = station(
+      [
+        reactor,
+        storage,
+        factoryBuilding('refinery', 3, 1, pendingJob('refine_metal_plates')),
+        lifeSupport,
+      ],
+      { water: 1_000, metals: 1_000 },
+      { metals: 123_456 },
+    )
+    const started = runStartPass(placed, rules).state
+    // Ten cycles of 60 s, which the fast path of the cycle end term replays: 80 * 600 000
+    // millionths of water burn, 4.8 units per cycle.
+    const after = simulateStation(started, TEN_O_CLOCK, TEN_O_CLOCK + 10 * MINUTE_MS, rules).state
+    expect(after.buildings[2]?.job?.cyclesCompleted).toBe(10)
+    expect(water(after)).toEqual({ amount: 952, remainder: 0 })
+    expect(after.consumptionRemainders).toEqual(new Map([['metals', 123_456]]))
+
+    const midCycle = simulateStation(started, TEN_O_CLOCK, TEN_O_CLOCK + 9 * MINUTE_MS + 1, rules)
+    expect(midCycle.state.consumptionRemainders).toEqual(
+      new Map([
+        ['metals', 123_456],
+        ['water', 799_920],
+      ]),
+    )
   })
 })
 

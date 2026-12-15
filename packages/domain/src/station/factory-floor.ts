@@ -348,12 +348,18 @@ export class FactoryFloor {
     }
   }
 
-  /** The remainders of the floor, without zero entries, in the order of the burned resources. */
+  /**
+   * The remainders of the station with those of the floor, without zero entries. The remainder of
+   * a resource that nothing burns now stays as the state holds it, as the water term leaves it.
+   */
   private consumptionRemainders(): Map<string, number> {
-    const remainders = new Map<string, number>()
+    const remainders = new Map(this.state.consumptionRemainders)
     for (const [resource, remainder] of this.remainders) {
-      if (remainder !== 0) {
-        remainders.set(this.resourceKeys[resource] ?? '', remainder)
+      const resourceKey = this.resourceKeys[resource] ?? ''
+      if (remainder === 0) {
+        remainders.delete(resourceKey)
+      } else {
+        remainders.set(resourceKey, remainder)
       }
     }
     return remainders
