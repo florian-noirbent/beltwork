@@ -3,11 +3,17 @@ import {
   iconFamilyShape,
   iconFieldsShape,
   idSchema,
-  nonNegativeNumberSchema,
   positiveNumberSchema,
   reportDuplicates,
   textSchema,
 } from './common.js'
+
+/**
+ * The least `base_value_credits` of any resource. Credits are whole numbers (D3, D8), so a unit
+ * worth at least 100 credits keeps the rounding of a trade, one credit per trade line, below one
+ * percent of the value of the smallest trade (roadmap `P6-10a`, ADR-0009).
+ */
+export const MIN_BASE_VALUE_CREDITS = 100
 
 /** Category tags of a resource. `raw` resources come from asteroids, the others are produced. */
 export const resourceTagSchema = z.enum(['raw', 'component', 'advanced_component'])
@@ -19,8 +25,14 @@ export const resourceDefinitionSchema = z.strictObject({
   tags: z.array(resourceTagSchema).min(1, 'must list at least one tag'),
   base_mass_kg: positiveNumberSchema,
   base_volume_m3: positiveNumberSchema,
-  /** Reference price only. There is no market yet. */
-  base_value_credits: nonNegativeNumberSchema,
+  /**
+   * Reference value of one unit, in whole credits, at least {@link MIN_BASE_VALUE_CREDITS}. Hub
+   * base prices and contract rewards are set around it. No code reads it yet.
+   */
+  base_value_credits: z
+    .number()
+    .int()
+    .min(MIN_BASE_VALUE_CREDITS, `must be at least ${String(MIN_BASE_VALUE_CREDITS)} credits`),
 })
 
 /** How inventory capacity is measured. Descriptive: capacity is not simulated yet. */
