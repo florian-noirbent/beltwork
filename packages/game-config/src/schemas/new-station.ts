@@ -7,10 +7,15 @@ export const startupResourceSchema = z.strictObject({
   amount: nonNegativeIntSchema,
 })
 
-/** Schema of `gameconfig/new-station.json`: what a newly created station starts with. */
+/**
+ * Schema of `gameconfig/new-station.json`: what a new player starts with. `startup_resources` is
+ * the station's starting inventory, and `starting_credits` the starting grant that the treasury
+ * pays into the player's wallet (ADR-0008, section 5), a whole number of credits.
+ */
 export const newStationConfigSchema = z
   .strictObject({
     startup_resources: z.array(startupResourceSchema),
+    starting_credits: nonNegativeIntSchema,
   })
   .superRefine((config, ctx) => {
     reportDuplicates(

@@ -288,6 +288,35 @@ describe('settle on request', () => {
   )
 
   it.runIf(runDbTests)(
+    'settles the station on a wallet read, then answers the balances read under its lock',
+    async () => {
+      const game = await startGame()
+      const storageId = await build(game, 'storage', 1)
+      await upgrade(game, storageId)
+      const finishAt = new Date(T0 + BUILDING_UPGRADE_DURATION_MS)
+
+      game.clock.set(new Date(T0 + 10 * 60_000))
+      const response = await game.inject('GET', '/v1/wallet')
+
+      expect(response.statusCode).toBe(200)
+      expect(response.json()).toEqual({
+        balance_credits: game.services.catalog.config.newStation.starting_credits,
+        in_transit_credits: 0,
+      })
+      // The upgrade that finished before the read is complete, without any station read.
+      expect(await lastSimulatedAt(game.stationId)).toEqual(game.clock.now())
+      expect(await journal(game.stationId)).toEqual([
+        expect.objectContaining({ occurred_at: finishAt }),
+      ])
+      expect(await eventTypes(game.stationId)).toEqual([])
+      // `startGame` made the first read; the wallet read is the second.
+      expect(
+        game.services.metrics.stationSettleDuration.count({ trigger: 'read', result: 'settled' }),
+      ).toBe(2)
+    },
+  )
+
+  it.runIf(runDbTests)(
     'leaves the station, the journal and the wake row unchanged when a command is rejected',
     async () => {
       const game = await startGame()

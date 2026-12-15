@@ -209,6 +209,12 @@ spread of 0.15.
 
 - `startup_resources[]`: `resource_key` (resource id) and whole `amount`. Used by: station
   creation.
+- `starting_credits`: the starting grant, a whole number of credits of at least zero (10 000 by
+  default). The treasury pays it into the wallet of every new player, as one `starting_grant`
+  ledger transaction (ADR-0008). Zero opens the wallet with nothing in it and posts nothing. Used
+  by: station creation. At the base prices of `hubs.json` (80 to 190 credits for a unit of water
+  or metals) the default buys a few dozen units of a basic commodity, so a new player can trade
+  before their first sale. The balancing pass (`P7-12`) may tune it.
 
 ### `game_assets.json` and `page-assets.json`: standalone generated images
 

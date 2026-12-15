@@ -2,6 +2,7 @@ import { systemClock } from './clock.js'
 import { env } from './config.js'
 import { db, pool, type Database } from './db/client.js'
 import { createDatabaseReadinessCheck } from './db/readiness.js'
+import { DrizzleLedger } from './infra/ledger.js'
 import { DrizzleStationJournal } from './infra/station-journal.js'
 import { DrizzleStationTransactions } from './infra/station-transactions.js'
 import { DrizzleStationWakeSchedule } from './infra/station-wake-schedule.js'
@@ -55,6 +56,7 @@ export function createAppServices(options: BuildServerOptions, logger: AppLogger
     clock: options.clock ?? systemClock,
     env,
     ...createStationPorts(db),
+    ledger: new DrizzleLedger(),
     checkReadiness: options.checkReadiness ?? createDatabaseReadinessCheck(pool),
     metrics: createAppMetrics({
       pool,

@@ -16,6 +16,7 @@ import {
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import { settleStationOfPlayer, type StationCommand } from '../application/settle-station.js'
 import { toStationSnapshot } from '../application/station-snapshot.js'
+import { openPlayerWallet } from '../application/wallet.js'
 import type { Tx } from '../db/client.js'
 import {
   asteroid,
@@ -83,6 +84,22 @@ function isTemporaryBuildableBuildingId(value: string): value is TemporaryBuilda
   return temporaryBuildableBuildings.some((building) => building.id === value)
 }
 
+/**
+ * Creates the station of a new player with its starting kit, in one transaction: the station row,
+ * the starting inventory of `gameconfig/new-station.json`, and the player's wallet and transit
+ * accounts with the starting grant paid from the treasury (`openPlayerWallet`). A player has one
+ * station: when theirs exists already, nothing is written and its id is returned.
+ *
+ * The station's rows are inserted without the station lock: no other transaction can see the
+ * station before this one commits. The grant locks the treasury, so concurrent creations queue on
+ * that row for the rest of their transactions.
+ *
+ * @param services Application services.
+ * @param playerId The new player.
+ * @returns The id of the player's station.
+ * @throws Error when the starting grant is above zero and the world bootstrap has not created the
+ *   treasury.
+ */
 export async function createStationForPlayer(
   services: AppServices,
   playerId: string,
@@ -116,23 +133,48 @@ export async function createStationForPlayer(
   })
 
   const spawnedAt = services.clock.now()
-  const [insertedStation] = await services.db
-    .insert(stations)
-    .values({
+  const { newStation } = services.catalog.config
+  const insertedStationId = await services.db.transaction(async (tx) => {
+    const [insertedStation] = await tx
+      .insert(stations)
+      .values({
+        playerId,
+        x: stationPoint.x,
+        y: stationPoint.y,
+        spawnedAt,
+        lastSimulatedAt: spawnedAt,
+      })
+      .onConflictDoNothing({
+        target: stations.playerId,
+      })
+      .returning({
+        id: stations.id,
+      })
+
+    if (!insertedStation) {
+      return null
+    }
+
+    if (newStation.startup_resources.length > 0) {
+      await tx.insert(stationInventory).values(
+        newStation.startup_resources.map((resource) => ({
+          stationId: insertedStation.id,
+          resourceKey: resource.resource_key,
+          amount: resource.amount,
+        })),
+      )
+    }
+
+    await openPlayerWallet(services.ledger, tx, {
       playerId,
-      x: stationPoint.x,
-      y: stationPoint.y,
-      spawnedAt,
-      lastSimulatedAt: spawnedAt,
-    })
-    .onConflictDoNothing({
-      target: stations.playerId,
-    })
-    .returning({
-      id: stations.id,
+      startingCredits: newStation.starting_credits,
+      effectiveAt: spawnedAt,
     })
 
-  if (!insertedStation) {
+    return insertedStation.id
+  })
+
+  if (insertedStationId === null) {
     const [existingStation] = await services.db
       .select({
         id: stations.id,
@@ -160,18 +202,7 @@ export async function createStationForPlayer(
     )
   }
 
-  const startupResources = services.catalog.config.newStation.startup_resources
-  if (startupResources.length > 0) {
-    await services.db.insert(stationInventory).values(
-      startupResources.map((resource) => ({
-        stationId: insertedStation.id,
-        resourceKey: resource.resource_key,
-        amount: resource.amount,
-      })),
-    )
-  }
-
-  return insertedStation.id
+  return insertedStationId
 }
 
 /**

@@ -1,6 +1,7 @@
 import { createStationPorts } from '../app-services.js'
 import { env } from '../config.js'
 import { db } from '../db/client.js'
+import { DrizzleLedger } from '../infra/ledger.js'
 import { createAppMetrics } from '../observability/app-metrics.js'
 import { buildGameDomainEventHandlerRegistry } from '../services/domain-events/game-domain-event-registry.js'
 import type { AppServices } from '../types/api.js'
@@ -14,7 +15,7 @@ import { createTestLogger } from './testLogger.js'
  * Defaults: the shared test database client, the parsed env, a mock logger
  * (`createTestLogger`), a test clock standing at `TEST_CLOCK_START` (`createTestClock`), the Drizzle
  * station ports of `createStationPorts` on the `db` override when one is given and on the shared
- * client otherwise, a readiness check that passes, a Google verifier that rejects every token, fresh metrics without a
+ * client otherwise, the Drizzle ledger, a readiness check that passes, a Google verifier that rejects every token, fresh metrics without a
  * pool gauge, the repository's game config, and the game domain event registry.
  *
  * @param overrides Services to replace, such as a fake `db` or a logger to assert on.
@@ -27,6 +28,7 @@ export function createTestServices(overrides: Partial<AppServices> = {}): AppSer
     clock: createTestClock(),
     env,
     ...createStationPorts(overrides.db ?? db),
+    ledger: new DrizzleLedger(),
     checkReadiness: () => Promise.resolve(),
     verifyGoogleIdToken: () => Promise.reject(new Error('invalid_google_token')),
     metrics: createAppMetrics(),

@@ -238,7 +238,9 @@ npm run db:migrate
 ```
 
 Bring a migrated database to a playable state (today: generate the asteroid belt up to its
-target). Idempotent: it only creates what is missing, so it is safe to run again.
+target and create the ledger's treasury, which pays each new player's starting credits). Players
+cannot be created before it has run. Idempotent: it only creates what is missing, so it is safe
+to run again.
 
 ```bash
 npm run world:bootstrap
@@ -301,7 +303,7 @@ wait for both to complete successfully. `worker` runs the domain event agent fro
 the Compose network only. `api` runs with `RUN_WORKER_IN_PROCESS=false`,
 so it only answers HTTP. `docker compose up --scale worker=2` runs two workers, and each event
 still runs once. `web` serves the built app with nginx on
-[http://localhost:5173](http://localhost:5173). The world has its asteroid belt on first start.
+[http://localhost:5173](http://localhost:5173). The world has its asteroid belt and its treasury on first start.
 Later starts run the same steps: the bootstrap replaces the asteroids depleted since the previous
 start (the game itself does not replenish them yet) and changes nothing else.
 

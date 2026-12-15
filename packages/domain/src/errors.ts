@@ -44,6 +44,11 @@
  *   milliseconds or lies before the start. The settle sequence simulates from the stored
  *   `lastSimulatedAt` to `max(lastSimulatedAt, effectiveAt)` (ADR-0003, section 2), so this is a
  *   bug.
+ * - `invalid_ledger_transaction`: a ledger transaction was refused by `ledgerPostings`: no movement,
+ *   an amount that is not a whole number of at least 1, an account that is unknown, that a movement
+ *   both leaves and reaches, or whose kind the entry kind does not allow on that side, a player
+ *   account whose player was deleted, or player accounts of more than one player. Every caller builds
+ *   its movements from the rules of its feature and the accounts it read, so this is a bug.
  * - `no_valid_position`: `findPointWithFallback` found no position that meets its required rules
  *   (the keep-out distance around the hubs) within its attempts. The config check
  *   `hub-distance-leaves-room` keeps at least half of the world's positions outside the hub disks, so with
@@ -58,6 +63,7 @@ export const DOMAIN_ERROR_CODES = [
   'invalid_station_state',
   'invalid_quantity',
   'invalid_simulation_interval',
+  'invalid_ledger_transaction',
   'no_valid_position',
 ] as const
 

@@ -4,6 +4,11 @@ import {
   type AsteroidBeltRandomness,
   type AsteroidBeltReport,
 } from './asteroid-belt.service.js'
+import {
+  describeSystemAccountsReport,
+  ensureSystemAccounts,
+  type SystemAccountsReport,
+} from './system-accounts.service.js'
 import type { AppServices } from '../types/api.js'
 
 /**
@@ -20,6 +25,7 @@ export type WorldBootstrapOptions = {
 /** Outcome of each bootstrap step. */
 export type WorldBootstrapReport = {
   asteroidBelt: AsteroidBeltReport
+  systemAccounts: SystemAccountsReport
 }
 
 /**
@@ -30,8 +36,11 @@ export type WorldBootstrapReport = {
  * Steps, in order:
  *
  * 1. Asteroid belt: top up the non-depleted asteroids to the map target (`topUpAsteroidBelt`).
+ * 2. System accounts: create the ledger's treasury if it is missing (`ensureSystemAccounts`).
+ *    Player creation pays the starting grant from it, so a database is not playable without it.
  *
- * Later roadmap items add steps here (system accounts in `P6-02`, NPC stock in `P7-03`).
+ * Later roadmap items add steps here (the hubs with their stock and accounts in `P6-12`, the
+ * current contract week in `P6-16`).
  *
  * @param services Database and catalog.
  * @param options Randomness of the generated world, for tests.
@@ -42,7 +51,8 @@ export async function bootstrapWorld(
   options: WorldBootstrapOptions = {},
 ): Promise<WorldBootstrapReport> {
   const asteroidBelt = await topUpAsteroidBelt(services, options.asteroidBelt)
-  return { asteroidBelt }
+  const systemAccounts = await ensureSystemAccounts(services)
+  return { asteroidBelt, systemAccounts }
 }
 
 /**
@@ -52,5 +62,8 @@ export async function bootstrapWorld(
  * @returns The summary lines.
  */
 export function describeWorldBootstrapReport(report: WorldBootstrapReport): string[] {
-  return [describeAsteroidBeltReport(report.asteroidBelt)]
+  return [
+    describeAsteroidBeltReport(report.asteroidBelt),
+    describeSystemAccountsReport(report.systemAccounts),
+  ]
 }

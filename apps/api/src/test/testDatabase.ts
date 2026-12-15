@@ -1,8 +1,11 @@
 import { beforeEach } from 'vitest'
 import { env } from '../config.js'
-import { pool } from '../db/client.js'
+import { db, pool } from '../db/client.js'
+import { ensureSystemAccounts } from '../services/system-accounts.service.js'
 
 const testTables = [
+  'ledger_entries',
+  'accounts',
   'player_identities',
   'sessions',
   'player_journal_entries',
@@ -27,10 +30,16 @@ function assertUsingTestDatabase() {
   }
 }
 
+/**
+ * Empties every table of the test database, then creates the system accounts as the world
+ * bootstrap does (`ensureSystemAccounts`), so that a test can create players, whose starting grant
+ * the treasury pays. The asteroid belt is left empty.
+ */
 export async function clearTestDatabase() {
   assertUsingTestDatabase()
   const joinedTables = testTables.map((table) => `"${table}"`).join(', ')
   await pool.query(`TRUNCATE TABLE ${joinedTables} RESTART IDENTITY CASCADE`)
+  await ensureSystemAccounts({ db })
 }
 
 export function useIsolatedTestDatabase() {

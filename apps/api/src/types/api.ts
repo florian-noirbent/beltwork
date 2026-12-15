@@ -5,6 +5,7 @@
  * `@beltwork/contracts`.
  */
 import type { FastifyBaseLogger } from 'fastify'
+import type { Ledger, LedgerQueries } from '../application/ports/ledger.js'
 import type { StationJournal } from '../application/ports/station-journal.js'
 import type { StationRepository } from '../application/ports/station-repository.js'
 import type { StationTransactions } from '../application/ports/station-transactions.js'
@@ -54,7 +55,9 @@ export type AppLogger = Pick<FastifyBaseLogger, 'debug' | 'info' | 'warn' | 'err
  * (`application/settle-station.ts`): `stationTransactions` opens transactions of `db` and takes
  * the station lock, `stationRepository` reads and writes the station aggregate, `stationJournal`
  * writes the player's journal and `stationWakeSchedule` the station's wake row. They are
- * stateless, so one instance of each serves every request (`createStationPorts`).
+ * stateless, so one instance of each serves every request (`createStationPorts`). `ledger` reads
+ * and writes the accounts and entries of the double-entry ledger inside a transaction of `db`; it
+ * is stateless too.
  */
 export type AppServices = ApiGameConfig & {
   db: Database
@@ -65,6 +68,7 @@ export type AppServices = ApiGameConfig & {
   stationRepository: StationRepository<Tx>
   stationJournal: StationJournal<Tx>
   stationWakeSchedule: StationWakeSchedule<Tx>
+  ledger: Ledger<Tx> & LedgerQueries<Tx>
   /**
    * Resolves when the process may receive traffic. Throws `NotReadyError` with the reason
    * `GET /ready` reports, or any other error for `check_failed`.

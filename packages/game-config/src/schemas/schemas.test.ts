@@ -654,8 +654,29 @@ describe('newStationConfigSchema', () => {
     ])
   })
 
-  it('accepts an empty starting inventory', () => {
-    expect(issuesOf(newStationConfigSchema, { startup_resources: [] })).toEqual([])
+  it('accepts an empty starting inventory and no starting credits', () => {
+    expect(
+      issuesOf(newStationConfigSchema, { startup_resources: [], starting_credits: 0 }),
+    ).toEqual([])
+  })
+
+  it('requires starting credits as a whole number of at least zero', () => {
+    const missing = realFile('newStation')
+    delete (missing as Record<string, unknown>).starting_credits
+    expect(issuesOf(newStationConfigSchema, missing)).toEqual([
+      'starting_credits: Invalid input: expected number, received undefined',
+    ])
+
+    const negative = realFile('newStation')
+    setAt(negative, ['starting_credits'], -1)
+    const fractional = realFile('newStation')
+    setAt(fractional, ['starting_credits'], 0.5)
+    expect(issuesOf(newStationConfigSchema, negative)).toEqual([
+      'starting_credits: Too small: expected number to be >=0',
+    ])
+    expect(issuesOf(newStationConfigSchema, fractional)).toEqual([
+      'starting_credits: Invalid input: expected int, received number',
+    ])
   })
 })
 

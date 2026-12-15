@@ -7,7 +7,9 @@ import {
   domainEvents,
   miningOperations,
   playerJournalEntries,
+  players,
   stationBuildings,
+  stations,
 } from '../db/schema.js'
 import { createTestServices } from '../test/createTestServices.js'
 import {
@@ -31,6 +33,10 @@ import {
   startMiningOperationForPlayer,
   STATION_MINING_RIG_ARRIVED_EVENT_TYPE,
 } from './mining.service.js'
+import {
+  createSessionForPlayer,
+  revokeSessionAndDeleteEphemeralGuestIfNeeded,
+} from './session.service.js'
 import { getStationSnapshotForPlayer, upgradeStationBuildingForPlayer } from './station.service.js'
 
 /**
@@ -393,6 +399,47 @@ describe('station lock', () => {
 
       await upgrade.promise
       expect(await selectQueuedEventTypes(station.stationId)).toEqual([STATION_WAKE_EVENT_TYPE])
+    },
+  )
+
+  it.runIf(runDbTests)(
+    'the deletion of a guest at logout takes the station lock first, so a settle that holds it and writes a journal entry of the player does not deadlock',
+    async () => {
+      await clearTestDatabase()
+      const station = await seedMiningStation(0, 0)
+      const services = createTestServices({ clock: newClock() })
+      const sessionToken = await createSessionForPlayer(services, station.playerId)
+
+      // Stands in for a settle between its station lock and its journal write.
+      const settle = await beginHeldTransaction()
+      let logout: ReturnType<typeof track<unknown>>
+      try {
+        await settle.query('select id from stations where id = $1 for no key update', [
+          station.stationId,
+        ])
+        logout = track(revokeSessionAndDeleteEphemeralGuestIfNeeded(services, sessionToken))
+        await waitUntilBlockedBy(settle.pid)
+        expect(logout.state.settled).toBe(false)
+
+        // The journal row references the player, so its insert needs the player's row. Had the
+        // deletion locked that row before the station, this insert would wait for the deletion
+        // while the deletion waits for the station: a deadlock, which PostgreSQL would abort.
+        await settle.query(
+          `insert into player_journal_entries
+             (player_id, station_id, event_type, importance, description, occurred_at)
+           values ($1, $2, 'station.wake.v1', 'info', 'Settled', $3)`,
+          [station.playerId, station.stationId, TEST_CLOCK_START],
+        )
+      } finally {
+        await settle.commit()
+      }
+
+      await logout.promise
+      expect(await db.select({ id: players.id }).from(players)).toEqual([])
+      expect(await db.select({ id: stations.id }).from(stations)).toEqual([])
+      expect(await db.select({ id: playerJournalEntries.id }).from(playerJournalEntries)).toEqual(
+        [],
+      )
     },
   )
 

@@ -9,9 +9,10 @@ import {
   registerRequestObservability,
   requestIdOptions,
 } from './http/request-observability.js'
-import { addDomainEventBacklogCollector } from './observability/app-metrics.js'
+import { addDomainEventBacklogCollector, addLedgerCollector } from './observability/app-metrics.js'
 import { registerApiRoutes } from './routes/index.js'
 import { readDomainEventBacklog } from './services/domain-events.service.js'
+import { readMoneySupplyReport } from './services/money-supply.service.js'
 import { logSerializers } from './utils/log-serializers.js'
 
 /**
@@ -19,9 +20,9 @@ import { logSerializers } from './utils/log-serializers.js'
  *
  * Every request gets an id (`requestIdOf`), logged as `reqId` and sent back as `X-Request-Id`, and
  * is counted in the HTTP metrics, also one Fastify refuses before routing
- * (`observedFrameworkErrors`). The API's metrics also read the domain event backlog from the
- * database on each scrape (`addDomainEventBacklogCollector`); the worker's do not, so the shared
- * backlog is reported once.
+ * (`observedFrameworkErrors`). The API's metrics also read the domain event backlog
+ * (`addDomainEventBacklogCollector`) and the ledger's money supply (`addLedgerCollector`) from the
+ * database on each scrape; the worker's do not, so the shared world is reported once.
  *
  * @param options The game config, and optional dependency overrides used by tests.
  * @returns Configured Fastify server instance and the services it uses.
@@ -36,6 +37,7 @@ export function buildServerWithServices(options: BuildServerOptions) {
   })
   const services = createAppServices(options, app.log)
   addDomainEventBacklogCollector(services.metrics, () => readDomainEventBacklog(services))
+  addLedgerCollector(services.metrics, () => readMoneySupplyReport(services))
 
   registerErrorHandler(app)
   registerRequestObservability(app, services.metrics)

@@ -2833,7 +2833,7 @@ owner confirmed (D32, point 4).
   routes `GET /v1/wallet` (balance and credits in transit; it settles the station first) and `GET
 /v1/wallet/entries`.
 - **Files:** `db/schema.ts`, migration, `packages/domain/src/ledger/**`, `infra/ledger.ts`,
-  `scripts/worldBootstrap.ts`, new `routes/wallet.routes.ts`, contracts,
+  `services/world-bootstrap.service.ts`, new `routes/wallet.routes.ts`, contracts,
   `gameconfig/new-station.json`.
 - **Acceptance:** Property test: any sequence of posts keeps the global sum at zero, every stored
   balance equal to the sum of its entries, no wallet or transit balance below zero, and the money
@@ -2845,6 +2845,33 @@ owner confirmed (D32, point 4).
   of the API's metrics (`P8-05`), read with the query above by a collector like the event
   backlog's, with a test. `docs/database.md`, `docs/route.md` and `docs/architecture.md`
   (section 4.14) updated.
+- **As built:** the domain module `packages/domain/src/ledger` holds the account kinds, the entry
+  kinds and `LEDGER_ENTRY_KIND_RULES`, a mapped type over the kinds whose rule ties each tag to its
+  direction (a faucet from a system account to a player, a sink back, a transfer within one
+  player), so a kind without a tag or with a tag against its direction does not compile.
+  `ledgerPostings` turns movements into postings and refuses, with the new domain code
+  `invalid_ledger_transaction` (mapped to `500`), a direction its kind does not allow or the
+  accounts of two players in one transaction. Migration `0011_wallet_ledger` creates `accounts`
+  and `ledger_entries` with a deferred constraint trigger that refuses an unbalanced transaction at
+  commit and a trigger that makes the entries append-only. `DrizzleLedger` implements the ports
+  `Ledger` and `LedgerQueries` (`application/ports/ledger.ts`); it locks the accounts of a
+  transaction with `lockLedgerAccountRows`, one row at a time in ascending id. The world bootstrap
+  step lives in `services/world-bootstrap.service.ts` (the script `scripts/worldBootstrap.ts` only
+  calls it). `starting_credits` (10 000 by default, a placeholder for the balancing pass) is a new
+  field of `gameconfig/new-station.json`, and the station, its inventory, the accounts and the
+  grant are created in one transaction, whose first row lock is the new station's and whose last
+  is the treasury's (step 6 of the lock order of ADR-0003). `GET /v1/wallet` settles the station
+  with `settleStationOfPlayer` (trigger `read`) and reads the balances under the station lock;
+  `GET /v1/wallet/entries` settles nothing, like the journal route. One point differs from the
+  text above: `accounts.player_id` is `ON DELETE SET NULL`. Logout deletes a guest without
+  credentials, and their accounts and entries stay so that the ledger still sums to zero (`P8-06`,
+  which cleans up abandoned guests, inherits this). That deletion now takes the station lock before
+  it deletes the player's row, so it cannot deadlock with a settle that writes a journal entry of
+  the player (`services/station-lock.test.ts`). The money supply metrics are
+  `beltwork_money_supply_credits` and `beltwork_ledger_entry_kind_credits` (labels `kind` and
+  `tag`), read by `addLedgerCollector` from `moneySupplyReport` over all entries up to the clock's
+  time. The property test runs on the real database (`infra/ledger.property.test.ts`), so the API
+  has `fast-check` as a development dependency.
 - **Depends on:** P6-01, P1-09, P0-11. **Lane:** D.
 
 ### P6-10a Price scale
@@ -3856,8 +3883,9 @@ this a finished portfolio piece.
   its lag and duration. `/ready` compares the latest migration of the journal with
   `drizzle.__drizzle_migrations` and its `503` body names the reason (`database_unreachable`,
   `migrations_pending`, `check_failed`). The settle duration, the money supply, the faucet and
-  sink totals and the trade throughput are not measured yet: `P1-07b`, `P6-02` and `P6-05` add
-  them, since the code they measure does not exist. A review finding is fixed with it: a database
+  sink totals and the trade throughput were not measured then: `P1-07b`, `P6-02` and `P6-05` add
+  them, since the code they measure did not exist. `P6-02` has added the money supply and the
+  credits per entry kind. A review finding is fixed with it: a database
   connection lost outside a query (a PostgreSQL restart) crashed the API and the worker, and
   `handlePoolErrors` (`db/client.ts`) now logs it and lets the pool reconnect. The metrics are
   listed in `docs/architecture.md`, section 4.14.

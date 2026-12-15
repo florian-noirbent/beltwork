@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { LedgerTransaction } from '../application/ports/ledger.js'
 import { asteroid, stationInventory, stations } from '../db/schema.js'
 import type { Database } from '../db/client.js'
 import { mapRules } from '../map/config.js'
@@ -110,8 +111,39 @@ function createFakeDb(options: FakeDbOptions) {
     },
   }
 
+  const fakeDb = {
+    ...db,
+    /** Runs the callback with the fake itself as the transaction. */
+    transaction<T>(callback: (tx: typeof db) => Promise<T>): Promise<T> {
+      return callback(db)
+    },
+  }
+
   // The fake implements only the query chains createStationForPlayer uses, so it is cast once here.
-  return { db: db as unknown as Database, captures }
+  return { db: fakeDb as unknown as Database, captures }
+}
+
+/** A ledger that records what station creation asks of it. */
+function createFakeLedger() {
+  const posted: LedgerTransaction[] = []
+  const openedFor: string[] = []
+  const playerAccounts = {
+    wallet: { id: 'acc-wallet', balance: 0 },
+    transit: { id: 'acc-transit', balance: 0 },
+  }
+  const ledger = {
+    ...createTestServices().ledger,
+    openPlayerAccounts: (_tx: unknown, playerId: string) => {
+      openedFor.push(playerId)
+      return Promise.resolve(playerAccounts)
+    },
+    findTreasuryAccountId: () => Promise.resolve('acc-treasury'),
+    post: (_tx: unknown, transaction: LedgerTransaction) => {
+      posted.push(transaction)
+      return Promise.resolve({ transactionId: 'tx-1', postings: [] })
+    },
+  }
+  return { ledger, posted, openedFor }
 }
 
 describe('createStationForPlayer', () => {
@@ -131,7 +163,8 @@ describe('createStationForPlayer', () => {
       usedFallback: false,
     })
 
-    const stationId = await createStationForPlayer(createTestServices({ db }), 'player-1')
+    const { ledger, posted, openedFor } = createFakeLedger()
+    const stationId = await createStationForPlayer(createTestServices({ db, ledger }), 'player-1')
 
     expect(stationId).toBe('st-new')
     expect(captures.insertedStationValues).toEqual({
@@ -165,6 +198,21 @@ describe('createStationForPlayer', () => {
         amount: resource.amount,
       })),
     )
+
+    expect(openedFor).toEqual(['player-1'])
+    expect(posted).toEqual([
+      {
+        effectiveAt: TEST_CLOCK_START,
+        movements: [
+          {
+            kind: 'starting_grant',
+            fromAccountId: 'acc-treasury',
+            toAccountId: 'acc-wallet',
+            amount: testGameCatalog.config.newStation.starting_credits,
+          },
+        ],
+      },
+    ])
   })
 
   it('logs a warning when station spawn falls back to the hub distance alone', async () => {
@@ -180,7 +228,8 @@ describe('createStationForPlayer', () => {
     })
 
     const logger = createTestLogger()
-    await createStationForPlayer(createTestServices({ db, logger }), 'player-2')
+    const { ledger } = createFakeLedger()
+    await createStationForPlayer(createTestServices({ db, logger, ledger }), 'player-2')
 
     expect(logger.warn).toHaveBeenCalledWith(
       { playerId: 'player-2', maxAttempts: 5000, x: 42, y: 24 },
@@ -188,7 +237,7 @@ describe('createStationForPlayer', () => {
     )
   })
 
-  it('returns existing station id when insert conflicts and skips startup inventory insert', async () => {
+  it('returns existing station id when insert conflicts and skips startup inventory and wallet', async () => {
     const { db, captures } = createFakeDb({
       stationPoints: [],
       asteroidPoints: [],
@@ -201,10 +250,13 @@ describe('createStationForPlayer', () => {
       usedFallback: false,
     })
 
-    const stationId = await createStationForPlayer(createTestServices({ db }), 'player-3')
+    const { ledger, posted, openedFor } = createFakeLedger()
+    const stationId = await createStationForPlayer(createTestServices({ db, ledger }), 'player-3')
 
     expect(stationId).toBe('st-existing')
     expect(captures.insertedInventoryValues).toBeNull()
+    expect(openedFor).toEqual([])
+    expect(posted).toEqual([])
   })
 })
 
