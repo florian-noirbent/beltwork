@@ -1276,9 +1276,11 @@ taken before the station lock would be the reverse of the order in which the exi
   deleted by a world-scoped event (enabled by `P1-04`). Apply it first to
   `POST /v1/mining/operations`. Later command routes (build, production, trade trips) use it
   from their first PR.
-- **As built:** the header is optional, and it is applied to all four commands that exist
-  (build, upgrade, mining launch and recall), since each already runs inside the settle of
-  `P1-07b`. A contract marks such a route `idempotent: true`, and the contract then declares
+- **As built:** the header is optional: a command without it runs as before, since a required key
+  would only make a careless client send a new key with each attempt (`docs/route.md`, section
+  1.9). It is applied to all four station commands that exist (build, upgrade, mining launch and
+  recall), since each already runs inside the settle of `P1-07b`. The asteroid scan is not one of
+  them: it is an upsert of one row, so repeating it only refreshes the scan. A contract marks such a route `idempotent: true`, and the contract then declares
   `422 idempotency_key_reused` (`routes.test.ts` checks both ways). The header is read by
   `registerContractRoute` beside the other inputs, after the session, instead of a Fastify plugin,
   so a missing session still answers `401` first and an invalid key is one more issue of

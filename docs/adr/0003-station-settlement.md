@@ -358,9 +358,10 @@ lock.
 
 **Idempotency keys.** A command sent with an `Idempotency-Key` header (roadmap item `P1-10`) stores
 its response in `idempotency_keys`, one row per player and key. The keys of a player are covered by
-the lock of the player's station, like the wallet: a command reads its key and, when it is unused,
-inserts it in its own transaction, both after it has taken the station lock and before the settle
-runs its command. So the rows take no place in the order. Two requests with one key queue on the
+the lock of the player's station, like the wallet: a command reads its key after it has taken the
+station lock and before the settle, and, when the key is unused, inserts it after its command, at
+the end of the same transaction. The insert may follow locks further down the list, as any write of
+a row that the station lock covers may. So the rows take no place in the order. Two requests with one key queue on the
 station lock, and the second reads the key the first committed. The read takes no lock, and the
 insert waits for nobody: no other transaction writes a key of the player while the station lock is
 held, and the foreign key check on `players` takes a `FOR KEY SHARE` lock, which conflicts only

@@ -124,8 +124,9 @@ export function idempotentRequestHash(
 
 /**
  * JSON text of a value with the keys of every object sorted, so that two objects with the same
- * entries give the same text whatever the order their keys were written in. Like `JSON.stringify`, it leaves out object fields that are `undefined` and
- * writes `null` for an `undefined` array item.
+ * entries give the same text whatever the order their keys were written in. Like
+ * `JSON.stringify`, it leaves out object fields that are `undefined` and writes `null` for an
+ * `undefined` array item.
  *
  * @param value A value made of objects, arrays, strings, numbers, booleans and `null`.
  * @returns The canonical JSON text.

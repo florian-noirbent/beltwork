@@ -427,8 +427,14 @@ Such a route reads the optional `Idempotency-Key` header (`IDEMPOTENCY_KEY_HEADE
 `packages/contracts/src/idempotency.ts`): 1 to 255 visible ASCII characters, with no space
 (`idempotencyKeySchema`). The client chooses a new key for each command it means to run once, and
 sends the same key only to repeat that command. An invalid key answers `400 invalid_payload`, with
-the path `["headers", "idempotency-key"]` in `details`. Without the header the command runs as on
-any other route. Other routes ignore the header.
+the path `["headers", "idempotency-key"]` in `details`. Other routes ignore the header.
+
+The header is optional, by decision. Without it the command runs as on any other route: once per
+request, with no protection against a repeated request. The API cannot tell a client that never
+sends a request twice from one that forgot the key, and a required key would only make such a
+client send a new random key with each attempt, which protects nothing. So the key is the
+client's promise that it may repeat the request, and a client that repeats a command must send
+one. The web client sends one with every command (see the end of this section).
 
 A key belongs to the player of the session. The API identifies the request a key was sent with by
 a fingerprint: the SHA-256 of the method, the path pattern, and the path parameters, query and body
@@ -449,7 +455,7 @@ second finds the key of the first. A command that answers an error stores nothin
 transaction rolls back: the key stays unused, and a request that repeats it runs the command
 again. The API keeps a key for `IDEMPOTENCY_KEY_RETENTION_HOURS` (24 by default) after its command
 ran; the hourly cleanup event deletes it after that time (`docs/architecture.md`, section 4.16), so
-a key may be honoured for up to an hour longer. A key sent again after it was deleted runs the
+a key may be honoured for up to an hour longer, and for as long as the worker is stopped. A key sent again after it was deleted runs the
 command again.
 
 The web client sends a new key with each command and repeats the request with the same key after

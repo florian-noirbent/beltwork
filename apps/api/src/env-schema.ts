@@ -141,7 +141,7 @@ const envSchema = z
      * How long the response of an idempotent command is kept for its `Idempotency-Key`, in hours.
      * A key sent again within this time replays the response; the cleanup event
      * `world.idempotency_keys.cleanup.v1` deletes older keys, so a key may be honoured for up to
-     * one cleanup interval longer.
+     * one cleanup interval longer, and for as long as the worker that runs the event is stopped.
      */
     IDEMPOTENCY_KEY_RETENTION_HOURS: z.coerce.number().int().positive().default(24),
     /**
