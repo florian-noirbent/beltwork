@@ -86,6 +86,7 @@ What a rig brings back is fixed when it launches (decision D15, ADR-0010):
 - The rig reserves its haul on the asteroid when it leaves: as much as its cargo holds, or what is left if that is less. The reserved units leave the asteroid at once.
 - Several rigs may work one asteroid at the same time. An asteroid accepts rigs until its unreserved units reach zero, and a launch at an asteroid with nothing left to reserve is refused. A player competes with a rival's launch, not with its arrival: a rig never arrives to find its asteroid taken.
 - A recall brings the rig home with what it has mined so far, and the part not yet mined goes back to the asteroid.
+- The rig mines at a rate also fixed when it leaves: the rig's mining speed, raised by the level of the mining docks and by the asteroid's yield. Better docks or a richer asteroid fill the cargo sooner; they do not add units to the haul. An upgrade of the docks applies to the rigs launched after it.
 
 Advanced rigs unlock better efficiency, reduced waste, and improved autonomy.
 
@@ -100,9 +101,10 @@ Advanced rigs unlock better efficiency, reduced waste, and improved autonomy.
 
 Asteroids **properties** that influence mining output:
 
-- Composition
-- Distance
-- Size
+- Composition: the share of each resource in the haul
+- Distance: the flight time each way
+- Size: the units left, which cap the haul
+- Yield: a multiplier of the mining rate, so a rig fills its cargo sooner at a richer asteroid
 
 ---
 

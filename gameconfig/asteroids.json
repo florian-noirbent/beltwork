@@ -1,12 +1,7 @@
 {
   "mining_rules": {
-    "base_cycle_sec": 120,
-    "base_yield_per_cycle": 12,
-    "distance_time_penalty_formula": "travel_multiplier = 1 + ((max(distance_units, 25) / 1000) * 0.6)",
-    "distance_metric": "runtime_position_distance_units",
-    "distance_formula": "distance_units = sqrt((asteroid_x - station_x)^2 + (asteroid_y - station_y)^2)",
-    "dock_rate_formula": "yield = base_yield_per_cycle * mining_rate_multiplier * asteroid_yield_multiplier",
-    "rig_slot_stat": "max_active_rigs"
+    "rig_slot_stat": "max_active_rigs",
+    "mining_rate_stat": "mining_rate_multiplier"
   },
   "asteroid_templates": [
     {

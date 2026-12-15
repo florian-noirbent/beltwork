@@ -4,6 +4,7 @@ import type { Quantity } from '../quantity.js'
 import { allocateResourceBreakdown } from './cargo.js'
 import { minedQuantityByElapsedMs, miningDurationMs, travelDurationMs } from './durations.js'
 import type { MiningArrivalOutcome, MiningJournalEntry } from './journal.js'
+import { miningRateUnitsPerMin } from './rate.js'
 import {
   assertMiningOperation,
   type MiningOperation,
@@ -29,8 +30,10 @@ import {
  * Decision D15 (ADR-0010) fixes the haul at launch. The asteroid is shared by every station, so
  * only the two commands read it, under its row lock: the launch takes
  * `min(cargo capacity, units left)` off it, and a recall gives back the part not yet mined. The
- * phase-ending transitions (`arriveAtAsteroid`, `completeMining`, `returnHome`) read only the
- * operation, the rig and the composition of the asteroid's template, which never changes, so
+ * launch also fixes the mining rate (`miningRateUnitsPerMin`, roadmap item `P5-02`), which the
+ * arrival and the recall read from the operation. The phase-ending transitions
+ * (`arriveAtAsteroid`, `completeMining`, `returnHome`) read only the operation and the
+ * composition of the asteroid's template, which never changes, so
  * their outcome does not depend on when, or in which order, they are applied. They apply at the
  * end of a phase, `miningPhaseEndsAt`: the mining term of the station simulation applies them
  * there, through `endDueMiningPhases` (roadmap item `P5-09`), at whichever settle comes first.
@@ -98,6 +101,11 @@ export interface MiningLaunchTarget {
   readonly id: string
   /** Template of the asteroid, which the operation keeps for the composition of its cargo. */
   readonly templateId: string
+  /**
+   * The `yield_multiplier` of the asteroid's template, or `null` when the config no longer has
+   * the template (`MiningRateFactors.yieldMultiplier`).
+   */
+  readonly yieldMultiplier: number | null
   readonly position: Point
   /** Units on the asteroid that no operation holds. */
   readonly remainingUnits: number
@@ -114,6 +122,11 @@ export interface MiningLaunchInput {
   readonly rig: MiningRig
   /** Rigs the station can have out at once (`miningRigCapacityForLevel`), 0 without docks. */
   readonly rigSlots: number
+  /**
+   * The docks' rate multiplier at their level (`miningRateMultiplierForLevel`). Not read when the
+   * station has no rig slot, since the launch is then refused.
+   */
+  readonly docksRateMultiplier: number
   /** Operations of the station that are still active. */
   readonly activeOperations: number
   /** Position of the station. */
@@ -223,7 +236,10 @@ function release(units: number, asteroidRemainingUnits: number): AsteroidUnitsCh
  * Launches a rig from a station to an asteroid and fixes its haul. The rig flies out from `at`
  * and reaches the asteroid after the one-way flight time, which the operation stores. It reserves
  * `min(rig cargo, units left on the asteroid)`, which leave the asteroid at once: the asteroid is
- * depleted when that takes its last units, and a later launch at it is refused.
+ * depleted when that takes its last units, and a later launch at it is refused. The operation
+ * also stores its mining rate: the rig's speed times the docks' rate multiplier times the
+ * asteroid's yield multiplier (`miningRateUnitsPerMin`). The rate sets how long the rig mines,
+ * not how much: the haul is the reservation.
  *
  * The checks, in this order: the station has a rig slot and fewer active operations than slots
  * (`no_available_mining_rig`), the asteroid exists (`asteroid_not_found`), it has units left to
@@ -274,6 +290,11 @@ export function launchMiningOperation(input: MiningLaunchInput): MiningLaunchRes
     completedAt: null,
     cargoCapacity: input.rig.cargoUnits,
     travelMs,
+    miningRateUnitsPerMin: miningRateUnitsPerMin({
+      rigSpeedUnitsPerMin: input.rig.miningSpeedUnitsPerMin,
+      docksRateMultiplier: input.docksRateMultiplier,
+      yieldMultiplier: input.asteroid.yieldMultiplier,
+    }),
     quantity: 0,
     quantityTarget: reserved,
     returnReason: null,
@@ -291,23 +312,18 @@ export function launchMiningOperation(input: MiningLaunchInput): MiningLaunchRes
 
 /**
  * Ends the outbound flight at `at`. The rig starts mining the haul its launch reserved, which
- * takes `miningDurationMs` at the rig's mining speed. It reads nothing but the operation and the
- * rig: other rigs at the same asteroid do not matter, since each mines its own reservation.
+ * takes `miningDurationMs` at the mining rate the launch fixed. It reads nothing but the
+ * operation: other rigs at the same asteroid do not matter, since each mines its own reservation.
  *
  * An operation that holds nothing, which only one launched before roadmap item `P5-08` can do,
  * turns home at once with the reason `destination_depleted`.
  *
  * @param operation An active operation in phase `flying_to_destination`.
  * @param at Instant of the arrival: the end of the flight.
- * @param rig The rig of the docks, for its mining speed.
  * @returns The operation mining or flying home, with a `mining_rig_arrived` journal entry.
  * @throws DomainError `invalid_mining_operation` for an operation in another phase.
  */
-export function arriveAtAsteroid(
-  operation: MiningOperation,
-  at: number,
-  rig: MiningRig,
-): MiningTransition {
+export function arriveAtAsteroid(operation: MiningOperation, at: number): MiningTransition {
   assertPhase(operation, 'flying_to_destination', 'arriveAtAsteroid')
 
   const journalEntry = (outcome: MiningArrivalOutcome): MiningJournalEntry => ({
@@ -330,7 +346,8 @@ export function arriveAtAsteroid(
       ...operation,
       phase: 'mining',
       phaseStartedAt: at,
-      phaseFinishAt: at + miningDurationMs(operation.quantityTarget, rig.miningSpeedUnitsPerMin),
+      phaseFinishAt:
+        at + miningDurationMs(operation.quantityTarget, operation.miningRateUnitsPerMin),
     },
     { journal: [journalEntry('started_mining')] },
   )
@@ -416,7 +433,7 @@ export function miningRecallRefusal(operation: MiningOperation): MiningRecallRef
   return operation.phase === 'returning' ? { code: 'operation_not_recallable' } : null
 }
 
-/** What a recall needs besides the operation and the rig. */
+/** What a recall needs besides the operation. */
 export interface MiningRecallInput {
   /** Instant of the recall: the instant the station was settled to. */
   readonly at: number
@@ -436,7 +453,7 @@ export interface MiningRecallInput {
  * refused since the rig is flying home.
  *
  * - While mining, the rig keeps the whole units it mined so far (`minedQuantityByElapsedMs` of
- *   its haul) and flies home for the one-way flight time.
+ *   its haul at the operation's mining rate) and flies home for the one-way flight time.
  * - While flying out, within `instantRecallWindowMs` of its departure, the rig is home at once:
  *   the operation completes at `at` with nothing mined.
  * - While flying out after that window, it flies home for as long as it has flown out, at most
@@ -444,14 +461,12 @@ export interface MiningRecallInput {
  * - While flying home, the recall is refused with `operation_not_recallable`.
  *
  * @param operation An active operation.
- * @param rig The rig of the docks, for its mining speed.
  * @param input Instant, asteroid units and instant window.
  * @returns The recalled operation with the units released to the asteroid, or the refusal.
  * @throws DomainError `invalid_mining_operation` for a completed operation.
  */
 export function recallMiningOperation(
   operation: MiningOperation,
-  rig: MiningRig,
   input: MiningRecallInput,
 ): MiningRecallResult {
   assertMiningOperation(operation)
@@ -472,7 +487,11 @@ export function recallMiningOperation(
   if (operation.phase === 'mining') {
     const mined = Math.max(
       operation.quantity,
-      minedQuantityByElapsedMs(elapsedMs, operation.quantityTarget, rig.miningSpeedUnitsPerMin),
+      minedQuantityByElapsedMs(
+        elapsedMs,
+        operation.quantityTarget,
+        operation.miningRateUnitsPerMin,
+      ),
     )
     return {
       ok: true,

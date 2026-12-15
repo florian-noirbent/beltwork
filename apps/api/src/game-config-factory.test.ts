@@ -74,7 +74,7 @@ describe('factory rules on the repository config', () => {
         },
       },
     }
-    expect(() => stationRulesFromCatalog(withoutSpeed, rules.mining.rig)).toThrow(
+    expect(() => stationRulesFromCatalog(withoutSpeed)).toThrow(
       /assembler runs blueprints but does not scale production_speed_multiplier/,
     )
   })

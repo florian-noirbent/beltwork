@@ -1,3 +1,4 @@
+import type { MiningRig } from '../mining/operation.js'
 import type { FactoryBlueprint, StationRules } from '../station/rules.js'
 
 /**
@@ -6,8 +7,8 @@ import type { FactoryBlueprint, StationRules } from '../station/rules.js'
  * ADR-0007 (unit volumes in cm3, the capacity of storage, 60 m3 plus 40 m3 per level, the water
  * burn of the reactor and life support, and the draw and generation of every building, with the
  * working baseline of 80 kW and the launch check on, and the heat of every building with the
- * radiators' dissipation and the working floor of 0.25), and of the mining rig and two asteroid
- * compositions at the date of roadmap item `P5-09`. The domain may not load the config, so the
+ * radiators' dissipation and the working floor of 0.25), and of two asteroid compositions at the
+ * date of roadmap item `P5-09`. The domain may not load the config, so the
  * tests keep these copies; `apps/api/src/game-config-factory.test.ts`,
  * `apps/api/src/game-config-storage.test.ts`, `apps/api/src/game-config-power.test.ts` and
  * `apps/api/src/game-config-heat.test.ts` check the worked examples against the real config through
@@ -169,7 +170,6 @@ export const testStationRules: StationRules = {
   },
   efficiencyFloorPermille: 250,
   mining: {
-    rig: { cargoUnits: 600, moveSpeedUnitsPerMin: 300, miningSpeedUnitsPerMin: 60 },
     compositions: new Map([
       ['common_chondrite', { metals: 0.55, carbon_materials: 0.25, water: 0.15, conductors: 0.05 }],
       ['icy_rare', { water: 0.65, conductors: 0.15, metals: 0.1, carbon_materials: 0.1 }],
@@ -187,4 +187,15 @@ export const testStationRules: StationRules = {
 export const fullSpeedStationRules: StationRules = {
   ...testStationRules,
   efficiencyFloorPermille: 1000,
+}
+
+/**
+ * The rig of the mining docks for tests: a copy of `operational_rules.rig` of `buildings.json` at
+ * the date of roadmap item `P5-09`. Since `P5-02` the station rules hold no rig: the launch reads
+ * it, and the operation keeps its mining rate.
+ */
+export const testMiningRig: MiningRig = {
+  cargoUnits: 600,
+  moveSpeedUnitsPerMin: 300,
+  miningSpeedUnitsPerMin: 60,
 }

@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import {
-  formulaTextSchema,
   iconFamilyShape,
   iconFieldsShape,
   idSchema,
@@ -14,18 +13,15 @@ import {
 export const COMPOSITION_SUM_TOLERANCE = 1e-6
 
 /**
- * Mining balancing inputs. Only `rig_slot_stat` is read by name today; the formulas are
- * documentation and are not evaluated (see roadmap section 1.3).
+ * The building stats that mining reads by name. A rig mines at the rig's
+ * `mining_speed_units_per_min` times the `mining_rate_stat` of the docks at their level times the
+ * asteroid template's `yield_multiplier` (roadmap item `P5-02`).
  */
 export const miningRulesSchema = z.strictObject({
-  base_cycle_sec: positiveNumberSchema,
-  base_yield_per_cycle: positiveNumberSchema,
-  distance_time_penalty_formula: formulaTextSchema,
-  distance_metric: idSchema,
-  distance_formula: formulaTextSchema,
-  dock_rate_formula: formulaTextSchema,
   /** Building `level_scaling` stat that gives the number of rigs a station can run. */
   rig_slot_stat: idSchema,
+  /** Building `level_scaling` stat that multiplies the mining speed of the docks' rig. */
+  mining_rate_stat: idSchema,
 })
 
 /** Fraction of each resource in an asteroid's haul. Fractions are in [0, 1] and sum to 1. */
@@ -49,7 +45,10 @@ export const asteroidTemplateSchema = z.strictObject({
   ...iconFieldsShape,
   /** Relative weight in the weighted random choice at spawn time. */
   spawn_weight: positiveNumberSchema,
-  /** Shown for scanned asteroids. Not applied to the haul yet. */
+  /**
+   * Multiplies the mining speed of a rig at an asteroid of this template. Shown for scanned
+   * asteroids.
+   */
   yield_multiplier: positiveNumberSchema,
   /** Units an asteroid of this template holds when it spawns. */
   depletion_units: positiveIntSchema,

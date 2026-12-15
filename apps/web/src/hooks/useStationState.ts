@@ -40,6 +40,7 @@ export function useStationState() {
   const [buildings, setBuildings] = useState<BuildingRow[]>([])
   const [buildableBuildings, setBuildableBuildings] = useState<BuildableBuildingRow[]>([])
   const [miningRigCapacity, setMiningRigCapacity] = useState(0)
+  const [docksMiningRateUnitsPerMin, setDocksMiningRateUnitsPerMin] = useState<number | null>(null)
   const [activeMiningOperations, setActiveMiningOperations] = useState<ActiveMiningOperationRow[]>(
     [],
   )
@@ -114,6 +115,7 @@ export function useStationState() {
       setBuildings(stationSnapshot.buildings)
       setBuildableBuildings(stationSnapshot.buildableBuildings)
       setMiningRigCapacity(stationSnapshot.miningRigCapacity)
+      setDocksMiningRateUnitsPerMin(stationSnapshot.docksMiningRateUnitsPerMin)
       setActiveMiningOperations(stationSnapshot.activeMiningOperations)
       setInventoryError(null)
     },
@@ -377,6 +379,7 @@ export function useStationState() {
     buildings,
     buildableBuildings,
     miningRigCapacity,
+    docksMiningRateUnitsPerMin,
     activeMiningOperations,
     uiNowMs,
     isStationActionPending,

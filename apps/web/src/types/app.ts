@@ -81,6 +81,8 @@ export type ActiveMiningOperationRow = {
   estimatedAsteroidRemainingUnits: number | null
   /** Units the asteroid had left just after this launch's reservation (ADR-0010). */
   asteroidRemainingUnitsAtLaunch: number | null
+  /** Units the rig mines in one minute, fixed at launch (roadmap item `P5-02`). */
+  miningRateUnitsPerMin: number
 }
 
 /**
@@ -144,6 +146,11 @@ export type StationSnapshot = {
   buildings: BuildingRow[]
   buildableBuildings: BuildableBuildingRow[]
   miningRigCapacity: number
+  /**
+   * Units a rig launched now mines in one minute before the asteroid's yield multiplier, or `null`
+   * without built mining docks (`launchMiningRateUnitsPerMin` adds the yield multiplier).
+   */
+  docksMiningRateUnitsPerMin: number | null
   activeMiningOperations: ActiveMiningOperationRow[]
 }
 

@@ -24,6 +24,7 @@ export type StoredMiningOperation = Pick<
   | 'completedAt'
   | 'cargoCapacity'
   | 'travelMs'
+  | 'miningRateUnitsPerMin'
   | 'quantity'
   | 'quantityTarget'
   | 'returnReason'
@@ -50,6 +51,7 @@ export function miningOperationFromRow(row: StoredMiningOperation): MiningOperat
     completedAt: row.completedAt?.getTime() ?? null,
     cargoCapacity: row.cargoCapacity,
     travelMs: row.travelMs,
+    miningRateUnitsPerMin: row.miningRateUnitsPerMin,
     quantity: row.quantity,
     quantityTarget: row.quantityTarget,
     returnReason: row.returnReason as MiningReturnReason | null,
@@ -96,6 +98,7 @@ export function miningOperationInsertColumns(operation: MiningOperation) {
     startedAt: new Date(operation.startedAt),
     cargoCapacity: operation.cargoCapacity,
     travelMs: operation.travelMs,
+    miningRateUnitsPerMin: operation.miningRateUnitsPerMin,
     estimatedAsteroidRemainingUnits: operation.estimatedAsteroidRemainingUnits,
     asteroidRemainingUnitsAtLaunch: operation.asteroidRemainingUnitsAtLaunch,
     ...miningOperationChangingColumns(operation),

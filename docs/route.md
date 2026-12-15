@@ -266,6 +266,7 @@ second sees the first's running upgrade and debit.
     }
   ],
   "mining_rig_capacity": 1,
+  "docks_mining_rate_units_per_min": 65.4,
   "active_mining_operations": [
     {
       "id": "operation-uuid",
@@ -278,7 +279,8 @@ second sees the first's running upgrade and debit.
       "quantity_target": 600,
       "cargo_capacity": 600,
       "estimated_asteroid_remaining_units": 850,
-      "asteroid_remaining_units_at_launch": 250
+      "asteroid_remaining_units_at_launch": 250,
+      "mining_rate_units_per_min": 75.21
     }
   ]
 }
@@ -318,6 +320,12 @@ Notes:
 - `mining_rig_capacity` is the number of rigs the station's `mining_docks` level allows, `0`
   without mining docks or while they are under construction. A launch answers `409 no_available_mining_rig` when
   `active_mining_operations` already holds that many.
+- `docks_mining_rate_units_per_min` is the units a rig launched now mines in one minute before the
+  asteroid's yield multiplier: the rig's `mining_speed_units_per_min` times the docks'
+  `mining_rate_multiplier` at their level, to the millionth (`65.4` at level 2). `null` without
+  mining docks or while they are under construction. A launch multiplies it by the asteroid's
+  `yield_multiplier` of `GET /v1/map` and rounds the product to the millionth: that is the
+  operation's `mining_rate_units_per_min`.
 - `active_mining_operations` lists the operations whose `completed_at` is `null`, oldest launch
   first. `status` is `flying_to_destination`, `mining` or `returning`, and `phase_started_at` and
   `phase_finish_at` bound the current phase. `quantity_target` is the haul: the units the launch
@@ -328,7 +336,10 @@ Notes:
   `estimated_asteroid_remaining_units` is the player's current scan of the asteroid, or without
   one the scan stored at launch, or `null`. `asteroid_remaining_units_at_launch` is the units the
   asteroid had left just after this launch's reservation, `0` when it took the last ones, and
-  `null` only for an operation launched before the reservation existed. `return_origin_progress` is set only while returning: the fraction of the
+  `null` only for an operation launched before the reservation existed.
+  `mining_rate_units_per_min` is the units the rig mines in one minute, fixed at launch (roadmap
+  item `P5-02`): the mining phase lasts `quantity_target` at that rate, whatever happens to the
+  docks during the trip. `return_origin_progress` is set only while returning: the fraction of the
   full trip the rig flies home, below 1 when it was recalled on the way out. The columns behind
   these fields are in `docs/database.md` (`mining_operations`).
 - Timestamps are UTC ISO 8601 strings as produced by `Date.prototype.toISOString()`.
@@ -489,7 +500,9 @@ today the check refuses only the launch of a station without a built reactor. Th
 reported as such whatever the station holds. A rig that is already out is never stopped by the
 capacity or by power, and its cargo arrives in full. The launch reserves its haul on the
 asteroid, `min(rig cargo, units left)`, and the asteroid's units drop at once
-([ADR-0010](adr/0010-mining-reservation.md)). Several rigs may work one asteroid. `PATCH /v1/mining/operations/:operationId` takes
+([ADR-0010](adr/0010-mining-reservation.md)). It also fixes the operation's mining rate: the
+docks' rate of the station snapshot times the asteroid template's `yield_multiplier`, which sets
+how long the rig mines, not how much. Several rigs may work one asteroid. `PATCH /v1/mining/operations/:operationId` takes
 `{ "action": "recall" }`; the recall gives the units its rig has not mined back to the asteroid.
 On recall,
 `404 asteroid_not_found` is a defensive check that cannot be sent today: an asteroid that a

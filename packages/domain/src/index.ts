@@ -188,6 +188,11 @@ export { nextChangeAt } from './station/next-change.js'
 export { runStartPass, simulateStation } from './station/simulate.js'
 export { allocateResourceBreakdown } from './mining/cargo.js'
 export { minedQuantityByElapsedMs, miningDurationMs, travelDurationMs } from './mining/durations.js'
+export {
+  miningRateMultiplierForLevel,
+  miningRateUnitsPerMin,
+  type MiningRateFactors,
+} from './mining/rate.js'
 export { miningRigCapacityForLevel } from './mining/rig-capacity.js'
 export {
   assertMiningOperation,

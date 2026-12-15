@@ -277,6 +277,7 @@ async function readActiveMiningOperations(
       cargo_capacity: miningOperations.cargoCapacity,
       estimated_asteroid_remaining_units: miningOperations.estimatedAsteroidRemainingUnits,
       asteroid_remaining_units_at_launch: miningOperations.asteroidRemainingUnitsAtLaunch,
+      mining_rate_units_per_min: miningOperations.miningRateUnitsPerMin,
     })
     .from(miningOperations)
     .where(and(eq(miningOperations.stationId, station.id), isNull(miningOperations.completedAt)))
@@ -360,6 +361,7 @@ async function readActiveMiningOperations(
       operation.estimated_asteroid_remaining_units ??
       null,
     asteroid_remaining_units_at_launch: operation.asteroid_remaining_units_at_launch,
+    mining_rate_units_per_min: operation.mining_rate_units_per_min,
   }))
 }
 

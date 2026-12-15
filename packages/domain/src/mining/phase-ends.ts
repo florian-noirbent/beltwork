@@ -1,6 +1,6 @@
 import type { Quantity } from '../quantity.js'
 import type { MiningJournalEntry } from './journal.js'
-import { miningPhaseEndsAt, type MiningOperation, type MiningRig } from './operation.js'
+import { miningPhaseEndsAt, type MiningOperation } from './operation.js'
 import {
   arriveAtAsteroid,
   completeMining,
@@ -13,8 +13,6 @@ import {
  * (`StationRules.mining`), built once from the catalog.
  */
 export interface MiningRules {
-  /** The rig of the mining docks, for its mining speed at the arrival. */
-  readonly rig: MiningRig
   /**
    * The composition of every asteroid template of `asteroids.json`, by template id: the ratio of
    * each resource in a rig's cargo. A template that the config no longer has is absent, and the
@@ -40,7 +38,7 @@ export interface MiningPhaseEnds {
 function endPhase(operation: MiningOperation, at: number, rules: MiningRules): MiningTransition {
   switch (operation.phase) {
     case 'flying_to_destination':
-      return arriveAtAsteroid(operation, at, rules.rig)
+      return arriveAtAsteroid(operation, at)
     case 'mining':
       return completeMining(operation, at)
     case 'returning':
@@ -66,7 +64,7 @@ function endPhase(operation: MiningOperation, at: number, rules: MiningRules): M
  *
  * @param operation A mining operation, active or not.
  * @param at The instant up to which phase ends apply, included.
- * @param rules The rig and the asteroid compositions.
+ * @param rules The asteroid compositions.
  * @returns The operation after its due phase ends, their journal entries and the cargo of a
  *   return. A completed operation, or one whose phase ends after `at`, is returned as it is.
  */

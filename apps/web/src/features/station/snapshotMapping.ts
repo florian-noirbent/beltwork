@@ -39,6 +39,7 @@ export function toStationSnapshot(payload: StationSnapshotResponse): StationSnap
       name: building.name,
     })),
     miningRigCapacity: payload.mining_rig_capacity,
+    docksMiningRateUnitsPerMin: payload.docks_mining_rate_units_per_min,
     activeMiningOperations: payload.active_mining_operations.map((operation) => ({
       id: operation.id,
       asteroidId: operation.asteroid_id,
@@ -51,6 +52,7 @@ export function toStationSnapshot(payload: StationSnapshotResponse): StationSnap
       cargoCapacity: operation.cargo_capacity,
       estimatedAsteroidRemainingUnits: operation.estimated_asteroid_remaining_units,
       asteroidRemainingUnitsAtLaunch: operation.asteroid_remaining_units_at_launch,
+      miningRateUnitsPerMin: operation.mining_rate_units_per_min,
     })),
   }
 }

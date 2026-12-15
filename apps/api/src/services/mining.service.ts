@@ -1,18 +1,15 @@
 import type { StationSnapshotResponse } from '@beltwork/contracts'
 import {
-  findBuiltStationBuilding,
   isLaunchUnderpowered,
   isMiningOperationActive,
   isStationOverCapacity,
   launchMiningOperation,
   miningRecallRefusal,
-  miningRigCapacityForLevel,
   recallMiningOperation,
   replaceMiningOperation,
   stationRigsAway,
   withMiningOperation,
   type MiningTransition,
-  type StationState,
 } from '@beltwork/domain'
 import { randomUUID } from 'node:crypto'
 import {
@@ -27,7 +24,7 @@ import {
   loadScannedRemainingUnits,
   saveAsteroidUnitsChange,
 } from '../infra/mining-operations.js'
-import { MINING_DOCKS_BUILDING_ID, type MiningDockRigConfig } from './mining-config.service.js'
+import { asteroidYieldMultiplierForTemplate, miningDocksCapacity } from './mining-config.service.js'
 import { readStationSnapshot } from './station.service.js'
 import { idempotentSettleDeps } from './station-settlement.js'
 import type { AppServices } from '../types/api.js'
@@ -62,19 +59,6 @@ type StartMiningOperationInput = {
 
 type RecallMiningOperationInput = {
   operationId: string
-}
-
-/**
- * Rigs of a station: the rig slots of its mining docks at their level, and 0 without docks or
- * while they are under construction.
- *
- * @param station The settled station.
- * @param rigConfig Rig settings, for the rig slot scaling.
- * @returns The number of rigs.
- */
-function miningRigCapacityOf(station: StationState, rigConfig: MiningDockRigConfig): number {
-  const miningDocks = findBuiltStationBuilding(station, MINING_DOCKS_BUILDING_ID)
-  return miningDocks ? miningRigCapacityForLevel(miningDocks.level, rigConfig.rigSlotScaling) : 0
 }
 
 /**
@@ -121,9 +105,11 @@ function decisionHolder(): {
  * The launch command (ADR-0010): its preparation locks the asteroid (after the station, in the
  * lock order of ADR-0003, section 5) and reads it with the player's scan of it; its command calls
  * `launchMiningOperation` at the settle instant and adds the new operation to the station, or
- * throws the refusal.
+ * throws the refusal. The launch fixes the operation's mining rate from the rig, the docks' rate
+ * multiplier at their level when the command runs, and the yield multiplier of the asteroid's
+ * template (roadmap item `P5-02`).
  *
- * @param services Application services, for the rig and the station rules.
+ * @param services Application services, for the rig, the catalog and the station rules.
  * @param asteroidId Asteroid to mine.
  * @returns The command.
  */
@@ -136,15 +122,25 @@ function launchCommand(services: AppServices, asteroidId: string): MiningCommand
       const scannedUnits = asteroidRow
         ? await loadScannedRemainingUnits(tx, settled.playerId, asteroidRow.id)
         : null
+      const asteroid = asteroidRow && {
+        ...asteroidRow,
+        yieldMultiplier: asteroidYieldMultiplierForTemplate(
+          services.catalog,
+          asteroidRow.templateId,
+        ),
+      }
       return (station, at) => {
+        const docks = miningDocksCapacity(station, services.miningDockRig)
         const launch = launchMiningOperation({
           id: randomUUID(),
           at,
           rig: services.miningDockRig,
-          rigSlots: miningRigCapacityOf(station, services.miningDockRig),
+          rigSlots: docks?.rigSlots ?? 0,
+          // Not read without docks: the launch is then refused for want of a rig slot.
+          docksRateMultiplier: docks?.rateMultiplier ?? 1,
           activeOperations: stationRigsAway(station),
           stationPosition: station.position,
-          asteroid: asteroidRow,
+          asteroid,
           estimatedAsteroidRemainingUnits: scannedUnits,
           stationOverCapacity: isStationOverCapacity(station, services.stationRules),
           launchUnderpowered: isLaunchUnderpowered(station, services.stationRules),
@@ -166,11 +162,10 @@ function launchCommand(services: AppServices, asteroidId: string): MiningCommand
  * `recallMiningOperation` at the settle instant and replaces the operation, or throws the
  * refusal.
  *
- * @param services Application services, for the rig.
  * @param operationId Operation to recall.
  * @returns The command.
  */
-function recallCommand(services: AppServices, operationId: string): MiningCommand {
+function recallCommand(operationId: string): MiningCommand {
   const decision = decisionHolder()
   return {
     decided: decision.decided,
@@ -194,7 +189,7 @@ function recallCommand(services: AppServices, operationId: string): MiningComman
         if (!asteroidRow) {
           throw new MiningOperationError('asteroid_not_found')
         }
-        const recall = recallMiningOperation(operation, services.miningDockRig, {
+        const recall = recallMiningOperation(operation, {
           at,
           asteroidRemainingUnits: asteroidRow.remainingUnits,
           instantRecallWindowMs: IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS,
@@ -318,10 +313,5 @@ export function recallMiningOperationForPlayer(
   input: RecallMiningOperationInput,
   idempotency: IdempotentRequest<StationSnapshotResponse> | null = null,
 ): Promise<StationSnapshotResponse> {
-  return runMiningCommand(
-    services,
-    playerId,
-    recallCommand(services, input.operationId),
-    idempotency,
-  )
+  return runMiningCommand(services, playerId, recallCommand(input.operationId), idempotency)
 }

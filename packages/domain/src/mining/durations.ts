@@ -21,16 +21,17 @@ export function travelDurationMs(distanceUnits: number, moveSpeedUnitsPerMin: nu
  * Time a rig needs to mine a quantity, rounded up to the next millisecond.
  *
  * @param quantityUnits Units to mine.
- * @param miningSpeedUnitsPerMin Rig mining speed from the config, greater than zero.
+ * @param miningRateUnitsPerMin Mining rate of the operation (`miningRateUnitsPerMin`), greater
+ *   than zero.
  * @returns Duration in whole milliseconds. Zero for a quantity of zero or less, or one that is not
  *   a finite number. It never decreases when the quantity grows.
  */
-export function miningDurationMs(quantityUnits: number, miningSpeedUnitsPerMin: number): number {
+export function miningDurationMs(quantityUnits: number, miningRateUnitsPerMin: number): number {
   if (!Number.isFinite(quantityUnits) || quantityUnits <= 0) {
     return 0
   }
 
-  return Math.max(0, Math.ceil((quantityUnits / miningSpeedUnitsPerMin) * MS_PER_MINUTE))
+  return Math.max(0, Math.ceil((quantityUnits / miningRateUnitsPerMin) * MS_PER_MINUTE))
 }
 
 /**
@@ -39,7 +40,8 @@ export function miningDurationMs(quantityUnits: number, miningSpeedUnitsPerMin: 
  *
  * @param elapsedMs Time spent mining so far.
  * @param quantityTarget Units the rig mines in the whole phase.
- * @param miningSpeedUnitsPerMin Rig mining speed from the config, greater than zero.
+ * @param miningRateUnitsPerMin Mining rate of the operation (`miningRateUnitsPerMin`), greater
+ *   than zero.
  * @returns Units in `[0, quantityTarget]`. Zero when nothing elapsed or nothing is to be mined,
  *   and `quantityTarget` once `miningDurationMs(quantityTarget, speed)` has elapsed. The second
  *   rule is checked first: the rounding of the two divisions could otherwise leave one unit short
@@ -49,15 +51,15 @@ export function miningDurationMs(quantityUnits: number, miningSpeedUnitsPerMin: 
 export function minedQuantityByElapsedMs(
   elapsedMs: number,
   quantityTarget: number,
-  miningSpeedUnitsPerMin: number,
+  miningRateUnitsPerMin: number,
 ): number {
   if (quantityTarget <= 0 || elapsedMs <= 0) {
     return 0
   }
-  if (elapsedMs >= miningDurationMs(quantityTarget, miningSpeedUnitsPerMin)) {
+  if (elapsedMs >= miningDurationMs(quantityTarget, miningRateUnitsPerMin)) {
     return quantityTarget
   }
 
-  const mined = Math.floor((elapsedMs / MS_PER_MINUTE) * miningSpeedUnitsPerMin)
+  const mined = Math.floor((elapsedMs / MS_PER_MINUTE) * miningRateUnitsPerMin)
   return Math.max(0, Math.min(quantityTarget, mined))
 }
