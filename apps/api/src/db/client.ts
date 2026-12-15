@@ -1,7 +1,8 @@
 import { drizzle } from 'drizzle-orm/node-postgres'
-import { Pool } from 'pg'
+import { Pool, type PoolClient } from 'pg'
 import { env } from '../config.js'
 import { activeDatabaseUrl } from '../env-schema.js'
+import type { AppLogger } from '../types/api.js'
 
 const databaseUrl = activeDatabaseUrl(env)
 
@@ -31,3 +32,46 @@ export type Database = typeof db
  * a caller's transaction take this type.
  */
 export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
+
+/** What `handlePoolErrors` needs from a pool, so tests can pass a stand-in. */
+export type PoolErrorSource = {
+  on(event: 'error', listener: (error: Error, client: PoolClient) => void): unknown
+  on(event: 'connect', listener: (client: PoolClient) => void): unknown
+}
+
+/**
+ * Keeps a lost database connection from crashing the process, and logs it. Call it once per
+ * pool, at process start (the API and the worker do).
+ *
+ * A connection can fail outside a query: PostgreSQL restarts, a failover happens, or an
+ * administrator terminates the backend. `pg` then emits `error`, and an `error` event that no
+ * one listens to ends a Node process. Two listeners cover the two cases:
+ *
+ * - An idle connection in the pool: the pool removes it, then emits `error` on itself. This
+ *   function logs it (`database_pool_client_error`) and calls `onError`. The next query opens a
+ *   new connection, so the pool recovers once PostgreSQL is back.
+ * - A connection checked out by a transaction: `pg` rejects the query in progress, if any, and
+ *   then emits `error` on the client, which the pool does not listen to while the client is out.
+ *   A listener added to every new connection ignores it: the caller sees the failure through
+ *   that query, or through its next one, which `pg` refuses on a broken connection. The pool
+ *   discards the client when it is released, since it can no longer run queries.
+ *
+ * @param pool Pool to watch.
+ * @param logger Logger of the process.
+ * @param onError Called for each idle connection error, to count it in the metrics.
+ */
+export function handlePoolErrors(
+  pool: PoolErrorSource,
+  logger: AppLogger,
+  onError: () => void = () => {},
+): void {
+  pool.on('error', (error) => {
+    logger.error({ err: error }, 'database_pool_client_error')
+    onError()
+  })
+  pool.on('connect', (client) => {
+    client.on('error', () => {
+      // The caller sees the failure through its query; see above.
+    })
+  })
+}

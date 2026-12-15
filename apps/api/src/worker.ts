@@ -1,7 +1,7 @@
 import { pino } from 'pino'
 import { createAppServices } from './app-services.js'
 import { env } from './config.js'
-import { pool } from './db/client.js'
+import { handlePoolErrors, pool } from './db/client.js'
 import { startMetricsServer } from './observability/metrics-server.js'
 import { exitOnShutdownSignal, loadGameConfigOrExit } from './process-lifecycle.js'
 import { startDomainEventsAgent } from './services/domain-events-agent.service.js'
@@ -13,7 +13,8 @@ import { logSerializers } from './utils/log-serializers.js'
  * once, whichever agent claims it first (`processDueDomainEventById`).
  *
  * It validates the same environment as the API (`config.ts`). An invalid game config stops it
- * before the agent starts, with every issue printed to standard error. When
+ * before the agent starts, with every issue printed to standard error. A database connection lost
+ * outside a query is logged and counted, and does not stop it (`handlePoolErrors`). When
  * `WORKER_METRICS_PORT` is set it serves its own metrics there (`startMetricsServer`), behind
  * `METRICS_TOKEN` like the API's. On SIGTERM or SIGINT the metrics server closes, the agent
  * finishes the event in progress and the database pool closes before the process exits.
@@ -25,6 +26,7 @@ async function start() {
   // parameters here too.
   const logger = pino({ serializers: logSerializers })
   const services = createAppServices(gameConfig, logger)
+  handlePoolErrors(pool, logger, () => services.metrics.dbPoolClientErrors.inc({}))
 
   const metricsServer =
     env.WORKER_METRICS_PORT === undefined

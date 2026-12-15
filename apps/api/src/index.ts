@@ -1,5 +1,5 @@
 import { env } from './config.js'
-import { pool } from './db/client.js'
+import { handlePoolErrors, pool } from './db/client.js'
 import { exitOnShutdownSignal, loadGameConfigOrExit } from './process-lifecycle.js'
 import { startDomainEventsAgent } from './services/domain-events-agent.service.js'
 import { buildServerWithServices } from './server.js'
@@ -9,7 +9,8 @@ import { buildServerWithServices } from './server.js'
  * `RUN_WORKER_IN_PROCESS` is on, then listens on the configured port.
  *
  * An invalid game config stops the process before it listens, with every issue printed to
- * standard error. On SIGTERM or SIGINT the server stops accepting connections and finishes the
+ * standard error. A database connection lost outside a query is logged and counted, and does not
+ * stop the process (`handlePoolErrors`). On SIGTERM or SIGINT the server stops accepting connections and finishes the
  * requests in progress, the agent (if any) finishes the event in progress, and the database pool
  * closes before the process exits.
  *
@@ -19,6 +20,7 @@ async function start() {
   const gameConfig = await loadGameConfigOrExit('API', env.GAME_CONFIG_DIR)
 
   const { app: server, services } = buildServerWithServices(gameConfig)
+  handlePoolErrors(pool, server.log, () => services.metrics.dbPoolClientErrors.inc({}))
   if (env.RUN_WORKER_IN_PROCESS) {
     const stopDomainEventsAgent = startDomainEventsAgent(services)
     server.addHook('onClose', () => stopDomainEventsAgent())
