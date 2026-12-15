@@ -7,10 +7,6 @@ const ARRIVAL_JOURNAL: Readonly<
   Record<MiningArrivalOutcome, Pick<StationJournalRecord, 'importance' | 'description'>>
 > = {
   started_mining: { importance: 'info', description: 'Mining rig arrived at destination' },
-  occupied_destination: {
-    importance: 'warning',
-    description: 'Mining rig arrived on an occupied destination!',
-  },
   depleted_destination: {
     importance: 'warning',
     description: 'Mining rig arrived at a depleted destination!',

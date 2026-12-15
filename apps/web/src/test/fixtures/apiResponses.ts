@@ -107,7 +107,7 @@ export const buildActiveMiningOperation = fixtureBuilder(activeMiningOperationSc
   quantity_target: 100,
   cargo_capacity: 100,
   estimated_asteroid_remaining_units: null,
-  asteroid_remaining_units_at_mining_start: null,
+  asteroid_remaining_units_at_launch: null,
 })
 
 /** A station with no building, one rig and no operation. */

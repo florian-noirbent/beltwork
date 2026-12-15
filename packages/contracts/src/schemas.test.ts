@@ -70,7 +70,7 @@ const stationSnapshot: StationSnapshotResponse = {
       quantity_target: 600,
       cargo_capacity: 600,
       estimated_asteroid_remaining_units: null,
-      asteroid_remaining_units_at_mining_start: 900,
+      asteroid_remaining_units_at_launch: 900,
     },
   ],
 }

@@ -42,7 +42,7 @@ export const miningRoutes = {
       400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
       404: apiErrorSchema(['station_not_found', 'asteroid_not_found']),
-      409: apiErrorSchema(['no_available_mining_rig']),
+      409: apiErrorSchema(['no_available_mining_rig', 'asteroid_exhausted']),
       422: idempotencyKeyReusedErrorSchema,
     },
   },

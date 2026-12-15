@@ -99,6 +99,13 @@
       "when": 1797346040095,
       "tag": "0013_idempotency_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797346870082,
+      "tag": "0014_mining_reservation",
+      "breakpoints": true
     }
   ]
 }

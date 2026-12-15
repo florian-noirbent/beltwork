@@ -23,9 +23,9 @@ const EXPECTED_BODY = [
   '{"id":"00000000-0000-4000-8000-000000000103","building_type":"storage","level":1,"status":"idle","upgrade_finish_at":null,"slot_index":10}],',
   '"mining_rig_capacity":2,',
   '"active_mining_operations":[',
-  '{"id":"00000000-0000-4000-8000-000000000301","asteroid_id":"00000000-0000-4000-8000-000000000201","status":"flying_to_destination","phase_started_at":"2026-03-11T17:50:00.000Z","phase_finish_at":"2026-03-11T18:05:00.000Z","return_origin_progress":null,"quantity":0,"quantity_target":0,"cargo_capacity":600,"estimated_asteroid_remaining_units":777,"asteroid_remaining_units_at_mining_start":null},',
-  '{"id":"00000000-0000-4000-8000-000000000302","asteroid_id":"00000000-0000-4000-8000-000000000202","status":"mining","phase_started_at":"2026-03-11T17:51:00.000Z","phase_finish_at":"2026-03-11T18:10:00.000Z","return_origin_progress":null,"quantity":0,"quantity_target":500,"cargo_capacity":600,"estimated_asteroid_remaining_units":4000,"asteroid_remaining_units_at_mining_start":4500},',
-  '{"id":"00000000-0000-4000-8000-000000000303","asteroid_id":"00000000-0000-4000-8000-000000000203","status":"returning","phase_started_at":"2026-03-11T17:52:00.000Z","phase_finish_at":"2026-03-11T17:53:00.000Z","return_origin_progress":0.3,"quantity":0,"quantity_target":0,"cargo_capacity":600,"estimated_asteroid_remaining_units":null,"asteroid_remaining_units_at_mining_start":null}',
+  '{"id":"00000000-0000-4000-8000-000000000301","asteroid_id":"00000000-0000-4000-8000-000000000201","status":"flying_to_destination","phase_started_at":"2026-03-11T17:50:00.000Z","phase_finish_at":"2026-03-11T18:05:00.000Z","return_origin_progress":null,"quantity":0,"quantity_target":0,"cargo_capacity":600,"estimated_asteroid_remaining_units":777,"asteroid_remaining_units_at_launch":null},',
+  '{"id":"00000000-0000-4000-8000-000000000302","asteroid_id":"00000000-0000-4000-8000-000000000202","status":"mining","phase_started_at":"2026-03-11T17:51:00.000Z","phase_finish_at":"2026-03-11T18:10:00.000Z","return_origin_progress":null,"quantity":0,"quantity_target":500,"cargo_capacity":600,"estimated_asteroid_remaining_units":4000,"asteroid_remaining_units_at_launch":4500},',
+  '{"id":"00000000-0000-4000-8000-000000000303","asteroid_id":"00000000-0000-4000-8000-000000000203","status":"returning","phase_started_at":"2026-03-11T17:52:00.000Z","phase_finish_at":"2026-03-11T17:53:00.000Z","return_origin_progress":0.3,"quantity":0,"quantity_target":0,"cargo_capacity":600,"estimated_asteroid_remaining_units":null,"asteroid_remaining_units_at_launch":null}',
   '],',
   '"buildable_buildings":[{"id":"fusion_reactor","name":"Fusion Reactor"},{"id":"life_support","name":"Life Support"},',
   '{"id":"radiators","name":"Radiators"},{"id":"scanner_survey","name":"Scanner and Survey"},',
@@ -72,7 +72,7 @@ async function seedSnapshotFixture(stationId: string, playerId: string): Promise
     `insert into mining_operations
        (id, station_id, asteroid_id, status, started_at, phase_started_at, phase_finish_at,
         completed_at, cargo_capacity, quantity, quantity_target,
-        estimated_asteroid_remaining_units, asteroid_remaining_units_at_mining_start)
+        estimated_asteroid_remaining_units, asteroid_remaining_units_at_launch)
      values
        ('00000000-0000-4000-8000-000000000303', $1, '00000000-0000-4000-8000-000000000203',
         'returning', '2026-03-11T17:52:00.000Z', '2026-03-11T17:52:00.000Z',

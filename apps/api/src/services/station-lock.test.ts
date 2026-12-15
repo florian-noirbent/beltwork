@@ -1,9 +1,8 @@
 import { and, asc, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { STATION_WAKE_EVENT_TYPE } from '../application/ports/station-wake-schedule.js'
-import { db, pool } from '../db/client.js'
+import { db } from '../db/client.js'
 import {
-  asteroid,
   domainEvents,
   miningOperations,
   playerJournalEntries,
@@ -13,9 +12,17 @@ import {
 } from '../db/schema.js'
 import { createTestServices } from '../test/createTestServices.js'
 import {
+  insertMiningAsteroid as insertAsteroid,
+  launchRig,
+  seedMiningStation,
+  selectAsteroidUnits,
+  type TestMiningStation,
+} from '../test/miningFixtures.js'
+import {
   backendPid,
   beginHeldTransaction,
   createDeferred,
+  holdAsteroidLock,
   holdStationLock,
   waitUntilBlockedBy,
 } from '../test/rowLocks.js'
@@ -51,75 +58,7 @@ import { getStationSnapshotForPlayer, upgradeStationBuildingForPlayer } from './
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
-type TestStation = {
-  playerId: string
-  stationId: string
-  docksBuildingId: string
-}
-
-let stationCounter = 0
-
-/**
- * Inserts a player and a station with mining docks at level 1 (one rig), simulated up to
- * `TEST_CLOCK_START`.
- */
-async function seedMiningStation(x: number, y: number): Promise<TestStation> {
-  stationCounter += 1
-  const suffix = String(stationCounter).padStart(12, '0')
-  const playerId = `00000000-0000-0000-0001-${suffix}`
-  const stationId = `00000000-0000-0000-0002-${suffix}`
-  await pool.query(
-    `insert into players (id, display_name, auth_type) values ($1, 'Lock', 'guest')`,
-    [playerId],
-  )
-  await pool.query(
-    `insert into stations (id, player_id, x, y, spawned_at, last_simulated_at)
-     values ($1, $2, $3, $4, $5, $5)`,
-    [stationId, playerId, x, y, TEST_CLOCK_START],
-  )
-  const [docks] = await db
-    .insert(stationBuildings)
-    .values({ stationId, slotIndex: 1, buildingType: 'mining_docks', level: 1 })
-    .returning({ id: stationBuildings.id })
-  return { playerId, stationId, docksBuildingId: docks.id }
-}
-
-async function insertAsteroid(x: number, y: number): Promise<string> {
-  const [row] = await db
-    .insert(asteroid)
-    .values({
-      templateId: 'common_chondrite',
-      x,
-      y,
-      remainingUnits: 1_000,
-      seed: `station-lock-${x}-${y}`,
-      isDepleted: false,
-    })
-    .returning({ id: asteroid.id })
-  return row.id
-}
-
-/** Launches the station's rig and returns the operation and its queued arrival event. */
-async function launchRig(services: AppServices, station: TestStation, asteroidId: string) {
-  const snapshot = await startMiningOperationForPlayer(services, station.playerId, { asteroidId })
-  const operationId = snapshot.active_mining_operations[0]?.id
-  if (!operationId) {
-    throw new Error('launch created no operation')
-  }
-  const [arrival] = await db
-    .select({ id: domainEvents.id, dueAt: domainEvents.dueAt })
-    .from(domainEvents)
-    .where(
-      and(
-        eq(domainEvents.stationId, station.stationId),
-        eq(domainEvents.eventType, STATION_MINING_RIG_ARRIVED_EVENT_TYPE),
-      ),
-    )
-  if (!arrival) {
-    throw new Error('launch queued no arrival event')
-  }
-  return { operationId, arrival }
-}
+type TestStation = TestMiningStation
 
 /**
  * The game's handler registry, with the handler of `eventType` wrapped so that `beforeHandle` runs
@@ -490,7 +429,7 @@ describe('station lock', () => {
   )
 
   it.runIf(runDbTests)(
-    'two stations whose rigs reach the same asteroid at once do not deadlock',
+    'two stations whose rigs reach the same asteroid at once both mine, without waiting for each other',
     async () => {
       await clearTestDatabase()
       const west = await seedMiningStation(0, 0)
@@ -501,10 +440,10 @@ describe('station lock', () => {
       const westRig = await launchRig(services, west, sharedAsteroidId)
       const eastRig = await launchRig(services, east, sharedAsteroidId)
       expect(eastRig.arrival.dueAt).toEqual(westRig.arrival.dueAt)
+      const unitsAfterLaunches = await selectAsteroidUnits(sharedAsteroidId)
       clock.set(westRig.arrival.dueAt)
 
-      // Both handlers hold their own station lock before either goes on, so they reach the
-      // asteroid together.
+      // Both handlers hold their own station lock before either goes on, so they arrive together.
       let entered = 0
       const bothEntered = createDeferred()
       const workerServices = createTestServices({
@@ -524,20 +463,63 @@ describe('station lock', () => {
       ])
 
       expect(results).toEqual(['processed', 'processed'])
-      // The asteroid lock lets one rig start mining. The other waits for it, then sees the
-      // asteroid taken and turns around.
+      // Each rig mines the haul its launch reserved (ADR-0010): an arrival neither reads nor
+      // locks the asteroid, so the other rig changes nothing.
       const outcomes = [
         ...(await selectArrivalOutcomes(west.stationId)),
         ...(await selectArrivalOutcomes(east.stationId)),
-      ].sort()
-      expect(outcomes).toEqual(['occupied_destination', 'started_mining'])
-      const statuses = [
-        (await selectOperation(westRig.operationId))?.status,
-        (await selectOperation(eastRig.operationId))?.status,
-      ].sort()
-      expect(statuses).toEqual(['mining', 'returning'])
+      ]
+      expect(outcomes).toEqual(['started_mining', 'started_mining'])
+      expect((await selectOperation(westRig.operationId))?.status).toBe('mining')
+      expect((await selectOperation(eastRig.operationId))?.status).toBe('mining')
+      expect(await selectAsteroidUnits(sharedAsteroidId)).toEqual(unitsAfterLaunches)
     },
   )
+
+  it.runIf(runDbTests)(
+    'two stations that launch at the last units of one asteroid at once queue on it and share them',
+    async () => {
+      await clearTestDatabase()
+      const west = await seedMiningStation(0, 0)
+      const east = await seedMiningStation(120, 0)
+      const clock = newClock()
+      const services = createTestServices({ clock })
+      const cargoUnits = services.miningDockRig.cargoUnits
+      // Enough for one full rig and 30 units more.
+      const sharedAsteroidId = await insertAsteroid(60, 0, cargoUnits + 30)
+
+      // A held asteroid lock makes both launches reach the asteroid before either reserves.
+      const holder = await holdAsteroidLock(sharedAsteroidId)
+      const launches = [
+        launchRig(services, west, sharedAsteroidId),
+        launchRig(services, east, sharedAsteroidId),
+      ]
+      try {
+        expect(await waitUntilBlockedBy(holder.pid, 2)).toHaveLength(2)
+      } finally {
+        await holder.commit()
+      }
+      await Promise.all(launches)
+
+      const reservations = await db
+        .select({ quantityTarget: miningOperations.quantityTarget })
+        .from(miningOperations)
+      expect(reservations.map((row) => row.quantityTarget).sort((a, b) => a - b)).toEqual([
+        30,
+        cargoUnits,
+      ])
+      expect(await selectAsteroidUnits(sharedAsteroidId)).toEqual({
+        remainingUnits: 0,
+        isDepleted: true,
+      })
+
+      const late = await seedMiningStation(60, 60)
+      await expect(
+        startMiningOperationForPlayer(services, late.playerId, { asteroidId: sharedAsteroidId }),
+      ).rejects.toMatchObject({ code: 'asteroid_exhausted' })
+    },
+  )
+
   it.runIf(runDbTests)(
     'a read waits for the worker processing the wake row of its station, then reads the settled station',
     async () => {

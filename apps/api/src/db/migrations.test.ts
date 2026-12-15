@@ -137,4 +137,123 @@ describe.runIf(runDbTests)('migrations over existing rows', () => {
       expect(counts.rows).toEqual([{ hubs: '0', commodities: '0', trades: '0' }])
     })
   })
+  describe('0014_mining_reservation', () => {
+    const ASTEROID_ID = '00000000-0000-4000-8000-00000000c001'
+    const OTHER_ASTEROID_ID = '00000000-0000-4000-8000-00000000c002'
+    /** Operations before the migration: status, launch, phase start and finish, cargo, target. */
+    const operations = [
+      // Mining since 18:01 after a 60 s flight: it takes its 600 units first.
+      ['d001', 'mining', '18:00:00', '18:01:00', '18:11:00', 600, 600, null],
+      // Flying out, launched first: 100 units are left for it.
+      ['d002', 'flying_to_destination', '18:02:00', '18:02:00', '18:02:45', 600, 0, null],
+      // Flying out, launched last: nothing is left.
+      ['d003', 'flying_to_destination', '18:03:00', '18:03:00', '18:03:30', 600, 0, null],
+      // Flying home with what it mined, and a finished trip: neither changes.
+      ['d004', 'returning', '17:00:00', '17:20:00', '17:21:00', 600, 40, null],
+      ['d005', 'returning', '16:00:00', '16:20:00', '16:21:00', 600, 600, '16:21:00'],
+    ] as const
+
+    it('reserves the units the active operations will mine and stores their flight time (roadmap section 3.8)', async () => {
+      const at = (time: string) => `2026-03-11T${time}.000Z`
+      await migrateOverSeededRows('0013_idempotency_keys', async () => {
+        await pool.query(`insert into players (id, display_name) values ($1, 'Pilot')`, [PLAYER_ID])
+        await pool.query(`insert into stations (id, player_id, x, y) values ($1, $2, 0, 0)`, [
+          STATION_ID,
+          PLAYER_ID,
+        ])
+        await pool.query(
+          `insert into asteroid (id, template_id, x, y, remaining_units, seed)
+           values ($1, 'common_chondrite', 10, 10, 700, 'a'), ($2, 'common_chondrite', 20, 20, 50, 'b')`,
+          [ASTEROID_ID, OTHER_ASTEROID_ID],
+        )
+        for (const [
+          suffix,
+          status,
+          startedAt,
+          phaseStartedAt,
+          phaseFinishAt,
+          cargo,
+          target,
+          completedAt,
+        ] of operations) {
+          await pool.query(
+            `insert into mining_operations (id, station_id, asteroid_id, status, started_at,
+               phase_started_at, phase_finish_at, completed_at, cargo_capacity, quantity,
+               quantity_target, asteroid_remaining_units_at_mining_start)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 700)`,
+            [
+              `00000000-0000-4000-8000-00000000${suffix}`,
+              STATION_ID,
+              ASTEROID_ID,
+              status,
+              at(startedAt),
+              at(phaseStartedAt),
+              at(phaseFinishAt),
+              completedAt === null ? null : at(completedAt),
+              cargo,
+              // Only a rig flying home has mined its units.
+              status === 'returning' ? target : 0,
+              target,
+            ],
+          )
+        }
+      })
+
+      const rows = await pool.query<{
+        id: string
+        quantity: number
+        quantity_target: number
+        travel_ms: number
+        asteroid_remaining_units_at_launch: number | null
+      }>(
+        `select right(id::text, 4) as id, quantity, quantity_target, travel_ms,
+                asteroid_remaining_units_at_launch
+         from mining_operations order by id`,
+      )
+      expect(rows.rows).toEqual([
+        {
+          id: 'd001',
+          quantity: 0,
+          quantity_target: 600,
+          travel_ms: 60_000,
+          asteroid_remaining_units_at_launch: 100,
+        },
+        {
+          id: 'd002',
+          quantity: 0,
+          quantity_target: 100,
+          travel_ms: 45_000,
+          asteroid_remaining_units_at_launch: 0,
+        },
+        {
+          id: 'd003',
+          quantity: 0,
+          quantity_target: 0,
+          travel_ms: 30_000,
+          asteroid_remaining_units_at_launch: 0,
+        },
+        {
+          id: 'd004',
+          quantity: 40,
+          quantity_target: 40,
+          travel_ms: 0,
+          asteroid_remaining_units_at_launch: null,
+        },
+        {
+          id: 'd005',
+          quantity: 600,
+          quantity_target: 600,
+          travel_ms: 0,
+          asteroid_remaining_units_at_launch: null,
+        },
+      ])
+      const asteroids = await pool.query<{ remaining_units: number; is_depleted: boolean }>(
+        `select remaining_units, is_depleted from asteroid order by id`,
+      )
+      expect(asteroids.rows).toEqual([
+        { remaining_units: 0, is_depleted: true },
+        { remaining_units: 50, is_depleted: false },
+      ])
+    })
+  })
 })

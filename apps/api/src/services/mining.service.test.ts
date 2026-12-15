@@ -11,9 +11,9 @@ import { buildTestServerWithServices } from '../test/testServer.js'
 import { processDueDomainEventsOnce } from './domain-events.service.js'
 
 /**
- * The times the mining commands write (roadmap item `P5-01`): a launch dates its operation at the
- * launch instant, and a recall never moves the times of the shared asteroid row or of the
- * player's scan back. `routes/mining.routes.test.ts` covers the outcomes of the commands.
+ * The times the mining commands write (roadmap items `P5-01` and `P5-08`): a launch dates its
+ * operation and its reservation on the asteroid at the launch instant, and a recall never moves
+ * the times of the shared asteroid row or of the player's scan back. `routes/mining.routes.test.ts` covers the outcomes of the commands.
  */
 describe('mining command times', () => {
   it.runIf(process.env.RUN_DB_TESTS === '1')(
@@ -80,6 +80,12 @@ describe('mining command times', () => {
         createdAt: launchedAt,
         updatedAt: launchedAt,
       })
+      // The launch reserved the rig's haul on the asteroid (ADR-0010).
+      const [asteroidAtLaunch] = await db
+        .select({ remainingUnits: asteroid.remainingUnits })
+        .from(asteroid)
+        .where(eq(asteroid.id, targetAsteroid.id))
+      expect(asteroidAtLaunch?.remainingUnits).toBe(700 - testGameConfig.miningDockRig.cargoUnits)
 
       clock.advance(600_000)
       await processDueDomainEventsOnce(services)
@@ -91,13 +97,15 @@ describe('mining command times', () => {
         .update(asteroid)
         .set({ updatedAt: laterAt })
         .where(eq(asteroid.id, targetAsteroid.id))
-      await db.insert(scannedAsteroids).values({
-        playerId,
-        asteroidId: targetAsteroid.id,
-        remainingUnits: 700,
-        scannedAt: laterAt,
-        updatedAt: laterAt,
-      })
+      await db
+        .update(scannedAsteroids)
+        .set({ scannedAt: laterAt, updatedAt: laterAt })
+        .where(
+          and(
+            eq(scannedAsteroids.playerId, playerId),
+            eq(scannedAsteroids.asteroidId, targetAsteroid.id),
+          ),
+        )
 
       // Long enough for the rig to have mined one whole unit.
       clock.advance(Math.ceil(60_000 / testGameConfig.miningDockRig.miningSpeedUnitsPerMin) + 5)
@@ -120,6 +128,7 @@ describe('mining command times', () => {
         .select({ remainingUnits: asteroid.remainingUnits, updatedAt: asteroid.updatedAt })
         .from(asteroid)
         .where(eq(asteroid.id, targetAsteroid.id))
+      // The recall gave the units the rig had not mined back to the asteroid.
       expect(asteroidAfter).toEqual({
         remainingUnits: 700 - (operationAfter?.quantity ?? 0),
         updatedAt: laterAt,
