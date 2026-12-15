@@ -8,6 +8,7 @@ import {
   type SettleObservation,
   type SettleStationDeps,
   type StationCommand,
+  startPassOnly,
 } from './settle-station.js'
 
 /**
@@ -344,6 +345,88 @@ describe('settleStation', () => {
         cyclesCompleted: 1,
         outputRemainders: new Map(),
       })
+    })
+
+    it('runs the start pass after a command, so a job it placed is saved running', async () => {
+      const store: Store = {
+        station: refineryStation(blueprint.id),
+        journal: [],
+        wakeAt: null,
+      }
+      const { deps } = inMemoryDeps(store)
+      const placePending: StationCommand = (state) => ({
+        ...state,
+        inventory: new Map([[input.resourceKey, toQuantity(input.amount)]]),
+        buildings: state.buildings.map((building) =>
+          building.id === 'b-refinery'
+            ? {
+                ...building,
+                job: {
+                  status: 'pending',
+                  blueprintId: blueprint.id,
+                  targetCycles: 1,
+                  cyclesCompleted: 0,
+                  outputRemainders: new Map(),
+                },
+              }
+            : building,
+        ),
+      })
+
+      const settled = await settleStation(
+        deps,
+        { calls: [] },
+        {
+          stationId: 'station-1',
+          effectiveAt: T0 + 1_000,
+          trigger: 'command',
+          command: placePending,
+        },
+      )
+
+      expect(settled?.state.buildings[1]?.job).toMatchObject({
+        status: 'running',
+        targetCycles: 1,
+        cycle: { startedAt: T0 + 1_000, durationMs: DURATION_MS },
+      })
+      expect(settled?.state.inventory.get(input.resourceKey)).toBe(0)
+      expect(store.station).toBe(settled?.state)
+      expect(settled?.nextChangeAt).toBe(T0 + 1_000 + DURATION_MS)
+    })
+
+    it('starts a blocked job that units added outside the aggregate let start (startPassOnly)', async () => {
+      const store: Store = { station: refineryStation(blueprint.id), journal: [], wakeAt: null }
+      const { deps } = inMemoryDeps(store)
+      await settleStation(
+        deps,
+        { calls: [] },
+        { stationId: 'station-1', effectiveAt: T0 + DURATION_MS, trigger: 'read' },
+      )
+      expect(store.station?.buildings[1]?.job?.status).toBe('blocked')
+      // A write outside the aggregate, as the rig-returned handler makes it.
+      const blocked = store.station as StationState
+      store.station = {
+        ...blocked,
+        inventory: new Map([...blocked.inventory, [input.resourceKey, toQuantity(input.amount)]]),
+      }
+
+      const settled = await settleStation(
+        deps,
+        { calls: [] },
+        {
+          stationId: 'station-1',
+          effectiveAt: T0 + DURATION_MS,
+          trigger: 'event',
+          command: startPassOnly,
+        },
+      )
+
+      expect(settled?.state.buildings[1]?.job).toMatchObject({
+        status: 'running',
+        cyclesCompleted: 1,
+        cycle: { startedAt: T0 + DURATION_MS },
+      })
+      expect(settled?.nextChangeAt).toBe(T0 + 2 * DURATION_MS)
     })
 
     it.each([

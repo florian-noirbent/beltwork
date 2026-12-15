@@ -7,7 +7,7 @@ import {
   STATION_MINING_RIG_RETURNED_EVENT_TYPE,
 } from '../mining.service.js'
 import { IDEMPOTENCY_KEYS_CLEANUP_EVENT_TYPE } from '../idempotency-keys-cleanup.service.js'
-import { settleBeforeHandling } from './settle-before-handling.js'
+import { settleBeforeHandling, startPassAfterHandling } from './settle-before-handling.js'
 import {
   registerStationDomainEventHandler,
   registerWorldDomainEventHandler,
@@ -24,7 +24,8 @@ import { stationWakeEventHandler } from './handlers/station-wake.handler.js'
  * The handlers of the game's event types. The station-scoped ones settle the station at the
  * event's `due_at` before anything else (ADR-0003, section 1): `station.wake.v1` does nothing
  * more, the old upgrade event then deletes its row, and the mining handlers then run their own
- * phase change (`settleBeforeHandling`). The one world-scoped handler,
+ * phase change (`settleBeforeHandling`). The rig-returned handler, which adds the cargo to the
+ * inventory, then runs the factory start pass in one more settle (`startPassAfterHandling`). The one world-scoped handler,
  * `world.idempotency_keys.cleanup.v1`, deletes old idempotency keys and takes no station lock.
  *
  * @returns The registry.
@@ -42,7 +43,7 @@ export function buildGameDomainEventHandlerRegistry(): DomainEventHandlerRegistr
       settleBeforeHandling(stationMiningCompletedEventHandler),
     ),
     [STATION_MINING_RIG_RETURNED_EVENT_TYPE]: registerStationDomainEventHandler(
-      settleBeforeHandling(stationMiningRigReturnedEventHandler),
+      settleBeforeHandling(startPassAfterHandling(stationMiningRigReturnedEventHandler)),
     ),
     [IDEMPOTENCY_KEYS_CLEANUP_EVENT_TYPE]: registerWorldDomainEventHandler(
       idempotencyKeysCleanupEventHandler,
