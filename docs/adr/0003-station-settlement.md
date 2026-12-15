@@ -3,7 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-13
 - **Amended:** 2026-12-14 (hub markets; hub stock without reversion; delivery contracts; the
-  Aldrin Cycler and connection rows)
+  Aldrin Cycler and connection rows); 2026-12-15 (a wake may be due later than the next change,
+  section 3)
 - **Roadmap decision:** D2 (station locking). It also states the rule from which D15 and D19
   follow. D15 itself is closed by roadmap item `P5-08`, and D19 by `P6-01`.
 - **Supersedes:** none
@@ -185,6 +186,14 @@ when the row is claimed (section 5), and no command. It exists so that time-base
 (journal entries, and later anything another player can observe) happen on time while the owner is
 away. It is not needed for correctness: a wake that is late, repeated or out of date settles to
 the same state, because settling twice to the same instant changes nothing.
+
+The wake may be due later than the next change of the state, when no one outside the station
+sees the changes before it and they write no journal entry. Every read settles first, so such a
+change is applied on time for anyone who looks, and a wake at a later instant reaches the same
+state. A factory job that runs cycle after cycle changes the state at each cycle end, and it must
+not cause a wake per cycle (ADR-0006, Consequences). The simulation still stops at each such
+change, so the instants at which `simulateStation` stops and the instant of the wake are two
+things: roadmap item `P3-08` separates them. Until then the wake is due at the next change.
 
 A new feature does not add an event type. It adds a rule to `simulateStation` and a term to
 `nextChangeAt`.
