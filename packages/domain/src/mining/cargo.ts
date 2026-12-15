@@ -4,7 +4,7 @@
  *
  * 1. Each resource gets the whole part of `quantity * ratio / sum of ratios`.
  * 2. The units left over go one each to the resources with the largest fractional parts. Ties go
- *    to the resource key that sorts first.
+ *    to the resource key that sorts first by UTF-16 code unit (`<` on strings), on every machine.
  *
  * Resources with a ratio of zero or less are ignored, and resources that end with zero units are
  * left out of the result.
@@ -48,7 +48,9 @@ export function allocateResourceBreakdown(
     if (right.remainder !== left.remainder) {
       return right.remainder - left.remainder
     }
-    return left.resourceKey.localeCompare(right.resourceKey)
+    // Compared by UTF-16 code unit, not with localeCompare: the order must not depend on the
+    // locale of the machine. The keys of one composition are distinct, so they are never equal.
+    return left.resourceKey < right.resourceKey ? -1 : 1
   })
 
   for (const item of allocations) {

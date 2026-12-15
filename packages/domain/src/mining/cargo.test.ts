@@ -21,6 +21,11 @@ describe('allocateResourceBreakdown', () => {
         ['c', 3],
       ]),
     )
+    // Code unit order, not locale order: "B" sorts before "a", and "_" before "s".
+    expect(allocateResourceBreakdown(1, { a: 1, B: 1 })).toEqual(new Map([['B', 1]]))
+    expect(allocateResourceBreakdown(1, { ironstone: 1, iron_ore: 1 })).toEqual(
+      new Map([['iron_ore', 1]]),
+    )
     // Exact shares: 2.8 and 4.2. The larger remainder (0.8) gets the unit.
     expect(allocateResourceBreakdown(7, { x: 0.4, y: 0.6 })).toEqual(
       new Map([
