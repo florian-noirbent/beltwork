@@ -5,6 +5,7 @@ import { StationLayout } from './components/station/StationLayout'
 import { AuthSessionProvider } from './features/auth/AuthSessionProvider'
 import { JournalNotificationsProvider } from './features/journal/JournalNotificationsProvider'
 import { useAuthSession } from './features/auth/useAuthSession'
+import { CatalogProvider } from './features/catalog/CatalogProvider'
 import { StationProvider } from './features/station/StationProvider'
 import { AccountPage } from './pages/AccountPage'
 import { JournalPage } from './pages/JournalPage'
@@ -93,7 +94,9 @@ function AppRoutes() {
                 <StationProvider>
                   <JournalNotificationsProvider>
                     <StationLayout>
-                      <Outlet />
+                      <CatalogProvider>
+                        <Outlet />
+                      </CatalogProvider>
                     </StationLayout>
                   </JournalNotificationsProvider>
                 </StationProvider>

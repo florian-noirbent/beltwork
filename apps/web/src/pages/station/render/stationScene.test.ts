@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { getBuildingIconPath } from '../../../features/station/iconPaths'
 import { createCanvasContextDouble } from '../../../test/fixtures/canvasContext'
 import type { StationSlotEntity } from '../panels/types'
 import { drawStationScene } from './stationScene'
@@ -11,6 +10,8 @@ function createImage(width = 64, height = 64) {
     naturalHeight: height,
   } as HTMLImageElement
 }
+
+const STORAGE_ICON_PATH = '/assets/icons/buildings/bld_storage.png'
 
 function createBuildingEntity(status: 'idle' | 'upgrading'): StationSlotEntity {
   return {
@@ -30,15 +31,14 @@ function createBuildingEntity(status: 'idle' | 'upgrading'): StationSlotEntity {
       upgradeFinishAt: status === 'upgrading' ? new Date(Date.now() + 30_000).toISOString() : null,
       slotIndex: 1,
     },
+    presentation: { name: 'Storage', iconPath: STORAGE_ICON_PATH },
   }
 }
 
 describe('stationScene upgrade progress rendering', () => {
   it('does not draw progress bar for idle buildings', () => {
     const { context, spies } = createCanvasContextDouble()
-    const imageCache = new Map<string, HTMLImageElement>([
-      [getBuildingIconPath('storage'), createImage()],
-    ])
+    const imageCache = new Map<string, HTMLImageElement>([[STORAGE_ICON_PATH, createImage()]])
 
     drawStationScene(
       context,
@@ -59,9 +59,7 @@ describe('stationScene upgrade progress rendering', () => {
 
   it('draws progress bar for upgrading buildings', () => {
     const { context, spies } = createCanvasContextDouble()
-    const imageCache = new Map<string, HTMLImageElement>([
-      [getBuildingIconPath('storage'), createImage()],
-    ])
+    const imageCache = new Map<string, HTMLImageElement>([[STORAGE_ICON_PATH, createImage()]])
 
     drawStationScene(
       context,

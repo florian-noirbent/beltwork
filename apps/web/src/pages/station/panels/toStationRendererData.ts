@@ -28,6 +28,7 @@ export function toBuildingSlotRendererData(entity: BuildingSlotEntity): Building
     width: entity.slot.width,
     height: entity.slot.height,
     buildingType: entity.building.type,
+    buildingName: entity.presentation.name,
     level: entity.building.level,
     status: entity.building.status,
   }

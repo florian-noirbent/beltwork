@@ -6,6 +6,7 @@ import { captureCanvasDrawing, type CanvasContextSpies } from '../../test/fixtur
 import { stubCanvasViewport } from '../../test/fixtures/canvasViewport'
 import { buildStationContextValue } from '../../test/fixtures/stationContext'
 import { StationHomePage } from './StationHomePage'
+import { CatalogTestProvider } from '../../test/fixtures/CatalogTestProvider'
 
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
@@ -45,7 +46,9 @@ function renderWithState(state: StationContextValue) {
           path="/station"
           element={
             <StationContext.Provider value={state}>
-              <StationHomePage />
+              <CatalogTestProvider>
+                <StationHomePage />
+              </CatalogTestProvider>
             </StationContext.Provider>
           }
         />
@@ -86,7 +89,10 @@ describe('StationHomePage', () => {
     expect(await screen.findByRole('heading', { name: /empty slot #1/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /fusion reactor/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /life support/i })).toBeInTheDocument()
-    expect(screen.getByAltText('Fusion Reactor icon')).toBeInTheDocument()
+    expect(screen.getByAltText('Fusion Reactor icon')).toHaveAttribute(
+      'src',
+      '/assets/icons/buildings/bld_fusion_reactor.png',
+    )
   })
 
   it('calls build action when selecting a building from empty slot panel', async () => {
@@ -148,7 +154,16 @@ describe('StationHomePage', () => {
 
     expect(await screen.findByRole('heading', { name: /storage/i })).toBeInTheDocument()
     expect(screen.getByText('Inventory')).toBeInTheDocument()
-    expect(screen.getByAltText('Water icon')).toBeInTheDocument()
+    // Names and icons come from the catalog fixture, where `water` is "Water Ice".
+    expect(screen.getByText('Water Ice')).toBeInTheDocument()
+    expect(screen.getByAltText('Water Ice icon')).toHaveAttribute(
+      'src',
+      '/assets/icons/ressources/res_water.png',
+    )
+    expect(screen.getByAltText('Carbon Materials icon')).toHaveAttribute(
+      'src',
+      '/assets/icons/ressources/res_carbon.png',
+    )
     expect(screen.getByText('100')).toBeInTheDocument()
   })
 
@@ -193,7 +208,10 @@ describe('StationHomePage', () => {
     renderWithState(state)
     await waitFor(() => expect(screen.getByLabelText(/station page canvas/i)).toBeInTheDocument())
     clickSlotOneBuilding()
-    fireEvent.click(await screen.findByRole('button', { name: /go to map/i }))
+    // The panel and the selection label name the building as the catalog fixture does.
+    expect(await screen.findByRole('heading', { name: 'Survey Array' })).toBeInTheDocument()
+    expect(screen.getByText('Selected: Survey Array (L1)')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /go to map/i }))
 
     expect(await screen.findByText('Map route')).toBeInTheDocument()
   })
@@ -378,7 +396,9 @@ describe('StationHomePage camera', () => {
                   buildings: [{ ...upgradingBuilding, status: 'idle', upgradeFinishAt: null }],
                 })}
               >
-                <StationHomePage />
+                <CatalogTestProvider>
+                  <StationHomePage />
+                </CatalogTestProvider>
               </StationContext.Provider>
             }
           />

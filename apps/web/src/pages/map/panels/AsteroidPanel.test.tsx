@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { StationContext } from '../../../features/station/stationContext'
 import { buildStationContextValue } from '../../../test/fixtures/stationContext'
 import { AsteroidPanel } from './AsteroidPanel'
+import { CatalogTestProvider } from '../../../test/fixtures/CatalogTestProvider'
 
 const scanAsteroidMock = vi.fn<(asteroidId: string) => Promise<void>>(async () => {})
 
@@ -20,10 +21,12 @@ describe('AsteroidPanel', () => {
 
     render(
       <StationContext.Provider value={state}>
-        <AsteroidPanel
-          asteroid={{ id: 'ast-1', x: 10, y: 20, isScanned: false }}
-          context={{ onClose: vi.fn() }}
-        />
+        <CatalogTestProvider>
+          <AsteroidPanel
+            asteroid={{ id: 'ast-1', x: 10, y: 20, isScanned: false }}
+            context={{ onClose: vi.fn() }}
+          />
+        </CatalogTestProvider>
       </StationContext.Provider>,
     )
 
@@ -40,10 +43,12 @@ describe('AsteroidPanel', () => {
 
     render(
       <StationContext.Provider value={state}>
-        <AsteroidPanel
-          asteroid={{ id: 'ast-2', x: 10, y: 20, isScanned: false }}
-          context={{ onClose: vi.fn() }}
-        />
+        <CatalogTestProvider>
+          <AsteroidPanel
+            asteroid={{ id: 'ast-2', x: 10, y: 20, isScanned: false }}
+            context={{ onClose: vi.fn() }}
+          />
+        </CatalogTestProvider>
       </StationContext.Provider>,
     )
 
@@ -58,10 +63,12 @@ describe('AsteroidPanel', () => {
 
     render(
       <StationContext.Provider value={state}>
-        <AsteroidPanel
-          asteroid={{ id: 'ast-3', x: 10, y: 20, isScanned: false }}
-          context={{ onClose: vi.fn() }}
-        />
+        <CatalogTestProvider>
+          <AsteroidPanel
+            asteroid={{ id: 'ast-3', x: 10, y: 20, isScanned: false }}
+            context={{ onClose: vi.fn() }}
+          />
+        </CatalogTestProvider>
       </StationContext.Provider>,
     )
 
@@ -105,10 +112,12 @@ describe('AsteroidPanel', () => {
 
     render(
       <StationContext.Provider value={state}>
-        <AsteroidPanel
-          asteroid={{ id: 'ast-5', x: 10, y: 20, isScanned: true, name: 'Target' }}
-          context={{ onClose: vi.fn() }}
-        />
+        <CatalogTestProvider>
+          <AsteroidPanel
+            asteroid={{ id: 'ast-5', x: 10, y: 20, isScanned: true, name: 'Target' }}
+            context={{ onClose: vi.fn() }}
+          />
+        </CatalogTestProvider>
       </StationContext.Provider>,
     )
 
@@ -122,10 +131,12 @@ describe('AsteroidPanel', () => {
 
     render(
       <StationContext.Provider value={state}>
-        <AsteroidPanel
-          asteroid={{ id: 'ast-9', x: 10, y: 20, isScanned: true, name: 'Quiet Rock' }}
-          context={{ onClose: vi.fn() }}
-        />
+        <CatalogTestProvider>
+          <AsteroidPanel
+            asteroid={{ id: 'ast-9', x: 10, y: 20, isScanned: true, name: 'Quiet Rock' }}
+            context={{ onClose: vi.fn() }}
+          />
+        </CatalogTestProvider>
       </StationContext.Provider>,
     )
 
