@@ -1310,7 +1310,7 @@ of the config takes effect when the world bootstrap stores it, and at no other m
 its `hub` account when they are missing, takes the hub lock, reads the commodities, inserts each
 missing one with its stock at `target_stock`, and, for each one whose configured parameters differ
 from the stored ones, stores the new parameters and appends a `retune` row with the spot price at
-the unchanged stock before and after (ADR-0009, section 4). If the new `max_stock` is below the
+the unchanged stock before and after and the parameters it replaced (ADR-0009, section 4). If the new `max_stock` is below the
 stock, the hub buys nothing of it until purchases bring the stock below it. The step never changes a
 stock and never deletes a row: a hub or a commodity that left the config keeps its rows, is not
 listed and is not traded, and gets its stock back if it returns. A second run with the same config
