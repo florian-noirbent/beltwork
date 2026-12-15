@@ -755,6 +755,153 @@ describe('route contracts', () => {
       )
     })
 
+    it('production routes', async () => {
+      await clearTestDatabase()
+      const app = buildContractTestServer()
+      const routes = apiRoutes.production
+      const cookie = await startGuestSession(app)
+      const buildingIdOf = async (buildingType: string, slotIndex: number) => {
+        const response = await app.inject({
+          method: 'POST',
+          url: apiRoutes.station.createBuilding.path,
+          headers: { cookie },
+          payload: { building_type: buildingType, slot_index: slotIndex },
+        })
+        const snapshot = expectContractResponse(apiRoutes.station.createBuilding, 200, response)
+        const id = snapshot.buildings.find(
+          (building) => building.building_type === buildingType,
+        )?.id
+        if (!id) {
+          throw new Error(`expected the ${buildingType} in the snapshot`)
+        }
+        return { id, stationId: snapshot.id }
+      }
+      const { stationId } = await buildingIdOf('storage', 1)
+      const { id: refineryId } = await buildingIdOf('refinery', 2)
+      await pool.query(
+        `insert into station_buildings
+           (station_id, slot_index, building_type, level, status, upgrade_started_at, finish_at)
+         values ($1, 3, 'assembler', 0, 'constructing', $2, $3)`,
+        [
+          stationId,
+          TEST_CLOCK_START.toISOString(),
+          new Date(TEST_CLOCK_START.getTime() + 3_600_000).toISOString(),
+        ],
+      )
+      const station = expectContractResponse(
+        apiRoutes.station.getStation,
+        200,
+        await app.inject({
+          method: 'GET',
+          url: apiRoutes.station.getStation.path,
+          headers: { cookie },
+        }),
+      )
+      const assemblerId = station.buildings.find(
+        (building) => building.building_type === 'assembler',
+      )?.id
+      if (!assemblerId) {
+        throw new Error('expected the assembler in the snapshot')
+      }
+
+      const start = (
+        buildingId: string,
+        payload: Record<string, unknown>,
+        idempotencyKey?: string,
+      ) =>
+        app.inject({
+          method: 'PUT',
+          url: fillPath(routes.startProduction, { buildingId }),
+          headers: { cookie, ...idempotencyHeader(idempotencyKey) },
+          payload,
+        })
+      const stop = (buildingId: string, idempotencyKey?: string) =>
+        app.inject({
+          method: 'DELETE',
+          url: fillPath(routes.stopProduction, { buildingId }),
+          headers: { cookie, ...idempotencyHeader(idempotencyKey) },
+        })
+      const continuous = (blueprintId: string) => ({
+        blueprint_id: blueprintId,
+        mode: 'continuous',
+      })
+
+      expectContractResponse(
+        routes.startProduction,
+        400,
+        await start(refineryId, { mode: 'batch' }),
+      )
+      expect(
+        expectContractResponse(
+          routes.startProduction,
+          400,
+          await start(refineryId, {
+            blueprint_id: 'refine_metal_plates',
+            mode: 'batch',
+            batch_count: testGameCatalog.config.blueprints.global_rules.max_batch_cycles + 1,
+          }),
+        ),
+      ).toEqual({ error: 'invalid_batch_count' })
+      expectContractResponse(
+        routes.startProduction,
+        404,
+        await start(unknownUuid, continuous('refine_metal_plates')),
+      )
+      expect(
+        expectContractResponse(
+          routes.startProduction,
+          404,
+          await start(refineryId, continuous('refine_gold')),
+        ),
+      ).toEqual({ error: 'blueprint_not_found' })
+      for (const [buildingId, blueprintId, code] of [
+        [refineryId, 'assemble_rig_kits', 'blueprint_not_runnable_in_building'],
+        [assemblerId, 'assemble_rig_kits', 'building_under_construction'],
+        [refineryId, 'refine_coolant_cells', 'building_level_too_low'],
+      ] as const) {
+        expect(
+          expectContractResponse(
+            routes.startProduction,
+            409,
+            await start(buildingId, continuous(blueprintId)),
+          ),
+        ).toEqual({ error: code })
+      }
+      const started = expectContractResponse(
+        routes.startProduction,
+        200,
+        await start(refineryId, continuous('refine_metal_plates'), 'production-key'),
+      )
+      expect(
+        started.buildings.find((building) => building.id === refineryId)?.factory_job?.status,
+      ).toBe('running')
+      expectContractResponse(
+        routes.startProduction,
+        422,
+        await start(refineryId, continuous('refine_wire_spools'), 'production-key'),
+      )
+
+      expectContractResponse(routes.stopProduction, 400, await stop(refineryId, ' bad key'))
+      expectContractResponse(routes.stopProduction, 404, await stop(unknownUuid))
+      const stopped = expectContractResponse(routes.stopProduction, 200, await stop(refineryId))
+      expect(
+        stopped.buildings.find((building) => building.id === refineryId)?.factory_job,
+      ).toBeNull()
+      expect(expectContractResponse(routes.stopProduction, 404, await stop(refineryId))).toEqual({
+        error: 'factory_job_not_found',
+      })
+      expectContractResponse(routes.stopProduction, 422, await stop(refineryId, 'production-key'))
+
+      // A player whose station is gone.
+      await db.delete(stations)
+      expectContractResponse(
+        routes.startProduction,
+        404,
+        await start(refineryId, continuous('refine_metal_plates')),
+      )
+      expectContractResponse(routes.stopProduction, 404, await stop(refineryId))
+    })
+
     it('map routes', async () => {
       await clearTestDatabase()
       const app = buildContractTestServer()

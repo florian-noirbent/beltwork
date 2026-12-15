@@ -357,7 +357,7 @@ export async function readStationSnapshot(
  * @param idempotency The idempotency key of the command's request, or `null`.
  * @returns The snapshot, or `null` when the player has no station.
  */
-function settleAndSnapshot(
+export function settleAndSnapshot(
   services: AppServices,
   playerId: string,
   command?: StationCommand,
