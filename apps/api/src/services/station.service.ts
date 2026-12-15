@@ -211,9 +211,10 @@ export async function createStationForPlayer(
 
 /**
  * Reads the station's mining operations that have not completed, in the form of the snapshot,
- * oldest first. Mining is not part of the station aggregate until roadmap item `P5-09`, so the
- * snapshot reads it beside the aggregate: the asteroid positions give the progress of a return,
- * and the player's latest scan of each asteroid gives its estimated remaining units.
+ * oldest first. The settle has saved the operations of the aggregate before this read, so the
+ * rows are those of the settled station. The snapshot reads beside them what the aggregate does
+ * not hold: the asteroid positions give the progress of a return, and the player's latest scan of
+ * each asteroid gives its estimated remaining units.
  *
  * @param tx Transaction of the read.
  * @param station The station, for its id, owner and position.

@@ -28,7 +28,8 @@ function earliestCycleEnd(state: StationState): number | null {
  * Its fast path, `skipAhead`, replays a run of cycle ends with the start pass at each of them on one
  * working copy (`FactoryFloor`), the same code as the per-instant path without a new state per
  * instant. It is valid while no other term reports an instant: today the other terms are the upgrade
- * completion, whose instants do not depend on factories, and the start pass, which it runs itself.
+ * completion and the mining phase end, whose instants do not depend on factories, and the start
+ * pass, which it runs itself.
  */
 export const factoryCycleEndTerm: StationTerm = {
   name: 'factory_cycle_end',

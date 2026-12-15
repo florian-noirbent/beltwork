@@ -27,8 +27,9 @@ export type StationSnapshotContext = {
   miningDockRig: Pick<MiningDockRigConfig, 'rigSlotScaling'>
   /**
    * The station's mining operations that have not completed, in the order the snapshot lists
-   * them. Mining is not part of the aggregate until roadmap item `P5-09`, so they are read
-   * beside it.
+   * them. They are part of the aggregate since roadmap item `P5-09`; the snapshot takes them as
+   * rows read after the settle saved them, with the asteroid position and the player's scan,
+   * which the aggregate does not hold.
    */
   activeMiningOperations: readonly ActiveMiningOperation[]
 }

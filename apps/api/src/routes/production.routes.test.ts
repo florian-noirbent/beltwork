@@ -463,17 +463,27 @@ describe('production routes', () => {
         'blocked',
       )
 
-      // Arrival, end of mining, return, as in the storage tests: the trip ends within 21 minutes.
-      for (const step of [600_000, 600_000, 60_000]) {
-        clock.advance(step)
+      // Arrival, end of mining, return: the clock moves to each phase end in turn, so the station
+      // is settled at the return instant and the job's first cycle is still running.
+      let returnedAt: Date | null = null
+      for (let phase = 0; phase < 3 && returnedAt === null; phase += 1) {
+        const operation = await pool.query<{ phase_finish_at: Date }>(
+          'select phase_finish_at from mining_operations where station_id = $1',
+          [pilot.stationId],
+        )
+        const finishAt = operation.rows[0]?.phase_finish_at
+        if (!finishAt) {
+          throw new Error('the mining operation has no phase end')
+        }
+        clock.set(finishAt)
         await processDueDomainEventsOnce(services)
+        const returned = await pool.query<{ completed_at: Date | null }>(
+          'select completed_at from mining_operations where station_id = $1',
+          [pilot.stationId],
+        )
+        returnedAt = returned.rows[0]?.completed_at ?? null
       }
 
-      const returned = await pool.query<{ completed_at: Date }>(
-        'select completed_at from mining_operations where station_id = $1',
-        [pilot.stationId],
-      )
-      const returnedAt = returned.rows[0]?.completed_at
       expect(returnedAt).toBeInstanceOf(Date)
       const stored = await loadStation(services, pilot.stationId)
       const job = stored?.buildings.find((building) => building.id === pilot.refineryId)?.job

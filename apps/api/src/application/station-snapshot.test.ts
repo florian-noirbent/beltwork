@@ -15,6 +15,7 @@ const station: StationState = {
   id: 'station-1',
   playerId: 'player-1',
   position: { x: 7, y: -3 },
+  miningOperations: [],
   lastSimulatedAt: Date.parse('2026-03-11T18:00:00.000Z'),
   buildings: [
     { id: 'b-1', buildingType: 'mining_docks', slotIndex: 2, level: 3, upgrade: null, job: null },

@@ -1,12 +1,14 @@
 import type { StationSnapshotResponse } from '@beltwork/contracts'
 import {
   findBuiltStationBuilding,
+  isMiningOperationActive,
   isStationOverCapacity,
   launchMiningOperation,
   miningRecallRefusal,
   miningRigCapacityForLevel,
   recallMiningOperation,
-  type MiningOperation,
+  replaceMiningOperation,
+  withMiningOperation,
   type MiningTransition,
   type StationState,
 } from '@beltwork/domain'
@@ -15,20 +17,15 @@ import {
   settleStationOfPlayerIdempotently,
   type IdempotentRequest,
 } from '../application/idempotent-command.js'
+import type { StationCommandPreparation } from '../application/settle-station.js'
 import type { Tx } from '../db/client.js'
-import { lockMiningOperationRow } from '../db/row-locks.js'
 import { ApiError } from '../errors/api-error.js'
 import {
-  countActiveMiningOperations,
-  insertMiningOperation,
   loadMiningAsteroid,
-  loadMiningOperation,
   loadScannedRemainingUnits,
-  saveMiningTransition,
-  type MiningStation,
+  saveAsteroidUnitsChange,
 } from '../infra/mining-operations.js'
 import { MINING_DOCKS_BUILDING_ID, type MiningDockRigConfig } from './mining-config.service.js'
-import { toMiningJournalRecord } from './mining-journal.js'
 import { readStationSnapshot } from './station.service.js'
 import { idempotentSettleDeps } from './station-settlement.js'
 import type { AppServices } from '../types/api.js'
@@ -78,158 +75,246 @@ function miningRigCapacityOf(station: StationState, rigConfig: MiningDockRigConf
 }
 
 /**
- * Saves a transition of a mining operation (`saveMiningTransition`) and appends its journal
- * entries to the player's journal. The mining command and the mining event handlers call it after
- * the domain transition: they load, call the domain and save through this one function.
- *
- * @param services Application services, for the journal and the catalog.
- * @param tx Transaction that holds the station lock and the operation's row lock.
- * @param station Station of the operation.
- * @param before The operation as loaded.
- * @param transition What the domain returned.
- * @param at Instant of the transition.
+ * A mining command in the settle sequence (`StationCommandPreparation`): its preparation reads and
+ * locks the asteroid, its command decides with a transition of `@beltwork/domain` and changes the
+ * station's operations, and `decided` then gives that transition, whose asteroid change the
+ * caller writes after the settle. The transition is kept here between the command and that write,
+ * since the settle returns only the station.
  */
-export async function applyMiningTransition(
-  services: AppServices,
-  tx: Tx,
-  station: MiningStation,
-  before: MiningOperation,
-  transition: MiningTransition,
-  at: Date,
-): Promise<void> {
-  await saveMiningTransition(tx, station, before, transition, at)
-  await services.stationJournal.append(
-    tx,
-    station,
-    transition.journal.map((entry) => toMiningJournalRecord(entry, services.catalog)),
-  )
+type MiningCommand = {
+  readonly prepareCommand: StationCommandPreparation<Tx>
+  /**
+   * The transition the command decided.
+   *
+   * @throws Error when the command has not run, which is a bug of the caller.
+   */
+  readonly decided: () => MiningTransition
 }
 
 /**
- * Launches a mining rig from the player's station (`POST /v1/mining/operations`). The station is
- * settled at the clock time first, under its lock, and the launch runs in the same transaction at
- * the settle instant: it locks the asteroid (after the station, in the lock order of ADR-0003,
- * section 5), loads what `launchMiningOperation` needs, calls it, and stores the new operation
- * with the haul it reserved on the asteroid and its arrival event (ADR-0010). Two stations that
- * launch at one asteroid at once queue on the asteroid's lock, so the second reserves from what
- * the first left. Mining is not part of the station simulation until roadmap item `P5-09`. A
- * refused launch rolls the settle back with it. The launch is refused while the settled station
- * is over its storage capacity (ADR-0007, section 8); rigs already out are never stopped by it,
- * and their cargo arrives in full.
+ * Holds the transition a mining command decides, for the write after the settle.
+ *
+ * @returns A setter for the command and the reader of `MiningCommand.decided`.
+ */
+function decisionHolder(): {
+  readonly decide: (transition: MiningTransition) => void
+  readonly decided: () => MiningTransition
+} {
+  let held: MiningTransition | null = null
+  return {
+    decide: (transition) => {
+      held = transition
+    },
+    decided: () => {
+      if (held === null) {
+        throw new Error('the mining command has not run')
+      }
+      return held
+    },
+  }
+}
+
+/**
+ * The launch command (ADR-0010): its preparation locks the asteroid (after the station, in the
+ * lock order of ADR-0003, section 5) and reads it with the player's scan of it; its command calls
+ * `launchMiningOperation` at the settle instant and adds the new operation to the station, or
+ * throws the refusal.
+ *
+ * @param services Application services, for the rig and the station rules.
+ * @param asteroidId Asteroid to mine.
+ * @returns The command.
+ */
+function launchCommand(services: AppServices, asteroidId: string): MiningCommand {
+  const decision = decisionHolder()
+  return {
+    decided: decision.decided,
+    prepareCommand: async (tx, settled) => {
+      const asteroidRow = await loadMiningAsteroid(tx, asteroidId, { lock: true })
+      const scannedUnits = asteroidRow
+        ? await loadScannedRemainingUnits(tx, settled.playerId, asteroidRow.id)
+        : null
+      return (station, at) => {
+        const launch = launchMiningOperation({
+          id: randomUUID(),
+          at,
+          rig: services.miningDockRig,
+          rigSlots: miningRigCapacityOf(station, services.miningDockRig),
+          activeOperations: station.miningOperations.filter(isMiningOperationActive).length,
+          stationPosition: station.position,
+          asteroid: asteroidRow,
+          estimatedAsteroidRemainingUnits: scannedUnits,
+          stationOverCapacity: isStationOverCapacity(station, services.stationRules),
+        })
+        if (!launch.ok) {
+          throw new MiningOperationError(launch.refusal.code)
+        }
+        decision.decide(launch.transition)
+        return withMiningOperation(station, launch.transition.operation)
+      }
+    },
+  }
+}
+
+/**
+ * The recall command (ADR-0010): its preparation finds the operation among the settled station's
+ * active ones, in which every phase that ended before the recall has ended, at its own instant,
+ * and locks and reads its asteroid when the rig can be recalled; its command calls
+ * `recallMiningOperation` at the settle instant and replaces the operation, or throws the
+ * refusal.
+ *
+ * @param services Application services, for the rig.
+ * @param operationId Operation to recall.
+ * @returns The command.
+ */
+function recallCommand(services: AppServices, operationId: string): MiningCommand {
+  const decision = decisionHolder()
+  return {
+    decided: decision.decided,
+    prepareCommand: async (tx, settled) => {
+      const operation = settled.miningOperations.find(
+        (candidate) => candidate.id === operationId && isMiningOperationActive(candidate),
+      )
+      const asteroidRow =
+        operation && miningRecallRefusal(operation) === null
+          ? await loadMiningAsteroid(tx, operation.asteroidId, { lock: true })
+          : null
+
+      return (station, at) => {
+        if (!operation) {
+          throw new MiningOperationError('operation_not_found')
+        }
+        const refusal = miningRecallRefusal(operation)
+        if (refusal) {
+          throw new MiningOperationError(refusal.code)
+        }
+        if (!asteroidRow) {
+          throw new MiningOperationError('asteroid_not_found')
+        }
+        const recall = recallMiningOperation(operation, services.miningDockRig, {
+          at,
+          asteroidRemainingUnits: asteroidRow.remainingUnits,
+          instantRecallWindowMs: IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS,
+        })
+        if (!recall.ok) {
+          throw new MiningOperationError(recall.refusal.code)
+        }
+        decision.decide(recall.transition)
+        return replaceMiningOperation(station, recall.transition.operation)
+      }
+    },
+  }
+}
+
+/**
+ * Runs a mining command on the player's station: settles the station at the clock time under its
+ * lock, so every phase end due by then is applied first (roadmap item `P5-09`), runs the command
+ * in the settle and saves the station with its operations, then writes the units the command moved
+ * on the asteroid and the player's scan of it, and reads the snapshot, all in one transaction. A
+ * refused command rolls the settle back with it.
+ *
+ * @param services Application services.
+ * @param playerId Owner of the station.
+ * @param command The launch or the recall.
+ * @param idempotency The idempotency key of the request, or `null`. A request repeated with the
+ *   same key answers with the stored snapshot of the first (`settleStationOfPlayerIdempotently`).
+ * @returns The snapshot after the command.
+ * @throws MiningOperationError when the player has no station, or the command is refused.
+ */
+async function runMiningCommand(
+  services: AppServices,
+  playerId: string,
+  command: MiningCommand,
+  idempotency: IdempotentRequest<StationSnapshotResponse> | null,
+): Promise<StationSnapshotResponse> {
+  const snapshot = await settleStationOfPlayerIdempotently(
+    idempotentSettleDeps(services),
+    {
+      playerId,
+      effectiveAt: services.clock.now().getTime(),
+      trigger: 'command',
+      prepareCommand: command.prepareCommand,
+      idempotency,
+    },
+    async (tx, { state: station }) => {
+      const { operation, asteroidChange } = command.decided()
+      if (asteroidChange !== null) {
+        await saveAsteroidUnitsChange(
+          tx,
+          station.playerId,
+          operation.asteroidId,
+          asteroidChange,
+          new Date(station.lastSimulatedAt),
+        )
+      }
+      return readStationSnapshot(services, tx, station)
+    },
+  )
+
+  if (!snapshot) {
+    throw new MiningOperationError('station_not_found')
+  }
+  return snapshot
+}
+
+/**
+ * Launches a mining rig from the player's station (`POST /v1/mining/operations`) with the launch
+ * command (`launchCommand`, `runMiningCommand`): the new operation reserves its haul on the
+ * asteroid (ADR-0010) and joins the station, whose simulation then ends its phases. Two stations
+ * that launch at one asteroid at once queue on the asteroid's lock, so the second reserves from
+ * what the first left. The launch is refused while the settled station is over its storage
+ * capacity (ADR-0007, section 8); rigs already out are never stopped by it, and their cargo
+ * arrives in full.
  *
  * @param services Application services.
  * @param playerId Owner of the station.
  * @param input Asteroid to mine.
  * @param idempotency The idempotency key of the request, or `null`. A launch repeated with the same
- *   key sends no second rig: it answers with the stored snapshot of the first
- *   (`settleStationOfPlayerIdempotently`).
+ *   key sends no second rig: it answers with the stored snapshot of the first.
  * @returns The snapshot after the launch.
  * @throws MiningOperationError when the player has no station or no free rig, the asteroid is
  *   missing (`asteroid_not_found`), it has no unreserved unit left (`asteroid_exhausted`), or the
  *   station is over capacity (`storage_full`).
  */
-export async function startMiningOperationForPlayer(
+export function startMiningOperationForPlayer(
   services: AppServices,
   playerId: string,
   input: StartMiningOperationInput,
   idempotency: IdempotentRequest<StationSnapshotResponse> | null = null,
 ): Promise<StationSnapshotResponse> {
-  const rigConfig = services.miningDockRig
-
-  const snapshot = await settleStationOfPlayerIdempotently(
-    idempotentSettleDeps(services),
-    { playerId, effectiveAt: services.clock.now().getTime(), trigger: 'command', idempotency },
-    async (tx, { state: station }) => {
-      const asteroidRow = await loadMiningAsteroid(tx, input.asteroidId, { lock: true })
-      const launch = launchMiningOperation({
-        id: randomUUID(),
-        at: station.lastSimulatedAt,
-        rig: rigConfig,
-        rigSlots: miningRigCapacityOf(station, rigConfig),
-        activeOperations: await countActiveMiningOperations(tx, station.id),
-        stationPosition: station.position,
-        asteroid: asteroidRow,
-        estimatedAsteroidRemainingUnits: asteroidRow
-          ? await loadScannedRemainingUnits(tx, playerId, asteroidRow.id)
-          : null,
-        stationOverCapacity: isStationOverCapacity(station, services.stationRules),
-      })
-      if (!launch.ok) {
-        throw new MiningOperationError(launch.refusal.code)
-      }
-
-      await insertMiningOperation(tx, station, launch.transition)
-      // The launch writes no row of the station aggregate, so the settled state is current.
-      return readStationSnapshot(services, tx, station)
-    },
+  return runMiningCommand(
+    services,
+    playerId,
+    launchCommand(services, input.asteroidId),
+    idempotency,
   )
-
-  if (!snapshot) {
-    throw new MiningOperationError('station_not_found')
-  }
-  return snapshot
 }
 
 /**
- * Recalls a mining rig of the player's station (`PATCH /v1/mining/operations/:operationId`). The
- * station is settled at the clock time first, under its lock, and the recall runs in the same
- * transaction at the settle instant: it locks the operation and then the asteroid (the lock order
- * of ADR-0003, section 5), loads them, calls `recallMiningOperation` and saves the transition,
- * which gives the units the rig has not mined back to the asteroid (ADR-0010). A refused recall
- * rolls the settle back with it.
+ * Recalls a mining rig of the player's station (`PATCH /v1/mining/operations/:operationId`) with
+ * the recall command (`recallCommand`, `runMiningCommand`). The settle first ends every phase that
+ * was due, so a rig past its arrival is recalled while mining, with the units it mined, however
+ * late the worker is; the units it has not mined go back to the asteroid (ADR-0010).
  *
  * @param services Application services.
  * @param playerId Owner of the station.
  * @param input Operation to recall.
  * @param idempotency The idempotency key of the request, or `null`. A recall repeated with the same
- *   key answers with the stored snapshot of the first (`settleStationOfPlayerIdempotently`).
+ *   key answers with the stored snapshot of the first.
  * @returns The snapshot after the recall.
  * @throws MiningOperationError when the player has no station, the operation is not one of its
- *   active operations, is already returning, or its asteroid is gone.
+ *   active operations (also when it came home before the recall), is already returning, or its
+ *   asteroid is gone.
  */
-export async function recallMiningOperationForPlayer(
+export function recallMiningOperationForPlayer(
   services: AppServices,
   playerId: string,
   input: RecallMiningOperationInput,
   idempotency: IdempotentRequest<StationSnapshotResponse> | null = null,
 ): Promise<StationSnapshotResponse> {
-  const snapshot = await settleStationOfPlayerIdempotently(
-    idempotentSettleDeps(services),
-    { playerId, effectiveAt: services.clock.now().getTime(), trigger: 'command', idempotency },
-    async (tx, { state: station }) => {
-      const at = station.lastSimulatedAt
-      await lockMiningOperationRow(tx, input.operationId, station.id)
-      const operation = await loadMiningOperation(tx, station.id, input.operationId)
-      if (!operation || operation.completedAt !== null) {
-        throw new MiningOperationError('operation_not_found')
-      }
-      const refusal = miningRecallRefusal(operation)
-      if (refusal) {
-        throw new MiningOperationError(refusal.code)
-      }
-
-      const asteroidRow = await loadMiningAsteroid(tx, operation.asteroidId, { lock: true })
-      if (!asteroidRow) {
-        throw new MiningOperationError('asteroid_not_found')
-      }
-
-      const recall = recallMiningOperation(operation, services.miningDockRig, {
-        at,
-        asteroidRemainingUnits: asteroidRow.remainingUnits,
-        instantRecallWindowMs: IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS,
-      })
-      if (!recall.ok) {
-        throw new MiningOperationError(recall.refusal.code)
-      }
-
-      await applyMiningTransition(services, tx, station, operation, recall.transition, new Date(at))
-      // The recall writes no row of the station aggregate, so the settled state is current.
-      return readStationSnapshot(services, tx, station)
-    },
+  return runMiningCommand(
+    services,
+    playerId,
+    recallCommand(services, input.operationId),
+    idempotency,
   )
-
-  if (!snapshot) {
-    throw new MiningOperationError('station_not_found')
-  }
-  return snapshot
 }

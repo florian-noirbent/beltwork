@@ -32,6 +32,7 @@ function station(
     lastSimulatedAt: NOW,
     buildings: [...buildings, storageBuilding(9)],
     inventory: quantityMap(Object.entries(inventory)),
+    miningOperations: [],
   }
 }
 

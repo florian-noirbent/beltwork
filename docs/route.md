@@ -302,10 +302,10 @@ come back may let another `blocked` job start in the same request.
 Contracts: `apiRoutes.map` (`packages/contracts/src/map.ts`). Both routes return
 `401 unauthorized` without a session.
 
-| Method | Path                     | Contract       | Purpose                                                     | Input schemas                 | 200 body                     | Errors                                          |
-| ------ | ------------------------ | -------------- | ----------------------------------------------------------- | ----------------------------- | ---------------------------- | ----------------------------------------------- |
-| `GET`  | `/v1/map`                | `getMap`       | World bounds, stations and asteroids for the map view.      | query `mapQuerySchema`        | `mapSnapshotResponseSchema`  | `400 invalid_payload`                           |
-| `POST` | `/v1/asteroids/:id/scan` | `scanAsteroid` | Store or refresh the player's scan snapshot of an asteroid. | params `asteroidParamsSchema` | `asteroidScanResponseSchema` | `400 invalid_payload`, `404 asteroid_not_found` |
+| Method | Path                     | Contract       | Purpose                                                                        | Input schemas                 | 200 body                     | Errors                                          |
+| ------ | ------------------------ | -------------- | ------------------------------------------------------------------------------ | ----------------------------- | ---------------------------- | ----------------------------------------------- |
+| `GET`  | `/v1/map`                | `getMap`       | World bounds, stations and asteroids for the map view.                         | query `mapQuerySchema`        | `mapSnapshotResponseSchema`  | `400 invalid_payload`                           |
+| `POST` | `/v1/asteroids/:id/scan` | `scanAsteroid` | Store or refresh the player's scan snapshot of an asteroid that the map lists. | params `asteroidParamsSchema` | `asteroidScanResponseSchema` | `400 invalid_payload`, `404 asteroid_not_found` |
 
 ### Map Query
 
@@ -318,6 +318,14 @@ not have four values, when a value is not a 32-bit signed integer (the range of 
 columns), when a minimum is above its maximum, or when the parameter is given more than once. The
 box filters every station alike: the reader's own station is in `stations` only when it lies
 inside the box. Its position is always in `GET /v1/station`.
+
+`asteroids` holds the asteroids that are not depleted, and a depleted one while a mining
+operation that has not completed targets it. A launch that reserves an asteroid's last units
+depletes it at once (ADR-0010), so without that rule the asteroid, the rig drawn over it and the
+panel with its recall button would vanish for the whole trip. The asteroid leaves the map when its
+last operation completes. `POST /v1/asteroids/:id/scan` follows the same rule (`isOnMap` in
+`map.service.ts`): it scans every asteroid the map lists, a depleted one with `remaining_units` 0,
+and answers `404 asteroid_not_found` for a depleted asteroid that the map no longer lists.
 
 The route reads the map with one query for the stations, joined to their owners' names, and one
 query for the asteroids, joined to the reader's own scans (`getMapSnapshot` in
@@ -399,10 +407,12 @@ On recall,
 mining operation references cannot be deleted (`mining_operations.asteroid_id` has no
 `ON DELETE`). A recall of an operation that is `returning` answers
 `409 operation_not_recallable`; one that has completed, or belongs to another station, answers
-`404 operation_not_found`. Both routes settle the station first, in the transaction of the
+`404 operation_not_found`. The settle that runs first ends every phase that is due, so a rig
+whose return is already over when the recall arrives counts as completed, and a rig whose
+arrival is overdue is recalled while mining, with the units it mined since. Both routes settle the station first, in the transaction of the
 command, as the station routes do (section 1.3), and a refused command rolls the settle back.
-`docs/architecture.md` section 4.11 describes what a launch and a recall do, and the deferred
-events that follow.
+`docs/architecture.md` section 4.11 describes what a launch and a recall do, and how the
+simulation ends each phase at its own time.
 
 ## 1.6 Journal
 
@@ -641,44 +651,44 @@ package does not compile. `packages/contracts/src/routes.test.ts` checks that ev
 declares each code under this status, and `apps/api/src/http/error-handler.test.ts` holds the same
 table written out by hand, so moving a code to another status fails a test.
 
-| Code                                 | Status | Sent when                                                                           |
-| ------------------------------------ | ------ | ----------------------------------------------------------------------------------- |
-| `invalid_payload`                    | `400`  | An input fails its contract schema or a route rule, or Fastify cannot read the body |
-| `unsupported_building_type`          | `400`  | The building type cannot be built                                                   |
-| `invalid_batch_count`                | `400`  | A batch has more cycles than `global_rules.max_batch_cycles`                        |
-| `invalid_slot_index`                 | `400`  | The slot index is out of range (declared, unreachable: section 1.3)                 |
-| `unauthorized`                       | `401`  | The route needs a session and the cookie gives none                                 |
-| `invalid_credentials`                | `401`  | Unknown email, no password set, or wrong password                                   |
-| `invalid_google_token`               | `401`  | The Google ID token is rejected                                                     |
-| `google_email_not_verified`          | `401`  | The Google account's email is not verified                                          |
-| `player_not_found`                   | `404`  | The player of the request no longer exists                                          |
-| `station_not_found`                  | `404`  | The player has no station                                                           |
-| `building_not_found`                 | `404`  | No building of the player's station has this id                                     |
-| `blueprint_not_found`                | `404`  | No blueprint of the config has this id                                              |
-| `factory_job_not_found`              | `404`  | The building has no factory job to stop                                             |
-| `asteroid_not_found`                 | `404`  | The asteroid does not exist (for a scan: or is depleted)                            |
-| `operation_not_found`                | `404`  | No mining operation of the player's station has this id                             |
-| `wallet_not_found`                   | `404`  | The player has no wallet: they were created before the ledger existed               |
-| `not_found`                          | `404`  | No route matches the method and path                                                |
-| `request_timeout`                    | `408`  | The client did not send the request in time (HTTP server timeout)                   |
-| `google_identity_in_use`             | `409`  | The Google identity is linked to another player                                     |
-| `email_already_used`                 | `409`  | Another player has this email (known bug: section 1.2)                              |
-| `slot_occupied`                      | `409`  | The station slot already holds a building                                           |
-| `building_type_already_exists`       | `409`  | The station already has a building of this type                                     |
-| `building_already_upgrading`         | `409`  | The building is already upgrading                                                   |
-| `blueprint_not_runnable_in_building` | `409`  | The blueprint runs in another building type                                         |
-| `building_under_construction`        | `409`  | The building is under construction, so it cannot run a factory job                  |
-| `building_level_too_low`             | `409`  | The building's level is below the blueprint's `building_level_min`                  |
-| `no_available_mining_rig`            | `409`  | The station has no free mining rig                                                  |
-| `asteroid_exhausted`                 | `409`  | The asteroid has no unreserved unit left for a mining launch                        |
-| `storage_full`                       | `409`  | The station is over its storage capacity, so no rig can be launched                 |
-| `operation_not_recallable`           | `409`  | The mining operation is already returning                                           |
-| `idempotency_key_reused`             | `422`  | The player used the `Idempotency-Key` for another request (section 1.10)            |
-| `payload_too_large`                  | `413`  | The body is larger than Fastify's body limit (1 MiB)                                |
-| `unsupported_media_type`             | `415`  | The body's content type has no parser (the API reads JSON and plain text)           |
-| `rate_limited`                       | `429`  | The client used its budget on the rate-limited routes (section 1.2)                 |
-| `request_header_too_large`           | `431`  | The request headers exceed the HTTP server's limit (16 KiB by default)              |
-| `internal_error`                     | `500`  | Any unexpected failure                                                              |
+| Code                                 | Status | Sent when                                                                               |
+| ------------------------------------ | ------ | --------------------------------------------------------------------------------------- |
+| `invalid_payload`                    | `400`  | An input fails its contract schema or a route rule, or Fastify cannot read the body     |
+| `unsupported_building_type`          | `400`  | The building type cannot be built                                                       |
+| `invalid_batch_count`                | `400`  | A batch has more cycles than `global_rules.max_batch_cycles`                            |
+| `invalid_slot_index`                 | `400`  | The slot index is out of range (declared, unreachable: section 1.3)                     |
+| `unauthorized`                       | `401`  | The route needs a session and the cookie gives none                                     |
+| `invalid_credentials`                | `401`  | Unknown email, no password set, or wrong password                                       |
+| `invalid_google_token`               | `401`  | The Google ID token is rejected                                                         |
+| `google_email_not_verified`          | `401`  | The Google account's email is not verified                                              |
+| `player_not_found`                   | `404`  | The player of the request no longer exists                                              |
+| `station_not_found`                  | `404`  | The player has no station                                                               |
+| `building_not_found`                 | `404`  | No building of the player's station has this id                                         |
+| `blueprint_not_found`                | `404`  | No blueprint of the config has this id                                                  |
+| `factory_job_not_found`              | `404`  | The building has no factory job to stop                                                 |
+| `asteroid_not_found`                 | `404`  | The asteroid does not exist (for a scan: or is depleted with no active operation on it) |
+| `operation_not_found`                | `404`  | No mining operation of the player's station has this id                                 |
+| `wallet_not_found`                   | `404`  | The player has no wallet: they were created before the ledger existed                   |
+| `not_found`                          | `404`  | No route matches the method and path                                                    |
+| `request_timeout`                    | `408`  | The client did not send the request in time (HTTP server timeout)                       |
+| `google_identity_in_use`             | `409`  | The Google identity is linked to another player                                         |
+| `email_already_used`                 | `409`  | Another player has this email (known bug: section 1.2)                                  |
+| `slot_occupied`                      | `409`  | The station slot already holds a building                                               |
+| `building_type_already_exists`       | `409`  | The station already has a building of this type                                         |
+| `building_already_upgrading`         | `409`  | The building is already upgrading                                                       |
+| `blueprint_not_runnable_in_building` | `409`  | The blueprint runs in another building type                                             |
+| `building_under_construction`        | `409`  | The building is under construction, so it cannot run a factory job                      |
+| `building_level_too_low`             | `409`  | The building's level is below the blueprint's `building_level_min`                      |
+| `no_available_mining_rig`            | `409`  | The station has no free mining rig                                                      |
+| `asteroid_exhausted`                 | `409`  | The asteroid has no unreserved unit left for a mining launch                            |
+| `storage_full`                       | `409`  | The station is over its storage capacity, so no rig can be launched                     |
+| `operation_not_recallable`           | `409`  | The mining operation is already returning                                               |
+| `idempotency_key_reused`             | `422`  | The player used the `Idempotency-Key` for another request (section 1.10)                |
+| `payload_too_large`                  | `413`  | The body is larger than Fastify's body limit (1 MiB)                                    |
+| `unsupported_media_type`             | `415`  | The body's content type has no parser (the API reads JSON and plain text)               |
+| `rate_limited`                       | `429`  | The client used its budget on the rate-limited routes (section 1.2)                     |
+| `request_header_too_large`           | `431`  | The request headers exceed the HTTP server's limit (16 KiB by default)                  |
+| `internal_error`                     | `500`  | Any unexpected failure                                                                  |
 
 ### 3.2 Errors Outside the Route Contracts
 

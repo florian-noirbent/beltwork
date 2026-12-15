@@ -64,8 +64,10 @@ export {
   assertStationState,
   findBuiltStationBuilding,
   findStationBuilding,
+  replaceMiningOperation,
   stationBuildingLevels,
   stationBuildingStatus,
+  withMiningOperation,
   type BuildingUpgrade,
   type StationBuildingState,
   type StationInventory,
@@ -130,6 +132,7 @@ export {
   type MiningReturnReason,
   type MiningRig,
 } from './mining/operation.js'
+export { endDueMiningPhases, type MiningPhaseEnds, type MiningRules } from './mining/phase-ends.js'
 export {
   arriveAtAsteroid,
   completeMining,

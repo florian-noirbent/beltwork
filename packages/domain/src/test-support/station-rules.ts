@@ -2,8 +2,9 @@ import type { FactoryBlueprint, StationRules } from '../station/rules.js'
 
 /**
  * Station rules for tests: copies of the factory values of `gameconfig/` at the date of ADR-0006,
- * the ones its worked examples use, and of the storage values at the date of ADR-0007 (unit
- * volumes in cm3, and the capacity of storage, 60 m3 plus 40 m3 per level). The domain may not
+ * the ones its worked examples use, of the storage values at the date of ADR-0007 (unit
+ * volumes in cm3, and the capacity of storage, 60 m3 plus 40 m3 per level), and of the mining rig
+ * and two asteroid compositions at the date of roadmap item `P5-09`. The domain may not
  * load the config, so the tests keep these copies; `apps/api/src/game-config-factory.test.ts` and
  * `apps/api/src/game-config-storage.test.ts` check the worked examples against the real config
  * through `stationRulesFromCatalog`.
@@ -87,6 +88,13 @@ export const testStationRules: StationRules = {
     ]),
     capacityScaling: new Map([
       ['storage', { stat: 'inventory_capacity_m3', base: 60, per_level_add: 40 }],
+    ]),
+  },
+  mining: {
+    rig: { cargoUnits: 600, moveSpeedUnitsPerMin: 300, miningSpeedUnitsPerMin: 60 },
+    compositions: new Map([
+      ['common_chondrite', { metals: 0.55, carbon_materials: 0.25, water: 0.15, conductors: 0.05 }],
+      ['icy_rare', { water: 0.65, conductors: 0.15, metals: 0.1, carbon_materials: 0.1 }],
     ]),
   },
 }
