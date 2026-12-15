@@ -1,5 +1,6 @@
 import type {
   AuthType,
+  BuildingLevelEffectKind,
   JournalDateRange,
   JournalEventType,
   JournalImportance,
@@ -43,7 +44,10 @@ export type FactoryJobRow = {
   cycleStartedAt: string | null
   /** Finish of the cycle in progress, when its outputs arrive; set only while `running`. */
   cycleFinishAt: string | null
-  /** Why the station runs its cycles below full speed, or `null` (always, until `P4-06`). */
+  /**
+   * Why the station runs below full speed, the reason of the factor the job's next cycle starts
+   * at, or `null` at full speed and for a completed job.
+   */
   slowdownReason: StationFactorySlowdownReason | null
 }
 
@@ -90,10 +94,61 @@ export type ConstructionLevelRow = {
 }
 
 /**
+ * A station constraint stat that a building gives (ADR-0007), at its current level and at its next
+ * one, in the unit its kind names: whole watts, thousandths of a heat unit per second, whole cubic
+ * centimetres or a factory level.
+ */
+export type BuildingLevelEffectRow = {
+  kind: BuildingLevelEffectKind
+  /** The value at the current level, 0 while the building is under construction. */
+  current: number
+  /** The value at the next level. */
+  next: number
+}
+
+/**
  * The level after a placed building's current one, with what reaching it takes.
  */
 export type BuildingNextLevelRow = ConstructionLevelRow & {
   level: number
+  /** The constraint stats the building gives, now and at `level`; empty for most buildings. */
+  effects: BuildingLevelEffectRow[]
+  /**
+   * For a factory whose `level` is above the level that life support allows, that allowed level:
+   * the upgrade is refused with `life_support_level_too_low`. `null` otherwise.
+   */
+  lifeSupportGateLevel: number | null
+}
+
+/**
+ * A resource the station burns continuously (ADR-0007, section 6).
+ */
+export type BurnedResourceRow = {
+  resourceKey: string
+  /** Total burn rate, in millionths of a unit per millisecond. */
+  rateMillionthsPerMs: number
+  /** The station holds none of it, so its consumers are dry. */
+  dry: boolean
+  /** When it runs dry at this rate if nothing else takes or adds it, or `null` while dry. */
+  dryAt: string | null
+}
+
+/**
+ * The station's constraint figures at the instant of the snapshot (ADR-0007), as the API computed
+ * them.
+ */
+export type StationStatusRow = {
+  power: { generationW: number; demandW: number; factorPermille: number }
+  heat: { productionMhps: number; dissipationMhps: number; factorPermille: number }
+  storage: { usedCm3: number; capacityCm3: number; overCapacity: boolean }
+  burnedResources: BurnedResourceRow[]
+  lifeSupportDry: boolean
+  /** The station efficiency factor in thousandths: a cycle starting now runs at this share. */
+  efficiencyPermille: number
+  /** Why `efficiencyPermille` is below 1000, or `null` at full speed. */
+  slowdownReason: StationFactorySlowdownReason | null
+  /** The highest level that life support allows a factory, 0 without built life support. */
+  allowedFactoryLevel: number
 }
 
 /**
@@ -235,6 +290,8 @@ export type StationSnapshot = {
    */
   docksMiningRateUnitsPerMin: number | null
   activeMiningOperations: ActiveMiningOperationRow[]
+  /** The station's constraint figures. */
+  status: StationStatusRow
 }
 
 export type MapElementType = 'station' | 'asteroid'

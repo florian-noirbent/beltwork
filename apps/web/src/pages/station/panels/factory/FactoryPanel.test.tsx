@@ -1,7 +1,11 @@
 import type { StationBuilding } from '@beltwork/contracts'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { buildFactoryJob, fixtureId } from '../../../../test/fixtures/apiResponses'
+import {
+  buildBuildingNextLevel,
+  buildFactoryJob,
+  fixtureId,
+} from '../../../../test/fixtures/apiResponses'
 import { CatalogTestProvider } from '../../../../test/fixtures/CatalogTestProvider'
 import { buildBuildingRow, buildStationPanelContext } from '../../../../test/fixtures/stationRows'
 import type { InventoryRow } from '../../../../types/app'
@@ -315,7 +319,7 @@ describe('FactoryPanel', () => {
           status: 'constructing',
           upgrade_started_at: new Date(Date.now() - 30_000).toISOString(),
           upgrade_finish_at: new Date(Date.now() + 30_000).toISOString(),
-          next_level: { level: 1, cost: [], duration_sec: 60, unmet_prerequisites: [] },
+          next_level: buildBuildingNextLevel({ level: 1, cost: [], duration_sec: 60 }),
         }),
         buildStationPanelContext(),
       )
@@ -333,12 +337,10 @@ describe('FactoryPanel', () => {
     const onUpgradeBuilding = vi.fn(async () => {})
     renderPanel(
       panelData({
-        next_level: {
-          level: 2,
+        next_level: buildBuildingNextLevel({
           cost: [{ resource_key: 'metals', amount: 10 }],
           duration_sec: 120,
-          unmet_prerequisites: [],
-        },
+        }),
       }),
       buildStationPanelContext({ inventory: [metals(12)], onUpgradeBuilding }),
     )
@@ -346,6 +348,25 @@ describe('FactoryPanel', () => {
     expect(screen.getByText('Next level: 1 -> 2')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Upgrade to level 2' }))
     expect(onUpgradeBuilding).toHaveBeenCalledWith(fixtureId(202))
+  })
+
+  it('names the life support gate of the next level and disables the upgrade', () => {
+    renderPanel(
+      panelData({
+        level: 2,
+        next_level: buildBuildingNextLevel({
+          level: 3,
+          cost: [{ resource_key: 'metals', amount: 10 }],
+          life_support_gate: { allowed_level: 2 },
+        }),
+      }),
+      buildStationPanelContext({ inventory: [metals(12)] }),
+    )
+
+    expect(
+      screen.getByText('Life support allows factories up to level 2: upgrade Life Support first.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Upgrade to level 3' })).toBeDisabled()
   })
 
   it('serves the assembler too, which runs no blueprint of the fixture catalog', () => {

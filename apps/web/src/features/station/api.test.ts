@@ -4,6 +4,7 @@ import { ApiContractError } from '../../api/errors'
 import {
   buildActiveMiningOperation,
   buildBuildableBuilding,
+  buildBuildingNextLevel,
   buildFactoryJob,
   buildInventoryItem,
   buildMapSnapshotResponse,
@@ -43,12 +44,9 @@ describe('station api', () => {
               upgrade_started_at: '2026-03-12T17:57:12.000Z',
               upgrade_finish_at: '2026-03-12T18:00:00.000Z',
               slot_index: 4,
-              next_level: {
-                level: 2,
-                cost: [{ resource_key: 'metals', amount: 128 }],
-                duration_sec: 261,
-                unmet_prerequisites: [],
-              },
+              next_level: buildBuildingNextLevel({
+                effects: [{ kind: 'power_generation_w', current: 120_000, next: 153_600 }],
+              }),
             }),
             buildStationBuilding({
               id: fixtureId(202),
@@ -62,6 +60,7 @@ describe('station api', () => {
                 cycle_started_at: null,
                 cycle_finish_at: null,
               }),
+              next_level: buildBuildingNextLevel({ life_support_gate: { allowed_level: 1 } }),
             }),
           ],
           buildable_buildings: [
@@ -109,6 +108,8 @@ describe('station api', () => {
             cost: [{ resourceKey: 'metals', amount: 128 }],
             durationSec: 261,
             unmetPrerequisites: [],
+            effects: [{ kind: 'power_generation_w', current: 120_000, next: 153_600 }],
+            lifeSupportGateLevel: null,
           },
         },
         {
@@ -129,7 +130,14 @@ describe('station api', () => {
             cycleFinishAt: null,
             slowdownReason: null,
           },
-          nextLevel: null,
+          nextLevel: {
+            level: 2,
+            cost: [{ resourceKey: 'metals', amount: 128 }],
+            durationSec: 261,
+            unmetPrerequisites: [],
+            effects: [],
+            lifeSupportGateLevel: 1,
+          },
         },
       ],
       buildableBuildings: [
@@ -162,6 +170,23 @@ describe('station api', () => {
           miningRateUnitsPerMin: 75.21,
         },
       ],
+      status: {
+        power: { generationW: 120_000, demandW: 35_000, factorPermille: 1000 },
+        heat: { productionMhps: 2_700, dissipationMhps: 3_600, factorPermille: 1000 },
+        storage: { usedCm3: 15_000_000, capacityCm3: 60_000_000, overCapacity: false },
+        burnedResources: [
+          {
+            resourceKey: 'water',
+            rateMillionthsPerMs: 80,
+            dry: false,
+            dryAt: '2026-03-12T17:20:50.000Z',
+          },
+        ],
+        lifeSupportDry: false,
+        efficiencyPermille: 1000,
+        slowdownReason: null,
+        allowedFactoryLevel: 2,
+      },
     })
   })
 

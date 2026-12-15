@@ -3,6 +3,7 @@ import {
   authenticatedSessionResponseSchema,
   authProfileSchema,
   buildableBuildingSchema,
+  buildingNextLevelSchema,
   catalogResponseSchema,
   journalEventSchema,
   journalEventsResponseSchema,
@@ -14,6 +15,7 @@ import {
   stationFactoryJobSchema,
   stationInventoryItemSchema,
   stationSnapshotResponseSchema,
+  stationStatusSchema,
   unscannedMapAsteroidSchema,
   apiRoutes,
   type AuthProfile,
@@ -112,6 +114,41 @@ export const buildFactoryJob = fixtureBuilder(stationFactoryJobSchema, {
   slowdown_reason: null,
 })
 
+/**
+ * The next level of a placed building: level 2, costing 128 metals and 261 seconds, with no unmet
+ * prerequisite, no constraint effect and no life support gate.
+ */
+export const buildBuildingNextLevel = fixtureBuilder(buildingNextLevelSchema, {
+  level: 2,
+  cost: [{ resource_key: 'metals', amount: 128 }],
+  duration_sec: 261,
+  unmet_prerequisites: [],
+  effects: [],
+  life_support_gate: null,
+})
+
+/**
+ * The status of a station at full speed: a reactor that covers its demand, radiators that cover
+ * its heat, storage a quarter full, water burning, and life support that allows factory level 2.
+ */
+export const buildStationStatus = fixtureBuilder(stationStatusSchema, {
+  power: { generation_w: 120_000, demand_w: 35_000, factor_permille: 1000 },
+  heat: { production_mhps: 2_700, dissipation_mhps: 3_600, factor_permille: 1000 },
+  storage: { used_cm3: 15_000_000, capacity_cm3: 60_000_000, over_capacity: false },
+  burned_resources: [
+    {
+      resource_key: 'water',
+      rate_millionths_per_ms: 80,
+      dry: false,
+      dry_at: '2026-03-12T17:20:50.000Z',
+    },
+  ],
+  life_support_dry: false,
+  efficiency_permille: 1000,
+  slowdown_reason: null,
+  allowed_factory_level: 2,
+})
+
 /** A building the station can build at once: no unmet prerequisite. */
 export const buildBuildableBuilding = fixtureBuilder(buildableBuildingSchema, {
   id: 'fusion_reactor',
@@ -137,7 +174,7 @@ export const buildActiveMiningOperation = fixtureBuilder(activeMiningOperationSc
   mining_rate_units_per_min: 60,
 })
 
-/** A station with no building, one rig and no operation. */
+/** A station with no building, one rig, no operation and the status of `buildStationStatus`. */
 export const buildStationSnapshotResponse = fixtureBuilder(stationSnapshotResponseSchema, {
   id: fixtureId(101),
   x: 140,
@@ -148,6 +185,7 @@ export const buildStationSnapshotResponse = fixtureBuilder(stationSnapshotRespon
   mining_rig_capacity: 1,
   docks_mining_rate_units_per_min: 60,
   active_mining_operations: [],
+  status: buildStationStatus(),
 })
 
 /** A station on the map. */
