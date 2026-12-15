@@ -14,6 +14,7 @@ describe('apiErrorFromDomainError', () => {
 
   it('leaves a code mapped to null unmapped, so it answers 500', () => {
     expect(apiErrorFromDomainError(new DomainError('invalid_level'))).toBeUndefined()
+    expect(apiErrorFromDomainError(new DomainError('invalid_prerequisite'))).toBeUndefined()
   })
 
   it('builds the ApiError of a mapped code', () => {

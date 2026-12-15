@@ -16,6 +16,30 @@ export {
   type WorldBounds,
 } from './map/placement.js'
 export { evaluateStat, findLevelScaling } from './buildings/level-scaling.js'
+export {
+  constructionBlockers,
+  type ConstructionBlocker,
+  type ConstructionGate,
+  type ConstructionSite,
+} from './construction/blockers.js'
+export {
+  constructionCost,
+  constructionDurationMs,
+  type ConstructionCurve,
+  type ResourceQuantities,
+} from './construction/level-cost.js'
+export {
+  isPrerequisiteMet,
+  parsePrerequisite,
+  unmetPrerequisites,
+  type BuildingLevels,
+} from './construction/prerequisites.js'
+export {
+  CONSTRUCTION_QUEUE_SLOTS,
+  constructionJobCount,
+  isConstructionQueueFull,
+  type BuildingStatus,
+} from './construction/queue.js'
 export { allocateResourceBreakdown } from './mining/cargo.js'
 export { minedQuantityByElapsedMs, miningDurationMs, travelDurationMs } from './mining/durations.js'
 export { miningRigCapacityForLevel } from './mining/rig-capacity.js'

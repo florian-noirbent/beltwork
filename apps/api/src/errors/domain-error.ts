@@ -19,6 +19,8 @@ export type DomainErrorApiCodes = Readonly<Record<DomainErrorCode, DomainMappedA
  * input that the API should never have passed it.
  *
  * - `invalid_level`: building levels come from the database and are whole numbers of at least 1.
+ * - `invalid_prerequisite`: building prerequisites come from the catalog, which checks their form
+ *   at boot.
  * - `invalid_hub_parameters`: hub parameters come from the validated config and hub stocks from the
  *   database.
  * - `invalid_trade_input`: the request contracts accept only whole positive quantities, whole
@@ -26,6 +28,7 @@ export type DomainErrorApiCodes = Readonly<Record<DomainErrorCode, DomainMappedA
  */
 export const DOMAIN_ERROR_API_CODES: DomainErrorApiCodes = {
   invalid_level: null,
+  invalid_prerequisite: null,
   invalid_hub_parameters: null,
   invalid_trade_input: null,
 }

@@ -4,8 +4,11 @@
  * there is a `Record` over this union, so it does not compile until the new code is placed.
  *
  * - `invalid_level`: a building level that is not a whole number of at least 1 was given to a
- *   rule that reads a level (`evaluateStat`). Levels come from the database, so this is a bug,
- *   not a player error.
+ *   rule that reads a level (`evaluateStat`, `constructionCost`, `constructionDurationMs`,
+ *   `constructionBlockers`). Levels come from the database, so this is a bug, not a player error.
+ * - `invalid_prerequisite`: a building prerequisite that does not have the form
+ *   `<building_id>:<level>` was given to a rule that parses it (`parsePrerequisite`). The catalog
+ *   refuses such a config at boot, so this is a bug, not a player error.
  * - `invalid_hub_parameters`: the pricing parameters of a hub commodity are out of range (a target
  *   stock or a maximum stock that is not a whole number of at least 1, a base price or an
  *   elasticity that is not a finite number above zero, a spread outside `[0, 2)`), or a stock is
@@ -18,6 +21,7 @@
  */
 export const DOMAIN_ERROR_CODES = [
   'invalid_level',
+  'invalid_prerequisite',
   'invalid_hub_parameters',
   'invalid_trade_input',
 ] as const

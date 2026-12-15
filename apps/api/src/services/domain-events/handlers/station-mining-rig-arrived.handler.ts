@@ -1,7 +1,8 @@
 import { miningDurationMs } from '@beltwork/domain'
-import { eq, sql } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { asteroid, domainEvents, miningOperations, stations } from '../../../db/schema.js'
 import { STATION_MINING_COMPLETED_EVENT_TYPE } from '../../mining.service.js'
+import { lockAsteroidRow, lockMiningOperationRow } from '../../../db/row-locks.js'
 import type { AppServices } from '../../../types/api.js'
 import { createPlayerJournalEntry } from '../../journal.service.js'
 import {
@@ -22,13 +23,10 @@ export const stationMiningRigArrivedEventHandler: DomainEventHandlerDefinition<
   MiningOperationPhasePayload,
   AppServices
 > = {
-  requiresStationLock: false,
   parsePayload: parseMiningOperationPhasePayload,
   async handle(input) {
     const rigConfig = input.services.miningDockRig
-    await input.tx.execute(
-      sql`select id from mining_operations where id = ${input.payload.operationId} and station_id = ${input.stationId} for update`,
-    )
+    await lockMiningOperationRow(input.tx, input.payload.operationId, input.stationId)
 
     const [operationRow] = await input.tx
       .select({
@@ -71,6 +69,10 @@ export const stationMiningRigArrivedEventHandler: DomainEventHandlerDefinition<
       .where(eq(stations.id, input.stationId))
       .limit(1)
 
+    // Lock order: station (taken by the processor), operation, then asteroid. The lock makes a
+    // second rig that reaches the same asteroid wait until this one has committed, so it sees
+    // this rig mining and turns around instead of failing on the active-mining index.
+    await lockAsteroidRow(input.tx, operationRow.asteroidId)
     const [asteroidRow] = await input.tx
       .select({
         id: asteroid.id,

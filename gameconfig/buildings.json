@@ -12,7 +12,6 @@
       "description": "Primary station power source. Consumes water for stable output.",
       "max_level": 10,
       "unlock_prereqs": {
-        "station_level_min": 1,
         "buildings_required": []
       },
       "base_build_cost": {
@@ -57,7 +56,6 @@
       "description": "Increases station inventory capacity.",
       "max_level": 12,
       "unlock_prereqs": {
-        "station_level_min": 1,
         "buildings_required": []
       },
       "base_build_cost": {
@@ -96,7 +94,6 @@
       "description": "Enables higher factory operation tiers.",
       "max_level": 10,
       "unlock_prereqs": {
-        "station_level_min": 1,
         "buildings_required": []
       },
       "base_build_cost": {
@@ -141,7 +138,6 @@
       "description": "Finds and analyzes asteroid opportunities.",
       "max_level": 8,
       "unlock_prereqs": {
-        "station_level_min": 1,
         "buildings_required": []
       },
       "base_build_cost": {
@@ -187,7 +183,6 @@
       "description": "Converts raw materials into components.",
       "max_level": 10,
       "unlock_prereqs": {
-        "station_level_min": 1,
         "buildings_required": ["life_support:1"]
       },
       "base_build_cost": {
@@ -232,7 +227,6 @@
       "description": "Builds advanced components from refined parts.",
       "max_level": 10,
       "unlock_prereqs": {
-        "station_level_min": 2,
         "buildings_required": ["refinery:2", "life_support:2"]
       },
       "base_build_cost": {
@@ -278,7 +272,6 @@
       "description": "Controls mining rigs and extraction throughput.",
       "max_level": 10,
       "unlock_prereqs": {
-        "station_level_min": 1,
         "buildings_required": ["scanner_survey:1"]
       },
       "base_build_cost": {
@@ -331,7 +324,6 @@
       "description": "Dissipates station heat and prevents production stalls.",
       "max_level": 10,
       "unlock_prereqs": {
-        "station_level_min": 1,
         "buildings_required": []
       },
       "base_build_cost": {
