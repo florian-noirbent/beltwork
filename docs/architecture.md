@@ -596,8 +596,26 @@ market to it. [ADR-0002](adr/0002-package-boundaries.md) sets its place in the l
 | `src/mining/cargo.ts`            | `allocateResourceBreakdown`: splits a haul into whole units per resource by the asteroid composition, with the largest remainder method.                                                           |
 | `src/mining/rig-capacity.ts`     | `miningRigCapacityForLevel`: rig slots of the mining docks at a level.                                                                                                                             |
 | `src/buildings/level-scaling.ts` | `evaluateStat`: value of a `level_scaling` entry of `buildings.json` at a level, for all three growth forms, and `findLevelScaling`, which finds the entry of a stat.                              |
+| `src/hub/parameters.ts`          | `HubCommodityParameters`, the pricing parameters of one commodity at one hub, and the checks of parameters, stocks and trade quantities.                                                           |
+| `src/hub/pricing.ts`             | Hub prices (roadmap section 12, point 2): spot, bid, ask, price range, tradable quantities, the curve integral, `quoteSale` and `quotePurchase`. See below.                                        |
+| `src/hub/trip.ts`                | `quoteTrip`: prices every line of a trip against one hub, with the commission on sales, the totals and the new stocks, or a typed refusal.                                                         |
 | `src/errors.ts`                  | `DomainError`, the error a rule throws when it refuses its input, with a stable `code` from `DOMAIN_ERROR_CODES` and nothing about HTTP.                                                           |
 
+- Hub pricing (`P6-11`): `spotPrice`, `bidPrice` and `askPrice` give the prices at a stock,
+  `priceRange` the bid at the maximum stock and the ask at a stock of zero, and
+  `tradableQuantities` the largest sale (`max(0, maxStock - stock)`) and the largest purchase (the
+  stock). `curveValue` is the integral of the spot price between two stocks, evaluated with
+  `expm1`, and `saleValue` and `purchaseValue` are the real-valued totals of a trade with the
+  spread. `quoteSale` and `quotePurchase` round them to whole credits in the hub's favour (down for
+  a sale, up for a purchase) and refuse a line that would take the stock above the maximum or below
+  zero with `hub_stock_limit` and the largest quantity that fits. `valueErrorBound` bounds the
+  floating-point error of a real-valued total. `quoteTrip` prices a whole trip against one hub: each
+  line on the stock before the trip (a commodity appears at most once), the commission on each sale
+  line (`saleCommission`, rounded up), the totals and the new stocks, or a refusal
+  (`commodity_not_traded`, `hub_stock_limit` with every line that does not fit, or `price_moved`
+  with the fresh quote when a line is worse than its `limitTotalCredits`). Stocks, quantities and
+  credits are whole numbers, parameters are arguments and no function takes a time. A refusal is a
+  returned value, not an error. Nothing outside the package calls these functions yet.
 - Purity: the package reads no file, network, database, clock or random source. Time and
   randomness are parameters: durations are numbers of milliseconds, and placement takes a
   `random01` source, which the API passes as `Math.random` and tests pass as a fixed sequence or
@@ -617,15 +635,23 @@ market to it. [ADR-0002](adr/0002-package-boundaries.md) sets its place in the l
 - Errors: `DomainError` has no status. `registerContractRoute` turns one into the `ApiError` its
   code maps to in `DOMAIN_ERROR_API_CODES` (`apps/api/src/errors/domain-error.ts`). That table is
   typed over every `DomainErrorCode`, so a new domain code does not compile until the API decides
-  how to answer it. A code mapped to `null` (today the only code, `invalid_level`, a level that is
-  not a whole number of at least 1) stays a `DomainError`, which the error handler logs and answers
-  `500 internal_error`.
+  how to answer it. A code mapped to `null` stays a `DomainError`, which the error handler logs and
+  answers `500 internal_error`. Today every code maps to `null`, because each one means that the
+  API passed an input it should never have passed: `invalid_level` (a level that is not a whole
+  number of at least 1), `invalid_hub_parameters` (hub parameters or a hub stock out of range) and
+  `invalid_trade_input` (a trade quantity, a price limit or a commission rate out of range, no line,
+  or one commodity twice in a trip).
 - Tests: Vitest, next to each module, with property tests in `fast-check` for the invariants: the
   cargo allocation always sums to the hauled quantity, durations never decrease when the distance
   or the quantity grows, mined units never decrease with time and reach the target at the end of
   the mining duration, rig slots and stats with non-negative growth never decrease with level, and
-  placement returns points inside the bounds that meet every rule. The tests need no database,
-  and CI runs them in the "Web and package tests" job.
+  placement returns points inside the bounds that meet every rule. The hub pricing tests reproduce
+  the worked numbers of the design and check the properties that `P6-11` lists: the spot price
+  falls as the stock rises and stays in the price range, the stock limits hold, a trade cut into
+  parts never does better than the single trade, no sequence of trades gains more than the base
+  price times the net units delivered, and all players together never gain more from one hub
+  commodity than its bound. The tests need no database, and CI runs them in the "Web and package
+  tests" job.
 - Consumers: the API imports the package for station spawning, the station snapshot, the mining
   commands and the mining event handlers. The web client does not import it yet.
 - Build: like the other packages, it exports its TypeScript sources under the `@beltwork/source`

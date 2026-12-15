@@ -2610,7 +2610,30 @@ owner confirmed (D32, point 4).
   are whole numbers, and no function takes a time. `value` is computed with `expm1` as the design
   states. Parameters are arguments, so the item does not need the config file. The API, the web
   estimate and the harness of `P7-06` all call these functions.
-- **Files:** `packages/domain/src/hub/**`.
+- **As built:** three modules: `hub/parameters.ts` (`HubCommodityParameters` and the input
+  checks), `hub/pricing.ts` and `hub/trip.ts`. Beside the functions named above, the package
+  exports `bidPrice` and `askPrice` (the estimates that `P6-12` shows), `curveValue` (`value` of the
+  design), `saleValue` and `purchaseValue` (the real-valued totals before rounding, for tests and
+  the harness), `valueErrorBound` (the evaluation error bound, a function of the parameters, the
+  higher stock and the value: about `1e-13` of the total for the example parameters) and
+  `saleCommission`. A trade side is `sale` or `purchase`, seen from the player. The commission is
+  computed per sale line, `ceil(proceeds * commissionRate)` with `commissionRate` in `[0, 1)`, and
+  a product within its rounding error of a whole number counts as that number, so a rate applies
+  as the decimal it was written as (100 credits at 0.07 pay 7, not 8). `quoteTrip` prices each line
+  on the stock before the trip and checks in the order `commodity_not_traded`, `hub_stock_limit`,
+  `price_moved`; each refusal lists every line that fails its check, and `price_moved` carries the
+  fresh quote. A line without `limitTotalCredits` is an estimate and is never refused for its
+  price. A refusal is a returned value. Input that the API should never pass (parameters or a
+  stock out of range, a quantity that is not a whole number of at least 1, a limit that is not a
+  whole number of at least zero, a commission rate outside `[0, 1)`, no line, or one commodity
+  twice in a trip) throws a `DomainError` with the new codes `invalid_hub_parameters` or
+  `invalid_trade_input`, both mapped to `null` (`500`) in `DOMAIN_ERROR_API_CODES`. The rounded
+  average price of a larger trade can lie above that of a smaller one by less than one credit
+  divided by its quantity, so the average price property is tested on the real-valued totals. The
+  splitting test fails when more than one percent of its runs fall within the error bound of a
+  whole number.
+- **Files:** `packages/domain/src/hub/**`, `packages/domain/src/errors.ts`, `packages/domain/src/index.ts`,
+  `apps/api/src/errors/domain-error.ts` (the two new domain codes).
 - **Acceptance:** Example tests with the numbers of the design section. Property tests
   (fast-check):
   - the spot price falls as the stock rises, equals `base_price` at `target_stock` and stays in
