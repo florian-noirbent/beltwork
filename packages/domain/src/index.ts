@@ -132,6 +132,17 @@ export {
 } from './station/commands/cancel.js'
 export { debitCost, refundCost, resourceShortfall } from './station/commands/cost.js'
 export {
+  commitTradeTrip,
+  tradeTripLegMs,
+  tradeTripStationRefusal,
+  type TradeTripCargoLine,
+  type TradeTripCommitRefusal,
+  type TradeTripCommitResult,
+  type TradeTripOrder,
+  type TradeTripRules,
+  type TradeTripStationRefusal,
+} from './station/commands/trade-trip.js'
+export {
   upgradeStationBuilding,
   type UpgradeRefusal,
   type UpgradeResult,
@@ -272,6 +283,7 @@ export {
   saleCommission,
   TRADE_TRIP_PHASES,
   tradeTripCargoHome,
+  tradeTripCommitCredits,
   tradeTripNextChangeAt,
   tradeTripTransitCredits,
   type HubCommodityState,
@@ -279,6 +291,7 @@ export {
   type QuotedTradeLine,
   type StockLimitBreach,
   type TradeTrip,
+  type TradeTripCommitCredits,
   type TradeTripLine,
   type TradeTripPhase,
   type TripQuote,
