@@ -89,6 +89,14 @@ export {
   type RunningFactoryJob,
 } from './station/factory.js'
 export {
+  startFactoryJob,
+  stopFactoryJob,
+  type FactoryJobCommandResult,
+  type FactoryJobOrder,
+  type FactoryJobStartRefusal,
+  type FactoryJobStopRefusal,
+} from './station/production.js'
+export {
   stationRulesFromCatalog,
   type FactoryBlueprint,
   type FactoryBuildingRules,

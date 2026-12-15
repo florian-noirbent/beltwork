@@ -50,6 +50,7 @@ const blueprints: readonly FactoryBlueprint[] = [
 ]
 
 export const testStationRules: StationRules = {
+  maxBatchCycles: 1000,
   blueprints: new Map(blueprints.map((blueprint) => [blueprint.id, blueprint])),
   factoryBuildings: new Map([
     [

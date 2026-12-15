@@ -47,6 +47,11 @@ export interface StationRules {
   readonly factoryBuildings: ReadonlyMap<string, FactoryBuildingRules>
   /** Unit volumes and storage capacity (ADR-0007, section 8). */
   readonly storage: StorageRules
+  /**
+   * Largest number of cycles of a batch job that a start may order (ADR-0006, section 4), from
+   * `global_rules.max_batch_cycles` of `blueprints.json`.
+   */
+  readonly maxBatchCycles: number
 }
 
 /** The part of the catalog that {@link stationRulesFromCatalog} reads. */
@@ -57,7 +62,8 @@ export type StationRulesCatalog = {
 /**
  * Builds the station rules from the validated game catalog: the blueprints of `blueprints.json`,
  * and for each building that runs one, its `level_scaling` entries of the stats that
- * `global_rules.speed_scaling_stat` and `global_rules.efficiency_scaling_stat` name; the
+ * `global_rules.speed_scaling_stat` and `global_rules.efficiency_scaling_stat` name, and
+ * `global_rules.max_batch_cycles`; the
  * `base_volume_m3` of every resource of `resources.json` in whole cubic centimetres, and the
  * `level_scaling` entry of every building that scales the stat that
  * `station_constraints.storage_capacity_stat` of `buildings.json` names.
@@ -114,6 +120,7 @@ export function stationRulesFromCatalog(catalog: StationRulesCatalog): StationRu
     ),
     factoryBuildings,
     storage: storageRulesFromCatalog(catalog),
+    maxBatchCycles: globalRules.max_batch_cycles,
   }
 }
 

@@ -52,6 +52,11 @@ describe('factory rules on the repository config', () => {
     expect(rules.factoryBuildings.get('assembler')?.efficiency).toBeNull()
   })
 
+  it('takes the largest batch from global_rules.max_batch_cycles', () => {
+    expect(rules.maxBatchCycles).toBe(catalog.config.blueprints.global_rules.max_batch_cycles)
+    expect(rules.maxBatchCycles).toBe(1000)
+  })
+
   it('refuses a config in which a building that runs a blueprint does not scale the speed stat', () => {
     const { blueprints, buildings, resources } = catalog.config
     const withoutSpeed = {
