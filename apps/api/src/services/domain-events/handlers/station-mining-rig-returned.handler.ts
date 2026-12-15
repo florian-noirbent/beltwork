@@ -1,135 +1,61 @@
-import { allocateResourceBreakdown } from '@beltwork/domain'
-import { eq } from 'drizzle-orm'
-import { asteroid, miningOperations } from '../../../db/schema.js'
-import { asteroidCompositionForTemplate } from '../../mining-config.service.js'
-import { lockMiningOperationRow } from '../../../db/row-locks.js'
+import { returnHome } from '@beltwork/domain'
+import { loadMiningAsteroid } from '../../../infra/mining-operations.js'
 import type { AppServices } from '../../../types/api.js'
-import { createPlayerJournalEntry, formatJournalResourceList } from '../../journal.service.js'
+import { asteroidCompositionForTemplate } from '../../mining-config.service.js'
+import { applyMiningTransition } from '../../mining.service.js'
 import {
   parseMiningOperationPhasePayload,
   type MiningOperationPhasePayload,
 } from '../payload-parsers.js'
-import {
-  creditStationInventory,
-  deleteDomainEvent,
-  sameTimestamp,
-} from '../game-domain-event-utils.js'
+import { deleteDomainEvent, loadMiningPhaseEventSubject } from '../game-domain-event-utils.js'
 import type { DomainEventHandlerDefinition } from '../types.js'
 
+/**
+ * Handler of `station.mining.rig.returned.v1`, the end of a rig's flight home. It loads the
+ * operation, its station and the composition of its asteroid's template, applies `returnHome` at
+ * the event's `effectiveAt`, and saves the transition: the operation completes, the cargo is added
+ * to the station's inventory and the journal says what came home, with the return reason of the
+ * payload. A cargo whose asteroid is gone is lost; one whose template has no composition in the
+ * config is lost with a warning.
+ */
 export const stationMiningRigReturnedEventHandler: DomainEventHandlerDefinition<
   MiningOperationPhasePayload,
   AppServices
 > = {
   parsePayload: parseMiningOperationPhasePayload,
   async handle(input) {
-    await lockMiningOperationRow(input.tx, input.payload.operationId, input.stationId)
+    const logPrefix = 'domain_event_mining_returned'
+    const subject = await loadMiningPhaseEventSubject(input, 'returning', logPrefix)
+    if (!subject) {
+      return
+    }
+    const { operation, station } = subject
 
-    const [operationRow] = await input.tx
-      .select({
-        id: miningOperations.id,
-        stationId: miningOperations.stationId,
-        asteroidId: miningOperations.asteroidId,
-        status: miningOperations.status,
-        phaseStartedAt: miningOperations.phaseStartedAt,
-        completedAt: miningOperations.completedAt,
-        quantity: miningOperations.quantity,
-      })
-      .from(miningOperations)
-      .where(eq(miningOperations.id, input.payload.operationId))
-      .limit(1)
-
-    if (!operationRow || operationRow.stationId !== input.stationId) {
+    const asteroid = await loadMiningAsteroid(input.tx, operation.asteroidId, { lock: false })
+    const composition = asteroid
+      ? asteroidCompositionForTemplate(input.services.catalog, asteroid.templateId)
+      : undefined
+    if (asteroid && !composition && operation.quantity > 0) {
       input.services.logger.warn(
-        { eventId: input.eventId },
-        'domain_event_mining_returned_missing_operation',
+        { eventId: input.eventId, asteroidTemplateId: asteroid.templateId },
+        `${logPrefix}_missing_composition`,
       )
-      await deleteDomainEvent(input.tx, input.eventId)
-      return
     }
 
-    if (
-      operationRow.completedAt ||
-      operationRow.status !== 'returning' ||
-      !sameTimestamp(operationRow.phaseStartedAt, input.payload.phaseStartedAt)
-    ) {
-      await deleteDomainEvent(input.tx, input.eventId)
-      return
-    }
-
-    const [asteroidRow] = await input.tx
-      .select({
-        templateId: asteroid.templateId,
-      })
-      .from(asteroid)
-      .where(eq(asteroid.id, operationRow.asteroidId))
-      .limit(1)
-
-    let journalResourceEntries: Array<{
-      resource_key: string
-      amount: number
-    }> = []
-
-    if (asteroidRow && operationRow.quantity > 0) {
-      const composition = asteroidCompositionForTemplate(
-        input.services.catalog,
-        asteroidRow.templateId,
-      )
-      if (composition) {
-        const allocations = allocateResourceBreakdown(operationRow.quantity, composition)
-        await creditStationInventory(input.tx, {
-          stationId: input.stationId,
-          allocations,
-          effectiveAt: input.effectiveAt,
-        })
-        journalResourceEntries = [...allocations.entries()].map(([resourceKey, amount]) => ({
-          resource_key: resourceKey,
-          amount,
-        }))
-      } else {
-        input.services.logger.warn(
-          { eventId: input.eventId, asteroidTemplateId: asteroidRow.templateId },
-          'domain_event_mining_returned_missing_composition',
-        )
-      }
-    }
-
-    await input.tx
-      .update(miningOperations)
-      .set({
-        completedAt: input.effectiveAt,
-        phaseFinishAt: input.effectiveAt,
-        dueAt: null,
-        updatedAt: input.effectiveAt,
-      })
-      .where(eq(miningOperations.id, operationRow.id))
-
-    if (journalResourceEntries.length > 0) {
-      const formattedResources = formatJournalResourceList(
-        input.services.catalog,
-        journalResourceEntries.map((resource) => [resource.resource_key, resource.amount]),
-      )
-      if (formattedResources.length > 0) {
-        const description =
-          input.payload.returnReason === 'asteroid_depleted'
-            ? `Mining rig returned after depleting the asteroid with ${formattedResources}!`
-            : input.payload.returnReason === 'cargo_full'
-              ? `Mining rig returned with full cargo: ${formattedResources}!`
-              : `Mining rig returned with ${formattedResources}!`
-        await createPlayerJournalEntry(input.tx, {
-          stationId: input.stationId,
-          eventType: 'station.mining.rig.returned.v1',
-          importance: 'important',
-          description,
-          occurredAt: input.effectiveAt,
-          metadataJson: {
-            operation_id: operationRow.id,
-            asteroid_id: operationRow.asteroidId,
-            return_reason: input.payload.returnReason ?? null,
-            resources: journalResourceEntries,
-          },
-        })
-      }
-    }
+    const transition = returnHome(
+      operation,
+      input.effectiveAt.getTime(),
+      composition ?? null,
+      input.payload.returnReason ?? null,
+    )
+    await applyMiningTransition(
+      input.services,
+      input.tx,
+      station,
+      operation,
+      transition,
+      input.effectiveAt,
+    )
     await deleteDomainEvent(input.tx, input.eventId)
   },
 }
