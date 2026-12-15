@@ -332,6 +332,11 @@ export const statReferencesExist: ReferenceRule = {
       },
       {
         file: FILE.asteroids,
+        path: ['mining_rules', 'mining_rate_stat'],
+        stat: config.asteroids.mining_rules.mining_rate_stat,
+      },
+      {
+        file: FILE.asteroids,
         path: ['scanner_integration', 'rare_chance_stat'],
         stat: config.asteroids.scanner_integration.rare_chance_stat,
       },
