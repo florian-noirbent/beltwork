@@ -85,10 +85,51 @@ function applyInstant(
   return current
 }
 
+/** Whether an instant of a term comes before every instant of the other terms. */
+function isBeforeOthers(
+  terms: readonly StationTerm[],
+  term: StationTerm,
+  at: number,
+  state: StationState,
+  rules: StationRules,
+): boolean {
+  const others = earliestChangeAt(
+    terms.filter((other) => other !== term),
+    state,
+    rules,
+  )
+  return others === null || at < others
+}
+
+/**
+ * Runs the continuous part of the terms that a fast path does not apply itself
+ * (`StationTerm.skipAheadAdvances`) over the span it skipped, in one piece, on the state it
+ * returned, and leaves `lastSimulatedAt` where the skip moved it.
+ */
+function advanceOthersOverSkip(
+  terms: readonly StationTerm[],
+  skipping: StationTerm,
+  before: StationState,
+  skipped: StationState,
+  rules: StationRules,
+): StationState {
+  if (skipped.lastSimulatedAt === before.lastSimulatedAt) {
+    return skipped
+  }
+  const replayed = new Set(skipping.skipAheadAdvances ?? [])
+  const others = terms.filter((other) => other !== skipping && !replayed.has(other.name))
+  return advanceTo(
+    others,
+    { ...skipped, lastSimulatedAt: before.lastSimulatedAt },
+    skipped.lastSimulatedAt,
+    rules,
+  )
+}
+
 /**
  * Lets each term with a fast path (`StationTerm.skipAhead`) apply its instants up to the earliest
  * instant of the other terms, or up to and including `to`. A term whose next instant is not before
- * that bound skips nothing.
+ * that bound skips nothing. The skip moves `lastSimulatedAt` to the last instant it applied.
  */
 function skipAhead(
   terms: readonly StationTerm[],
@@ -116,10 +157,11 @@ function skipAhead(
       continue
     }
     const result = term.skipAhead(current, before, rules)
-    current = result.state
+    current = advanceOthersOverSkip(terms, term, current, result.state, rules)
     journal.push(...result.journal)
     const next = term.nextChangeAt(current, rules)
-    if (next !== null && next < before) {
+    if (next !== null && next < before && isBeforeOthers(terms, term, next, current, rules)) {
+      // The term stopped before an instant of its own that comes first. This is a bug of the term.
       throw new Error(
         `station term ${term.name} still reports a change at ${next} after skipping to ${before}`,
       )
@@ -178,12 +220,14 @@ export function simulateStationWithTerms(
  * up to and including `to`, in time order, each at its own instant, and returns the state at `to`
  * with the journal entries of those changes. The terms complete upgrades (a building whose upgrade
  * finishes at or before `to` gains a level, and the journal entry carries the upgrade's `finishAt`,
- * however late the station is settled) and run factory cycles (ADR-0006): a cycle that ends adds
+ * however late the station is settled), run factory cycles (ADR-0006): a cycle that ends adds
  * its outputs, and the start pass then starts the next cycle of every job that can start one, or
- * blocks it. Factory changes write no journal entry yet (roadmap item `P3-07`).
+ * blocks it; and burn what the station consumes (ADR-0007, section 6), with an instant when a
+ * burned resource runs dry and one when burning brings an over-capacity station to capacity.
+ * Factory changes write no journal entry yet (roadmap item `P3-07`).
  *
  * At one instant the terms run in the steps of `STATION_INSTANT_STEPS` (ADR-0006, section 6).
- * Between two instants only the continuous part of the terms runs, if any. A run of factory cycle
+ * Between two instants only the continuous part of the terms runs: the burn. A run of factory cycle
  * ends with no other instant among them is replayed by the fast path of the cycle end term
  * (`StationTerm.skipAhead`), which gives the same result.
  *

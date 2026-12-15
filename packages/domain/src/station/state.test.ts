@@ -40,6 +40,8 @@ const station: StationState = {
     ['metals', toQuantity(12)],
     ['water', toQuantity(0)],
   ]),
+  consumptionRemainders: new Map(),
+  miningRigsAway: 0,
 }
 
 /** The fixture with some fields replaced. */
@@ -112,6 +114,11 @@ describe('assertStationState', () => {
     expect(() =>
       assertStationState(withState({ buildings: [], inventory: new Map() })),
     ).not.toThrow()
+    expect(() =>
+      assertStationState(
+        withState({ consumptionRemainders: new Map([['water', 999_999]]), miningRigsAway: 2 }),
+      ),
+    ).not.toThrow()
   })
 
   it.each([
@@ -145,6 +152,18 @@ describe('assertStationState', () => {
     ['an amount above the safe integer range', withInventoryAmount(Number.MAX_SAFE_INTEGER + 1)],
     ['an infinite amount', withInventoryAmount(Infinity)],
     ['a NaN amount', withInventoryAmount(Number.NaN)],
+    [
+      'a remainder of a resource without a row',
+      withState({ consumptionRemainders: new Map([['carbon_materials', 5]]) }),
+    ],
+    ['a zero remainder', withState({ consumptionRemainders: new Map([['water', 0]]) })],
+    [
+      'a remainder of a whole unit',
+      withState({ consumptionRemainders: new Map([['water', 1_000_000]]) }),
+    ],
+    ['a fractional remainder', withState({ consumptionRemainders: new Map([['water', 1.5]]) })],
+    ['a negative count of rigs away', withState({ miningRigsAway: -1 })],
+    ['a fractional count of rigs away', withState({ miningRigsAway: 0.5 })],
   ])('refuses %s with invalid_station_state', (_name, state) => {
     expectDomainError(() => assertStationState(state), 'invalid_station_state')
   })

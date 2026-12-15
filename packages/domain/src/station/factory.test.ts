@@ -39,6 +39,8 @@ function stationWithJob(
     lastSimulatedAt: 1_000,
     buildings: [factoryBuilding(buildingType, 3, 2, job)],
     inventory: quantityMap([['metals', 50]]),
+    consumptionRemainders: new Map(),
+    miningRigsAway: 0,
   }
   return state
 }

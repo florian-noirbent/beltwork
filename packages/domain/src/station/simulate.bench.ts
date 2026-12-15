@@ -15,7 +15,9 @@ import type { StationState } from './state.js'
  *
  * The inputs of 30 days take far more room than a storage of the config holds, so the bench
  * gives its storage building a capacity of 10 000 m3: every start checks the capacity (ADR-0007,
- * section 8), and the check never blocks.
+ * section 8), and the check never blocks. A reactor and life support burn water the whole time
+ * (ADR-0007, section 6), and the assembler takes water as an input, so the fast path burns between
+ * every two cycle ends and looks for the dry instant after each of them.
  */
 const START = Date.UTC(2027, 0, 1)
 const THIRTY_DAYS_MS = 30 * 24 * 3_600_000
@@ -49,6 +51,14 @@ function chainedStation(level: number): StationState {
     lastSimulatedAt: START,
     buildings: [
       {
+        id: 'b-fusion_reactor',
+        buildingType: 'fusion_reactor',
+        slotIndex: 2,
+        level: 1,
+        upgrade: null,
+        job: null,
+      },
+      {
         id: 'b-refinery',
         buildingType: 'refinery',
         slotIndex: 3,
@@ -65,6 +75,14 @@ function chainedStation(level: number): StationState {
         job: pending('assemble_emergency_coolant_pack'),
       },
       {
+        id: 'b-life_support',
+        buildingType: 'life_support',
+        slotIndex: 5,
+        level: 1,
+        upgrade: null,
+        job: null,
+      },
+      {
         id: 'b-storage',
         buildingType: 'storage',
         slotIndex: 6,
@@ -78,6 +96,8 @@ function chainedStation(level: number): StationState {
       ['polymer_parts', 6],
       ['water', 1_000_000],
     ]),
+    consumptionRemainders: new Map(),
+    miningRigsAway: 0,
   }
   return runStartPass(placed, rules).state
 }
@@ -87,7 +107,7 @@ describe.each([1, 10])('30 days of two chained factories at level %i', (level) =
 
   test('runs both factories for the whole 30 days', () => {
     const { state } = simulateStation(station, START, START + THIRTY_DAYS_MS, rules)
-    expect(state.buildings.slice(0, 2).map((building) => building.job?.status)).toEqual([
+    expect(state.buildings.slice(1, 3).map((building) => building.job?.status)).toEqual([
       'running',
       'running',
     ])

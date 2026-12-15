@@ -89,6 +89,8 @@ export type MiningLaunchRefusal =
   | { readonly code: 'asteroid_exhausted' }
   /** The station is over capacity (ADR-0007, section 8). */
   | { readonly code: 'storage_full' }
+  /** The station's generation cannot carry the rig dock with the new rig away (ADR-0007, section 10). */
+  | { readonly code: 'insufficient_power' }
 
 /** A launch, or why it is refused. */
 export type MiningLaunchResult =
@@ -124,6 +126,11 @@ export interface MiningLaunchInput {
   readonly estimatedAsteroidRemainingUnits: number | null
   /** Whether the station is over capacity at the launch (`isStationOverCapacity`). */
   readonly stationOverCapacity: boolean
+  /**
+   * Whether the station's power refuses the launch (`isLaunchUnderpowered`): the config check of
+   * D34 is on and generation is below the essential demand with the new rig away.
+   */
+  readonly launchUnderpowered: boolean
 }
 
 /** Why a recall is refused. */
@@ -220,10 +227,12 @@ function release(units: number, asteroidRemainingUnits: number): AsteroidUnitsCh
  *
  * The checks, in this order: the station has a rig slot and fewer active operations than slots
  * (`no_available_mining_rig`), the asteroid exists (`asteroid_not_found`), it has units left to
- * reserve (`asteroid_exhausted`), and the station is not over capacity (`storage_full`, ADR-0007,
- * section 8). Both asteroid checks come before the capacity check, so a launch at an asteroid that
- * could never give a haul is refused for that reason whatever the station holds. A rig that is
- * already out is never stopped by the capacity: its cargo arrives in full.
+ * reserve (`asteroid_exhausted`), the station is not over capacity (`storage_full`, ADR-0007,
+ * section 8), and its power carries the new rig (`insufficient_power`, ADR-0007, section 10, while
+ * the config check of D34 is on). Both asteroid checks come before the station checks, so a launch
+ * at an asteroid that could never give a haul is refused for that reason whatever the station
+ * holds. A rig that is already out is never stopped by the capacity or the power: its cargo arrives
+ * in full.
  *
  * @param input The launch, with the asteroid as read under its row lock.
  * @returns The new operation in phase `flying_to_destination` with the reservation to write, or
@@ -243,6 +252,9 @@ export function launchMiningOperation(input: MiningLaunchInput): MiningLaunchRes
   }
   if (input.stationOverCapacity) {
     return { ok: false, refusal: { code: 'storage_full' } }
+  }
+  if (input.launchUnderpowered) {
+    return { ok: false, refusal: { code: 'insufficient_power' } }
   }
 
   const travelMs = miningTravelMs({

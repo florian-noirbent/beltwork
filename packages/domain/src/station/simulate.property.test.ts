@@ -1,5 +1,11 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import {
+  blockedJob,
+  factoryBuilding,
+  stationBuilding,
+  storageBuilding,
+} from '../test-support/factory-jobs.js'
 import { quantityMap } from '../test-support/quantity-map.js'
 import { REPLAY_TERMS } from '../test-support/replay-terms.js'
 import { testStationRules } from '../test-support/station-rules.js'
@@ -15,6 +21,7 @@ import { runStartPass, simulateStation, simulateStationWithTerms } from './simul
 import { assertStationState, type StationBuildingState, type StationState } from './state.js'
 import { STATION_TERMS } from './station-terms.js'
 import { isStationOverCapacity } from './storage.js'
+import { burnFor, burnRates, fuelMillionths } from './water.js'
 import type { StationSimulation, StationTerm } from './term.js'
 
 const START = Date.UTC(2027, 0, 1)
@@ -99,36 +106,88 @@ const BLUEPRINTS_BY_TYPE: Record<string, readonly string[]> = {
   assembler: ['assemble_emergency_coolant_pack'],
 }
 
+/** The buildings that burn water under the test rules. */
+const WATER_BURNERS = ['fusion_reactor', 'life_support']
+
+/** A reactor (slot 2) or life support (slot 5) at level 1. */
+function waterBurner(type: string): StationBuildingState {
+  return stationBuilding(type, type === 'fusion_reactor' ? 2 : 5)
+}
+
+/** The water burn rate of some burners under the test rules, in millionths per millisecond. */
+function burnRateOf(burners: readonly string[]): number {
+  return burners.reduce((sum, type) => sum + (type === 'fusion_reactor' ? 50 : 30), 0)
+}
+
+/** Orders buildings by slot, as a station holds them. */
+function bySlot(left: StationBuildingState, right: StationBuildingState): number {
+  return left.slotIndex - right.slotIndex
+}
+
 /**
- * Stations with docks, storage and the two factories in any subset, the factories in either slot
- * order, each building with or without an upgrade and each factory with or without a job.
+ * A reactor or life support at any level, or under construction (one in four), with or without an
+ * upgrade: a construction that completes starts its burn in the middle of a run.
+ */
+function waterBurnerArbitrary(type: string, slotIndex: number): fc.Arbitrary<StationBuildingState> {
+  return fc
+    .record({
+      level: fc.integer({ min: 0, max: 10 }),
+      constructing: fc.integer({ min: 0, max: 3 }).map((pick) => pick === 0),
+      upgrade: upgradeArbitrary,
+      upgrading: fc.boolean(),
+    })
+    .map(({ level, constructing, upgrade, upgrading }) => ({
+      id: `b-${type}`,
+      buildingType: type,
+      slotIndex,
+      level: constructing ? 0 : Math.max(1, level),
+      upgrade: constructing || upgrading ? upgrade : null,
+      job: null,
+    }))
+}
+
+/**
+ * Stations with docks, storage, the two factories, the reactor and life support in any subset,
+ * the factories in either slot order, each building with or without an upgrade and each factory
+ * with or without a job.
  */
 const buildingsArbitrary: fc.Arbitrary<StationBuildingState[]> = fc
   .record({
     factoriesSwapped: fc.boolean(),
-    placed: fc.subarray(['mining_docks', 'refinery', 'assembler', 'storage']),
+    placed: fc.subarray([
+      'mining_docks',
+      'fusion_reactor',
+      'refinery',
+      'assembler',
+      'life_support',
+      'storage',
+    ]),
   })
   .chain(({ factoriesSwapped, placed }) => {
     const slotOf: Record<string, number> = {
       mining_docks: 1,
+      fusion_reactor: 2,
       refinery: factoriesSwapped ? 4 : 3,
       assembler: factoriesSwapped ? 3 : 4,
+      life_support: 5,
       storage: 6,
     }
     const types = [...placed].sort((left, right) => (slotOf[left] ?? 0) - (slotOf[right] ?? 0))
     return fc.tuple(
       ...types.map((type) =>
-        fc.record({
-          id: fc.constant(`b-${type}`),
-          buildingType: fc.constant(type),
-          slotIndex: fc.constant(slotOf[type] ?? 0),
-          level: fc.integer({ min: 1, max: 10 }),
-          upgrade: fc.option(upgradeArbitrary, { nil: null }),
-          job:
-            BLUEPRINTS_BY_TYPE[type] === undefined
-              ? fc.constant(null)
-              : fc.option(jobArbitrary(BLUEPRINTS_BY_TYPE[type]), { nil: null }),
-        }),
+        WATER_BURNERS.includes(type)
+          ? waterBurnerArbitrary(type, slotOf[type] ?? 0)
+          : fc.record({
+              id: fc.constant(`b-${type}`),
+              buildingType: fc.constant(type),
+              slotIndex: fc.constant(slotOf[type] ?? 0),
+              level: fc.integer({ min: 1, max: 10 }),
+              upgrade: fc.option(upgradeArbitrary, { nil: null }),
+              job:
+                BLUEPRINTS_BY_TYPE[type] === undefined
+                  ? fc.constant(null)
+                  : fc.option(jobArbitrary(BLUEPRINTS_BY_TYPE[type]), { nil: null }),
+            }),
       ),
     )
   })
@@ -145,9 +204,14 @@ const inventoryArbitrary = fc
     ),
   )
 
+/** A water remainder, kept only when the inventory has a water row. */
+const waterRemainderArbitrary = fc.oneof(fc.constant(0), fc.integer({ min: 1, max: 999_999 }))
+
 function stationOf(
   buildings: readonly StationBuildingState[],
   inventory: StationState['inventory'],
+  waterRemainder = 0,
+  miningRigsAway = 0,
 ): StationState {
   return {
     id: 'station-1',
@@ -156,13 +220,25 @@ function stationOf(
     lastSimulatedAt: START,
     buildings,
     inventory,
+    consumptionRemainders:
+      waterRemainder === 0 || !inventory.has('water')
+        ? new Map()
+        : new Map([['water', waterRemainder]]),
+    miningRigsAway,
   }
 }
 
 /** Stations in any stored state. Few of them have two factories that run for many cycles. */
 const storedStationArbitrary: fc.Arbitrary<StationState> = fc
-  .record({ buildings: buildingsArbitrary, inventory: inventoryArbitrary })
-  .map(({ buildings, inventory }) => stationOf(buildings, inventory))
+  .record({
+    buildings: buildingsArbitrary,
+    inventory: inventoryArbitrary,
+    waterRemainder: waterRemainderArbitrary,
+    miningRigsAway: fc.integer({ min: 0, max: 2 }),
+  })
+  .map(({ buildings, inventory, waterRemainder, miningRigsAway }) =>
+    stationOf(buildings, inventory, waterRemainder, miningRigsAway),
+  )
 
 /**
  * A factory in the middle of a cycle of its level, or blocked, with a continuous job or a batch,
@@ -245,6 +321,9 @@ const busyStorageArbitrary: fc.Arbitrary<StationBuildingState | null> = fc
  * the cases of the fast path (cycle ends of two factories interleaved, a factory that feeds the
  * other, a job that blocks or completes in the middle of a run, an upgrade during or after it).
  * Most have storage, within or over capacity, and a storage upgrade may end a `storage_full` block.
+ * Most burn water in a reactor, life support or both, so that water runs dry and burning brings a
+ * station to capacity in the middle of a run of cycle ends, while the coolant blueprints take
+ * water as an input.
  */
 const busyStationArbitrary: fc.Arbitrary<StationState> = fc
   .boolean()
@@ -253,13 +332,18 @@ const busyStationArbitrary: fc.Arbitrary<StationState> = fc
       first: busyFactoryArbitrary(factoriesSwapped ? 'assembler' : 'refinery', 3),
       second: busyFactoryArbitrary(factoriesSwapped ? 'refinery' : 'assembler', 4),
       storage: busyStorageArbitrary,
+      burners: fc.subarray(WATER_BURNERS),
       amounts: fc.tuple(...RESOURCES.map(() => fc.integer({ min: 0, max: 1_500 }))),
+      waterRemainder: waterRemainderArbitrary,
     }),
   )
-  .map(({ first, second, storage, amounts }) =>
+  .map(({ first, second, storage, burners, amounts, waterRemainder }) =>
     stationOf(
-      storage === null ? [first, second] : [first, second, storage],
+      [...burners.map(waterBurner), first, second, ...(storage === null ? [] : [storage])].sort(
+        bySlot,
+      ),
       quantityMap(RESOURCES.map((resource, index) => [resource, amounts[index] ?? 0] as const)),
+      waterRemainder,
     ),
   )
 
@@ -315,6 +399,15 @@ const TERM_SETS: readonly (readonly [string, readonly StationTerm[]])[] = [
     [levelMeter, ...STATION_TERMS, elapsedClock],
   ],
 ]
+
+/** A state as text, with the entries of every map sorted, for an equality that ignores order. */
+function canonical(state: StationState): string {
+  return JSON.stringify(state, (_key, value: unknown) =>
+    value instanceof Map
+      ? [...(value as Map<string, unknown>)].sort(([left], [right]) => left.localeCompare(right))
+      : value,
+  )
+}
 
 /** Simulates over each interval in turn, as a run of settles does. */
 function simulateInSteps(
@@ -422,7 +515,7 @@ describe('simulateStation properties', () => {
     )
   })
 
-  it('changes nothing before nextChangeAt, and something at it', () => {
+  it('changes nothing but the burn before nextChangeAt, and something at it', () => {
     fc.assert(
       fc.property(
         stationArbitrary,
@@ -442,16 +535,30 @@ describe('simulateStation properties', () => {
           const to = from + Math.floor((horizon - from) * fraction)
 
           const before = simulateStation(settled, from, to, rules)
+          const burnedOnly = (at: number) => ({
+            ...burnFor(settled, at - from, rules),
+            lastSimulatedAt: at,
+          })
 
-          expect(before.state).toEqual({ ...settled, lastSimulatedAt: to })
+          expect(before.state).toEqual(burnedOnly(to))
           expect(before.state.buildings).toBe(settled.buildings)
-          expect(before.state.inventory).toBe(settled.inventory)
           expect(before.journal).toEqual([])
           expect(nextChangeAt(before.state, rules)).toBe(next)
+          if (burnRates(settled.buildings, rules.consumption).size === 0) {
+            expect(before.state.inventory).toBe(settled.inventory)
+          }
 
           if (next !== null) {
-            const at = simulateStation(settled, from, next, rules)
-            expect(at.state).not.toEqual({ ...settled, lastSimulatedAt: next })
+            // At the instant, a level, a job or an amount changes beyond the burn, or the water
+            // runs dry and the buildings that burn it are no longer supplied, or burning brings
+            // the station to capacity.
+            const at = simulateStation(settled, from, next, rules).state
+            const justBefore = burnedOnly(next - 1)
+            const runsDry =
+              fuelMillionths(justBefore, 'water') > 0n && fuelMillionths(at, 'water') === 0n
+            const fits =
+              isStationOverCapacity(justBefore, rules) && !isStationOverCapacity(at, rules)
+            expect(runsDry || fits || canonical(at) !== canonical(burnedOnly(next))).toBe(true)
           }
         },
       ),
@@ -544,7 +651,21 @@ describe('simulateStation properties', () => {
           }
         })
 
-        for (const resource of RESOURCES) {
+        // Water also burns: its fuel falls by the factory change and by the burn, which is the
+        // rate times the time unless the water ran dry. No blueprint makes water, so water that
+        // ran dry stays dry.
+        const rate = burnRates(station.buildings, rules.consumption).get('water') ?? 0
+        const burned =
+          fuelMillionths(station, 'water') +
+          BigInt(change.get('water') ?? 0) * 1_000_000n -
+          fuelMillionths(state, 'water')
+        const fullBurn = BigInt(rate) * BigInt(to - station.lastSimulatedAt)
+        expect(burned >= 0n && burned <= fullBurn).toBe(true)
+        if (fuelMillionths(state, 'water') > 0n) {
+          expect(burned).toBe(fullBurn)
+        }
+
+        for (const resource of RESOURCES.filter((key) => key !== 'water')) {
           expect(
             (state.inventory.get(resource) ?? 0) - (station.inventory.get(resource) ?? 0),
             resource,
@@ -592,6 +713,8 @@ describe('simulateStation properties', () => {
               },
             ],
             inventory: quantityMap([['metals', metals]]),
+            consumptionRemainders: new Map(),
+            miningRigsAway: 0,
           }
           const { state } = simulateStation(placed, START, START + step, rules)
           const job = state.buildings[0]?.job
@@ -608,12 +731,14 @@ describe('simulateStation properties', () => {
       ),
     )
   })
-  it('starts no cycle while the station is over capacity and its capacity does not rise', () => {
+  it('starts no cycle while the station is over capacity, burns nothing and its capacity does not rise', () => {
     const steadyCapacity = stationArbitrary.map((station) => ({
       ...station,
-      buildings: station.buildings.map((building) =>
-        building.buildingType === 'storage' ? { ...building, upgrade: null } : building,
-      ),
+      buildings: station.buildings
+        .filter((building) => !WATER_BURNERS.includes(building.buildingType))
+        .map((building) =>
+          building.buildingType === 'storage' ? { ...building, upgrade: null } : building,
+        ),
     }))
     fc.assert(
       fc.property(steadyCapacity, stepArbitrary, (station, step) => {
@@ -635,6 +760,86 @@ describe('simulateStation properties', () => {
           }
         })
       }),
+    )
+  })
+
+  it('burns rate times time of water to the millionth, however the interval is split', () => {
+    fc.assert(
+      fc.property(
+        fc.subarray(WATER_BURNERS, { minLength: 1 }),
+        fc.integer({ min: 0, max: 5_000 }),
+        waterRemainderArbitrary,
+        fc.array(stepArbitrary, { minLength: 1, maxLength: 4 }),
+        (burners, water, remainder, steps) => {
+          const station = stationOf(
+            [...burners.map(waterBurner), storageBuilding(6, 10)].sort(bySlot),
+            quantityMap([['water', water]]),
+            remainder,
+          )
+          const instants = steps.reduce<number[]>(
+            (acc, step) => [...acc, (acc.at(-1) ?? START) + step],
+            [],
+          )
+          const end = instants.at(-1) ?? START
+
+          const { state } = simulateInSteps(STATION_TERMS, station, instants)
+
+          const fuel = BigInt(water) * 1_000_000n + BigInt(remainder)
+          const left = fuel - BigInt(burnRateOf(burners)) * BigInt(end - START)
+          expect(fuelMillionths(state, 'water')).toBe(left > 0n ? left : 0n)
+        },
+      ),
+    )
+  })
+
+  it('starts a storage_full job at the instant of the closed formula of ADR-0007, section 8', () => {
+    fc.assert(
+      fc.property(
+        fc.subarray(WATER_BURNERS, { minLength: 1 }),
+        fc.integer({ min: 1, max: 10 }),
+        fc.integer({ min: 10, max: 5_000 }),
+        fc.integer({ min: 0, max: 15_000 }),
+        waterRemainderArbitrary,
+        (burners, storageLevel, metals, water, remainder) => {
+          // The capacity of the small storage of these rules, and the use of the metals.
+          const capacity = (2 + storageLevel) * 1_000_000
+          const restCm3 = metals * 800
+          const waterMax = Math.floor((capacity - restCm3) / 1_000)
+          // Over capacity, and within reach of burning alone.
+          fc.pre(restCm3 + water * 1_000 > capacity && waterMax >= 0)
+          const station = stationOf(
+            [
+              ...burners.map(waterBurner),
+              factoryBuilding(
+                'refinery',
+                3,
+                1,
+                blockedJob('refine_metal_plates', {}, 'storage_full'),
+              ),
+              storageBuilding(6, storageLevel),
+            ].sort(bySlot),
+            quantityMap([
+              ['metals', metals],
+              ['water', water],
+            ]),
+            remainder,
+          )
+          const fuel = water * 1_000_000 + remainder
+          const fitsAt =
+            START + Math.floor((fuel - (waterMax + 1) * 1_000_000) / burnRateOf(burners)) + 1
+          const refineryJob = (state: StationState) =>
+            state.buildings.find((building) => building.id === 'b-refinery')?.job
+
+          expect(() => assertStationState(station)).not.toThrow()
+          expect(nextChangeAt(station, rules)).toBe(fitsAt)
+          const before = simulateStation(station, START, fitsAt - 1, rules).state
+          expect(refineryJob(before)?.status).toBe('blocked')
+          const at = simulateStation(station, START, fitsAt, rules).state
+          const job = refineryJob(at)
+          expect(job?.status === 'running' && job.cycle.startedAt).toBe(fitsAt)
+          expect(at.inventory.get('water')).toBe(waterMax)
+        },
+      ),
     )
   })
 

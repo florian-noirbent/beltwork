@@ -2,7 +2,7 @@ import type { BuildingLevels } from '../construction/prerequisites.js'
 import type { BuildingStatus } from '../construction/queue.js'
 import { DomainError } from '../errors.js'
 import type { Point } from '../geometry/point.js'
-import { isQuantity, type Quantity } from '../quantity.js'
+import { isQuantity, MILLIONTHS_PER_UNIT, type Quantity } from '../quantity.js'
 import { assertFactoryJob, type FactoryJob } from './factory.js'
 
 /**
@@ -45,19 +45,28 @@ export interface StationBuildingState {
 /**
  * Amount held of each resource, by resource key, in whole units (D3). A resource the station has a
  * row for is present, also with an amount of zero, and a resource it has no row for is absent.
- *
- * The consumption remainder that each row also stores (ADR-0004) is not part of the aggregate yet:
- * it stays zero until roadmap item `P4-03` burns water and adds it here.
+ * The consumption remainder that each row also stores is in `StationState.consumptionRemainders`.
  */
 export type StationInventory = ReadonlyMap<string, Quantity>
 
 /**
+ * The consumption remainder of each resource that the station burns continuously, in millionths of
+ * a unit, by resource key (ADR-0007, section 6): the part of a unit that has already left the
+ * inventory and is not burned yet. A resource without an entry has a remainder of 0, and the
+ * simulation writes no zero entry, so two states that hold the same fuel have equal maps. Every
+ * entry is a whole number from 1 to 999 999 for a resource the inventory has a row for.
+ */
+export type ConsumptionRemainders = ReadonlyMap<string, number>
+
+/**
  * The station aggregate (ADR-0003): every station-owned value that the settle sequence loads,
  * simulates, changes by a command and saves, in one immutable value. The station's timers are the
- * upgrades of its buildings and the cycles of its factory jobs.
+ * upgrades of its buildings and the cycles of its factory jobs, and its continuous change is the
+ * consumption of ADR-0007, section 6.
  *
  * Mining operations are station-owned rows as well, but they are not part of the aggregate yet:
- * their deferred events change them until mining joins the simulation (roadmap item `P5-09`).
+ * their deferred events change them until mining joins the simulation (roadmap item `P5-09`). The
+ * aggregate holds only how many rigs are away, which the power rules read (ADR-0007, section 2).
  *
  * A rule never changes a state in place. It returns a new one, so the caller still holds the state
  * it loaded and the repository can save only what differs between the two.
@@ -78,6 +87,16 @@ export interface StationState {
   readonly buildings: readonly StationBuildingState[]
   /** Resources held by the station. */
   readonly inventory: StationInventory
+  /** Consumption remainders of the resources the station burns, in millionths of a unit. */
+  readonly consumptionRemainders: ConsumptionRemainders
+  /**
+   * Rigs of the station that are away, from their launch to their return, recall included: its
+   * mining operations that are not completed. A whole number of at least 0. The rig dock is active
+   * while it is above 0 (ADR-0007, section 2). The repository reads it from the mining operations,
+   * and no rule of the simulation changes it until mining joins the simulation (roadmap item
+   * `P5-09`).
+   */
+  readonly miningRigsAway: number
 }
 
 /**
@@ -188,7 +207,9 @@ function assertBuilding(building: StationBuildingState): void {
  * share a slot), have distinct ids and distinct types, sit in a slot of at least 1 and have a
  * whole level of at least 0; a building at level 0 is under construction (it has a running
  * construction) and has no factory job; every inventory amount is a `Quantity`, a whole number of at least
- * zero within the safe integer range; every factory job meets the invariants of
+ * zero within the safe integer range; every consumption remainder is a whole number of millionths
+ * from 1 to 999 999 of a resource the inventory has a row for; `miningRigsAway` is a whole number
+ * of at least 0; every factory job meets the invariants of
  * `assertFactoryJob` (whole counts, a batch target not passed, remainders from 0 to 999, a running
  * cycle of whole milliseconds, a known blocked reason, and no `pending` job).
  *
@@ -225,5 +246,24 @@ export function assertStationState(state: StationState): void {
         `inventory amount of ${resourceKey} must be a whole number of at least 0, got ${String(amount)}`,
       )
     }
+  }
+
+  for (const [resourceKey, remainder] of state.consumptionRemainders) {
+    if (!Number.isSafeInteger(remainder) || remainder < 1 || remainder >= MILLIONTHS_PER_UNIT) {
+      throw invalidState(
+        `consumption remainder of ${resourceKey} must be a whole number of millionths from 1 to ${String(MILLIONTHS_PER_UNIT - 1)}, got ${String(remainder)}`,
+      )
+    }
+    if (!state.inventory.has(resourceKey)) {
+      throw invalidState(
+        `consumption remainder of ${resourceKey} belongs to a resource the inventory has no row for`,
+      )
+    }
+  }
+
+  if (!Number.isSafeInteger(state.miningRigsAway) || state.miningRigsAway < 0) {
+    throw invalidState(
+      `miningRigsAway must be a whole number of at least 0, got ${String(state.miningRigsAway)}`,
+    )
   }
 }

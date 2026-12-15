@@ -1,6 +1,12 @@
 import type { DeepReadonly, GameCatalog, LevelScaling } from '@beltwork/game-config'
 import { findLevelScaling } from '../buildings/level-scaling.js'
+import type { BuildingPowerRole, BuildingPowerRules, PowerRules } from './power.js'
 import { cubicMetresToWholeCm3, type StorageRules } from './storage.js'
+import {
+  consumptionRateMillionthsPerMs,
+  type ConsumptionRate,
+  type ConsumptionRules,
+} from './water.js'
 
 /** One input or output line of a blueprint: a whole number of units of one resource. */
 export interface RecipeLine {
@@ -24,6 +30,11 @@ export interface FactoryBlueprint {
   readonly baseDurationSec: number
   /** Lowest level of the building at which a job of this blueprint may start. */
   readonly minBuildingLevel: number
+  /**
+   * Draw of the building while it runs a cycle of this blueprint, at level 1, in kW (ADR-0007,
+   * section 4). The building's `power_rules.active_kw_scale_per_level` scales it with the level.
+   */
+  readonly basePowerKw: number
 }
 
 /** The level stats of a building type that runs blueprints (ADR-0006, sections 2 and 3). */
@@ -47,6 +58,10 @@ export interface StationRules {
   readonly factoryBuildings: ReadonlyMap<string, FactoryBuildingRules>
   /** Unit volumes and storage capacity (ADR-0007, section 8). */
   readonly storage: StorageRules
+  /** What each building type burns continuously (ADR-0007, section 6). */
+  readonly consumption: ConsumptionRules
+  /** Draw and generation of each building type, and the launch check (ADR-0007, sections 4, 10). */
+  readonly power: PowerRules
 }
 
 /** The part of the catalog that {@link stationRulesFromCatalog} reads. */
@@ -60,18 +75,25 @@ export type StationRulesCatalog = {
  * `global_rules.speed_scaling_stat` and `global_rules.efficiency_scaling_stat` name; the
  * `base_volume_m3` of every resource of `resources.json` in whole cubic centimetres, and the
  * `level_scaling` entry of every building that scales the stat that
- * `station_constraints.storage_capacity_stat` of `buildings.json` names.
+ * `station_constraints.storage_capacity_stat` of `buildings.json` names; the
+ * `operational_rules.consumes_per_sec` of every building in millionths of a unit per millisecond;
+ * and the power values of every building with its role (`BuildingPowerRole`): a factory runs a
+ * blueprint, a rig dock has `operational_rules.rig`, and a generator scales the stat that
+ * `station_constraints.power_generation_stat` names. Config gives a building at most one role
+ * (the reference rule `building-power-keys-match-role`).
  *
  * @example
  * // At API boot, next to the catalog:
  * const stationRules = stationRulesFromCatalog(catalog)
  * // stationRules.factoryBuildings.get('refinery')?.speed.stat === 'production_speed_multiplier'
  * // stationRules.storage.volumesCm3.get('metals') === 800
+ * // stationRules.consumption.get('fusion_reactor') // [{ resourceKey: 'water', millionthsPerMs: 50 }]
  *
  * @param catalog The validated catalog (`loadGameCatalog`), or any value with its `config`.
  * @returns The station rules.
- * @throws Error when a building that runs a blueprint does not scale the speed stat. The config
- * check `blueprint-buildings-scale-speed` refuses such a config at boot, so this is a bug.
+ * @throws Error when a building that runs a blueprint does not scale the speed stat, or a building
+ * lacks a power key of its role. The config checks `blueprint-buildings-scale-speed` and
+ * `building-power-keys-match-role` refuse such a config at boot, so this is a bug.
  */
 export function stationRulesFromCatalog(catalog: StationRulesCatalog): StationRules {
   const { blueprints, global_rules: globalRules } = catalog.config.blueprints
@@ -109,12 +131,73 @@ export function stationRulesFromCatalog(catalog: StationRulesCatalog): StationRu
           outputs: blueprint.outputs.map(toRecipeLine),
           baseDurationSec: blueprint.base_duration_sec,
           minBuildingLevel: blueprint.unlock_prereqs.building_level_min,
+          basePowerKw: blueprint.base_power_kw,
         },
       ]),
     ),
     factoryBuildings,
     storage: storageRulesFromCatalog(catalog),
+    consumption: consumptionRulesFromCatalog(catalog),
+    power: powerRulesFromCatalog(catalog, new Set(factoryBuildings.keys())),
   }
+}
+
+/** The consumption rules of the catalog: what every building burns, as whole rates. */
+function consumptionRulesFromCatalog(catalog: StationRulesCatalog): ConsumptionRules {
+  const consumption = new Map<string, readonly ConsumptionRate[]>()
+  for (const building of catalog.config.buildings.buildings) {
+    const rates = Object.entries(building.operational_rules?.consumes_per_sec ?? {}).map(
+      ([resourceKey, unitsPerSecond]): ConsumptionRate => ({
+        resourceKey,
+        millionthsPerMs: consumptionRateMillionthsPerMs(unitsPerSecond),
+      }),
+    )
+    if (rates.length > 0) {
+      consumption.set(building.id, rates)
+    }
+  }
+  return consumption
+}
+
+/** The power rules of the catalog: the values of each building type with its role. */
+function powerRulesFromCatalog(
+  catalog: StationRulesCatalog,
+  factoryTypes: ReadonlySet<string>,
+): PowerRules {
+  const constraints = catalog.config.buildings.station_constraints
+  const buildings = new Map<string, BuildingPowerRules>()
+  for (const building of catalog.config.buildings.buildings) {
+    const { idle_kw, active_kw, active_kw_scale_per_level } = building.power_rules
+    const missing = (key: string): Error =>
+      new Error(`building ${building.id} has no ${key}, which its power role needs`)
+    const generation = findLevelScaling(building.level_scaling, constraints.power_generation_stat)
+    let role: BuildingPowerRole
+    if (factoryTypes.has(building.id)) {
+      if (active_kw_scale_per_level === undefined) {
+        throw missing('power_rules.active_kw_scale_per_level')
+      }
+      role = { kind: 'factory', activeScalePerLevel: active_kw_scale_per_level }
+    } else if (building.operational_rules?.rig !== undefined) {
+      if (active_kw === undefined || active_kw_scale_per_level === undefined) {
+        throw missing('power_rules.active_kw or active_kw_scale_per_level')
+      }
+      role = {
+        kind: 'rig_dock',
+        activeKw: active_kw,
+        activeScalePerLevel: active_kw_scale_per_level,
+      }
+    } else if (generation !== undefined) {
+      const dryKw = building.operational_rules?.dry_power_kw
+      if (dryKw === undefined) {
+        throw missing('operational_rules.dry_power_kw')
+      }
+      role = { kind: 'generator', generation, dryKw }
+    } else {
+      role = { kind: 'passive' }
+    }
+    buildings.set(building.id, { idleKw: idle_kw, role })
+  }
+  return { buildings, launchPowerCheck: constraints.launch_power_check }
 }
 
 /**

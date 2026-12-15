@@ -119,8 +119,9 @@ function assertWhole(value: number, name: string): void {
  * ```
  *
  * A unit leaves `amount` at the first millisecond in which it starts to burn, so `amount` never
- * shows a unit that is partly consumed. The arithmetic is exact (it runs on `bigint`, because the
- * fuel of a large amount exceeds the safe integer range), so consuming for `t1` and then for `t2`
+ * shows a unit that is partly consumed. The arithmetic is exact (it runs on plain numbers while
+ * they stay in the safe integer range, and on `bigint` beyond it, where the fuel of a large amount
+ * lies), so consuming for `t1` and then for `t2`
  * gives the same stock as consuming for `t1 + t2` at once. Consumption stops at an empty stock:
  * the result is never negative.
  *
@@ -147,6 +148,36 @@ export function consumeContinuously(
   }
   assertWhole(rateMillionthsPerMs, 'rate')
   assertWhole(elapsedMs, 'elapsed time')
+  return consumeCheckedStock(stock, rateMillionthsPerMs, elapsedMs)
+}
+
+/**
+ * `consumeContinuously` without its checks, for a caller whose values are already valid: a whole
+ * amount and remainder of a valid stock, and a whole rate and time of at least zero. The station
+ * simulation's working copy of a station calls it once per instant of a long run, where the checks
+ * would cost more than the burn.
+ *
+ * @param stock Units and remainder before, valid.
+ * @param rateMillionthsPerMs Whole millionths of a unit per millisecond.
+ * @param elapsedMs Whole milliseconds.
+ * @returns Units and remainder after.
+ */
+export function consumeCheckedStock(
+  stock: ContinuousStock,
+  rateMillionthsPerMs: number,
+  elapsedMs: number,
+): ContinuousStock {
+  // In the safe integer range plain numbers are exact, and much cheaper than `bigint`.
+  const fuelNumber = stock.amount * MILLIONTHS_PER_UNIT + stock.remainderMillionths
+  const demandNumber = rateMillionthsPerMs * elapsedMs
+  if (Number.isSafeInteger(fuelNumber) && Number.isSafeInteger(demandNumber)) {
+    const left = demandNumber >= fuelNumber ? 0 : fuelNumber - demandNumber
+    const remainderMillionths = left % MILLIONTHS_PER_UNIT
+    return {
+      amount: ((left - remainderMillionths) / MILLIONTHS_PER_UNIT) as Quantity,
+      remainderMillionths,
+    }
+  }
 
   const scale = BigInt(MILLIONTHS_PER_UNIT)
   const fuel = BigInt(stock.amount) * scale + BigInt(stock.remainderMillionths)
@@ -154,7 +185,8 @@ export function consumeContinuously(
   const left = demand >= fuel ? 0n : fuel - demand
 
   return {
-    amount: toQuantity(Number(left / scale), 'amount'),
+    // The fuel only falls, so the units left are at most the units before: a valid quantity.
+    amount: Number(left / scale) as Quantity,
     remainderMillionths: Number(left % scale),
   }
 }

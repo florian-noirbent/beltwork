@@ -1,4 +1,4 @@
-import { toQuantity, type Quantity } from '../quantity.js'
+import { consumeCheckedStock, MILLIONTHS_PER_UNIT, toQuantity, type Quantity } from '../quantity.js'
 import {
   cycleOutput,
   factoryCycleParameters,
@@ -11,6 +11,7 @@ import {
 import type { FactoryBlueprint, FactoryBuildingRules, RecipeLine, StationRules } from './rules.js'
 import type { StationBuildingState, StationState } from './state.js'
 import { exceedsCapacity, storageCapacityCm3, unitVolumeCm3, type StorageRules } from './storage.js'
+import { burnRates, consumptionChangeAfterMs, dryAfterMs, type BurningStock } from './water.js'
 
 /** A recipe line with its resource replaced by the resource's index on the floor. */
 interface FloorLine {
@@ -43,11 +44,25 @@ interface FloorJob {
   changed: boolean
 }
 
+/** A resource that the station burns, as the floor holds it: its index and its rate. */
+interface FloorBurn {
+  readonly resource: number
+  /** Millionths of a unit per millisecond, at least 1. */
+  readonly rate: number
+}
+
 /**
  * A mutable working copy of the factories of a station: their jobs and the inventory. The factory
  * terms open one, apply the steps of ADR-0006, section 6 that are theirs at one instant, and turn it
  * back into a state, so the per-instant path and the fast path of `factoryCycleEndTerm.skipAhead`
  * run the same code. Jobs are kept in ascending slot order, the order of the start pass.
+ *
+ * The floor also burns what the station consumes (ADR-0007, section 6), so that the fast path can
+ * replay the continuous part of the simulation between two cycle ends (`burnTo`), and it knows the
+ * next instant at which consumption changes the station (`nextConsumptionChangeAt`), which its
+ * own steps move: a start that takes water brings the dry instant forward, and an output raises
+ * the use of storage. The rates depend only on the buildings, which no factory step changes, so
+ * they are read once when the floor opens.
  *
  * The inventory is held as an array of amounts indexed by resource, and each job's recipe lines
  * point into it, so a run of thousands of cycles does no map lookup and builds no state per cycle.
@@ -82,16 +97,38 @@ export class FactoryFloor {
   private readonly added: number[] = []
   private inventoryChanged = false
   private readonly storage: StorageRules
+  /** The resources the station burns, with their rates. */
+  private readonly burns: FloorBurn[] = []
+  /** Consumption remainder of each resource the station burns, by resource index. */
+  private readonly remainders = new Map<number, number>()
+  private remaindersChanged = false
+  /** The instant the floor is at: the state's `lastSimulatedAt`, and later once it burns. */
+  private at: number
+  /**
+   * The cached answer of `nextConsumptionChangeAt`, or `undefined` once an amount changed in a way
+   * that can move it. Burning does not move it: the dry instant `t + ceil(F / B)` and the fits
+   * instant stay where they are while the fuel burns down towards them.
+   */
+  private consumptionChange: number | null | undefined = undefined
+  /** Whether each resource index is burned. */
+  private readonly burned: boolean[] = []
 
   private constructor(
     private readonly state: StationState,
     rules: StationRules,
   ) {
     this.storage = rules.storage
+    this.at = state.lastSimulatedAt
     this.capacityCm3 = storageCapacityCm3(state.buildings, rules.storage)
     for (const [resourceKey, amount] of state.inventory) {
       const resource = this.indexOf(resourceKey, amount, true)
       this.trackUse(amount * (this.volumesCm3[resource] ?? 0))
+    }
+    for (const [resourceKey, rate] of burnRates(state.buildings, rules.consumption)) {
+      const resource = this.indexOf(resourceKey)
+      this.burns.push({ resource, rate })
+      this.burned[resource] = true
+      this.remainders.set(resource, state.consumptionRemainders.get(resourceKey) ?? 0)
     }
     for (const building of state.buildings) {
       if (building.job !== null) {
@@ -204,12 +241,78 @@ export class FactoryFloor {
   }
 
   /**
+   * The continuous part of the simulation from the floor's instant to `at`: every resource the
+   * station burns loses `min(fuel, rate * elapsed)` millionths of a unit, with the same function as
+   * the water term (`consumeContinuously`, here without its checks), so the fast path burns exactly what the simulation burns
+   * between two instants. The floor is then at `at`.
+   *
+   * @param at An instant not before the floor's instant.
+   */
+  burnTo(at: number): void {
+    const elapsed = at - this.at
+    if (elapsed <= 0) {
+      return
+    }
+    this.at = at
+    for (const { resource, rate } of this.burns) {
+      const amount = this.amounts[resource] ?? 0
+      const remainderMillionths = this.remainders.get(resource) ?? 0
+      if (amount === 0 && remainderMillionths === 0) {
+        continue
+      }
+      // The floor's amounts and remainders are valid, so the burn needs no checks.
+      const after = consumeCheckedStock(
+        { amount: amount as Quantity, remainderMillionths },
+        rate,
+        elapsed,
+      )
+      this.add(resource, after.amount - amount, true)
+      if (after.remainderMillionths !== remainderMillionths) {
+        this.remainders.set(resource, after.remainderMillionths)
+        this.remaindersChanged = true
+      }
+    }
+  }
+
+  /**
+   * The next instant at which consumption changes the station from the floor's instant on: the dry
+   * instant of a burned resource, or the instant at which burning brings the station to capacity
+   * (`consumptionChangeAfterMs`, ADR-0007, section 9). The fast path stops before it, so that the
+   * simulation applies it with every step.
+   *
+   * @returns An instant later than the floor's instant, or `null` when there is none.
+   */
+  nextConsumptionChangeAt(): number | null {
+    if (this.consumptionChange === undefined) {
+      this.consumptionChange = this.computeConsumptionChange()
+    }
+    return this.consumptionChange
+  }
+
+  /** `nextConsumptionChangeAt` computed from the amounts. */
+  private computeConsumptionChange(): number | null {
+    if (this.burns.length === 0) {
+      return null
+    }
+    if (!this.isOverCapacity()) {
+      // Within capacity, only a dry instant can come: burning lowers the use.
+      return this.dryAt()
+    }
+    const after = consumptionChangeAfterMs(this.stocks(), this.restUseCm3(), this.capacityCm3)
+    if (after === null) {
+      return null
+    }
+    const at = BigInt(this.at) + after
+    return at <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(at) : null
+  }
+
+  /**
    * The station with the jobs and the inventory of the floor.
    *
    * @returns `state` itself when nothing changed, otherwise a new state that shares every building
-   * and every value that did not change. `lastSimulatedAt` is the one of the state the floor was
-   * opened on. The inventory keeps the order of its rows, and the rows the floor added follow in
-   * the order it added them.
+   * and every value that did not change. `lastSimulatedAt` is the floor's instant: the one of the
+   * state the floor was opened on, or the last instant it burned to. The inventory keeps the order
+   * of its rows, and the rows the floor added follow in the order it added them.
    * @throws DomainError `invalid_quantity` when an amount leaves the safe integer range.
    */
   toState(): StationState {
@@ -219,7 +322,12 @@ export class FactoryFloor {
         changedJobs.set(job.building.id, this.jobFromFloor(job))
       }
     }
-    if (changedJobs.size === 0 && !this.inventoryChanged) {
+    if (
+      changedJobs.size === 0 &&
+      !this.inventoryChanged &&
+      !this.remaindersChanged &&
+      this.at === this.state.lastSimulatedAt
+    ) {
       return this.state
     }
     const buildings =
@@ -231,9 +339,24 @@ export class FactoryFloor {
           })
     return {
       ...this.state,
+      lastSimulatedAt: this.at,
       buildings,
       inventory: this.inventoryChanged ? this.inventory() : this.state.inventory,
+      consumptionRemainders: this.remaindersChanged
+        ? this.consumptionRemainders()
+        : this.state.consumptionRemainders,
     }
+  }
+
+  /** The remainders of the floor, without zero entries, in the order of the burned resources. */
+  private consumptionRemainders(): Map<string, number> {
+    const remainders = new Map<string, number>()
+    for (const [resource, remainder] of this.remainders) {
+      if (remainder !== 0) {
+        remainders.set(this.resourceKeys[resource] ?? '', remainder)
+      }
+    }
+    return remainders
   }
 
   /** The index of a resource, which it gets the first time the floor meets it. */
@@ -281,11 +404,16 @@ export class FactoryFloor {
   /** The amount the floor holds of a line's resource. */
   private readonly held = (line: FloorLine): number => this.amounts[line.resource] ?? 0
 
-  /** Adds units of a resource, or takes them when `amount` is negative. Adding none adds no row. */
-  private add(resource: number, amount: number): void {
+  /**
+   * Adds units of a resource, or takes them when `amount` is negative. Adding none adds no row. A
+   * change that is not a burn forgets the cached consumption instant when it can move it: it
+   * changes a burned resource, or the station is over capacity before or after it.
+   */
+  private add(resource: number, amount: number, burn = false): void {
     if (amount === 0) {
       return
     }
+    const wasOver = !burn && this.burns.length > 0 && this.isOverCapacity()
     this.amounts[resource] = (this.amounts[resource] ?? 0) + amount
     this.trackUse(amount * (this.volumesCm3[resource] ?? 0))
     if (this.present[resource] !== true) {
@@ -293,6 +421,13 @@ export class FactoryFloor {
       this.added.push(resource)
     }
     this.inventoryChanged = true
+    if (
+      !burn &&
+      this.burns.length > 0 &&
+      (this.burned[resource] === true || wasOver || this.isOverCapacity())
+    ) {
+      this.consumptionChange = undefined
+    }
   }
 
   /** Adds a change of the storage use, or stops tracking the use when it would be inexact. */
@@ -309,6 +444,72 @@ export class FactoryFloor {
     return this.useCm3 === null
       ? exceedsCapacity(this.amounts, this.volumesCm3, this.capacityCm3)
       : this.useCm3 > this.capacityCm3
+  }
+
+  /**
+   * The first dry instant of a burned resource (`dryAfterMs` from the floor's instant), in plain
+   * numbers, which are exact while the fuel and the instant stay in the safe integer range.
+   */
+  private dryAt(): number | null {
+    let earliest: number | null = null
+    for (const { resource, rate } of this.burns) {
+      const fuel =
+        (this.amounts[resource] ?? 0) * MILLIONTHS_PER_UNIT + (this.remainders.get(resource) ?? 0)
+      if (fuel <= 0) {
+        continue
+      }
+      if (!Number.isSafeInteger(fuel)) {
+        return this.dryAtExactly()
+      }
+      // ceil(fuel / rate) without a rounding error: the quotient of the division is corrected.
+      let quotient = Math.floor(fuel / rate)
+      if (quotient * rate > fuel) {
+        quotient -= 1
+      } else if ((quotient + 1) * rate <= fuel) {
+        quotient += 1
+      }
+      const at = this.at + quotient + (quotient * rate < fuel ? 1 : 0)
+      if (earliest === null || at < earliest) {
+        earliest = at
+      }
+    }
+    if (earliest === null || Number.isSafeInteger(earliest)) {
+      return earliest
+    }
+    return this.dryAtExactly()
+  }
+
+  /** The burned resources as the instants of consumption read them, in `bigint`. */
+  private stocks(): BurningStock[] {
+    return this.burns.map(({ resource, rate }) => ({
+      fuel:
+        BigInt(this.amounts[resource] ?? 0) * BigInt(MILLIONTHS_PER_UNIT) +
+        BigInt(this.remainders.get(resource) ?? 0),
+      rate,
+      volumeCm3: this.volumesCm3[resource] ?? 0,
+    }))
+  }
+
+  /** `dryAt` in `bigint`, for fuels or instants beyond the safe integer range. */
+  private dryAtExactly(): number | null {
+    const after = dryAfterMs(this.stocks())
+    if (after === null) {
+      return null
+    }
+    const at = BigInt(this.at) + after
+    return at <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(at) : null
+  }
+
+  /** The use in cm3 of every resource that the station does not burn, exact for any amounts. */
+  private restUseCm3(): bigint {
+    const burning = new Set(this.burns.map(({ resource }) => resource))
+    let restCm3 = 0n
+    this.amounts.forEach((amount, resource) => {
+      if (!burning.has(resource)) {
+        restCm3 += BigInt(amount) * BigInt(this.volumesCm3[resource] ?? 0)
+      }
+    })
+    return restCm3
   }
 
   private inventory(): Map<string, Quantity> {

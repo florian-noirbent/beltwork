@@ -39,6 +39,8 @@ function station(
     lastSimulatedAt,
     buildings,
     inventory: quantityMap(Object.entries(inventory)),
+    consumptionRemainders: new Map(),
+    miningRigsAway: 0,
   }
 }
 
