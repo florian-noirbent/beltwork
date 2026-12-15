@@ -57,6 +57,18 @@ describe('request ids', () => {
     expect(response.statusCode).toBe(404)
     expect(response.headers[REQUEST_ID_HEADER]).toMatch(UUID)
   })
+
+  it('sends the id with the answer to a URL that Fastify refuses before routing', async () => {
+    const { app, services } = testServer()
+
+    const response = await app.inject({ method: 'GET', url: '/%zz' })
+
+    expect(response.statusCode).toBe(400)
+    expect(response.headers[REQUEST_ID_HEADER]).toMatch(UUID)
+    expect(
+      services.metrics.httpRequests.get({ method: 'GET', route: 'unmatched', status_code: '400' }),
+    ).toBe(1)
+  })
 })
 
 describe('HTTP metrics', () => {
@@ -81,5 +93,18 @@ describe('HTTP metrics', () => {
     ).toBe(1)
     expect(httpRequests.get({ method: 'GET', route: 'unmatched', status_code: '404' })).toBe(1)
     expect(httpRequestDuration.count({ method: 'GET', route: '/live' })).toBe(2)
+  })
+
+  it('labels a method the API does not serve as other', async () => {
+    const { app, services } = testServer()
+
+    const response = await app.inject({ method: 'PROPFIND' as 'GET', url: '/v1/station' })
+
+    expect(response.statusCode).toBe(404)
+    const { httpRequests } = services.metrics
+    expect(httpRequests.get({ method: 'other', route: 'unmatched', status_code: '404' })).toBe(1)
+    expect(
+      httpRequests.get({ method: 'PROPFIND', route: 'unmatched', status_code: '404' }),
+    ).toBeUndefined()
   })
 })
