@@ -9,7 +9,8 @@ import {
   miningRigCapacityForLevel,
   travelDurationMs,
 } from '@beltwork/domain'
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
+import { withStationLock } from '../db/row-locks.js'
 import {
   asteroid,
   domainEvents,
@@ -356,7 +357,7 @@ export async function createStationBuildingForPlayer(
   }
 
   await services.db.transaction(async (tx) => {
-    const [stationIdRow] = await tx
+    const [stationRow] = await tx
       .select({
         id: stations.id,
       })
@@ -364,22 +365,9 @@ export async function createStationBuildingForPlayer(
       .where(eq(stations.playerId, playerId))
       .limit(1)
 
-    if (!stationIdRow) {
-      throw new StationBuildError('station_not_found')
-    }
-
-    // Serialize slot assignment updates per station row.
-    await tx.execute(sql`select id from stations where id = ${stationIdRow.id} for update`)
-
-    const [stationRow] = await tx
-      .select({
-        id: stations.id,
-      })
-      .from(stations)
-      .where(eq(stations.id, stationIdRow.id))
-      .limit(1)
-
-    if (!stationRow) {
+    // The station lock serializes slot assignment per station. The station may have been deleted
+    // between the read and the lock.
+    if (!stationRow || !(await withStationLock(tx, stationRow.id))) {
       throw new StationBuildError('station_not_found')
     }
 
@@ -457,10 +445,11 @@ export async function upgradeStationBuildingForPlayer(
   const upgradeEventIdempotencyKey = `station_building_upgrade:${input.buildingId}:${upgradeStartedAtIso}`
 
   await services.db.transaction(async (tx) => {
-    // Serialize concurrent upgrades targeting the same building row.
-    await tx.execute(
-      sql`select id from station_buildings where id = ${input.buildingId} and station_id = ${stationRow.id} for update`,
-    )
+    // The station lock covers the station's buildings, so two upgrades of one building run one
+    // after the other and the second sees `upgrade_started_at` set.
+    if (!(await withStationLock(tx, stationRow.id))) {
+      throw new StationBuildError('station_not_found')
+    }
 
     const [buildingRow] = await tx
       .select({

@@ -397,8 +397,8 @@ there, "adds" means it fixes a rule the GDD leaves open, "no" means it is an eng
 | D1  | Simulation model                         | (a) Keep tick-less, event-driven catch-up. (b) Scheduled global tick.                                                                                                                                                                                                          | (a). Keep it and finish it: a pure `simulateStation(state, from, to)` runs on every request and on wake events, and handlers use the event due time. A global tick would cost more, scale worse and discard working code.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | no                                                                                                          | Decided. Recorded in ADR-0001 (`P0-07`).                                                                                               |
 | D2  | Station locking                          | (a) Row lock on `stations` inside the transaction. (b) Lease rows in `simulation_locks`. (c) Postgres advisory locks.                                                                                                                                                          | (a). The lock is `SELECT ... FOR NO KEY UPDATE` on the station row, so an insert that references the station does not wait for it. One mechanism for commands and events. Drop `simulation_locks`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | no                                                                                                          | P1-05                                                                                                                                  |
 | D3  | Quantity representation                  | (a) Integers everywhere. (b) Keep `numeric(20,4)`.                                                                                                                                                                                                                             | (a). Stored amounts, mining cargo and blueprint amounts are whole units. Two things are fractional and each carries a remainder so that nothing is lost and settling stays split-invariant: continuous consumption (reactor water at 0.05 per second, life support at 0.03) keeps one remainder per station and resource, and refinery efficiency keeps one remainder per job.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | no                                                                                                          | P1-09                                                                                                                                  |
-| D4  | Construction queue                       | (a) One job per station. (b) One per building. (c) Queue with slots.                                                                                                                                                                                                           | (a), as in OGame. It makes the build order a real choice. A second slot can come later as an upgrade.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | adds                                                                                                        | Phase 2                                                                                                                                |
-| D5  | Station level                            | (a) Remove the concept. (b) Derive it from building levels. (c) Add a "station core" building.                                                                                                                                                                                 | (a) for MVP. Caps come from `max_level`, `buildings_required` and the life support gate. Remove `station_level_min` from config and the sentence from the GDD.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | changes (section 6.2 caps buildings by station level)                                                       | Phase 2                                                                                                                                |
+| D4  | Construction queue                       | (a) One job per station. (b) One per building. (c) Queue with slots.                                                                                                                                                                                                           | (a), as in OGame. It makes the build order a real choice. A second slot can come later as an upgrade.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | adds                                                                                                        | Recommended default. Recorded in ADR-0005 (`P2-01`).                                                                                   |
+| D5  | Station level                            | (a) Remove the concept. (b) Derive it from building levels. (c) Add a "station core" building.                                                                                                                                                                                 | (a) for MVP. Caps come from `max_level`, `buildings_required` and the life support gate. Remove `station_level_min` from config and the sentence from the GDD.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | changes (section 6.2 caps buildings by station level)                                                       | Decided. Recorded in ADR-0005 (`P2-01`).                                                                                               |
 | D6  | Power and heat model                     | (a) Steady-state throttle: factories slow down by `min(1, supply / demand)`. (b) Heat accumulates over time and factories stop at a threshold.                                                                                                                                 | (a). It is tick-less by nature, easy to explain in the UI and never punishes an absent player. Option (b) can be added later on the same kernel.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | changes (section 6.2 says factories stop when the station overheats)                                        | Phase 4                                                                                                                                |
 | D7  | Storage overflow                         | (a) Soft cap: deliveries always arrive, but factories and new launches pause above capacity. (b) Hard cap with loss. (c) Hard cap with waiting rigs.                                                                                                                           | (a). Nothing is ever lost, which keeps the no-loss pillar, and the rule is one comparison.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | adds                                                                                                        | Phase 4                                                                                                                                |
 | D8  | Currency model                           | (a) One soft currency, integer credits, double-entry ledger. (b) Barter only. (c) Soft plus premium currency.                                                                                                                                                                  | (a). Credits are for trading. Decided by the owner on 2026-12-14: credits are not a building cost. Buildings and upgrades cost resources and time only, and credits are earned from contracts and hub sales and spent on hub purchases. Credits move only through hub trades, the commission on them, contract rewards (D23) and the starting grant, all against system accounts. Every ledger entry kind is tagged as a faucet, a sink or a transfer, so the money supply and what feeds and drains it can be measured from the ledger. A hub is not a renewable source of credits: what it can pay out in total is bounded by its `max_stock`, and it takes back more than it paid when players buy the goods again (the spread, which is a sink). The renewable source of credits is the delivery contracts of D23. The only sinks are the spread and the commission, so the money supply grows with the contract rewards. It is measured from the ledger, and no balance of sinks and faucets is required (section 12, "Delivery contracts design", point 9). No premium currency.                                                                                                                                           | adds                                                                                                        | Decided. Recorded in ADR-0008 (`P6-01`).                                                                                               |
@@ -1008,6 +1008,17 @@ taken before the station lock would be the reverse of the order in which the exi
   row, in the order fixed by `P1-01`. Explicit locks on operation and asteroid rows also become
   `FOR NO KEY UPDATE`. Remove `requiresStationLock` from the handler type. Drop `simulation_locks`
   and the lease functions.
+- **As built:** `withStationLock`, `lockMiningOperationRow` and `lockAsteroidRow` live in
+  `apps/api/src/db/row-locks.ts`, beside `db/advisory-locks.ts`, and a test fails if any other API
+  source file contains a locking clause. `withStationLock` returns whether the station exists.
+  The processor locks the station before it reads the event row again, and returns `missing` when
+  the row is gone by then; the agent lost its lease options and its one-second retry. The upgrade
+  command takes the station lock instead of locking its building row. The rig-arrived handler now
+  locks the asteroid before it looks for another miner, so two rigs that reach one asteroid
+  together are handled one after the other and the second turns around, where before the second
+  failed on the active-mining index. The tests are in `db/row-locks.test.ts` and
+  `services/station-lock.test.ts`, with helpers in `src/test/rowLocks.ts` that read
+  `pg_blocking_pids` instead of sleeping. Migration `0008_drop_simulation_locks.sql`.
 - **Files:** `domain-events.service.ts`, `domain-events/types.ts`, `station.service.ts`,
   `mining.service.ts`, all four handlers, `db/schema.ts`, migration, `test/testDatabase.ts`.
 - **Acceptance:** Concurrency tests: a command and an event for the same station run strictly one
@@ -1129,6 +1140,16 @@ sink, it needs only the kernel, and `buildings.json` already carries the numbers
 - **Scope:** Pure functions for cost and duration at a level (`base * multiplier^(level-1)`,
   rounded up), prerequisite parsing (`"life_support:1"`), `max_level`, and the one-job queue (D4).
   Close D5 in ADR-0005 and remove `station_level_min` from config.
+- **As built:** `packages/domain/src/construction/` holds `constructionCost` and
+  `constructionDurationMs` (whole units and whole seconds, rounded up, given in milliseconds),
+  `parsePrerequisite`, `isPrerequisiteMet` and `unmetPrerequisites`, the one-slot queue
+  (`CONSTRUCTION_QUEUE_SLOTS`, `isConstructionQueueFull`) and `constructionBlockers`, which lists
+  every reason a level may not start with the codes the commands of `P2-03` and `P2-04` answer
+  (`max_level_reached`, `prerequisite_not_met`, `construction_queue_full`). ADR-0005 records D4 as
+  well as D5. A malformed prerequisite throws the new domain code `invalid_prerequisite`, which the
+  API maps to `500`. The config schema now also refuses a cost or time multiplier below 1, so no
+  level costs less or builds faster than the one below it. No route charges a cost yet: `P2-03`
+  and `P2-04` do.
 - **Files:** `packages/domain/src/construction/**`, `gameconfig/buildings.json`,
   `packages/game-config`, GDD section 6.2.
 - **Acceptance:** Table tests against hand-computed values for each building. Property tests: cost
@@ -1239,10 +1260,16 @@ cycles in memory in time order, so no database event exists per cycle.
 
 ### P3-02 Factory simulation in the domain
 
-- **Scope:** Extend `simulateStation` with factory cycles: start, complete, block on
-  `missing_inputs` or `storage_full` (capacity stubbed until Phase 4), unblock when inputs arrive,
-  finish a batch target. Include speed and efficiency multipliers by building level.
-- **Files:** `packages/domain/src/station/factory.ts`, `simulate.ts`, tests.
+- **Scope:** Extend `simulateStation` with factory cycles as ADR-0006 specifies: start, complete,
+  block on `missing_inputs` or `storage_full` (capacity stubbed until Phase 4), unblock when inputs
+  arrive, finish a batch target, and the order of section 6 of the ADR at one instant. Include speed
+  and output efficiency by building level, with the remainder in thousandths. Provide the start
+  pass as one domain function that every command calls before it saves. In config, delete the
+  blueprint `mode` and `global_rules.continuous_blueprint_behavior` and `batch_blueprint_behavior`,
+  add `global_rules.efficiency_scaling_stat` with its cross-file check, and rewrite
+  `duration_formula` to the formula of the ADR.
+- **Files:** `packages/domain/src/station/factory.ts`, `simulate.ts`, tests,
+  `gameconfig/blueprints.json`, `packages/game-config`, `gameconfig/README.md`.
 - **Acceptance:** Unit tests for each transition, including the cases kept from P0-12. Property
   tests: conservation of inputs and outputs, split invariance with two chained factories, and no
   negative inventory. A benchmark shows 30 simulated days settle in well under 50 ms.
@@ -1250,9 +1277,10 @@ cycles in memory in time order, so no database event exists per cycle.
 
 ### P3-03 Factory job persistence
 
-- **Scope:** Reshape `factory_jobs` for the model (`status`, `blocked_reason`, `cycle_started_at`,
-  `cycle_duration_ms`, `cycles_completed`, `target_cycles`, `output_remainder`), one active job per
-  building. Extend the station repository.
+- **Scope:** Reshape `factory_jobs` for the model of ADR-0006 (`status`, `blocked_reason`,
+  `cycle_started_at`, `cycle_duration_ms`, `cycle_output_permille`, `cycles_completed`,
+  `target_cycles`, and `output_remainder` with one remainder in thousandths per output line), at
+  most one job per building. Extend the station repository.
 - **Files:** `db/schema.ts`, migration, `infra/station.repository.ts`.
 - **Acceptance:** Repository round-trip tests. `docs/database.md` lists every column.
 - **Depends on:** P3-02. **Lane:** B.
@@ -1260,8 +1288,12 @@ cycles in memory in time order, so no database event exists per cycle.
 ### P3-04 Production commands and routes
 
 - **Scope:** `PUT /v1/station/buildings/:buildingId/production` (blueprint, mode, optional batch
-  count) and `DELETE` (stop and return the inputs of the running cycle). Check ownership, building
-  type and `building_level_min`.
+  count) and `DELETE` (stop and return the inputs of the running cycle), as section 7 of ADR-0006
+  specifies: a start replaces the building's job and is never refused for missing inputs. Check
+  ownership, building type and `building_level_min`, and set an upper bound on the batch count.
+  Every command and every handler that changes the inventory, a level or a job calls the start pass
+  of `P3-02` before it saves (section 6 of the ADR), the rig-returned handler included until
+  `P5-09`.
 - **Files:** domain commands, new `routes/production.routes.ts`, contracts.
 - **Acceptance:** Route tests for each error and for offline results: start a job, advance the
   clock 8 hours with the worker stopped, read the station, inventory matches the domain result.
@@ -1289,8 +1321,8 @@ cycles in memory in time order, so no database event exists per cycle.
   that stays empty until `P4-06` fills it.
 - **Files:** `apps/web/src/pages/station/panels/*`, `features/station/api.ts`,
   `hooks/useStationState.ts`, contracts.
-- **Acceptance:** Component tests for idle, running, blocked, slowed (with a fixture) and
-  locked-blueprint states.
+- **Acceptance:** Component tests for idle, running, blocked, completed, slowed (with a fixture)
+  and locked-blueprint states.
 - **Depends on:** P3-04, P3-05. **Lane:** D.
 
 ### P3-07 Production in the journal
@@ -1349,8 +1381,10 @@ is what creates trade.
 
 - **Scope:** ADR-0007 closing D6, D7 and D17: steady-state balances, one efficiency factor
   `min(power factor, heat factor)` read at cycle start, a configured floor, the reactor baseline
-  without water, soft storage cap. It also names the single source for each number, because
-  config has two today (section 1.3). The default:
+  without water, soft storage cap. It defines storage capacity and use for the `storage_full` check
+  of ADR-0006, and decides whether a fall of storage use through water consumption is an instant
+  at which a blocked factory retries (section 5 of ADR-0006 leaves this open). It also names the
+  single source for each number, because config has two today (section 1.3). The default:
   - Generation comes from the reactor's `level_scaling` stat `power_generation_kw`. The duplicate
     `power_rules.active_kw: -120` on the reactor is deleted.
   - Idle draw and idle heat of every building come from its `power_rules.idle_kw` and
@@ -2584,8 +2618,12 @@ owner confirmed (D32, point 4).
 - **Files:** `gameconfig/hubs.json`, `packages/game-config`, `gameconfig/README.md`.
 - **Acceptance:** Schema and cross-reference tests: positions inside the world bounds, resource
   ids exist, no commodity twice in one hub, `target_stock`, `max_stock` and `base_price` positive
-  integers with `target_stock < max_stock`, `elasticity > 0`, `0 <= spread < 2`. No test compares
-  prices between hubs: hauling is ordinary play. The README documents the file and no longer says
+  integers with `target_stock < max_stock`, `elasticity > 0`, `0 <= spread < 2`. The domain
+  (`P6-11`) prices any `max_stock` of at least 1, so this file's schema is the only place that
+  requires `target_stock < max_stock`. For every commodity, the cost of buying its whole
+  `max_stock`, `(1 + spread / 2) * value(0, max_stock)`, is below `1e10` credits: prices are
+  evaluated in double precision, and up to that size the error bound of `P6-11` stays near a
+  thousandth of a credit. No test compares prices between hubs: hauling is ordinary play. The README documents the file and no longer says
   there is no market.
 - **Depends on:** P6-10a. **Lane:** C.
 
@@ -2613,7 +2651,35 @@ owner confirmed (D32, point 4).
   are whole numbers, and no function takes a time. `value` is computed with `expm1` as the design
   states. Parameters are arguments, so the item does not need the config file. The API, the web
   estimate and the harness of `P7-06` all call these functions.
-- **Files:** `packages/domain/src/hub/**`.
+- **As built:** three modules: `hub/parameters.ts` (`HubCommodityParameters` and the input
+  checks), `hub/pricing.ts` and `hub/trip.ts`. Beside the functions named above, the package
+  exports `bidPrice` and `askPrice` (the estimates that `P6-12` shows), `curveValue` (`value` of the
+  design), `saleValue` and `purchaseValue` (the real-valued totals before rounding, for tests and
+  the harness), `valueErrorBound` (the evaluation error bound, a function of the parameters, the
+  higher stock and the value: about `1e-13` of the total for the example parameters) and
+  `saleCommission`. A trade side is `sale` or `purchase`, seen from the player. The commission is
+  computed per sale line, `ceil(proceeds * commissionRate)` with `commissionRate` in `[0, 1)`, and
+  a product within its rounding error of a whole number counts as that number, so a rate applies
+  as the decimal it was written as (100 credits at 0.07 pay 7, not 8). `quoteTrip` prices each line
+  on the stock before the trip and checks in the order `commodity_not_traded`, `hub_stock_limit`,
+  `price_moved`; each refusal lists every line that fails its check, and `price_moved` carries the
+  fresh quote. A line without `limitTotalCredits` is an estimate and is never refused for its
+  price. A refusal is a returned value. Input that the API should never pass (parameters or a
+  stock out of range, a quantity that is not a whole number of at least 1, a limit that is not a
+  whole number of at least zero, a commission rate outside `[0, 1)`, no line, or one commodity
+  twice in a trip) throws a `DomainError` with the new codes `invalid_hub_parameters` or
+  `invalid_trade_input`, both mapped to `null` (`500`) in `DOMAIN_ERROR_API_CODES`. The rounded
+  average price of a larger trade can lie above that of a smaller one by less than one credit
+  divided by its quantity, so the average price property is tested on the real-valued totals. The
+  splitting test fails when more than one percent of its runs fall within the error bound of a
+  whole number. The error bound grows with the total: it is about a thousandth of a credit at
+  `1e10` credits and one credit near `1e13`, so `P6-10b` keeps every total below `1e10`. A purchase
+  costs at least one credit, also where the evaluation underflows to zero (a stock hundreds of
+  times the target stock). The domain accepts a `max_stock` below `target_stock`; the config schema
+  of `P6-10b` is what rules it out. The commit route of `P6-05` must require `limit_total_credits`
+  on every line, because the domain treats a line without one as an estimate.
+- **Files:** `packages/domain/src/hub/**`, `packages/domain/src/errors.ts`, `packages/domain/src/index.ts`,
+  `apps/api/src/errors/domain-error.ts` (the two new domain codes).
 - **Acceptance:** Example tests with the numbers of the design section. Property tests
   (fast-check):
   - the spot price falls as the stock rises, equals `base_price` at `target_stock` and stays in
@@ -2715,7 +2781,9 @@ owner confirmed (D32, point 4).
   price and commission per line, the largest quantity the hub can still buy or sell, leg
   duration; it locks and writes nothing), `POST /v1/trade/trips` (commit, with
   `Idempotency-Key`, `P1-10`; body: hub, lines with side, resource, quantity and
-  `limit_total_credits`) and `GET /v1/trade/trips` (own trips, active and recent). The commit
+  `limit_total_credits`, which the commit contract requires on every line: `quoteTrip` never
+  refuses a line without one for its price) and `GET /v1/trade/trips` (own trips, active and
+  recent). The commit
   follows point 8 of the design in one transaction. Errors:
   `trade_dock_required`, `no_free_freighter`, `cargo_capacity_exceeded`, `commodity_not_traded`,
   `insufficient_inventory`, `insufficient_funds`, `storage_full`, `hub_stock_limit`,

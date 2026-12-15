@@ -42,15 +42,28 @@ export function parseBuildingRequirement(requirement: string): BuildingRequireme
   }
 }
 
+/**
+ * What a station needs before it may construct the building. There is no station level (decision
+ * D5, ADR-0005): a building is gated only by the levels of the buildings it requires.
+ */
 export const buildingUnlockPrereqsSchema = z.strictObject({
-  /** Station level needed to build. Station level is not implemented yet. */
-  station_level_min: positiveIntSchema,
   buildings_required: z.array(buildingRequirementSchema),
 })
 
+/**
+ * Factor by which a level's cost or duration exceeds the previous level's. At least 1, so a level
+ * never costs less or builds faster than the one below it.
+ */
+export const levelMultiplierSchema = z.number().min(1)
+
+/**
+ * How cost and duration grow with level: level `n` costs `base_build_cost * multiplier^(n - 1)`
+ * per resource and takes `base_build_time_sec * multiplier^(n - 1)`, both rounded up to whole
+ * units and whole seconds (`constructionCost` and `constructionDurationMs` in `@beltwork/domain`).
+ */
 export const upgradeCurveSchema = z.strictObject({
-  cost_multiplier_per_level: positiveNumberSchema,
-  time_multiplier_per_level: positiveNumberSchema,
+  cost_multiplier_per_level: levelMultiplierSchema,
+  time_multiplier_per_level: levelMultiplierSchema,
 })
 
 /** Power draw in kW. A negative value is generation. Not simulated yet. */
@@ -144,8 +157,8 @@ export const buildingDefinitionSchema = z.strictObject({
 /** Values a building inherits when it does not set its own. Descriptive only for now. */
 export const buildingDefaultsSchema = z.strictObject({
   max_level: positiveIntSchema,
-  upgrade_cost_multiplier_per_level: positiveNumberSchema,
-  upgrade_time_multiplier_per_level: positiveNumberSchema,
+  upgrade_cost_multiplier_per_level: levelMultiplierSchema,
+  upgrade_time_multiplier_per_level: levelMultiplierSchema,
 })
 
 /** Schema of `gameconfig/buildings.json`: station building definitions and scaling. */

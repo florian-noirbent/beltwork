@@ -1,15 +1,8 @@
-import { randomUUID } from 'node:crypto'
-import { hostname } from 'node:os'
 import type { AppServices } from '../types/api.js'
-import {
-  DEFAULT_STATION_LOCK_LEASE_MS,
-  prefetchDueEventsWindow,
-  processDueDomainEventById,
-} from './domain-events.service.js'
+import { prefetchDueEventsWindow, processDueDomainEventById } from './domain-events.service.js'
 
 const DOMAIN_EVENTS_POLL_INTERVAL_MS = 10_000
 const DOMAIN_EVENTS_WINDOW_MS = 10_000
-const DOMAIN_EVENTS_LOCK_RETRY_MS = 1_000
 const DOMAIN_EVENTS_BATCH_LIMIT = 200
 
 type QueuedEvent = {
@@ -20,14 +13,7 @@ type QueuedEvent = {
 type DomainEventsAgentOptions = {
   pollIntervalMs?: number
   windowMs?: number
-  lockRetryMs?: number
   batchLimit?: number
-  lockLeaseMs?: number
-  agentId?: string
-}
-
-function nextAgentId(): string {
-  return `${hostname()}:${process.pid}:${randomUUID()}`
 }
 
 export function startDomainEventsAgent(
@@ -36,10 +22,7 @@ export function startDomainEventsAgent(
 ) {
   const pollIntervalMs = options.pollIntervalMs ?? DOMAIN_EVENTS_POLL_INTERVAL_MS
   const windowMs = options.windowMs ?? DOMAIN_EVENTS_WINDOW_MS
-  const lockRetryMs = options.lockRetryMs ?? DOMAIN_EVENTS_LOCK_RETRY_MS
   const batchLimit = options.batchLimit ?? DOMAIN_EVENTS_BATCH_LIMIT
-  const lockLeaseMs = options.lockLeaseMs ?? DEFAULT_STATION_LOCK_LEASE_MS
-  const agentId = options.agentId ?? nextAgentId()
 
   const queuedEventsById = new Map<string, QueuedEvent>()
   let pollTimer: ReturnType<typeof setInterval> | null = null
@@ -54,13 +37,6 @@ export function startDomainEventsAgent(
     if (!existing || dueAtMs < existing.dueAtMs) {
       queuedEventsById.set(eventId, { id: eventId, dueAtMs })
     }
-  }
-
-  function requeueWithDelay(eventId: string, delayMs: number) {
-    queuedEventsById.set(eventId, {
-      id: eventId,
-      dueAtMs: services.clock.now().getTime() + delayMs,
-    })
   }
 
   function scheduleNextDueExecution() {
@@ -126,14 +102,7 @@ export function startDomainEventsAgent(
       for (const dueEvent of dueEvents) {
         queuedEventsById.delete(dueEvent.id)
 
-        const result = await processDueDomainEventById(services, dueEvent.id, {
-          lockedBy: agentId,
-          lockLeaseMs,
-        })
-
-        if (result === 'lock_contended') {
-          requeueWithDelay(dueEvent.id, lockRetryMs)
-        }
+        await processDueDomainEventById(services, dueEvent.id)
       }
     } catch (error) {
       services.logger.error({ err: error }, 'domain_events_agent_drain_failed')

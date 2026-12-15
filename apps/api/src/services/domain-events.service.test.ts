@@ -7,15 +7,13 @@ import { createTestServices } from '../test/createTestServices.js'
 import { createTestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { createTestLogger } from '../test/testLogger.js'
+import { holdStationLock, waitUntilBlockedBy } from '../test/rowLocks.js'
 import {
-  acquireStationLeaseLock,
   processDueDomainEventById,
-  releaseStationLeaseLock,
+  type ProcessDomainEventResult,
 } from './domain-events.service.js'
 import { registerDomainEventHandler } from './domain-events/types.js'
 import { STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE } from './station.service.js'
-
-const services = createTestServices()
 
 function parseValuePayload(payloadJson: unknown): { value: number } | null {
   const parsed = z.object({ value: z.number() }).safeParse(payloadJson)
@@ -66,75 +64,6 @@ async function journalEntryCount(): Promise<number> {
   return queryResult.rows[0]?.count ?? 0
 }
 
-describe('domain events locks', () => {
-  it.runIf(process.env.RUN_DB_TESTS === '1')(
-    'acquires lease, blocks competing agent, and allows release by owner only',
-    async () => {
-      await clearTestDatabase()
-
-      const stationId = '00000000-0000-0000-0000-000000000101'
-      const playerId = '00000000-0000-0000-0000-000000000001'
-      await seedStation(stationId, playerId)
-
-      const now = new Date('2026-03-11T18:00:00.000Z')
-      const acquiredByA = await acquireStationLeaseLock(services, {
-        stationId,
-        lockedBy: 'agent-a',
-        now,
-        leaseMs: 30_000,
-      })
-      expect(acquiredByA).toBe(true)
-
-      const acquiredByB = await acquireStationLeaseLock(services, {
-        stationId,
-        lockedBy: 'agent-b',
-        now: new Date(now.getTime() + 1_000),
-        leaseMs: 30_000,
-      })
-      expect(acquiredByB).toBe(false)
-
-      const releasedByWrongOwner = await releaseStationLeaseLock(services, stationId, 'agent-b')
-      expect(releasedByWrongOwner).toBe(false)
-
-      const releasedByOwner = await releaseStationLeaseLock(services, stationId, 'agent-a')
-      expect(releasedByOwner).toBe(true)
-
-      const acquiredAfterRelease = await acquireStationLeaseLock(services, {
-        stationId,
-        lockedBy: 'agent-b',
-        now: new Date(now.getTime() + 2_000),
-        leaseMs: 30_000,
-      })
-      expect(acquiredAfterRelease).toBe(true)
-    },
-  )
-
-  it.runIf(process.env.RUN_DB_TESTS === '1')('allows stealing an expired lease', async () => {
-    await clearTestDatabase()
-
-    const stationId = '00000000-0000-0000-0000-000000000102'
-    const playerId = '00000000-0000-0000-0000-000000000002'
-    await seedStation(stationId, playerId)
-
-    const start = new Date('2026-03-11T18:05:00.000Z')
-    const acquiredByA = await acquireStationLeaseLock(services, {
-      stationId,
-      lockedBy: 'agent-a',
-      now: start,
-      leaseMs: 1_000,
-    })
-    expect(acquiredByA).toBe(true)
-
-    const acquiredByB = await acquireStationLeaseLock(services, {
-      stationId,
-      lockedBy: 'agent-b',
-      now: new Date(start.getTime() + 2_000),
-      leaseMs: 30_000,
-    })
-    expect(acquiredByB).toBe(true)
-  })
-})
-
 describe('processDueDomainEventById', () => {
   it.runIf(process.env.RUN_DB_TESTS === '1')(
     'dispatches by event type via handler registry',
@@ -151,7 +80,6 @@ describe('processDueDomainEventById', () => {
       const testServices = createTestServices({
         domainEventHandlers: {
           [eventType]: registerDomainEventHandler({
-            requiresStationLock: false,
             parsePayload: parseValuePayload,
             async handle(input) {
               handledPayload = input.payload
@@ -169,9 +97,7 @@ describe('processDueDomainEventById', () => {
         dueAt: new Date('2026-03-11T17:30:00.000Z'),
       })
 
-      const result = await processDueDomainEventById(testServices, eventId, {
-        lockedBy: 'agent-test',
-      })
+      const result = await processDueDomainEventById(testServices, eventId)
 
       expect(result).toBe('processed')
       expect(handledPayload).toEqual({ value: 7 })
@@ -197,7 +123,6 @@ describe('processDueDomainEventById', () => {
         clock,
         domainEventHandlers: {
           [eventType]: registerDomainEventHandler({
-            requiresStationLock: true,
             parsePayload: parseValuePayload,
             async handle(input) {
               handledCount += 1
@@ -208,20 +133,14 @@ describe('processDueDomainEventById', () => {
       })
       await insertDomainEvent({ eventId, stationId, eventType, payload: { value: 1 }, dueAt })
 
-      const early = await processDueDomainEventById(testServices, eventId, {
-        lockedBy: 'agent-test',
-      })
+      const early = await processDueDomainEventById(testServices, eventId)
 
       expect(early).toBe('not_due')
       expect(handledCount).toBe(0)
       expect(await eventExists(eventId)).toBe(true)
-      const locks = await pool.query(`select station_id from simulation_locks`)
-      expect(locks.rows).toHaveLength(0)
 
       clock.set(dueAt)
-      const onTime = await processDueDomainEventById(testServices, eventId, {
-        lockedBy: 'agent-test',
-      })
+      const onTime = await processDueDomainEventById(testServices, eventId)
 
       expect(onTime).toBe('processed')
       expect(handledCount).toBe(1)
@@ -249,9 +168,7 @@ describe('processDueDomainEventById', () => {
         dueAt: new Date('2026-03-11T17:31:00.000Z'),
       })
 
-      const result = await processDueDomainEventById(testServices, eventId, {
-        lockedBy: 'agent-test',
-      })
+      const result = await processDueDomainEventById(testServices, eventId)
 
       expect(result).toBe('processed')
       expect(await eventExists(eventId)).toBe(false)
@@ -279,7 +196,6 @@ describe('processDueDomainEventById', () => {
       const testServices = createTestServices({
         domainEventHandlers: {
           [eventType]: registerDomainEventHandler({
-            requiresStationLock: false,
             parsePayload() {
               return null
             },
@@ -300,9 +216,7 @@ describe('processDueDomainEventById', () => {
         dueAt: new Date('2026-03-11T17:32:00.000Z'),
       })
 
-      const result = await processDueDomainEventById(testServices, eventId, {
-        lockedBy: 'agent-test',
-      })
+      const result = await processDueDomainEventById(testServices, eventId)
 
       expect(result).toBe('processed')
       expect(handleCalled).toBe(false)
@@ -313,86 +227,7 @@ describe('processDueDomainEventById', () => {
   )
 
   it.runIf(process.env.RUN_DB_TESTS === '1')(
-    'respects lock policy metadata in registry handlers',
-    async () => {
-      await clearTestDatabase()
-
-      const stationId = '00000000-0000-0000-0000-000000000143'
-      const playerId = '00000000-0000-0000-0000-000000000043'
-      const lockedEventId = '00000000-0000-0000-0000-000000000343'
-      const unlockedEventId = '00000000-0000-0000-0000-000000000344'
-      const lockedType = 'tests.domain-events.locked.v1'
-      const unlockedType = 'tests.domain-events.unlocked.v1'
-      await seedStation(stationId, playerId)
-
-      let lockedHandleCalls = 0
-      let unlockedHandleCalls = 0
-      const testServices = createTestServices({
-        clock: createTestClock(new Date('2026-03-11T18:33:01.000Z')),
-        domainEventHandlers: {
-          [lockedType]: registerDomainEventHandler({
-            requiresStationLock: true,
-            parsePayload: parseValuePayload,
-            async handle(input) {
-              lockedHandleCalls += 1
-              await input.tx.delete(domainEvents).where(eq(domainEvents.id, input.eventId))
-            },
-          }),
-          [unlockedType]: registerDomainEventHandler({
-            requiresStationLock: false,
-            parsePayload: parseValuePayload,
-            async handle(input) {
-              unlockedHandleCalls += 1
-              await input.tx.delete(domainEvents).where(eq(domainEvents.id, input.eventId))
-            },
-          }),
-        },
-      })
-
-      await pool.query(
-        `insert into simulation_locks (station_id, locked_by, locked_at, expires_at)
-       values ($1, $2, $3, $4)`,
-        [
-          stationId,
-          'other-agent',
-          new Date('2026-03-11T18:33:00.000Z'),
-          new Date('2026-03-11T18:33:30.000Z'),
-        ],
-      )
-
-      await insertDomainEvent({
-        eventId: lockedEventId,
-        stationId,
-        eventType: lockedType,
-        payload: { value: 1 },
-        dueAt: new Date('2026-03-11T18:33:00.000Z'),
-      })
-      await insertDomainEvent({
-        eventId: unlockedEventId,
-        stationId,
-        eventType: unlockedType,
-        payload: { value: 2 },
-        dueAt: new Date('2026-03-11T18:33:00.000Z'),
-      })
-
-      const lockedResult = await processDueDomainEventById(testServices, lockedEventId, {
-        lockedBy: 'agent-test',
-      })
-      expect(lockedResult).toBe('lock_contended')
-      expect(lockedHandleCalls).toBe(0)
-      expect(await eventExists(lockedEventId)).toBe(true)
-
-      const unlockedResult = await processDueDomainEventById(testServices, unlockedEventId, {
-        lockedBy: 'agent-test',
-      })
-      expect(unlockedResult).toBe('processed')
-      expect(unlockedHandleCalls).toBe(1)
-      expect(await eventExists(unlockedEventId)).toBe(false)
-    },
-  )
-
-  it.runIf(process.env.RUN_DB_TESTS === '1')(
-    'keeps event pending on lock contention then finalizes after lock is released',
+    'waits for the transaction that holds the station lock, then finalizes the upgrade',
     async () => {
       await clearTestDatabase()
 
@@ -423,47 +258,34 @@ describe('processDueDomainEventById', () => {
           new Date(upgradeStartedAt.getTime() + 1_000),
         ],
       )
-      await pool.query(
-        `insert into simulation_locks (station_id, locked_by, locked_at, expires_at)
-         values ($1, $2, $3, $4)`,
-        [
-          stationId,
-          'other-agent',
-          new Date('2026-03-11T18:10:01.000Z'),
-          new Date('2026-03-11T18:10:31.000Z'),
-        ],
-      )
-
       const clock = createTestClock(new Date('2026-03-11T18:10:02.000Z'))
       const processingServices = createTestServices({ clock })
-      const lockContended = await processDueDomainEventById(processingServices, eventId, {
-        lockedBy: 'agent-a',
-      })
-      expect(lockContended).toBe('lock_contended')
 
-      const [buildingDuringLock] = (
-        await pool.query<{ level: number; upgrade_started_at: Date | null }>(
-          `select level, upgrade_started_at from station_buildings where id = $1 limit 1`,
-          [buildingId],
-        )
-      ).rows
-      expect(buildingDuringLock?.level).toBe(1)
-      expect(buildingDuringLock?.upgrade_started_at).not.toBeNull()
+      // Another transaction (a command, or a worker running another event of the station) holds
+      // the station lock. The processor waits for it instead of giving up.
+      const holder = await holdStationLock(stationId)
+      let processing: Promise<ProcessDomainEventResult>
+      try {
+        processing = processDueDomainEventById(processingServices, eventId)
+        await waitUntilBlockedBy(holder.pid)
 
-      const [eventDuringLock] = (
-        await pool.query<{ id: string }>(`select id from domain_events where id = $1 limit 1`, [
-          eventId,
-        ])
-      ).rows
-      expect(eventDuringLock?.id).toBe(eventId)
+        const [buildingDuringLock] = (
+          await pool.query<{ level: number; upgrade_started_at: Date | null }>(
+            `select level, upgrade_started_at from station_buildings where id = $1 limit 1`,
+            [buildingId],
+          )
+        ).rows
+        expect(buildingDuringLock?.level).toBe(1)
+        expect(buildingDuringLock?.upgrade_started_at).not.toBeNull()
+        expect(await eventExists(eventId)).toBe(true)
 
-      await pool.query(`delete from simulation_locks where station_id = $1`, [stationId])
+        // Time passes while the processor waits. The journal entry is still dated at the due time.
+        clock.advance(1_000)
+      } finally {
+        await holder.commit()
+      }
 
-      clock.advance(1_000)
-      const processed = await processDueDomainEventById(processingServices, eventId, {
-        lockedBy: 'agent-a',
-      })
-      expect(processed).toBe('processed')
+      expect(await processing).toBe('processed')
 
       const [buildingAfterProcess] = (
         await pool.query<{ level: number; upgrade_started_at: Date | null }>(

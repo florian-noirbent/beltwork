@@ -1,5 +1,6 @@
-import { eq, sql } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { asteroid, miningOperations, stations } from '../../../db/schema.js'
+import { lockMiningOperationRow } from '../../../db/row-locks.js'
 import type { AppServices } from '../../../types/api.js'
 import {
   parseMiningOperationPhasePayload,
@@ -19,12 +20,9 @@ export const stationMiningCompletedEventHandler: DomainEventHandlerDefinition<
   MiningOperationPhasePayload,
   AppServices
 > = {
-  requiresStationLock: false,
   parsePayload: parseMiningOperationPhasePayload,
   async handle(input) {
-    await input.tx.execute(
-      sql`select id from mining_operations where id = ${input.payload.operationId} and station_id = ${input.stationId} for update`,
-    )
+    await lockMiningOperationRow(input.tx, input.payload.operationId, input.stationId)
 
     const [operationRow] = await input.tx
       .select({

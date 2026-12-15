@@ -59,13 +59,20 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
 
 ### `buildings.json`: station building definitions and scaling
 
-- `defaults`: default max level and upgrade multipliers. Descriptive.
+- `defaults`: default max level and upgrade multipliers. Descriptive. The multipliers are at
+  least 1.
 - `buildings[]`:
   - identity: `id`, `name`, `icon`, `icon_visual_description`, `description`, `enabled`;
-  - construction: `max_level`, `unlock_prereqs` (`station_level_min`, `buildings_required` as
-    `"<building_id>:<level>"`), `base_build_cost` (resource id to whole units),
-    `base_build_time_sec`, `upgrade_curve`. Descriptive: building is free and instant, and an
-    upgrade is free and takes a fixed 60 seconds set in the API code;
+  - construction: `max_level`, `unlock_prereqs` (`buildings_required` as
+    `"<building_id>:<level>"`; there is no station level, decision D5), `base_build_cost`
+    (resource id to whole units; never credits), `base_build_time_sec`, `upgrade_curve`
+    (`cost_multiplier_per_level` and `time_multiplier_per_level`, each at least 1). Level `n`
+    costs `base_build_cost * cost_multiplier_per_level ^ (n - 1)` per resource, rounded up to a
+    whole unit, and takes `base_build_time_sec * time_multiplier_per_level ^ (n - 1)`, rounded up
+    to a whole second ([ADR-0005](../docs/adr/0005-construction-rules.md)). The domain computes
+    these values (`packages/domain/src/construction/`), but no route applies them yet: building is
+    free and instant, and an upgrade is free and takes a fixed 60 seconds set in the API code,
+    until roadmap items `P2-03` and `P2-04`;
   - energy and heat: `power_rules`, `heat_rules` (negative values generate power or remove heat).
     Descriptive;
   - `operational_rules`: optional `consumes_per_sec` (upkeep, descriptive) and `rig` (mining rig
@@ -75,6 +82,10 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
     `add_value`. The stepped form counts discrete things, so its `base` is a whole number of zero
     or more and its `add_value` a whole number of one or more. Used by: mining rig slots (the
     stat named by `asteroids.json` `mining_rules.rig_slot_stat`, which must use the stepped form).
+    The factory stats `production_speed_multiplier` (refinery and assembler) and
+    `blueprint_efficiency_multiplier` (refinery) are descriptive until roadmap item `P3-02`
+    applies them as [ADR-0006](../docs/adr/0006-factory-jobs.md) specifies: speed shortens a
+    cycle, and efficiency raises its output.
 - Used by: journal text (`name`), mining (the `mining_docks` rig and rig slots).
 - `icon_master_prompt`, `icon_output_background`: icon generation.
 
@@ -85,6 +96,11 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
   `base_duration_sec`, `base_power_kw`, `base_heat_hps`, `unlock_prereqs.building_level_min`.
   Descriptive: production is not built yet.
 - `global_rules`: blueprint mode behaviour, `speed_scaling_stat`, `duration_formula`. Descriptive.
+- The production rules are in [ADR-0006](../docs/adr/0006-factory-jobs.md). Under that record the
+  player chooses continuous or batch mode for any blueprint when starting a job, so the blueprint
+  `mode` and the two mode behaviour strings of `global_rules` no longer apply. Roadmap item `P3-02`
+  deletes them, adds `global_rules.efficiency_scaling_stat`, and rewrites `duration_formula` to the
+  formula of the record.
 - `icon_master_prompt`, `icon_output_background`: icon generation.
 
 ### `asteroids.json`: asteroid templates and mining balancing inputs
