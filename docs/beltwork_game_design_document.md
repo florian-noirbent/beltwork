@@ -134,7 +134,7 @@ Constructing a building and upgrading it cost resources and time, and both grow 
 
 - Assembler (factory) - convert component into advanced components - level up: faster cycles - consume energy
 
-- Mining Docks - send mining operation - Level up: Increase the max mining rig and mining efficiency - consume power while a rig is out, and for each active rig. A launch needs the power to carry the docks and its rig (decision D34, recommended and put to the owner)
+- Mining Docks - send mining operation - Level up: Increase the max mining rig and mining efficiency - consume power while a rig is out, and for each active rig. Whether a launch needs the power to carry the docks and its rig is a config rule, `launch_power_check`, that the balancing pass decides (decision D34, decided by the owner on 2026-12-15)
 
 - Trade Dock - sends freighters to the trading hubs and to the Aldrin Cycler - level up: more freighters, lower commission (down to a floor), and from a set level deliveries to planetary contracts (section 7.4)
 
@@ -206,17 +206,17 @@ Credits leave the game through:
 
 - the bid/ask spread and the sales commission at hubs. The Trade Dock lowers the commission, but never below a floor of a few percent;
 
-  > **D22, open.** The roadmap lowers the commission with the Trade Dock level and lists a floor under the commission as possible and not planned (roadmap section 15, "Further credit sinks"). The floor is a question for the owner: it stays in this document until the owner settles it.
+  > **D22, decided on 2026-12-15 for the floor.** The owner made the floor a config value: `min_commission_rate` in `hubs.json`, added by `P6-07`. The commission of a sale is the larger of the Trade Dock level's rate and this floor, and the balancing pass (`P7-12`) sets the floor, which may be zero ([ADR-0009](adr/0009-hub-markets.md), section 7).
 
 - a few hub-exclusive goods, made by Mars or the Moon, that upper upgrades need and players cannot produce. Players buy them with credits at the hubs.
 
-  > **D8, decided on 2026-12-14.** The roadmap names the spread and the commission as the only sinks of credits and plans no hub-exclusive goods (roadmap section 12, "Delivery contracts design", point 9). This sink is a question for the owner: it stays in this document until the owner settles it.
+  > **D8, decided on 2026-12-15 for these goods.** The owner made them a config choice: a hub commodity whose `hub_buys` is false is sold by the hub and never bought (`P6-12`), and a resource that no recipe makes and no asteroid holds can be listed that way. The balancing pass (`P7-12`) decides whether any such goods exist and which upgrades need them ([ADR-0009](adr/0009-hub-markets.md), section 1).
 
 The spread alone is not enough: it scales with trade volume, not with income, so a self-sufficient player barely pays it.
 
 **Measurement.** Every ledger entry kind is tagged as a faucet, a sink or a transfer. The game tracks money supply per active player, faucet and sink totals by kind, and money velocity. The starting target is sinks at 80 to 100% of faucets over a trailing 7 days.
 
-> **D8, decided on 2026-12-14.** Credits are for trading and are not a building cost, so the money supply grows with the contract rewards by design. The roadmap measures these figures and sets no target for the ratio of sinks to faucets (roadmap section 12, "Delivery contracts design", point 9, and [ADR-0008](adr/0008-currency-and-ledger.md)). The target is a question for the owner: this paragraph stays until the owner settles it.
+> **D8, decided on 2026-12-15 for the target.** The target is a config value, not a fixed rule: the optional `sink_faucet_target` of `contracts.json` (`P6-14`). The balancing pass (`P7-12`) decides whether to set one and its range, and the economy harness (`P7-06`) and the final balance pass (`P8-08`) measure the ratio against it ([ADR-0008](adr/0008-currency-and-ledger.md)). Credits are for trading and are not a building cost (decided on 2026-12-14), so without enough of the configurable sinks the money supply grows with the contract rewards.
 
 ### 7.4 Planetary Contracts (Mars and Moon)
 

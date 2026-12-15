@@ -2,6 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-15
+- **Amended:** 2026-12-15 (goods that only hubs sell and a floor under the commission become config
+  values: sections 1, 2 and 7)
 - **Roadmap decision:** D9 (market mechanism), D10 (market geography), D11 (delivery of traded
   goods), D13 (guest accounts and trading), D19 (when the price of a trade is fixed), D20
   (recalling a committed trip), D21 (hub stock over time) and D22 (station building for trade)
@@ -73,6 +75,7 @@ trades. A hub does not trade a commodity it does not list. For each commodity th
 | `base_price`   | `P0`     | The spot price at `S0`, in credits, a positive integer.                          |
 | `elasticity`   | `k`      | How fast the price moves with the stock. `k > 0`.                                |
 | `spread`       | `spread` | The gap between ask and bid, as a fraction of the spot price. `0 <= spread < 2`. |
+| `hub_buys`     |          | Optional, default true. False: the hub sells the commodity and never buys it.    |
 
 The current stock `S` is not config. It is runtime state in `hub_commodities`, a whole number of
 units stored as `bigint`, seeded at `target_stock` by the world bootstrap. It changes only when a
@@ -82,6 +85,17 @@ to it. The parameters differ from hub to hub, so one commodity has a different p
 and choosing where to haul is the trading game (D10). Base prices are set around the
 `base_value_credits` of the resource, which `P6-10a` multiplies by 100 so that the cheapest unit is
 worth about 100 credits.
+
+**Amendment of 2026-12-15: goods that only hubs sell.** The game design document proposed goods made
+by Mars or the Moon that players cannot produce and buy with credits, as a sink. The owner answered:
+"all that these values are configureable and will be answered by the game design agent that is
+planned in the roadmap". `P6-12` therefore adds `hub_buys` to the commodity config. A commodity
+whose `hub_buys` is false is one the hub sells and never buys: the largest quantity the hub can
+still buy of it is zero, and a sale line of it is refused with `commodity_not_traded`. A resource that no recipe makes and no
+asteroid holds, listed only with `hub_buys` false, is a good that only hubs sell. Its stock only
+falls from its seed, because nothing else changes a stock (D21), so the credits it takes in are
+bounded by the seed. The balancing pass (`P7-12`) decides whether any such goods exist; the first
+config has none.
 
 ### 2. Price
 
@@ -105,8 +119,8 @@ the player buys q:   S -> S - q    cost       = ceil((1 + spread / 2) * value(S 
 on a sale line                     commission = ceil(proceeds * commission_rate)
 ```
 
-The commission rate comes from the station's Trade Dock level (section 7). No commission is taken on
-a purchase.
+The commission rate comes from the station's Trade Dock level and the floor under it (section 7).
+No commission is taken on a purchase.
 
 **Volume moves the price.** The average price of a sale falls as `q` grows, and the next trader
 starts from the new stock. With `P0 = 100`, `S0 = 10,000`, `k = 1` and `spread = 0.1`, selling 1,000
@@ -296,10 +310,18 @@ Trade Dock, so that "hub" always means the map entity. A station needs it to tra
 `buildings.json` (`P6-07`) gives the freighter (`operational_rules.freighter`: `cargo_units` and
 `move_speed_units_per_min`) and, per level, `max_active_freighters` and `commission_rate`. A higher
 level gives more freighters and a commission that never rises. Like every building it costs
-resources and time, never credits (ADR-0008). It is not part of the pre-built core of a new station
+resources and time, never credits (ADR-0008). The commission rate of a sale is the larger of the
+level's `commission_rate` and `min_commission_rate`, a top-level value of `gameconfig/hubs.json`
+(see the amendment below). It is not part of the pre-built core of a new station
 (D14), and its first level is priced so that a new player reaches it in the first session. The
 alternative, no building and one freighter for every station, is D22 option (b), and the owner has
 not confirmed the choice.
+
+**Amendment of 2026-12-15: a floor under the commission.** The game design document asked for a
+commission that never falls below a few percent. The owner answered, with the same words as in
+section 1, that it is a config value. `P6-07` adds `min_commission_rate` to `gameconfig/hubs.json`,
+in `[0, 1)`, with the working value 0 (no floor), and the domain function that gives the rate of a
+sale applies it. The balancing pass (`P7-12`) sets its value.
 
 ### 8. Locks
 
