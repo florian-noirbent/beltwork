@@ -9,6 +9,7 @@ import {
   stations,
 } from '../../db/schema.js'
 import type { Tx } from '../../db/client.js'
+import { lockAsteroidRow } from '../../db/row-locks.js'
 import type { MiningDockRigConfig } from '../mining-config.service.js'
 import { STATION_MINING_RIG_RETURNED_EVENT_TYPE } from '../mining.service.js'
 
@@ -110,7 +111,8 @@ export async function transitionToReturningAndEnqueue(
 }
 
 /**
- * Takes up to `deltaQuantity` units from an asteroid, under a row lock.
+ * Takes up to `deltaQuantity` units from an asteroid, under the asteroid's row lock
+ * (`lockAsteroidRow`).
  *
  * @param tx Transaction of the event handler.
  * @param asteroidId Asteroid to mine.
@@ -129,7 +131,7 @@ export async function decrementAsteroidRemainingUnits(
     return { appliedDelta: 0, remainingUnits: null }
   }
 
-  await tx.execute(sql`select id from asteroid where id = ${asteroidId} for update`)
+  await lockAsteroidRow(tx, asteroidId)
   const [asteroidRow] = await tx
     .select({
       remainingUnits: asteroid.remainingUnits,

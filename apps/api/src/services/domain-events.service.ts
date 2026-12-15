@@ -1,31 +1,18 @@
-import { and, asc, eq, inArray, isNull, lte, sql } from 'drizzle-orm'
-import { domainEvents, simulationLocks } from '../db/schema.js'
+import { and, asc, eq, inArray, isNull, lte } from 'drizzle-orm'
+import { withStationLock } from '../db/row-locks.js'
+import { domainEvents } from '../db/schema.js'
 import type { AppServices } from '../types/api.js'
 import type {
   DomainEventHandlerRegistry,
   RegisteredDomainEventHandler,
 } from './domain-events/types.js'
 
-export const DEFAULT_STATION_LOCK_LEASE_MS = 30_000
-
 type DomainEventDueRow = {
   id: string
   dueAt: Date
 }
 
-export type ProcessDomainEventResult = 'processed' | 'missing' | 'lock_contended' | 'not_due'
-
-type ProcessDueDomainEventByIdOptions = {
-  lockedBy: string
-  lockLeaseMs?: number
-}
-
-type StationLeaseLockInput = {
-  stationId: string
-  lockedBy: string
-  now: Date
-  leaseMs: number
-}
+export type ProcessDomainEventResult = 'processed' | 'missing' | 'not_due'
 
 function resolveHandlerRegistry(services: AppServices): DomainEventHandlerRegistry<AppServices> {
   return services.domainEventHandlers ?? {}
@@ -45,11 +32,6 @@ async function deleteDomainEventById(services: AppServices, eventId: string): Pr
 /** Whether an event's `due_at` is still after the services' clock time. */
 function isNotDueYet(services: AppServices, dueAt: Date): boolean {
   return dueAt.getTime() > services.clock.now().getTime()
-}
-
-function lockLeaseMsFromOptions(options: ProcessDueDomainEventByIdOptions): number {
-  const leaseMs = options.lockLeaseMs ?? DEFAULT_STATION_LOCK_LEASE_MS
-  return Math.max(1_000, leaseMs)
 }
 
 export async function prefetchDueEventsWindow(
@@ -81,57 +63,27 @@ export async function prefetchDueEventsWindow(
     .limit(clampedLimit)
 }
 
-export async function acquireStationLeaseLock(
-  services: AppServices,
-  input: StationLeaseLockInput,
-): Promise<boolean> {
-  const expiresAt = new Date(input.now.getTime() + input.leaseMs)
-  const queryResult = (await services.db.execute(sql`
-    insert into simulation_locks ("station_id", "locked_by", "locked_at", "expires_at")
-    values (${input.stationId}, ${input.lockedBy}, ${input.now}, ${expiresAt})
-    on conflict ("station_id") do update
-      set "locked_by" = excluded."locked_by",
-          "locked_at" = excluded."locked_at",
-          "expires_at" = excluded."expires_at"
-    where simulation_locks."expires_at" <= ${input.now}
-    returning "station_id"
-  `)) as { rows?: unknown[] }
-
-  return (queryResult.rows?.length ?? 0) > 0
-}
-
-export async function releaseStationLeaseLock(
-  services: AppServices,
-  stationId: string,
-  lockedBy: string,
-): Promise<boolean> {
-  const releasedRows = await services.db
-    .delete(simulationLocks)
-    .where(and(eq(simulationLocks.stationId, stationId), eq(simulationLocks.lockedBy, lockedBy)))
-    .returning({
-      stationId: simulationLocks.stationId,
-    })
-
-  return releasedRows.length > 0
-}
-
 /**
  * Runs the handler of one domain event in its own transaction. The handler gets the event's
  * `due_at` as `effectiveAt`, whatever the time is when it runs; the services' clock is read only
- * to check that the event is due and for the station lease. An event whose `due_at` is still after
- * the clock time is left untouched. Events with no station, no handler or an invalid payload are
- * logged and deleted.
+ * to check that the event is due. An event whose `due_at` is still after the clock time is left
+ * untouched. Events with no station, no handler or an invalid payload are logged and deleted.
+ *
+ * Lock order (ADR-0003). The event's `station_id` never changes, so it is read without a lock.
+ * The first statement of the transaction then takes the station lock with `withStationLock`, and
+ * only after it the event row is read again, run and deleted. A command for the same station, a
+ * recall that deletes this event for example, therefore runs strictly before or after the
+ * handler, and the two cannot deadlock. If the row is gone or no longer due once the station lock
+ * is held, another transaction changed it while this one waited, and nothing runs.
  *
  * @param services App services.
  * @param eventId Event to process.
- * @param options Lease owner and duration.
- * @returns `processed`, `missing` when the row is gone, `not_due` when its `due_at` is after the
- *   clock time, or `lock_contended` when another worker holds the station lease.
+ * @returns `processed`, `missing` when the row is gone, or `not_due` when its `due_at` is after
+ *   the clock time.
  */
 export async function processDueDomainEventById(
   services: AppServices,
   eventId: string,
-  options: ProcessDueDomainEventByIdOptions,
 ): Promise<ProcessDomainEventResult> {
   const registry = resolveHandlerRegistry(services)
 
@@ -139,7 +91,6 @@ export async function processDueDomainEventById(
     .select({
       id: domainEvents.id,
       stationId: domainEvents.stationId,
-      eventType: domainEvents.eventType,
       dueAt: domainEvents.dueAt,
     })
     .from(domainEvents)
@@ -154,101 +105,63 @@ export async function processDueDomainEventById(
     return 'not_due'
   }
 
-  if (!eventRow.stationId) {
+  const stationId = eventRow.stationId
+  if (!stationId) {
     services.logger.warn({ eventId: eventRow.id }, 'domain_event_invalid_station_id')
     await deleteDomainEventById(services, eventRow.id)
     return 'processed'
   }
 
-  const handler = resolveHandler(registry, eventRow.eventType)
-  if (!handler) {
-    services.logger.warn(
-      { eventId: eventRow.id, eventType: eventRow.eventType },
-      'domain_event_unsupported_type',
-    )
-    await deleteDomainEventById(services, eventRow.id)
-    return 'processed'
-  }
+  return services.db.transaction(async (tx): Promise<ProcessDomainEventResult> => {
+    // A deleted station takes its events with it (`ON DELETE CASCADE`), so the read below finds
+    // nothing when the station is gone.
+    await withStationLock(tx, stationId)
 
-  const stationId = eventRow.stationId
-  const requiresStationLock = handler.requiresStationLock
-  let lockAcquired = false
-
-  if (requiresStationLock) {
-    lockAcquired = await acquireStationLeaseLock(services, {
-      stationId,
-      lockedBy: options.lockedBy,
-      now: services.clock.now(),
-      leaseMs: lockLeaseMsFromOptions(options),
-    })
-
-    if (!lockAcquired) {
-      return 'lock_contended'
-    }
-  }
-
-  let result: ProcessDomainEventResult = 'processed'
-  try {
-    await services.db.transaction(async (tx) => {
-      const [lockedEvent] = await tx
-        .select({
-          id: domainEvents.id,
-          stationId: domainEvents.stationId,
-          eventType: domainEvents.eventType,
-          payloadJson: domainEvents.payloadJson,
-          dueAt: domainEvents.dueAt,
-        })
-        .from(domainEvents)
-        .where(eq(domainEvents.id, eventRow.id))
-        .limit(1)
-
-      if (!lockedEvent) {
-        return
-      }
-
-      if (isNotDueYet(services, lockedEvent.dueAt)) {
-        result = 'not_due'
-        return
-      }
-
-      if (!lockedEvent.stationId) {
-        services.logger.warn({ eventId: lockedEvent.id }, 'domain_event_invalid_station_id')
-        await tx.delete(domainEvents).where(eq(domainEvents.id, lockedEvent.id))
-        return
-      }
-
-      const lockedHandler = resolveHandler(registry, lockedEvent.eventType)
-      if (!lockedHandler) {
-        services.logger.warn(
-          { eventId: lockedEvent.id, eventType: lockedEvent.eventType },
-          'domain_event_unsupported_type',
-        )
-        await tx.delete(domainEvents).where(eq(domainEvents.id, lockedEvent.id))
-        return
-      }
-
-      const handleEvent = lockedHandler.preparePayload(lockedEvent.payloadJson)
-      if (!handleEvent) {
-        services.logger.warn({ eventId: lockedEvent.id }, 'domain_event_invalid_payload')
-        await tx.delete(domainEvents).where(eq(domainEvents.id, lockedEvent.id))
-        return
-      }
-
-      await handleEvent({
-        tx,
-        services,
-        eventId: lockedEvent.id,
-        stationId: lockedEvent.stationId,
-        effectiveAt: lockedEvent.dueAt,
+    const [lockedEvent] = await tx
+      .select({
+        id: domainEvents.id,
+        eventType: domainEvents.eventType,
+        payloadJson: domainEvents.payloadJson,
+        dueAt: domainEvents.dueAt,
       })
-    })
-  } finally {
-    if (lockAcquired) {
-      await releaseStationLeaseLock(services, stationId, options.lockedBy)
-    }
-  }
+      .from(domainEvents)
+      .where(and(eq(domainEvents.id, eventRow.id), eq(domainEvents.stationId, stationId)))
+      .limit(1)
 
-  return result
+    if (!lockedEvent) {
+      return 'missing'
+    }
+
+    if (isNotDueYet(services, lockedEvent.dueAt)) {
+      return 'not_due'
+    }
+
+    const handler = resolveHandler(registry, lockedEvent.eventType)
+    if (!handler) {
+      services.logger.warn(
+        { eventId: lockedEvent.id, eventType: lockedEvent.eventType },
+        'domain_event_unsupported_type',
+      )
+      await tx.delete(domainEvents).where(eq(domainEvents.id, lockedEvent.id))
+      return 'processed'
+    }
+
+    const handleEvent = handler.preparePayload(lockedEvent.payloadJson)
+    if (!handleEvent) {
+      services.logger.warn({ eventId: lockedEvent.id }, 'domain_event_invalid_payload')
+      await tx.delete(domainEvents).where(eq(domainEvents.id, lockedEvent.id))
+      return 'processed'
+    }
+
+    await handleEvent({
+      tx,
+      services,
+      eventId: lockedEvent.id,
+      stationId,
+      effectiveAt: lockedEvent.dueAt,
+    })
+    return 'processed'
+  })
 }
 
 /**
@@ -266,9 +179,7 @@ export async function processDueDomainEventsOnce(
   let processedCount = 0
 
   for (const event of dueEvents) {
-    const result = await processDueDomainEventById(services, event.id, {
-      lockedBy: `domain-events-once:${process.pid}`,
-    })
+    const result = await processDueDomainEventById(services, event.id)
     if (result === 'processed') {
       processedCount += 1
     }

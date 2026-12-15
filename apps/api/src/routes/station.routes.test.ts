@@ -1,3 +1,4 @@
+import type { LightMyRequestResponse } from 'fastify'
 import { describe, expect, it } from 'vitest'
 import { pool } from '../db/client.js'
 import { processDueDomainEventsOnce } from '../services/domain-events.service.js'
@@ -7,6 +8,7 @@ import { buildTestServer, buildTestServerWithServices } from '../test/testServer
 import type { ApiErrorResponse, StationSnapshotResponse } from '@beltwork/contracts'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
+import { holdStationLock, waitUntilBlockedBy } from '../test/rowLocks.js'
 
 /**
  * `expect.any(String)` typed as `unknown`, so it can sit inside typed expected objects without
@@ -380,12 +382,13 @@ describe('station routes', () => {
       expect(stationResponse.statusCode).toBe(200)
       const stationId = stationResponse.json<StationSnapshotResponse>().id
 
-      const lockClient = await pool.connect()
+      // Both builds wait for a transaction that holds the station lock, then run one after the
+      // other: the second sees the slot taken.
+      const holder = await holdStationLock(stationId)
+      let buildOnePromise: Promise<LightMyRequestResponse>
+      let buildTwoPromise: Promise<LightMyRequestResponse>
       try {
-        await lockClient.query('begin')
-        await lockClient.query('select id from stations where id = $1 for update', [stationId])
-
-        const buildOnePromise = app.inject({
+        buildOnePromise = app.inject({
           method: 'POST',
           url: '/v1/station/buildings',
           headers: {
@@ -397,7 +400,7 @@ describe('station routes', () => {
           },
         })
 
-        const buildTwoPromise = app.inject({
+        buildTwoPromise = app.inject({
           method: 'POST',
           url: '/v1/station/buildings',
           headers: {
@@ -409,43 +412,35 @@ describe('station routes', () => {
           },
         })
 
-        await new Promise<void>((resolve) => {
-          setTimeout(resolve, 50)
-        })
-        await lockClient.query('commit')
-
-        const [buildOneResponse, buildTwoResponse] = await Promise.all([
-          buildOnePromise,
-          buildTwoPromise,
-        ])
-        const responses = [buildOneResponse, buildTwoResponse]
-        const successResponses = responses.filter((response) => response.statusCode === 200)
-        const conflictResponses = responses.filter((response) => response.statusCode === 409)
-
-        expect(successResponses).toHaveLength(1)
-        expect(conflictResponses).toHaveLength(1)
-        expect(conflictResponses[0]?.json()).toEqual({ error: 'slot_occupied' })
-
-        const finalSnapshotResponse = await app.inject({
-          method: 'GET',
-          url: '/v1/station',
-          headers: {
-            cookie: cookiePair,
-          },
-        })
-
-        expect(finalSnapshotResponse.statusCode).toBe(200)
-        const finalSnapshot = finalSnapshotResponse.json<StationSnapshotResponse>()
-        expect(finalSnapshot.buildings).toHaveLength(1)
-        expect(finalSnapshot.buildings[0]).toMatchObject({ slot_index: 1 })
+        await waitUntilBlockedBy(holder.pid, 2)
       } finally {
-        try {
-          await lockClient.query('rollback')
-        } catch {
-          // The transaction may already be closed; releasing the client is enough.
-        }
-        lockClient.release()
+        await holder.commit()
       }
+
+      const [buildOneResponse, buildTwoResponse] = await Promise.all([
+        buildOnePromise,
+        buildTwoPromise,
+      ])
+      const responses = [buildOneResponse, buildTwoResponse]
+      const successResponses = responses.filter((response) => response.statusCode === 200)
+      const conflictResponses = responses.filter((response) => response.statusCode === 409)
+
+      expect(successResponses).toHaveLength(1)
+      expect(conflictResponses).toHaveLength(1)
+      expect(conflictResponses[0]?.json()).toEqual({ error: 'slot_occupied' })
+
+      const finalSnapshotResponse = await app.inject({
+        method: 'GET',
+        url: '/v1/station',
+        headers: {
+          cookie: cookiePair,
+        },
+      })
+
+      expect(finalSnapshotResponse.statusCode).toBe(200)
+      const finalSnapshot = finalSnapshotResponse.json<StationSnapshotResponse>()
+      expect(finalSnapshot.buildings).toHaveLength(1)
+      expect(finalSnapshot.buildings[0]).toMatchObject({ slot_index: 1 })
     },
   )
 

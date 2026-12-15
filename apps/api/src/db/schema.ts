@@ -310,18 +310,6 @@ export const playerJournalEntries = pgTable(
 )
 
 /**
- * Per-station locks used for simulation coordination.
- */
-export const simulationLocks = pgTable('simulation_locks', {
-  stationId: uuid('station_id')
-    .primaryKey()
-    .references(() => stations.id, { onDelete: 'cascade' }),
-  lockedBy: text('locked_by').notNull(),
-  lockedAt: timestamp('locked_at', { withTimezone: true }).defaultNow().notNull(),
-  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-})
-
-/**
  * Login sessions and lifecycle metadata for authenticated players.
  */
 export const sessions = pgTable(

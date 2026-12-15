@@ -5,7 +5,6 @@ import { pool } from '../db/client.js'
 const testTables = [
   'player_identities',
   'sessions',
-  'simulation_locks',
   'player_journal_entries',
   'domain_events',
   'factory_jobs',
