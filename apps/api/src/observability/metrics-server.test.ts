@@ -1,3 +1,4 @@
+import { connect } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createTestLogger } from '../test/testLogger.js'
 import { isAuthorizedScrape } from './metrics-auth.js'
@@ -64,6 +65,29 @@ describe('startMetricsServer', () => {
     expect(elsewhere.status).toBe(404)
     expect(await elsewhere.json()).toEqual({ error: 'not_found' })
     expect(wrongMethod.status).toBe(404)
+  })
+
+  it('answers 404 to a request target that is not a URL, and keeps serving', async () => {
+    const { url } = await start('scrape-token')
+    const { port } = new URL(url)
+
+    // `fetch` normalises its URL, so the raw request line is written to a socket.
+    const answer = await new Promise<string>((resolve, reject) => {
+      const socket = connect(Number(port), '127.0.0.1', () => {
+        socket.write('GET // HTTP/1.1\r\nHost: metrics\r\nConnection: close\r\n\r\n')
+      })
+      let received = ''
+      socket.on('data', (chunk) => (received += String(chunk)))
+      socket.on('close', () => resolve(received))
+      socket.on('error', reject)
+    })
+    const next = await fetch(`${url}/metrics?debug=1`, {
+      headers: { authorization: 'Bearer scrape-token' },
+    })
+
+    expect(answer).toMatch(/^HTTP\/1\.1 404 /)
+    expect(answer).toContain('{"error":"not_found"}')
+    expect(next.status).toBe(200)
   })
 
   it('answers 500 and logs when the metrics cannot be rendered', async () => {

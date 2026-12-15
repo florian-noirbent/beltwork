@@ -37,7 +37,11 @@ function sendJson(response: ServerResponse, status: number, body: object): void 
  * {"error":"unauthorized"}` without the token, `404 {"error":"not_found"}` on any other method or
  * path. A failed render answers `500 {"error":"internal_error"}` and is logged.
  *
- * It uses `node:http` rather than Fastify, since it serves one route with no input.
+ * It uses `node:http` rather than Fastify, since it serves one route with no input. Nothing a
+ * request sends can end the process: the path is compared as text (a request target such as `//`
+ * is not a URL that `new URL` parses), any error of `answer` is logged and answered `500`, and an
+ * error of the listening server (no file descriptor left for a connection, for example) is
+ * logged as `metrics_server_error`.
  *
  * @param options Registry, port, host, token and logger.
  * @returns The server, once it listens.
@@ -46,7 +50,7 @@ export async function startMetricsServer(options: MetricsServerOptions): Promise
   const { registry, token, logger } = options
 
   async function answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    const path = new URL(request.url ?? '/', 'http://metrics').pathname
+    const [path] = (request.url ?? '').split('?', 1)
     if (request.method !== 'GET' || path !== METRICS_PATH) {
       sendJson(response, 404, { error: 'not_found' })
       return
@@ -55,18 +59,20 @@ export async function startMetricsServer(options: MetricsServerOptions): Promise
       sendJson(response, 401, { error: 'unauthorized' })
       return
     }
-    try {
-      const body = await registry.render()
-      response.writeHead(200, { 'content-type': PROMETHEUS_CONTENT_TYPE })
-      response.end(body)
-    } catch (error) {
-      logger.error({ err: error }, 'metrics_render_failed')
-      sendJson(response, 500, { error: 'internal_error' })
-    }
+    const body = await registry.render()
+    response.writeHead(200, { 'content-type': PROMETHEUS_CONTENT_TYPE })
+    response.end(body)
   }
 
   const server = createServer((request, response) => {
-    void answer(request, response)
+    answer(request, response).catch((error: unknown) => {
+      logger.error({ err: error }, 'metrics_render_failed')
+      if (response.headersSent) {
+        response.destroy()
+      } else {
+        sendJson(response, 500, { error: 'internal_error' })
+      }
+    })
   })
 
   await new Promise<void>((resolve, reject) => {
@@ -75,6 +81,10 @@ export async function startMetricsServer(options: MetricsServerOptions): Promise
       server.off('error', reject)
       resolve()
     })
+  })
+  // Without a listener, an `error` event of the server would end the process.
+  server.on('error', (error) => {
+    logger.error({ err: error }, 'metrics_server_error')
   })
 
   const { port } = server.address() as AddressInfo
