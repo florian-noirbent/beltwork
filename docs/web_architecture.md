@@ -9,9 +9,9 @@ The web app is a React SPA responsible for:
 
 - Authentication UX (`/login`, Start now, Google sign-in)
 - Authenticated gameplay shell (`/station`, `/journal`, `/map`, `/account`)
-- Station canvas interactions (slot selection, build, upgrade)
+- Station canvas interactions (slot selection, build, upgrade, recall of mining rigs)
 - Journal history rendering
-- Map canvas interactions (pan/zoom/select/scan)
+- Map canvas interactions (pan/zoom/select/scan, sending and recalling mining rigs)
 - Rendering API state and sending player actions back to API
 
 The API remains authoritative. The web app does not simulate game state on its own.
@@ -22,6 +22,7 @@ The API remains authoritative. The web app does not simulate game state on its o
 - React Router (client-side routing)
 - Vite (dev/build)
 - Tailwind CSS utilities
+- `@beltwork/contracts` + Zod (API route contracts; every response is parsed, section 7.4)
 - Vitest + Testing Library (unit/component tests)
 
 Entry point:
@@ -36,6 +37,8 @@ App root:
 
 `apps/web/src` is organized by responsibility:
 
+- `api/`: the HTTP client driven by the route contracts (`contractClient.ts`) and its error
+  classes (`errors.ts`), shared by every feature (section 7.4)
 - `features/`: domain-facing modules (auth, station and journal API/context)
 - `hooks/`: state orchestration hooks (session and station state)
 - `pages/`: route-level screens and page-scoped submodules
@@ -181,7 +184,9 @@ What this feature owns:
 
 Files:
 
-- `api.ts`: station/map HTTP API and response parsing
+- `api.ts`: station, mining and map HTTP calls, through `callRoute` (section 7.4)
+- `snapshotMapping.ts`: maps the parsed station and map bodies to the view models of
+  `types/app.ts`
 - `stationContext.ts`: context object and `StationContextValue` type
 - `StationProvider.tsx`: context provider for station/map state
 - `useStation.ts`: context access hook
@@ -191,6 +196,8 @@ What this feature owns:
 
 - API-to-frontend model mapping (`snake_case` -> `camelCase`)
 - Station build and upgrade calls
+- Mining start and recall calls (`POST /v1/mining/operations`,
+  `PATCH /v1/mining/operations/:operationId`)
 - Map snapshot fetch and asteroid scan call
 - Icon path conventions for resources/buildings/asteroids/stations
 
@@ -198,12 +205,67 @@ What this feature owns:
 
 Files:
 
-- `api.ts`: journal HTTP API and response parsing
+- `api.ts`: journal HTTP call, through `callRoute` (section 7.4)
+- `journalMapping.ts`: maps the parsed journal page body to the view models of `types/app.ts`
 - `journalNotificationsContext.ts`: context object and value type for completion banners
 - `JournalNotificationsProvider.tsx`: detects new journal events after each shell refresh and
   queues banners that dismiss themselves
 - `useJournalNotifications.ts`: context access hook
 - `journalBannerPresentation.ts`: banner theme and category label per event
+
+## 7.4 API Client and Response Types
+
+Response types come from `@beltwork/contracts`, never from the web app. The web app declares no
+type for a request or a response body: each one is the type the package infers from its Zod
+schema (`StationSnapshotResponse` from `stationSnapshotResponseSchema`), and enumerations that are
+part of the wire format (`AuthType`, `StationBuildingStatus`, `MiningOperationStatus`,
+`JournalImportance`, `JournalDateRange`, `JournalEventType`) are imported from the package too.
+`docs/route.md` names the contract and the schemas of every route.
+
+Every HTTP call goes through `callRoute(route, inputs)` in `src/api/contractClient.ts`, with a
+route contract of `apiRoutes`. The contract gives the method and the path, and types the inputs:
+`params`, `query` and `body` are required, with the input type of their schema, exactly when the
+contract declares them. The response is checked against the same contract before anything reads
+it:
+
+- `200`: the body is parsed with the contract's `200` schema and returned with its type.
+- An error status the contract declares, or one of `requestErrorResponses` (errors any request
+  can get, such as `404 not_found` or `500 internal_error`): the body is parsed with the schema
+  of that status, and the call throws `ApiRequestError` (`src/api/errors.ts`) with the `status`
+  and the envelope's `code`. `apiErrorCodeOf(error)` reads the code, for example
+  `google_identity_in_use` in `AccountPage`.
+- A `5xx` that no contract declares (a proxy or gateway error): `ApiRequestError` with no code.
+- Anything else, a body that fails its schema, a body that is not JSON or another undeclared
+  status: the call throws `ApiContractError`, whose `issues` list what failed. The body is never
+  used. `callRoute` also writes the error to the console (`console.error`), since callers show
+  their usual failure state for it and the disagreement would otherwise leave no trace.
+
+Callers treat both errors like any failed request: the station and map loads show their
+`unavailable` state, the journal shows its retry state, and a session bootstrap that fails shows
+the sign-in page. Two auth calls keep their old leniency for error statuses only:
+`bootstrapSession` reads any `ApiRequestError` as signed out, and `logoutSession` ignores one. A
+body that breaks the contract still throws in both.
+
+The `api.ts` of each feature maps the parsed body to the camelCase view models of `types/app.ts`
+(with `features/station/snapshotMapping.ts`, `features/journal/journalMapping.ts`, and
+`toProfile` in `useSessionProfileState`). The view models are the shapes the UI works with, not
+copies of a response: their wire-format fields take their types from the contracts, so a schema
+change that a mapper or a view does not handle fails the type check.
+
+Web tests build their API bodies from the same schemas, with the builders of
+`src/test/fixtures/apiResponses.ts`. Each builder (`buildStationSnapshotResponse(overrides)`,
+`buildJournalEvent(overrides)` and so on) merges the overrides over a valid default and parses
+the result with the schema, so a fixture the API could not send fails the test that builds it.
+`routeResponse(route, status, body)` and `requestErrorResponse(status, body)` wrap a checked body
+in the `Response` a stubbed `fetch` returns. Only tests of how a body that breaks the contract is
+rejected use `unvalidatedJsonResponse`; they call `captureContractErrorLog()` first, to keep the
+logged error out of the test output and to assert on it.
+
+`@beltwork/contracts` exports its TypeScript sources under the `@beltwork/source` condition.
+`vite.config.ts` resolves that condition first (`resolve.conditions`) for the dev server, the
+production build and Vitest, and `tsconfig.app.json` declares it in `customConditions` for the
+type checker. The web app therefore bundles the package sources and does not need the package to
+be built first, which the web Docker image relies on.
 
 ## 8. Hooks Layer (Role of `hooks/`)
 
@@ -229,10 +291,15 @@ This hook is the gameplay read-model orchestrator.
 
 Owns:
 
-- Station data: `inventory`, `buildings`, `buildableBuildings`, `playerStation`
+- Station data: `inventory`, `buildings`, `buildableBuildings`, `playerStation` (also exposed as
+  `playerAnchor`), `miningRigCapacity`, `activeMiningOperations`
 - Map data: `mapSnapshot`, `mapEntities`, selection refs
-- Loading/error state for map/station actions
-- Actions: `refreshMapSnapshot`, `refreshStationSnapshot`, `refreshShellData`, `buildBuildingInSlot`, `upgradeBuildingById`, selection setters
+- Loading/error state for map/station actions: `inventoryError`, `mapError`, `isMapLoading`,
+  `isStationActionPending` (also exposed as `isBuildingPending`), `isShellRefreshPending`
+- Actions: `refreshMapSnapshot`, `refreshStationSnapshot`, `refreshShellData`,
+  `buildBuildingInSlot`, `upgradeBuildingById`, `deployMiningRigToAsteroid` (start a mining
+  operation), `recallMiningOperationById`, selection setters
+- Live clock: `uiNowMs`, the time that mining progress is drawn for
 - Refresh signal: `snapshotRefreshRevision` for shell-level observers
 
 Important behavior:
@@ -240,6 +307,20 @@ Important behavior:
 - Loads station snapshot and map snapshot on mount
 - Applies snapshot through `applyStationSnapshot`
 - Reconciles selected map element when map refresh changes entity set
+- Station actions (build, upgrade, start and recall mining) apply the station snapshot the API
+  answers. The asteroid scan is called by the asteroid panel, which then calls
+  `refreshMapSnapshot`.
+- Due-event refresh: an effect waits for the earliest building `upgradeFinishAt` or mining
+  `phaseFinishAt`, then reloads the station and map snapshots. A reload that fails is retried
+  one second later. A reload that succeeds stores new `buildings` and `activeMiningOperations`
+  arrays, which restarts the effect from the finish times of the new snapshot.
+- Known defect of the due-event refresh: when the new snapshot still holds a finish time that is
+  past (the API has not applied the event yet, or the browser clock is ahead of the server), the
+  restarted effect waits 0 ms, so the reloads follow each other with no delay, one pair of
+  requests per round trip, until the snapshot no longer holds that time. The one-second retry
+  does not apply to this case.
+- Live progress tick: while any mining operation is active, updates `uiNowMs` every 250 ms, so the
+  mining cards and map overlays advance between snapshots
 - Increments a shared refresh revision after successful shell refreshes, due-event refreshes, and successful station actions
 
 ## 9. Page Layer (Role of `pages/`)
@@ -270,7 +351,10 @@ Core responsibilities:
   position is known, clamped to API `world_bounds`
 - Pointer and wheel interactions (pan/zoom/select/hover)
 - Canvas rendering using renderer registry + canvas utility functions
-- Right-side panel rendering via `AbstractPanel`
+- Mining overlays: each active mining operation drawn between the player station and its asteroid
+  for `uiNowMs` (`drawMiningOperationOverlays`)
+- Right-side panel rendering via `AbstractPanel`; the asteroid panel scans, sends a rig when one
+  is free, and recalls the player's operations on that asteroid
 
 ## 9.4 `StationHomePage`
 
@@ -284,7 +368,8 @@ Core responsibilities:
 - Redraws the canvas every 250 ms while a building upgrades, so its progress bar advances; each
   draw computes the progress for the time of that draw
 - Slot hover/select hit detection
-- Build and upgrade action dispatch
+- Build, upgrade and mining recall action dispatch (the mining docks panel lists the active
+  operations)
 - Right-side contextual panel rendering via station renderer registry
 
 ## 9.5 `JournalPage`
@@ -306,7 +391,8 @@ Journal history screen responsibilities:
 - Shared disconnect and real refresh controls
 - Shared completion banner overlay that remains visible while navigating authenticated pages
 
-`components/mining/MiningOperationCard.tsx` renders one mining operation. Its progress maths
+`components/mining/MiningOperationCard.tsx` renders one mining operation, with a recall button,
+in the mining docks panel and the asteroid panel. Its progress maths
 (phase progress, live cargo, remaining units, status label) lives in
 `components/mining/miningOperationProgress.ts`.
 
@@ -476,6 +562,10 @@ Typed test doubles live in `src/test/fixtures/`:
   assert on what was drawn without casting. Page tests call `captureCanvasDrawing()` to make every
   canvas share one double and read the camera from what was drawn (pan, zoom around the pointer,
   upgrade progress).
+
+- `apiResponses.ts` builds the API bodies and `Response` objects a stubbed `fetch` returns, from
+  the schemas of `@beltwork/contracts` (section 7.4), so a fixture the API could not send fails
+  the test that builds it.
 
 `src/test/fixtures/canvasViewport.ts` (`stubCanvasViewport(size)`) gives elements a fixed size and
 installs a `ResizeObserver` the test can trigger, for camera and hit-testing tests.

@@ -1,3 +1,4 @@
+import { allocateResourceBreakdown } from '@beltwork/domain'
 import { eq, sql } from 'drizzle-orm'
 import { asteroid, miningOperations } from '../../../db/schema.js'
 import { asteroidCompositionForTemplate } from '../../mining-config.service.js'
@@ -8,7 +9,6 @@ import {
   type MiningOperationPhasePayload,
 } from '../payload-parsers.js'
 import {
-  allocateResourceBreakdown,
   creditStationInventory,
   deleteDomainEvent,
   sameTimestamp,

@@ -10,8 +10,8 @@
   "scripts": {
     "dev:web": "npm run dev --workspace @beltwork/web",
     "dev:api": "npm run dev --workspace @beltwork/api",
-    "build": "npm run build --workspaces",
-    "typecheck": "npm run typecheck --workspace @beltwork/contracts && npm run typecheck --workspace @beltwork/game-config && npm run typecheck --workspace @beltwork/api && npm run typecheck --workspace @beltwork/web",
+    "build": "npm run build --workspace @beltwork/contracts && npm run build --workspace @beltwork/game-config && npm run build --workspace @beltwork/domain && npm run build --workspace @beltwork/api && npm run build --workspace @beltwork/web",
+    "typecheck": "npm run typecheck --workspace @beltwork/contracts && npm run typecheck --workspace @beltwork/game-config && npm run typecheck --workspace @beltwork/domain && npm run typecheck --workspace @beltwork/api && npm run typecheck --workspace @beltwork/web",
     "lint": "eslint . --max-warnings=0",
     "format": "prettier . --write",
     "format:check": "prettier . --check",

@@ -1,0 +1,175 @@
+import { apiRoutes } from '@beltwork/contracts'
+import { describe, expect, it, vi } from 'vitest'
+import { ApiContractError } from '../../api/errors'
+import {
+  buildActiveMiningOperation,
+  buildInventoryItem,
+  buildMapSnapshotResponse,
+  buildMapStation,
+  buildScannedAsteroid,
+  buildStationBuilding,
+  buildStationSnapshotResponse,
+  buildUnscannedAsteroid,
+  captureContractErrorLog,
+  fixtureId,
+  routeResponse,
+  unvalidatedJsonResponse,
+} from '../../test/fixtures/apiResponses'
+import {
+  createStationBuilding,
+  fetchMapSnapshot,
+  fetchStationSnapshot,
+  recallMiningOperation,
+  scanAsteroid,
+  startMiningOperation,
+  upgradeStationBuilding,
+} from './api'
+
+describe('station api', () => {
+  it('maps the station snapshot body to the station view model', async () => {
+    vi.spyOn(window, 'fetch').mockResolvedValue(
+      routeResponse(
+        apiRoutes.station.getStation,
+        200,
+        buildStationSnapshotResponse({
+          inventory: [buildInventoryItem({ resource_key: 'metals', amount: 12.5 })],
+          buildings: [
+            buildStationBuilding({
+              status: 'upgrading',
+              upgrade_finish_at: '2026-03-12T18:00:00.000Z',
+              slot_index: 4,
+            }),
+          ],
+          buildable_buildings: [{ id: 'life_support', name: 'Life Support' }],
+          mining_rig_capacity: 2,
+          active_mining_operations: [
+            buildActiveMiningOperation({ status: 'returning', return_origin_progress: 0.25 }),
+          ],
+        }),
+      ),
+    )
+
+    await expect(fetchStationSnapshot()).resolves.toEqual({
+      id: fixtureId(101),
+      x: 140,
+      y: -25,
+      inventory: [{ resourceKey: 'metals', amount: 12.5 }],
+      buildings: [
+        {
+          id: fixtureId(201),
+          type: 'fusion_reactor',
+          level: 1,
+          status: 'upgrading',
+          upgradeFinishAt: '2026-03-12T18:00:00.000Z',
+          slotIndex: 4,
+        },
+      ],
+      buildableBuildings: [{ id: 'life_support', name: 'Life Support' }],
+      miningRigCapacity: 2,
+      activeMiningOperations: [
+        {
+          id: fixtureId(301),
+          asteroidId: fixtureId(401),
+          status: 'returning',
+          phaseStartedAt: '2026-03-12T17:00:00.000Z',
+          phaseFinishAt: '2026-03-12T17:05:00.000Z',
+          returnOriginProgress: 0.25,
+          quantity: 0,
+          quantityTarget: 100,
+          cargoCapacity: 100,
+          estimatedAsteroidRemainingUnits: null,
+          asteroidRemainingUnitsAtMiningStart: null,
+        },
+      ],
+    })
+  })
+
+  it('maps scanned and unscanned asteroids of the map body', async () => {
+    vi.spyOn(window, 'fetch').mockResolvedValue(
+      routeResponse(
+        apiRoutes.map.getMap,
+        200,
+        buildMapSnapshotResponse({
+          stations: [buildMapStation()],
+          asteroids: [buildUnscannedAsteroid({ id: fixtureId(402) }), buildScannedAsteroid()],
+        }),
+      ),
+    )
+
+    await expect(fetchMapSnapshot()).resolves.toEqual({
+      worldBounds: { minX: 0, maxX: 10000, minY: 0, maxY: 10000 },
+      stations: [{ id: fixtureId(101), name: 'Calm Prospector 0421', x: 140, y: -25 }],
+      asteroids: [
+        { id: fixtureId(402), x: 300, y: 200, isScanned: false },
+        {
+          id: fixtureId(401),
+          x: 300,
+          y: 200,
+          isScanned: true,
+          name: 'Carbonaceous Chunk',
+          yieldMultiplier: 1,
+          composition: { water: 0.5, carbon_materials: 0.5 },
+          templateId: 'carbonaceous_chunk',
+          scannedRemainingUnits: 1200,
+          scannedAt: '2026-03-12T17:00:00.000Z',
+        },
+      ],
+    })
+  })
+
+  it('sends each station command as its route contract describes', async () => {
+    const fetchSpy = vi
+      .spyOn(window, 'fetch')
+      .mockImplementation(async () =>
+        routeResponse(apiRoutes.station.getStation, 200, buildStationSnapshotResponse()),
+      )
+
+    await createStationBuilding('life_support', 3)
+    await upgradeStationBuilding(fixtureId(201))
+    await startMiningOperation(fixtureId(401))
+    await recallMiningOperation(fixtureId(301))
+
+    expect(
+      fetchSpy.mock.calls.map(([url, init]) => [init?.method, String(url), init?.body]),
+    ).toEqual([
+      [
+        'POST',
+        'http://localhost:3000/v1/station/buildings',
+        '{"building_type":"life_support","slot_index":3}',
+      ],
+      [
+        'PATCH',
+        `http://localhost:3000/v1/station/buildings/${fixtureId(201)}`,
+        '{"action":"upgrade"}',
+      ],
+      ['POST', 'http://localhost:3000/v1/mining/operations', `{"asteroid_id":"${fixtureId(401)}"}`],
+      [
+        'PATCH',
+        `http://localhost:3000/v1/mining/operations/${fixtureId(301)}`,
+        '{"action":"recall"}',
+      ],
+    ])
+  })
+
+  it('checks the scan response against its contract', async () => {
+    captureContractErrorLog()
+    vi.spyOn(window, 'fetch').mockResolvedValue(
+      unvalidatedJsonResponse(200, { scanned: true, asteroid_id: fixtureId(401) }),
+    )
+
+    await expect(scanAsteroid(fixtureId(401))).rejects.toBeInstanceOf(ApiContractError)
+  })
+
+  it('rejects a station body that breaks the contract instead of mapping it', async () => {
+    captureContractErrorLog()
+    // JSON leaves out an undefined property, so the body has no `mining_rig_capacity`.
+    vi.spyOn(window, 'fetch').mockResolvedValue(
+      unvalidatedJsonResponse(200, {
+        ...buildStationSnapshotResponse(),
+        mining_rig_capacity: undefined,
+      }),
+    )
+
+    await expect(fetchStationSnapshot()).rejects.toBeInstanceOf(ApiContractError)
+  })
+})

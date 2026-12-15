@@ -83,7 +83,8 @@ hubs, delivery contracts and the Aldrin Cycler. The roadmap plans each of them.
   migrations, and it is the only part that talks to the database.
 - `packages/game-config`: schemas, typed catalog and loader for `gameconfig/*.json`.
 - `packages/contracts`: Zod schemas and types for every HTTP request, response and error body.
-- `packages/domain` (planned, `P1-02`): pure game rules and simulation functions, with no I/O.
+- `packages/domain`: pure game rules, with no I/O, clock or random source of their own. The
+  station simulation joins it in Phase 1 (`P1-07a`).
 
 There is no `packages/db`: only the API uses the database (ADR-0002). The target layering and its
 import rules are in section 3.1 of the roadmap.

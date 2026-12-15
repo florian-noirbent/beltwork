@@ -1,7 +1,23 @@
+import { apiRoutes } from '@beltwork/contracts'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { BrowserRouter } from 'react-router-dom'
 import { beforeEach, vi } from 'vitest'
 import App from './App'
+import {
+  buildAuthenticatedSession,
+  captureContractErrorLog,
+  buildInventoryItem,
+  buildJournalEvent,
+  buildJournalEventsResponse,
+  buildMapSnapshotResponse,
+  buildMapStation,
+  buildStationBuilding,
+  buildStationSnapshotResponse,
+  fixtureId,
+  requestErrorResponse,
+  routeResponse,
+  unvalidatedJsonResponse,
+} from './test/fixtures/apiResponses'
 
 /**
  * Covers login/station routing and session flow behavior.
@@ -24,187 +40,128 @@ describe('Login page', () => {
 
   let sessionExists = false
   let journalCallCount = 0
+  let bootstrapBody: unknown = null
+
+  const returnedEvent = buildJournalEvent({
+    id: fixtureId(501),
+    event_type: 'station.mining.rig.returned.v1',
+    importance: 'important',
+    description: 'Mining rig returned with Metals x12, Water x3!',
+    occurred_at: '2026-03-12T17:01:05.000Z',
+  })
+  const upgradedEvent = buildJournalEvent({
+    id: fixtureId(502),
+    event_type: 'station.building.upgrade.finalize.v1',
+    importance: 'important',
+    description: 'Storage upgraded to level 3!',
+    occurred_at: '2026-03-12T17:30:05.000Z',
+  })
+  const stationInventory = [
+    buildInventoryItem({ resource_key: 'water', amount: 100 }),
+    buildInventoryItem({ resource_key: 'metals', amount: 50 }),
+    buildInventoryItem({ resource_key: 'conductors', amount: 25 }),
+    buildInventoryItem({ resource_key: 'carbon_materials', amount: 15 }),
+  ]
+
+  /**
+   * Answers each API route the app calls with a body built from its contract schema.
+   *
+   * @param pathname The requested path.
+   * @param method The request method.
+   * @returns The response of the matching route, or a `404 not_found`.
+   */
+  function answer(pathname: string, method: string | undefined): Response {
+    if (pathname.endsWith('/v1/session/bootstrap')) {
+      if (bootstrapBody !== null) {
+        return unvalidatedJsonResponse(200, bootstrapBody)
+      }
+
+      return routeResponse(
+        apiRoutes.auth.sessionBootstrap,
+        200,
+        sessionExists ? buildAuthenticatedSession() : { authenticated: false },
+      )
+    }
+
+    if (pathname.endsWith('/v1/session/start-now')) {
+      sessionExists = true
+      return routeResponse(apiRoutes.auth.startNow, 200, buildAuthenticatedSession())
+    }
+
+    if (pathname.endsWith('/v1/session/logout')) {
+      sessionExists = false
+      return routeResponse(apiRoutes.auth.logout, 200, { ok: true })
+    }
+
+    if (pathname.endsWith('/v1/auth/login') && method === 'POST') {
+      sessionExists = true
+      return routeResponse(
+        apiRoutes.auth.login,
+        200,
+        buildAuthenticatedSession({
+          auth_type: 'local',
+          display_name: 'Local Pilot',
+          email: 'pilot@example.com',
+        }),
+      )
+    }
+
+    if (pathname.endsWith('/v1/station') && method === 'GET') {
+      return routeResponse(
+        apiRoutes.station.getStation,
+        200,
+        buildStationSnapshotResponse({
+          inventory: stationInventory,
+          buildable_buildings: [
+            { id: 'fusion_reactor', name: 'Fusion Reactor' },
+            { id: 'life_support', name: 'Life Support' },
+          ],
+        }),
+      )
+    }
+
+    if (pathname.endsWith('/v1/journal/events') && method === 'GET') {
+      journalCallCount += 1
+      return routeResponse(
+        apiRoutes.journal.listEvents,
+        200,
+        buildJournalEventsResponse({
+          events: journalCallCount === 1 ? [returnedEvent] : [upgradedEvent, returnedEvent],
+        }),
+      )
+    }
+
+    if (pathname.endsWith('/v1/map') && method === 'GET') {
+      return routeResponse(
+        apiRoutes.map.getMap,
+        200,
+        buildMapSnapshotResponse({ stations: [buildMapStation()] }),
+      )
+    }
+
+    if (pathname.endsWith('/v1/station/buildings') && method === 'POST') {
+      return routeResponse(
+        apiRoutes.station.createBuilding,
+        200,
+        buildStationSnapshotResponse({
+          inventory: stationInventory,
+          buildings: [buildStationBuilding({ building_type: 'fusion_reactor', slot_index: 1 })],
+          buildable_buildings: [{ id: 'life_support', name: 'Life Support' }],
+        }),
+      )
+    }
+
+    return requestErrorResponse(404, { error: 'not_found' })
+  }
 
   beforeEach(() => {
     sessionExists = false
     journalCallCount = 0
+    bootstrapBody = null
 
-    vi.spyOn(window, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const parsedUrl = new URL(url)
-      const pathname = parsedUrl.pathname
-
-      if (pathname.endsWith('/v1/session/bootstrap')) {
-        if (sessionExists) {
-          return {
-            ok: true,
-            json: async () => ({
-              authenticated: true,
-              profile: {
-                id: 'p-1',
-                auth_type: 'guest',
-                display_name: 'Calm Prospector 0421',
-                email: '',
-                google_linked: false,
-                google_linked_email: '',
-              },
-            }),
-          } as Response
-        }
-
-        return {
-          ok: true,
-          json: async () => ({ authenticated: false }),
-        } as Response
-      }
-
-      if (pathname.endsWith('/v1/session/start-now')) {
-        sessionExists = true
-        return {
-          ok: true,
-          json: async () => ({
-            authenticated: true,
-            profile: {
-              id: 'p-guest',
-              auth_type: 'guest',
-              display_name: 'Calm Prospector 0421',
-              email: '',
-              google_linked: false,
-              google_linked_email: '',
-            },
-          }),
-        } as Response
-      }
-
-      if (pathname.endsWith('/v1/session/logout')) {
-        sessionExists = false
-        return {
-          ok: true,
-          json: async () => ({ ok: true }),
-        } as Response
-      }
-
-      if (pathname.endsWith('/v1/auth/login') && init?.method === 'POST') {
-        sessionExists = true
-        return {
-          ok: true,
-          json: async () => ({
-            authenticated: true,
-            profile: {
-              id: 'p-local',
-              auth_type: 'local',
-              display_name: 'Local Pilot',
-              email: 'pilot@example.com',
-              google_linked: false,
-              google_linked_email: '',
-            },
-          }),
-        } as Response
-      }
-
-      if (pathname.endsWith('/v1/station') && init?.method === 'GET') {
-        return {
-          ok: true,
-          json: async () => ({
-            id: 'st-1',
-            x: 140,
-            y: -25,
-            inventory: [
-              { resource_key: 'water', amount: 100 },
-              { resource_key: 'metals', amount: 50 },
-              { resource_key: 'conductors', amount: 25 },
-              { resource_key: 'carbon_materials', amount: 15 },
-            ],
-            buildings: [],
-            buildable_buildings: [
-              { id: 'fusion_reactor', name: 'Fusion Reactor' },
-              { id: 'life_support', name: 'Life Support' },
-            ],
-          }),
-        } as Response
-      }
-
-      if (pathname.endsWith('/v1/journal/events') && init?.method === 'GET') {
-        journalCallCount += 1
-        return {
-          ok: true,
-          json: async () => ({
-            events:
-              journalCallCount === 1
-                ? [
-                    {
-                      id: 'journal-1',
-                      event_type: 'station.mining.rig.returned.v1',
-                      importance: 'important',
-                      description: 'Mining rig returned with Metals x12, Water x3!',
-                      occurred_at: '2026-03-12T17:01:05.000Z',
-                    },
-                  ]
-                : [
-                    {
-                      id: 'journal-2',
-                      event_type: 'station.building.upgrade.finalize.v1',
-                      importance: 'important',
-                      description: 'Storage upgraded to level 3!',
-                      occurred_at: '2026-03-12T17:30:05.000Z',
-                    },
-                    {
-                      id: 'journal-1',
-                      event_type: 'station.mining.rig.returned.v1',
-                      importance: 'important',
-                      description: 'Mining rig returned with Metals x12, Water x3!',
-                      occurred_at: '2026-03-12T17:01:05.000Z',
-                    },
-                  ],
-            next_cursor: null,
-          }),
-        } as Response
-      }
-
-      if (pathname.endsWith('/v1/map') && init?.method === 'GET') {
-        return {
-          ok: true,
-          json: async () => ({
-            world_bounds: { min_x: 0, max_x: 10000, min_y: 0, max_y: 10000 },
-            stations: [{ id: 'st-1', name: 'Calm Prospector 0421', x: 140, y: -25 }],
-            asteroids: [],
-          }),
-        } as Response
-      }
-
-      if (pathname.endsWith('/v1/station/buildings') && init?.method === 'POST') {
-        return {
-          ok: true,
-          json: async () => ({
-            id: 'st-1',
-            x: 140,
-            y: -25,
-            inventory: [
-              { resource_key: 'water', amount: 100 },
-              { resource_key: 'metals', amount: 50 },
-              { resource_key: 'conductors', amount: 25 },
-              { resource_key: 'carbon_materials', amount: 15 },
-            ],
-            buildings: [
-              {
-                id: 'building-1',
-                building_type: 'fusion_reactor',
-                level: 1,
-                status: 'idle',
-                upgrade_finish_at: null,
-                slot_index: 1,
-              },
-            ],
-            buildable_buildings: [{ id: 'life_support', name: 'Life Support' }],
-          }),
-        } as Response
-      }
-
-      return {
-        ok: false,
-        json: async () => ({}),
-      } as Response
-    })
+    vi.spyOn(window, 'fetch').mockImplementation(async (input, init) =>
+      answer(new URL(String(input)).pathname, init?.method),
+    )
   })
 
   it('redirects root to login when no session exists', async () => {
@@ -218,6 +175,15 @@ describe('Login page', () => {
     expect(screen.getByLabelText(/password/i)).toBeInTheDocument()
     expect(screen.getByLabelText(/google sign in/i)).toBeInTheDocument()
     expect(screen.queryByLabelText(/completion banner/i)).not.toBeInTheDocument()
+  })
+
+  it('shows the sign-in page when the session bootstrap body breaks the contract', async () => {
+    captureContractErrorLog()
+    bootstrapBody = { authenticated: true, profile: { id: 'p-1' } }
+    renderAppAt('/station')
+
+    expect(await screen.findByRole('heading', { name: /log in/i })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/login')
   })
 
   it('redirects root to station when a session exists', async () => {

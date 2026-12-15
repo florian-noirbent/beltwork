@@ -1,6 +1,6 @@
+import { miningDurationMs } from '@beltwork/domain'
 import { eq, sql } from 'drizzle-orm'
 import { asteroid, domainEvents, miningOperations, stations } from '../../../db/schema.js'
-import { miningDurationMs } from '../../mining-config.service.js'
 import { STATION_MINING_COMPLETED_EVENT_TYPE } from '../../mining.service.js'
 import type { AppServices } from '../../../types/api.js'
 import { createPlayerJournalEntry } from '../../journal.service.js'

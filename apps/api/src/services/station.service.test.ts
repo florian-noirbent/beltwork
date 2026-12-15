@@ -7,11 +7,12 @@ import { TEST_CLOCK_START } from '../test/testClock.js'
 import { testGameCatalog } from '../test/testGameConfig.js'
 import { createTestLogger } from '../test/testLogger.js'
 
-vi.mock('../map/placement.js', () => ({
+vi.mock('@beltwork/domain', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@beltwork/domain')>()),
   findPointWithFallback: vi.fn(),
 }))
 
-import { findPointWithFallback } from '../map/placement.js'
+import { findPointWithFallback } from '@beltwork/domain'
 import { createStationBuildingForPlayer, createStationForPlayer } from './station.service.js'
 
 type FakeDbOptions = {
@@ -153,6 +154,7 @@ describe('createStationForPlayer', () => {
           minDistance: map.spawnConstraints.minStationToAsteroidDistance,
         },
       ],
+      random01: Math.random,
     })
 
     expect(captures.insertedInventoryValues).toEqual(

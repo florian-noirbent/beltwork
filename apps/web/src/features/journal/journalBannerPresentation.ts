@@ -1,4 +1,4 @@
-import type { JournalImportance } from '../../types/app'
+import type { JournalImportance } from '@beltwork/contracts'
 
 export function journalBannerTheme(importance: JournalImportance): {
   accent: string

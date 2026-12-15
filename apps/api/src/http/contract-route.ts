@@ -6,9 +6,11 @@ import {
   type RouteResponses,
   type RouteSuccessResponse,
 } from '@beltwork/contracts'
+import { isDomainError } from '@beltwork/domain'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { z } from 'zod'
 import { ApiError, isApiError } from '../errors/api-error.js'
+import { apiErrorFromDomainError } from '../errors/domain-error.js'
 import { parseRouteInputs } from './validation.js'
 
 /**
@@ -25,7 +27,10 @@ import { parseRouteInputs } from './validation.js'
  *
  * The handler then gets the parsed inputs. What it returns is sent as the `200` body, so its
  * return type is the contract's `200` body. Errors are thrown as `ApiError` and answered by
- * the error handler (`http/error-handler.ts`) with the status of their code. An `ApiError` whose
+ * the error handler (`http/error-handler.ts`) with the status of their code. A `DomainError` of
+ * `@beltwork/domain` is first turned into the `ApiError` its code maps to
+ * (`errors/domain-error.ts`); one whose code maps to nothing stays a `DomainError`, which the
+ * error handler logs and answers `500 internal_error`. An `ApiError` whose
  * body the contract does not declare under its status is a bug: it is rethrown as an
  * `UndeclaredApiError`, which the error handler logs and answers `500 internal_error`, so a route
  * never sends an error its contract does not list. A status whose body is not the error
@@ -160,7 +165,8 @@ export function registerContractRoute(
         }
 
         return await forward(request, reply, { ...inputs.data, auth })
-      } catch (error) {
+      } catch (thrown) {
+        const error = (isDomainError(thrown) && apiErrorFromDomainError(thrown)) || thrown
         if (isApiError(error) && !declaresError(route, error)) {
           throw new UndeclaredApiError(route, error)
         }

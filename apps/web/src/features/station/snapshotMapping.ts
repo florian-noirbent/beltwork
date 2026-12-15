@@ -1,0 +1,104 @@
+import type {
+  MapAsteroid as MapAsteroidResponse,
+  MapSnapshotResponse,
+  StationSnapshotResponse,
+} from '@beltwork/contracts'
+import type { MapAsteroid, MapSnapshot, StationSnapshot } from '../../types/app'
+
+/**
+ * Maps the parsed API bodies of the station feature (types from `@beltwork/contracts`) to the
+ * camelCase view models of `types/app.ts` that hooks and components use.
+ */
+
+/**
+ * Maps a station snapshot body to the station view model.
+ *
+ * @param payload `GET /v1/station` body, or the body of any station command.
+ * @returns The station view model.
+ */
+export function toStationSnapshot(payload: StationSnapshotResponse): StationSnapshot {
+  return {
+    id: payload.id,
+    x: payload.x,
+    y: payload.y,
+    inventory: payload.inventory.map((item) => ({
+      resourceKey: item.resource_key,
+      amount: item.amount,
+    })),
+    buildings: payload.buildings.map((building) => ({
+      id: building.id,
+      type: building.building_type,
+      level: building.level,
+      status: building.status,
+      upgradeFinishAt: building.upgrade_finish_at,
+      slotIndex: building.slot_index,
+    })),
+    buildableBuildings: payload.buildable_buildings.map((building) => ({
+      id: building.id,
+      name: building.name,
+    })),
+    miningRigCapacity: payload.mining_rig_capacity,
+    activeMiningOperations: payload.active_mining_operations.map((operation) => ({
+      id: operation.id,
+      asteroidId: operation.asteroid_id,
+      status: operation.status,
+      phaseStartedAt: operation.phase_started_at,
+      phaseFinishAt: operation.phase_finish_at,
+      returnOriginProgress: operation.return_origin_progress,
+      quantity: operation.quantity,
+      quantityTarget: operation.quantity_target,
+      cargoCapacity: operation.cargo_capacity,
+      estimatedAsteroidRemainingUnits: operation.estimated_asteroid_remaining_units,
+      asteroidRemainingUnitsAtMiningStart: operation.asteroid_remaining_units_at_mining_start,
+    })),
+  }
+}
+
+/**
+ * Maps a map snapshot body to the map view model.
+ *
+ * @param payload `GET /v1/map` body.
+ * @returns The map view model.
+ */
+export function toMapSnapshot(payload: MapSnapshotResponse): MapSnapshot {
+  return {
+    worldBounds: {
+      minX: payload.world_bounds.min_x,
+      maxX: payload.world_bounds.max_x,
+      minY: payload.world_bounds.min_y,
+      maxY: payload.world_bounds.max_y,
+    },
+    stations: payload.stations.map((station) => ({
+      id: station.id,
+      name: station.name,
+      x: station.x,
+      y: station.y,
+    })),
+    asteroids: payload.asteroids.map(toMapAsteroid),
+  }
+}
+
+/**
+ * Maps one asteroid of the map body. An unscanned asteroid has its position only.
+ *
+ * @param asteroid A scanned or unscanned asteroid of `GET /v1/map`.
+ * @returns The asteroid view model.
+ */
+function toMapAsteroid(asteroid: MapAsteroidResponse): MapAsteroid {
+  if (!asteroid.is_scanned) {
+    return { id: asteroid.id, x: asteroid.x, y: asteroid.y, isScanned: false }
+  }
+
+  return {
+    id: asteroid.id,
+    x: asteroid.x,
+    y: asteroid.y,
+    isScanned: true,
+    name: asteroid.name,
+    yieldMultiplier: asteroid.yield_multiplier,
+    composition: asteroid.composition,
+    templateId: asteroid.template_id,
+    scannedRemainingUnits: asteroid.scanned_remaining_units,
+    scannedAt: asteroid.scanned_at,
+  }
+}

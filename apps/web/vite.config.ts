@@ -1,6 +1,17 @@
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { defaultClientConditions } from 'vite'
 import { defineConfig } from 'vitest/config'
+
+/**
+ * Workspace packages (`@beltwork/contracts`) export their TypeScript sources under the
+ * `@beltwork/source` condition. The dev server, the production build and the tests all resolve
+ * that condition first, so the web app bundles the package sources and never needs the
+ * package builds (`dist/`). Vite's default client conditions follow, so every other
+ * dependency resolves as usual. `tsconfig.app.json` declares the same condition for the type
+ * checker.
+ */
+const conditions = ['@beltwork/source', ...defaultClientConditions]
 
 // https://vite.dev/config/
 /**
@@ -8,6 +19,9 @@ import { defineConfig } from 'vitest/config'
  */
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  resolve: {
+    conditions,
+  },
   test: {
     environment: 'jsdom',
     globals: true,

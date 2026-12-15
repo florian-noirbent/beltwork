@@ -1,0 +1,21 @@
+/**
+ * Pure game rules of Beltwork. Nothing here reads a file, the network, the database, the clock or
+ * a random source of its own: every input, including time and randomness, is a parameter. ESLint
+ * enforces this (`beltwork/domain` in `eslint.config.mjs`).
+ */
+export { DOMAIN_ERROR_CODES, DomainError, isDomainError, type DomainErrorCode } from './errors.js'
+export { distanceUnits, type Point } from './geometry/point.js'
+export {
+  findConstrainedPoint,
+  findPointWithFallback,
+  isFarEnoughFromPoints,
+  randomIntInRange,
+  type DistanceRule,
+  type PlacementOptions,
+  type Random01,
+  type WorldBounds,
+} from './map/placement.js'
+export { evaluateStat, findLevelScaling } from './buildings/level-scaling.js'
+export { allocateResourceBreakdown } from './mining/cargo.js'
+export { minedQuantityByElapsedMs, miningDurationMs, travelDurationMs } from './mining/durations.js'
+export { miningRigCapacityForLevel } from './mining/rig-capacity.js'
