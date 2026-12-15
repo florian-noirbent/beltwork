@@ -508,8 +508,10 @@ an event that throws is logged (`domain_event_processing_failed`) and the others
 belongs to one station, and its handler, registered with `registerStationDomainEventHandler`
 (`services/domain-events/types.ts`), receives the `stationId`. A world-scoped event belongs to no
 station; its handler, registered with `registerWorldDomainEventHandler`, receives no station, holds
-no station lock and must never take one (ADR-0003, section 5). Inserts take their scope columns
-from `stationEventScope(stationId)` or `WORLD_EVENT_SCOPE` (`services/domain-events/event-scope.ts`).
+no station lock and must never take one (ADR-0003, section 5): `withStationLock` throws in a
+transaction that claimed a world-scoped event, and the throw counts as a failed attempt. Inserts
+take their scope columns from `stationEventScope(stationId)` or `WORLD_EVENT_SCOPE`
+(`services/domain-events/event-scope.ts`).
 Today every event type is station-scoped. The weekly contract opening (`P6-16`), the belt top-up
 (`P5-04`) and the cleanup of idempotency keys (`P1-10`) will be the first world-scoped ones. A row
 whose handler has the other scope is logged and deleted.

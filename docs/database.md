@@ -77,7 +77,9 @@ clause.
   `SELECT ... FOR UPDATE SKIP LOCKED`. For a station-scoped event it does so only after it has taken
   the station lock, as the lock order requires, so a worker and a command for the same station never
   deadlock. A world-scoped event has no station: its row is claimed as the first lock of the
-  transaction, and its handler never takes a station lock. `SKIP LOCKED` returns no row when
+  transaction, and its handler never takes a station lock: `withStationLock` throws in that
+  transaction. The guard does not see an `UPDATE` of a `stations` row, which locks the row too, so
+  a world-scoped handler must not write one either. `SKIP LOCKED` returns no row when
   another worker holds a world-scoped event, and the second worker skips it instead of waiting.
 - **Asteroids.** The rig-arrived handler locks the asteroid before it checks whether another rig
   mines it, so two rigs that reach one asteroid together are handled one after the other, and the

@@ -995,6 +995,8 @@ taken before the station lock would be the reverse of the order in which the exi
   `registerStationDomainEventHandler` or `registerWorldDomainEventHandler`; a world-scoped
   handler's context has no `stationId`, and a row whose handler has the other scope is logged and
   deleted. The claim is `claimDomainEventRow` in `db/row-locks.ts`, beside the other row locks.
+  A claim with no station marks its transaction, and `withStationLock` throws in a marked
+  transaction, so a world-scoped handler cannot take a station lock through the helper.
   The processor returns `processed`, `not_due`, `superseded` (which replaces `missing`),
   `retry_scheduled` or `failed`. The policy is `DEFAULT_DOMAIN_EVENT_RETRY_POLICY` in
   `services/domain-events/retry-policy.ts`: five attempts, 5 seconds after the first failure,

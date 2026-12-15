@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { pool } from '../db/client.js'
+import { withStationLock } from '../db/row-locks.js'
 import { domainEvents } from '../db/schema.js'
 import { createTestServices } from '../test/createTestServices.js'
 import { createTestClock, TEST_CLOCK_START } from '../test/testClock.js'
@@ -738,6 +739,50 @@ describe('processDueDomainEventById claims', () => {
           payload: { value: 3 },
         },
       ])
+    },
+  )
+
+  it.runIf(process.env.RUN_DB_TESTS === '1')(
+    'refuses the station lock to the handler of a world-scoped event',
+    async () => {
+      await clearTestDatabase()
+
+      const stationId = '00000000-0000-0000-0000-000000000164'
+      const playerId = '00000000-0000-0000-0000-000000000064'
+      const eventId = '00000000-0000-0000-0000-000000000364'
+      const eventType = 'tests.domain-events.world-locks-station.v1'
+      await seedStation(stationId, playerId)
+
+      let reachedAfterLock = false
+      const testServices = createTestServices({
+        domainEventHandlers: {
+          [eventType]: registerWorldDomainEventHandler({
+            parsePayload: parseValuePayload,
+            async handle(input) {
+              await withStationLock(input.tx, stationId)
+              reachedAfterLock = true
+            },
+          }),
+        },
+      })
+      await insertDomainEvent({
+        eventId,
+        stationId: null,
+        eventType,
+        payload: { value: 1 },
+        dueAt: TEST_CLOCK_START,
+      })
+
+      // The lock is refused before any statement runs, and the refusal is a failed attempt.
+      expect(await processDueDomainEventById(testServices, eventId)).toBe('retry_scheduled')
+      expect(reachedAfterLock).toBe(false)
+      const state = await selectEventState(eventId)
+      expect(state?.attempts).toBe(1)
+      expect(state?.lastError).toContain('must not lock a station')
+
+      // Only that transaction is refused: another one takes the station lock at once.
+      const holder = await holdStationLock(stationId)
+      await holder.commit()
     },
   )
 

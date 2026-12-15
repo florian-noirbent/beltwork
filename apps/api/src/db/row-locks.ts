@@ -26,6 +26,12 @@ import { asteroid, domainEvents, miningOperations, stations } from './schema.js'
  */
 
 /**
+ * Transactions that claimed a world-scoped event. Their first lock is an event row, so a station
+ * lock taken afterwards would go back up the lock order, and `withStationLock` refuses it.
+ */
+const worldEventTransactions = new WeakSet<Tx>()
+
+/**
  * Takes the station lock: `SELECT ... FOR NO KEY UPDATE` on the station's row, held until the
  * transaction commits or rolls back. It is the only way to take the station lock, and it must be
  * the first lock of the transaction. Commands and event handlers that change a station call it,
@@ -36,8 +42,16 @@ import { asteroid, domainEvents, miningOperations, stations } from './schema.js'
  * @param stationId Station to lock.
  * @returns `true` when the station exists and is now locked, `false` when there is no such
  *   station.
+ * @throws Error when `tx` has claimed a world-scoped event (`claimDomainEventRow` with no
+ *   station): the handler of such an event must not lock a station.
  */
 export async function withStationLock(tx: Tx, stationId: string): Promise<boolean> {
+  if (worldEventTransactions.has(tx)) {
+    throw new Error(
+      'withStationLock was called in the transaction of a world-scoped event, which must not lock a station (ADR-0003, section 5)',
+    )
+  }
+
   const lockedRows = await tx
     .select({ id: stations.id })
     .from(stations)
@@ -67,7 +81,9 @@ export type ClaimedDomainEventRow = {
  * the event rows of a station come after the station row in the lock order, and every other
  * transaction writes them only under the same station lock. For a world-scoped event, pass `null`
  * as the station; the claim is then the first lock of the transaction, and the transaction must
- * not take a station lock afterwards.
+ * not take a station lock afterwards: from this call on, `withStationLock` throws for `tx`. The
+ * guard knows this transaction object only. It does not see a savepoint opened from it with
+ * `tx.transaction`, nor an `UPDATE` of a `stations` row, which locks that row as well.
  *
  * `SKIP LOCKED` returns no row instead of waiting when another transaction holds the row: for a
  * world-scoped event, another worker that claimed it first; for a station-scoped event, only code
@@ -83,6 +99,10 @@ export async function claimDomainEventRow(
   eventId: string,
   stationId: string | null,
 ): Promise<ClaimedDomainEventRow | undefined> {
+  if (stationId === null) {
+    worldEventTransactions.add(tx)
+  }
+
   const [claimedRow] = await tx
     .select({
       id: domainEvents.id,
