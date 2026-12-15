@@ -288,6 +288,11 @@ export const domainEvents = pgTable(
     payloadJson: jsonb('payload_json').default({}).notNull(),
     idempotencyKey: text('idempotency_key').notNull(),
     dueAt: timestamp('due_at', { withTimezone: true }).defaultNow().notNull(),
+    /**
+     * Never set today: a handler deletes its row instead. A row is pending only while this and
+     * `failed_at` are `null`, and ADR-0003, section 3, names it among the columns that the wake
+     * upsert resets.
+     */
     processedAt: timestamp('processed_at', { withTimezone: true }),
     /** Failed runs of the handler so far. */
     attempts: integer('attempts').default(0).notNull(),
