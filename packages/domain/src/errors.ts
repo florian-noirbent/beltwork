@@ -4,10 +4,13 @@
  * there is a `Record` over this union, so it does not compile until the new code is placed.
  *
  * - `invalid_level`: a building level that is not a whole number of at least 1 was given to a
- *   rule that reads a level (`evaluateStat`). Levels come from the database, so this is a bug,
- *   not a player error.
+ *   rule that reads a level (`evaluateStat`, `constructionCost`, `constructionDurationMs`,
+ *   `constructionBlockers`). Levels come from the database, so this is a bug, not a player error.
+ * - `invalid_prerequisite`: a building prerequisite that does not have the form
+ *   `<building_id>:<level>` was given to a rule that parses it (`parsePrerequisite`). The catalog
+ *   refuses such a config at boot, so this is a bug, not a player error.
  */
-export const DOMAIN_ERROR_CODES = ['invalid_level'] as const
+export const DOMAIN_ERROR_CODES = ['invalid_level', 'invalid_prerequisite'] as const
 
 /** A code from `DOMAIN_ERROR_CODES`. */
 export type DomainErrorCode = (typeof DOMAIN_ERROR_CODES)[number]

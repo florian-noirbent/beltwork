@@ -19,9 +19,12 @@ export type DomainErrorApiCodes = Readonly<Record<DomainErrorCode, DomainMappedA
  * input that the API should never have passed it.
  *
  * - `invalid_level`: building levels come from the database and are whole numbers of at least 1.
+ * - `invalid_prerequisite`: building prerequisites come from the catalog, which checks their form
+ *   at boot.
  */
 export const DOMAIN_ERROR_API_CODES: DomainErrorApiCodes = {
   invalid_level: null,
+  invalid_prerequisite: null,
 }
 
 /**

@@ -1,0 +1,104 @@
+# ADR-0005: Construction rules, one queue slot and no station level
+
+- **Status:** Accepted
+- **Date:** 2026-12-15
+- **Roadmap decision:** D5 (station level) and D4 (construction queue)
+- **Supersedes:** none
+- **Superseded by:** none
+
+## Context
+
+`gameconfig/buildings.json` gives every building a construction cost (`base_build_cost`), a
+duration (`base_build_time_sec`), a growth curve (`upgrade_curve`), a level cap (`max_level`) and
+prerequisites (`unlock_prereqs`). Until Phase 2 the API reads none of them for construction:
+
+- `POST /v1/station/buildings` creates a building at level 1 at once and for free
+  (`apps/api/src/services/station.service.ts`).
+- `PATCH /v1/station/buildings/:buildingId` starts an upgrade that takes a fixed 60 seconds
+  (`BUILDING_UPGRADE_DURATION_MS`), costs nothing and has no level cap. Several buildings of one
+  station can upgrade at the same time.
+- `unlock_prereqs` had a `station_level_min` next to `buildings_required`, but the game has no
+  station level. The game design document (section 6.2) said a building's level is "capped by the
+  station level itself".
+
+Phase 2 of the roadmap makes construction cost resources and time. Two questions had to be
+settled first: what caps a building's level when there is no station level (roadmap decision D5),
+and how many constructions a station may run at once (D4). The owner accepted the recommended
+default of D5 on 2026-12-13. D4 only adds a rule that the design document leaves open, and the
+roadmap proceeds with its recommended default.
+
+Section 3.1 of the roadmap puts game rules in `packages/domain`, which takes config values as
+arguments and reads no clock and no database (architecture section 4.12).
+
+## Decision
+
+### 1. D5: there is no station level
+
+A building's level is capped by its own `max_level` and by the levels of the buildings it
+requires (`buildings_required`, written `"<building_id>:<level>"`). The life support gate on
+factories (`P4-05`) adds a third cap later. `station_level_min` is removed from
+`buildings.json` and from its schema, which now refuses the key.
+
+### 2. D4: one construction job per station
+
+A station runs at most one construction job at a time, as in OGame, so the build order is a real
+choice. Constructing a new building and upgrading a built one are both jobs and share the slot.
+The slot count, `CONSTRUCTION_QUEUE_SLOTS` (1), is a rule in the domain and not a tuning value in
+`gameconfig/`. If a second slot comes later, it comes as an upgrade, and the count then becomes a
+building stat in the config.
+
+### 3. Cost and duration of a level
+
+Level `n` is the level a job reaches: level 1 constructs the building, a higher level upgrades it
+from `n - 1`.
+
+- Its cost is, for each resource of `base_build_cost`,
+  `base_build_cost * cost_multiplier_per_level ^ (n - 1)`, rounded up to a whole unit.
+- Its duration is `base_build_time_sec * time_multiplier_per_level ^ (n - 1)`, rounded up to a
+  whole second. The domain gives it in milliseconds, like every other domain duration.
+- A product within a relative 10^-9 of a whole number counts as that number, so a floating-point
+  error such as `100 * 1.1 ** 2 = 121.00000000000001` does not add a unit.
+- Both multipliers are at least 1 (the config schema refuses less), so no level costs less or
+  builds faster than the one below it.
+- A cost holds resources only. Credits are never a building cost (D8).
+
+### 4. Where the rules live
+
+The rules are pure functions in `packages/domain/src/construction/`: `constructionCost`,
+`constructionDurationMs`, `parsePrerequisite`, `isPrerequisiteMet`, `unmetPrerequisites`,
+`isConstructionQueueFull` and `constructionBlockers`. The last one lists every reason why a level
+may not start, in a fixed order, with the codes the commands answer: `max_level_reached`,
+`prerequisite_not_met` (one per unmet prerequisite) and `construction_queue_full`. A building under
+construction has level 0 and so meets no prerequisite. A building being upgraded keeps its level
+until the upgrade completes. Prerequisites are checked for every level and not only level 1;
+levels never go down, so a built building meets them again unless the config raised them.
+
+## Consequences
+
+- `P2-03` (build) and `P2-04` (upgrade) call these functions, debit the cost, start the timer and
+  turn each blocker into its typed error. `P2-02` stores the status (`constructing`, `idle`,
+  `upgrading`) that the queue rule reads. Until they land, the routes still build for free and
+  upgrade in 60 seconds, as described in architecture section 4.4.
+- The snapshot of `P2-03` and the panels of `P2-06` can show the cost, duration and blockers of a
+  level from the same functions as the commands.
+- The domain may import only types from `@beltwork/game-config`, so it parses prerequisites with
+  its own copy of the pattern that the config schema checks at boot. A malformed prerequisite in
+  the domain is therefore a bug, and `parsePrerequisite` throws the domain code
+  `invalid_prerequisite`, which the API answers with `500`. An API test
+  (`apps/api/src/game-config-construction.test.ts`) checks on the real config that both parsers
+  agree and that every level of every building has a whole cost and duration.
+- The balancing work (`P2-07`, `P7-12`) tunes `base_build_cost`, `base_build_time_sec` and the
+  multipliers in `buildings.json`. The rules do not change when the numbers do.
+
+## Alternatives considered
+
+- **Derive a station level from building levels (D5 b).** It adds a concept the player must learn
+  and a second cap that duplicates what `buildings_required` already expresses.
+- **A "station core" building (D5 c).** It turns the station level into one more building to
+  upgrade, with the same duplication, and every other building would require it.
+- **One job per building (D4 b).** The player could upgrade everything at once, so the order of
+  construction would not matter and costs would be the only constraint.
+- **A queue with several slots (D4 c).** More bookkeeping (ordering, cancelling the middle of a
+  queue) for no gain in the MVP. A second slot can come later as an upgrade.
+- **Round to the nearest unit or second instead of up.** Rounding up keeps every cost and
+  duration at least as large as the formula gives, and a short duration never rounds to zero.
