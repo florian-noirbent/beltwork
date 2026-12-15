@@ -1,6 +1,8 @@
 import {
   assertStationState,
+  DomainError,
   toQuantity,
+  type FactoryJob,
   type Quantity,
   type StationBuildingState,
   type StationInventory,
@@ -9,7 +11,13 @@ import {
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import type { StationRepository } from '../application/ports/station-repository.js'
 import type { Tx } from '../db/client.js'
-import { stationBuildings, stationInventory, stations } from '../db/schema.js'
+import { factoryJobs, stationBuildings, stationInventory, stations } from '../db/schema.js'
+import {
+  factoryJobFromRow,
+  factoryJobsEqual,
+  factoryJobToColumns,
+  type FactoryJobColumns,
+} from './factory-job-rows.js'
 
 /** Settings of the Drizzle station repository. */
 export type DrizzleStationRepositoryOptions = {
@@ -29,11 +37,13 @@ type StationBuildingRow = typeof stationBuildings.$inferSelect
  *
  * @param row Stored building.
  * @param upgradeDurationMs Duration of an upgrade.
+ * @param job The building's job, from its `factory_jobs` row, or `null` when it has none.
  * @returns The building, with its upgrade finish derived from its start.
  */
 function buildingFromRow(
   row: Pick<StationBuildingRow, 'id' | 'buildingType' | 'slotIndex' | 'level' | 'upgradeStartedAt'>,
   upgradeDurationMs: number,
+  job: FactoryJob | null,
 ): StationBuildingState {
   const startedAt = row.upgradeStartedAt?.getTime()
   return {
@@ -43,7 +53,7 @@ function buildingFromRow(
     level: row.level,
     upgrade:
       startedAt === undefined ? null : { startedAt, finishAt: startedAt + upgradeDurationMs },
-    job: null,
+    job,
   }
 }
 
@@ -64,13 +74,15 @@ function buildingChanged(before: StationBuildingState, after: StationBuildingSta
 }
 
 /**
- * `StationRepository` over the Drizzle schema. A state is stored in three tables: the station's
- * row in `stations` (`last_simulated_at`), its `station_buildings` rows and its
- * `station_inventory` rows.
+ * `StationRepository` over the Drizzle schema. A state is stored in four tables: the station's
+ * row in `stations` (`last_simulated_at`), its `station_buildings` rows, the `factory_jobs` row of
+ * each building that has a job, and its `station_inventory` rows.
  *
  * `save` writes, in this order: the station row when `lastSimulatedAt` changed; then the
  * buildings, deletes first, then updates, then inserts, so a building may take the slot or the
- * type of a building deleted in the same save; then the inventory, deletes, updates and inserts.
+ * type of a building deleted in the same save; then the factory jobs, deletes, updates and
+ * inserts, after the buildings they reference (the job of a deleted building goes with it, by the
+ * cascade of its foreign key); then the inventory, deletes, updates and inserts.
  * A building that moves into the slot of another building that stays is refused by the unique
  * index on the slot: no rule moves a building. Every row it inserts or updates gets
  * `next.lastSimulatedAt` as its `updated_at` (and `created_at` when inserted): the instant the
@@ -82,8 +94,11 @@ function buildingChanged(before: StationBuildingState, after: StationBuildingSta
  * not read or write the row's `consumption_remainder`: a new row takes its default of zero, and an
  * update leaves it as it is. Roadmap item `P4-03` adds it to the aggregate.
  *
- * Factory jobs are not stored yet: every building loads without a job, and `save` refuses a state
- * that holds one. Roadmap item `P3-03` reshapes `factory_jobs` and stores them.
+ * A factory job is stored as one `factory_jobs` row per building (`factory-job-rows.ts` maps the
+ * columns). A job keeps its row while its building keeps a job: a change of the job, even a new
+ * job that replaces it, updates the row. The repository loads every job as stored, also one whose
+ * blueprint the config no longer runs: removing such a job is a game rule, which the settle use
+ * case applies with `removeUnrunnableFactoryJobs` before it simulates the state.
  */
 export class DrizzleStationRepository implements StationRepository<Tx> {
   private readonly upgradeDurationMs: number
@@ -138,6 +153,16 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
       .where(eq(stationBuildings.stationId, stationId))
       .orderBy(asc(stationBuildings.slotIndex))
 
+    const jobsByBuilding = await this.loadJobs(tx, stationId)
+    for (const buildingId of jobsByBuilding.keys()) {
+      if (!buildingRows.some((row) => row.id === buildingId)) {
+        throw new DomainError(
+          'invalid_station_state',
+          `the stored factory job of building ${buildingId} belongs to station ${stationId}, which has no such building`,
+        )
+      }
+    }
+
     const inventoryRows = await tx
       .select({ resourceKey: stationInventory.resourceKey, amount: stationInventory.amount })
       .from(stationInventory)
@@ -149,7 +174,9 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
       playerId: stationRow.playerId,
       position: { x: stationRow.x, y: stationRow.y },
       lastSimulatedAt: stationRow.lastSimulatedAt.getTime(),
-      buildings: buildingRows.map((row) => buildingFromRow(row, this.upgradeDurationMs)),
+      buildings: buildingRows.map((row) =>
+        buildingFromRow(row, this.upgradeDurationMs, jobsByBuilding.get(row.id) ?? null),
+      ),
       inventory: new Map(
         inventoryRows.map((row) => [row.resourceKey, toQuantity(row.amount, row.resourceKey)]),
       ),
@@ -170,6 +197,7 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
     }
 
     await this.saveBuildings(tx, loaded, next, writtenAt)
+    await this.saveJobs(tx, loaded, next, writtenAt)
     await this.saveInventory(tx, next.id, loaded.inventory, next.inventory, writtenAt)
   }
 
@@ -197,11 +225,6 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
       )
     }
     for (const building of next.buildings) {
-      if (building.job !== null) {
-        throw new Error(
-          `cannot store the factory job of building ${building.id}: factory jobs are stored from roadmap item P3-03`,
-        )
-      }
       if (
         building.upgrade !== null &&
         building.upgrade.finishAt !== building.upgrade.startedAt + this.upgradeDurationMs
@@ -261,6 +284,98 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
           slotIndex: building.slotIndex,
           level: building.level,
           upgradeStartedAt: building.upgrade ? new Date(building.upgrade.startedAt) : null,
+          createdAt: writtenAt,
+          updatedAt: writtenAt,
+        })),
+      )
+    }
+  }
+
+  /**
+   * Reads the factory jobs of a station.
+   *
+   * @returns The job of each building that has one, by building id.
+   */
+  private async loadJobs(tx: Tx, stationId: string): Promise<Map<string, FactoryJob>> {
+    const rows = await tx
+      .select({
+        factoryBuildingId: factoryJobs.factoryBuildingId,
+        blueprintKey: factoryJobs.blueprintKey,
+        status: factoryJobs.status,
+        blockedReason: factoryJobs.blockedReason,
+        cycleStartedAt: factoryJobs.cycleStartedAt,
+        cycleDurationMs: factoryJobs.cycleDurationMs,
+        cycleOutputPermille: factoryJobs.cycleOutputPermille,
+        cyclesCompleted: factoryJobs.cyclesCompleted,
+        targetCycles: factoryJobs.targetCycles,
+        outputRemainder: factoryJobs.outputRemainder,
+      })
+      .from(factoryJobs)
+      .where(eq(factoryJobs.stationId, stationId))
+    return new Map(
+      rows.map(({ factoryBuildingId, ...columns }) => [
+        factoryBuildingId,
+        factoryJobFromRow(factoryBuildingId, columns),
+      ]),
+    )
+  }
+
+  /**
+   * Writes the factory jobs of the buildings of `next`: deletes the row of a building whose job
+   * ended, updates the row of a job that changed, and inserts the row of a new job. A building of
+   * `loaded` that `next` deleted has lost its row already, by the cascade of the foreign key.
+   */
+  private async saveJobs(
+    tx: Tx,
+    loaded: StationState,
+    next: StationState,
+    writtenAt: Date,
+  ): Promise<void> {
+    const loadedJobs = new Map(loaded.buildings.map((building) => [building.id, building.job]))
+
+    const deletedBuildingIds: string[] = []
+    const updated: Array<{ buildingId: string; columns: FactoryJobColumns }> = []
+    const inserted: Array<{ buildingId: string; columns: FactoryJobColumns }> = []
+    for (const building of next.buildings) {
+      const before = loadedJobs.get(building.id) ?? null
+      const after = building.job
+      if (after === null) {
+        if (before !== null) {
+          deletedBuildingIds.push(building.id)
+        }
+      } else if (before === null) {
+        inserted.push({ buildingId: building.id, columns: factoryJobToColumns(building.id, after) })
+      } else if (!factoryJobsEqual(before, after)) {
+        updated.push({ buildingId: building.id, columns: factoryJobToColumns(building.id, after) })
+      }
+    }
+
+    if (deletedBuildingIds.length > 0) {
+      await tx
+        .delete(factoryJobs)
+        .where(
+          and(
+            eq(factoryJobs.stationId, next.id),
+            inArray(factoryJobs.factoryBuildingId, deletedBuildingIds),
+          ),
+        )
+    }
+
+    for (const { buildingId, columns } of updated) {
+      await tx
+        .update(factoryJobs)
+        .set({ ...columns, updatedAt: writtenAt })
+        .where(
+          and(eq(factoryJobs.factoryBuildingId, buildingId), eq(factoryJobs.stationId, next.id)),
+        )
+    }
+
+    if (inserted.length > 0) {
+      await tx.insert(factoryJobs).values(
+        inserted.map(({ buildingId, columns }) => ({
+          ...columns,
+          stationId: next.id,
+          factoryBuildingId: buildingId,
           createdAt: writtenAt,
           updatedAt: writtenAt,
         })),
