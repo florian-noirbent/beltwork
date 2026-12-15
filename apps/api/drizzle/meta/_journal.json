@@ -120,6 +120,13 @@
       "when": 1797355144550,
       "tag": "0016_mining_reservation",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797356378016,
+      "tag": "0017_trade_trips",
+      "breakpoints": true
     }
   ]
 }

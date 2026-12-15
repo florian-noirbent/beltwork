@@ -5,6 +5,7 @@ import type {
   FactoryJobStatus,
   LedgerEntryKind,
   TradeSide,
+  TradeTripPhase,
 } from '@beltwork/domain'
 import { sql } from 'drizzle-orm'
 import {
@@ -77,6 +78,26 @@ export const hubTradeKindEnum = pgEnum('hub_trade_kind', [
   'purchase',
   'retune',
 ] as const satisfies readonly (TradeSide | 'retune')[])
+
+/**
+ * Where a trade trip is (ADR-0009, section 5): the values of `TRADE_TRIP_PHASES` of
+ * `@beltwork/domain`, in its order, written out like `account_kind`; `station.repository.test.ts`
+ * checks that the lists are equal.
+ */
+export const tradeTripPhaseEnum = pgEnum('trade_trip_phase', [
+  'outbound',
+  'returning',
+  'completed',
+] as const satisfies readonly TradeTripPhase[])
+
+/**
+ * Side of a trade trip line, seen from the player: the values of `TradeSide` of
+ * `@beltwork/domain`.
+ */
+export const tradeSideEnum = pgEnum('trade_side', [
+  'sale',
+  'purchase',
+] as const satisfies readonly TradeSide[])
 
 /**
  * What a station building is doing: the values of `BUILDING_STATUSES` of `@beltwork/domain`, in
@@ -800,6 +821,79 @@ export const hubTrades = pgTable(
     check(
       'hub_trades_amounts_chk',
       sql`${table.quantity} <= ${maxHubStock} and ${table.totalCredits} <= ${maxCreditAmount} and ${table.stockAfter} >= 0 and ${table.stockAfter} <= ${maxHubStock}`,
+    ),
+  ],
+)
+
+/**
+ * Trade trips (ADR-0009, section 5): one freighter from a station to one hub and back, committed by
+ * the trip commit of roadmap item `P6-05`. The rows are station-owned: the station lock covers them,
+ * and the station repository loads every trip that is not `completed` into the station aggregate.
+ * Everything but the phase is fixed at commit. The settle moves the phase to `returning` at
+ * `arrive_at`, when it releases the proceeds left in transit, and to `completed` at `return_at`,
+ * when the goods bought enter the inventory. A trip is never deleted while its station exists (no
+ * recall, D20).
+ */
+export const tradeTrips = pgTable(
+  'trade_trips',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    stationId: uuid('station_id')
+      .references(() => stations.id, { onDelete: 'cascade' })
+      .notNull(),
+    hubId: text('hub_id')
+      .references(() => hubs.id)
+      .notNull(),
+    phase: tradeTripPhaseEnum('phase').notNull(),
+    /** The commit's effective time. */
+    launchedAt: timestamp('launched_at', { withTimezone: true }).notNull(),
+    /** The freighter reaches the hub: `launched_at` plus one leg. */
+    arriveAt: timestamp('arrive_at', { withTimezone: true }).notNull(),
+    /** The freighter is home: `arrive_at` plus one leg. */
+    returnAt: timestamp('return_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('trade_trips_station_active_idx')
+      .on(table.stationId)
+      .where(sql`${table.phase} <> 'completed'`),
+    check(
+      'trade_trips_legs_chk',
+      sql`${table.arriveAt} >= ${table.launchedAt} and ${table.returnAt} - ${table.arriveAt} = ${table.arriveAt} - ${table.launchedAt}`,
+    ),
+  ],
+)
+
+/**
+ * The lines of a trade trip, one per commodity, with the price that the commit fixed (D19): the
+ * final total and the commission. The release at `arrive_at` is computed from them alone
+ * (ADR-0009, section 6).
+ */
+export const tradeTripLines = pgTable(
+  'trade_trip_lines',
+  {
+    tripId: uuid('trip_id')
+      .references(() => tradeTrips.id, { onDelete: 'cascade' })
+      .notNull(),
+    resourceId: text('resource_id').notNull(),
+    side: tradeSideEnum('side').notNull(),
+    /** Whole units, at least 1. */
+    quantity: bigint('quantity', { mode: 'number' }).notNull(),
+    /** Proceeds of a sale or cost of a purchase, before commission, in whole credits. */
+    totalCredits: bigint('total_credits', { mode: 'number' }).notNull(),
+    /** Commission of a sale in whole credits; zero for a purchase. */
+    commissionCredits: bigint('commission_credits', { mode: 'number' }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.tripId, table.resourceId] }),
+    check(
+      'trade_trip_lines_amounts_chk',
+      sql`${table.quantity} between 1 and ${maxHubStock} and ${table.totalCredits} between 0 and ${maxCreditAmount} and ${table.commissionCredits} between 0 and ${table.totalCredits}`,
+    ),
+    check(
+      'trade_trip_lines_purchase_commission_chk',
+      sql`${table.side} = 'sale' or ${table.commissionCredits} = 0`,
     ),
   ],
 )
