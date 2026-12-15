@@ -27,9 +27,9 @@ function earliestCycleEnd(state: StationState): number | null {
  * (`factoryStartPassTerm`) starts its next cycle or blocks it. A cycle that ends writes no entry of
  * its own.
  *
- * Its fast path, `skipAhead`, replays a run of cycle ends with the start pass at each of them on one
- * working copy (`FactoryFloor`), the same code as the per-instant path without a new state per
- * instant. Between two cycle ends it burns what the station consumes (`FactoryFloor.burnTo`), the
+ * Its fast path, `skipAhead`, replays a run of cycle ends with the start pass and the station
+ * factor at each of them on one working copy (`FactoryFloor`), the same code as the per-instant
+ * path for the cycle ends and the start pass, without a new state per instant. Between two cycle ends it burns what the station consumes (`FactoryFloor.burnTo`), the
  * continuous part of the water term (`skipAheadAdvances`), so the state it returns is the state at
  * the last cycle end it applied, and it returns the journal entries of every instant it applied:
  * the batches that finished and the jobs that the start pass blocked, as the per-instant path
@@ -69,6 +69,7 @@ export const factoryCycleEndTerm: StationTerm = {
       floor.burnTo(at)
       floor.completeCyclesAt(at)
       floor.startPass(at)
+      floor.applyStationFactor(at)
     }
     return { state: floor.toState(), journal: floor.journal() }
   },

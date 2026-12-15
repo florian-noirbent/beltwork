@@ -1980,9 +1980,47 @@ is what creates trade.
   the floor (ADR-0007, section 7). In config, add `station_constraints.heat_dissipation_stat` and
   `efficiency_floor`, set the radiators' idle heat to 0, make every heat value zero or more, and
   delete the heat keys that `P4-01` marked as redundant.
-- **Files:** `packages/domain/src/station/heat.ts`, the station factor term in `station/terms/`
-  (step `station_factor`), which fixes the duration of every cycle started at its instant (the
-  start pass of `P3-02` uses `FULL_STATION_FACTOR` until then), `factory.ts`, `factory-floor.ts`,
+- **As built:** `station/heat.ts` computes the heat of each building in whole mhps
+  (`buildingHeatMhps`, `buildingDissipationMhps`), `stationHeatBalance` and `heatPermille`, and
+  `station/efficiency.ts` the station factor, `max(floor, min(power, heat))`
+  (`stationFactorPermille`), with `stationEfficiency`, the two balances and the three factors of a
+  state. `power.ts` gains `isBuildingActive`, the state of ADR-0007, section 2, which now decides
+  both the draw and the heat of a building (`buildingDrawW` and `buildingGenerationW` take the
+  state instead of the rigs away), and `permille.ts` holds the shared `coveragePermille`.
+  `StationRules` gains `heat` (the heat of each building type for its role, and the dissipation
+  stat of each type that scales it) and `efficiencyFloorPermille`, and each blueprint its
+  `baseHeatHps`. The duration of a cycle is `ceil(base * 1000 * 1000 / (speed * permille))` and
+  `FULL_STATION_FACTOR` became `FULL_STATION_PERMILLE` (1000). The start pass still starts a cycle
+  at full speed; `stationFactorTerm` (`terms/station-factor.ts`, step `station_factor`) then fixes
+  the duration of every cycle that started at the instant from the state after the start pass.
+  Since `runStartPass` runs that step, a command fixes the cycles that start at its instant with
+  the factor after the command, also a cycle that the settle before it started at the same
+  instant. The fast path applies the same step on its floor (`FactoryFloor.applyStationFactor`):
+  the floor sums the loads once, a job's building idle or active and each generator supplied or
+  dry, and skips the factor while it would be full speed with each job's building at its larger
+  load and every generator is supplied, so the benchmark station (now with radiators at level 10, which keep it at full speed)
+  settles 30 days in about 15 ms at level 1 and 35 ms at level 10, as before. Below full speed the
+  floor keeps the factor of the last combination of running jobs and supplied generators, and each
+  job the duration of its last factor; the benchmark also settles the station at level 10 with
+  radiators at level 7, a factor of 937 at every start and the most expensive case, in about
+  40 ms. The dry life
+  support branch of `P4-05` goes into `stationEfficiency` and the floor's `stationPermille`. In
+  config, `station_constraints` gains `heat_dissipation_stat` and `efficiency_floor` (0.25; the
+  schema refuses a floor that is not a whole number of thousandths in (0, 1]), every heat value is
+  zero or more, the radiators' idle heat is 0, the keys that ADR-0007 marked are deleted, and the
+  reference rule `building-heat-keys-match-role` checks the heat keys of each role. A station
+  without a reactor or without radiators runs its factories at the floor, so the API route tests
+  that run a refinery alone expect cycles four times as long, and the domain tests of the factory
+  mechanics of ADR-0006, whose stations have no radiators, use `fullSpeedStationRules` (a floor of
+  1). Tests: `station/heat.test.ts` (the heat of each building at levels 1, 3 and 10, rows a to e
+  and g of example 1 and the heat of row f, the scenario of the second factory and the radiator
+  upgrade, a rig that leaves mid-cycle, a command at the instant of a start, the dry instant, and
+  the fast path), the property tests (radiators in the arbitrary stations, and every cycle that
+  starts has the duration at the factor of its instant), `apps/api/src/game-config-heat.test.ts`
+  against the real config, and the schema and reference rule tests.
+- **Files:** `packages/domain/src/station/heat.ts`, `efficiency.ts`, `permille.ts`, `power.ts`,
+  the station factor term `station/terms/station-factor.ts` (step `station_factor`), which fixes
+  the duration of every cycle started at its instant, `factory.ts`, `factory-floor.ts`, `rules.ts`,
   `gameconfig/buildings.json`, `packages/game-config`.
 - **Acceptance:** Table tests per building level, including rows a to e and g of example 1 of
   ADR-0007 (row f needs the dry life support rule of `P4-05`). Scenario: adding a second factory

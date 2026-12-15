@@ -13,6 +13,7 @@ import {
   cycleOutput,
   factoryCycleDurationMs,
   factoryCycleParameters,
+  FULL_STATION_PERMILLE,
   factoryOutputPermille,
   factoryStartBlocker,
   removeUnrunnableFactoryJobs,
@@ -55,13 +56,13 @@ describe('factoryCycleDurationMs', () => {
     ['Coolant Cell Filling at refinery level 2', 90, 1.12, 80_358],
     ['Emergency Coolant Pack at assembler level 1', 95, 1, 95_000],
   ])('gives the duration of ADR-0006 for %s', (_name, baseSec, speed, expected) => {
-    expect(factoryCycleDurationMs(baseSec, speed, 1)).toBe(expected)
+    expect(factoryCycleDurationMs(baseSec, speed, 1000)).toBe(expected)
   })
 
   it('rounds up, divides by the station factor, and never gives less than 1 ms', () => {
-    expect(factoryCycleDurationMs(1, 3, 1)).toBe(334)
-    expect(factoryCycleDurationMs(60, 1, 0.5)).toBe(120_000)
-    expect(factoryCycleDurationMs(0.000_1, 1, 1)).toBe(1)
+    expect(factoryCycleDurationMs(1, 3, 1000)).toBe(334)
+    expect(factoryCycleDurationMs(60, 1, 500)).toBe(120_000)
+    expect(factoryCycleDurationMs(0.000_1, 1, 1000)).toBe(1)
   })
 })
 
@@ -76,12 +77,16 @@ describe('factoryOutputPermille', () => {
 
 describe('factoryCycleParameters', () => {
   it('reads speed and efficiency at the level, and an efficiency of 1 without the stat', () => {
-    expect(REFINERY && factoryCycleParameters(METAL_PLATES, REFINERY, 3)).toEqual({
+    expect(
+      REFINERY && factoryCycleParameters(METAL_PLATES, REFINERY, 3, FULL_STATION_PERMILLE),
+    ).toEqual({
       durationMs: 47_832,
       outputPermille: 1040,
     })
     const pack = testStationRules.blueprints.get('assemble_emergency_coolant_pack')
-    expect(pack && ASSEMBLER && factoryCycleParameters(pack, ASSEMBLER, 1)).toEqual({
+    expect(
+      pack && ASSEMBLER && factoryCycleParameters(pack, ASSEMBLER, 1, FULL_STATION_PERMILLE),
+    ).toEqual({
       durationMs: 95_000,
       outputPermille: 1000,
     })

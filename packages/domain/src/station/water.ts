@@ -41,7 +41,7 @@ export interface ConsumptionRate {
 export type ConsumptionRules = ReadonlyMap<string, readonly ConsumptionRate[]>
 
 /** The part of a station that consumption reads and changes. */
-type FuelHolder = {
+export type FuelHolder = {
   readonly inventory: StationInventory
   readonly consumptionRemainders: ConsumptionRemainders
 }

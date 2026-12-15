@@ -9,11 +9,12 @@ import {
 import { rigsAwayOperations } from '../test-support/mining-operations.js'
 import { quantityMap } from '../test-support/quantity-map.js'
 import { testStationRules as rules } from '../test-support/station-rules.js'
-import { factoryCycleParameters } from './factory.js'
+import { factoryCycleParameters, FULL_STATION_PERMILLE } from './factory.js'
 import {
   buildingDrawW,
   buildingGenerationW,
   essentialDemandWithNewRigW,
+  isBuildingActive,
   isLaunchUnderpowered,
   powerPermille,
   stationPowerBalance,
@@ -57,7 +58,7 @@ function runningFactory(
   if (blueprint === undefined || buildingRules === undefined) {
     throw new Error(`the test rules do not run ${blueprintId}`)
   }
-  const parameters = factoryCycleParameters(blueprint, buildingRules, level)
+  const parameters = factoryCycleParameters(blueprint, buildingRules, level, FULL_STATION_PERMILLE)
   return factoryBuilding(
     buildingType,
     slotIndex,
@@ -142,9 +143,11 @@ describe('power factor of example 1 of ADR-0007', () => {
     ]
     const state = station(buildings, { water: 100 }, 1)
 
-    expect(buildings.map((building) => buildingDrawW(building, rules, 1))).toEqual([
-      0, 2_000, 6_000, 4_000, 46_045, 3_000, 49_915, 77_646,
-    ])
+    expect(
+      buildings.map((building) =>
+        buildingDrawW(building, rules, isBuildingActive(building, state, rules, 1)),
+      ),
+    ).toEqual([0, 2_000, 6_000, 4_000, 46_045, 3_000, 49_915, 77_646])
     const balance = stationPowerBalance(state, rules)
     expect(balance).toEqual({ generationW: 120_000, demandW: 188_606 })
     expect(powerPermille(balance)).toBe(636)
@@ -160,9 +163,13 @@ describe('power factor of example 1 of ADR-0007', () => {
 
 describe('buildingDrawW and buildingGenerationW', () => {
   it('draws the idle draw while a factory has no running cycle', () => {
-    expect(buildingDrawW(factoryBuilding('refinery', 7, 3, null), rules, 0)).toBe(5_000)
+    expect(buildingDrawW(factoryBuilding('refinery', 7, 3, null), rules, false)).toBe(5_000)
     expect(
-      buildingDrawW(factoryBuilding('refinery', 7, 3, pendingJob('refine_metal_plates')), rules, 0),
+      buildingDrawW(
+        factoryBuilding('refinery', 7, 3, pendingJob('refine_metal_plates')),
+        rules,
+        false,
+      ),
     ).toBe(5_000)
   })
 
@@ -172,17 +179,56 @@ describe('buildingDrawW and buildingGenerationW', () => {
       level: 0,
       upgrade: { startedAt: 0, finishAt: 1 },
     }
-    expect(buildingDrawW(constructing, rules, 1)).toBe(0)
-    expect(buildingDrawW(stationBuilding('trade_dock', 9), rules, 0)).toBe(0)
+    expect(buildingDrawW(constructing, rules, true)).toBe(0)
+    expect(buildingDrawW(stationBuilding('trade_dock', 9), rules, false)).toBe(0)
   })
 
   it('generates the stat at the level while supplied, the baseline while dry, nothing unbuilt', () => {
     const reactor = stationBuilding('fusion_reactor', 1, 2)
-    expect(buildingGenerationW(reactor, station([reactor], { water: 1 }), rules)).toBe(153_600)
-    expect(buildingGenerationW(reactor, station([reactor], { water: 0 }), rules)).toBe(80_000)
+    expect(buildingGenerationW(reactor, rules, true)).toBe(153_600)
+    expect(buildingGenerationW(reactor, rules, false)).toBe(80_000)
     const constructing = { ...reactor, level: 0, upgrade: { startedAt: 0, finishAt: 1 } }
-    expect(buildingGenerationW(constructing, station([constructing], { water: 1 }), rules)).toBe(0)
-    expect(buildingGenerationW(storageBuilding(2), station([], { water: 1 }), rules)).toBe(0)
+    expect(buildingGenerationW(constructing, rules, true)).toBe(0)
+    expect(buildingGenerationW(storageBuilding(2), rules, true)).toBe(0)
+  })
+
+  it('draws the blueprint of an active factory, and refuses an active factory without a job', () => {
+    const refinery = factoryBuilding('refinery', 7, 1, pendingJob('refine_metal_plates'))
+    expect(buildingDrawW(refinery, rules, true)).toBe(16_000)
+    expect(() => buildingDrawW(factoryBuilding('refinery', 7, 1, null), rules, true)).toThrow(
+      /has no job/,
+    )
+  })
+})
+
+describe('isBuildingActive (ADR-0007, section 2)', () => {
+  const activeIn = (building: StationBuildingState, water: number, rigsAway: number): boolean =>
+    isBuildingActive(building, station([building], { water }), rules, rigsAway)
+
+  it('makes a factory active while its job runs a cycle', () => {
+    expect(activeIn(runningFactory('refinery', 7, 1, 'refine_metal_plates'), 0, 0)).toBe(true)
+    expect(
+      activeIn(factoryBuilding('refinery', 7, 1, pendingJob('refine_metal_plates')), 0, 0),
+    ).toBe(false)
+    expect(activeIn(factoryBuilding('refinery', 7, 1, null), 0, 0)).toBe(false)
+  })
+
+  it('makes a rig dock active while a rig is away, and a generator while it has water', () => {
+    expect(activeIn(stationBuilding('mining_docks', 5), 0, 1)).toBe(true)
+    expect(activeIn(stationBuilding('mining_docks', 5), 0, 0)).toBe(false)
+    expect(activeIn(stationBuilding('fusion_reactor', 1), 1, 0)).toBe(true)
+    expect(activeIn(stationBuilding('fusion_reactor', 1), 0, 0)).toBe(false)
+  })
+
+  it('keeps every other building, and a building under construction, idle', () => {
+    expect(activeIn(stationBuilding('radiators', 6), 1, 1)).toBe(false)
+    expect(activeIn(stationBuilding('trade_dock', 9), 1, 1)).toBe(false)
+    const constructing = {
+      ...stationBuilding('mining_docks', 5),
+      level: 0,
+      upgrade: { startedAt: 0, finishAt: 1 },
+    }
+    expect(activeIn(constructing, 1, 1)).toBe(false)
   })
 })
 
@@ -218,12 +264,6 @@ describe('the power factor changes exactly at the instants of the simulation', (
   })
 
   it('rises with the draw of a cycle that starts and falls when it ends', () => {
-    const blueprint = rules.blueprints.get('refine_metal_plates')
-    const buildingRules = rules.factoryBuildings.get('refinery')
-    if (blueprint === undefined || buildingRules === undefined) {
-      throw new Error('the test rules lack Metal Plating')
-    }
-    const { durationMs } = factoryCycleParameters(blueprint, buildingRules, 1)
     const placed = station(
       [
         reactor,
@@ -236,6 +276,10 @@ describe('the power factor changes exactly at the instants of the simulation', (
       { water: 100, metals: 10 },
     )
     const started = runStartPass(placed, rules).state
+    // Without radiators the station runs at the floor (row e of example 1): 240 000 ms.
+    const job = started.buildings[2]?.job
+    const durationMs = job?.status === 'running' ? job.cycle.durationMs : 0
+    expect(durationMs).toBe(240_000)
     const demandAt = (at: number) =>
       stationPowerBalance(simulateStation(started, START, at, rules).state, rules).demandW
     expect(stationPowerBalance(placed, rules).demandW).toBe(7_000)

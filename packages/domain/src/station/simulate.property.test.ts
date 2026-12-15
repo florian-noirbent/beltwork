@@ -21,9 +21,11 @@ import { testMiningRig, testStationRules } from '../test-support/station-rules.j
 import {
   FACTORY_BLOCKED_REASONS,
   factoryCycleParameters,
+  FULL_STATION_PERMILLE,
   type FactoryCycle,
   type FactoryJob,
 } from './factory.js'
+import { stationEfficiency } from './efficiency.js'
 import { nextChangeAt } from './next-change.js'
 import type { StationRules } from './rules.js'
 import { runStartPass, simulateStation, simulateStationWithTerms } from './simulate.js'
@@ -156,9 +158,11 @@ function waterBurnerArbitrary(type: string, slotIndex: number): fc.Arbitrary<Sta
 }
 
 /**
- * Stations with docks, storage, the two factories, the reactor and life support in any subset,
- * the factories in either slot order, each building with or without an upgrade and each factory
- * with or without a job.
+ * Stations with docks, storage, the two factories, the reactor, life support and radiators in any
+ * subset, the factories in either slot order, each building with or without an upgrade and each
+ * factory with or without a job. With the reactor, the radiators and the docks at any level, the
+ * station factor of a start covers the whole range from the floor to full speed (ADR-0007,
+ * section 7).
  */
 const buildingsArbitrary: fc.Arbitrary<StationBuildingState[]> = fc
   .record({
@@ -170,6 +174,7 @@ const buildingsArbitrary: fc.Arbitrary<StationBuildingState[]> = fc
       'assembler',
       'life_support',
       'storage',
+      'radiators',
     ]),
   })
   .chain(({ factoriesSwapped, placed }) => {
@@ -180,6 +185,7 @@ const buildingsArbitrary: fc.Arbitrary<StationBuildingState[]> = fc
       assembler: factoriesSwapped ? 3 : 4,
       life_support: 5,
       storage: 6,
+      radiators: 7,
     }
     const types = [...placed].sort((left, right) => (slotOf[left] ?? 0) - (slotOf[right] ?? 0))
     return fc.tuple(
@@ -346,7 +352,12 @@ function busyFactoryArbitrary(
       if (blueprint === undefined || buildingRules === undefined) {
         throw new Error(`the test rules do not run ${blueprintId} in a ${buildingType}`)
       }
-      const parameters = factoryCycleParameters(blueprint, buildingRules, level)
+      const parameters = factoryCycleParameters(
+        blueprint,
+        buildingRules,
+        level,
+        FULL_STATION_PERMILLE,
+      )
       const fields = {
         blueprintId,
         targetCycles,
@@ -582,6 +593,40 @@ describe('simulateStation properties', () => {
     )
   })
 
+  it('gives every cycle that starts the duration at the station factor of its instant', () => {
+    fc.assert(
+      fc.property(stationArbitrary, stepArbitrary, (station, step) => {
+        const from = station.lastSimulatedAt
+        const { state } = simulateStation(station, from, from + step, rules)
+        for (const building of state.buildings) {
+          const job = building.job
+          if (job?.status !== 'running' || job.cycle.startedAt <= from) {
+            continue
+          }
+          // The state at the start holds the cycle, so its factor is the one after the start pass.
+          const atStart = simulateStation(station, from, job.cycle.startedAt, rules).state
+          const { stationPermille } = stationEfficiency(atStart, rules)
+          // A level that completes later does not change the cycle: it keeps the level of its start.
+          const levelAtStart = atStart.buildings.find((other) => other.id === building.id)?.level
+          const blueprint = rules.blueprints.get(job.blueprintId)
+          const buildingRules = rules.factoryBuildings.get(building.buildingType)
+          if (
+            blueprint === undefined ||
+            buildingRules === undefined ||
+            levelAtStart === undefined
+          ) {
+            throw new Error('the simulation started a job that the rules cannot run')
+          }
+          expect(stationPermille).toBeGreaterThanOrEqual(rules.efficiencyFloorPermille)
+          expect(job.cycle.durationMs).toBe(
+            factoryCycleParameters(blueprint, buildingRules, levelAtStart, stationPermille)
+              .durationMs,
+          )
+        }
+      }),
+    )
+  })
+
   it('returns a valid state with no negative amount, settled to the end, with no change due', () => {
     fc.assert(
       fc.property(stationArbitrary, stepArbitrary, (station, step) => {
@@ -775,6 +820,7 @@ describe('simulateStation properties', () => {
             blueprint,
             buildingRules,
             building.level,
+            FULL_STATION_PERMILLE,
           ).outputPermille
           const completed = after.cyclesCompleted - before.cyclesCompleted
           expect(completed).toBeGreaterThanOrEqual(0)

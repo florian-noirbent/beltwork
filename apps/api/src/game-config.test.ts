@@ -13,6 +13,7 @@ type BuildingsJson = {
   buildings: Array<{
     id: string
     power_rules: Record<string, unknown>
+    heat_rules: Record<string, unknown>
     operational_rules?: Record<string, unknown>
   }>
 }
@@ -77,9 +78,11 @@ describe('loadApiGameConfig', () => {
       )
       const docks = buildings.buildings[docksIndex]
       delete docks.operational_rules
-      // Without a rig the docks are no rig dock, so a valid config gives them no active draw.
+      // Without a rig the docks are no rig dock: a valid config gives them no active draw or heat.
       delete docks.power_rules.active_kw
       delete docks.power_rules.active_kw_scale_per_level
+      delete docks.heat_rules.active_hps
+      delete docks.heat_rules.active_hps_scale_per_level
     })
 
     await expect(loadApiGameConfig(dir)).rejects.toThrow(

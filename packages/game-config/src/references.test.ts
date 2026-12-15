@@ -7,6 +7,7 @@ import {
   blueprintBuildingsExist,
   blueprintBuildingsScaleSpeed,
   blueprintResourcesExist,
+  buildingHeatKeysMatchRole,
   buildingPowerKeysMatchRole,
   buildingPowerRoles,
   buildingPrerequisitesAcyclic,
@@ -290,8 +291,9 @@ describe(statReferencesExist.name, () => {
       setAt(config, ['blueprints', 'global_rules', 'efficiency_scaling_stat'], 'efficiency')
       setAt(config, ['buildings', 'station_constraints', 'storage_capacity_stat'], 'capacity')
       setAt(config, ['buildings', 'station_constraints', 'power_generation_stat'], 'power_kw')
+      setAt(config, ['buildings', 'station_constraints', 'heat_dissipation_stat'], 'cooling')
     })
-    expect(issues).toHaveLength(7)
+    expect(issues).toHaveLength(8)
     expect(issues[0]).toMatch(
       /^asteroids\.json at mining_rules\.rig_slot_stat: unknown building level_scaling stat "max_rigs" \(not defined in buildings\.json; known: .*max_active_rigs/,
     )
@@ -306,6 +308,9 @@ describe(statReferencesExist.name, () => {
     )
     expect(issues[6]).toMatch(
       /^buildings\.json at station_constraints\.power_generation_stat: unknown building level_scaling stat "power_kw"/,
+    )
+    expect(issues[7]).toMatch(
+      /^buildings\.json at station_constraints\.heat_dissipation_stat: unknown building level_scaling stat "cooling"/,
     )
   })
 })
@@ -372,6 +377,44 @@ describe(buildingPowerKeysMatchRole.name, () => {
     ).toEqual([
       'buildings.json at buildings[4]: has more than one power role (factory, generator), so its draw is not defined',
     ])
+  })
+})
+
+describe(buildingHeatKeysMatchRole.name, () => {
+  it('accepts the real config', () => {
+    expect(buildingHeatKeysMatchRole.check(readRealConfig())).toEqual([])
+  })
+
+  it('reports the heat keys that a role does not have or lacks', () => {
+    expect(
+      issuesAfter(buildingHeatKeysMatchRole, (config) => {
+        deleteAt(config, ['buildings', 'buildings', 0, 'heat_rules', 'active_hps'])
+        setAt(config, ['buildings', 'buildings', 1, 'heat_rules', 'active_hps'], 0.1)
+        setAt(config, ['buildings', 'buildings', 2, 'heat_rules', 'active_hps_scale_per_level'], 1)
+        setAt(config, ['buildings', 'buildings', 4, 'heat_rules', 'active_hps'], 2.4)
+        deleteAt(config, ['buildings', 'buildings', 5, 'heat_rules', 'active_hps_scale_per_level'])
+        deleteAt(config, ['buildings', 'buildings', 6, 'heat_rules', 'active_hps_scale_per_level'])
+      }),
+    ).toEqual([
+      'buildings.json at buildings[0].heat_rules.active_hps: a generator needs active_hps (ADR-0007, section 11)',
+      'buildings.json at buildings[1].heat_rules.active_hps: a building without a power role has no active_hps (ADR-0007, section 11)',
+      'buildings.json at buildings[2].heat_rules.active_hps_scale_per_level: a building without a power role has no active_hps_scale_per_level (ADR-0007, section 11)',
+      'buildings.json at buildings[4].heat_rules.active_hps: a factory has no active_hps (ADR-0007, section 11)',
+      'buildings.json at buildings[5].heat_rules.active_hps_scale_per_level: a factory needs active_hps_scale_per_level (ADR-0007, section 11)',
+      'buildings.json at buildings[6].heat_rules.active_hps_scale_per_level: a rig_dock needs active_hps_scale_per_level (ADR-0007, section 11)',
+    ])
+  })
+
+  it('leaves a building with two power roles to the power rule', () => {
+    expect(
+      issuesAfter(buildingHeatKeysMatchRole, (config) =>
+        setAt(config, ['buildings', 'buildings', 4, 'level_scaling', 2], {
+          stat: 'power_generation_kw',
+          base: 10,
+          per_level_add: 1,
+        }),
+      ),
+    ).toEqual([])
   })
 })
 

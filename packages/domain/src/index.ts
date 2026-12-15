@@ -81,7 +81,7 @@ export {
   FACTORY_BLOCKED_REASONS,
   factoryCycleDurationMs,
   factoryOutputPermille,
-  FULL_STATION_FACTOR,
+  FULL_STATION_PERMILLE,
   PERMILLE_PER_UNIT,
   removeUnrunnableFactoryJobs,
   type BlockedFactoryJob,
@@ -134,6 +134,7 @@ export {
   buildingDrawW,
   buildingGenerationW,
   essentialDemandWithNewRigW,
+  isBuildingActive,
   isLaunchUnderpowered,
   powerPermille,
   stationPowerBalance,
@@ -144,6 +145,25 @@ export {
   type PowerBalance,
   type PowerRules,
 } from './station/power.js'
+export {
+  buildingDissipationMhps,
+  buildingHeatMhps,
+  heatPermille,
+  MILLI_HPS_PER_HPS,
+  stationHeatBalance,
+  wholeMilliHps,
+  type BuildingActiveHeat,
+  type BuildingHeatRules,
+  type HeatBalance,
+  type HeatRules,
+} from './station/heat.js'
+export {
+  efficiencyFloorPermille,
+  stationEfficiency,
+  stationFactorPermille,
+  type StationEfficiency,
+} from './station/efficiency.js'
+export { coveragePermille, PERMILLE } from './station/permille.js'
 export {
   burnFor,
   burnRates,

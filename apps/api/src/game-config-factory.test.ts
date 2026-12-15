@@ -44,6 +44,7 @@ describe('factory rules on the repository config', () => {
         baseDurationSec: source?.base_duration_sec,
         minBuildingLevel: source?.unlock_prereqs.building_level_min,
         basePowerKw: source?.base_power_kw,
+        baseHeatHps: source?.base_heat_hps,
       })
     }
     expect([...rules.factoryBuildings.keys()].sort()).toEqual(['assembler', 'refinery'])
@@ -117,10 +118,13 @@ describe('factory rules on the repository config', () => {
       transitCredits: 0,
       consumptionRemainders: new Map(),
     }
-    const started = runStartPass(placed, rules).state
+    // The example comes before the station factor of ADR-0007 and its station has no reactor or
+    // radiators, so a floor of 1 keeps its cycles at full speed (ADR-0007, section 7).
+    const fullSpeed: StationRules = { ...rules, efficiencyFloorPermille: 1000 }
+    const started = runStartPass(placed, fullSpeed).state
     const blockedAt = Date.parse('2027-01-04T10:03:11.328Z')
 
-    const { state } = simulateStation(started, start, blockedAt, rules)
+    const { state } = simulateStation(started, start, blockedAt, fullSpeed)
 
     expect(Object.fromEntries(state.inventory)).toEqual({ metals: 5, metal_plates: 24 })
     expect(state.buildings[0]?.job).toMatchObject({

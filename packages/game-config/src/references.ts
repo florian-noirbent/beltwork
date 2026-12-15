@@ -420,6 +420,11 @@ export const statReferencesExist: ReferenceRule = {
         path: ['station_constraints', 'power_generation_stat'],
         stat: config.buildings.station_constraints.power_generation_stat,
       },
+      {
+        file: FILE.buildings,
+        path: ['station_constraints', 'heat_dissipation_stat'],
+        stat: config.buildings.station_constraints.heat_dissipation_stat,
+      },
     ]
     return references
       .filter((reference) => !stats.has(reference.stat))
@@ -454,7 +459,8 @@ export const blueprintBuildingsScaleSpeed: ReferenceRule = {
 }
 
 /**
- * The power role of a building (ADR-0007, section 2): what decides its draw and its generation.
+ * The power role of a building (ADR-0007, section 2): what decides its draw and its generation,
+ * and also when it produces its active heat (section 5), so the heat rules read the same roles.
  *
  * - `factory`: some blueprint of `blueprints.json` runs in it.
  * - `rig_dock`: it has `operational_rules.rig`.
@@ -547,6 +553,45 @@ export const buildingPowerKeysMatchRole: ReferenceRule = {
         })
       }
       return issues
+    })
+  },
+}
+
+export const buildingHeatKeysMatchRole: ReferenceRule = {
+  name: 'building-heat-keys-match-role',
+  description:
+    'Every building has exactly the heat keys of its role: a factory has active_hps_scale_per_level and no active_hps, a rig dock and a generator have both, and any other building has neither.',
+  check(config) {
+    const roles = buildingPowerRoles(config)
+    return config.buildings.buildings.flatMap((building, index): GameConfigIssue[] => {
+      const buildingRoles = roles[index] ?? []
+      if (buildingRoles.length > 1) {
+        // building-power-keys-match-role reports a building with more than one role.
+        return []
+      }
+      const role = buildingRoles.at(0) ?? 'none'
+      const roleName = role === 'none' ? 'a building without a power role' : `a ${role}`
+      const expected = {
+        active_hps: role === 'rig_dock' || role === 'generator',
+        active_hps_scale_per_level: role !== 'none',
+      }
+      return (['active_hps', 'active_hps_scale_per_level'] as const).flatMap(
+        (key): GameConfigIssue[] => {
+          const present = building.heat_rules[key] !== undefined
+          if (present === expected[key]) {
+            return []
+          }
+          return [
+            {
+              file: FILE.buildings,
+              path: ['buildings', index, 'heat_rules', key],
+              message: present
+                ? `${roleName} has no ${key} (ADR-0007, section 11)`
+                : `${roleName} needs ${key} (ADR-0007, section 11)`,
+            },
+          ]
+        },
+      )
     })
   },
 }
@@ -807,6 +852,7 @@ export const REFERENCE_RULES: readonly ReferenceRule[] = [
   statReferencesExist,
   blueprintBuildingsScaleSpeed,
   buildingPowerKeysMatchRole,
+  buildingHeatKeysMatchRole,
   generatorsConsumeAboveBaseline,
   launchBaselineCoversEssentialDemand,
   hubCommodityResourcesExist,

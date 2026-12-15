@@ -10,7 +10,7 @@ import {
 } from '../test-support/factory-jobs.js'
 import { quantityMap } from '../test-support/quantity-map.js'
 import { REPLAY_TERMS } from '../test-support/replay-terms.js'
-import { testStationRules as rules } from '../test-support/station-rules.js'
+import { fullSpeedStationRules as rules } from '../test-support/station-rules.js'
 import type { FactoryBlockedReason, FactoryJob } from './factory.js'
 import type { StationJournalEntry } from './journal.js'
 import { nextChangeAt } from './next-change.js'

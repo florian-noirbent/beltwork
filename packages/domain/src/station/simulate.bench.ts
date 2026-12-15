@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { quantityMap } from '../test-support/quantity-map.js'
 import { REPLAY_TERMS } from '../test-support/replay-terms.js'
 import { testStationRules } from '../test-support/station-rules.js'
+import { stationEfficiency } from './efficiency.js'
 import type { FactoryJob } from './factory.js'
 import type { StationRules } from './rules.js'
 import { runStartPass, simulateStation, simulateStationWithTerms } from './simulate.js'
@@ -17,7 +18,12 @@ import type { StationState } from './state.js'
  * gives its storage building a capacity of 10 000 m3: every start checks the capacity (ADR-0007,
  * section 8), and the check never blocks. A reactor and life support burn water the whole time
  * (ADR-0007, section 6), and the assembler takes water as an input, so the fast path burns between
- * every two cycle ends and looks for the dry instant after each of them.
+ * every two cycle ends and looks for the dry instant after each of them. Every start reads the
+ * station efficiency factor (ADR-0007, section 7). Radiators at level 10 dissipate the heat of both
+ * factories at level 10 and the reactor covers their draw, so the factor stays at full speed and
+ * the bench runs the most cycles that the factories can run. With radiators at level 7 the factor
+ * of the factories at level 10 is 937: the fast path then computes the factor at every start, for
+ * nearly as many cycles, which is its most expensive case.
  */
 const START = Date.UTC(2027, 0, 1)
 const THIRTY_DAYS_MS = 30 * 24 * 3_600_000
@@ -42,8 +48,11 @@ function pending(blueprintId: string): FactoryJob {
   }
 }
 
-/** The chained station at a level of both factories, after the start pass of its two new jobs. */
-function chainedStation(level: number): StationState {
+/**
+ * The chained station at a level of both factories and a level of its radiators, after the start
+ * pass of its two new jobs.
+ */
+function chainedStation(level: number, radiatorsLevel: number): StationState {
   const placed: StationState = {
     id: 'station-1',
     playerId: 'player-1',
@@ -91,6 +100,14 @@ function chainedStation(level: number): StationState {
         upgrade: null,
         job: null,
       },
+      {
+        id: 'b-radiators',
+        buildingType: 'radiators',
+        slotIndex: 7,
+        level: radiatorsLevel,
+        upgrade: null,
+        job: null,
+      },
     ],
     inventory: quantityMap([
       ['carbon_materials', 2_000_000],
@@ -105,28 +122,41 @@ function chainedStation(level: number): StationState {
   return runStartPass(placed, rules).state
 }
 
-describe.each([1, 10])('30 days of two chained factories at level %i', (level) => {
-  const station = chainedStation(level)
+describe.each([
+  { level: 1, radiatorsLevel: 10, permille: 1000 },
+  { level: 10, radiatorsLevel: 10, permille: 1000 },
+  { level: 10, radiatorsLevel: 7, permille: 937 },
+])(
+  '30 days of two chained factories at level $level with radiators at level $radiatorsLevel',
+  ({ level, radiatorsLevel, permille }) => {
+    const station = chainedStation(level, radiatorsLevel)
 
-  test('runs both factories for the whole 30 days', () => {
-    const { state } = simulateStation(station, START, START + THIRTY_DAYS_MS, rules)
-    expect(state.buildings.slice(1, 3).map((building) => building.job?.status)).toEqual([
-      'running',
-      'running',
-    ])
-  })
+    test(`starts its cycles at a station factor of ${permille}`, () => {
+      expect(stationEfficiency(station, rules).stationPermille).toBe(permille)
+    })
 
-  const settle = () => simulateStation(station, START, START + THIRTY_DAYS_MS, rules)
-  const replay = () =>
-    simulateStationWithTerms(REPLAY_TERMS, station, START, START + THIRTY_DAYS_MS, rules)
+    test('runs both factories for the whole 30 days', () => {
+      const { state } = simulateStation(station, START, START + THIRTY_DAYS_MS, rules)
+      expect(state.buildings.slice(1, 3).map((building) => building.job?.status)).toEqual([
+        'running',
+        'running',
+      ])
+    })
 
-  test('settles with the fast path in well under 50 ms, as the replay would', async ({ bench }) => {
-    expect(settle()).toEqual(replay())
-    const result = await bench.compare(
-      bench('simulateStation (fast path)', settle),
-      bench('cycle-by-cycle replay', replay),
-      { iterations: 5, warmupIterations: 1 },
-    )
-    expect(result.get('simulateStation (fast path)').latency.mean).toBeLessThan(50)
-  })
-})
+    const settle = () => simulateStation(station, START, START + THIRTY_DAYS_MS, rules)
+    const replay = () =>
+      simulateStationWithTerms(REPLAY_TERMS, station, START, START + THIRTY_DAYS_MS, rules)
+
+    test('settles with the fast path in well under 50 ms, as the replay would', async ({
+      bench,
+    }) => {
+      expect(settle()).toEqual(replay())
+      const result = await bench.compare(
+        bench('simulateStation (fast path)', settle),
+        bench('cycle-by-cycle replay', replay),
+        { iterations: 5, warmupIterations: 1 },
+      )
+      expect(result.get('simulateStation (fast path)').latency.mean).toBeLessThan(50)
+    })
+  },
+)

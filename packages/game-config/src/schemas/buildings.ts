@@ -84,11 +84,24 @@ export const powerRulesSchema = z.strictObject({
   active_kw_scale_per_level: positiveNumberSchema.optional(),
 })
 
-/** Heat in heat-units per second. A negative value is dissipation. Not simulated yet. */
+/**
+ * Heat produced in heat units per second (ADR-0007, section 5). Every value is zero or more:
+ * dissipation is the stat that `station_constraints.heat_dissipation_stat` names, not a negative
+ * heat. Which keys a building has depends on its role, which the reference rule
+ * `building-heat-keys-match-role` checks:
+ *
+ * - every building has `idle_hps`, the heat of its idle state;
+ * - a factory has `active_hps_scale_per_level`, which scales the `base_heat_hps` of the running
+ *   blueprint, and no `active_hps`;
+ * - a rig dock and a generator have both: a rig dock makes
+ *   `active_hps * active_hps_scale_per_level ^ (level - 1)` while a rig is away, and a generator
+ *   while it is supplied with what it consumes;
+ * - every other building has neither.
+ */
 export const heatRulesSchema = z.strictObject({
-  idle_hps: z.number(),
-  active_hps: z.number(),
-  active_hps_scale_per_level: positiveNumberSchema,
+  idle_hps: nonNegativeNumberSchema,
+  active_hps: nonNegativeNumberSchema.optional(),
+  active_hps_scale_per_level: positiveNumberSchema.optional(),
 })
 
 /** Mining rig carried by a building (the mining docks). Used by the mining simulation. */
@@ -218,7 +231,7 @@ export const buildingDefaultsSchema = z.strictObject({
 /**
  * The station-wide constraint rules of ADR-0007 (section 11). The `_stat` keys name a building
  * `level_scaling` stat, the way `asteroids.json` names `rig_slot_stat`, so no building id is written
- * in code. Roadmap item `P4-04` adds the heat keys.
+ * in code.
  */
 export const stationConstraintsSchema = z.strictObject({
   /**
@@ -241,6 +254,23 @@ export const stationConstraintsSchema = z.strictObject({
    * decides its value.
    */
   launch_power_check: z.boolean(),
+  /**
+   * The stat that gives a station its heat dissipation, in heat units per second (ADR-0007,
+   * section 5). The dissipation is the sum of this stat over the station's buildings at their
+   * level, so a station without a building that scales it dissipates nothing.
+   */
+  heat_dissipation_stat: idSchema,
+  /**
+   * The lowest station efficiency factor (ADR-0007, section 7): however short of power or however
+   * hot a station is, its factories run at least this fast, so a cycle always ends. A whole number
+   * of thousandths above 0 and at most 1. Its working value is 0.25, which roadmap item `P4-08`
+   * tunes.
+   */
+  efficiency_floor: z
+    .number()
+    .gt(0)
+    .max(1)
+    .refine(isWholeThousandths, 'must be a whole number of thousandths (a multiple of 0.001)'),
 })
 
 /** Schema of `gameconfig/buildings.json`: station building definitions and scaling. */
