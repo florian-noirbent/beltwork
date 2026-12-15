@@ -53,15 +53,23 @@ const stationSnapshot: StationSnapshotResponse = {
       building_type: 'mining_docks',
       level: 1,
       status: 'upgrading',
+      upgrade_started_at: '2026-12-13T09:55:45.000Z',
       upgrade_finish_at: '2026-12-13T10:01:00.000Z',
       slot_index: 1,
       factory_job: null,
+      next_level: {
+        level: 2,
+        cost: [{ resource_key: 'metals', amount: 136 }],
+        duration_sec: 315,
+        unmet_prerequisites: [],
+      },
     },
     {
       id: '4d5e6f7a-8b9c-4d4e-9f5a-6b7c8d9e0f1a',
       building_type: 'refinery',
       level: 3,
       status: 'idle',
+      upgrade_started_at: null,
       upgrade_finish_at: null,
       slot_index: 3,
       factory_job: {
@@ -73,6 +81,7 @@ const stationSnapshot: StationSnapshotResponse = {
         cycle_started_at: '2026-12-13T10:00:00.000Z',
         cycle_finish_at: '2026-12-13T10:00:47.832Z',
       },
+      next_level: null,
     },
   ],
   buildable_buildings: [

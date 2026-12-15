@@ -138,9 +138,21 @@ describe('POST /v1/station/buildings', () => {
           building_type: 'life_support',
           level: 0,
           status: 'constructing',
+          upgrade_started_at: orderedAt.toISOString(),
           upgrade_finish_at: finishAt.toISOString(),
           slot_index: 3,
           factory_job: null,
+          // The level the construction reaches, whose cost the build took.
+          next_level: {
+            level: 1,
+            cost: [
+              { resource_key: 'metals', amount: 35 },
+              { resource_key: 'conductors', amount: 20 },
+              { resource_key: 'water', amount: 80 },
+            ],
+            duration_sec: 140,
+            unmet_prerequisites: [],
+          },
         },
       ])
       expect(inventoryOf(station)).toEqual(minus(STARTING_KIT, LIFE_SUPPORT_COST))

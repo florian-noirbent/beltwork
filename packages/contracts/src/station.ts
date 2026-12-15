@@ -76,23 +76,6 @@ export const stationFactoryJobSchema = z.strictObject({
 
 export type StationFactoryJob = z.infer<typeof stationFactoryJobSchema>
 
-/**
- * A building placed in a slot. Its `level` is 0 while it is under construction.
- * `upgrade_finish_at` is set only while it is constructing or upgrading: the instant it reaches its
- * next level. `factory_job` is the job of a factory building, or `null` when it has none.
- */
-export const stationBuildingSchema = z.strictObject({
-  id: entityIdSchema,
-  building_type: z.string(),
-  level: z.int().nonnegative(),
-  status: stationBuildingStatusSchema,
-  upgrade_finish_at: isoDateTimeSchema.nullable(),
-  slot_index: z.int().min(1).max(STATION_SLOT_COUNT),
-  factory_job: stationFactoryJobSchema.nullable(),
-})
-
-export type StationBuilding = z.infer<typeof stationBuildingSchema>
-
 /** A prerequisite of a building that the station does not meet yet. */
 export const unmetPrerequisiteSchema = z.strictObject({
   /** The building the prerequisite requires. */
@@ -106,20 +89,64 @@ export const unmetPrerequisiteSchema = z.strictObject({
 export type UnmetPrerequisite = z.infer<typeof unmetPrerequisiteSchema>
 
 /**
- * A building type the game lets players build (`enabled` in `buildings.json`) that the station
- * does not have yet, with what its construction (level 1) takes:
+ * What reaching one level of a building takes, shared by a buildable entry (level 1) and the next
+ * level of a placed building:
  *
- * - `cost`: the resources the build takes, in the order of `base_build_cost`. Never credits.
- * - `duration_sec`: whole seconds from the build order to level 1.
- * - `unmet_prerequisites`: the prerequisites the station does not meet yet, in config order.
- *   The build is refused with `prerequisite_not_met` while the list is not empty.
+ * - `cost`: the resources it takes, in the order of `base_build_cost`. Never credits.
+ * - `duration_sec`: whole seconds from the order to the level.
+ * - `unmet_prerequisites`: the prerequisites the station does not meet for it, in config order.
+ *   The order is refused with `prerequisite_not_met` while the list is not empty.
+ */
+const constructionLevelShape = {
+  cost: z.array(resourceAmountSchema),
+  duration_sec: z.int().positive(),
+  unmet_prerequisites: z.array(unmetPrerequisiteSchema),
+}
+
+/**
+ * The level after a placed building's current one, `level`, with what reaching it takes
+ * (`constructionLevelShape`).
+ */
+export const buildingNextLevelSchema = z.strictObject({
+  level: z.int().min(1),
+  ...constructionLevelShape,
+})
+
+export type BuildingNextLevel = z.infer<typeof buildingNextLevelSchema>
+
+/**
+ * A building placed in a slot. Its `level` is 0 while it is under construction.
+ *
+ * - `upgrade_started_at` and `upgrade_finish_at` are set only while it is constructing or
+ *   upgrading: the order and the instant it reaches its next level.
+ * - `factory_job` is the job of a factory building, or `null` when it has none.
+ * - `next_level` is the level after `level` ({@link buildingNextLevelSchema}): while the building
+ *   is constructing or upgrading, the level it is reaching, whose cost was taken at the order, and
+ *   otherwise the level an upgrade would start. It is `null` when `level` is the building's
+ *   `max_level`, and for a building type the game config no longer has.
+ */
+export const stationBuildingSchema = z.strictObject({
+  id: entityIdSchema,
+  building_type: z.string(),
+  level: z.int().nonnegative(),
+  status: stationBuildingStatusSchema,
+  upgrade_started_at: isoDateTimeSchema.nullable(),
+  upgrade_finish_at: isoDateTimeSchema.nullable(),
+  slot_index: z.int().min(1).max(STATION_SLOT_COUNT),
+  factory_job: stationFactoryJobSchema.nullable(),
+  next_level: buildingNextLevelSchema.nullable(),
+})
+
+export type StationBuilding = z.infer<typeof stationBuildingSchema>
+
+/**
+ * A building type the game lets players build (`enabled` in `buildings.json`) that the station
+ * does not have yet, with what its construction (level 1) takes (`constructionLevelShape`).
  */
 export const buildableBuildingSchema = z.strictObject({
   id: z.string(),
   name: z.string(),
-  cost: z.array(resourceAmountSchema),
-  duration_sec: z.int().positive(),
-  unmet_prerequisites: z.array(unmetPrerequisiteSchema),
+  ...constructionLevelShape,
 })
 
 export type BuildableBuilding = z.infer<typeof buildableBuildingSchema>

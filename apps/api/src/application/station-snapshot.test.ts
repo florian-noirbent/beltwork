@@ -80,22 +80,25 @@ function buildable(
   }
 }
 
+const buildableBuildings: readonly BuildableBuildingDefinition[] = [
+  buildable('refinery', 'Refinery'),
+  // Storage and the assembler of gameconfig/buildings.json.
+  buildable('storage', 'Storage', {
+    base_build_cost: { metals: 50, carbon_materials: 25 },
+    base_build_time_sec: 120,
+  }),
+  buildable('mining_docks', 'Mining Docks'),
+  buildable('assembler', 'Assembler', {
+    unlock_prereqs: { buildings_required: ['refinery:2', 'life_support:2', 'mining_docks:3'] },
+    base_build_cost: { metals: 90, conductors: 45, carbon_materials: 30 },
+    // A fraction of a second rounds up to a whole second.
+    base_build_time_sec: 259.5,
+  }),
+]
+
 const context: StationSnapshotContext = {
-  buildableBuildings: [
-    buildable('refinery', 'Refinery'),
-    // Storage and the assembler of gameconfig/buildings.json.
-    buildable('storage', 'Storage', {
-      base_build_cost: { metals: 50, carbon_materials: 25 },
-      base_build_time_sec: 120,
-    }),
-    buildable('mining_docks', 'Mining Docks'),
-    buildable('assembler', 'Assembler', {
-      unlock_prereqs: { buildings_required: ['refinery:2', 'life_support:2', 'mining_docks:3'] },
-      base_build_cost: { metals: 90, conductors: 45, carbon_materials: 30 },
-      // A fraction of a second rounds up to a whole second.
-      base_build_time_sec: 259.5,
-    }),
-  ],
+  buildableBuildings,
+  buildingDefinitions: new Map(buildableBuildings.map((building) => [building.id, building])),
   miningDockRig: { rigSlotScaling },
   activeMiningOperations: [operation],
 }
@@ -118,18 +121,34 @@ describe('toStationSnapshot', () => {
           building_type: 'mining_docks',
           level: 3,
           status: 'idle',
+          upgrade_started_at: null,
           upgrade_finish_at: null,
           slot_index: 2,
           factory_job: null,
+          // Level 4: 10 * 1.5^3 = 33.75 metals and 60 * 1.5^3 = 202.5 seconds, rounded up.
+          next_level: {
+            level: 4,
+            cost: [{ resource_key: 'metals', amount: 34 }],
+            duration_sec: 203,
+            unmet_prerequisites: [],
+          },
         },
         {
           id: 'b-2',
           building_type: 'refinery',
           level: 1,
           status: 'upgrading',
+          upgrade_started_at: '2026-03-11T17:59:30.000Z',
           upgrade_finish_at: '2026-03-11T18:00:30.000Z',
           slot_index: 5,
           factory_job: null,
+          // The level its running upgrade reaches.
+          next_level: {
+            level: 2,
+            cost: [{ resource_key: 'metals', amount: 15 }],
+            duration_sec: 90,
+            unmet_prerequisites: [],
+          },
         },
       ],
       mining_rig_capacity: miningRigCapacityForLevel(3, rigSlotScaling),
@@ -204,14 +223,60 @@ describe('toStationSnapshot', () => {
       building_type: 'mining_docks',
       level: 0,
       status: 'constructing',
+      upgrade_started_at: '2026-03-11T18:00:00.000Z',
       upgrade_finish_at: '2026-03-11T18:05:00.000Z',
       slot_index: 2,
       factory_job: null,
+      next_level: {
+        level: 1,
+        cost: [{ resource_key: 'metals', amount: 10 }],
+        duration_sec: 60,
+        unmet_prerequisites: [],
+      },
     })
     expect(snapshot.mining_rig_capacity).toBe(0)
     expect(snapshot.buildable_buildings.map((building) => building.id)).not.toContain(
       'mining_docks',
     )
+  })
+
+  describe('next level', () => {
+    /** The next level of the refinery when it is idle at `level` under these definitions. */
+    function nextLevelOfRefinery(
+      level: number,
+      definitions: StationSnapshotContext['buildingDefinitions'] = context.buildingDefinitions,
+    ) {
+      const idleRefinery: StationState = {
+        ...station,
+        buildings: station.buildings.map((building) =>
+          building.buildingType === 'refinery' ? { ...building, level, upgrade: null } : building,
+        ),
+      }
+      return toStationSnapshot(idleRefinery, { ...context, buildingDefinitions: definitions })
+        .buildings[1]?.next_level
+    }
+
+    it('is the level after the current one, up to max_level, and null at it', () => {
+      expect(nextLevelOfRefinery(9)?.level).toBe(10)
+      expect(nextLevelOfRefinery(10)).toBeNull()
+    })
+
+    it('lists the prerequisites the station does not meet for it', () => {
+      const definitions = new Map(context.buildingDefinitions).set(
+        'refinery',
+        buildable('refinery', 'Refinery', {
+          unlock_prereqs: { buildings_required: ['mining_docks:3', 'life_support:1'] },
+        }),
+      )
+
+      expect(nextLevelOfRefinery(1, definitions)?.unmet_prerequisites).toEqual([
+        { building_type: 'life_support', level: 1, current_level: 0 },
+      ])
+    })
+
+    it('is null for a building type that has no definition', () => {
+      expect(nextLevelOfRefinery(1, new Map())).toBeNull()
+    })
   })
 
   describe('factory jobs', () => {

@@ -357,6 +357,7 @@ export async function readStationSnapshot(
 ): Promise<StationSnapshotResponse> {
   return toStationSnapshot(station, {
     buildableBuildings: buildableBuildings(services),
+    buildingDefinitions: services.catalog.buildingsById,
     miningDockRig: services.miningDockRig,
     activeMiningOperations: await readActiveMiningOperations(tx, station, services.miningDockRig),
   })

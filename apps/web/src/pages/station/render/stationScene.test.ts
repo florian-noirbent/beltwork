@@ -28,6 +28,7 @@ function createBuildingEntity(status: 'idle' | 'upgrading'): StationSlotEntity {
       type: 'storage',
       level: 1,
       status,
+      upgradeStartedAt: status === 'upgrading' ? new Date(Date.now() - 30_000).toISOString() : null,
       upgradeFinishAt: status === 'upgrading' ? new Date(Date.now() + 30_000).toISOString() : null,
       slotIndex: 1,
     },

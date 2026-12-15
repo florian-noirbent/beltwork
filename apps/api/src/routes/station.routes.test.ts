@@ -151,9 +151,11 @@ describe('station routes', () => {
           building_type: 'storage',
           level: 1,
           status: 'upgrading',
+          upgrade_started_at: TEST_CLOCK_START.toISOString(),
           upgrade_finish_at: anyString,
           slot_index: 2,
           factory_job: null,
+          next_level: expect.objectContaining({ level: 2 }) as unknown,
         },
       ])
 
@@ -273,9 +275,11 @@ describe('station routes', () => {
           building_type: 'storage',
           level: 2,
           status: 'idle',
+          upgrade_started_at: null,
           upgrade_finish_at: null,
           slot_index: 2,
           factory_job: null,
+          next_level: expect.objectContaining({ level: 3 }) as unknown,
         },
       ])
 
