@@ -1791,7 +1791,8 @@ is what creates trade.
   `consumptionRemainders` (millionths, no zero entries) and `miningRigsAway`, the number of rigs
   away rather than a flag, which `P5-07` needs for the rig's draw. `waterConsumptionTerm`
   (`terms/water-consumption.ts`, step `level_changes`) burns in its `advance` with
-  `consumeCheckedStock` (`quantity.ts`) and reports the dry instant and, over capacity, the fits
+  `consumeContinuously` (`quantity.ts`; the factory floor burns with its unchecked form,
+  `consumeCheckedStock`) and reports the dry instant and, over capacity, the fits
   instant; `fitsAfterMs` searches the general case of several burned resources that ADR-0007,
   section 8, left to a later item, and gives the closed formula for one. Power has no term:
   `station/power.ts` computes roles, draws, generation, `powerPermille` and

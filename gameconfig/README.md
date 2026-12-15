@@ -56,8 +56,9 @@ Validation runs in two steps:
    - while `station_constraints.launch_power_check` is true, the `dry_power_kw` of every generator
      is at least the largest essential demand that one rig away can cause (ADR-0007, section 10):
      the idle draw of every building that is not a factory or a rig dock, plus the active draw of
-     each rig dock at its `max_level`. With the current config that is 61 045 W against 80 000 W.
-     While the check is false, the bound is not checked;
+     each rig dock at its `max_level` (at level 1 when its scale per level is below 1). With the
+     current config that is 61 045 W against 80 000 W. While the check is false, the bound is not
+     checked;
    - `rare_profile_ids` name asteroid templates;
    - hub commodities name resources, and every hub lies inside the world bounds of `map.json`;
    - the disks of radius `min_hub_distance` (`map.json`) around the hubs hold at most half of the
@@ -92,8 +93,8 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
 - `defaults`: default max level and upgrade multipliers. Descriptive. The multipliers are at
   least 1.
 - `station_constraints`: the station-wide constraint rules of
-  [ADR-0007](../docs/adr/0007-station-constraints.md). Each key names a building `level_scaling`
-  stat, so no building id is written in code. `storage_capacity_stat` (`inventory_capacity_m3`)
+  [ADR-0007](../docs/adr/0007-station-constraints.md). Each `_stat` key names a building
+  `level_scaling` stat, so no building id is written in code. `storage_capacity_stat` (`inventory_capacity_m3`)
   names the stat that gives a station its storage capacity, in m3. `power_generation_stat`
   (`power_generation_kw`) names the stat that a generator gives while it is supplied with what it
   consumes, in kW. `launch_power_check` (a boolean, working value true, which the balancing pass
@@ -286,8 +287,8 @@ spread of 0.15.
 
 [ADR-0007](../docs/adr/0007-station-constraints.md) fixes the rules that roadmap items `P4-02` to
 `P4-05` implement, and names one source for every number. Its section 11 lists every power and heat
-key of `buildings.json` with what happens to it. The storage numbers are read today (`P4-02`); no
-power and water numbers are read since `P4-03`; no code reads the heat numbers yet.
+key of `buildings.json` with what happens to it. The storage numbers are read since `P4-02` and
+the power and water numbers since `P4-03`; no code reads the heat numbers yet.
 
 Storage works in whole cubic centimetres. The capacity is the stat that
 `station_constraints.storage_capacity_stat` names, summed over the buildings that scale it at their

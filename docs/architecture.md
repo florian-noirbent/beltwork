@@ -810,8 +810,11 @@ commands follow the same load, call and save steps with `launchMiningOperation` 
    station and reserves `min(cargo capacity, remaining units)` on it (`409 asteroid_exhausted`
    when that is nothing). Last, the settled station must not be over its storage capacity
    (`409 storage_full`, `isStationOverCapacity`, ADR-0007, section 8): the asteroid checks come
-   first, so an asteroid that can give no haul is reported as such whatever the station holds. A
-   rig that is already out is never stopped by the capacity, and its cargo arrives in full. The
+   first, so an asteroid that can give no haul is reported as such whatever the station holds.
+   After that, while `station_constraints.launch_power_check` is true, the station must generate
+   at least what its buildings other than the factories draw with the new rig away
+   (`409 insufficient_power`, `isLaunchUnderpowered`, ADR-0007, section 10). A rig that is already
+   out is never stopped by the capacity or by power, and its cargo arrives in full. The
    reservation lowers the asteroid's units at once, depletes it at zero and refreshes the
    player's scan (ADR-0010). The request inserts an operation in `flying_to_destination`, with the
    reservation as `quantity_target`, the units left as `asteroid_remaining_units_at_launch`, the

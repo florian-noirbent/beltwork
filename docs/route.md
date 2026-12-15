@@ -315,8 +315,8 @@ storage has no room at all. Last, while `station_constraints.launch_power_check`
 `buildings.json`, it checks that the settled station generates at least the power that its
 buildings other than the factories would draw with the new rig away (`409 insufficient_power`,
 ADR-0007, section 10). A reactor generates power while it has water and a lower baseline once it
-is dry, which always carries the docks, so the check refuses a launch of a station without a
-reactor. The asteroid checks come before the capacity, so an asteroid that can give no haul is
+is dry, and config keeps that baseline above the draw of those buildings with one rig away, so
+today the check refuses only the launch of a station without a built reactor. The asteroid checks come before the capacity, so an asteroid that can give no haul is
 reported as such whatever the station holds. A rig that is already out is never stopped by the
 capacity or by power, and its cargo arrives in full. The launch reserves its haul on the
 asteroid, `min(rig cargo, units left)`, and the asteroid's units drop at once

@@ -42,6 +42,15 @@ documents that match the code matter as much as features.
   launch until the starter station of roadmap item `P2-07`. The web client does not show the
   capacity yet (`P4-06`); its asteroid panel names the cause of a launch refused with
   `storage_full`.
+- **Water and power.** A built fusion reactor and a built life support burn water all the time,
+  exactly, whenever the station is settled ([ADR-0007](docs/adr/0007-station-constraints.md),
+  sections 4, 6 and 10). The reactor generates its full power while the station has water and a
+  lower baseline once it is dry. While `station_constraints.launch_power_check` of
+  `gameconfig/buildings.json` is true, a rig is launched only when the station generates what its
+  buildings other than the factories draw with the rig away (`409 insufficient_power`), so a new
+  player builds a reactor before their first launch until the starter station of `P2-07`. Power
+  slows no factory yet (`P4-04`), and the web client does not show power or water use (`P4-06`);
+  its asteroid panel names the cause of a launch refused with `insufficient_power`.
 - **Credits.** Every new player gets a wallet with the starting credits of
   `gameconfig/new-station.json`, paid from the world's treasury through a double-entry ledger
   ([ADR-0008](docs/adr/0008-currency-and-ledger.md)). `GET /v1/wallet` and
@@ -52,7 +61,8 @@ documents that match the code matter as much as features.
   `GET /v1/hubs` shows their stocks and price estimates. Nobody can trade with them yet, and the
   web client does not show them.
 
-Not built yet: factories and production, power, heat and water limits, trading with
+Not built yet: factories and production, the slowdown of factories by power, heat and a lack of
+water, trading with
 credits (trips, freighters, the Trade Dock), delivery contracts and the Aldrin Cycler. The roadmap
 plans each of them.
 
