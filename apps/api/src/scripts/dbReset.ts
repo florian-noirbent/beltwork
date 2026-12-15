@@ -6,6 +6,7 @@
  *
  * Not shipped in the API image: the Dockerfile deletes its compiled file.
  */
+import { systemClock } from '../clock.js'
 import {
   assertDatabaseResetAllowed,
   describeDatabaseTarget,
@@ -30,6 +31,6 @@ runScript('db:reset', async ({ env, db, loadCatalog }) => {
   const catalog = await loadCatalog()
   process.stdout.write(`Dropping ${describeDatabaseTarget(guard.target)}.\n`)
   await resetDatabaseSchema(db, guard)
-  const report = await bootstrapWorld({ db, catalog })
+  const report = await bootstrapWorld({ db, catalog, clock: systemClock })
   return ['Database dropped and migrated.', ...describeWorldBootstrapReport(report)]
 })

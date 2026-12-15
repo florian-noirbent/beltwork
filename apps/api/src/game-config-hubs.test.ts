@@ -5,9 +5,9 @@ import {
   quotePurchase,
   quoteSale,
   valueErrorBound,
-  type HubCommodityParameters,
 } from '@beltwork/domain'
 import {
+  hubOperatorSchema,
   hubsConfigSchema,
   MAX_WHOLE_STOCK_COST_CREDITS,
   resolveHubCommodityPricing,
@@ -16,6 +16,8 @@ import {
   type HubCommodityPricing,
 } from '@beltwork/game-config'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { HUB_OPERATOR_VALUES } from '@beltwork/contracts'
+import { hubParametersFromConfig } from './application/hub/hub-commodities.js'
 import { loadApiGameConfig } from './game-config.js'
 
 /**
@@ -26,19 +28,9 @@ import { loadApiGameConfig } from './game-config.js'
  * never make the domain throw `invalid_hub_parameters`.
  */
 
-function domainParameters(pricing: HubCommodityPricing): HubCommodityParameters {
-  return {
-    targetStock: pricing.target_stock,
-    maxStock: pricing.max_stock,
-    basePrice: pricing.base_price,
-    elasticity: pricing.elasticity,
-    spread: pricing.spread,
-  }
-}
-
 /** Every trade that reaches a limit of the stock range: the largest totals the hub can quote. */
 function expectDomainPrices(pricing: HubCommodityPricing, label: string): void {
-  const parameters = domainParameters(pricing)
+  const parameters = hubParametersFromConfig(pricing)
   const { max_stock: maxStock } = pricing
 
   expect(() => {
@@ -61,6 +53,12 @@ function expectDomainPrices(pricing: HubCommodityPricing, label: string): void {
   expect(Number.isFinite(range.highestAsk), label).toBe(true)
   expect(range.lowestBid, label).toBeLessThanOrEqual(range.highestAsk)
 }
+
+describe('hub operators', () => {
+  it('are the same in the contracts as in the config schema', () => {
+    expect([...HUB_OPERATOR_VALUES]).toEqual(hubOperatorSchema.options)
+  })
+})
 
 describe('hub pricing on the repository config', () => {
   let catalog: GameCatalog
@@ -86,7 +84,7 @@ describe('hub pricing on the repository config', () => {
     const { defaults, hubs } = catalog.config.hubs
     for (const hub of hubs) {
       for (const commodity of hub.commodities) {
-        const parameters = domainParameters(resolveHubCommodityPricing(defaults, commodity))
+        const parameters = hubParametersFromConfig(resolveHubCommodityPricing(defaults, commodity))
         const quantity = Math.min(100, parameters.maxStock - parameters.targetStock)
         const sale = quoteSale(parameters, parameters.targetStock, quantity)
         const purchase = quotePurchase(parameters, parameters.targetStock + quantity, quantity)

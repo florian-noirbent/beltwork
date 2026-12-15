@@ -3,6 +3,7 @@ import type { AppServices } from '../types/api.js'
 import { registerAuthRoutes } from './auth.routes.js'
 import { registerCatalogRoutes } from './catalog.routes.js'
 import { registerHealthRoutes } from './health.routes.js'
+import { registerHubRoutes } from './hub.routes.js'
 import { registerJournalRoutes } from './journal.routes.js'
 import { registerMapRoutes } from './map.routes.js'
 import { registerMiningRoutes } from './mining.routes.js'
@@ -25,4 +26,5 @@ export function registerApiRoutes(app: FastifyInstance, services: AppServices): 
   registerMiningRoutes(app, services)
   registerCatalogRoutes(app, services)
   registerWalletRoutes(app, services)
+  registerHubRoutes(app, services)
 }
