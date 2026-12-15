@@ -1,5 +1,6 @@
 import {
   apiErrorResponseSchema,
+  IDEMPOTENCY_KEY_HEADER,
   requestErrorResponses,
   type RouteContract,
   type RouteSuccessResponse,
@@ -29,7 +30,21 @@ import { ApiContractError, ApiRequestError } from './errors'
  *   state for it and a disagreement on the wire format would otherwise leave no trace.
  *
  * A network failure rejects with the error of `fetch`, unchanged.
+ *
+ * A route whose contract is `idempotent` (a station or mining command) is sent with an
+ * `Idempotency-Key` header: the caller's `idempotencyKey`, or a new random key for the call. If
+ * the request fails on the network or gets a `502`, `503` or `504` (a proxy that lost the API's
+ * answer), the call sends it again with the same key, after each delay of
+ * `IDEMPOTENT_RETRY_DELAYS_MS`. The API runs the command at most once per key and answers a
+ * repeated request with the first response, so a command whose response was lost is neither lost
+ * nor run twice. The outcome of the last attempt is handled as above. Other routes are sent once.
  */
+
+/** Waits before each new attempt of an idempotent command, in milliseconds. */
+export const IDEMPOTENT_RETRY_DELAYS_MS: readonly number[] = [500, 2_000]
+
+/** Statuses of a proxy in front of the API that may have lost the API's answer. */
+const RETRIABLE_STATUSES: ReadonlySet<number> = new Set([502, 503, 504])
 
 /**
  * One request input of a route call: required with the schema's input type when the contract
@@ -43,12 +58,24 @@ type RouteCallInput<
   : { [Key in Input]?: never }
 
 /**
+ * The idempotency key of a call: an optional `idempotencyKey` on an `idempotent` route, to send
+ * the key of an earlier call again, and nothing on any other route.
+ */
+type RouteCallIdempotencyKey<Route extends RouteContract> = Route extends {
+  readonly idempotent: true
+}
+  ? { idempotencyKey?: string }
+  : { idempotencyKey?: never }
+
+/**
  * Inputs of a route call: the path parameters, query string and body the contract declares, typed
- * by the input side of their schemas (what the API accepts before its own parsing).
+ * by the input side of their schemas (what the API accepts before its own parsing), and the
+ * idempotency key of an `idempotent` route.
  */
 export type RouteCallInputs<Route extends RouteContract> = RouteCallInput<Route, 'params'> &
   RouteCallInput<Route, 'query'> &
-  RouteCallInput<Route, 'body'>
+  RouteCallInput<Route, 'body'> &
+  RouteCallIdempotencyKey<Route>
 
 /** The inputs argument of `callRoute`: optional only for a route that declares no input. */
 type RouteCallArguments<Route extends RouteContract> =
@@ -79,26 +106,29 @@ export async function callRoute<Route extends RouteContract>(
   route: Route,
   ...[inputs]: RouteCallArguments<Route>
 ): Promise<RouteSuccessResponse<Route>> {
-  const { params, query, body } = (inputs ?? {}) as {
+  const { params, query, body, idempotencyKey } = (inputs ?? {}) as {
     params?: Readonly<Record<string, string>>
     query?: Readonly<Record<string, string | undefined>>
     body?: unknown
+    idempotencyKey?: string
   }
 
   const headers = new Headers()
   if (typeof body !== 'undefined') {
     headers.set('content-type', 'application/json')
   }
+  if (route.idempotent) {
+    headers.set(IDEMPOTENCY_KEY_HEADER, idempotencyKey ?? newIdempotencyKey())
+  }
 
-  const response = await fetch(
-    `${apiBaseUrl()}${buildPath(route.path, params)}${buildQuery(query)}`,
-    {
+  const send = () =>
+    fetch(`${apiBaseUrl()}${buildPath(route.path, params)}${buildQuery(query)}`, {
       method: route.method,
       credentials: 'include',
       headers,
       body: typeof body === 'undefined' ? undefined : JSON.stringify(body),
-    },
-  )
+    })
+  const response = route.idempotent ? await sendWithRetries(send) : await send()
 
   try {
     return await readResponse(route, response)
@@ -109,6 +139,44 @@ export async function callRoute<Route extends RouteContract>(
 
     throw error
   }
+}
+
+/**
+ * Sends a request, and again after each delay of `IDEMPOTENT_RETRY_DELAYS_MS` while it fails on
+ * the network or gets a status of `RETRIABLE_STATUSES`. Only for an idempotent command, whose
+ * attempts all carry one key.
+ *
+ * @param send Sends the request once.
+ * @returns The response of the first attempt that got one outside `RETRIABLE_STATUSES`, or of
+ *   the last attempt.
+ * @throws The error of `fetch` when the last attempt fails on the network.
+ */
+async function sendWithRetries(send: () => Promise<Response>): Promise<Response> {
+  for (const delayMs of IDEMPOTENT_RETRY_DELAYS_MS) {
+    try {
+      const response = await send()
+      if (!RETRIABLE_STATUSES.has(response.status)) {
+        return response
+      }
+    } catch {
+      // A network failure: the API may or may not have run the command. The key makes the next
+      // attempt safe either way.
+    }
+    await new Promise((resolve) => setTimeout(resolve, delayMs))
+  }
+  return send()
+}
+
+/**
+ * A new idempotency key: 128 random bits as 32 hexadecimal characters. It is built with
+ * `crypto.getRandomValues`, which, unlike `crypto.randomUUID`, also exists on a page served over
+ * plain HTTP from a LAN address.
+ *
+ * @returns The key.
+ */
+export function newIdempotencyKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 /**
