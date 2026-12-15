@@ -13,6 +13,7 @@ import {
   backendPid,
   beginHeldTransaction,
   createDeferred,
+  holdStationLock,
   waitUntilBlockedBy,
 } from '../test/rowLocks.js'
 import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
@@ -284,6 +285,59 @@ describe('station lock', () => {
         status: 'returning',
         completedAt: requestClock.now(),
       })
+    },
+  )
+
+  it.runIf(runDbTests)(
+    'a mining launch waits for the station lock, then launches the rig',
+    async () => {
+      await clearTestDatabase()
+      const station = await seedMiningStation(0, 0)
+      const asteroidId = await insertAsteroid(60, 0)
+      const services = createTestServices({ clock: newClock() })
+
+      const holder = await holdStationLock(station.stationId)
+      let launch: ReturnType<typeof track<unknown>>
+      try {
+        launch = track(startMiningOperationForPlayer(services, station.playerId, { asteroidId }))
+        await waitUntilBlockedBy(holder.pid)
+        expect(launch.state.settled).toBe(false)
+      } finally {
+        await holder.commit()
+      }
+
+      await launch.promise
+      expect(await selectQueuedEventTypes(station.stationId)).toEqual([
+        STATION_MINING_RIG_ARRIVED_EVENT_TYPE,
+      ])
+    },
+  )
+
+  it.runIf(runDbTests)(
+    'an upgrade waits for the station lock, then starts the upgrade',
+    async () => {
+      await clearTestDatabase()
+      const station = await seedMiningStation(0, 0)
+      const services = createTestServices({ clock: newClock() })
+
+      const holder = await holdStationLock(station.stationId)
+      let upgrade: ReturnType<typeof track<unknown>>
+      try {
+        upgrade = track(
+          upgradeStationBuildingForPlayer(services, station.playerId, {
+            buildingId: station.docksBuildingId,
+          }),
+        )
+        await waitUntilBlockedBy(holder.pid)
+        expect(upgrade.state.settled).toBe(false)
+      } finally {
+        await holder.commit()
+      }
+
+      await upgrade.promise
+      expect(await selectQueuedEventTypes(station.stationId)).toEqual([
+        'station.building.upgrade.finalize.v1',
+      ])
     },
   )
 

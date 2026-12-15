@@ -11,8 +11,8 @@ import { lockAsteroidRow, lockMiningOperationRow, withStationLock } from './row-
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 const apiSourceRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 
-/** Lower-case locking clauses as they appear in SQL text or in Drizzle's `.for(...)`. */
-const lockingClausePattern = /\bfor (?:no key )?update\b|\bfor (?:key )?share\b|\.for\(/
+/** Locking clauses in any letter case, as SQL text or as Drizzle's `.for(...)`. */
+const lockingClausePattern = /\bfor\s+(?:no\s+key\s+)?update\b|\bfor\s+(?:key\s+)?share\b|\.for\(/i
 
 async function listSourceFiles(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true })
