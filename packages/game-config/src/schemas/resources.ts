@@ -9,9 +9,9 @@ import {
 } from './common.js'
 
 /**
- * The least `base_value_credits` of any resource. Credits are whole numbers (D3, D8), so a unit
- * worth at least 100 credits keeps the rounding of a trade, one credit per trade line, below one
- * percent of the value of the smallest trade (roadmap `P6-10a`, ADR-0009).
+ * The least `base_value_credits` of any resource. Credits are whole numbers (D3, D8) and the
+ * price of a trade line is rounded by at most one credit, so with a unit worth at least 100
+ * credits that rounding is at most one percent of the reference value of one unit (roadmap `P6-10a`, ADR-0009).
  */
 export const MIN_BASE_VALUE_CREDITS = 100
 

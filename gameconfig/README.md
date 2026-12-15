@@ -55,8 +55,8 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
 - `resources[]`: `id`, `name`, `icon`, `icon_visual_description`, `tags` (`raw`, `component`,
   `advanced_component`), `base_mass_kg`, `base_volume_m3`, `base_value_credits` (reference value
   of one unit, in whole credits, at least 100 so that the cheapest unit is worth about 100 credits
-  and the rounding of a trade, one credit per trade line, stays below one percent; hub base prices
-  and contract rewards will be set around it). Used by: journal text (`name`). The rest is
+  and the rounding of the price of a trade line, at most one credit, is at most one percent of the
+  reference value of one unit; hub base prices and contract rewards will be set around it). Used by: journal text (`name`). The rest is
   descriptive.
 - `icon_master_prompt`, `icon_output_background`: icon generation (see below).
 
