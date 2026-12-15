@@ -3,14 +3,11 @@ import { iconFallbackPaths } from '../../../features/station/iconPaths'
 import type { BuildingPanelProps } from './types'
 import { BuildingPanelShell } from './BuildingPanelShell'
 
-function formatResourceAmount(amount: number) {
-  if (Number.isInteger(amount)) {
-    return new Intl.NumberFormat('en-US').format(amount)
-  }
+const resourceAmountFormat = new Intl.NumberFormat('en-US')
 
-  return new Intl.NumberFormat('en-US', {
-    maximumFractionDigits: 2,
-  }).format(amount)
+/** Formats a whole number of units with thousands separators, such as `12,500`. */
+function formatResourceAmount(amount: number) {
+  return resourceAmountFormat.format(amount)
 }
 
 export function StoragePanel({ data, context }: BuildingPanelProps) {

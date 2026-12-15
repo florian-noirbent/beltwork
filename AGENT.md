@@ -31,9 +31,9 @@ documents that match the code matter as much as features.
   and its haul is split into resources by the asteroid's composition. Asteroids deplete, and the
   world bootstrap replaces the depleted ones when it runs.
 - **Inventory and journal.** The station keeps an inventory, seeded from the starting kit in
-  `gameconfig/new-station.json`. Amounts are stored as `numeric(20,4)` today, and the roadmap
-  makes every stored amount a whole number (D3, `P1-09`). A journal page lists the station's events, and
-  banners announce completions.
+  `gameconfig/new-station.json`. Every amount is a whole number of units (D3,
+  [ADR-0004](docs/adr/0004-quantities-and-data-policy.md)). A journal page lists the station's
+  events, and banners announce completions.
 
 Not built yet: factories and production, power, heat, water and storage limits, credits, trading
 hubs, delivery contracts and the Aldrin Cycler. The roadmap plans each of them.

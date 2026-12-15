@@ -8,13 +8,15 @@ import { buildTestServer } from '../test/testServer.js'
  * `GET /v1/station` must answer with exactly these bytes for the fixture below. The expected body
  * was recorded from the snapshot code before roadmap item `P1-06` moved it to the station
  * aggregate (`StationState`), its repository and the snapshot mapper, so any change in field
- * order, number format, sort order or derived value shows up here. `<station-id>` stands for the
- * id of the station that the guest start creates.
+ * order, number format, sort order or derived value shows up here. Roadmap item `P1-09` changed
+ * the inventory amounts of the fixture to whole units, since the column holds no other; the rest of
+ * the body is as recorded. `<station-id>` stands for the id of the station that the guest start
+ * creates.
  */
 const EXPECTED_BODY = [
   '{"id":"<station-id>","x":1200,"y":-340,',
-  '"inventory":[{"resource_key":"carbon_materials","amount":0},{"resource_key":"metal_plates","amount":12.5},',
-  '{"resource_key":"metals","amount":1234567.8901},{"resource_key":"water","amount":40}],',
+  '"inventory":[{"resource_key":"carbon_materials","amount":0},{"resource_key":"metal_plates","amount":12},',
+  '{"resource_key":"metals","amount":9007199254740991},{"resource_key":"water","amount":40}],',
   '"buildings":[',
   '{"id":"00000000-0000-4000-8000-000000000101","building_type":"mining_docks","level":3,"status":"idle","upgrade_finish_at":null,"slot_index":1},',
   '{"id":"00000000-0000-4000-8000-000000000102","building_type":"refinery","level":2,"status":"upgrading","upgrade_finish_at":"2026-03-11T18:01:30.000Z","slot_index":4},',
@@ -32,9 +34,9 @@ const EXPECTED_BODY = [
 
 /**
  * Replaces the station that a guest start creates with a fixed fixture: position, inventory with
- * decimal and zero amounts, buildings that are idle and upgrading, and mining operations in each
- * phase, with and without a scan of their asteroid, plus a completed one that the snapshot leaves
- * out.
+ * the largest safe amount and a zero amount, buildings that are idle and upgrading, and mining
+ * operations in each phase, with and without a scan of their asteroid, plus a completed one that
+ * the snapshot leaves out.
  *
  * @param stationId Station of the guest.
  * @param playerId Owner of the station.
@@ -44,8 +46,8 @@ async function seedSnapshotFixture(stationId: string, playerId: string): Promise
   await pool.query('delete from station_inventory where station_id = $1', [stationId])
   await pool.query(
     `insert into station_inventory (station_id, resource_key, amount) values
-       ($1, 'water', '40'), ($1, 'metals', '1234567.8901'),
-       ($1, 'metal_plates', '12.5000'), ($1, 'carbon_materials', '0')`,
+       ($1, 'water', '40'), ($1, 'metals', '9007199254740991'),
+       ($1, 'metal_plates', '12'), ($1, 'carbon_materials', '0')`,
     [stationId],
   )
   await pool.query(

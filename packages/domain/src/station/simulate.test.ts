@@ -5,6 +5,8 @@ import { simulateStation, simulateStationWithTerms } from './simulate.js'
 import type { StationBuildingState, StationState } from './state.js'
 import type { StationTerm } from './term.js'
 import { upgradeCompletionTerm } from './terms/upgrade-completion.js'
+import { toQuantity } from '../quantity.js'
+import { quantityMap } from '../test-support/quantity-map.js'
 
 const FINISH = 61_000
 
@@ -30,7 +32,7 @@ const station: StationState = {
   position: { x: 10, y: -20 },
   lastSimulatedAt: 500,
   buildings: [docks, refinery],
-  inventory: new Map([['metals', 12]]),
+  inventory: quantityMap([['metals', 12]]),
 }
 
 const upgradedRefinery: StationBuildingState = { ...refinery, level: 3, upgrade: null }
@@ -165,7 +167,7 @@ describe('simulateStationWithTerms', () => {
     applyAt: (state) => ({ state, journal: [] }),
     advance: (state, from, to) => ({
       ...state,
-      inventory: new Map([
+      inventory: quantityMap([
         ...state.inventory,
         ['clock', (state.inventory.get('clock') ?? 0) + to - from],
       ]),
@@ -180,7 +182,7 @@ describe('simulateStationWithTerms', () => {
     applyAt: (state) => ({
       state: {
         ...state,
-        inventory: new Map([
+        inventory: quantityMap([
           ...state.inventory,
           [
             'seen_level',
@@ -212,7 +214,7 @@ describe('simulateStationWithTerms', () => {
       const level = state.buildings.find((building) => building.id === 'b-refinery')?.level ?? 0
       return {
         ...state,
-        inventory: new Map([
+        inventory: quantityMap([
           ...state.inventory,
           ['level_ms', (state.inventory.get('level_ms') ?? 0) + level * (to - from)],
         ]),
@@ -224,7 +226,7 @@ describe('simulateStationWithTerms', () => {
   function tracer(digit: number, step: StationTerm['step'], continuous: boolean): StationTerm {
     const write = (state: StationState): StationState => ({
       ...state,
-      inventory: new Map([
+      inventory: quantityMap([
         ...state.inventory,
         ['trace', (state.inventory.get('trace') ?? 0) * 10 + digit],
       ]),
@@ -255,7 +257,7 @@ describe('simulateStationWithTerms', () => {
       inventory.delete('alarm_at')
       inventory.set(
         'level_at_alarm',
-        state.buildings.find((building) => building.id === 'b-refinery')?.level ?? 0,
+        toQuantity(state.buildings.find((building) => building.id === 'b-refinery')?.level ?? 0),
       )
       return { state: { ...state, inventory }, journal: [] }
     },
@@ -298,7 +300,7 @@ describe('simulateStationWithTerms', () => {
   it('applies the instants of several terms in time order', () => {
     const withAlarm = (alarmAt: number): StationState => ({
       ...station,
-      inventory: new Map([...station.inventory, ['alarm_at', alarmAt]]),
+      inventory: quantityMap([...station.inventory, ['alarm_at', alarmAt]]),
     })
     const terms = [upgradeCompletionTerm, alarm]
     const levelAtAlarm = (alarmAt: number) =>

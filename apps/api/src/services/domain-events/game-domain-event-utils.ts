@@ -1,4 +1,4 @@
-import { distanceUnits, travelDurationMs } from '@beltwork/domain'
+import { distanceUnits, travelDurationMs, type Quantity } from '@beltwork/domain'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import {
   asteroid,
@@ -232,7 +232,7 @@ export async function creditStationInventory(
   tx: Tx,
   input: {
     stationId: string
-    allocations: Map<string, number>
+    allocations: ReadonlyMap<string, Quantity>
     effectiveAt: Date
   },
 ): Promise<void> {
@@ -242,13 +242,13 @@ export async function creditStationInventory(
       .values({
         stationId: input.stationId,
         resourceKey,
-        amount: String(amount),
+        amount,
         updatedAt: input.effectiveAt,
       })
       .onConflictDoUpdate({
         target: [stationInventory.stationId, stationInventory.resourceKey],
         set: {
-          amount: sql`${stationInventory.amount} + ${String(amount)}`,
+          amount: sql`${stationInventory.amount} + ${amount}`,
           updatedAt: sql`greatest(${stationInventory.updatedAt}, ${input.effectiveAt}::timestamptz)`,
         },
       })

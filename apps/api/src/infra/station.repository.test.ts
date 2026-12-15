@@ -1,4 +1,10 @@
-import { isDomainError, type StationBuildingState, type StationState } from '@beltwork/domain'
+import {
+  isDomainError,
+  toQuantity,
+  type Quantity,
+  type StationBuildingState,
+  type StationState,
+} from '@beltwork/domain'
 import { describe, expect, it } from 'vitest'
 import { db, pool } from '../db/client.js'
 import { withStationLock } from '../db/row-locks.js'
@@ -64,7 +70,7 @@ async function seedStations(): Promise<void> {
   )
   await pool.query(
     `insert into station_inventory (station_id, resource_key, amount, created_at, updated_at) values
-       ($1, 'water', '100', $3, $3), ($1, 'metals', '12.5000', $3, $3), ($1, 'conductors', '0', $3, $3),
+       ($1, 'water', '100', $3, $3), ($1, 'metals', '12', $3, $3), ($1, 'conductors', '0', $3, $3),
        ($2, 'water', '5', $3, $3)`,
     [STATION_ID, OTHER_STATION_ID, new Date(SPAWNED_AT)],
   )
@@ -88,9 +94,9 @@ const seededState: StationState = {
     { id: STORAGE_ID, buildingType: 'storage', slotIndex: 7, level: 4, upgrade: null },
   ],
   inventory: new Map([
-    ['conductors', 0],
-    ['metals', 12.5],
-    ['water', 100],
+    ['conductors', toQuantity(0)],
+    ['metals', toQuantity(12)],
+    ['water', toQuantity(100)],
   ]),
 }
 
@@ -223,7 +229,7 @@ describe('DrizzleStationRepository', () => {
       await saveChange((loaded) => ({
         ...withBuilding(loaded, REFINERY_ID, { level: 2, upgrade: null }),
         lastSimulatedAt: settledAt,
-        inventory: new Map([...loaded.inventory, ['metals', 7.25]]),
+        inventory: new Map([...loaded.inventory, ['metals', toQuantity(7)]]),
       }))
 
       expect(changedRows(before, await rowVersions())).toEqual([
@@ -247,7 +253,7 @@ describe('DrizzleStationRepository', () => {
         `select amount, updated_at from station_inventory where station_id = $1 and resource_key = 'metals'`,
         [STATION_ID],
       )
-      expect(metals.rows[0]).toEqual({ amount: '7.2500', updated_at: new Date(settledAt) })
+      expect(metals.rows[0]).toEqual({ amount: '7', updated_at: new Date(settledAt) })
     })
 
     it('inserts and deletes buildings and inventory rows, and reloads the saved state', async () => {
@@ -266,9 +272,9 @@ describe('DrizzleStationRepository', () => {
           { id: ASSEMBLER_ID, buildingType: 'assembler', slotIndex: 7, level: 1, upgrade: null },
         ],
         inventory: new Map([
-          ['conductors', 0],
-          ['metals', 12.5],
-          ['station_parts', 3],
+          ['conductors', toQuantity(0)],
+          ['metals', toQuantity(12)],
+          ['station_parts', toQuantity(3)],
         ]),
       }
 
@@ -290,6 +296,63 @@ describe('DrizzleStationRepository', () => {
         created_at: new Date(LAST_SIMULATED_AT),
         updated_at: new Date(LAST_SIMULATED_AT),
       })
+    })
+
+    it('keeps the consumption remainder of a row whose amount it updates, and inserts rows with 0', async () => {
+      await seedStations()
+      await pool.query(
+        `update station_inventory set consumption_remainder = 999920 where station_id = $1 and resource_key = 'water'`,
+        [STATION_ID],
+      )
+
+      await saveChange((loaded) => ({
+        ...loaded,
+        inventory: new Map([
+          ...loaded.inventory,
+          ['water', toQuantity(99)],
+          ['ice', toQuantity(4)],
+        ]),
+      }))
+
+      const rows = await pool.query<{
+        resource_key: string
+        amount: string
+        consumption_remainder: number
+      }>(
+        `select resource_key, amount, consumption_remainder from station_inventory
+         where station_id = $1 and resource_key in ('water', 'ice') order by resource_key`,
+        [STATION_ID],
+      )
+      expect(rows.rows).toEqual([
+        { resource_key: 'ice', amount: '4', consumption_remainder: 0 },
+        { resource_key: 'water', amount: '99', consumption_remainder: 999_920 },
+      ])
+    })
+
+    it('stores and loads the largest safe amount exactly', async () => {
+      await seedStations()
+      const largest = toQuantity(Number.MAX_SAFE_INTEGER)
+
+      await saveChange((loaded) => ({
+        ...loaded,
+        inventory: new Map([...loaded.inventory, ['metals', largest]]),
+      }))
+
+      expect((await loadStation(STATION_ID))?.inventory.get('metals')).toBe(largest)
+    })
+
+    it.each([
+      ['an amount above the largest safe integer', `amount = 9007199254740992`],
+      ['a negative consumption remainder', `consumption_remainder = -1`],
+      ['a consumption remainder of a whole unit', `consumption_remainder = 1000000`],
+    ])('the table refuses %s', async (_name, assignment) => {
+      await seedStations()
+
+      await expect(
+        pool.query(`update station_inventory set ${assignment} where station_id = $1`, [
+          STATION_ID,
+        ]),
+      ).rejects.toThrow(/violates check constraint/)
     })
 
     it.each<[string, (loaded: StationState) => StationState, RegExp | string]>([
@@ -314,7 +377,7 @@ describe('DrizzleStationRepository', () => {
       ],
       [
         'a state that breaks an invariant',
-        (loaded) => ({ ...loaded, inventory: new Map([['water', -1]]) }),
+        (loaded) => ({ ...loaded, inventory: new Map([['water', -1 as Quantity]]) }),
         'invalid_station_state',
       ],
     ])('refuses to save %s and writes nothing', async (_name, change, expected) => {

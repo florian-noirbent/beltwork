@@ -5,6 +5,7 @@ import { simulateStation, simulateStationWithTerms } from './simulate.js'
 import { assertStationState, type StationBuildingState, type StationState } from './state.js'
 import { STATION_TERMS } from './station-terms.js'
 import type { StationSimulation, StationTerm } from './term.js'
+import { quantityMap } from '../test-support/quantity-map.js'
 
 const START = Date.UTC(2027, 0, 1)
 const HOUR_MS = 3_600_000
@@ -49,7 +50,7 @@ const stationArbitrary: fc.Arbitrary<StationState> = fc
     position: { x: 0, y: 0 },
     lastSimulatedAt: START,
     buildings,
-    inventory: new Map([['metals', metals]]),
+    inventory: quantityMap([['metals', metals]]),
   }))
 
 const stepArbitrary = fc.integer({ min: 0, max: 4 * HOUR_MS })
@@ -62,7 +63,7 @@ const elapsedClock: StationTerm = {
   applyAt: (state) => ({ state, journal: [] }),
   advance: (state, from, to) => ({
     ...state,
-    inventory: new Map([
+    inventory: quantityMap([
       ...state.inventory,
       ['clock', (state.inventory.get('clock') ?? 0) + to - from],
     ]),
@@ -82,7 +83,7 @@ const levelMeter: StationTerm = {
     const levels = state.buildings.reduce((sum, building) => sum + building.level, 0)
     return {
       ...state,
-      inventory: new Map([
+      inventory: quantityMap([
         ...state.inventory,
         ['level_ms', (state.inventory.get('level_ms') ?? 0) + levels * (to - from)],
       ]),

@@ -165,7 +165,7 @@ export async function createStationForPlayer(
       startupResources.map((resource) => ({
         stationId: insertedStation.id,
         resourceKey: resource.resource_key,
-        amount: String(resource.amount),
+        amount: resource.amount,
       })),
     )
   }
