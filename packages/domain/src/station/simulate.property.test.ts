@@ -650,7 +650,14 @@ describe('simulateStation properties', () => {
           (building) => building.upgrade !== null && building.upgrade.finishAt <= to,
         )
         expect(
-          journal.flatMap((entry) => ('buildingId' in entry ? [entry.buildingId] : [])).sort(),
+          journal
+            .flatMap((entry) =>
+              entry.kind === 'building_upgrade_completed' ||
+              entry.kind === 'building_construction_completed'
+                ? [entry.buildingId]
+                : [],
+            )
+            .sort(),
         ).toEqual(completed.map((building) => building.id).sort())
         const levels = (buildings: readonly StationBuildingState[]) =>
           buildings.map(({ id, level, upgrade }) => ({ id, level, upgrade }))
@@ -663,6 +670,35 @@ describe('simulateStation properties', () => {
             ),
           ),
         )
+      }),
+    )
+  })
+
+  it('writes one entry per batch that finishes, and a blocked entry only for a job that blocks', () => {
+    fc.assert(
+      fc.property(stationArbitrary, stepArbitrary, (station, step) => {
+        const to = station.lastSimulatedAt + step
+        const { state, journal } = simulateStation(station, station.lastSimulatedAt, to, rules)
+
+        const finished = station.buildings.filter(
+          (building, index) =>
+            building.job !== null &&
+            building.job.status !== 'completed' &&
+            state.buildings[index]?.job?.status === 'completed',
+        )
+        expect(
+          journal
+            .flatMap((entry) => (entry.kind === 'factory_batch_finished' ? [entry.buildingId] : []))
+            .sort(),
+        ).toEqual(finished.map((building) => building.id).sort())
+        for (const entry of journal) {
+          if (entry.kind === 'factory_blocked') {
+            const building = station.buildings.find(
+              (candidate) => candidate.id === entry.buildingId,
+            )
+            expect(building?.job?.blueprintId).toBe(entry.blueprintId)
+          }
+        }
       }),
     )
   })

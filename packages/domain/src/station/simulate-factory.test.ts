@@ -11,7 +11,8 @@ import {
 import { quantityMap } from '../test-support/quantity-map.js'
 import { REPLAY_TERMS } from '../test-support/replay-terms.js'
 import { testStationRules as rules } from '../test-support/station-rules.js'
-import type { FactoryJob } from './factory.js'
+import type { FactoryBlockedReason, FactoryJob } from './factory.js'
+import type { StationJournalEntry } from './journal.js'
 import { nextChangeAt } from './next-change.js'
 import { runStartPass, simulateStation, simulateStationWithTerms } from './simulate.js'
 import type { StationBuildingState, StationState } from './state.js'
@@ -63,6 +64,40 @@ function jobOf(state: StationState, buildingType: string): FactoryJob | null | u
 /** Simulates from the state's `lastSimulatedAt` to `to`. */
 function settle(state: StationState, to: number): StationState {
   return simulateStation(state, state.lastSimulatedAt, to, rules).state
+}
+
+/** The journal entry of a job that became blocked. */
+function blockedEntry(
+  buildingType: 'refinery' | 'assembler',
+  blueprintId: string,
+  occurredAt: number,
+  reason: FactoryBlockedReason = 'missing_inputs',
+): StationJournalEntry {
+  return {
+    kind: 'factory_blocked',
+    occurredAt,
+    buildingId: `b-${buildingType}`,
+    buildingType,
+    blueprintId,
+    reason,
+  }
+}
+
+/** The journal entry of a batch that finished. */
+function batchFinishedEntry(
+  buildingType: 'refinery' | 'assembler',
+  blueprintId: string,
+  occurredAt: number,
+  cyclesCompleted: number,
+): StationJournalEntry {
+  return {
+    kind: 'factory_batch_finished',
+    occurredAt,
+    buildingId: `b-${buildingType}`,
+    buildingType,
+    blueprintId,
+    cyclesCompleted,
+  }
 }
 
 /** A command that adds units at the station's `lastSimulatedAt`, then runs the start pass. */
@@ -526,7 +561,7 @@ describe('runStartPass', () => {
     const { state, journal } = runStartPass(placed, rules)
     expect(state.lastSimulatedAt).toBe(AT)
     expect(jobOf(state, 'refinery')).toEqual(blockedJob('refine_metal_plates'))
-    expect(journal).toEqual([])
+    expect(journal).toEqual([blockedEntry('refinery', 'refine_metal_plates', AT)])
   })
 
   it('serves the buildings in slot order', () => {
@@ -542,5 +577,100 @@ describe('runStartPass', () => {
     expect(jobOf(state, 'refinery')?.status).toBe('running')
     expect(jobOf(state, 'assembler')?.status).toBe('blocked')
     expect(amounts(state)).toEqual({ water: 6, metals: 0, polymer_parts: 6 })
+  })
+})
+
+describe('factory journal entries', () => {
+  const START = clock(8, 0, 0)
+  const HOUR = 3_600_000
+  const CYCLE = { startedAt: START, durationMs: 60_000, outputPermille: 1000 }
+  /** A level 1 refinery running Metal Plating (10 metals in, 6 plates out, 60 s). */
+  const refineryWith = (job: FactoryJob, metals: number) =>
+    station([factoryBuilding('refinery', 3, 1, job)], { metals }, START)
+
+  it('writes no entry for 8 hours of continuous production with enough inputs', () => {
+    const state = refineryWith(runningJob('refine_metal_plates', CYCLE), 10_000)
+    const { state: end, journal } = simulateStation(state, START, START + 8 * HOUR, rules)
+    expect(jobOf(end, 'refinery')).toMatchObject({ status: 'running', cyclesCompleted: 480 })
+    expect(journal).toEqual([])
+  })
+
+  it('writes one entry for 8 hours in which the inputs run out once', () => {
+    const state = refineryWith(runningJob('refine_metal_plates', CYCLE), 1_000)
+    const { journal } = simulateStation(state, START, START + 8 * HOUR, rules)
+    // 1 000 metals are 100 cycles after the running one: the job blocks at the end of cycle 101.
+    expect(journal).toEqual([blockedEntry('refinery', 'refine_metal_plates', START + 101 * 60_000)])
+  })
+
+  it('writes the same entries with and without the fast path, and wherever the settle stops', () => {
+    const state = refineryWith(runningJob('refine_metal_plates', CYCLE), 1_000)
+    const end = START + 8 * HOUR
+    const fast = simulateStation(state, START, end, rules)
+    expect(simulateStationWithTerms(REPLAY_TERMS, state, START, end, rules).journal).toEqual(
+      fast.journal,
+    )
+    const middle = START + 101 * 60_000 - 1
+    const first = simulateStation(state, START, middle, rules)
+    const second = simulateStation(first.state, middle, end, rules)
+    expect([...first.journal, ...second.journal]).toEqual(fast.journal)
+  })
+
+  it('writes a batch that finishes once, at the end of its last cycle', () => {
+    const state = refineryWith(runningJob('refine_metal_plates', CYCLE, { targetCycles: 3 }), 1_000)
+    const { journal } = simulateStation(state, START, START + 8 * HOUR, rules)
+    expect(journal).toEqual([
+      batchFinishedEntry('refinery', 'refine_metal_plates', START + 180_000, 3),
+    ])
+  })
+
+  it('writes the changes of ADR-0006 worked example 2, and not its cycles', () => {
+    const placed = station(
+      [
+        factoryBuilding('refinery', 3, 2, pendingJob('refine_polymer_parts')),
+        factoryBuilding(
+          'assembler',
+          4,
+          1,
+          pendingJob('assemble_emergency_coolant_pack', { targetCycles: 2 }),
+        ),
+      ],
+      { carbon_materials: 20, polymer_parts: 0, water: 100 },
+      clock(9, 0, 0),
+    )
+    const started = runStartPass(placed, rules)
+    expect(started.journal).toEqual([
+      blockedEntry('assembler', 'assemble_emergency_coolant_pack', clock(9, 0, 0)),
+    ])
+
+    const { journal } = simulateStation(started.state, clock(9, 0, 0), clock(9, 30, 0), rules)
+    expect(journal).toEqual([
+      blockedEntry('refinery', 'refine_polymer_parts', clock(9, 1, 50, 716)),
+      batchFinishedEntry('assembler', 'assemble_emergency_coolant_pack', clock(9, 4, 5, 358), 2),
+    ])
+  })
+
+  it('writes no second entry while a blocked job retries for the same reason', () => {
+    const base = refineryWith(blockedJob('refine_metal_plates'), 5)
+    // The upgrade completion is an instant at which the start pass tries the job again.
+    const state: StationState = {
+      ...base,
+      buildings: [
+        { ...base.buildings[0]!, upgrade: { startedAt: START, finishAt: START + HOUR } },
+        ...base.buildings.slice(1),
+      ],
+    }
+    const { state: end, journal } = simulateStation(state, START, START + 2 * HOUR, rules)
+    expect(journal.map((entry) => entry.kind)).toEqual(['building_upgrade_completed'])
+    expect(jobOf(end, 'refinery')).toEqual(blockedJob('refine_metal_plates'))
+    // A command that adds too little for a cycle leaves the job blocked, with no entry either.
+    const topped = { ...end, inventory: quantityMap([...end.inventory, ['metals', 6]]) }
+    expect(runStartPass(topped, rules)).toMatchObject({ journal: [] })
+  })
+
+  it('writes an entry when the reason of a blocked job changes', () => {
+    const state = refineryWith(blockedJob('refine_metal_plates', {}, 'storage_full'), 5)
+    const { state: after, journal } = runStartPass(state, rules)
+    expect(jobOf(after, 'refinery')).toEqual(blockedJob('refine_metal_plates'))
+    expect(journal).toEqual([blockedEntry('refinery', 'refine_metal_plates', START)])
   })
 })
