@@ -33,6 +33,8 @@ const eventTypeOptions: Array<{ value: JournalEventType; label: string }> = [
   { value: 'station.building.upgrade.finalize.v1', label: 'Upgrade' },
   { value: 'station.mining.rig.arrived.v1', label: 'Mining' },
   { value: 'station.mining.rig.returned.v1', label: 'Return' },
+  { value: 'station.trade.trip.arrived.v1', label: 'Trade arrival' },
+  { value: 'station.trade.trip.returned.v1', label: 'Trade return' },
 ]
 
 const importanceThemeByValue: Record<
