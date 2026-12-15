@@ -154,6 +154,8 @@ This intentionally rejects old nested sections like dashboard/factories/building
 
 - Fetches `GET /v1/journal/events`
 - Renders completed player-facing events with page-local filters and cursor pagination
+- Offers one type filter chip per type of the journal event type registry, in its order, and
+  labels each entry with its type's label (`features/journal/journalEventTypes.ts`)
 - Uses page-local loading, empty, and error states
 
 ### 6.4 Authenticated Shell
@@ -221,7 +223,12 @@ Files:
 - `JournalNotificationsProvider.tsx`: detects new journal events after each shell refresh and
   queues banners that dismiss themselves
 - `useJournalNotifications.ts`: context access hook
-- `journalBannerPresentation.ts`: banner theme and category label per event
+- `journalBannerPresentation.ts`: banner theme and tagline per importance (`Needs attention` for a
+  warning, `Completion registered` otherwise)
+- `journalEventTypes.ts`: the label of an event type and the journal page's `event_type` filter
+  options, both read from the journal event type registry of `@beltwork/contracts`
+  (`JOURNAL_EVENT_TYPE_REGISTRY`); an entry of a type the registry does not know is labelled
+  `Archive`
 
 ## 7.4 API Client and Response Types
 

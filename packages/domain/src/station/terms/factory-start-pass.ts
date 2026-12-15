@@ -39,7 +39,9 @@ function needsStartPass(state: StationState, rules: StationRules): boolean {
  * takes all inputs of one cycle at once and fixes the cycle's duration and output efficiency from
  * the building's level at that instant. A job that cannot start is `blocked` with its reason:
  * `storage_full` while the station is over capacity (ADR-0007, section 8), otherwise
- * `missing_inputs` while it lacks an input.
+ * `missing_inputs` while it lacks an input. A job that becomes blocked, or whose blocked reason
+ * changes, writes a `factory_blocked` journal entry; a job that stays blocked for the same reason
+ * writes none, so the retries below do not fill the journal.
  *
  * The simulation runs it at every instant that any term reports, so a blocked job tries again at
  * every later change of the station. A `storage_full` job starts at the first instant at which
@@ -71,6 +73,6 @@ export const factoryStartPassTerm: StationTerm = {
     }
     const floor = FactoryFloor.open(state, rules)
     floor.startPass(at)
-    return { state: floor.toState(), journal: [] }
+    return { state: floor.toState(), journal: floor.journal() }
   },
 }

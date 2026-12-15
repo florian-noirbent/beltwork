@@ -229,8 +229,9 @@ export function simulateStationWithTerms(
  * apply the two steps of each trade trip (ADR-0009, section 5): at its `arriveAt` the proceeds it
  * left in transit move to the wallet, and at its `returnAt` the goods it bought enter the
  * inventory, each with a journal entry dated at that instant. A mining or trade trip return moves
- * the dry and fits instants of the burn. Factory changes write no journal entry yet (roadmap item
- * `P3-07`).
+ * the dry and fits instants of the burn. Of the factory changes, a batch that finishes and a job
+ * that becomes blocked write a journal entry dated at their instant (roadmap item `P3-07`); a cycle
+ * that ends or starts writes none.
  *
  * At one instant the terms run in the steps of `STATION_INSTANT_STEPS` (ADR-0006, section 6).
  * Between two instants only the continuous part of the terms runs: the burn. A run of factory cycle
@@ -311,7 +312,8 @@ export function runStartPassWithTerms(
  * @param state The station after the command, settled to the command's instant.
  * @param rules The station rules.
  * @returns The state after the start pass, the same object when nothing changed, and the journal
- * entries of its changes (none yet).
+ * entries of its changes: a `factory_blocked` entry for each job that it blocked, or whose blocked
+ * reason it changed.
  * @throws DomainError `invalid_station_state` when a factory job runs a blueprint that the rules
  * do not run in its building.
  */

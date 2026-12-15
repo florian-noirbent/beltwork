@@ -28,29 +28,13 @@ export function journalBannerTheme(importance: JournalImportance): {
   }
 }
 
-export function journalNotificationCategoryLabel(eventType: string): string {
-  if (eventType === 'station.building.construction.completed.v1') {
-    return 'Construction'
-  }
-
-  if (eventType === 'station.building.upgrade.finalize.v1') {
-    return 'Upgrade'
-  }
-
-  if (eventType === 'station.mining.rig.arrived.v1') {
-    return 'Mining'
-  }
-
-  if (eventType === 'station.mining.rig.returned.v1') {
-    return 'Return'
-  }
-
-  if (
-    eventType === 'station.trade.trip.arrived.v1' ||
-    eventType === 'station.trade.trip.returned.v1'
-  ) {
-    return 'Trade'
-  }
-
-  return 'Archive'
+/**
+ * The short line beside a banner's badge. A `warning` entry, such as a factory job that became
+ * blocked, is not a completion, so its banner asks for attention instead.
+ *
+ * @param importance Importance of the journal entry the banner shows.
+ * @returns `Needs attention` for a warning, `Completion registered` for any other entry.
+ */
+export function journalBannerTagline(importance: JournalImportance): string {
+  return importance === 'warning' ? 'Needs attention' : 'Completion registered'
 }
