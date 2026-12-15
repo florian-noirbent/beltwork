@@ -607,8 +607,9 @@ market to it. [ADR-0002](adr/0002-package-boundaries.md) sets its place in the l
   stock). `curveValue` is the integral of the spot price between two stocks, evaluated with
   `expm1`, and `saleValue` and `purchaseValue` are the real-valued totals of a trade with the
   spread. `quoteSale` and `quotePurchase` round them to whole credits in the hub's favour (down for
-  a sale, up for a purchase) and refuse a line that would take the stock above the maximum or below
-  zero with `hub_stock_limit` and the largest quantity that fits. `valueErrorBound` bounds the
+  a sale, up for a purchase, and never less than one credit for a purchase) and refuse a line that
+  would take the stock above the maximum or below zero with `hub_stock_limit` and the largest
+  quantity that fits. `valueErrorBound` bounds the
   floating-point error of a real-valued total. `quoteTrip` prices a whole trip against one hub: each
   line on the stock before the trip (a commodity appears at most once), the commission on each sale
   line (`saleCommission`, rounded up), the totals and the new stocks, or a refusal

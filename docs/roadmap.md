@@ -2581,8 +2581,12 @@ owner confirmed (D32, point 4).
 - **Files:** `gameconfig/hubs.json`, `packages/game-config`, `gameconfig/README.md`.
 - **Acceptance:** Schema and cross-reference tests: positions inside the world bounds, resource
   ids exist, no commodity twice in one hub, `target_stock`, `max_stock` and `base_price` positive
-  integers with `target_stock < max_stock`, `elasticity > 0`, `0 <= spread < 2`. No test compares
-  prices between hubs: hauling is ordinary play. The README documents the file and no longer says
+  integers with `target_stock < max_stock`, `elasticity > 0`, `0 <= spread < 2`. The domain
+  (`P6-11`) prices any `max_stock` of at least 1, so this file's schema is the only place that
+  requires `target_stock < max_stock`. For every commodity, the cost of buying its whole
+  `max_stock`, `(1 + spread / 2) * value(0, max_stock)`, is below `1e10` credits: prices are
+  evaluated in double precision, and up to that size the error bound of `P6-11` stays near a
+  thousandth of a credit. No test compares prices between hubs: hauling is ordinary play. The README documents the file and no longer says
   there is no market.
 - **Depends on:** P6-10a. **Lane:** C.
 
@@ -2631,7 +2635,12 @@ owner confirmed (D32, point 4).
   average price of a larger trade can lie above that of a smaller one by less than one credit
   divided by its quantity, so the average price property is tested on the real-valued totals. The
   splitting test fails when more than one percent of its runs fall within the error bound of a
-  whole number.
+  whole number. The error bound grows with the total: it is about a thousandth of a credit at
+  `1e10` credits and one credit near `1e13`, so `P6-10b` keeps every total below `1e10`. A purchase
+  costs at least one credit, also where the evaluation underflows to zero (a stock hundreds of
+  times the target stock). The domain accepts a `max_stock` below `target_stock`; the config schema
+  of `P6-10b` is what rules it out. The commit route of `P6-05` must require `limit_total_credits`
+  on every line, because the domain treats a line without one as an estimate.
 - **Files:** `packages/domain/src/hub/**`, `packages/domain/src/errors.ts`, `packages/domain/src/index.ts`,
   `apps/api/src/errors/domain-error.ts` (the two new domain codes).
 - **Acceptance:** Example tests with the numbers of the design section. Property tests
@@ -2735,7 +2744,9 @@ owner confirmed (D32, point 4).
   price and commission per line, the largest quantity the hub can still buy or sell, leg
   duration; it locks and writes nothing), `POST /v1/trade/trips` (commit, with
   `Idempotency-Key`, `P1-10`; body: hub, lines with side, resource, quantity and
-  `limit_total_credits`) and `GET /v1/trade/trips` (own trips, active and recent). The commit
+  `limit_total_credits`, which the commit contract requires on every line: `quoteTrip` never
+  refuses a line without one for its price) and `GET /v1/trade/trips` (own trips, active and
+  recent). The commit
   follows point 8 of the design in one transaction. Errors:
   `trade_dock_required`, `no_free_freighter`, `cargo_capacity_exceeded`, `commodity_not_traded`,
   `insufficient_inventory`, `insufficient_funds`, `storage_full`, `hub_stock_limit`,
