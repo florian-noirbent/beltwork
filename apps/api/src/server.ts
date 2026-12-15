@@ -1,35 +1,11 @@
 import Fastify from 'fastify'
-import { systemClock } from './clock.js'
+import { createAppServices } from './app-services.js'
 import { env } from './config.js'
-import { db, checkDatabaseConnection } from './db/client.js'
-import type { AppLogger, AppServices, BuildServerOptions } from './types/api.js'
-import { createDefaultVerifyGoogleIdToken } from './utils/google.js'
+import type { BuildServerOptions } from './types/api.js'
 import { answerClientError, registerErrorHandler, sendErrorResponse } from './http/error-handler.js'
 import { httpServerOptions, registerHttpPlugins } from './http/plugins.js'
 import { registerApiRoutes } from './routes/index.js'
 import { logSerializers } from './utils/log-serializers.js'
-import { buildGameDomainEventHandlerRegistry } from './services/domain-events/game-domain-event-registry.js'
-
-/**
- * Builds the service container shared by routes and the domain events agent.
- *
- * @param options The game config, and optional dependency overrides used by tests.
- * @param logger Logger for services; the server passes its own Fastify logger.
- * @returns Service container.
- */
-function createAppServices(options: BuildServerOptions, logger: AppLogger): AppServices {
-  return {
-    db,
-    logger,
-    clock: options.clock ?? systemClock,
-    env,
-    checkReadiness: options.checkReadiness ?? checkDatabaseConnection,
-    verifyGoogleIdToken: options.verifyGoogleIdToken ?? createDefaultVerifyGoogleIdToken(env),
-    catalog: options.catalog,
-    miningDockRig: options.miningDockRig,
-    domainEventHandlers: buildGameDomainEventHandlerRegistry(),
-  }
-}
 
 /**
  * Creates and configures the Fastify API instance and its services.
