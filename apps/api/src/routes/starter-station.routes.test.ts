@@ -1,9 +1,12 @@
 import type { StationSnapshotResponse } from '@beltwork/contracts'
+import { and, eq } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { describe, expect, it } from 'vitest'
+import { STATION_WAKE_EVENT_TYPE } from '../application/ports/station-wake-schedule.js'
 import { db } from '../db/client.js'
-import { asteroid } from '../db/schema.js'
+import { asteroid, domainEvents } from '../db/schema.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
+import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { repositoryGameConfig } from '../test/testGameConfig.js'
 import { buildTestServer } from '../test/testServer.js'
@@ -18,16 +21,31 @@ import { buildTestServer } from '../test/testServer.js'
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 const newStation = repositoryGameConfig.catalog.config.newStation
 
-type Pilot = { app: FastifyInstance; cookie: string; station: StationSnapshotResponse }
+type Pilot = {
+  app: FastifyInstance
+  clock: TestClock
+  cookie: string
+  station: StationSnapshotResponse
+}
+
+async function readStation(app: FastifyInstance, cookie: string): Promise<StationSnapshotResponse> {
+  const response = await app.inject({ method: 'GET', url: '/v1/station', headers: { cookie } })
+  expect(response.statusCode).toBe(200)
+  return response.json<StationSnapshotResponse>()
+}
 
 async function startPilot(): Promise<Pilot> {
   await clearTestDatabase()
-  const app = buildTestServer({ ...repositoryGameConfig, checkReadiness: async () => {} })
+  const clock = createTestClock()
+  const app = buildTestServer({ ...repositoryGameConfig, checkReadiness: async () => {}, clock })
   const started = await app.inject({ method: 'POST', url: '/v1/session/start-now' })
   const cookie = getSessionCookiePair(started.headers['set-cookie'])
-  const response = await app.inject({ method: 'GET', url: '/v1/station', headers: { cookie } })
-  expect(response.statusCode).toBe(200)
-  return { app, cookie, station: response.json<StationSnapshotResponse>() }
+  return { app, clock, cookie, station: await readStation(app, cookie) }
+}
+
+/** Water of a snapshot, 0 when it holds none. */
+function waterOf(station: StationSnapshotResponse): number {
+  return station.inventory.find((line) => line.resource_key === 'water')?.amount ?? 0
 }
 
 /** A common asteroid of 600 units at the station's position. */
@@ -121,6 +139,49 @@ describe('starter station', () => {
           status: 'constructing',
           slot_index: freeSlot,
         }),
+      )
+    },
+  )
+
+  it.runIf(runDbTests)(
+    'burns the water of the startup reactor from the creation instant and wakes when it is dry',
+    async () => {
+      const pilot = await startPilot()
+      const reactor = repositoryGameConfig.catalog.buildingsById.get('fusion_reactor')
+      const waterPerSec = reactor?.operational_rules?.consumes_per_sec?.water
+      if (waterPerSec === undefined) {
+        throw new Error('the reactor of the config burns no water')
+      }
+      // The core has one burner, the reactor: life support is not part of it.
+      expect(
+        newStation.startup_buildings
+          .map((startup) => startup.building_id)
+          .filter(
+            (id) =>
+              repositoryGameConfig.catalog.buildingsById.get(id)?.operational_rules
+                ?.consumes_per_sec !== undefined,
+          ),
+      ).toEqual(['fusion_reactor'])
+      const startingWater = waterOf(pilot.station)
+
+      // Creation schedules no wake event: the first read, at the creation instant, did.
+      const wakes = await db
+        .select({ dueAt: domainEvents.dueAt })
+        .from(domainEvents)
+        .where(
+          and(
+            eq(domainEvents.stationId, pilot.station.id),
+            eq(domainEvents.eventType, STATION_WAKE_EVENT_TYPE),
+          ),
+        )
+      expect(wakes.map((wake) => wake.dueAt.getTime())).toEqual([
+        TEST_CLOCK_START.getTime() + (startingWater / waterPerSec) * 1000,
+      ])
+
+      pilot.clock.advance(10 * 60_000)
+
+      expect(waterOf(await readStation(pilot.app, pilot.cookie))).toBe(
+        startingWater - waterPerSec * 600,
       )
     },
   )
