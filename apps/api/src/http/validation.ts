@@ -3,8 +3,7 @@ import type { z } from 'zod'
 
 /** Result of validating the request inputs of a route against its contract. */
 export type InputParseResult<Output> =
-  | { success: true; data: Output }
-  | { success: false; details: ApiErrorDetail[] }
+  { success: true; data: Output } | { success: false; details: ApiErrorDetail[] }
 
 /**
  * The inputs a contract can declare, in the order they are validated. The `details` of a

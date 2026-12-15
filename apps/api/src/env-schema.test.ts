@@ -128,16 +128,16 @@ describe('parseEnv', () => {
       expect(parseEnv({ TRUST_PROXY: 'false' }).TRUST_PROXY).toBe(false)
     })
 
-    it('reads true, a hop count, or a list of addresses and ranges', () => {
+    it('reads true or a list of addresses and ranges', () => {
       expect(parseEnv({ TRUST_PROXY: 'TRUE' }).TRUST_PROXY).toBe(true)
-      expect(parseEnv({ TRUST_PROXY: '2' }).TRUST_PROXY).toBe(2)
       expect(
         parseEnv({ TRUST_PROXY: '10.0.0.1, 172.16.0.0/12,::1,fd00::/8,loopback' }).TRUST_PROXY,
       ).toEqual(['10.0.0.1', '172.16.0.0/12', '::1', 'fd00::/8', 'loopback'])
     })
 
-    it('refuses a zero hop count and entries that are not addresses or ranges', () => {
-      expect(refusal({ TRUST_PROXY: '0' })).toMatch(/TRUST_PROXY: must be a positive hop count/)
+    it('refuses a hop count and entries that are not addresses or ranges', () => {
+      expect(refusal({ TRUST_PROXY: '0' })).toMatch(/TRUST_PROXY: a hop count is not supported/)
+      expect(refusal({ TRUST_PROXY: '2' })).toMatch(/TRUST_PROXY: a hop count is not supported/)
       expect(refusal({ TRUST_PROXY: '10.0.0.1,proxy.internal' })).toMatch(
         /TRUST_PROXY: .*invalid: "proxy.internal"/,
       )

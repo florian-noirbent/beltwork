@@ -483,31 +483,47 @@ export function JournalPage() {
   const filterSummary = useMemo(() => formatFilterSummary(filters), [filters])
   const activeFilters = hasActiveFilters(filters)
 
-  async function loadFirstPage(nextFilters: JournalFilters) {
-    const requestVersion = ++requestVersionRef.current
+  /** Shows the loading state of a first page. Called by the handlers that trigger one. */
+  function showFirstPageLoading() {
     setStatus('loading')
     setLoadMoreError(null)
     setNextCursor(null)
+  }
 
-    try {
-      const journalPage = await fetchJournalEvents(nextFilters)
-      if (requestVersion !== requestVersionRef.current) {
-        return
-      }
+  /** Applies a filter change and shows the loading state of the page it fetches. */
+  function updateFilters(update: (currentFilters: JournalFilters) => JournalFilters) {
+    showFirstPageLoading()
+    setFilters(update)
+  }
 
-      setEvents(journalPage.events)
-      setNextCursor(journalPage.nextCursor)
-      setStatus(journalPage.events.length > 0 ? 'ready' : 'empty')
-    } catch {
-      if (requestVersion !== requestVersionRef.current) {
-        return
-      }
+  /**
+   * Fetches the first page for `nextFilters`. Every state update runs in the promise callbacks,
+   * after the fetch, so the effect that calls this does not set state synchronously.
+   */
+  function loadFirstPage(nextFilters: JournalFilters): Promise<void> {
+    const requestVersion = ++requestVersionRef.current
 
-      setEvents([])
-      setNextCursor(null)
-      setLoadMoreError(null)
-      setStatus('error')
-    }
+    return fetchJournalEvents(nextFilters).then(
+      (journalPage) => {
+        if (requestVersion !== requestVersionRef.current) {
+          return
+        }
+
+        setEvents(journalPage.events)
+        setNextCursor(journalPage.nextCursor)
+        setStatus(journalPage.events.length > 0 ? 'ready' : 'empty')
+      },
+      () => {
+        if (requestVersion !== requestVersionRef.current) {
+          return
+        }
+
+        setEvents([])
+        setNextCursor(null)
+        setLoadMoreError(null)
+        setStatus('error')
+      },
+    )
   }
 
   async function loadMoreJournalEvents() {
@@ -551,22 +567,22 @@ export function JournalPage() {
       <JournalToolbarShell
         filters={filters}
         onDateRangeChange={(value) => {
-          setFilters((currentFilters) => ({ ...currentFilters, dateRange: value }))
+          updateFilters((currentFilters) => ({ ...currentFilters, dateRange: value }))
         }}
         onToggleImportance={(value) => {
-          setFilters((currentFilters) => ({
+          updateFilters((currentFilters) => ({
             ...currentFilters,
             importance: toggleSelection(currentFilters.importance, value),
           }))
         }}
         onToggleEventType={(value) => {
-          setFilters((currentFilters) => ({
+          updateFilters((currentFilters) => ({
             ...currentFilters,
             eventTypes: toggleSelection(currentFilters.eventTypes, value),
           }))
         }}
         onClearFilters={() => {
-          setFilters(defaultJournalFilters)
+          updateFilters(() => ({ ...defaultJournalFilters }))
         }}
       />
       <div className="px-5 py-5 sm:px-7 sm:py-6">
@@ -589,6 +605,7 @@ export function JournalPage() {
             toneClassName="text-red-300/80"
             actionLabel="Reload journal"
             onAction={() => {
+              showFirstPageLoading()
               void loadFirstPage(filters)
             }}
           />

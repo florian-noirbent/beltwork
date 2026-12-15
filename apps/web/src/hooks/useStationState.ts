@@ -257,7 +257,11 @@ export function useStationState() {
   ])
 
   useEffect(() => {
-    setUiNowMs(Date.now())
+    // Catch the clock up on the next task rather than in the effect body, so the update does not
+    // cascade into a second render of this commit (react-hooks/set-state-in-effect).
+    const catchUp = setTimeout(() => {
+      setUiNowMs(Date.now())
+    }, 0)
     const hasLiveOperations = activeMiningOperations.some(
       (operation) =>
         operation.status === 'flying_to_destination' ||
@@ -266,7 +270,9 @@ export function useStationState() {
     )
 
     if (!hasLiveOperations) {
-      return
+      return () => {
+        clearTimeout(catchUp)
+      }
     }
 
     const timer = setInterval(() => {
@@ -274,6 +280,7 @@ export function useStationState() {
     }, STATION_LIVE_PROGRESS_TICK_MS)
 
     return () => {
+      clearTimeout(catchUp)
       clearInterval(timer)
     }
   }, [activeMiningOperations])

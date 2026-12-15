@@ -74,10 +74,7 @@ export async function transitionToReturningAndEnqueue(
     /** Start of the return phase: the `effectiveAt` of the event that ends the previous phase. */
     effectiveAt: Date
     returnReason?:
-      | 'cargo_full'
-      | 'asteroid_depleted'
-      | 'destination_occupied'
-      | 'destination_depleted'
+      'cargo_full' | 'asteroid_depleted' | 'destination_occupied' | 'destination_depleted'
   },
 ): Promise<void> {
   const { rigConfig } = input

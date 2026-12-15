@@ -58,8 +58,7 @@ export type ContractRouteReply<Route extends RouteContract> = FastifyReply<
  * another status.
  */
 export type ContractRouteResult<Route extends RouteContract> =
-  | RouteSuccessResponse<Route>
-  | ContractRouteReply<Route>
+  RouteSuccessResponse<Route> | ContractRouteReply<Route>
 
 /**
  * Third argument of a handler: the parsed inputs of the request, and the session found by

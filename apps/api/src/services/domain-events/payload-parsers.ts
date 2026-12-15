@@ -22,10 +22,7 @@ export type MiningOperationPhasePayload = {
   operationId: string
   phaseStartedAt: Date
   returnReason?:
-    | 'cargo_full'
-    | 'asteroid_depleted'
-    | 'destination_occupied'
-    | 'destination_depleted'
+    'cargo_full' | 'asteroid_depleted' | 'destination_occupied' | 'destination_depleted'
 }
 
 function toValidDate(value: string): Date | null {
