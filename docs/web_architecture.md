@@ -399,11 +399,12 @@ Important behavior:
   and starts or blocks the next one), then reloads the station and map snapshots. A reload that fails is retried
   one second later. A reload that succeeds stores new `buildings` and `activeMiningOperations`
   arrays, which restarts the effect from the finish times of the new snapshot.
-- Known defect of the due-event refresh: when the new snapshot still holds a finish time that is
-  past (the API has not applied the event yet, or the browser clock is ahead of the server), the
-  restarted effect waits 0 ms, so the reloads follow each other with no delay, one pair of
-  requests per round trip, until the snapshot no longer holds that time. The one-second retry
-  does not apply to this case.
+- Least gap between due-event reloads: a new snapshot may still hold a finish time that is past
+  for this browser (the API has not applied the event yet, or the browser clock is ahead of the
+  server). The restarted effect then waits until one second after the start of the last due-event
+  reload (`STATION_DUE_REFRESH_MIN_GAP_MS`), so the reloads come at most once a second, not one
+  pair of requests per round trip. A continuous factory job meets this case at every cycle end
+  when the browser clock is ahead.
 - Live progress tick: while any mining operation is active or any factory job runs, updates
   `uiNowMs` every 250 ms, so the mining cards, map overlays and factory progress bars advance
   between snapshots

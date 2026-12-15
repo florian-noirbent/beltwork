@@ -149,6 +149,40 @@ describe('useStationState', () => {
       expect(result.current.buildings[0]?.factoryJob?.cyclesCompleted).toBe(1)
     })
 
+    it('waits a second between reloads while the snapshot keeps a cycle end that is past', async () => {
+      // The browser clock is ahead of the server: every snapshot still runs a cycle that, for
+      // this browser, has already ended.
+      vi.mocked(fetchStationSnapshot).mockImplementation(() =>
+        Promise.resolve(
+          stationWithRefinery({
+            cycle_started_at: new Date(now.getTime() - 60_000).toISOString(),
+            cycle_finish_at: new Date(now.getTime() - 5_000).toISOString(),
+          }),
+        ),
+      )
+
+      renderHook(() => useStationState())
+      await flushLoads()
+      expect(vi.mocked(fetchStationSnapshot)).toHaveBeenCalledTimes(1)
+
+      // The first due reload runs at once, the next ones a second apart.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      await flushLoads()
+      expect(vi.mocked(fetchStationSnapshot)).toHaveBeenCalledTimes(2)
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(999)
+      })
+      expect(vi.mocked(fetchStationSnapshot)).toHaveBeenCalledTimes(2)
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3_000)
+      })
+      expect(vi.mocked(fetchStationSnapshot)).toHaveBeenCalledTimes(5)
+    })
+
     it('advances the live clock while a factory job runs, and not while it is blocked', async () => {
       vi.mocked(fetchStationSnapshot).mockResolvedValue(stationWithRefinery(runningCycle))
       const running = renderHook(() => useStationState())

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   createStationBuilding,
   fetchMapSnapshot,
@@ -28,6 +28,13 @@ const defaultWorldBounds = {
   maxY: 10000,
 } as const
 const STATION_UPGRADE_OVERDUE_REFRESH_RETRY_MS = 1_000
+/**
+ * Least time between the starts of two due-event reloads. A snapshot may still hold a finish time
+ * that is past for this browser (its clock is ahead of the server, or the API has not applied the
+ * event yet); without this gap the reloads would then follow each other with no delay, at every
+ * cycle end of a continuous factory job.
+ */
+const STATION_DUE_REFRESH_MIN_GAP_MS = 1_000
 const STATION_LIVE_PROGRESS_TICK_MS = 250
 
 /**
@@ -60,6 +67,8 @@ export function useStationState() {
   const [isStationActionPending, setIsStationActionPending] = useState(false)
   const [isShellRefreshPending, setIsShellRefreshPending] = useState(false)
   const [snapshotRefreshRevision, setSnapshotRefreshRevision] = useState(0)
+  /** Start of the last due-event reload, in milliseconds since the epoch. */
+  const lastDueRefreshAtMsRef = useRef(Number.NEGATIVE_INFINITY)
 
   const mapEntities = useMemo<MapElement[]>(
     () => [
@@ -221,11 +230,17 @@ export function useStationState() {
     }
 
     const earliestFinishAtMs = Math.min(...refreshAtTimes)
-    const initialDelayMs = Math.max(0, earliestFinishAtMs - Date.now())
+    const nowMs = Date.now()
+    const initialDelayMs = Math.max(
+      0,
+      earliestFinishAtMs - nowMs,
+      lastDueRefreshAtMsRef.current + STATION_DUE_REFRESH_MIN_GAP_MS - nowMs,
+    )
     let isCancelled = false
     let timeoutHandle: ReturnType<typeof setTimeout> | undefined
 
     const refreshSnapshots = async () => {
+      lastDueRefreshAtMsRef.current = Date.now()
       try {
         await Promise.all([refreshStationSnapshot(), refreshMapSnapshot()])
         markSnapshotsRefreshed()
