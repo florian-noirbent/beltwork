@@ -43,6 +43,7 @@ const buildingSlotRenderer: StationEntityRenderer<BuildingSlotRendererData> = {
         slotIndex: data.slotIndex,
         level: data.level,
         status: data.status,
+        factoryJob: data.factoryJob,
       },
       context,
     }),

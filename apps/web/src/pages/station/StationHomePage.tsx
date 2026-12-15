@@ -5,6 +5,7 @@ import { useStation } from '../../features/station/useStation'
 import { withStationEntityRenderer } from './panels/entityRenderers'
 import { StationPanel } from './panels/StationPanel'
 import type { StationSlotEntity } from './panels/types'
+import type { ProductionOrder } from '../../types/app'
 import { loadImage } from '../render/loadImage'
 import {
   clampCameraOffset,
@@ -74,6 +75,8 @@ export function StationHomePage() {
     uiNowMs,
     buildBuildingInSlot,
     upgradeBuildingById,
+    startProductionInBuilding,
+    stopProductionInBuilding,
     recallMiningOperationById,
     inventoryError,
     isStationActionPending,
@@ -359,6 +362,24 @@ export function StationHomePage() {
     }
   }
 
+  async function handleStartProduction(buildingId: string, order: ProductionOrder) {
+    try {
+      setActionError(null)
+      await startProductionInBuilding(buildingId, order)
+    } catch {
+      setActionError('Production start failed. Please try again.')
+    }
+  }
+
+  async function handleStopProduction(buildingId: string) {
+    try {
+      setActionError(null)
+      await stopProductionInBuilding(buildingId)
+    } catch {
+      setActionError('Production stop failed. Please try again.')
+    }
+  }
+
   async function handleRecallMiningOperation(operationId: string) {
     try {
       setActionError(null)
@@ -468,6 +489,8 @@ export function StationHomePage() {
             actionError,
             onBuildBuilding: handleBuildBuilding,
             onUpgradeBuilding: handleUpgradeBuilding,
+            onStartProduction: handleStartProduction,
+            onStopProduction: handleStopProduction,
             onRecallMiningOperation: handleRecallMiningOperation,
             onGoToMap: () => navigate('/map'),
           }}

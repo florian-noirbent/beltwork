@@ -31,5 +31,6 @@ export function toBuildingSlotRendererData(entity: BuildingSlotEntity): Building
     buildingName: entity.presentation.name,
     level: entity.building.level,
     status: entity.building.status,
+    factoryJob: entity.building.factoryJob,
   }
 }

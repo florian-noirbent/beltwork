@@ -1,24 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { buildStationPanelContext } from '../../../test/fixtures/stationPanelContext'
 import { BuildingPanelShell } from './BuildingPanelShell'
-import type { StationPanelContext } from './types'
-
-function createContext(overrides: Partial<StationPanelContext> = {}): StationPanelContext {
-  return {
-    inventory: [],
-    buildableBuildings: [],
-    miningRigCapacity: 1,
-    activeMiningOperations: [],
-    uiNowMs: Date.now(),
-    isActionPending: false,
-    actionError: null,
-    onBuildBuilding: vi.fn(async () => {}),
-    onUpgradeBuilding: vi.fn(async () => {}),
-    onRecallMiningOperation: vi.fn(async () => {}),
-    onGoToMap: vi.fn(),
-    ...overrides,
-  }
-}
 
 describe('BuildingPanelShell', () => {
   it('titles the panel with the building name it is given', () => {
@@ -32,7 +15,7 @@ describe('BuildingPanelShell', () => {
           level: 2,
           status: 'idle',
         }}
-        context={createContext()}
+        context={buildStationPanelContext()}
       />,
     )
 
@@ -50,7 +33,7 @@ describe('BuildingPanelShell', () => {
           level: 1,
           status: 'upgrading',
         }}
-        context={createContext()}
+        context={buildStationPanelContext()}
       />,
     )
 
@@ -71,7 +54,7 @@ describe('BuildingPanelShell', () => {
           level: 1,
           status: 'idle',
         }}
-        context={createContext({ onUpgradeBuilding })}
+        context={buildStationPanelContext({ onUpgradeBuilding })}
       />,
     )
 
