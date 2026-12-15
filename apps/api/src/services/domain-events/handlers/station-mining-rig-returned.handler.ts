@@ -13,7 +13,6 @@ import {
   creditStationInventory,
   deleteDomainEvent,
   sameTimestamp,
-  touchStationSimulationTime,
 } from '../game-domain-event-utils.js'
 import type { DomainEventHandlerDefinition } from '../types.js'
 
@@ -104,7 +103,6 @@ export const stationMiningRigReturnedEventHandler: DomainEventHandlerDefinition<
       })
       .where(eq(miningOperations.id, operationRow.id))
 
-    await touchStationSimulationTime(input.tx, input.stationId, input.effectiveAt)
     if (journalResourceEntries.length > 0) {
       const formattedResources = formatJournalResourceList(
         input.services.catalog,

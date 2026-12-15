@@ -1,24 +1,21 @@
 import type { StationSnapshotResponse } from '@beltwork/contracts'
 import {
   distanceUnits,
+  findStationBuilding,
   minedQuantityByElapsedMs,
   miningRigCapacityForLevel,
   travelDurationMs,
+  type StationState,
 } from '@beltwork/domain'
 import { and, eq, isNull, sql } from 'drizzle-orm'
-import {
-  asteroid,
-  domainEvents,
-  miningOperations,
-  scannedAsteroids,
-  stationBuildings,
-  stations,
-} from '../db/schema.js'
+import { settleStationOfPlayer } from '../application/settle-station.js'
+import { asteroid, domainEvents, miningOperations, scannedAsteroids } from '../db/schema.js'
 import type { Tx } from '../db/client.js'
-import { lockAsteroidRow, lockMiningOperationRow, withStationLock } from '../db/row-locks.js'
+import { lockAsteroidRow, lockMiningOperationRow } from '../db/row-locks.js'
 import { ApiError } from '../errors/api-error.js'
 import { MINING_DOCKS_BUILDING_ID, type MiningDockRigConfig } from './mining-config.service.js'
-import { getStationSnapshotForPlayer } from './station.service.js'
+import { readStationSnapshot } from './station.service.js'
+import { settleStationDeps } from './station-settlement.js'
 import { stationEventScope } from './domain-events/event-scope.js'
 import type { AppServices } from '../types/api.js'
 
@@ -76,154 +73,144 @@ async function upsertScannedAsteroidSnapshot(
     })
 }
 
-async function resolveMiningRigCapacity(
-  tx: Tx,
-  stationId: string,
-  rigConfig: MiningDockRigConfig,
-): Promise<number> {
-  const [miningDockBuilding] = await tx
-    .select({
-      level: stationBuildings.level,
-    })
-    .from(stationBuildings)
-    .where(
-      and(
-        eq(stationBuildings.stationId, stationId),
-        eq(stationBuildings.buildingType, MINING_DOCKS_BUILDING_ID),
-      ),
-    )
-    .limit(1)
-
-  if (!miningDockBuilding) {
-    return 0
-  }
-
-  return miningRigCapacityForLevel(miningDockBuilding.level, rigConfig.rigSlotScaling)
+/**
+ * Rigs of a station: the rig slots of its mining docks at their level, and 0 without docks.
+ *
+ * @param station The settled station.
+ * @param rigConfig Rig settings, for the rig slot scaling.
+ * @returns The number of rigs.
+ */
+function miningRigCapacityOf(station: StationState, rigConfig: MiningDockRigConfig): number {
+  const miningDocks = findStationBuilding(station, MINING_DOCKS_BUILDING_ID)
+  return miningDocks ? miningRigCapacityForLevel(miningDocks.level, rigConfig.rigSlotScaling) : 0
 }
 
+/**
+ * Launches a mining rig from the player's station (`POST /v1/mining/operations`). The station is
+ * settled at the clock time first, under its lock, and the launch runs in the same transaction at
+ * the settle instant, with direct writes: mining is not part of the station simulation until
+ * roadmap item `P5-09`. A refused launch rolls the settle back with it.
+ *
+ * @param services Application services.
+ * @param playerId Owner of the station.
+ * @param input Asteroid to mine.
+ * @returns The snapshot after the launch.
+ * @throws MiningOperationError when the player has no station, no free rig, or the asteroid is
+ *   missing or depleted.
+ */
 export async function startMiningOperationForPlayer(
   services: AppServices,
   playerId: string,
   input: StartMiningOperationInput,
 ): Promise<StationSnapshotResponse> {
-  const now = services.clock.now()
   const rigConfig = services.miningDockRig
 
-  await services.db.transaction(async (tx) => {
-    const [stationRow] = await tx
-      .select({
-        id: stations.id,
-        x: stations.x,
-        y: stations.y,
-      })
-      .from(stations)
-      .where(eq(stations.playerId, playerId))
-      .limit(1)
+  const snapshot = await settleStationOfPlayer(
+    settleStationDeps(services),
+    { playerId, effectiveAt: services.clock.now().getTime(), trigger: 'command' },
+    async (tx, { state: station }) => {
+      const now = new Date(station.lastSimulatedAt)
+      const capacity = miningRigCapacityOf(station, rigConfig)
+      if (capacity <= 0) {
+        throw new MiningOperationError('no_available_mining_rig')
+      }
 
-    // The station may have been deleted between the read and the lock.
-    if (!stationRow || !(await withStationLock(tx, stationRow.id))) {
-      throw new MiningOperationError('station_not_found')
-    }
+      const [activeOps] = await tx
+        .select({
+          count: sql<number>`count(*)::integer`,
+        })
+        .from(miningOperations)
+        .where(
+          and(eq(miningOperations.stationId, station.id), isNull(miningOperations.completedAt)),
+        )
+        .limit(1)
 
-    const capacity = await resolveMiningRigCapacity(tx, stationRow.id, rigConfig)
-    if (capacity <= 0) {
-      throw new MiningOperationError('no_available_mining_rig')
-    }
+      if ((activeOps?.count ?? 0) >= capacity) {
+        throw new MiningOperationError('no_available_mining_rig')
+      }
 
-    const [activeOps] = await tx
-      .select({
-        count: sql<number>`count(*)::integer`,
-      })
-      .from(miningOperations)
-      .where(
-        and(eq(miningOperations.stationId, stationRow.id), isNull(miningOperations.completedAt)),
+      const [asteroidRow] = await tx
+        .select({
+          id: asteroid.id,
+          x: asteroid.x,
+          y: asteroid.y,
+        })
+        .from(asteroid)
+        .where(and(eq(asteroid.id, input.asteroidId), eq(asteroid.isDepleted, false)))
+        .limit(1)
+
+      if (!asteroidRow) {
+        throw new MiningOperationError('asteroid_not_found')
+      }
+
+      const [scanRow] = await tx
+        .select({
+          remainingUnits: scannedAsteroids.remainingUnits,
+        })
+        .from(scannedAsteroids)
+        .where(
+          and(
+            eq(scannedAsteroids.playerId, playerId),
+            eq(scannedAsteroids.asteroidId, asteroidRow.id),
+          ),
+        )
+        .limit(1)
+
+      const outboundDurationMs = travelDurationMs(
+        distanceUnits(station.position, asteroidRow),
+        rigConfig.moveSpeedUnitsPerMin,
       )
-      .limit(1)
+      const phaseFinishAt = new Date(now.getTime() + outboundDurationMs)
 
-    if ((activeOps?.count ?? 0) >= capacity) {
-      throw new MiningOperationError('no_available_mining_rig')
-    }
+      const [createdOperation] = await tx
+        .insert(miningOperations)
+        .values({
+          stationId: station.id,
+          asteroidId: asteroidRow.id,
+          status: 'flying_to_destination',
+          startedAt: now,
+          phaseStartedAt: now,
+          phaseFinishAt,
+          dueAt: phaseFinishAt,
+          cargoCapacity: rigConfig.cargoUnits,
+          quantity: 0,
+          quantityTarget: 0,
+          estimatedAsteroidRemainingUnits: scanRow?.remainingUnits ?? null,
+          asteroidRemainingUnitsAtMiningStart: null,
+        })
+        .returning({
+          id: miningOperations.id,
+          phaseStartedAt: miningOperations.phaseStartedAt,
+        })
 
-    const [asteroidRow] = await tx
-      .select({
-        id: asteroid.id,
-        x: asteroid.x,
-        y: asteroid.y,
-      })
-      .from(asteroid)
-      .where(and(eq(asteroid.id, input.asteroidId), eq(asteroid.isDepleted, false)))
-      .limit(1)
+      if (!createdOperation) {
+        throw new Error('failed_to_create_mining_operation')
+      }
 
-    if (!asteroidRow) {
-      throw new MiningOperationError('asteroid_not_found')
-    }
-
-    const [scanRow] = await tx
-      .select({
-        remainingUnits: scannedAsteroids.remainingUnits,
-      })
-      .from(scannedAsteroids)
-      .where(
-        and(
-          eq(scannedAsteroids.playerId, playerId),
-          eq(scannedAsteroids.asteroidId, asteroidRow.id),
+      const phaseStartedAtIso = createdOperation.phaseStartedAt.toISOString()
+      await tx.insert(domainEvents).values({
+        ...stationEventScope(station.id),
+        eventType: STATION_MINING_RIG_ARRIVED_EVENT_TYPE,
+        payloadJson: {
+          operation_id: createdOperation.id,
+          phase_started_at: phaseStartedAtIso,
+        },
+        idempotencyKey: eventIdempotencyKey(
+          STATION_MINING_RIG_ARRIVED_EVENT_TYPE,
+          createdOperation.id,
+          phaseStartedAtIso,
         ),
-      )
-      .limit(1)
-
-    const outboundDurationMs = travelDurationMs(
-      distanceUnits(stationRow, asteroidRow),
-      rigConfig.moveSpeedUnitsPerMin,
-    )
-    const phaseFinishAt = new Date(now.getTime() + outboundDurationMs)
-
-    const [createdOperation] = await tx
-      .insert(miningOperations)
-      .values({
-        stationId: stationRow.id,
-        asteroidId: asteroidRow.id,
-        status: 'flying_to_destination',
-        startedAt: now,
-        phaseStartedAt: now,
-        phaseFinishAt,
         dueAt: phaseFinishAt,
-        cargoCapacity: rigConfig.cargoUnits,
-        quantity: 0,
-        quantityTarget: 0,
-        estimatedAsteroidRemainingUnits: scanRow?.remainingUnits ?? null,
-        asteroidRemainingUnitsAtMiningStart: null,
-      })
-      .returning({
-        id: miningOperations.id,
-        phaseStartedAt: miningOperations.phaseStartedAt,
       })
 
-    if (!createdOperation) {
-      throw new Error('failed_to_create_mining_operation')
-    }
+      // The launch writes no row of the station aggregate, so the settled state is current.
+      return readStationSnapshot(services, tx, station)
+    },
+  )
 
-    const phaseStartedAtIso = createdOperation.phaseStartedAt.toISOString()
-    await tx.insert(domainEvents).values({
-      ...stationEventScope(stationRow.id),
-      eventType: STATION_MINING_RIG_ARRIVED_EVENT_TYPE,
-      payloadJson: {
-        operation_id: createdOperation.id,
-        phase_started_at: phaseStartedAtIso,
-      },
-      idempotencyKey: eventIdempotencyKey(
-        STATION_MINING_RIG_ARRIVED_EVENT_TYPE,
-        createdOperation.id,
-        phaseStartedAtIso,
-      ),
-      dueAt: phaseFinishAt,
-    })
-  })
-
-  const snapshot = await getStationSnapshotForPlayer(services, playerId)
   if (!snapshot) {
     throw new MiningOperationError('station_not_found')
   }
-
   return snapshot
 }
 
@@ -268,191 +255,198 @@ async function decrementAsteroidRemainingUnits(
   return { appliedDelta, remainingUnits: nextRemainingUnits }
 }
 
+/**
+ * Recalls a mining rig of the player's station (`PATCH /v1/mining/operations/:operationId`). The
+ * station is settled at the clock time first, under its lock, and the recall runs in the same
+ * transaction at the settle instant, with direct writes, after it locks the operation and, when
+ * it takes mined units, the asteroid (the lock order of ADR-0003, section 5). A refused recall
+ * rolls the settle back with it.
+ *
+ * @param services Application services.
+ * @param playerId Owner of the station.
+ * @param input Operation to recall.
+ * @returns The snapshot after the recall.
+ * @throws MiningOperationError when the player has no station, the operation is not one of its
+ *   active operations, is already returning, or its asteroid is gone.
+ */
 export async function recallMiningOperationForPlayer(
   services: AppServices,
   playerId: string,
   input: RecallMiningOperationInput,
 ): Promise<StationSnapshotResponse> {
-  const now = services.clock.now()
   const rigConfig = services.miningDockRig
 
-  await services.db.transaction(async (tx) => {
-    const [stationRow] = await tx
-      .select({
-        id: stations.id,
-        playerId: stations.playerId,
-        x: stations.x,
-        y: stations.y,
-      })
-      .from(stations)
-      .where(eq(stations.playerId, playerId))
-      .limit(1)
+  const snapshot = await settleStationOfPlayer(
+    settleStationDeps(services),
+    { playerId, effectiveAt: services.clock.now().getTime(), trigger: 'command' },
+    async (tx, { state: station }) => {
+      const now = new Date(station.lastSimulatedAt)
+      await lockMiningOperationRow(tx, input.operationId, station.id)
 
-    // The station may have been deleted between the read and the lock.
-    if (!stationRow || !(await withStationLock(tx, stationRow.id))) {
-      throw new MiningOperationError('station_not_found')
-    }
-    await lockMiningOperationRow(tx, input.operationId, stationRow.id)
-
-    const [operationRow] = await tx
-      .select({
-        id: miningOperations.id,
-        asteroidId: miningOperations.asteroidId,
-        status: miningOperations.status,
-        phaseStartedAt: miningOperations.phaseStartedAt,
-        phaseFinishAt: miningOperations.phaseFinishAt,
-        quantity: miningOperations.quantity,
-        quantityTarget: miningOperations.quantityTarget,
-      })
-      .from(miningOperations)
-      .where(
-        and(
-          eq(miningOperations.id, input.operationId),
-          eq(miningOperations.stationId, stationRow.id),
-          isNull(miningOperations.completedAt),
-        ),
-      )
-      .limit(1)
-
-    if (!operationRow) {
-      throw new MiningOperationError('operation_not_found')
-    }
-
-    if (operationRow.status === 'returning') {
-      throw new MiningOperationError('operation_not_recallable')
-    }
-
-    const [asteroidRow] = await tx
-      .select({
-        id: asteroid.id,
-        x: asteroid.x,
-        y: asteroid.y,
-      })
-      .from(asteroid)
-      .where(eq(asteroid.id, operationRow.asteroidId))
-      .limit(1)
-
-    if (!asteroidRow) {
-      throw new MiningOperationError('asteroid_not_found')
-    }
-
-    let nextQuantity = operationRow.quantity
-    if (operationRow.status === 'mining') {
-      const elapsedMs = Math.max(0, now.getTime() - operationRow.phaseStartedAt.getTime())
-      const minedByElapsed = minedQuantityByElapsedMs(
-        elapsedMs,
-        operationRow.quantityTarget,
-        rigConfig.miningSpeedUnitsPerMin,
-      )
-      const desiredQuantity = Math.max(operationRow.quantity, minedByElapsed)
-      const delta = desiredQuantity - operationRow.quantity
-      const decrementResult = await decrementAsteroidRemainingUnits(
-        tx,
-        operationRow.asteroidId,
-        delta,
-        now,
-      )
-      nextQuantity = operationRow.quantity + decrementResult.appliedDelta
-
-      if (decrementResult.remainingUnits !== null && decrementResult.appliedDelta > 0) {
-        await upsertScannedAsteroidSnapshot(tx, {
-          playerId: stationRow.playerId,
-          asteroidId: operationRow.asteroidId,
-          remainingUnits: decrementResult.remainingUnits,
-          now,
+      const [operationRow] = await tx
+        .select({
+          id: miningOperations.id,
+          asteroidId: miningOperations.asteroidId,
+          status: miningOperations.status,
+          phaseStartedAt: miningOperations.phaseStartedAt,
+          phaseFinishAt: miningOperations.phaseFinishAt,
+          quantity: miningOperations.quantity,
+          quantityTarget: miningOperations.quantityTarget,
         })
-      }
-    }
-
-    const fullTravelDurationMs = travelDurationMs(
-      distanceUnits(stationRow, asteroidRow),
-      rigConfig.moveSpeedUnitsPerMin,
-    )
-
-    let returnDurationMs = fullTravelDurationMs
-    if (operationRow.status === 'flying_to_destination') {
-      const elapsedSinceDepartureMs = Math.max(
-        0,
-        now.getTime() - operationRow.phaseStartedAt.getTime(),
-      )
-      if (elapsedSinceDepartureMs <= IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS) {
-        await tx
-          .update(miningOperations)
-          .set({
-            status: 'returning',
-            quantity: nextQuantity,
-            completedAt: now,
-            phaseStartedAt: now,
-            phaseFinishAt: now,
-            dueAt: null,
-            updatedAt: now,
-          })
-          .where(eq(miningOperations.id, operationRow.id))
-
-        const outboundPhaseStartedAtIso = operationRow.phaseStartedAt.toISOString()
-        const outboundArrivalIdempotencyKey = eventIdempotencyKey(
-          STATION_MINING_RIG_ARRIVED_EVENT_TYPE,
-          operationRow.id,
-          outboundPhaseStartedAtIso,
+        .from(miningOperations)
+        .where(
+          and(
+            eq(miningOperations.id, input.operationId),
+            eq(miningOperations.stationId, station.id),
+            isNull(miningOperations.completedAt),
+          ),
         )
+        .limit(1)
 
-        await tx
-          .delete(domainEvents)
-          .where(
-            and(
-              eq(domainEvents.stationId, stationRow.id),
-              eq(domainEvents.eventType, STATION_MINING_RIG_ARRIVED_EVENT_TYPE),
-              eq(domainEvents.idempotencyKey, outboundArrivalIdempotencyKey),
-            ),
+      if (!operationRow) {
+        throw new MiningOperationError('operation_not_found')
+      }
+
+      if (operationRow.status === 'returning') {
+        throw new MiningOperationError('operation_not_recallable')
+      }
+
+      const [asteroidRow] = await tx
+        .select({
+          id: asteroid.id,
+          x: asteroid.x,
+          y: asteroid.y,
+        })
+        .from(asteroid)
+        .where(eq(asteroid.id, operationRow.asteroidId))
+        .limit(1)
+
+      if (!asteroidRow) {
+        throw new MiningOperationError('asteroid_not_found')
+      }
+
+      let nextQuantity = operationRow.quantity
+      if (operationRow.status === 'mining') {
+        const elapsedMs = Math.max(0, now.getTime() - operationRow.phaseStartedAt.getTime())
+        const minedByElapsed = minedQuantityByElapsedMs(
+          elapsedMs,
+          operationRow.quantityTarget,
+          rigConfig.miningSpeedUnitsPerMin,
+        )
+        const desiredQuantity = Math.max(operationRow.quantity, minedByElapsed)
+        const delta = desiredQuantity - operationRow.quantity
+        const decrementResult = await decrementAsteroidRemainingUnits(
+          tx,
+          operationRow.asteroidId,
+          delta,
+          now,
+        )
+        nextQuantity = operationRow.quantity + decrementResult.appliedDelta
+
+        if (decrementResult.remainingUnits !== null && decrementResult.appliedDelta > 0) {
+          await upsertScannedAsteroidSnapshot(tx, {
+            playerId: station.playerId,
+            asteroidId: operationRow.asteroidId,
+            remainingUnits: decrementResult.remainingUnits,
+            now,
+          })
+        }
+      }
+
+      const fullTravelDurationMs = travelDurationMs(
+        distanceUnits(station.position, asteroidRow),
+        rigConfig.moveSpeedUnitsPerMin,
+      )
+
+      let returnDurationMs = fullTravelDurationMs
+      if (operationRow.status === 'flying_to_destination') {
+        const elapsedSinceDepartureMs = Math.max(
+          0,
+          now.getTime() - operationRow.phaseStartedAt.getTime(),
+        )
+        if (elapsedSinceDepartureMs <= IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS) {
+          await tx
+            .update(miningOperations)
+            .set({
+              status: 'returning',
+              quantity: nextQuantity,
+              completedAt: now,
+              phaseStartedAt: now,
+              phaseFinishAt: now,
+              dueAt: null,
+              updatedAt: now,
+            })
+            .where(eq(miningOperations.id, operationRow.id))
+
+          const outboundPhaseStartedAtIso = operationRow.phaseStartedAt.toISOString()
+          const outboundArrivalIdempotencyKey = eventIdempotencyKey(
+            STATION_MINING_RIG_ARRIVED_EVENT_TYPE,
+            operationRow.id,
+            outboundPhaseStartedAtIso,
           )
 
-        return
+          await tx
+            .delete(domainEvents)
+            .where(
+              and(
+                eq(domainEvents.stationId, station.id),
+                eq(domainEvents.eventType, STATION_MINING_RIG_ARRIVED_EVENT_TYPE),
+                eq(domainEvents.idempotencyKey, outboundArrivalIdempotencyKey),
+              ),
+            )
+
+          return readStationSnapshot(services, tx, station)
+        }
+
+        const outboundTravelDurationMs = operationRow.phaseFinishAt
+          ? Math.max(
+              0,
+              operationRow.phaseFinishAt.getTime() - operationRow.phaseStartedAt.getTime(),
+            )
+          : fullTravelDurationMs
+        const maxOutboundTravelMs = Math.max(0, outboundTravelDurationMs)
+
+        // Past the instant-recall window, return travel mirrors outbound elapsed travel time.
+        returnDurationMs = Math.min(elapsedSinceDepartureMs, maxOutboundTravelMs)
       }
 
-      const outboundTravelDurationMs = operationRow.phaseFinishAt
-        ? Math.max(0, operationRow.phaseFinishAt.getTime() - operationRow.phaseStartedAt.getTime())
-        : fullTravelDurationMs
-      const maxOutboundTravelMs = Math.max(0, outboundTravelDurationMs)
+      const returnPhaseFinishAt = new Date(now.getTime() + returnDurationMs)
 
-      // Past the instant-recall window, return travel mirrors outbound elapsed travel time.
-      returnDurationMs = Math.min(elapsedSinceDepartureMs, maxOutboundTravelMs)
-    }
+      await tx
+        .update(miningOperations)
+        .set({
+          status: 'returning',
+          quantity: nextQuantity,
+          phaseStartedAt: now,
+          phaseFinishAt: returnPhaseFinishAt,
+          dueAt: returnPhaseFinishAt,
+          updatedAt: now,
+        })
+        .where(eq(miningOperations.id, operationRow.id))
 
-    const returnPhaseFinishAt = new Date(now.getTime() + returnDurationMs)
-
-    await tx
-      .update(miningOperations)
-      .set({
-        status: 'returning',
-        quantity: nextQuantity,
-        phaseStartedAt: now,
-        phaseFinishAt: returnPhaseFinishAt,
+      const returnPhaseStartedAtIso = now.toISOString()
+      await tx.insert(domainEvents).values({
+        ...stationEventScope(station.id),
+        eventType: STATION_MINING_RIG_RETURNED_EVENT_TYPE,
+        payloadJson: {
+          operation_id: operationRow.id,
+          phase_started_at: returnPhaseStartedAtIso,
+        },
+        idempotencyKey: eventIdempotencyKey(
+          STATION_MINING_RIG_RETURNED_EVENT_TYPE,
+          operationRow.id,
+          returnPhaseStartedAtIso,
+        ),
         dueAt: returnPhaseFinishAt,
-        updatedAt: now,
       })
-      .where(eq(miningOperations.id, operationRow.id))
 
-    const returnPhaseStartedAtIso = now.toISOString()
-    await tx.insert(domainEvents).values({
-      ...stationEventScope(stationRow.id),
-      eventType: STATION_MINING_RIG_RETURNED_EVENT_TYPE,
-      payloadJson: {
-        operation_id: operationRow.id,
-        phase_started_at: returnPhaseStartedAtIso,
-      },
-      idempotencyKey: eventIdempotencyKey(
-        STATION_MINING_RIG_RETURNED_EVENT_TYPE,
-        operationRow.id,
-        returnPhaseStartedAtIso,
-      ),
-      dueAt: returnPhaseFinishAt,
-    })
-  })
+      // The recall writes no row of the station aggregate, so the settled state is current.
+      return readStationSnapshot(services, tx, station)
+    },
+  )
 
-  const snapshot = await getStationSnapshotForPlayer(services, playerId)
   if (!snapshot) {
     throw new MiningOperationError('station_not_found')
   }
-
   return snapshot
 }

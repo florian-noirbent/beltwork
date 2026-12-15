@@ -10,7 +10,6 @@ import {
   decrementAsteroidRemainingUnits,
   deleteDomainEvent,
   sameTimestamp,
-  touchStationSimulationTime,
   transitionToReturningAndEnqueue,
   upsertScannedAsteroidSnapshot,
 } from '../game-domain-event-utils.js'
@@ -129,7 +128,6 @@ export const stationMiningCompletedEventHandler: DomainEventHandlerDefinition<
       returnReason,
     })
 
-    await touchStationSimulationTime(input.tx, input.stationId, input.effectiveAt)
     await deleteDomainEvent(input.tx, input.eventId)
   },
 }

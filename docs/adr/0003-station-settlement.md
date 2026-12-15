@@ -3,8 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-13
 - **Amended:** 2026-12-14 (hub markets; hub stock without reversion; delivery contracts; the
-  Aldrin Cycler and connection rows); 2026-12-15 (a wake may be due later than the next change,
-  section 3)
+  Aldrin Cycler and connection rows); 2026-12-15 (the mining handlers settle before their own
+  work, `P1-07b`; a wake may be due later than the next change, section 3)
 - **Roadmap decision:** D2 (station locking). It also states the rule from which D15 and D19
   follow. D15 itself is closed by roadmap item `P5-08`, and D19 by `P6-01`.
 - **Supersedes:** none
@@ -159,10 +159,12 @@ step 4 applies the command at `settleAt`, and step 5 stores `settleAt` as the ne
 `last_simulated_at`. When `effectiveAt` is not later than `last_simulated_at` (for example a late
 event for a station that a request has already settled), step 3 therefore changes nothing.
 
-The same holds for the handlers that do not go through `settleStation` yet (the mining handlers
-until `P5-09`). From `P1-03` they pass the event's `due_at` to `touchStationSimulationTime`, and
-from then on that function writes `greatest(last_simulated_at, due_at)` instead of the value it is
-given, so a late event cannot move the column back.
+The same holds for the mining handlers, whose phase changes are not part of `simulateStation`
+until `P5-09`. From `P1-03` to `P1-07b` they passed the event's `due_at` to
+`touchStationSimulationTime`, which wrote `greatest(last_simulated_at, due_at)` instead of the
+value it was given. From `P1-07b` they settle the station at `due_at` with no command before they
+change their mining rows, in the same transaction, and the function is gone: a late event cannot
+move the column back either way.
 
 ### 3. One wake event per station
 

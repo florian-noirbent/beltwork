@@ -101,11 +101,20 @@ single detail `{ "message": "email and password must be provided together" }`.
 Contracts: `apiRoutes.station` (`packages/contracts/src/station.ts`). Every route returns
 `401 unauthorized` without a session. Every `200` body is `stationSnapshotResponseSchema`.
 
-| Method  | Path                                | Contract          | Purpose                                                 | Input schemas                                                                    | Errors                                                                                                                                                 |
-| ------- | ----------------------------------- | ----------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET`   | `/v1/station`                       | `getStation`      | Return the station snapshot of the current player.      | none                                                                             | `404 station_not_found`                                                                                                                                |
-| `POST`  | `/v1/station/buildings`             | `createBuilding`  | Build in an empty slot (free and instant for now).      | body `createStationBuildingRequestSchema`                                        | `400 invalid_payload \| unsupported_building_type \| invalid_slot_index`, `404 station_not_found`, `409 slot_occupied \| building_type_already_exists` |
-| `PATCH` | `/v1/station/buildings/:buildingId` | `upgradeBuilding` | Start an upgrade (free, finalised by a deferred event). | params `stationBuildingParamsSchema`, body `upgradeStationBuildingRequestSchema` | `400 invalid_payload`, `404 station_not_found \| building_not_found`, `409 building_already_upgrading`                                                 |
+| Method  | Path                                | Contract          | Purpose                                              | Input schemas                                                                    | Errors                                                                                                                                                 |
+| ------- | ----------------------------------- | ----------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET`   | `/v1/station`                       | `getStation`      | Settle the station and return its snapshot.          | none                                                                             | `404 station_not_found`                                                                                                                                |
+| `POST`  | `/v1/station/buildings`             | `createBuilding`  | Build in an empty slot (free and instant for now).   | body `createStationBuildingRequestSchema`                                        | `400 invalid_payload \| unsupported_building_type \| invalid_slot_index`, `404 station_not_found`, `409 slot_occupied \| building_type_already_exists` |
+| `PATCH` | `/v1/station/buildings/:buildingId` | `upgradeBuilding` | Start an upgrade (free, completes after 60 seconds). | params `stationBuildingParamsSchema`, body `upgradeStationBuildingRequestSchema` | `400 invalid_payload`, `404 station_not_found \| building_not_found`, `409 building_already_upgrading`                                                 |
+
+Every route of this section settles the station before it answers (ADR-0003): in one transaction
+it locks the station, brings it to the clock time, applies the command if there is one, saves the
+result with the journal entries of what happened in between, and moves the station's wake event
+to its next change (`docs/architecture.md`, section 6). A read therefore writes: an upgrade whose
+finish has passed is complete in the response, and its journal entry is dated at the finish, even
+when no worker ran. A command that answers an error has written nothing, the settle included. An
+upgrade that finished before the request counts as complete, so the same building can be upgraded
+again at once.
 
 ### Station Build Request
 
@@ -293,8 +302,10 @@ Contracts: `apiRoutes.mining` (`packages/contracts/src/mining.ts`). Both routes 
 mining operation references cannot be deleted (`mining_operations.asteroid_id` has no
 `ON DELETE`). A recall of an operation that is `returning` answers
 `409 operation_not_recallable`; one that has completed, or belongs to another station, answers
-`404 operation_not_found`. `docs/architecture.md` section 4.11 describes what a launch and a
-recall do, and the deferred events that follow.
+`404 operation_not_found`. Both routes settle the station first, in the transaction of the
+command, as the station routes do (section 1.3), and a refused command rolls the settle back.
+`docs/architecture.md` section 4.11 describes what a launch and a recall do, and the deferred
+events that follow.
 
 ## 1.6 Journal
 
@@ -315,6 +326,12 @@ Query parameters, all optional and each given at most once:
 
 The response holds up to 20 `events` (`id`, `event_type`, `importance`, `description`,
 `occurred_at`) and `next_cursor`, which is `null` on the last page.
+
+The journal route reads the stored entries and settles nothing. An entry of a change that is due
+but not yet settled appears once the station is settled: by its wake event, or by the next read
+of `GET /v1/station` or command, with the change's own `occurred_at`. A completed upgrade keeps
+the event type `station.building.upgrade.finalize.v1`, although the event of that name no longer
+schedules it.
 
 ## 1.7 Catalog
 
@@ -350,6 +367,48 @@ it before each use. A request whose `If-None-Match` header holds the current tag
 or in its weak form `W/"..."`, or holds `*`, gets `304 Not Modified` with no body and the same
 `ETag` and `Cache-Control`. A `HEAD` request is answered the same way. Any other `If-None-Match` gets the `200`. A deploy that changes the
 catalog changes the tag.
+
+## 1.8 Wallet
+
+Contracts: `apiRoutes.wallet` (`packages/contracts/src/wallet.ts`).
+
+| Method | Path                 | Contract      | Purpose                                                 | Input schemas                    | 200 body                      | Errors                                                            |
+| ------ | -------------------- | ------------- | ------------------------------------------------------- | -------------------------------- | ----------------------------- | ----------------------------------------------------------------- |
+| `GET`  | `/v1/wallet`         | `getWallet`   | The player's balance and credits in transit.            | none                             | `walletResponseSchema`        | `401 unauthorized`, `404 wallet_not_found`                        |
+| `GET`  | `/v1/wallet/entries` | `listEntries` | Page through the player's ledger entries, newest first. | query `walletEntriesQuerySchema` | `walletEntriesResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `404 wallet_not_found` |
+
+Credits are whole numbers ([ADR-0008](adr/0008-currency-and-ledger.md)). `GET /v1/wallet` answers
+`balance_credits`, what the player can spend (their `wallet` account), and `in_transit_credits`,
+what a commit has credited and the arrival of its trip has not released yet (their `transit`
+account). Both are at least zero. A new player starts with the `starting_credits` of
+`gameconfig/new-station.json` in the wallet and nothing in transit. The route settles the station
+first, as `GET /v1/station` does (section 1.3), and reads the balances in the same transaction.
+Nothing in the settle moves credits yet; the release of credits in transit at the arrival of a
+trip joins it with roadmap item `P6-13`.
+
+`GET /v1/wallet/entries` takes one optional query parameter, `cursor`: the `next_cursor` of a
+previous page, given at most once. A cursor that cannot be decoded answers `400 invalid_payload`
+with the detail `{ "code": "custom", "path": ["cursor"], "message": "Invalid wallet entries cursor" }`.
+The response holds up to 50 `entries` of the player's wallet and transit accounts, newest first
+(by `effective_at`, then by `id`), and `next_cursor`, which is `null` on the last page. Each entry
+(`walletEntrySchema`) has:
+
+- `id`: the entry's id, a whole number that grows with insertion;
+- `transaction_id`: the ledger transaction it belongs to, shared by every entry written for one
+  cause (a starting grant, a trip commit);
+- `account`: `wallet` or `transit`;
+- `kind`: the entry kind, one of `starting_grant`, `hub_sale`, `contract_reward`, `hub_purchase`,
+  `commission`, `transit_release`;
+- `tag`: `faucet`, `sink` or `transfer`, the tag of the kind (ADR-0008, section 4);
+- `amount_credits`: the signed change of the account, positive when credits reached it, never zero;
+- `effective_at`: the effective time of the command or settle that wrote it.
+
+Today only `starting_grant` entries are written; the trade and contract items of roadmap Phase 6
+write the other kinds. The other side of each movement (the treasury, a hub or a contract account)
+is not shown.
+
+Both routes answer `404 wallet_not_found` for a player who has no wallet: a player created before
+migration `0011_wallet_ledger` (roadmap section 3.8). Every player created since has one.
 
 ## 2. Frontend Route Contract (Implemented)
 
@@ -415,6 +474,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `building_not_found`           | `404`  | No building of the player's station has this id                                     |
 | `asteroid_not_found`           | `404`  | The asteroid does not exist or is depleted                                          |
 | `operation_not_found`          | `404`  | No mining operation of the player's station has this id                             |
+| `wallet_not_found`             | `404`  | The player has no wallet: they were created before the ledger existed               |
 | `not_found`                    | `404`  | No route matches the method and path                                                |
 | `request_timeout`              | `408`  | The client did not send the request in time (HTTP server timeout)                   |
 | `google_identity_in_use`       | `409`  | The Google identity is linked to another player                                     |

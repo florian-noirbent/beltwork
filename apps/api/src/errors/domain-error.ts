@@ -36,6 +36,8 @@ export type DomainErrorApiCodes = Readonly<Record<DomainErrorCode, DomainMappedA
  *   before they take them.
  * - `invalid_simulation_interval`: the settle sequence simulates a station from its stored
  *   `lastSimulatedAt` to an instant that is never earlier (ADR-0003, section 2).
+ * - `invalid_ledger_transaction`: every ledger transaction is built by the API from the rules of
+ *   its feature and the accounts it read under its locks (`DrizzleLedger.post`).
  * - `no_valid_position`: the required placement rules come from the validated config, whose
  *   `hub-distance-leaves-room` check leaves at least half of the world's positions open to placement.
  */
@@ -48,6 +50,7 @@ export const DOMAIN_ERROR_API_CODES: DomainErrorApiCodes = {
   invalid_station_state: null,
   invalid_quantity: null,
   invalid_simulation_interval: null,
+  invalid_ledger_transaction: null,
   no_valid_position: null,
 }
 

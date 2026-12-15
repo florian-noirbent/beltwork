@@ -52,6 +52,20 @@ export async function touchSessionLastSeen(
     .where(eq(sessions.id, sessionId))
 }
 
+/**
+ * Revokes a session, and deletes its player when they are a guest without an email or a
+ * password, who could never sign in again.
+ *
+ * The deletion cascades to the player's station and to every row of it, and sets `player_id` to
+ * `null` on their wallet and transit accounts (ADR-0008). It runs in a transaction that first
+ * takes the station lock (ADR-0003, sections 4 and 5), so it waits for a settle of that station
+ * in progress and never deadlocks with one: without it, the `DELETE` would lock the player's row
+ * and then wait for the station row, while a settle holding the station lock waits for the
+ * player's row to insert a journal entry that references it.
+ *
+ * @param services Application services.
+ * @param sessionToken Token of the session to revoke.
+ */
 export async function revokeSessionAndDeleteEphemeralGuestIfNeeded(
   services: AppServices,
   sessionToken: string,
@@ -90,6 +104,20 @@ export async function revokeSessionAndDeleteEphemeralGuestIfNeeded(
   const isGuestWithoutCredentials =
     player?.authType === 'guest' && !player.email && !player.passwordHash
   if (isGuestWithoutCredentials) {
-    await services.db.delete(players).where(eq(players.id, player.id))
+    await deletePlayerUnderStationLock(services, player.id)
   }
+}
+
+/**
+ * Deletes a player in a transaction that holds their station's lock first, if they have a
+ * station, so that the cascade to the station's rows follows the lock order of ADR-0003.
+ */
+async function deletePlayerUnderStationLock(services: AppServices, playerId: string) {
+  await services.stationTransactions.run(async (tx) => {
+    const stationId = await services.stationRepository.findStationIdOfPlayer(tx, playerId)
+    if (stationId !== null) {
+      await services.stationTransactions.lockStation(tx, stationId)
+    }
+    await tx.delete(players).where(eq(players.id, playerId))
+  })
 }

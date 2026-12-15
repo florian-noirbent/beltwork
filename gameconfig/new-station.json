@@ -16,5 +16,6 @@
       "resource_key": "carbon_materials",
       "amount": 15
     }
-  ]
+  ],
+  "starting_credits": 10000
 }

@@ -1,7 +1,7 @@
 import { asc, eq, sql } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { db, pool } from '../db/client.js'
-import { asteroid } from '../db/schema.js'
+import { accounts, asteroid } from '../db/schema.js'
 import { mapRules } from '../map/config.js'
 import { isFarEnoughFromPoints } from '@beltwork/domain'
 import { testGameCatalog } from '../test/testGameConfig.js'
@@ -18,6 +18,17 @@ function snapshotAsteroids() {
   return db.select().from(asteroid).orderBy(asc(asteroid.id))
 }
 
+/** Every account row, in a stable order. */
+function snapshotAccounts() {
+  return db.select().from(accounts).orderBy(asc(accounts.id))
+}
+
+/** A migrated database with no row at all: `clearTestDatabase` creates the treasury too. */
+async function clearToEmptyDatabase() {
+  await clearTestDatabase()
+  await pool.query('truncate table ledger_entries, accounts')
+}
+
 async function countNonDepleted(): Promise<number> {
   const [row] = await db
     .select({ count: sql<number>`count(*)::int` })
@@ -27,14 +38,19 @@ async function countNonDepleted(): Promise<number> {
 }
 
 describe.runIf(runDbTests)('bootstrapWorld', () => {
-  it('fills an empty belt to its target, with the map spacing between asteroids and from hubs', async () => {
-    await clearTestDatabase()
+  it('fills an empty belt to its target, with the map spacing between asteroids and from hubs, and creates the treasury', async () => {
+    await clearToEmptyDatabase()
 
     const report = await bootstrapWorld(services)
 
     expect(report.asteroidBelt).toEqual({ target, before: 0, generated: target })
+    expect(report.systemAccounts).toEqual({ treasury: 'created' })
     expect(describeWorldBootstrapReport(report)).toEqual([
       `Asteroid belt: generated ${target}, non-depleted ${target}/${target}.`,
+      'System accounts: created the treasury.',
+    ])
+    expect(await snapshotAccounts()).toEqual([
+      expect.objectContaining({ kind: 'treasury', playerId: null, balance: 0 }),
     ])
     const rows = await snapshotAsteroids()
     expect(rows).toHaveLength(target)
@@ -54,16 +70,18 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
   })
 
   it('leaves the same world when run twice as when run once', async () => {
-    await clearTestDatabase()
+    await clearToEmptyDatabase()
 
     await bootstrapWorld(services)
-    const afterOnce = await snapshotAsteroids()
+    const afterOnce = { asteroids: await snapshotAsteroids(), accounts: await snapshotAccounts() }
     const second = await bootstrapWorld(services)
-    const afterTwice = await snapshotAsteroids()
+    const afterTwice = { asteroids: await snapshotAsteroids(), accounts: await snapshotAccounts() }
 
     expect(second.asteroidBelt).toEqual({ target, before: target, generated: 0 })
+    expect(second.systemAccounts).toEqual({ treasury: 'existing' })
     expect(describeWorldBootstrapReport(second)).toEqual([
       `Asteroid belt: nothing to generate, non-depleted ${target}/${target}.`,
+      'System accounts: nothing to create, the treasury exists.',
     ])
     expect(afterTwice).toEqual(afterOnce)
   })
@@ -86,8 +104,8 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
     expect(await countNonDepleted()).toBe(target)
   })
 
-  it('does not overfill the belt when two runs overlap', async () => {
-    await clearTestDatabase()
+  it('does not overfill the belt nor create two treasuries when two runs overlap', async () => {
+    await clearToEmptyDatabase()
     // Open a second idle connection first, so both runs start at once instead of the second
     // waiting for a new connection while the first finishes.
     const clients = await Promise.all([pool.connect(), pool.connect()])
@@ -100,5 +118,10 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
       target,
     ])
     expect(await countNonDepleted()).toBe(target)
+    expect(reports.map((report) => report.systemAccounts.treasury).sort()).toEqual([
+      'created',
+      'existing',
+    ])
+    expect(await snapshotAccounts()).toHaveLength(1)
   })
 })

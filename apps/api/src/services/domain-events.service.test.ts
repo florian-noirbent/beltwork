@@ -27,22 +27,30 @@ import {
   registerStationDomainEventHandler,
   registerWorldDomainEventHandler,
 } from './domain-events/types.js'
-import { STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE } from './station.service.js'
+import {
+  BUILDING_UPGRADE_DURATION_MS,
+  STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE,
+} from './station.service.js'
 
 function parseValuePayload(payloadJson: unknown): { value: number } | null {
   const parsed = z.object({ value: z.number() }).safeParse(payloadJson)
   return parsed.success ? { value: parsed.data.value } : null
 }
 
+/**
+ * Inserts a player and a station simulated up to `TEST_CLOCK_START`, so that a settle at a test
+ * clock time does not start from the real time of the database.
+ */
 async function seedStation(stationId: string, playerId: string) {
   await pool.query(`insert into players (id, display_name, auth_type) values ($1, $2, 'guest')`, [
     playerId,
     'Test Agent',
   ])
-  await pool.query(`insert into stations (id, player_id, x, y) values ($1, $2, 0, 0)`, [
-    stationId,
-    playerId,
-  ])
+  await pool.query(
+    `insert into stations (id, player_id, x, y, spawned_at, last_simulated_at)
+     values ($1, $2, 0, 0, $3, $3)`,
+    [stationId, playerId, TEST_CLOCK_START],
+  )
 }
 
 /** Inserts an event row. A `null` station makes it world-scoped. */
@@ -273,6 +281,8 @@ describe('processDueDomainEventById', () => {
       const buildingId = '00000000-0000-0000-0000-000000000201'
       const eventId = '00000000-0000-0000-0000-000000000301'
       const upgradeStartedAt = new Date('2026-03-11T18:10:00.000Z')
+      // An event of the old type, as the upgrade command queued it: due when the upgrade finishes.
+      const upgradeFinishAt = new Date(upgradeStartedAt.getTime() + BUILDING_UPGRADE_DURATION_MS)
 
       await seedStation(stationId, playerId)
       await pool.query(
@@ -292,10 +302,10 @@ describe('processDueDomainEventById', () => {
             upgrade_started_at: upgradeStartedAt.toISOString(),
           }),
           `event-${eventId}`,
-          new Date(upgradeStartedAt.getTime() + 1_000),
+          upgradeFinishAt,
         ],
       )
-      const clock = createTestClock(new Date('2026-03-11T18:10:02.000Z'))
+      const clock = createTestClock(new Date('2026-03-11T18:11:02.000Z'))
       const processingServices = createTestServices({ clock })
 
       // Another transaction (a command, or a worker running another event of the station) holds
@@ -342,11 +352,12 @@ describe('processDueDomainEventById', () => {
         `select importance, description, occurred_at from player_journal_entries order by occurred_at desc limit 1`,
       )
       expect(journalEntriesResult.rows).toHaveLength(1)
-      // Dated at the event's due time, not at the clock time it was processed (18:10:03).
+      // Dated at the upgrade's finish, the event's due time, not at the clock time it was
+      // processed (18:11:03).
       expect(journalEntriesResult.rows[0]).toMatchObject({
         importance: 'important',
         description: 'Storage upgraded to level 2!',
-        occurred_at: new Date(upgradeStartedAt.getTime() + 1_000),
+        occurred_at: upgradeFinishAt,
       })
     },
   )

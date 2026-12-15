@@ -21,8 +21,9 @@ describe('factory rules on the repository config', () => {
   let rules: StationRules
 
   beforeAll(async () => {
-    catalog = (await loadApiGameConfig()).catalog
-    rules = stationRulesFromCatalog(catalog)
+    const config = await loadApiGameConfig()
+    catalog = config.catalog
+    rules = config.stationRules
   })
 
   it('has every blueprint, and the stats of every building that runs one', () => {

@@ -113,7 +113,8 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
   `base_power_kw`, `base_heat_hps`, `unlock_prereqs.building_level_min`. A blueprint has no mode:
   the player chooses continuous or batch when starting a job. Used by: the factory rules of the
   domain (`building_id`, `inputs`, `outputs`, `base_duration_sec`, read by
-  `stationRulesFromCatalog`), which no route runs yet (roadmap items `P1-07b` and `P3-04`), and the
+  `stationRulesFromCatalog`), which every settle of a station runs, although no route starts a
+  factory job yet (roadmap item `P3-04`), and the
   catalog route `GET /v1/catalog`, which serves `id`, `name`,
   `icon`, `description`, `building_id`, `inputs`, `outputs`, `base_duration_sec` and
   `unlock_prereqs.building_level_min` (as `min_building_level`) to the web client. The rest is
@@ -216,6 +217,12 @@ spread of 0.15.
 
 - `startup_resources[]`: `resource_key` (resource id) and whole `amount`. Used by: station
   creation.
+- `starting_credits`: the starting grant, a whole number of credits of at least zero (10 000 by
+  default). The treasury pays it into the wallet of every new player, as one `starting_grant`
+  ledger transaction (ADR-0008). Zero opens the wallet with nothing in it and posts nothing. Used
+  by: station creation. At the base prices of `hubs.json` (80 to 190 credits for a unit of water
+  or metals) the default buys a few dozen units of a basic commodity, so a new player can trade
+  before their first sale. The balancing pass (`P7-12`) may tune it.
 
 ### `game_assets.json` and `page-assets.json`: standalone generated images
 
@@ -242,6 +249,7 @@ that roadmap items `P4-02` to `P4-05` implement, and names one source for every 
 | Water burn                               | `operational_rules.consumes_per_sec` of the reactor and life support                                                                                     | `P4-03`, `P4-05` |
 | Storage capacity                         | storage `level_scaling` stat `inventory_capacity_m3`                                                                                                     | `P4-02`          |
 | Storage use of a unit                    | resource `base_volume_m3`                                                                                                                                | `P4-02`          |
+| Power check on a mining launch (D34)     | `station_constraints.launch_power_check`, a boolean (added by `P4-03`, working value true, decided by `P7-12`)                                           | `P4-03`, `P5-07` |
 
 The active keys that this table does not name are deleted: the reactor's `power_rules.active_kw`
 and its scale, the factories' own `active_kw` and `active_hps`, and every active key of storage,

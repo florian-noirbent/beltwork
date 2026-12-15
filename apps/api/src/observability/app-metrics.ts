@@ -1,6 +1,11 @@
+import { ledgerEntryTag } from '@beltwork/domain'
+import type { MoneySupplyReport } from '../application/ports/ledger.js'
 import { MetricsRegistry, type CollectorErrorListener } from './metrics-registry.js'
 
-/** Upper bounds, in seconds, of the duration histograms (HTTP requests, event handlers). */
+/**
+ * Upper bounds, in seconds, of the duration histograms (HTTP requests, event handlers, station
+ * settles).
+ */
 export const DURATION_BUCKETS_SECONDS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]
 
 /** Upper bounds, in seconds, of the event start lag histogram: from 100 ms to one hour. */
@@ -24,8 +29,8 @@ export type AppMetricsOptions = {
  * Creates the metrics of one process (the API or a worker) and their registry. Every metric
  * here is about this process: a counter counts what this process did since it started, and two
  * processes report separate series that the scraper tells apart by their target. The world
- * metrics, read from the database, are added by `addDomainEventBacklogCollector` in the API only,
- * so they are reported once whatever the number of workers.
+ * metrics, read from the database, are added by `addDomainEventBacklogCollector` and
+ * `addLedgerCollector` in the API only, so they are reported once whatever the number of workers.
  *
  * `docs/architecture.md`, section 4.14, lists every metric.
  *
@@ -64,6 +69,12 @@ export function createAppMetrics(options: AppMetricsOptions = {}) {
       'Delay between the time an event attempt fell due and the time this process claimed it, by event type.',
       ['event_type'],
       LAG_BUCKETS_SECONDS,
+    ),
+    stationSettleDuration: registry.histogram(
+      'beltwork_station_settle_duration_seconds',
+      'Time to settle a station, from the request of the station lock to the end of the save, by trigger (read, command or event) and result (settled, rejected, missing or failed).',
+      ['trigger', 'result'],
+      DURATION_BUCKETS_SECONDS,
     ),
     dbPoolClientErrors: registry.counter(
       'beltwork_db_pool_client_errors_total',
@@ -154,6 +165,43 @@ export function addDomainEventBacklogCollector(
       due.set({}, backlog.dueCount)
       oldestDueAge.set({}, backlog.oldestDueAgeSeconds)
       failed.set({}, backlog.failedCount)
+    },
+  })
+}
+
+/**
+ * Adds the gauges of the ledger (ADR-0008, section 7), read from the database on every scrape: the
+ * money supply, and the credits each entry kind has moved since the first entry, labelled with the
+ * kind and its tag. A faucet total raises the money supply, a sink total lowers it, and a transfer
+ * total leaves it as it is, so the money supply equals the faucet totals minus the sink totals.
+ * Only the API adds them, like the event backlog.
+ *
+ * @param metrics Metrics of the process.
+ * @param readReport Reads the report from the first entry to now (`readMoneySupplyReport`).
+ */
+export function addLedgerCollector(
+  metrics: AppMetrics,
+  readReport: () => Promise<MoneySupplyReport>,
+): void {
+  const moneySupply = metrics.registry.gauge(
+    'beltwork_money_supply_credits',
+    'Money supply: the credits in every wallet and transit account, read from the ledger entries.',
+  )
+  const entryKindCredits = metrics.registry.gauge(
+    'beltwork_ledger_entry_kind_credits',
+    'Credits moved by each ledger entry kind since the first entry, by kind and tag (faucet, sink or transfer). The money supply equals the faucets minus the sinks.',
+    ['kind', 'tag'],
+  )
+
+  metrics.registry.addCollector({
+    name: 'ledger',
+    gauges: [moneySupply, entryKindCredits],
+    collect: async () => {
+      const report = await readReport()
+      moneySupply.set({}, report.closingMoneySupply)
+      for (const { kind, credits } of report.totals) {
+        entryKindCredits.set({ kind, tag: ledgerEntryTag(kind) }, credits)
+      }
     },
   })
 }

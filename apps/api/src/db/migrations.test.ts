@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { DrizzleLedger } from '../infra/ledger.js'
 import { DrizzleStationRepository } from '../infra/station.repository.js'
 import { migrateUpTo } from '../test/migrationTesting.js'
 import { db, pool } from './client.js'
@@ -86,6 +87,26 @@ describe.runIf(runDbTests)('migrations over existing rows', () => {
       const station = await db.transaction((tx) => repository.load(tx, STATION_ID))
       expect(station?.inventory.get('metals')).toBe(12)
       expect(station?.inventory.get('platinum')).toBe(Number.MAX_SAFE_INTEGER)
+    })
+  })
+
+  describe('0011_wallet_ledger', () => {
+    it('applies over existing players and stations, and gives them no wallet (roadmap section 3.8)', async () => {
+      await migrateOverSeededRows('0010_integer_quantities', async () => {
+        await pool.query(`insert into players (id, display_name) values ($1, 'Pilot')`, [PLAYER_ID])
+        await pool.query(`insert into stations (id, player_id, x, y) values ($1, $2, 0, 0)`, [
+          STATION_ID,
+          PLAYER_ID,
+        ])
+      })
+
+      const ledger = new DrizzleLedger()
+      expect(await db.transaction((tx) => ledger.findPlayerAccounts(tx, PLAYER_ID))).toBeNull()
+      const counts = await pool.query<{ accounts: string; entries: string }>(
+        `select (select count(*) from accounts)::text as accounts,
+                (select count(*) from ledger_entries)::text as entries`,
+      )
+      expect(counts.rows).toEqual([{ accounts: '0', entries: '0' }])
     })
   })
 })

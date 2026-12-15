@@ -5,7 +5,11 @@
  * `@beltwork/contracts`.
  */
 import type { FastifyBaseLogger } from 'fastify'
+import type { Ledger, LedgerQueries } from '../application/ports/ledger.js'
+import type { StationJournal } from '../application/ports/station-journal.js'
 import type { StationRepository } from '../application/ports/station-repository.js'
+import type { StationTransactions } from '../application/ports/station-transactions.js'
+import type { StationWakeSchedule } from '../application/ports/station-wake-schedule.js'
 import type { Clock } from '../clock.js'
 import type { Database, Tx } from '../db/client.js'
 import type { env } from '../config.js'
@@ -45,17 +49,26 @@ export type ResolvedAuthSession = {
 export type AppLogger = Pick<FastifyBaseLogger, 'debug' | 'info' | 'warn' | 'error'>
 
 /**
- * Services shared by routes and the domain events agent. `catalog` and `miningDockRig` come from
- * `loadApiGameConfig`, called once at boot (see `ApiGameConfig`). `clock` is the only source of
- * the current time (see `Clock`). `stationRepository` reads and writes the station aggregate
- * inside a transaction of `db`; it is stateless, so one instance serves every request.
+ * Services shared by routes and the domain events agent. `catalog`, `miningDockRig` and
+ * `stationRules` come from `loadApiGameConfig`, called once at boot (see `ApiGameConfig`).
+ * `clock` is the only source of the current time (see `Clock`). The four station ports are the adapters of the settle sequence
+ * (`application/settle-station.ts`): `stationTransactions` opens transactions of `db` and takes
+ * the station lock, `stationRepository` reads and writes the station aggregate, `stationJournal`
+ * writes the player's journal and `stationWakeSchedule` the station's wake row. They are
+ * stateless, so one instance of each serves every request (`createStationPorts`). `ledger` reads
+ * and writes the accounts and entries of the double-entry ledger inside a transaction of `db`; it
+ * is stateless too.
  */
 export type AppServices = ApiGameConfig & {
   db: Database
   logger: AppLogger
   clock: Clock
   env: typeof env
+  stationTransactions: StationTransactions<Tx>
   stationRepository: StationRepository<Tx>
+  stationJournal: StationJournal<Tx>
+  stationWakeSchedule: StationWakeSchedule<Tx>
+  ledger: Ledger<Tx> & LedgerQueries<Tx>
   /**
    * Resolves when the process may receive traffic. Throws `NotReadyError` with the reason
    * `GET /ready` reports, or any other error for `check_failed`.

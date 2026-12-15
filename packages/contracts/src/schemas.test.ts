@@ -19,6 +19,13 @@ import {
 } from './common.js'
 import { apiErrorResponseSchema, apiErrorSchema } from './errors.js'
 import { journalEventsQuerySchema, journalEventsResponseSchema } from './journal.js'
+import {
+  walletEntriesQuerySchema,
+  walletEntriesResponseSchema,
+  walletEntrySchema,
+  walletResponseSchema,
+  type WalletEntry,
+} from './wallet.js'
 import { mapQuerySchema, mapSnapshotResponseSchema, type MapSnapshotResponse } from './map.js'
 import { startMiningOperationRequestSchema } from './mining.js'
 import {
@@ -378,5 +385,44 @@ describe('catalog schemas', () => {
   it('accepts only an absent body for 304', () => {
     expect(notModifiedResponseSchema.safeParse(undefined).success).toBe(true)
     expect(notModifiedResponseSchema.safeParse({}).success).toBe(false)
+  })
+})
+
+describe('wallet schemas', () => {
+  const entry: WalletEntry = {
+    id: 1,
+    transaction_id: '00000000-0000-0000-0000-0000000000a1',
+    account: 'wallet',
+    kind: 'starting_grant',
+    tag: 'faucet',
+    amount_credits: 10_000,
+    effective_at: '2026-12-15T10:00:00.000Z',
+  }
+
+  it('accepts whole balances of at least zero and refuses others', () => {
+    expect(walletResponseSchema.parse({ balance_credits: 5, in_transit_credits: 0 })).toEqual({
+      balance_credits: 5,
+      in_transit_credits: 0,
+    })
+    expect(
+      walletResponseSchema.safeParse({ balance_credits: -1, in_transit_credits: 0 }).success,
+    ).toBe(false)
+    expect(
+      walletResponseSchema.safeParse({ balance_credits: 1.5, in_transit_credits: 0 }).success,
+    ).toBe(false)
+  })
+
+  it('accepts a page of signed entries and refuses a zero amount or an unknown kind', () => {
+    const page = { entries: [entry, { ...entry, id: 2, amount_credits: -40 }], next_cursor: 'x' }
+    expect(walletEntriesResponseSchema.parse(page)).toEqual(page)
+    expect(walletEntrySchema.safeParse({ ...entry, amount_credits: 0 }).success).toBe(false)
+    expect(walletEntrySchema.safeParse({ ...entry, kind: 'building_cost' }).success).toBe(false)
+    expect(walletEntrySchema.safeParse({ ...entry, account: 'treasury' }).success).toBe(false)
+  })
+
+  it('takes the cursor at most once', () => {
+    expect(walletEntriesQuerySchema.parse({})).toEqual({})
+    expect(walletEntriesQuerySchema.parse({ cursor: 'abc' })).toEqual({ cursor: 'abc' })
+    expect(walletEntriesQuerySchema.safeParse({ cursor: ['a', 'b'] }).success).toBe(false)
   })
 })

@@ -34,9 +34,14 @@ documents that match the code matter as much as features.
   `gameconfig/new-station.json`. Every amount is a whole number of units (D3,
   [ADR-0004](docs/adr/0004-quantities-and-data-policy.md)). A journal page lists the station's
   events, and banners announce completions.
+- **Credits.** Every new player gets a wallet with the starting credits of
+  `gameconfig/new-station.json`, paid from the world's treasury through a double-entry ledger
+  ([ADR-0008](docs/adr/0008-currency-and-ledger.md)). `GET /v1/wallet` and
+  `GET /v1/wallet/entries` read it. Nothing spends or earns credits yet, and the web client does
+  not show them.
 
-Not built yet: factories and production, power, heat, water and storage limits, credits, trading
-hubs, delivery contracts and the Aldrin Cycler. The roadmap plans each of them.
+Not built yet: factories and production, power, heat, water and storage limits, trading with
+credits, trading hubs, delivery contracts and the Aldrin Cycler. The roadmap plans each of them.
 
 ## Identity and Authentication
 
@@ -55,10 +60,12 @@ hubs, delivery contracts and the Aldrin Cycler. The roadmap plans each of them.
 - No global game tick and no per-second loop on the server (roadmap decision D1, ADR-0001). The
   backend does work only on an HTTP request or when a scheduled domain event is due (for example
   an upgrade or a mining trip that completes).
-- Domain events are rows of the `domain_events` table. Today a background agent inside the API
-  process polls for due events every 10 seconds and applies them. The roadmap moves this to
-  settlement on request, where every read and command first brings the station up to the current
-  time (`P1-07a`, `P1-07b`), and to a separate worker process (`P1-08`).
+- A station is settled on request (ADR-0003): every read and command, and every event handler,
+  first brings the station to its effective time in one locked transaction, with the pure
+  simulation of `packages/domain`, and keeps one wake event (`station.wake.v1`) at its next change
+  (`P1-07b`). Domain events are rows of the `domain_events` table, run by an agent that polls
+  every 10 seconds, in the worker process or in the API (`P1-08`). Mining keeps its own events
+  until `P5-09`.
 - API code reads the current time only from `services.clock.now()` (`apps/api/src/clock.ts`). A
   lint rule forbids `Date.now()`, `new Date()` without arguments and the database clock.
 - The server never pushes state: updates reach the browser when a page loads, after a command,
@@ -87,7 +94,7 @@ hubs, delivery contracts and the Aldrin Cycler. The roadmap plans each of them.
   the construction rules of Phase 2 (cost, duration, prerequisites and queue, not yet called by a
   route), the hub pricing and the delivery contract rules of Phase 6 (not called yet either), and
   the station simulation (`simulateStation` and `nextChangeAt`, `P1-07a`), which the settle use
-  case of `P1-07b` will call.
+  case of `P1-07b` (`apps/api/src/application/settle-station.ts`) calls.
 
 There is no `packages/db`: only the API uses the database (ADR-0002). The target layering and its
 import rules are in section 3.1 of the roadmap.
@@ -102,7 +109,7 @@ import rules are in section 3.1 of the roadmap.
 - No game number lives in code: it belongs in `gameconfig/`, with a schema entry and a line in
   `gameconfig/README.md`. The config files are the reference for every content value.
 - Add tests for every behaviour, and test the economy maths and the time-based rules first.
-- Put world setup (the asteroid belt, later the system accounts) in the idempotent world bootstrap
+- Put world setup (the asteroid belt, the ledger's system accounts) in the idempotent world bootstrap
   (`npm run world:bootstrap`, `apps/api/src/services/world-bootstrap.service.ts`), not in routes
   or migrations.
 - Section 3 of the roadmap lists the standards every pull request follows. `npm run check` must
