@@ -83,9 +83,12 @@ describe('starter station', () => {
           building_type: startup.building_id,
           level: startup.level,
           status: 'idle',
+          upgrade_started_at: null,
           upgrade_finish_at: null,
           slot_index: startup.slot_index,
           factory_job: null,
+          // The level an upgrade reaches; its cost and time are tested with the snapshot.
+          next_level: expect.objectContaining({ level: startup.level + 1 }) as unknown,
         })),
       )
       // Read at the creation instant: nothing is burned yet.
