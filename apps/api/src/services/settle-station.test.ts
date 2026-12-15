@@ -4,6 +4,7 @@ import { stationWakeIdempotencyKey } from '../application/ports/station-wake-sch
 import { pool } from '../db/client.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
+import { testGameConfig } from '../test/testGameConfig.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
 import type { AppServices } from '../types/api.js'
@@ -128,7 +129,8 @@ async function aggregateRows(stationId: string) {
     `select 'station' as kind, id::text as key, xmin::text, last_simulated_at::text as value
        from stations where id = $1
      union all
-     select 'building', id::text, xmin::text, level || ':' || coalesce(upgrade_started_at::text, '')
+     select 'building', id::text, xmin::text,
+            level || ':' || status || ':' || coalesce(upgrade_started_at::text, '') || ':' || coalesce(finish_at::text, '')
        from station_buildings where station_id = $1
      union all
      select 'inventory', resource_key, xmin::text, amount::text
@@ -382,10 +384,11 @@ describe('settle on request', () => {
     const upgradeStartedAt = new Date(T0)
     const finishAt = new Date(T0 + BUILDING_UPGRADE_DURATION_MS)
     // The rows the upgrade command wrote before the settle sequence existed.
-    await pool.query('update station_buildings set upgrade_started_at = $2 where id = $1', [
-      storageId,
-      upgradeStartedAt,
-    ])
+    await pool.query(
+      `update station_buildings set status = 'upgrading', upgrade_started_at = $2, finish_at = $3
+       where id = $1`,
+      [storageId, upgradeStartedAt, finishAt],
+    )
     const inserted = await pool.query<{ id: string }>(
       `insert into domain_events (scope_type, scope_id, station_id, event_type, payload_json, idempotency_key, due_at)
          values ('station', $1, $1, $2, $3::jsonb, $4, $5) returning id`,
@@ -424,10 +427,11 @@ describe('settle on request', () => {
       const game = await startGame()
       const storageId = await build(game, 'storage', 1)
       const finishAt = new Date(T0 + BUILDING_UPGRADE_DURATION_MS)
-      await pool.query('update station_buildings set upgrade_started_at = $2 where id = $1', [
-        storageId,
-        new Date(T0),
-      ])
+      await pool.query(
+        `update station_buildings set status = 'upgrading', upgrade_started_at = $2, finish_at = $3
+         where id = $1`,
+        [storageId, new Date(T0), finishAt],
+      )
       const inserted = await pool.query<{ id: string }>(
         `insert into domain_events (scope_type, scope_id, station_id, event_type, payload_json, idempotency_key, due_at)
          values ('station', $1, $1, $2, $3::jsonb, 'old-finalize', $4) returning id`,
@@ -469,6 +473,84 @@ describe('settle on request', () => {
     expect(histogram.count({ trigger: 'event', result: 'settled' })).toBe(1)
     expect(await game.services.metrics.registry.render()).toContain(
       'beltwork_station_settle_duration_seconds_count{trigger="command",result="rejected"} 1\n',
+    )
+  })
+  describe('stored factory jobs (roadmap item P3-03)', () => {
+    /** Stores a running job of `blueprintKey` in the building, with its cycle started at `T0`. */
+    async function storeRunningJob(
+      game: Game,
+      buildingId: string,
+      blueprintKey: string,
+      durationMs: number,
+    ): Promise<void> {
+      await pool.query(
+        `insert into factory_jobs (station_id, factory_building_id, blueprint_key, status,
+           cycle_started_at, cycle_duration_ms, cycle_output_permille)
+         values ($1, $2, $3, 'running', $4, $5, 1000)`,
+        [game.stationId, buildingId, blueprintKey, new Date(T0), durationMs],
+      )
+    }
+
+    async function jobRow(buildingId: string) {
+      const result = await pool.query<{
+        status: string
+        blocked_reason: string | null
+        cycles_completed: number
+      }>(
+        `select status::text as status, blocked_reason::text as blocked_reason, cycles_completed
+         from factory_jobs where factory_building_id = $1`,
+        [buildingId],
+      )
+      return result.rows[0]
+    }
+
+    it.runIf(runDbTests)(
+      'settles a stored job: its cycle ends, adds its outputs and the job is stored blocked',
+      async () => {
+        const game = await startGame()
+        const blueprint = testGameConfig.stationRules.blueprints.get('refine_metal_plates')
+        const output = blueprint?.outputs[0]
+        if (!blueprint || !output) {
+          throw new Error('the test config has no refine_metal_plates blueprint with an output')
+        }
+        // Storage gives the station the capacity for the output (ADR-0007, section 8), so the
+        // next cycle is blocked on its inputs only.
+        await build(game, 'storage', 1)
+        const refineryId = await build(game, 'refinery', 2)
+        // No input is left for a second cycle.
+        await pool.query(
+          `delete from station_inventory where station_id = $1 and resource_key = any($2)`,
+          [game.stationId, blueprint.inputs.map((line) => line.resourceKey)],
+        )
+        await storeRunningJob(game, refineryId, blueprint.id, 60_000)
+        const amountOf = (station: StationSnapshotResponse) =>
+          station.inventory.find((line) => line.resource_key === output.resourceKey)?.amount ?? 0
+        const before = amountOf(await snapshot(game))
+
+        game.clock.set(new Date(T0 + 60_000))
+        const station = await snapshot(game)
+
+        expect(amountOf(station)).toBe(before + output.amount)
+        expect(await jobRow(refineryId)).toEqual({
+          status: 'blocked',
+          blocked_reason: 'missing_inputs',
+          cycles_completed: 1,
+        })
+      },
+    )
+
+    it.runIf(runDbTests)(
+      'deletes the stored job of a blueprint that the config no longer has on the next settle',
+      async () => {
+        const game = await startGame()
+        const refineryId = await build(game, 'refinery', 2)
+        await storeRunningJob(game, refineryId, 'retired_blueprint', 60_000)
+
+        game.clock.advance(1_000)
+        await snapshot(game)
+
+        expect(await jobRow(refineryId)).toBeUndefined()
+      },
     )
   })
 })

@@ -120,6 +120,33 @@ describe('toStationSnapshot', () => {
     expect(toStationSnapshot(withoutDocks, context).mining_rig_capacity).toBe(0)
   })
 
+  it('shows docks under construction as constructing at level 0, with no rig capacity', () => {
+    const finishAt = Date.parse('2026-03-11T18:05:00.000Z')
+    const constructingDocks: StationState = {
+      ...station,
+      buildings: station.buildings.map((building) =>
+        building.buildingType === 'mining_docks'
+          ? { ...building, level: 0, upgrade: { startedAt: station.lastSimulatedAt, finishAt } }
+          : building,
+      ),
+    }
+
+    const snapshot = toStationSnapshot(constructingDocks, context)
+
+    expect(snapshot.buildings[0]).toEqual({
+      id: 'b-1',
+      building_type: 'mining_docks',
+      level: 0,
+      status: 'constructing',
+      upgrade_finish_at: '2026-03-11T18:05:00.000Z',
+      slot_index: 2,
+    })
+    expect(snapshot.mining_rig_capacity).toBe(0)
+    expect(snapshot.buildable_buildings.map((building) => building.id)).not.toContain(
+      'mining_docks',
+    )
+  })
+
   it('maps an empty station', () => {
     const empty: StationState = { ...station, buildings: [], inventory: new Map() }
 

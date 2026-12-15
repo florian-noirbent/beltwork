@@ -142,6 +142,7 @@ function play(initialUnits: number, steps: readonly Step[]): Belt {
             isDepleted: belt.remainingUnits === 0,
           },
           estimatedAsteroidRemainingUnits: null,
+          stationOverCapacity: false,
         })
         if (launch.ok) {
           belt.operations.push(launch.transition.operation)

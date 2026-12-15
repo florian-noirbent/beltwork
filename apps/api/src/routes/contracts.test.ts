@@ -841,6 +841,24 @@ describe('route contracts', () => {
           payload: { building_type: 'mining_docks', slot_index: 1 },
         }),
       )
+      // No storage yet, so the starting kit is over capacity.
+      expect(
+        expectContractResponse(
+          routes.startOperation,
+          409,
+          await start({ asteroid_id: asteroidId }),
+        ),
+      ).toEqual({ error: 'storage_full' })
+      expectContractResponse(
+        apiRoutes.station.createBuilding,
+        200,
+        await app.inject({
+          method: 'POST',
+          url: apiRoutes.station.createBuilding.path,
+          headers: { cookie },
+          payload: { building_type: 'storage', slot_index: 2 },
+        }),
+      )
       expectContractResponse(routes.startOperation, 404, await start({ asteroid_id: unknownUuid }))
       const exhaustedAsteroidId = await insertAsteroid(60, 90)
       await db

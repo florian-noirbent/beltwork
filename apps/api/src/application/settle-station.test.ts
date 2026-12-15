@@ -278,6 +278,101 @@ describe('settleStation', () => {
     expect(observations.map((observation) => observation.result)).toEqual(['failed'])
   })
 
+  describe('factory jobs', () => {
+    const blueprint = testGameConfig.stationRules.blueprints.get('refine_metal_plates')
+    if (!blueprint) {
+      throw new Error('the test config has no refine_metal_plates blueprint')
+    }
+    const [input] = blueprint.inputs
+    const [output] = blueprint.outputs
+    if (!input || !output) {
+      throw new Error('refine_metal_plates has no input or no output line')
+    }
+    const DURATION_MS = 60_000
+
+    /**
+     * A station whose refinery in slot 3 has a job running a cycle from `T0`, with an idle storage
+     * in slot 1 so that the station has the capacity for the cycle's output (ADR-0007, section 8).
+     */
+    function refineryStation(blueprintId: string, buildingType = 'refinery'): StationState {
+      return storageStation({
+        buildings: [
+          {
+            id: 'b-storage',
+            buildingType: 'storage',
+            slotIndex: 1,
+            level: 1,
+            upgrade: null,
+            job: null,
+          },
+          {
+            id: 'b-refinery',
+            buildingType,
+            slotIndex: 3,
+            level: 1,
+            upgrade: null,
+            job: {
+              status: 'running',
+              blueprintId,
+              targetCycles: null,
+              cyclesCompleted: 0,
+              outputRemainders: new Map(),
+              cycle: { startedAt: T0, durationMs: DURATION_MS, outputPermille: 1000 },
+            },
+          },
+        ],
+        inventory: new Map(),
+      })
+    }
+
+    it('simulates a stored job: its cycle ends and the next one is blocked', async () => {
+      const store: Store = { station: refineryStation(blueprint.id), journal: [], wakeAt: null }
+      const { deps } = inMemoryDeps(store)
+
+      const settled = await settleStation(
+        deps,
+        { calls: [] },
+        { stationId: 'station-1', effectiveAt: T0 + DURATION_MS, trigger: 'read' },
+      )
+
+      expect(settled?.state.inventory.get(output.resourceKey)).toBe(output.amount)
+      expect(settled?.state.buildings[1]?.job).toEqual({
+        status: 'blocked',
+        blockedReason: 'missing_inputs',
+        blueprintId: blueprint.id,
+        targetCycles: null,
+        cyclesCompleted: 1,
+        outputRemainders: new Map(),
+      })
+    })
+
+    it.each([
+      ['a blueprint that the config no longer has', 'retired_blueprint', 'refinery'],
+      ['a blueprint that runs in another building type', blueprint.id, 'assembler'],
+    ])(
+      'removes a job of %s before it simulates, and saves against the state as loaded',
+      async (_name, blueprintId, buildingType) => {
+        const loaded = refineryStation(blueprintId, buildingType)
+        const store: Store = { station: loaded, journal: [], wakeAt: null }
+        const { deps } = inMemoryDeps(store)
+        const tx: FakeTx = { calls: [] }
+
+        const settled = await settleStation(deps, tx, {
+          stationId: 'station-1',
+          effectiveAt: T0 + DURATION_MS,
+          trigger: 'read',
+        })
+
+        // The in-memory `save` checks that it received the state as loaded, so the repository
+        // sees the job go and deletes its row.
+        expect(tx.calls).toEqual(['lock', 'load', 'save', 'journal', 'wake'])
+        expect(settled?.state.buildings[1]?.job).toBeNull()
+        expect(settled?.state.inventory).toEqual(new Map())
+        expect(store.station).toBe(settled?.state)
+      },
+    )
+  })
+
   it('returns null for a station that does not exist', async () => {
     const store: Store = { station: null, journal: [], wakeAt: null }
     const { deps, observations } = inMemoryDeps(store)

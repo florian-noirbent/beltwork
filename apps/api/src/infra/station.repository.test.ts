@@ -1,20 +1,26 @@
 import {
+  BUILDING_STATUSES,
+  FACTORY_BLOCKED_REASONS,
   isDomainError,
   toQuantity,
+  type FactoryJob,
   type Quantity,
   type StationBuildingState,
   type StationState,
 } from '@beltwork/domain'
+import { sql } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { db, pool } from '../db/client.js'
 import { withStationLock } from '../db/row-locks.js'
+import { buildingStatusEnum, factoryBlockedReasonEnum, factoryJobStatusEnum } from '../db/schema.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { DrizzleStationRepository } from './station.repository.js'
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
-const UPGRADE_MS = 60_000
-const repository = new DrizzleStationRepository({ upgradeDurationMs: UPGRADE_MS })
+/** Duration of the seeded upgrade and of the one a test starts. No duration is fixed any more. */
+const UPGRADE_MS = 95_000
+const repository = new DrizzleStationRepository()
 
 const PLAYER_ID = '00000000-0000-4000-8000-00000000a001'
 const STATION_ID = '00000000-0000-4000-8000-00000000b001'
@@ -28,10 +34,22 @@ const ASSEMBLER_ID = '00000000-0000-4000-8000-00000000c004'
 const SPAWNED_AT = Date.parse('2026-03-11T17:00:00.000Z')
 const LAST_SIMULATED_AT = Date.parse('2026-03-11T18:00:00.000Z')
 const UPGRADE_STARTED_AT = Date.parse('2026-03-11T17:59:30.000Z')
+const CYCLE_STARTED_AT = Date.parse('2026-03-11T17:59:50.000Z')
+
+/** The job of the seeded refinery: a continuous job with a cycle in progress and a remainder. */
+const seededJob: FactoryJob = {
+  status: 'running',
+  blueprintId: 'refine_metal_plates',
+  targetCycles: null,
+  cyclesCompleted: 4,
+  outputRemainders: new Map([['metal_plates', 80]]),
+  cycle: { startedAt: CYCLE_STARTED_AT, durationMs: 53_572, outputPermille: 1020 },
+}
 
 /**
- * Inserts a station with three buildings (one upgrading) and three inventory rows, and a second
- * station of another player with one building and one inventory row, which no save may touch.
+ * Inserts a station with three buildings (one upgrading, a refinery running `seededJob`) and three
+ * inventory rows, and a second station of another player with one building, one factory job and
+ * one inventory row, which no save may touch.
  */
 async function seedStations(): Promise<void> {
   await clearTestDatabase()
@@ -53,11 +71,11 @@ async function seedStations(): Promise<void> {
     ],
   )
   await pool.query(
-    `insert into station_buildings (id, station_id, slot_index, building_type, level, upgrade_started_at, created_at, updated_at) values
-       ($1, $4, 1, 'mining_docks', 2, null, $6, $6),
-       ($2, $4, 3, 'refinery', 1, $7, $6, $6),
-       ($3, $4, 7, 'storage', 4, null, $6, $6),
-       ('00000000-0000-4000-8000-00000000c009', $5, 1, 'storage', 1, null, $6, $6)`,
+    `insert into station_buildings (id, station_id, slot_index, building_type, level, status, upgrade_started_at, finish_at, created_at, updated_at) values
+       ($1, $4, 1, 'mining_docks', 2, 'idle', null, null, $6, $6),
+       ($2, $4, 3, 'refinery', 1, 'upgrading', $7, $8, $6, $6),
+       ($3, $4, 7, 'storage', 4, 'idle', null, null, $6, $6),
+       ('00000000-0000-4000-8000-00000000c009', $5, 1, 'refinery', 1, 'idle', null, null, $6, $6)`,
     [
       DOCKS_ID,
       REFINERY_ID,
@@ -66,7 +84,17 @@ async function seedStations(): Promise<void> {
       OTHER_STATION_ID,
       new Date(SPAWNED_AT),
       new Date(UPGRADE_STARTED_AT),
+      new Date(UPGRADE_STARTED_AT + UPGRADE_MS),
     ],
+  )
+  await pool.query(
+    `insert into factory_jobs (station_id, factory_building_id, blueprint_key, status, blocked_reason,
+       cycle_started_at, cycle_duration_ms, cycle_output_permille, cycles_completed, target_cycles,
+       output_remainder, created_at, updated_at) values
+       ($1, $2, 'refine_metal_plates', 'running', null, $4, 53572, 1020, 4, null, '{"metal_plates": 80}', $5, $5),
+       ($3, '00000000-0000-4000-8000-00000000c009', 'refine_metal_plates', 'blocked', 'missing_inputs',
+        null, null, null, 0, null, '{}', $5, $5)`,
+    [STATION_ID, REFINERY_ID, OTHER_STATION_ID, new Date(CYCLE_STARTED_AT), new Date(SPAWNED_AT)],
   )
   await pool.query(
     `insert into station_inventory (station_id, resource_key, amount, created_at, updated_at) values
@@ -97,7 +125,7 @@ const seededState: StationState = {
       slotIndex: 3,
       level: 1,
       upgrade: { startedAt: UPGRADE_STARTED_AT, finishAt: UPGRADE_STARTED_AT + UPGRADE_MS },
-      job: null,
+      job: seededJob,
     },
     { id: STORAGE_ID, buildingType: 'storage', slotIndex: 7, level: 4, upgrade: null, job: null },
   ],
@@ -116,6 +144,7 @@ async function rowVersions(): Promise<Map<string, string>> {
   const result = await pool.query<{ key: string; xmin: string }>(
     `select 'station:' || id as key, xmin::text as xmin from stations
      union all select 'building:' || id, xmin::text from station_buildings
+     union all select 'job:' || factory_building_id, xmin::text from factory_jobs
      union all select 'inventory:' || station_id || ':' || resource_key, xmin::text from station_inventory`,
   )
   return new Map(result.rows.map((row) => [row.key, row.xmin]))
@@ -160,14 +189,49 @@ function withBuilding(
   }
 }
 
+/**
+ * Runs `change` on the seeded rows with the two status checks of `station_buildings` dropped, then
+ * loads the station, all in one transaction that is rolled back, so that a test can show what the
+ * repository does with a row the checks would refuse.
+ *
+ * @returns What the load threw.
+ */
+async function loadErrorWithoutStatusChecks(change: string): Promise<unknown> {
+  const rolledBack = new Error('rolled back')
+  let loadError: unknown = undefined
+  await db
+    .transaction(async (tx) => {
+      await tx.execute(
+        sql.raw(`alter table station_buildings
+          drop constraint station_buildings_level_status_chk,
+          drop constraint station_buildings_timer_status_chk`),
+      )
+      await tx.execute(sql.raw(change))
+      loadError = await repository.load(tx, STATION_ID).then(
+        () => undefined,
+        (thrown: unknown) => thrown,
+      )
+      throw rolledBack
+    })
+    .catch((thrown: unknown) => {
+      if (thrown !== rolledBack) {
+        throw thrown
+      }
+    })
+  if (loadError === undefined) {
+    throw new Error('the load did not throw')
+  }
+  return loadError
+}
+
 describe('DrizzleStationRepository', () => {
-  it('refuses an upgrade duration that is not a whole number of milliseconds above zero', () => {
-    expect(() => new DrizzleStationRepository({ upgradeDurationMs: 0 })).toThrow(
-      /upgradeDurationMs/,
-    )
-    expect(() => new DrizzleStationRepository({ upgradeDurationMs: 1.5 })).toThrow(
-      /upgradeDurationMs/,
-    )
+  it('stores the building statuses of the domain, in its order', () => {
+    expect(buildingStatusEnum.enumValues).toEqual([...BUILDING_STATUSES])
+  })
+
+  it('stores every status of a job but pending, and every blocked reason of the domain', () => {
+    expect(factoryJobStatusEnum.enumValues).toEqual(['running', 'blocked', 'completed'])
+    expect(factoryBlockedReasonEnum.enumValues).toEqual([...FACTORY_BLOCKED_REASONS])
   })
 
   describe.runIf(runDbTests)('with the database', () => {
@@ -189,13 +253,74 @@ describe('DrizzleStationRepository', () => {
       expect(await loadStation('00000000-0000-4000-8000-00000000b0ff')).toBeNull()
     })
 
-    it('refuses to load rows that break an invariant of the aggregate', async () => {
+    it('loads a building under construction at level 0, and saves its completion', async () => {
       await seedStations()
-      await pool.query('update station_buildings set level = 0 where id = $1', [STORAGE_ID])
+      const finishAt = LAST_SIMULATED_AT + 30_000
+      await pool.query(
+        `update station_buildings set level = 0, status = 'constructing', upgrade_started_at = $2, finish_at = $3
+         where id = $1`,
+        [STORAGE_ID, new Date(LAST_SIMULATED_AT), new Date(finishAt)],
+      )
 
-      const error: unknown = await loadStation(STATION_ID).catch((thrown: unknown) => thrown)
+      const loaded = await loadStation(STATION_ID)
+      expect(loaded?.buildings[2]).toEqual({
+        id: STORAGE_ID,
+        buildingType: 'storage',
+        slotIndex: 7,
+        level: 0,
+        upgrade: { startedAt: LAST_SIMULATED_AT, finishAt },
+        job: null,
+      })
+
+      await saveChange((state) => ({
+        ...withBuilding(state, STORAGE_ID, { level: 1, upgrade: null }),
+        lastSimulatedAt: finishAt,
+      }))
+      const storage = await pool.query<{
+        level: number
+        status: string
+        upgrade_started_at: Date | null
+        finish_at: Date | null
+      }>(
+        'select level, status, upgrade_started_at, finish_at from station_buildings where id = $1',
+        [STORAGE_ID],
+      )
+      expect(storage.rows[0]).toEqual({
+        level: 1,
+        status: 'idle',
+        upgrade_started_at: null,
+        finish_at: null,
+      })
+    })
+
+    it('refuses to load a building that breaks an invariant of the aggregate', async () => {
+      await seedStations()
+
+      const error = await loadErrorWithoutStatusChecks(
+        `update station_buildings set level = 0 where id = '${STORAGE_ID}'`,
+      )
 
       expect(isDomainError(error) && error.code).toBe('invalid_station_state')
+    })
+
+    it.each([
+      [
+        'a status that is not the one of its level and timer',
+        `update station_buildings set status = 'constructing' where id = '${REFINERY_ID}'`,
+        /stored as constructing but its state is upgrading/,
+      ],
+      [
+        'an upgrade start without a finish',
+        `update station_buildings set finish_at = null where id = '${REFINERY_ID}'`,
+        /stores only one of upgrade_started_at and finish_at/,
+      ],
+    ])('refuses to load %s', async (_name, change, expected) => {
+      await seedStations()
+
+      const error = await loadErrorWithoutStatusChecks(change)
+
+      expect(error).toBeInstanceOf(Error)
+      expect((error as Error).message).toMatch(expected)
     })
 
     it('writes no row when the state did not change', async () => {
@@ -247,14 +372,19 @@ describe('DrizzleStationRepository', () => {
       ])
       const refinery = await pool.query<{
         level: number
+        status: string
         upgrade_started_at: Date | null
+        finish_at: Date | null
         updated_at: Date
-      }>('select level, upgrade_started_at, updated_at from station_buildings where id = $1', [
-        REFINERY_ID,
-      ])
+      }>(
+        'select level, status, upgrade_started_at, finish_at, updated_at from station_buildings where id = $1',
+        [REFINERY_ID],
+      )
       expect(refinery.rows[0]).toEqual({
         level: 2,
+        status: 'idle',
         upgrade_started_at: null,
+        finish_at: null,
         updated_at: new Date(settledAt),
       })
       const metals = await pool.query<{ amount: string; updated_at: Date }>(
@@ -296,6 +426,14 @@ describe('DrizzleStationRepository', () => {
       await saveChange(() => next)
 
       expect(await loadStation(STATION_ID)).toEqual(next)
+      const docks = await pool.query<{ status: string; finish_at: Date | null }>(
+        'select status, finish_at from station_buildings where id = $1',
+        [DOCKS_ID],
+      )
+      expect(docks.rows[0]).toEqual({
+        status: 'upgrading',
+        finish_at: new Date(startedAt + UPGRADE_MS),
+      })
       expect(changedRows(before, await rowVersions())).toEqual([
         `building:${DOCKS_ID}`,
         `building:${STORAGE_ID}`,
@@ -357,6 +495,21 @@ describe('DrizzleStationRepository', () => {
     })
 
     it.each([
+      ['level 0 for a building that is not constructing', `level = 0`],
+      ['a constructing building above level 0', `status = 'constructing'`],
+      ['a negative level', `level = -1, status = 'constructing'`],
+      ['an idle building with a timer', `status = 'idle'`],
+      ['a running upgrade without a finish', `finish_at = null`],
+      ['an upgrade that finishes when it starts', `finish_at = upgrade_started_at`],
+    ])('the building table refuses %s', async (_name, assignment) => {
+      await seedStations()
+
+      await expect(
+        pool.query(`update station_buildings set ${assignment} where id = $1`, [REFINERY_ID]),
+      ).rejects.toThrow(/violates check constraint/)
+    })
+
+    it.each([
       ['an amount above the largest safe integer', `amount = 9007199254740992`],
       ['a negative consumption remainder', `consumption_remainder = -1`],
       ['a consumption remainder of a whole unit', `consumption_remainder = 1000000`],
@@ -368,6 +521,303 @@ describe('DrizzleStationRepository', () => {
           STATION_ID,
         ]),
       ).rejects.toThrow(/violates check constraint/)
+    })
+
+    describe('factory jobs', () => {
+      /** The stored `factory_jobs` row of a building, with the columns a test reads. */
+      async function jobRow(buildingId: string) {
+        const result = await pool.query<{
+          id: string
+          station_id: string
+          status: string
+          output_remainder: Record<string, number>
+          created_at: Date
+          updated_at: Date
+        }>(
+          `select id, station_id, status::text as status, output_remainder, created_at, updated_at
+           from factory_jobs where factory_building_id = $1`,
+          [buildingId],
+        )
+        return result.rows[0]
+      }
+
+      it.each<[string, FactoryJob]>([
+        [
+          'a running batch job with two remainders',
+          {
+            status: 'running',
+            blueprintId: 'refine_metal_plates',
+            targetCycles: 5,
+            cyclesCompleted: 3,
+            outputRemainders: new Map([
+              ['metal_plates', 999],
+              ['conductors', 1],
+            ]),
+            cycle: { startedAt: LAST_SIMULATED_AT, durationMs: 1, outputPermille: 0 },
+          },
+        ],
+        [
+          'a job blocked on missing inputs',
+          {
+            status: 'blocked',
+            blockedReason: 'missing_inputs',
+            blueprintId: 'refine_metal_plates',
+            targetCycles: null,
+            cyclesCompleted: 12,
+            outputRemainders: new Map([['metal_plates', 240]]),
+          },
+        ],
+        [
+          'a job blocked on full storage',
+          {
+            status: 'blocked',
+            blockedReason: 'storage_full',
+            blueprintId: 'refine_metal_plates',
+            targetCycles: 2,
+            cyclesCompleted: 1,
+            outputRemainders: new Map(),
+          },
+        ],
+        [
+          'a completed batch job',
+          {
+            status: 'completed',
+            blueprintId: 'refine_metal_plates',
+            targetCycles: 2,
+            cyclesCompleted: 2,
+            outputRemainders: new Map(),
+          },
+        ],
+      ])('stores and reloads %s in the row of the building', async (_name, job) => {
+        await seedStations()
+        const { id: rowId } = (await jobRow(REFINERY_ID)) ?? { id: undefined }
+
+        await saveChange((loaded) => withBuilding(loaded, REFINERY_ID, { job }))
+
+        const reloaded = await loadStation(STATION_ID)
+        expect(reloaded).toEqual(withBuilding(seededState, REFINERY_ID, { job }))
+        // A new job of the building replaces the job in its row.
+        expect((await jobRow(REFINERY_ID))?.id).toBe(rowId)
+      })
+
+      it('writes only the job row when a cycle ends and the next starts, dated at the settle instant', async () => {
+        await seedStations()
+        const before = await rowVersions()
+        const settledAt = CYCLE_STARTED_AT + 53_572
+        const next: FactoryJob = {
+          ...seededJob,
+          cyclesCompleted: 5,
+          outputRemainders: new Map([['metal_plates', 200]]),
+          cycle: { startedAt: settledAt, durationMs: 53_572, outputPermille: 1020 },
+        }
+
+        await saveChange((loaded) => ({
+          ...withBuilding(loaded, REFINERY_ID, { job: next }),
+          lastSimulatedAt: settledAt,
+        }))
+
+        expect(changedRows(before, await rowVersions())).toEqual([
+          `job:${REFINERY_ID}`,
+          `station:${STATION_ID}`,
+        ])
+        const row = await jobRow(REFINERY_ID)
+        expect(row?.output_remainder).toEqual({ metal_plates: 200 })
+        expect(row?.created_at).toEqual(new Date(SPAWNED_AT))
+        expect(row?.updated_at).toEqual(new Date(settledAt))
+        expect((await loadStation(STATION_ID))?.buildings[1]?.job).toEqual(next)
+      })
+
+      it('writes no job row when the job is equal, with its remainders in another order', async () => {
+        await seedStations()
+        await saveChange((loaded) =>
+          withBuilding(loaded, REFINERY_ID, {
+            job: {
+              ...seededJob,
+              outputRemainders: new Map([
+                ['metal_plates', 80],
+                ['conductors', 5],
+              ]),
+            },
+          }),
+        )
+        const before = await rowVersions()
+
+        await saveChange((loaded) =>
+          withBuilding(loaded, REFINERY_ID, {
+            job: {
+              ...seededJob,
+              outputRemainders: new Map([
+                ['conductors', 5],
+                ['metal_plates', 80],
+              ]),
+            },
+          }),
+        )
+
+        expect(changedRows(before, await rowVersions())).toEqual([])
+      })
+
+      it('inserts the job of a building that had none, and deletes the job that ends', async () => {
+        await seedStations()
+        const before = await rowVersions()
+        const docksJob: FactoryJob = {
+          status: 'blocked',
+          blockedReason: 'missing_inputs',
+          blueprintId: 'refine_metal_plates',
+          targetCycles: null,
+          cyclesCompleted: 0,
+          outputRemainders: new Map(),
+        }
+
+        await saveChange((loaded) =>
+          withBuilding(withBuilding(loaded, REFINERY_ID, { job: null }), DOCKS_ID, {
+            job: docksJob,
+          }),
+        )
+
+        expect(changedRows(before, await rowVersions())).toEqual([
+          `job:${DOCKS_ID}`,
+          `job:${REFINERY_ID}`,
+        ])
+        expect(await jobRow(REFINERY_ID)).toBeUndefined()
+        expect(await jobRow(DOCKS_ID)).toMatchObject({
+          station_id: STATION_ID,
+          status: 'blocked',
+          output_remainder: {},
+          created_at: new Date(LAST_SIMULATED_AT),
+          updated_at: new Date(LAST_SIMULATED_AT),
+        })
+        const reloaded = await loadStation(STATION_ID)
+        expect(reloaded?.buildings.map((building) => building.job)).toEqual([docksJob, null, null])
+      })
+
+      it('deletes the job with its building, and inserts the job of a new building', async () => {
+        await seedStations()
+        const assemblerJob: FactoryJob = {
+          status: 'completed',
+          blueprintId: 'assemble_emergency_coolant_pack',
+          targetCycles: 1,
+          cyclesCompleted: 1,
+          outputRemainders: new Map(),
+        }
+        // The refinery in slot 3 is deleted; an assembler with a job is built in slot 8.
+        const next: StationState = {
+          ...seededState,
+          buildings: [
+            seededState.buildings[0],
+            seededState.buildings[2],
+            {
+              id: ASSEMBLER_ID,
+              buildingType: 'assembler',
+              slotIndex: 8,
+              level: 1,
+              upgrade: null,
+              job: assemblerJob,
+            },
+          ],
+        }
+
+        await saveChange(() => next)
+
+        expect(await jobRow(REFINERY_ID)).toBeUndefined()
+        expect(await jobRow(ASSEMBLER_ID)).toMatchObject({ status: 'completed' })
+        expect(await loadStation(STATION_ID)).toEqual(next)
+      })
+
+      it('loads a job as stored, also one whose blueprint the config does not run', async () => {
+        await seedStations()
+        await pool.query(
+          `update factory_jobs set blueprint_key = 'retired_blueprint' where factory_building_id = $1`,
+          [REFINERY_ID],
+        )
+
+        expect((await loadStation(STATION_ID))?.buildings[1]?.job).toEqual({
+          ...seededJob,
+          blueprintId: 'retired_blueprint',
+        })
+      })
+
+      it('refuses to load a job whose building belongs to another station', async () => {
+        await seedStations()
+        await pool.query(`update factory_jobs set station_id = $1 where factory_building_id = $2`, [
+          STATION_ID,
+          '00000000-0000-4000-8000-00000000c009',
+        ])
+
+        const error: unknown = await loadStation(STATION_ID).catch((thrown: unknown) => thrown)
+
+        expect(isDomainError(error) && error.code).toBe('invalid_station_state')
+      })
+
+      it('refuses to load a job of a building under construction (P2-02)', async () => {
+        await seedStations()
+        await pool.query(
+          `update station_buildings set level = 0, status = 'constructing' where id = $1`,
+          [REFINERY_ID],
+        )
+
+        const error: unknown = await loadStation(STATION_ID).catch((thrown: unknown) => thrown)
+
+        expect(isDomainError(error) && error.code).toBe('invalid_station_state')
+      })
+
+      it('refuses to save a job on a building under construction', async () => {
+        await seedStations()
+        const before = await rowVersions()
+
+        const error: unknown = await saveChange((loaded) =>
+          withBuilding(loaded, REFINERY_ID, { level: 0 }),
+        ).catch((thrown: unknown) => thrown)
+
+        expect(isDomainError(error) && error.code).toBe('invalid_station_state')
+        expect(changedRows(before, await rowVersions())).toEqual([])
+      })
+
+      it.each([
+        ['a running job without its cycle start', `cycle_started_at = null`],
+        ['a cycle of zero milliseconds', `cycle_duration_ms = 0`],
+        ['a negative output permille', `cycle_output_permille = -1`],
+        ['a blocked reason on a running job', `blocked_reason = 'missing_inputs'`],
+        ['a blocked job with a cycle', `status = 'blocked', blocked_reason = 'missing_inputs'`],
+        [
+          'a blocked job without a reason',
+          `status = 'blocked', cycle_started_at = null, cycle_duration_ms = null, cycle_output_permille = null`,
+        ],
+        [
+          'a completed job that did not reach its target',
+          `status = 'completed', target_cycles = 5, cycle_started_at = null, cycle_duration_ms = null, cycle_output_permille = null`,
+        ],
+        [
+          'a completed continuous job',
+          `status = 'completed', cycle_started_at = null, cycle_duration_ms = null, cycle_output_permille = null`,
+        ],
+        ['a running job past its target', `target_cycles = 4`],
+        ['a remainder of a whole unit', `output_remainder = '{"metal_plates": 1000}'`],
+        ['a negative remainder', `output_remainder = '{"metal_plates": -1}'`],
+        ['a fractional remainder', `output_remainder = '{"metal_plates": 1.5}'`],
+        ['a remainder that is not a number', `output_remainder = '{"metal_plates": "80"}'`],
+        ['remainders that are not an object', `output_remainder = '[80]'`],
+      ])('the table refuses %s', async (_name, assignment) => {
+        await seedStations()
+
+        await expect(
+          pool.query(`update factory_jobs set ${assignment} where factory_building_id = $1`, [
+            REFINERY_ID,
+          ]),
+        ).rejects.toThrow(/violates check constraint/)
+      })
+
+      it('the table refuses a second job for one building', async () => {
+        await seedStations()
+
+        await expect(
+          pool.query(
+            `insert into factory_jobs (station_id, factory_building_id, blueprint_key, status, blocked_reason)
+             values ($1, $2, 'refine_metal_plates', 'blocked', 'missing_inputs')`,
+            [STATION_ID, REFINERY_ID],
+          ),
+        ).rejects.toThrow(/factory_jobs_building_unique_idx/)
+      })
     })
 
     it.each<[string, (loaded: StationState) => StationState, RegExp | string]>([
@@ -383,27 +833,18 @@ describe('DrizzleStationRepository', () => {
       ],
       ['a moved station', (loaded) => ({ ...loaded, position: { x: 0, y: 0 } }), /never change/],
       [
-        'an upgrade it cannot store',
-        (loaded) =>
-          withBuilding(loaded, DOCKS_ID, {
-            upgrade: { startedAt: LAST_SIMULATED_AT, finishAt: LAST_SIMULATED_AT + 1 },
-          }),
-        /must finish 60000 ms after it starts/,
-      ],
-      [
-        'a factory job, which it does not store yet',
+        'a pending factory job, which never leaves an instant',
         (loaded) =>
           withBuilding(loaded, REFINERY_ID, {
             job: {
-              status: 'blocked',
-              blockedReason: 'missing_inputs',
+              status: 'pending',
               blueprintId: 'refine_metal_plates',
               targetCycles: null,
               cyclesCompleted: 0,
               outputRemainders: new Map(),
             },
           }),
-        /factory jobs are stored from roadmap item P3-03/,
+        'invalid_station_state',
       ],
       [
         'a state that breaks an invariant',

@@ -251,6 +251,18 @@ describe('response schemas', () => {
     expect(stationSnapshotResponseSchema.parse(stationSnapshot)).toEqual(stationSnapshot)
   })
 
+  it('accepts a building under construction at level 0, and no negative level', () => {
+    const [building] = stationSnapshot.buildings
+    const withBuilding = (changes: Record<string, unknown>) =>
+      stationSnapshotResponseSchema.safeParse({
+        ...stationSnapshot,
+        buildings: [{ ...building, ...changes }],
+      }).success
+    expect(withBuilding({ level: 0, status: 'constructing' })).toBe(true)
+    expect(withBuilding({ level: -1 })).toBe(false)
+    expect(withBuilding({ status: 'demolishing' })).toBe(false)
+  })
+
   it('rejects keys the contract does not declare', () => {
     expect(
       stationSnapshotResponseSchema.safeParse({ ...stationSnapshot, building_layout: [] }).success,

@@ -51,10 +51,10 @@ async function seedSnapshotFixture(stationId: string, playerId: string): Promise
     [stationId],
   )
   await pool.query(
-    `insert into station_buildings (id, station_id, slot_index, building_type, level, upgrade_started_at) values
-       ('00000000-0000-4000-8000-000000000103', $1, 10, 'storage', 1, null),
-       ('00000000-0000-4000-8000-000000000102', $1, 4, 'refinery', 2, '2026-03-11T18:00:30.000Z'),
-       ('00000000-0000-4000-8000-000000000101', $1, 1, 'mining_docks', 3, null)`,
+    `insert into station_buildings (id, station_id, slot_index, building_type, level, status, upgrade_started_at, finish_at) values
+       ('00000000-0000-4000-8000-000000000103', $1, 10, 'storage', 1, 'idle', null, null),
+       ('00000000-0000-4000-8000-000000000102', $1, 4, 'refinery', 2, 'upgrading', '2026-03-11T18:00:30.000Z', '2026-03-11T18:01:30.000Z'),
+       ('00000000-0000-4000-8000-000000000101', $1, 1, 'mining_docks', 3, 'idle', null, null)`,
     [stationId],
   )
   await pool.query(

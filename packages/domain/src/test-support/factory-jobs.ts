@@ -1,4 +1,4 @@
-import type { FactoryCycle, FactoryJob } from '../station/factory.js'
+import type { FactoryBlockedReason, FactoryCycle, FactoryJob } from '../station/factory.js'
 import type { StationBuildingState } from '../station/state.js'
 
 /** Optional fields of a test job. */
@@ -32,9 +32,13 @@ export function runningJob(
   return { ...fields(blueprintId, options), status: 'running', cycle }
 }
 
-/** A job blocked on missing inputs. */
-export function blockedJob(blueprintId: string, options: TestJobOptions = {}): FactoryJob {
-  return { ...fields(blueprintId, options), status: 'blocked', blockedReason: 'missing_inputs' }
+/** A blocked job, on missing inputs unless `blockedReason` says otherwise. */
+export function blockedJob(
+  blueprintId: string,
+  options: TestJobOptions = {},
+  blockedReason: FactoryBlockedReason = 'missing_inputs',
+): FactoryJob {
+  return { ...fields(blueprintId, options), status: 'blocked', blockedReason }
 }
 
 /** A factory building of a test station. */
@@ -45,6 +49,14 @@ export function factoryBuilding(
   job: FactoryJob | null,
 ): StationBuildingState {
   return { id: `b-${buildingType}`, buildingType, slotIndex, level, upgrade: null, job }
+}
+
+/**
+ * A storage building of a test station. Its capacity under `testStationRules` is 60 m3 plus 40 m3
+ * per level above 1, so level 1 holds 60 000 000 cm3.
+ */
+export function storageBuilding(slotIndex: number, level = 1): StationBuildingState {
+  return { id: 'b-storage', buildingType: 'storage', slotIndex, level, upgrade: null, job: null }
 }
 
 /** A batch job that ran all its cycles. */

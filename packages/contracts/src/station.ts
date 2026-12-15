@@ -17,8 +17,13 @@ import type { RouteContract } from './route.js'
  */
 export const STATION_SLOT_COUNT = 10
 
-/** State of a building: `upgrading` from the upgrade request until the upgrade is finalised. */
-export const stationBuildingStatusSchema = z.enum(['idle', 'upgrading'])
+/**
+ * State of a building: `constructing` from the build order until it reaches level 1, `upgrading`
+ * from the upgrade request until the upgrade is finalised, and `idle` otherwise. No command
+ * starts a construction until roadmap item `P2-03`: the build command still adds a building at
+ * level 1 at once.
+ */
+export const stationBuildingStatusSchema = z.enum(['constructing', 'idle', 'upgrading'])
 
 export type StationBuildingStatus = z.infer<typeof stationBuildingStatusSchema>
 
@@ -35,11 +40,15 @@ export const stationInventoryItemSchema = z.strictObject({
 
 export type StationInventoryItem = z.infer<typeof stationInventoryItemSchema>
 
-/** A building placed in a slot. `upgrade_finish_at` is set only while it is upgrading. */
+/**
+ * A building placed in a slot. Its `level` is 0 while it is under construction.
+ * `upgrade_finish_at` is set only while it is constructing or upgrading: the instant it reaches its
+ * next level.
+ */
 export const stationBuildingSchema = z.strictObject({
   id: entityIdSchema,
   building_type: z.string(),
-  level: z.int().positive(),
+  level: z.int().nonnegative(),
   status: stationBuildingStatusSchema,
   upgrade_finish_at: isoDateTimeSchema.nullable(),
   slot_index: z.int().min(1).max(STATION_SLOT_COUNT),

@@ -2,17 +2,40 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { quantityMap } from '../test-support/quantity-map.js'
 import { REPLAY_TERMS } from '../test-support/replay-terms.js'
-import { testStationRules as rules } from '../test-support/station-rules.js'
-import { factoryCycleParameters, type FactoryCycle, type FactoryJob } from './factory.js'
+import { testStationRules } from '../test-support/station-rules.js'
+import {
+  FACTORY_BLOCKED_REASONS,
+  factoryCycleParameters,
+  type FactoryCycle,
+  type FactoryJob,
+} from './factory.js'
 import { nextChangeAt } from './next-change.js'
-import { simulateStation, simulateStationWithTerms } from './simulate.js'
+import type { StationRules } from './rules.js'
+import { runStartPass, simulateStation, simulateStationWithTerms } from './simulate.js'
 import { assertStationState, type StationBuildingState, type StationState } from './state.js'
 import { STATION_TERMS } from './station-terms.js'
+import { isStationOverCapacity } from './storage.js'
 import type { StationSimulation, StationTerm } from './term.js'
 
 const START = Date.UTC(2027, 0, 1)
 const HOUR_MS = 3_600_000
 const RESOURCES = ['metals', 'carbon_materials', 'polymer_parts', 'water', 'coolant_cells']
+
+/**
+ * The test rules with a small storage: 3 m3 at level 1 and 1 m3 more per level, instead of the
+ * 60 m3 and 40 m3 of the config. The amounts of the arbitraries then put about half of the
+ * stations with storage over capacity, so the properties cover the `storage_full` block and its
+ * end at a storage upgrade as well as free production.
+ */
+const rules: StationRules = {
+  ...testStationRules,
+  storage: {
+    ...testStationRules.storage,
+    capacityScaling: new Map([
+      ['storage', { stat: 'inventory_capacity_m3', base: 3, per_level_add: 1 }],
+    ]),
+  },
+}
 
 /** An upgrade that may finish before the station's `lastSimulatedAt` (overdue) or after it. */
 const upgradeArbitrary = fc
@@ -41,23 +64,34 @@ function jobArbitrary(blueprintIds: readonly string[]): fc.Arbitrary<FactoryJob>
       done: fc.integer({ min: 0, max: 30 }),
       remainder: fc.integer({ min: 0, max: 999 }),
       status: fc.constantFrom('running', 'blocked', 'completed'),
+      blockedReason: fc.constantFrom(...FACTORY_BLOCKED_REASONS),
       cycle: cycleArbitrary,
     })
-    .map(({ blueprintId, targetCycles, done, remainder, status, cycle }): FactoryJob => {
-      const output = rules.blueprints.get(blueprintId)?.outputs[0]?.resourceKey ?? 'none'
-      const fields = {
+    .map(
+      ({
         blueprintId,
         targetCycles,
-        outputRemainders: remainder === 0 ? new Map() : new Map([[output, remainder]]),
-      }
-      if (status === 'completed' && targetCycles !== null) {
-        return { ...fields, status, cyclesCompleted: targetCycles }
-      }
-      const cyclesCompleted = targetCycles === null ? done : done % targetCycles
-      return status === 'running'
-        ? { ...fields, status: 'running', cyclesCompleted, cycle }
-        : { ...fields, status: 'blocked', cyclesCompleted, blockedReason: 'missing_inputs' }
-    })
+        done,
+        remainder,
+        status,
+        blockedReason,
+        cycle,
+      }): FactoryJob => {
+        const output = rules.blueprints.get(blueprintId)?.outputs[0]?.resourceKey ?? 'none'
+        const fields = {
+          blueprintId,
+          targetCycles,
+          outputRemainders: remainder === 0 ? new Map() : new Map([[output, remainder]]),
+        }
+        if (status === 'completed' && targetCycles !== null) {
+          return { ...fields, status, cyclesCompleted: targetCycles }
+        }
+        const cyclesCompleted = targetCycles === null ? done : done % targetCycles
+        return status === 'running'
+          ? { ...fields, status: 'running', cyclesCompleted, cycle }
+          : { ...fields, status: 'blocked', cyclesCompleted, blockedReason }
+      },
+    )
 }
 
 const BLUEPRINTS_BY_TYPE: Record<string, readonly string[]> = {
@@ -182,10 +216,35 @@ function busyFactoryArbitrary(
 }
 
 /**
+ * A storage building at any level, with or without an upgrade that finishes in the hours to come,
+ * or no storage at all (one station in four).
+ */
+const busyStorageArbitrary: fc.Arbitrary<StationBuildingState | null> = fc
+  .record({
+    present: fc.integer({ min: 0, max: 3 }).map((pick) => pick !== 0),
+    level: fc.integer({ min: 1, max: 10 }),
+    upgradeIn: fc.option(fc.integer({ min: 1, max: 4 * HOUR_MS }), { nil: null }),
+  })
+  .map(({ present, level, upgradeIn }) =>
+    present
+      ? {
+          id: 'b-storage',
+          buildingType: 'storage',
+          slotIndex: 6,
+          level,
+          upgrade:
+            upgradeIn === null ? null : { startedAt: START - 1, finishAt: START + upgradeIn },
+          job: null,
+        }
+      : null,
+  )
+
+/**
  * Stations whose refinery and assembler both hold a job, in either slot order, with amounts small
  * enough for inputs to run out within the hours of a run and large enough for runs of many cycles:
  * the cases of the fast path (cycle ends of two factories interleaved, a factory that feeds the
  * other, a job that blocks or completes in the middle of a run, an upgrade during or after it).
+ * Most have storage, within or over capacity, and a storage upgrade may end a `storage_full` block.
  */
 const busyStationArbitrary: fc.Arbitrary<StationState> = fc
   .boolean()
@@ -193,12 +252,13 @@ const busyStationArbitrary: fc.Arbitrary<StationState> = fc
     fc.record({
       first: busyFactoryArbitrary(factoriesSwapped ? 'assembler' : 'refinery', 3),
       second: busyFactoryArbitrary(factoriesSwapped ? 'refinery' : 'assembler', 4),
+      storage: busyStorageArbitrary,
       amounts: fc.tuple(...RESOURCES.map(() => fc.integer({ min: 0, max: 1_500 }))),
     }),
   )
-  .map(({ first, second, amounts }) =>
+  .map(({ first, second, storage, amounts }) =>
     stationOf(
-      [first, second],
+      storage === null ? [first, second] : [first, second, storage],
       quantityMap(RESOURCES.map((resource, index) => [resource, amounts[index] ?? 0] as const)),
     ),
   )
@@ -521,6 +581,15 @@ describe('simulateStation properties', () => {
                   outputRemainders: new Map(),
                 },
               },
+              // 12 m3 of storage holds the 2 000 metals (1.6 m3) and what they become.
+              {
+                id: 'b-storage',
+                buildingType: 'storage',
+                slotIndex: 6,
+                level: 10,
+                upgrade: null,
+                job: null,
+              },
             ],
             inventory: quantityMap([['metals', metals]]),
           }
@@ -535,6 +604,82 @@ describe('simulateStation properties', () => {
           expect(state.inventory.get('metals')).toBe(
             metals - 10 * (n + (job?.status === 'running' ? 1 : 0)),
           )
+        },
+      ),
+    )
+  })
+  it('starts no cycle while the station is over capacity and its capacity does not rise', () => {
+    const steadyCapacity = stationArbitrary.map((station) => ({
+      ...station,
+      buildings: station.buildings.map((building) =>
+        building.buildingType === 'storage' ? { ...building, upgrade: null } : building,
+      ),
+    }))
+    fc.assert(
+      fc.property(steadyCapacity, stepArbitrary, (station, step) => {
+        fc.pre(isStationOverCapacity(station, rules))
+        const to = station.lastSimulatedAt + step
+        const { state } = simulateStation(station, station.lastSimulatedAt, to, rules)
+
+        // Outputs only add to the use, so the station stays over capacity.
+        expect(isStationOverCapacity(state, rules)).toBe(true)
+        station.buildings.forEach((building, index) => {
+          const before = building.job
+          const after = state.buildings[index]?.job
+          if (before === null || after === null || after === undefined) {
+            return
+          }
+          expect(cyclesStarted(before, after)).toBe(0)
+          if (before.status === 'running' && after.status === 'blocked') {
+            expect(after.blockedReason).toBe('storage_full')
+          }
+        })
+      }),
+    )
+  })
+
+  it('never reduces a delivery: the start pass after it takes only the inputs of the cycles it starts', () => {
+    fc.assert(
+      fc.property(
+        stationArbitrary,
+        stepArbitrary,
+        fc.constantFrom(...RESOURCES),
+        fc.integer({ min: 0, max: 5_000 }),
+        (station, step, resourceKey, units) => {
+          const settled = simulateStation(
+            station,
+            station.lastSimulatedAt,
+            station.lastSimulatedAt + step,
+            rules,
+          ).state
+          const delivered: StationState = {
+            ...settled,
+            inventory: quantityMap([
+              ...settled.inventory,
+              [resourceKey, (settled.inventory.get(resourceKey) ?? 0) + units],
+            ]),
+          }
+
+          const { state } = runStartPass(delivered, rules)
+
+          const taken = new Map<string, number>()
+          delivered.buildings.forEach((building, index) => {
+            const before = building.job
+            const after = state.buildings[index]?.job
+            if (before?.status !== 'running' && after?.status === 'running') {
+              for (const input of rules.blueprints.get(after.blueprintId)?.inputs ?? []) {
+                taken.set(input.resourceKey, (taken.get(input.resourceKey) ?? 0) + input.amount)
+              }
+            }
+          })
+          if (isStationOverCapacity(delivered, rules)) {
+            expect(taken.size).toBe(0)
+          }
+          for (const resource of RESOURCES) {
+            expect(state.inventory.get(resource) ?? 0, resource).toBe(
+              (delivered.inventory.get(resource) ?? 0) - (taken.get(resource) ?? 0),
+            )
+          }
         },
       ),
     )

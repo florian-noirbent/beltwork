@@ -106,15 +106,26 @@ describe('factoryStartBlocker', () => {
   const amounts = (entries: Record<string, number>) => (line: { resourceKey: string }) =>
     entries[line.resourceKey] ?? 0
 
-  it('lets a cycle start when every input is there', () => {
-    expect(factoryStartBlocker(COOLANT_CELLS.inputs, amounts({ water: 14, metals: 4 }))).toBeNull()
+  it('lets a cycle start when every input is there and the station is within capacity', () => {
+    expect(
+      factoryStartBlocker(COOLANT_CELLS.inputs, amounts({ water: 14, metals: 4 }), false),
+    ).toBeNull()
   })
 
   it('blocks on missing_inputs when one input is short or absent', () => {
-    expect(factoryStartBlocker(COOLANT_CELLS.inputs, amounts({ water: 13, metals: 4 }))).toBe(
+    expect(
+      factoryStartBlocker(COOLANT_CELLS.inputs, amounts({ water: 13, metals: 4 }), false),
+    ).toBe('missing_inputs')
+    expect(factoryStartBlocker(COOLANT_CELLS.inputs, amounts({ water: 14 }), false)).toBe(
       'missing_inputs',
     )
-    expect(factoryStartBlocker(COOLANT_CELLS.inputs, amounts({ water: 14 }))).toBe('missing_inputs')
+  })
+
+  it('blocks on storage_full over capacity, also when an input is missing', () => {
+    expect(factoryStartBlocker(COOLANT_CELLS.inputs, amounts({ water: 14, metals: 4 }), true)).toBe(
+      'storage_full',
+    )
+    expect(factoryStartBlocker(COOLANT_CELLS.inputs, amounts({}), true)).toBe('storage_full')
   })
 })
 

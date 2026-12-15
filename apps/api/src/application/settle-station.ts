@@ -1,5 +1,6 @@
 import {
   nextChangeAt,
+  removeUnrunnableFactoryJobs,
   simulateStation,
   type StationJournalEntry,
   type StationRules,
@@ -50,7 +51,8 @@ export type SettleStationDeps<TTx> = {
   readonly journal: StationJournal<TTx>
   readonly wakeSchedule: StationWakeSchedule<TTx>
   /**
-   * The game config that the simulation reads, built once at boot (`stationRulesFromCatalog`).
+   * The game config that the simulation reads, built once at boot (`stationRulesFromCatalog`). The
+   * settle also removes with it the factory jobs that the config no longer runs.
    */
   readonly stationRules: StationRules
   /** Game catalog, for the text of journal entries. */
@@ -101,10 +103,13 @@ class CommandRejection extends Error {
  *
  * 1. locks the station with `transactions.lockStation`;
  * 2. loads it with `stations.load`;
- * 3. simulates it in the domain from its `lastSimulatedAt` to the settle instant,
- *    `max(lastSimulatedAt, effectiveAt)`, so a station never moves back in time;
+ * 3. removes every factory job that the config no longer runs (`removeUnrunnableFactoryJobs`,
+ *    ADR-0006, Known gaps), then simulates the station in the domain from its `lastSimulatedAt` to
+ *    the settle instant, `max(lastSimulatedAt, effectiveAt)`, so a station never moves back in
+ *    time;
  * 4. applies the command, if any, at the settle instant;
- * 5. saves the difference with `stations.save`, appends the journal entries of step 3, and keeps
+ * 5. saves the difference with `stations.save` between the state as loaded and the new one, so
+ *    the rows of a removed job are deleted, appends the journal entries of step 3, and keeps
  *    the station's one wake row due at `nextChangeAt` of the new state, or deletes it.
  *
  * Steps 2 and 5 are adjacent: nothing but pure code runs between the load and the save, which is
@@ -160,8 +165,9 @@ async function runSettleSteps<TTx>(
     return null
   }
 
+  const runnable = removeUnrunnableFactoryJobs(loaded, deps.stationRules)
   const settleAt = Math.max(loaded.lastSimulatedAt, request.effectiveAt)
-  const simulation = simulateStation(loaded, loaded.lastSimulatedAt, settleAt, deps.stationRules)
+  const simulation = simulateStation(runnable, loaded.lastSimulatedAt, settleAt, deps.stationRules)
   const next = request.command
     ? applyCommand(request.command, simulation.state, settleAt)
     : simulation.state

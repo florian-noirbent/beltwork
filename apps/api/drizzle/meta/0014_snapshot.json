@@ -1,5 +1,5 @@
 {
-  "id": "648787f1-5372-434e-bbf4-20e052000e75",
+  "id": "c782332e-a1a7-4e2a-b891-dd00b58d8585",
   "prevId": "9682c10a-0c0f-4d67-9c08-f784a8b83f19",
   "version": "7",
   "dialect": "postgresql",
@@ -1276,13 +1276,6 @@
           "notNull": true,
           "default": 0
         },
-        "travel_ms": {
-          "name": "travel_ms",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
         "quantity": {
           "name": "quantity",
           "type": "integer",
@@ -1303,8 +1296,8 @@
           "primaryKey": false,
           "notNull": false
         },
-        "asteroid_remaining_units_at_launch": {
-          "name": "asteroid_remaining_units_at_launch",
+        "asteroid_remaining_units_at_mining_start": {
+          "name": "asteroid_remaining_units_at_mining_start",
           "type": "integer",
           "primaryKey": false,
           "notNull": false
@@ -1417,6 +1410,22 @@
           "method": "btree",
           "with": {}
         },
+        "mining_operations_active_asteroid_mining_unique_idx": {
+          "name": "mining_operations_active_asteroid_mining_unique_idx",
+          "columns": [
+            {
+              "expression": "asteroid_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"mining_operations\".\"completed_at\" is null and \"mining_operations\".\"status\" = 'mining'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "mining_operations_idempotency_key_unique_idx": {
           "name": "mining_operations_idempotency_key_unique_idx",
           "columns": [
@@ -1469,10 +1478,6 @@
         "mining_operations_cargo_capacity_non_negative_chk": {
           "name": "mining_operations_cargo_capacity_non_negative_chk",
           "value": "\"mining_operations\".\"cargo_capacity\" >= 0"
-        },
-        "mining_operations_travel_ms_non_negative_chk": {
-          "name": "mining_operations_travel_ms_non_negative_chk",
-          "value": "\"mining_operations\".\"travel_ms\" >= 0"
         },
         "mining_operations_quantity_non_negative_chk": {
           "name": "mining_operations_quantity_non_negative_chk",
@@ -2133,8 +2138,22 @@
           "notNull": true,
           "default": 1
         },
+        "status": {
+          "name": "status",
+          "type": "building_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'idle'"
+        },
         "upgrade_started_at": {
           "name": "upgrade_started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "finish_at": {
+          "name": "finish_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -2220,6 +2239,14 @@
         "station_buildings_slot_index_range_chk": {
           "name": "station_buildings_slot_index_range_chk",
           "value": "\"station_buildings\".\"slot_index\" >= 1 and \"station_buildings\".\"slot_index\" <= 10"
+        },
+        "station_buildings_level_status_chk": {
+          "name": "station_buildings_level_status_chk",
+          "value": "\"station_buildings\".\"level\" >= 0 and (\"station_buildings\".\"level\" = 0) = (\"station_buildings\".\"status\" = 'constructing')"
+        },
+        "station_buildings_timer_status_chk": {
+          "name": "station_buildings_timer_status_chk",
+          "value": "(\"station_buildings\".\"status\" = 'idle' and \"station_buildings\".\"upgrade_started_at\" is null and \"station_buildings\".\"finish_at\" is null) or (\"station_buildings\".\"status\" <> 'idle' and \"station_buildings\".\"upgrade_started_at\" is not null and \"station_buildings\".\"finish_at\" is not null and \"station_buildings\".\"finish_at\" > \"station_buildings\".\"upgrade_started_at\")"
         }
       },
       "isRLSEnabled": false
@@ -2470,6 +2497,15 @@
         "guest",
         "local",
         "google"
+      ]
+    },
+    "public.building_status": {
+      "name": "building_status",
+      "schema": "public",
+      "values": [
+        "constructing",
+        "idle",
+        "upgrading"
       ]
     },
     "public.domain_event_scope_type": {

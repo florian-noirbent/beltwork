@@ -161,10 +161,25 @@ export const buildingDefaultsSchema = z.strictObject({
   upgrade_time_multiplier_per_level: levelMultiplierSchema,
 })
 
+/**
+ * The station-wide constraint rules of ADR-0007 (section 11). Each key names a building
+ * `level_scaling` stat, the way `asteroids.json` names `rig_slot_stat`, so no building id is written
+ * in code. Roadmap items `P4-03` and `P4-04` add the power and heat keys.
+ */
+export const stationConstraintsSchema = z.strictObject({
+  /**
+   * The stat that gives a station its storage capacity, in m3 (ADR-0007, section 8). The capacity
+   * is the sum of this stat over the station's buildings at their level, so a station without a
+   * building that scales it has none.
+   */
+  storage_capacity_stat: idSchema,
+})
+
 /** Schema of `gameconfig/buildings.json`: station building definitions and scaling. */
 export const buildingsConfigSchema = z
   .strictObject({
     defaults: buildingDefaultsSchema,
+    station_constraints: stationConstraintsSchema,
     buildings: z.array(buildingDefinitionSchema).min(1, 'must define at least one building'),
     ...iconFamilyShape,
   })
@@ -197,4 +212,5 @@ export type SteppedLevelScaling = z.infer<typeof steppedLevelScalingSchema>
 export type LevelScaling = z.infer<typeof levelScalingSchema>
 export type BuildingDefinition = z.infer<typeof buildingDefinitionSchema>
 export type BuildingDefaults = z.infer<typeof buildingDefaultsSchema>
+export type StationConstraints = z.infer<typeof stationConstraintsSchema>
 export type BuildingsConfig = z.infer<typeof buildingsConfigSchema>

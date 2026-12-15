@@ -103,8 +103,22 @@
     {
       "idx": 14,
       "version": "7",
-      "when": 1797346870082,
-      "tag": "0014_mining_reservation",
+      "when": 1797346832327,
+      "tag": "0014_building_lifecycle",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797354413686,
+      "tag": "0015_factory_job_persistence",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797355144550,
+      "tag": "0016_mining_reservation",
       "breakpoints": true
     }
   ]

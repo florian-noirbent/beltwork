@@ -4,6 +4,9 @@
     "upgrade_cost_multiplier_per_level": 1.6,
     "upgrade_time_multiplier_per_level": 1.45
   },
+  "station_constraints": {
+    "storage_capacity_stat": "inventory_capacity_m3"
+  },
   "buildings": [
     {
       "id": "fusion_reactor",

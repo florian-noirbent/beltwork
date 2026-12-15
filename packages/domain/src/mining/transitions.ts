@@ -87,6 +87,8 @@ export type MiningLaunchRefusal =
   | { readonly code: 'asteroid_not_found' }
   /** The asteroid has no unreserved unit left. */
   | { readonly code: 'asteroid_exhausted' }
+  /** The station is over capacity (ADR-0007, section 8). */
+  | { readonly code: 'storage_full' }
 
 /** A launch, or why it is refused. */
 export type MiningLaunchResult =
@@ -120,6 +122,8 @@ export interface MiningLaunchInput {
   readonly asteroid: MiningLaunchTarget | null
   /** Units the player's last scan of the asteroid saw, or `null` without a scan. */
   readonly estimatedAsteroidRemainingUnits: number | null
+  /** Whether the station is over capacity at the launch (`isStationOverCapacity`). */
+  readonly stationOverCapacity: boolean
 }
 
 /** Why a recall is refused. */
@@ -215,8 +219,11 @@ function release(units: number, asteroidRemainingUnits: number): AsteroidUnitsCh
  * depleted when that takes its last units, and a later launch at it is refused.
  *
  * The checks, in this order: the station has a rig slot and fewer active operations than slots
- * (`no_available_mining_rig`), the asteroid exists (`asteroid_not_found`), and it has units left
- * to reserve (`asteroid_exhausted`).
+ * (`no_available_mining_rig`), the asteroid exists (`asteroid_not_found`), it has units left to
+ * reserve (`asteroid_exhausted`), and the station is not over capacity (`storage_full`, ADR-0007,
+ * section 8). Both asteroid checks come before the capacity check, so a launch at an asteroid that
+ * could never give a haul is refused for that reason whatever the station holds. A rig that is
+ * already out is never stopped by the capacity: its cargo arrives in full.
  *
  * @param input The launch, with the asteroid as read under its row lock.
  * @returns The new operation in phase `flying_to_destination` with the reservation to write, or
@@ -233,6 +240,9 @@ export function launchMiningOperation(input: MiningLaunchInput): MiningLaunchRes
   const reserved = Math.min(input.rig.cargoUnits, available)
   if (reserved <= 0) {
     return { ok: false, refusal: { code: 'asteroid_exhausted' } }
+  }
+  if (input.stationOverCapacity) {
+    return { ok: false, refusal: { code: 'storage_full' } }
   }
 
   const travelMs = miningTravelMs({

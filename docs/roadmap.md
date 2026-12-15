@@ -1354,7 +1354,25 @@ sink, it needs only the kernel, and `buildings.json` already carries the numbers
   The station repository then reads and writes `finish_at`, and loses the `upgradeDurationMs`
   setting from which it derives the finish today (`P1-06`). `assertStationState` must then accept
   level 0 for a building under construction.
-- **Files:** `db/schema.ts`, migration, repository, `StationState`, contracts.
+- **As built:** migration `0014_building_lifecycle` creates the enum `building_status`
+  (`constructing`, `idle`, `upgrading`, the `BUILDING_STATUSES` of the domain) and adds
+  `station_buildings.status` (default `idle`) and `finish_at`. It keeps `upgrade_started_at`,
+  which now holds the start of a construction as well as of an upgrade. Existing rows with an
+  upgrade start become `upgrading` and finish 60 seconds after it; the others stay `idle`. Two
+  checks keep the row consistent: `level = 0` exactly when `constructing` (and never below 0), and
+  both instants, `finish_at` after the start, exactly when not `idle`. The aggregate keeps one
+  timer per building, `upgrade`: a building under construction is a building at level 0 with a
+  running `upgrade`, and its status is derived (`stationBuildingStatus`), so the existing upgrade
+  completion term raises it to level 1 at its finish with a `building_upgrade_completed` entry
+  until `P2-03` gives construction its own entry. `assertStationState` accepts level 0 only for a
+  building with a running `upgrade` and no factory job. The repository has no constructor setting
+  any more: it reads and writes both instants and writes `status` from the aggregate, and refuses
+  to load a row whose `status` does not match. `findBuiltStationBuilding` gives no building while
+  it is under construction, so mining docks under construction give no rig (snapshot and mining
+  launch). The contract's `status` gains `constructing` and `level` may be 0. No command constructs
+  yet, and `BUILDING_UPGRADE_DURATION_MS` stays in the upgrade command until `P2-04`.
+- **Files:** `db/schema.ts`, migration, repository, `StationState`, contracts,
+  `construction/queue.ts`, `application/station-snapshot.ts`, `services/mining.service.ts`.
 - **Acceptance:** Migration test with rows in each legacy state. `docs/database.md` updated.
 - **Depends on:** P1-07b. **Lane:** B.
 
@@ -1522,7 +1540,22 @@ cycles in memory in time order, so no database event exists per cycle.
   building of the aggregate (`P3-02` left it loading `null` and refusing to save a job), and every
   loaded state goes through `removeUnrunnableFactoryJobs` before it is simulated (ADR-0006, Known
   gaps), so the repository or the settle use case needs the `StationRules`.
-- **Files:** `db/schema.ts`, migration, `infra/station.repository.ts`.
+- **As built:** migration `0015_factory_job_persistence` deletes the old rows (no code ever wrote
+  them), adds the enums `factory_job_status` (`running`, `blocked`, `completed`; a `pending` job is
+  never stored) and `factory_blocked_reason`, keeps the names `factory_building_id` and
+  `blueprint_key`, and drops `selected_at`, `due_at`, `completed_at` and `idempotency_key`, since
+  commands keep their keys in `idempotency_keys` (`P1-10`). `output_remainder` is a `jsonb` object
+  from resource key to thousandths, the `outputRemainders` map of the domain. Checks tie the cycle
+  columns to `running`, `blocked_reason` to `blocked` and the target to `completed`, and keep every
+  remainder a whole number from 0 to 999. The mapping between a job and its columns is
+  `infra/factory-job-rows.ts`. A job keeps its row while its building has one: a change of the
+  job, or a new job that replaces it, updates the row. The settle use case, not the repository,
+  calls `removeUnrunnableFactoryJobs`, since it is a game rule and the use case already holds the
+  `StationRules`; it simulates the cleaned state and saves against the state as loaded, so the
+  row of a removed job is deleted. The repository refuses to load a job row whose building is not
+  one of the station's.
+- **Files:** `db/schema.ts`, migration, `infra/station.repository.ts`,
+  `infra/factory-job-rows.ts`, `application/settle-station.ts`.
 - **Acceptance:** Repository round-trip tests. `docs/database.md` lists every column.
 - **Depends on:** P3-02. **Lane:** B.
 
@@ -1689,9 +1722,41 @@ is what creates trade.
   `resources.json` `inventory_model`. The `storage_full` check goes into `factoryStartBlocker`
   (`factory.ts`), which both the start pass and its fast path on `FactoryFloor` call, so the floor
   must then know the storage use of its amounts. The capacity and volumes join `StationRules`.
+- **As built:** `StationRules.storage` (`StorageRules`, `station/storage.ts`) holds the volume of
+  every resource in whole cm3 and the `level_scaling` entry of the capacity stat of each building
+  type that scales it; `stationRulesFromCatalog` builds it from `resources.json` and
+  `station_constraints.storage_capacity_stat`. The capacity is the sum of that stat over the
+  station's buildings at their level, each rounded down to whole cm3 (only storage scales it, so
+  this is the storage level of ADR-0007, section 8), and a resource that the config no longer
+  defines takes no room. `isStationOverCapacity` compares the use with the capacity exactly, also
+  when a product leaves the safe integer range. `factoryStartBlocker` takes whether the station is
+  over capacity and returns `storage_full` first. `FactoryFloor` computes the capacity when it
+  opens (no factory step changes a level) and keeps the use of its amounts up to date on every
+  change, so the check of the start pass and of the fast path is one comparison; it checks once
+  per start pass, which gives the answer of a check at each job's turn, since a start only takes
+  units and nothing starts over capacity. The start pass term reports a stored `storage_full` job
+  that could start as overdue, as it does for `missing_inputs`. Until `P4-03` burns water, a
+  `storage_full` job starts at a storage level that completes or at a command that brings the
+  station back to capacity; the fits instant comes with `P4-03` (ADR-0007, Consequences). The
+  mining launch refusal is in the domain: `launchMiningOperation` takes `stationOverCapacity` and
+  refuses with `storage_full` after the rig and asteroid checks, and the mining command
+  (`services/mining.service.ts`) passes `isStationOverCapacity` of the settled station. The
+  contracts add `storage_full` (`409`) to the launch route. A station without storage has no
+  capacity, so until the starter station of `P2-07` a new player must build storage before the
+  first launch; the API tests that launch a rig build it first (`test/stationFixtures.ts`). The
+  web client's asteroid panel names the cause of a launch refused with `storage_full`, since that
+  is what a new player's first launch meets; the capacity itself is shown from `P4-06`. The
+  property tests use a small storage (3 m3 plus 1 m3 per level) so that about half of the stations
+  are over capacity, and check that no cycle starts over capacity and that a delivery is never
+  reduced; the benchmark station has a storage of 10 000 m3 and runs about as fast as before.
+  `apps/api/src/game-config-storage.test.ts` checks the rules and worked example 3 of ADR-0007
+  against the real config, and `routes/mining-storage.routes.test.ts` covers the refused launch, a
+  launch at exactly full and a cargo that arrives in full above capacity.
 - **Files:** `packages/domain/src/station/storage.ts`, `factory.ts`, `factory-floor.ts`,
-  `rules.ts`, mining command,
-  `gameconfig/buildings.json`, `gameconfig/resources.json`, `packages/game-config`.
+  `rules.ts`, `terms/factory-start-pass.ts`, `packages/domain/src/mining/transitions.ts`, the
+  mining command (`apps/api/src/services/mining.service.ts`), `packages/contracts`,
+  `gameconfig/buildings.json`, `gameconfig/resources.json`, `packages/game-config`,
+  `apps/web/src/pages/map/panels/AsteroidPanel.tsx`.
 - **Acceptance:** Unit and property tests (a delivery is never reduced). Route test for the refused
   launch.
 - **Depends on:** P4-01, P3-02. **Lane:** B.
@@ -1870,7 +1935,10 @@ multiplies its importance.
 - **As built:** ADR-0010 closes D15. `launchMiningOperation` takes the asteroid as the launch read
   it under its row lock and returns a `MiningTransition` whose `asteroidChange` reserves
   `min(cargo, units left)`; it refuses with the new code `asteroid_exhausted` (`409`) when nothing
-  is left, and `asteroid_not_found` now means only a missing asteroid. The operation stores the
+  is left, and `asteroid_not_found` now means only a missing asteroid. The refusals run in the
+  order rig, asteroid not found, asteroid exhausted, then the capacity check of `P4-02`
+  (`storage_full`), so an asteroid that can give no haul is reported as such whatever the station
+  holds. The operation stores the
   reservation in `quantity_target`, the one-way flight time in the new column `travel_ms`, and the
   units left after it in `asteroid_remaining_units_at_launch`, which replaces
   `asteroid_remaining_units_at_mining_start` in the schema, the snapshot contract and the web
@@ -1881,7 +1949,7 @@ multiplies its importance.
   the recall both refresh the player's scan with the units they saw. The arrival outcome
   `occupied_destination` and `isAsteroidBeingMined` are gone; the return reason
   `destination_occupied` stays in the domain list for return events queued before the change.
-  Migration `0014_mining_reservation` drops the index and reserves units for the active operations
+  Migration `0016_mining_reservation` drops the index and reserves units for the active operations
   of existing rows (the rig mining first, then the rigs flying out in launch order), so no wipe is
   needed. The web mining card shows the units left after the launch while a rig mines, instead of
   a value interpolated from the mining start. Tests: `transitions.property.test.ts` (conservation
