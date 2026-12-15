@@ -94,7 +94,8 @@ credits, trading hubs, delivery contracts and the Aldrin Cycler. The roadmap pla
   the construction rules of Phase 2 (cost, duration, prerequisites and queue, not yet called by a
   route), the hub pricing and the delivery contract rules of Phase 6 (not called yet either), and
   the station simulation (`simulateStation` and `nextChangeAt`, `P1-07a`), which the settle use
-  case of `P1-07b` (`apps/api/src/application/settle-station.ts`) calls.
+  case of `P1-07b` (`apps/api/src/application/settle-station.ts`) calls, and the mining state
+  machine (`P5-01`), whose transitions the mining commands and event handlers call.
 
 There is no `packages/db`: only the API uses the database (ADR-0002). The target layering and its
 import rules are in section 3.1 of the roadmap.

@@ -1734,7 +1734,29 @@ multiplies its importance.
 - **Scope:** Move phase transitions (arrive, start mining, complete, recall, return) into pure
   functions over an operation state. Handlers become load, call, save. Behaviour does not change:
   occupancy and depletion are still decided as today.
-- **Files:** `packages/domain/src/mining/**`, the four handlers, `mining.service.ts`,
+- **As built:** `packages/domain/src/mining/operation.ts` holds the operation value
+  (`MiningOperation`, its phases and return reasons, `assertMiningOperation` with the new domain
+  code `invalid_mining_operation`, mapped to `500`) and `miningPhaseEndsAt`, the instant at which
+  an operation changes by itself. `transitions.ts` holds the five transitions, each a pure function
+  of the operation and of what its caller read: `launchMiningOperation` and
+  `recallMiningOperation` return a refusal (`no_available_mining_rig`, `asteroid_not_found`,
+  `operation_not_recallable`) instead of throwing, and every transition returns one
+  `MiningTransition` (the new operation, the units taken from the asteroid, the return reason, the
+  cargo and the journal entries of `journal.ts`). The asteroid is still read under its row lock by
+  the arrival, completion and recall, and its occupancy is still a query, passed to
+  `arriveAtAsteroid` as a flag. On the API side, the row reads and writes moved to
+  `apps/api/src/infra/mining-operations.ts` (the event type constants too, re-exported by
+  `mining.service.ts`); `applyMiningTransition` saves a transition and its journal entries
+  (mapped by `services/mining-journal.ts` and written through the `StationJournal` port), and
+  `loadMiningPhaseEventSubject` (`game-domain-event-utils.ts`) is the load step the three mining
+  handlers share. To make `P5-09` a term rather than a rewrite: the three phase-ending transitions
+  take the instant they apply at, and the journal entry kinds are ready to join
+  `StationJournalEntry`. Three details changed without changing an outcome: the launch generates
+  the operation id (`randomUUID`) and dates `created_at` and `updated_at` at the launch instant
+  instead of the database clock; a recall takes the asteroid's row lock whenever it runs, not only
+  when it takes units; and a recall writes the asteroid's and the scan's times as
+  `greatest(current, at)`, like the handlers, instead of `at`.
+- **Files:** `packages/domain/src/mining/**`, the three mining handlers, `mining.service.ts`,
   `game-domain-event-utils.ts`.
 - **Acceptance:** The existing `mining.routes.test.ts` suite passes unchanged. New unit tests cover
   each transition without a database.
