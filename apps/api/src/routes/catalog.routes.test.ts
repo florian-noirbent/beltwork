@@ -61,6 +61,38 @@ describe('GET /v1/catalog', () => {
     expect(catalogResponseSchema.safeParse(response.json()).success).toBe(true)
   })
 
+  it('sends the CORS headers of the web origin on the 200 and on the 304', async () => {
+    const app = buildTestServer()
+    const origin = 'http://web.test'
+    const first = await app.inject({ method: 'GET', url, headers: { origin } })
+
+    const revalidated = await app.inject({
+      method: 'GET',
+      url,
+      headers: { origin, 'if-none-match': String(first.headers.etag) },
+    })
+
+    expect(revalidated.statusCode).toBe(304)
+    for (const response of [first, revalidated]) {
+      expect(response.headers['access-control-allow-origin']).toBe(origin)
+      expect(response.headers['access-control-allow-credentials']).toBe('true')
+    }
+  })
+
+  it('answers 304 to a HEAD request whose If-None-Match holds the current ETag', async () => {
+    const app = buildTestServer()
+    const { headers } = await app.inject({ method: 'GET', url })
+
+    const head = await app.inject({
+      method: 'HEAD',
+      url,
+      headers: { 'if-none-match': String(headers.etag) },
+    })
+
+    expect(head.statusCode).toBe(304)
+    expect(head.headers.etag).toBe(headers.etag)
+  })
+
   it('answers a HEAD request with the headers of the GET and no body', async () => {
     const app = buildTestServer()
     const get = await app.inject({ method: 'GET', url })

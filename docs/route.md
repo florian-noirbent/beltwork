@@ -310,7 +310,8 @@ Contracts: `apiRoutes.catalog` (`packages/contracts/src/catalog.ts`).
 | `GET`  | `/v1/catalog` | `getCatalog` | Resources, building types and blueprints of the game data. | `catalogResponseSchema` | `304` with no body (`notModifiedResponseSchema`) |
 
 The route needs no session: the catalog is the same for every player. It is built from the game
-config that the API validated at boot, and it does not change while the process runs.
+config that the API validated at boot, and it does not change while the process runs. It is not
+rate-limited: the body is built once at boot, so a request reads nothing from the database.
 
 The body has three lists, each in the order of its config file:
 
@@ -332,7 +333,7 @@ Caching: every answer carries `ETag`, a strong entity tag (the SHA-256 of the bo
 between double quotes), and `Cache-Control: no-cache`, so a cache keeps the body but revalidates
 it before each use. A request whose `If-None-Match` header holds the current tag, alone, in a list
 or in its weak form `W/"..."`, or holds `*`, gets `304 Not Modified` with no body and the same
-`ETag` and `Cache-Control`. Any other `If-None-Match` gets the `200`. A deploy that changes the
+`ETag` and `Cache-Control`. A `HEAD` request is answered the same way. Any other `If-None-Match` gets the `200`. A deploy that changes the
 catalog changes the tag.
 
 ## 2. Frontend Route Contract (Implemented)

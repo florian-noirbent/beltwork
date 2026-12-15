@@ -309,7 +309,8 @@ What this feature owns:
 Caching: the API sends the catalog with an `ETag` and `Cache-Control: no-cache`. The browser keeps
 the body in its HTTP cache and revalidates it with `If-None-Match` on each load. When nothing
 changed, the API answers `304` and `fetch` resolves with the cached body as a `200`, so
-`callRoute` never sees the `304` and the web code has no cache of its own.
+`callRoute` never sees the `304` and the web code has no cache of its own. Were a `304` to reach
+`callRoute` anyway, it would throw an `ApiContractError`, since a `304` has no body to return.
 
 How pages use it: components call `useCatalog()`. Code outside React gets what it needs as data:
 `StationHomePage` resolves the name and icon path of each building into the `presentation` of its
