@@ -16,16 +16,17 @@ const T0 = TEST_CLOCK_START.getTime()
 
 /**
  * Level 1 of life support in gameconfig/buildings.json: the one building the starting kit of
- * gameconfig/new-station.json (water 100, metals 50, conductors 25, carbon materials 15) pays for.
+ * gameconfig/new-station.json (water 200, metals 50, conductors 25, carbon materials 15) pays for.
+ * The test server's new station starts bare, without the startup buildings (test/testGameConfig.ts).
  */
 const LIFE_SUPPORT_COST = { metals: 35, conductors: 20, water: 80 }
 const LIFE_SUPPORT_DURATION_MS = 140_000
-const STARTING_KIT = { carbon_materials: 15, conductors: 25, metals: 50, water: 100 }
+const STARTING_KIT = { carbon_materials: 15, conductors: 25, metals: 50, water: 200 }
 /**
- * How long built life support takes to burn the 20 water the build leaves, at 0.03 units per
- * second (`operational_rules.consumes_per_sec`, ADR-0007, section 6): 666 666.67 ms, rounded up.
+ * How long built life support takes to burn the 120 water the build leaves, at 0.03 units per
+ * second (`operational_rules.consumes_per_sec`, ADR-0007, section 6): 4 000 seconds.
  */
-const LIFE_SUPPORT_DRY_AFTER_MS = 666_667
+const LIFE_SUPPORT_DRY_AFTER_MS = 4_000_000
 
 type Pilot = {
   app: FastifyInstance

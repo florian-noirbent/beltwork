@@ -1,3 +1,4 @@
+import { STATION_SLOT_COUNT } from '@beltwork/contracts'
 import { stationRulesFromCatalog } from '@beltwork/domain'
 import { GameConfigError } from '@beltwork/game-config'
 import { defaultGameConfigDir } from '@beltwork/game-config/loader'
@@ -50,6 +51,21 @@ describe('loadApiGameConfig', () => {
     await expect(loadApiGameConfig(dir)).rejects.toThrow(GameConfigError)
     await expect(loadApiGameConfig(dir)).rejects.toThrow(
       'buildings.json at buildings[0].id: must be a lowercase snake_case id',
+    )
+  })
+
+  it('rejects a startup building outside the slots of a station', async () => {
+    const file = join(dir, 'new-station.json')
+    const newStation = JSON.parse(await readFile(file, 'utf8')) as {
+      startup_buildings: Array<{ slot_index: number }>
+    }
+    newStation.startup_buildings = newStation.startup_buildings.map((building, index) =>
+      index === 1 ? { ...building, slot_index: STATION_SLOT_COUNT + 1 } : building,
+    )
+    await writeFile(file, JSON.stringify(newStation), 'utf8')
+
+    await expect(loadApiGameConfig(dir)).rejects.toThrow(
+      `new-station.json at startup_buildings[1].slot_index: slot ${STATION_SLOT_COUNT + 1} is above the ${STATION_SLOT_COUNT} slots of a station`,
     )
   })
 

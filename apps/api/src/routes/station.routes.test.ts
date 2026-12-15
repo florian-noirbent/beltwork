@@ -93,7 +93,7 @@ describe('station routes', () => {
         { resource_key: 'carbon_materials', amount: 15 },
         { resource_key: 'conductors', amount: 25 },
         { resource_key: 'metals', amount: 50 },
-        { resource_key: 'water', amount: 100 },
+        { resource_key: 'water', amount: 200 },
       ])
       expect(stationResponse.json<StationSnapshotResponse>().buildings).toEqual([])
       // Every enabled building of the catalog, in config order (station-build.routes.test.ts
