@@ -26,7 +26,32 @@ The reasons behind the main design choices are recorded as Architecture Decision
 ## 2. Runtime Components
 
 - `apps/web`: React + TypeScript SPA.
-- `apps/api`: Fastify + TypeScript API.
+- `apps/api`: Fastify + TypeScript API. Its workspace builds two long-running processes from the
+  same code and the same environment (section 4.7):
+  - the API (`src/index.ts`, `npm run dev:api`, `node apps/api/dist/index.js`), which answers
+    HTTP;
+  - the worker (`src/worker.ts`, `npm run dev:worker`, `node apps/api/dist/worker.js`), which runs
+    the domain event agent alone (section 4.10) and opens no port.
+
+  The agent runs in the worker, in the API, or in both. The API starts its own agent only when
+  `RUN_WORKER_IN_PROCESS` is `true`, the default in development, so `npm run dev:api` alone still
+  finalizes upgrades and advances mining. Test and production default to `false`, where a separate
+  worker runs it. Any number of agents may run at once: each event is claimed under its locks and
+  runs once (section 4.10, "Claiming an event"). `src/worker.test.ts` starts two workers and an API
+  with its agent on one database, lets all three race for the same 40 events, and checks that each
+  ran once.
+
+  Both processes boot the same way (`src/process-lifecycle.ts`): `loadGameConfigOrExit` validates
+  the game config and exits with code 1 and every issue on standard error before the API listens
+  or the agent polls; `createAppServices` (`src/app-services.ts`) builds the same service container.
+  Both shut down gracefully on SIGTERM (`docker stop`) or SIGINT (Ctrl+C) through
+  `exitOnShutdownSignal`: the API stops accepting connections and finishes the requests in
+  progress (`server.close()`), the agent starts no new poll or event and finishes the event in
+  progress, then the database pool closes and the process exits with code 0. A failure during the
+  shutdown exits with code 1, and a second signal exits with code 1 at once. The log lines are
+  `shutdown_started`, `shutdown_completed`, `shutdown_failed` and `shutdown_forced`. The worker logs
+  with pino and the same serializers as the API's Fastify logger.
+
 - `packages/game-config` (`@beltwork/game-config`): Zod schemas, the typed `GameCatalog`,
   cross-file reference checks and the loader for `gameconfig/*.json`. Used by the API. It may
   import only `zod` and Node built-ins (enforced by ESLint) and holds no game rules.
@@ -39,8 +64,9 @@ The reasons behind the main design choices are recorded as Architecture Decision
   filters).
 - `postgres`: persistent storage for game/auth state.
 
-Docker Compose runs them as five services (section 4.9): `postgres`, the one-shot `migrate` and
-`bootstrap` commands of the API image, `api`, and `web`, the static build served by nginx.
+Docker Compose runs them as six services (section 4.9): `postgres`, the one-shot `migrate` and
+`bootstrap` commands of the API image, `api`, `worker` (the same image), and `web`, the static
+build served by nginx.
 
 ## 3. Frontend Architecture
 
@@ -379,6 +405,10 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   `env-schema.ts`, which has no side effect, so tests and `runScript` import them without reading
   the environment. `parseEnv` throws `EnvConfigError`, whose message lists every issue as
   `NAME: problem`; `env-schema.test.ts` covers each rule.
+- Processes: the API, the worker and the scripts validate this one schema. `RUN_WORKER_IN_PROCESS`
+  (`true` or `false`, in any case; anything else is refused) turns the API's own domain event
+  agent on or off. Not set, it is `true` in development and `false` in test and production.
+  `DOMAIN_EVENTS_POLL_INTERVAL_MS` (default 10000) is the agent's poll interval, wherever it runs.
 - Production refusals (`NODE_ENV=production`): the default `SESSION_COOKIE_SECRET` (it is public),
   a secret shorter than 32 characters, and a missing `WEB_APP_URL`. Development and test keep the
   permissive defaults: the default secret is accepted and `WEB_APP_URL` is optional.
@@ -403,7 +433,8 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   proxies that every request passes through: a client that reaches the API directly from a
   trusted address could set its own `X-Forwarded-For`.
 - Wiring: `buildServerWithServices` creates Fastify with the log serializers, `frameworkErrors`
-  and `clientErrorHandler` of the error handling, and `httpServerOptions(env)`; it then installs
+  and `clientErrorHandler` of the error handling, and `httpServerOptions(env)`, and builds the
+  services with `createAppServices` (`app-services.ts`), which the worker calls too; it then installs
   the error handler (`registerErrorHandler`), and `registerHttpPlugins(app, env)`
   (`http/plugins.ts`) registers both plugins, before the routes.
 
@@ -454,17 +485,22 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
 2. `migrate` (API image, `node apps/api/dist/scripts/migrate.js`) applies the migrations and exits.
 3. `bootstrap` (API image, `worldBootstrap.js`) starts once `migrate` completed successfully,
    bootstraps the world and exits.
-4. `api` starts once `bootstrap` completed successfully (`service_completed_successfully`). A
-   failed step stops the chain, and the API does not start.
+4. `api` and `worker` (API image, `node apps/api/dist/worker.js`) start once `bootstrap` completed
+   successfully (`service_completed_successfully`). A failed step stops the chain, and neither
+   starts. The worker runs the domain event agent, and `api` sets `RUN_WORKER_IN_PROCESS=false`
+   (the production default, stated in the file), so the API only answers HTTP. The worker has no
+   port and no fixed container name, so `docker compose up --scale worker=2` runs two.
 5. `web` is independent: it only serves files.
 
-The three API services share one image (`apps/api/Dockerfile`, runs as the `node` user, contains
+The four API services share one image (`apps/api/Dockerfile`, runs as the `node` user, contains
 `gameconfig/`, `apps/api/drizzle` and the run-time dependencies only, installed by a separate
 `npm ci --omit=dev` stage) and one environment block. Compose runs them with
 `NODE_ENV=production`, so they pass the production refusals: `WEB_APP_URL` defaults to
 `http://localhost:5173`, and `SESSION_COOKIE_SECRET` falls back to a public, local-only value that
-any shared deployment must replace. `migrate` and `bootstrap` sign no cookie: they receive these
-two variables only so that the environment validation passes.
+any shared deployment must replace. `worker`, `migrate` and `bootstrap` sign no cookie: they
+receive these two variables only so that the environment validation passes. The API and the worker
+run as PID 1 of their containers and handle SIGTERM themselves (section 2), so `docker compose
+stop` lets them finish the work in progress.
 
 The stack is for the machine it runs on: Compose publishes every port (Postgres 5433, API 3000,
 web 5173) on `127.0.0.1` only, which is what makes the public fallback secret acceptable. With
@@ -509,15 +545,20 @@ times, session expiry. A new station gets the clock time as `spawned_at` and `la
 Reads that depend on the time (session validity, the journal's date-range filter) use the clock too.
 
 **Deferred events.** A change that happens later is a `domain_events` row with a `due_at`. The
-in-process agent (`startDomainEventsAgent`, `services/domain-events-agent.service.ts`) polls every
-10 seconds for the pending events whose next attempt falls within the next 10 seconds, keeps them
+agent (`startDomainEventsAgent`, `services/domain-events-agent.service.ts`) runs in the worker
+process, or in the API process when `RUN_WORKER_IN_PROCESS` is on (section 2). It polls every
+`DOMAIN_EVENTS_POLL_INTERVAL_MS` (10 seconds by default) for the pending events whose next attempt falls within the next 10 seconds, keeps them
 in memory and sets a timer at each attempt time; its timing also reads `services.clock`. The next
 attempt is `next_attempt_at` after a failure and `due_at` before any. `processDueDomainEventById`
 (`services/domain-events.service.ts`) then runs the handler of the event type, registered in
 `services/domain-events/game-domain-event-registry.ts`, inside one transaction. It first checks the
 event against the clock: an event whose next attempt is still after the clock time is left
 untouched (`not_due`), and a later poll picks it up. The agent processes each event on its own, so
-an event that throws is logged (`domain_event_processing_failed`) and the others still run.
+an event that throws is logged (`domain_event_processing_failed`) and the others still run. It logs
+`domain_events_agent_started` and `domain_events_agent_stopped`. Its stop function starts no new
+poll or event and resolves once the poll and the event in progress have finished; the events it
+had queued but not started stay pending in the table for the next poll of any agent. Its poll
+timer keeps the process alive only in the worker (`keepProcessAlive`), where nothing else does.
 
 **Event scope.** Each event row has a scope (`scope_type`, `scope_id`). A station-scoped event
 belongs to one station, and its handler, registered with `registerStationDomainEventHandler`

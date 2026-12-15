@@ -32,7 +32,7 @@ supply chain at their own pace.
 ## Project structure
 
 - `apps/web`: React app
-- `apps/api`: Fastify API
+- `apps/api`: Fastify API, and the worker process that runs deferred game events
 - `packages/game-config`: schemas, typed catalog and loader for the game config
 - `packages/contracts`: Zod schemas and types for every API request, response and error
   (listed per route in `docs/route.md`)
@@ -77,6 +77,28 @@ Start API:
 ```bash
 npm run dev:api
 ```
+
+In development the API also runs the domain event agent, which finalizes building upgrades and
+advances mining operations when they fall due, so this one command is enough to play. To run the
+agent in its own process, as Compose and production do, set `RUN_WORKER_IN_PROCESS=false` in
+`apps/api/.env` and start the worker beside the API:
+
+```bash
+npm run dev:worker
+```
+
+The two modes:
+
+| Mode           | `RUN_WORKER_IN_PROCESS`                      | Processes      | Who runs the agent       |
+| -------------- | -------------------------------------------- | -------------- | ------------------------ |
+| In process     | `true` (the default in development)          | API            | The API                  |
+| Separate agent | `false` (the default in test and production) | API and worker | The worker (one or more) |
+
+Several agents may run at once (two workers, or a worker beside an API with its own agent): each
+event still runs once. The API and the worker stop gracefully on SIGTERM or Ctrl+C: they finish
+the request or event in progress and close the database connections before they exit.
+`DOMAIN_EVENTS_POLL_INTERVAL_MS` sets how often the agent looks for due events (10 seconds by
+default).
 
 Start web app:
 
@@ -249,8 +271,11 @@ docker compose up --build
 ```
 
 Compose starts, in order: `postgres`; `migrate`, which applies the migrations and exits;
-`bootstrap`, which runs the world bootstrap and exits; then `api` (port 3000), which waits for
-both to complete successfully. `web` serves the built app with nginx on
+`bootstrap`, which runs the world bootstrap and exits; then `api` (port 3000) and `worker`, which
+wait for both to complete successfully. `worker` runs the domain event agent from the API image
+(`node apps/api/dist/worker.js`) and has no port; `api` runs with `RUN_WORKER_IN_PROCESS=false`,
+so it only answers HTTP. `docker compose up --scale worker=2` runs two workers, and each event
+still runs once. `web` serves the built app with nginx on
 [http://localhost:5173](http://localhost:5173). The world has its asteroid belt on first start.
 Later starts run the same steps: the bootstrap replaces the asteroids depleted since the previous
 start (the game itself does not replenish them yet) and changes nothing else.
@@ -266,15 +291,16 @@ validates it at start. It holds the run-time dependencies only, and not `db:rese
 Configuration, read from the shell or a root `.env` file (see `.env.example`), all optional for
 local use:
 
-| Variable                | Used by                 | Default                 | Purpose                                                                                                                                     |
-| ----------------------- | ----------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SESSION_COOKIE_SECRET` | API, migrate, bootstrap | public local-only value | Signs session cookies. The stack runs with `NODE_ENV=production`, so this must be at least 32 characters. Set it before exposing the stack. |
-| `WEB_APP_URL`           | API, migrate, bootstrap | `http://localhost:5173` | The only origin CORS allows. Set it to where the web app is opened.                                                                         |
-| `VITE_API_URL`          | web image build         | `http://localhost:3000` | Where the browser reaches the API. Compiled into the bundle.                                                                                |
-| `VITE_GOOGLE_CLIENT_ID` | web image build         | empty                   | Google sign-in client id. Compiled into the bundle.                                                                                         |
+| Variable                | Used by                         | Default                 | Purpose                                                                                                                                     |
+| ----------------------- | ------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SESSION_COOKIE_SECRET` | API, worker, migrate, bootstrap | public local-only value | Signs session cookies. The stack runs with `NODE_ENV=production`, so this must be at least 32 characters. Set it before exposing the stack. |
+| `WEB_APP_URL`           | API, worker, migrate, bootstrap | `http://localhost:5173` | The only origin CORS allows. Set it to where the web app is opened.                                                                         |
+| `VITE_API_URL`          | web image build                 | `http://localhost:3000` | Where the browser reaches the API. Compiled into the bundle.                                                                                |
+| `VITE_GOOGLE_CLIENT_ID` | web image build                 | empty                   | Google sign-in client id. Compiled into the bundle.                                                                                         |
 
-`migrate` and `bootstrap` sign no cookie and answer no browser: they receive `SESSION_COOKIE_SECRET`
-and `WEB_APP_URL` only because they validate the same environment as the API.
+`worker`, `migrate` and `bootstrap` sign no cookie and answer no browser: they receive
+`SESSION_COOKIE_SECRET` and `WEB_APP_URL` only because they validate the same environment as the
+API.
 
 `VITE_*` values are build arguments, not run-time variables: after changing one, rebuild with
 `docker compose build web`. The web server answers `index.html` for any path that is not a file
