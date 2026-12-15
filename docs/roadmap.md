@@ -1721,6 +1721,20 @@ cycles in memory in time order, so no database event exists per cycle.
   that stays empty until `P4-06` fills it. The batch count input is bounded by
   `global_rules.max_batch_cycles`, which this item adds to `GET /v1/catalog` so that the panel
   does not repeat the config value (`P3-04`).
+- **As built:** `GET /v1/catalog` gains `max_batch_cycles`, which the web catalog keeps as
+  `maxBatchCycles`. The `factory_job` of the station snapshot gains `slowdown_reason`, with the
+  three reasons of ADR-0007, section 7 (`low_power`, `too_hot` and `no_water`), which the API sends
+  as `null` until `P4-06`. `RefineryPanel` and `AssemblerPanel` are deleted: `buildingPanels.tsx`
+  maps both building types to `FactoryPanel` (`pages/station/panels/factory/`), built from
+  `FactoryJobCard` (job, status, cycle count, progress bar and stop or clear button),
+  `FactorySpeedNotice` (the one "not at full speed" area: the blocked reason, with the inputs of
+  one cycle the station lacks, then the slowdown reason), `ProductionOrderForm` (blueprint picker
+  with locked blueprints disabled, recipe with the units held, mode, batch count and start button)
+  and the pure functions of `factoryPanelModel.ts`. `features/station/api.ts` gains
+  `startProduction` and `stopProduction`; `useStationState` gains `startProductionInBuilding` and
+  `stopProductionInBuilding`, runs every station command through one helper, reloads the station at
+  the end of a running cycle, and ticks the live clock while a factory job runs. The progress bar of
+  the mining cards moved to `components/ProgressBar.tsx`, which the factory panel shares.
 - **Files:** `apps/web/src/pages/station/panels/*`, `features/station/api.ts`,
   `hooks/useStationState.ts`, contracts.
 - **Acceptance:** Component tests for idle, running, blocked, completed, slowed (with a fixture)

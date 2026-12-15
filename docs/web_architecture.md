@@ -191,7 +191,10 @@ What this feature owns:
 
 Files:
 
-- `api.ts`: station, mining and map HTTP calls, through `callRoute` (section 7.4)
+- `api.ts`: station, production, mining and map HTTP calls, through `callRoute` (section 7.4).
+  `startProduction(buildingId, order)` and `stopProduction(buildingId)` call the production
+  routes (`PUT` and `DELETE /v1/station/buildings/:id/production`) and return the station
+  snapshot they answer
 - `snapshotMapping.ts`: maps the parsed station and map bodies to the view models of
   `types/app.ts`
 - `stationContext.ts`: context object and `StationContextValue` type
@@ -376,9 +379,10 @@ Owns:
 - Loading/error state for map/station actions: `inventoryError`, `mapError`, `isMapLoading`,
   `isStationActionPending` (also exposed as `isBuildingPending`), `isShellRefreshPending`
 - Actions: `refreshMapSnapshot`, `refreshStationSnapshot`, `refreshShellData`,
-  `buildBuildingInSlot`, `upgradeBuildingById`, `deployMiningRigToAsteroid` (start a mining
-  operation), `recallMiningOperationById`, selection setters
-- Live clock: `uiNowMs`, the time that mining progress is drawn for
+  `buildBuildingInSlot`, `upgradeBuildingById`, `startProductionInBuilding`,
+  `stopProductionInBuilding`, `deployMiningRigToAsteroid` (start a mining operation),
+  `recallMiningOperationById`, selection setters
+- Live clock: `uiNowMs`, the time that mining progress and factory cycle progress are drawn for
 - Refresh signal: `snapshotRefreshRevision` for shell-level observers
 
 Important behavior:
@@ -386,11 +390,13 @@ Important behavior:
 - Loads station snapshot and map snapshot on mount
 - Applies snapshot through `applyStationSnapshot`
 - Reconciles selected map element when map refresh changes entity set
-- Station actions (build, upgrade, start and recall mining) apply the station snapshot the API
-  answers. The asteroid scan is called by the asteroid panel, which then calls
+- Station actions (build, upgrade, start and stop production, start and recall mining) run
+  through one helper, `runStationCommand`, which marks an action pending, applies the station
+  snapshot the API answers and lets a failure reach the caller. The asteroid scan is called by the asteroid panel, which then calls
   `refreshMapSnapshot`.
-- Due-event refresh: an effect waits for the earliest building `upgradeFinishAt` or mining
-  `phaseFinishAt`, then reloads the station and map snapshots. A reload that fails is retried
+- Due-event refresh: an effect waits for the earliest building `upgradeFinishAt`, mining
+  `phaseFinishAt` or factory `cycleFinishAt` (the end of a running cycle, which brings its outputs
+  and starts or blocks the next one), then reloads the station and map snapshots. A reload that fails is retried
   one second later. A reload that succeeds stores new `buildings` and `activeMiningOperations`
   arrays, which restarts the effect from the finish times of the new snapshot.
 - Known defect of the due-event refresh: when the new snapshot still holds a finish time that is
@@ -398,8 +404,9 @@ Important behavior:
   restarted effect waits 0 ms, so the reloads follow each other with no delay, one pair of
   requests per round trip, until the snapshot no longer holds that time. The one-second retry
   does not apply to this case.
-- Live progress tick: while any mining operation is active, updates `uiNowMs` every 250 ms, so the
-  mining cards and map overlays advance between snapshots
+- Live progress tick: while any mining operation is active or any factory job runs, updates
+  `uiNowMs` every 250 ms, so the mining cards, map overlays and factory progress bars advance
+  between snapshots
 - Increments a shared refresh revision after successful shell refreshes, due-event refreshes, and successful station actions
 
 ## 9. Page Layer (Role of `pages/`)
@@ -541,6 +548,30 @@ carries the `presentation` of its building type (name and icon path, from the ca
 canvas draws the catalog icon and `BuildingPanelShell` titles every building panel with the
 catalog name (`BuildingPanelData.buildingName`); panels do not hard-code their title.
 
+## 11.3 Factory Panel
+
+The refinery and the assembler share one panel, `FactoryPanel` in `pages/station/panels/factory/`.
+Its parts:
+
+- `factoryPanelModel.ts`: pure functions, tested on their own. They list the blueprints of a
+  building type with their lock state (a blueprint is locked while the building level is below
+  its `minBuildingLevel`), choose the blueprint selected first, compute the cycle progress from
+  `cycleStartedAt` and `cycleFinishAt` for the live clock, list why the factory is not at full
+  speed, and read the batch count.
+- `FactoryJobCard`: the current job, its status (running, blocked or batch complete), its cycle
+  count, the progress bar of the running cycle (the shared `components/ProgressBar.tsx`) and the
+  button that stops the job or clears a completed batch.
+- `FactorySpeedNotice`: the one area that says why the factory is not at full speed. It lists the
+  blocked reason of the job (`missing_inputs` with the inputs of one cycle the station lacks, or
+  `storage_full`) and then the `slowdownReason` of the snapshot (`low_power`, `too_hot`,
+  `no_water`), which the API sends as `null` until `P4-06`. It renders nothing when there is no
+  reason.
+- `ProductionOrderForm`: the blueprint picker (locked blueprints are listed, disabled, with the
+  level they need), the recipe of the selected blueprint with the units the station holds
+  (`RecipeLines`), the mode (continuous or batch) and the start button. The batch count is a whole
+  number from 1 to the catalog's `maxBatchCycles`, so the web app does not repeat the config
+  value. Starting a job while another runs or is blocked replaces it, which the button says.
+
 ## 12. Data Flow: API to UI
 
 ```mermaid
@@ -648,6 +679,9 @@ Typed test doubles live in `src/test/fixtures/`:
 - `stationContext.ts` builds a complete `StationContextValue` (`buildStationContextValue(overrides)`)
   with spies for every action, so component tests do not use `any` and break at compile time when
   the context shape changes.
+- `stationPanelContext.ts` builds a complete `StationPanelContext`
+  (`buildStationPanelContext(overrides)`) with spies for every panel action, for the building
+  panel tests.
 - `canvasContext.ts` builds the 2D canvas context double (`createCanvasContextDouble()`) used by
   `setup.ts` and by the canvas drawing tests. It returns the context and its typed spies, so tests
   assert on what was drawn without casting. Page tests call `captureCanvasDrawing()` to make every
