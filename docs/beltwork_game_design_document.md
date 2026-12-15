@@ -41,11 +41,9 @@ There is no combat, no punishment, and nothing to lose — only opportunities to
 
 ### 2.4 Multiplayer Without Pressure
 
-- Shared markets and economy
+- A shared economy: players affect each other through the prices of the trading hubs and through shared contracts, never by trading with each other
 - No real-time requirements
-- NPCs fill the market (Mars and Moon) when players are scarce
-
-> **D9 and D10, decided on 2026-12-14.** There is no market between players. Every trade is between one player and an NPC trading hub on the map, and Mars and the Moon run the hubs (section 7.2). Players affect each other through hub prices and shared contracts. `P6-01` rewords these two lines.
+- Mars and the Moon run the trading hubs, so a player can always trade, even when no other player is online
 
 ---
 
@@ -55,6 +53,8 @@ The game takes place in the asteroid belt, where independent operators maintain 
 
 Your station is remote, fragile, and self-sustaining — one small node in a larger economic system. You are not a conqueror, but a caretaker, engineer, and organizer.
 
+Mars and the Moon are the belt's customers. They run the trading hubs where stations buy and sell, and every week they order advanced materials. The link between the belt and the planets is the Aldrin Cycler, a vessel that crosses the belt once a week and collects what the stations deliver.
+
 ---
 
 ## 4. Core Game Loop
@@ -63,11 +63,9 @@ Your station is remote, fragile, and self-sustaining — one small node in a lar
 2. Deploy mining rigs to extract resources
 3. Process materials through station factories
 4. Assemble components
-5. Decide: reinvest or sell on the open market
+5. Decide: reinvest, sell at a trading hub, or deliver to the Aldrin Cycler
 
-> **D9 and D23, decided on 2026-12-14.** There is no open market. Goods are sold at a trading hub (section 7.2) or delivered to a planetary contract (section 7.4). `P6-01` rewords this step.
-
-Players return to reports, stockpiles, market changes, and new opportunities.
+Players return to reports, stockpiles, price changes at the hubs, contract progress, and new opportunities.
 
 ---
 
@@ -142,9 +140,9 @@ Each building has a level that can be upgraded individually, capped by the stati
 
 - Mining Docks - send mining operation - Level up: Increase the max mining rig and mining efficiency - consume energy for each active rig
 
-- Trade Dock - sends freighters to the trading hubs - level up: more freighters, lower commission (down to a floor)
+- Trade Dock - sends freighters to the trading hubs and to the Aldrin Cycler - level up: more freighters, lower commission (down to a floor), and from a set level deliveries to planetary contracts (section 7.4)
 
-  > **D22, open.** A station needs a Trade Dock to trade, and the dock provides the freighters and sets the commission. The alternative is no building and one freighter for every station.
+  > **D22, open.** A station needs a Trade Dock to trade, and the dock provides the freighters and sets the commission ([ADR-0009](adr/0009-hub-markets.md)). The alternative is no building and one freighter for every station.
 
 - Radiators - reduce the station heat over time, when the station overheats the factories stop
 
@@ -164,17 +162,22 @@ Credits are for trading only. Buildings cost resources, never credits.
 
 ### 7.2 Trading Hubs
 
-Trading hubs are NPC trading posts on the map, run by Mars or the Moon. Each hub lists the commodities it trades, with its own prices and stock.
+Trading hubs are NPC trading posts on the map, run by Mars or the Moon. Each hub lists the commodities it trades, with its own stock and its own prices, so the same commodity costs a different amount at each hub. Players never trade with each other: every trade is between one station and one hub.
 
-- A station trades with a hub by sending a freighter from its Trade Dock. The price is fixed when the freighter leaves, and a trip cannot be recalled.
+- **Prices follow the stock.** When players sell a commodity to a hub, its stock rises and its price falls. When they buy, the stock falls and the price rises. A large trade moves the price as it goes, so it gets a worse average price than a small one, and splitting it into parts gains nothing. A hub buys for a little less than it sells (the spread), so buying and selling back the same goods always loses.
+- **Full and empty.** A hub stops buying a commodity when its stock is full, and stops selling it when its stock is empty. A trade that does not fit is refused, and the player is told the largest quantity that fits.
+- **Stock does not drift.** It changes only when players trade, never with time.
+- **Freighter trips.** A station trades with a hub by sending a freighter from its Trade Dock. The trip takes time, longer for a hub that is farther away. The price is fixed when the freighter leaves, and other players' trades cannot change it afterwards. The price shown before is an estimate, and the player sets the worst price they accept. A trip cannot be recalled: a mistake is undone by the opposite trade.
 
-  > **D19, open.** The price is fixed when the freighter leaves (the commit), not when it arrives. The price shown before the commit is an estimate, and the commit is refused if its price is worse than the limit the player accepted. That a trip cannot be recalled is decided (D20).
+  > **D19, open.** The price is fixed when the freighter leaves (the commit), not when it arrives. [ADR-0009](adr/0009-hub-markets.md) records it. That a trip cannot be recalled is decided (D20).
 
-- Hub volumes are consistent: stock does not drift over time. It changes only when players trade.
-- A hub stops buying a commodity when its stock reaches `max_stock`, and stops selling it when its stock reaches 0.
-- A player can buy at one hub and sell at another, in two separate trips. No special tuning applies to this.
+- **When goods and credits arrive.** Sold goods leave the station when the freighter leaves, and the credits reach the wallet when it arrives at the hub. Bought goods are paid when the freighter leaves and reach the station when it is back.
+
+  > **D11, open in part.** That trading takes a freighter trip is decided. Paying sale proceeds when the freighter arrives, rather than when it leaves, is a recommended default that the owner has not confirmed (roadmap section 4, contract question 1).
+
+- **Hauling.** A player can buy at one hub and sell at another, in two separate trips. No special tuning applies to this.
 - Guests can trade.
-- The hubs virtually do not add or remove items from the game. They move goods between players over time.
+- A hub adds no goods to the game and removes none. It holds its starting stock and what players sold to it, and sells it back.
 
 ### 7.3 Currency Faucets and Sinks
 
@@ -194,19 +197,23 @@ The spread alone is not enough: it scales with trade volume, not with income, so
 
 **Measurement.** Every ledger entry kind is tagged as a faucet, a sink or a transfer. The game tracks money supply per active player, faucet and sink totals by kind, and money velocity. The starting target is sinks at 80 to 100% of faucets over a trailing 7 days.
 
-> **D8, decided on 2026-12-14.** Credits are for trading and are not a building cost, so the money supply grows with the contract rewards by design. The roadmap measures these figures and sets no target for the ratio of sinks to faucets (roadmap section 12, "Delivery contracts design", point 9). `P6-01` updates this paragraph.
+> **D8, decided on 2026-12-14.** Credits are for trading and are not a building cost, so the money supply grows with the contract rewards by design. The roadmap measures these figures and sets no target for the ratio of sinks to faucets (roadmap section 12, "Delivery contracts design", point 9, and [ADR-0008](adr/0008-currency-and-ledger.md)). The target is a question for the owner: this paragraph stays until the owner settles it.
 
 ### 7.4 Planetary Contracts (Mars and Moon)
 
-Mars and the Moon post delivery contracts for advanced materials, delivered to the Aldrin Cycler. A contract is both the main item sink (delivered goods leave the game) and the main money faucet. Contracts are late game: new players focus on station upgrades first.
+Every week Mars and the Moon ask for advanced materials, the goods the assembler makes. Stations fly them to the Aldrin Cycler, and they are used up. A contract is both the main item sink (delivered goods leave the game) and the main money faucet.
 
-- **Aldrin Cycler.** Contract deliveries go to the Aldrin Cycler, a ship that crosses the map once a week on a random straight trajectory from one side to the opposite side. There is one cycler per week, shared by the Mars and Moon contracts. Freighters fly to intercept it, so the trip length changes over the week and favours different stations at different times. A trip that cannot reach the cycler before it leaves the map is refused. A trip goes either to a hub or to the cycler, never both.
+- **Late game.** A station can deliver once its Trade Dock reaches a set level. New players focus on station upgrades first, and the game shows them no contracts until then.
+
+  > **D30, open in part.** That contracts are late game is decided. The gate at a Trade Dock level (first value 3) is a recommended default ([ADR-0011](adr/0011-delivery-contracts.md)).
+
+- **Aldrin Cycler.** Contract deliveries go to the Aldrin Cycler, one vessel per week that crosses the map in a straight line from one side to the opposite side, on a new random path every week. There is one cycler per week, shared by the Mars and Moon contracts. Freighters fly to intercept it, so the stations near the path have the short trips that week, and the trip length changes as the cycler moves. A trip that cannot reach the cycler before it leaves the map is refused, and each station sees the last moment it can still deliver. A trip goes either to a hub or to the cycler, never both.
 
   > **D26 and D31, open in part.** The owner decided the cycler and its random straight path between opposite sides. Three rules of this paragraph are recommended defaults that the owner has not confirmed (roadmap section 4, contract questions 4 to 6): one cycler per week for both issuers, the refusal of a trip that cannot reach the cycler in time, and a trip that goes to a hub or to the cycler but not to both.
 
 - **Weekly.** Each contract is requested weekly, with a large demand sized to take most of the week to complete.
 - **Shared.** A contract is public to all players. Anyone can contribute until the demand is reached.
-- **Reserved at commit.** A delivery counts against the remaining demand when the freighter leaves, the same way hub stock moves at commit. A delivery larger than what is left is trimmed or refused, so no cargo arrives at a full contract.
+- **Reserved at commit.** A delivery counts against the remaining demand when the freighter leaves, the same way hub stock moves at commit. A delivery larger than what is left is refused, and the player is told how many units still fit, so no cargo arrives at a full contract.
 
   > **D26, open.** Counting a delivery at the commit is the recommended default. The alternative counts it on arrival, where several freighters can aim at the last units and all but one arrive at a filled contract.
 
@@ -220,11 +227,23 @@ Mars and the Moon post delivery contracts for advanced materials, delivered to t
 
   > **D27 and D32, open in part.** That the daily active users multiply the base value, and that they are counted from each player's last connection date, are decided. Three points are recommended defaults: that the players multiply a budget in credits and not the reward per unit (the roadmap's reading of "base value"), that guests are not counted, and that any authenticated request counts as a connection (roadmap section 4, contract questions 2 and 3).
 
-- **Leaderboard.** Each contract shows a participation leaderboard. For the MVP the leaderboard is all there is. After the MVP, top contributors earn perks.
+- **Reward.** The reward per unit is fixed for the whole week and is the same for every player and every unit, and no commission is taken. It is paid when the freighter meets the cycler (**D26, open**: paying when the freighter meets the cycler rather than when it leaves is a recommended default, roadmap section 4, contract question 1).
+- **Unfilled demand lapses.** At the end of the week the part of a contract that nobody delivered is dropped, and nobody is penalised. Goods made for it stay in the station.
+
+  > **D29, open.** That unfilled demand lapses is a recommended default, implied by the owner's rule that a partial contract is followed by a smaller, better paid one ([ADR-0011](adr/0011-delivery-contracts.md)).
+
+- **No limit per player.** Anyone can deliver as much as the demand that is left.
+- **Leaderboard.** Each contract shows a participation leaderboard, ranked by units delivered. For the MVP the leaderboard is all there is. After the MVP, top contributors earn perks.
 
 ### 7.5 Selling vs Keeping
 
-Selling provides currency, reputation, and market influence. Keeping resources enables station upgrades, specialization, and autonomy. There is no single optimal choice.
+A finished good has three uses:
+
+- **Selling** at a hub provides credits and moves that hub's price.
+- **Delivering** to a planetary contract provides credits and a place on the contract's leaderboard, and uses the goods up.
+- **Keeping** enables station upgrades, specialization, and autonomy.
+
+There is no single optimal choice.
 
 ### 7.6 Long-Term Purpose (Post-MVP)
 
@@ -250,9 +269,12 @@ Outposts, player-to-player contracts and prestige resets are possible later, but
 
 ### 8.2 Indirect Interaction
 
-Players interact through shared markets, competing supply chains, infrastructure demand, market fluctuations, and leaderboards.
+Players never trade with each other. They interact through:
 
-> **D9 and D25, decided on 2026-12-14.** There is no market between players. Players affect each other through the prices of the trading hubs (section 7.2) and through the shared contracts and their leaderboards (section 7.4). `P6-01` rewords this sentence.
+- the prices of the trading hubs, which every trade moves for everyone (section 7.2);
+- the shared planetary contracts, which all players fill together (section 7.4);
+- the participation leaderboard of each contract;
+- competing supply chains and the shared asteroid belt.
 
 ---
 
