@@ -1339,6 +1339,20 @@ cycles in memory in time order, so no database event exists per cycle.
 - **Scope:** `GET /v1/catalog` returns resources, buildings and blueprints from the validated
   catalog with an `ETag`. A web `CatalogProvider` replaces hard-coded names and the map in
   `features/station/iconPaths.ts`.
+- **As built:** `GET /v1/catalog` needs no session. Its body (`catalogResponseSchema`) is a
+  projection of the catalog built by `toCatalogResponse` (`services/catalog.service.ts`): names,
+  icon ids, descriptions, `max_level` and `enabled` of buildings, and the recipe, building,
+  `min_building_level` and `base_duration_sec` of blueprints. The blueprint `mode` is not exposed,
+  since `P3-02` deletes it. The body and its strong `ETag` (`http/entity-tag.ts`) are computed
+  once at registration; every answer carries `Cache-Control: no-cache`, and `If-None-Match`
+  (weak comparison) answers a bodiless `304`, which route contracts may now declare on a `GET`.
+  On the web, `CatalogProvider` sits inside `StationLayout`, loads the catalog in parallel with
+  the station and renders the page once it is ready, with a retry on failure. `useCatalog` gives
+  names and icon paths by id; an unknown id shows as itself with its family's fallback icon.
+  `iconPaths.ts` keeps only the folder of each icon family, the fallbacks and the asteroid and
+  station icons. The building panels take their title from the catalog through
+  `BuildingPanelShell`, and the station canvas draws the catalog icon. The buildable list keeps
+  the names of the station snapshot until `P2-03` replaces it.
 - **Files:** new `routes/catalog.routes.ts`, contracts, `apps/web/src/features/catalog/*`,
   `iconPaths.ts`, panels that print names.
 - **Acceptance:** Route test including `304`. Web tests use a catalog fixture. Both architecture

@@ -46,7 +46,7 @@ Docker Compose runs them as five services (section 4.9): `postgres`, the one-sho
 
 ### 3.1 Authenticated Shell and Routes
 
-Authenticated routes are mounted under one shell (`StationLayout` + `StationProvider` + journal notification provider):
+Authenticated routes are mounted under one shell (`StationLayout` + `StationProvider` + journal notification provider). Inside the shell, `CatalogProvider` loads the game catalog (`GET /v1/catalog`) and renders the page only once it is ready, with a retry when the request fails:
 
 - `/station`: station canvas home
 - `/journal`: player journal history
@@ -132,6 +132,9 @@ Journal is a dedicated authenticated page that:
 State is managed through `StationProvider` / `useStationState`:
 
 - Station snapshot (`/v1/station`) drives station inventory/buildings/buildables.
+- The game catalog (`/v1/catalog`, `CatalogProvider` / `useCatalog`) gives the display names and
+  icons of resources, building types and blueprints. It is loaded once per authenticated shell;
+  the browser revalidates it with its `ETag` (section 4.6).
 - Map snapshot (`/v1/map`) drives map entities and bounds.
 - Station mutations (build, upgrade, start mining, recall mining) replace the station state with
   the snapshot the API answers. A scan refreshes the map snapshot.
@@ -180,6 +183,10 @@ Mining:
 - `POST /v1/mining/operations`
 - `PATCH /v1/mining/operations/:operationId`
 
+Catalog:
+
+- `GET /v1/catalog`
+
 Health:
 
 - `GET /live`
@@ -214,7 +221,8 @@ each status code it sends. `docs/route.md` names the contract and schemas of eve
   `reply.code(503).send(body)` only compiles with a body of the 503 schema, and returning an error
   body without its status does not compile (`http/contract-route.test.ts` holds
   `@ts-expect-error` cases for both). Handlers send errors by throwing an `ApiError`, not with
-  `reply.code`; only the `503` of `/ready`, which is not the error envelope, uses `reply`. Rules
+  `reply.code`; only the `503` of `/ready`, which is not the error envelope, and the bodiless
+  `304` of `/v1/catalog` use `reply`. Rules
   that span inputs and services (the email and password pair of account settings, journal cursor
   decoding) stay in the handler and throw `ApiError('invalid_payload')`.
 - Authentication: there is no Fastify auth plugin decorating `request.auth`. A decorator would be
@@ -224,7 +232,7 @@ each status code it sends. `docs/route.md` names the contract and schemas of eve
   for its route, and refuses routes whose contract lacks `401 unauthorized`. The one route that
   reads an optional session, `GET /v1/session/bootstrap`, calls `resolveAuth` itself, because
   reporting the session state is its job.
-- Output: services return the contract types (`StationSnapshotResponse`, `MapSnapshotResponse`,
+- Output: services return the contract types (`StationSnapshotResponse`, `MapSnapshotResponse`, `CatalogResponse`,
   `JournalEventsResponse`, `AuthProfile`). `types/api.ts` keeps only API-internal types (server
   options, `AppServices`, auth helpers). Responses are not validated at runtime.
 - Errors: every error code is listed once in `API_ERROR_CODES` (`ApiErrorCode`), with its status
@@ -358,6 +366,16 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   module reads config files or recomputes these settings on its own, and nothing is cached at
   module level. Small pure projections, such as `mapRules` (`map/config.ts`), turn catalog data
   into the shapes services use.
+- Clients: `GET /v1/catalog` (`routes/catalog.routes.ts`) serves the part of the catalog that
+  clients display: resources, building types and blueprints, built by `toCatalogResponse`
+  (`services/catalog.service.ts`). It is a projection, not a copy of the files: costs, power,
+  heat, level scaling and the image generator prompts stay on the server, and the blueprint
+  `mode` is left out because ADR-0006 removes it. The body and its strong entity tag (the
+  SHA-256 of the body, `http/entity-tag.ts`) are computed once when the route is registered,
+  since the catalog never changes while the process runs. Every answer carries `ETag` and
+  `Cache-Control: no-cache`; a request whose `If-None-Match` matches the tag (weak comparison,
+  RFC 9110) gets `304` with no body. A deploy that changes the config changes the tag, so clients
+  get the new catalog on their next request. The route needs no session.
 - Tests: `apps/api/src/test/testGameConfig.ts` loads the repository config once per test file
   with the same loader; `createTestServices` and `buildTestServer` inject it.
 - CLI: `npm run config:validate` runs the same validation without the API, with `tsx` on the
