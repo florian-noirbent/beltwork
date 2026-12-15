@@ -4,12 +4,14 @@ import {
   API_ERROR_CODES,
   API_ERROR_STATUS,
   apiErrorResponseSchema,
+  idempotencyKeyReusedErrorSchema,
   invalidPayloadErrorSchema,
   rateLimitedErrorSchema,
   requestErrorResponses,
   type ApiErrorResponse,
 } from './errors.js'
 import { notModifiedResponseSchema } from './common.js'
+import { IDEMPOTENCY_KEY_MAX_LENGTH, idempotencyKeySchema } from './idempotency.js'
 import { notReadyReasonSchema, type NotReadyResponse } from './health.js'
 import type { RouteContract } from './route.js'
 import { apiRoutes, listApiRoutes } from './routes.js'
@@ -190,6 +192,28 @@ describe('apiRoutes', () => {
     }
   })
 
+  it('marks the station and mining commands idempotent, with 422 idempotency_key_reused', () => {
+    const idempotent = routes.filter(({ route }) => route.idempotent === true)
+    expect(idempotent.map(({ name }) => name)).toEqual([
+      'station.createBuilding',
+      'station.upgradeBuilding',
+      'mining.startOperation',
+      'mining.recallOperation',
+    ])
+    for (const { name, route } of routes) {
+      const declares422 = declaredSchema(route, 422) !== undefined
+      expect(declares422, name).toBe(route.idempotent === true)
+    }
+    for (const { name, route } of idempotent) {
+      expect(route.method, name).not.toBe('GET')
+      expect(declaredSchema(route, 422), name).toBe(idempotencyKeyReusedErrorSchema)
+      expect(
+        declaredSchema(route, 400)?.safeParse({ error: 'invalid_payload', details: [] }).success,
+        name,
+      ).toBe(true)
+    }
+  })
+
   it('requires details on invalid_payload', () => {
     expect(invalidPayloadErrorSchema.safeParse({ error: 'invalid_payload' }).success).toBe(false)
   })
@@ -212,5 +236,23 @@ describe('requestErrorResponses', () => {
     expect(
       requestErrorResponses[500].safeParse({ error: 'internal_error', message: 'boom' }).success,
     ).toBe(false)
+  })
+})
+
+describe('idempotencyKeySchema', () => {
+  it('accepts a UUID and any visible ASCII key up to the maximum length', () => {
+    expect(idempotencyKeySchema.safeParse('6f1c2a4e-8b0d-4c3e-9a57-2b8e1d0f4c11').success).toBe(
+      true,
+    )
+    expect(idempotencyKeySchema.safeParse('retry:build#1~').success).toBe(true)
+    expect(idempotencyKeySchema.safeParse('k'.repeat(IDEMPOTENCY_KEY_MAX_LENGTH)).success).toBe(
+      true,
+    )
+  })
+
+  it('refuses an empty or too long key, spaces, control and non-ASCII characters', () => {
+    for (const key of ['', 'k'.repeat(IDEMPOTENCY_KEY_MAX_LENGTH + 1), 'a, b', 'tab\tkey', 'clé']) {
+      expect(idempotencyKeySchema.safeParse(key).success, JSON.stringify(key)).toBe(false)
+    }
   })
 })

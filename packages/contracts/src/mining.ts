@@ -1,6 +1,11 @@
 import { z } from 'zod'
 import { requestUuidSchema } from './common.js'
-import { apiErrorSchema, invalidPayloadErrorSchema, unauthorizedErrorSchema } from './errors.js'
+import {
+  apiErrorSchema,
+  idempotencyKeyReusedErrorSchema,
+  invalidPayloadErrorSchema,
+  unauthorizedErrorSchema,
+} from './errors.js'
 import type { RouteContract } from './route.js'
 import { stationSnapshotResponseSchema } from './station.js'
 
@@ -31,12 +36,14 @@ export const miningRoutes = {
     path: '/v1/mining/operations',
     summary: 'Send a mining rig to an asteroid. Answers with the station snapshot.',
     body: startMiningOperationRequestSchema,
+    idempotent: true,
     responses: {
       200: stationSnapshotResponseSchema,
       400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
       404: apiErrorSchema(['station_not_found', 'asteroid_not_found']),
       409: apiErrorSchema(['no_available_mining_rig']),
+      422: idempotencyKeyReusedErrorSchema,
     },
   },
   recallOperation: {
@@ -45,12 +52,14 @@ export const miningRoutes = {
     summary: 'Recall a rig that is flying out or mining. Answers with the station snapshot.',
     params: miningOperationParamsSchema,
     body: recallMiningOperationRequestSchema,
+    idempotent: true,
     responses: {
       200: stationSnapshotResponseSchema,
       400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
       404: apiErrorSchema(['station_not_found', 'asteroid_not_found', 'operation_not_found']),
       409: apiErrorSchema(['operation_not_recallable']),
+      422: idempotencyKeyReusedErrorSchema,
     },
   },
 } as const satisfies Record<string, RouteContract>

@@ -1,6 +1,11 @@
 import { z } from 'zod'
 import { coordinateSchema, countSchema, entityIdSchema, isoDateTimeSchema } from './common.js'
-import { apiErrorSchema, invalidPayloadErrorSchema, unauthorizedErrorSchema } from './errors.js'
+import {
+  apiErrorSchema,
+  idempotencyKeyReusedErrorSchema,
+  invalidPayloadErrorSchema,
+  unauthorizedErrorSchema,
+} from './errors.js'
 import type { RouteContract } from './route.js'
 
 /**
@@ -135,6 +140,7 @@ export const stationRoutes = {
     path: '/v1/station/buildings',
     summary: 'Build a building in an empty slot (free and instant for now).',
     body: createStationBuildingRequestSchema,
+    idempotent: true,
     responses: {
       200: stationSnapshotResponseSchema,
       400: z.union([
@@ -144,6 +150,7 @@ export const stationRoutes = {
       401: unauthorizedErrorSchema,
       404: stationNotFoundErrorSchema,
       409: apiErrorSchema(['slot_occupied', 'building_type_already_exists']),
+      422: idempotencyKeyReusedErrorSchema,
     },
   },
   upgradeBuilding: {
@@ -152,12 +159,14 @@ export const stationRoutes = {
     summary: 'Start a building upgrade (free, finalised by a deferred event).',
     params: stationBuildingParamsSchema,
     body: upgradeStationBuildingRequestSchema,
+    idempotent: true,
     responses: {
       200: stationSnapshotResponseSchema,
       400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
       404: apiErrorSchema(['station_not_found', 'building_not_found']),
       409: apiErrorSchema(['building_already_upgrading']),
+      422: idempotencyKeyReusedErrorSchema,
     },
   },
 } as const satisfies Record<string, RouteContract>
