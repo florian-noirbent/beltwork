@@ -360,7 +360,8 @@ reactor) plus `18 * 1.11^9 = 46.045` kW, so 61 045 W, and a baseline of at least
 Until `P5-07` the rig dock's draw does not depend on the number of rigs, so the check never refuses
 a launch of a station with a built reactor, with water or without. A station without a reactor
 generates nothing, so the check refuses its launches; the starter station of D14 (`P2-07`) has a
-reactor, and until then a new player builds one before the first launch, as they build storage. From `P5-07` it can refuse a second rig to a dry station, or more
+reactor, so a new player can launch at once (before `P2-07` they had to build one first, as they
+built storage). From `P5-07` it can refuse a second rig to a dry station, or more
 rigs than a small reactor carries. It never stops a rig that is away.
 
 While `launch_power_check` is false, power refuses no launch and the baseline bound is not checked.

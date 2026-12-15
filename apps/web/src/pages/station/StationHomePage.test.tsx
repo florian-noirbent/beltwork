@@ -115,6 +115,7 @@ describe('StationHomePage', () => {
           type: 'fusion_reactor',
           level: 1,
           status: 'idle',
+          upgradeStartedAt: null,
           upgradeFinishAt: null,
           slotIndex: 1,
         },
@@ -142,6 +143,7 @@ describe('StationHomePage', () => {
           type: 'storage',
           level: 2,
           status: 'idle',
+          upgradeStartedAt: null,
           upgradeFinishAt: null,
           slotIndex: 1,
         },
@@ -176,6 +178,7 @@ describe('StationHomePage', () => {
           type: 'refinery',
           level: 1,
           status: 'idle',
+          upgradeStartedAt: null,
           upgradeFinishAt: null,
           slotIndex: 1,
         },
@@ -199,6 +202,7 @@ describe('StationHomePage', () => {
           type: 'scanner_survey',
           level: 1,
           status: 'idle',
+          upgradeStartedAt: null,
           upgradeFinishAt: null,
           slotIndex: 1,
         },
@@ -278,12 +282,13 @@ describe('StationHomePage camera', () => {
     return fill[2] / track[2]
   }
 
-  function buildUpgradingBuilding(upgradeFinishAt: string) {
+  function buildUpgradingBuilding(upgradeStartedAt: string, upgradeFinishAt: string) {
     return {
       id: 'building-1',
       type: 'storage',
       level: 1,
       status: 'upgrading' as const,
+      upgradeStartedAt,
       upgradeFinishAt,
       slotIndex: 1,
     }
@@ -362,23 +367,27 @@ describe('StationHomePage camera', () => {
     stubCanvasViewport({ width: 800, height: 600 })
     stubLoadedImages()
     const spies = captureCanvasDrawing()
-    // Upgrades take 60 s, so finishing in 30 s means half done.
+    // A 120 s upgrade that started 90 s ago is three quarters done.
+    const startedAt = new Date(Date.now() - 90_000).toISOString()
     const finishAt = new Date(Date.now() + 30_000).toISOString()
-    renderWithState(buildBaseState({ buildings: [buildUpgradingBuilding(finishAt)] }))
+    renderWithState(buildBaseState({ buildings: [buildUpgradingBuilding(startedAt, finishAt)] }))
 
-    expect(getDrawnUpgradeProgress(spies)).toBeCloseTo(0.5)
+    expect(getDrawnUpgradeProgress(spies)).toBeCloseTo(0.75)
 
     // Move the clock without running the 250 ms ticker, then redraw through a zoom.
     vi.setSystemTime(Date.now() + 6_000)
     fireEvent.wheel(getStationCanvas(), { deltaY: -100, clientX: 400, clientY: 300 })
 
-    expect(getDrawnUpgradeProgress(spies)).toBeCloseTo(0.6)
+    expect(getDrawnUpgradeProgress(spies)).toBeCloseTo(0.8)
   })
 
   it('redraws upgrade progress every 250 ms only while a building is upgrading', () => {
     vi.useFakeTimers()
     stubCanvasViewport({ width: 800, height: 600 })
-    const upgradingBuilding = buildUpgradingBuilding(new Date(Date.now() + 60_000).toISOString())
+    const upgradingBuilding = buildUpgradingBuilding(
+      new Date().toISOString(),
+      new Date(Date.now() + 60_000).toISOString(),
+    )
     const view = renderWithState(buildBaseState({ buildings: [upgradingBuilding] }))
 
     const drawsBeforeTicks = countCanvasDraws()
@@ -393,7 +402,14 @@ describe('StationHomePage camera', () => {
             element={
               <StationContext.Provider
                 value={buildBaseState({
-                  buildings: [{ ...upgradingBuilding, status: 'idle', upgradeFinishAt: null }],
+                  buildings: [
+                    {
+                      ...upgradingBuilding,
+                      status: 'idle',
+                      upgradeStartedAt: null,
+                      upgradeFinishAt: null,
+                    },
+                  ],
                 })}
               >
                 <CatalogTestProvider>

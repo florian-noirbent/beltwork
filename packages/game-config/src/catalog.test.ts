@@ -19,7 +19,12 @@ describe('parseGameCatalog', () => {
     expect(catalog.hubsById.get('tranquility_relay')?.operator).toBe('moon')
     expect(catalog.config.newStation.startup_resources[0]).toEqual({
       resource_key: 'water',
-      amount: 100,
+      amount: 200,
+    })
+    expect(catalog.config.newStation.startup_buildings[0]).toEqual({
+      building_id: 'fusion_reactor',
+      slot_index: 1,
+      level: 1,
     })
   })
 

@@ -1,8 +1,30 @@
 {
+  "startup_buildings": [
+    {
+      "building_id": "fusion_reactor",
+      "slot_index": 1,
+      "level": 1
+    },
+    {
+      "building_id": "storage",
+      "slot_index": 2,
+      "level": 1
+    },
+    {
+      "building_id": "scanner_survey",
+      "slot_index": 3,
+      "level": 1
+    },
+    {
+      "building_id": "mining_docks",
+      "slot_index": 4,
+      "level": 1
+    }
+  ],
   "startup_resources": [
     {
       "resource_key": "water",
-      "amount": 100
+      "amount": 200
     },
     {
       "resource_key": "metals",

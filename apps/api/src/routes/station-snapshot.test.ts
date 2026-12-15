@@ -11,10 +11,11 @@ import { buildTestServer } from '../test/testServer.js'
  * order, number format, sort order or derived value shows up here. Roadmap item `P1-09` changed
  * the inventory amounts of the fixture to whole units, since the column holds no other. Roadmap
  * item `P2-03` took the buildable list from the catalog, in config order, and gave each entry the
- * cost, duration and unmet prerequisites of its construction, and roadmap item `P3-04` added the
- * `factory_job` of each building, `null` in this fixture. Roadmap item `P5-02` added the docks'
- * mining rate of the station and the mining rate of each operation. The rest of the body is as
- * recorded.
+ * cost, duration and unmet prerequisites of its construction, roadmap item `P3-04` added the
+ * `factory_job` of each building, `null` in this fixture, and roadmap item `P2-04` added the
+ * `upgrade_started_at` and the `next_level` of each building. Roadmap item `P5-02` added the
+ * docks' mining rate of the station and the mining rate of each operation. The rest of the body
+ * is as recorded.
  * `<station-id>` stands for the id of the station that the guest start creates.
  */
 const EXPECTED_BODY = [
@@ -22,9 +23,12 @@ const EXPECTED_BODY = [
   '"inventory":[{"resource_key":"carbon_materials","amount":0},{"resource_key":"metal_plates","amount":12},',
   '{"resource_key":"metals","amount":9007199254740991},{"resource_key":"water","amount":40}],',
   '"buildings":[',
-  '{"id":"00000000-0000-4000-8000-000000000101","building_type":"mining_docks","level":3,"status":"idle","upgrade_finish_at":null,"slot_index":1,"factory_job":null},',
-  '{"id":"00000000-0000-4000-8000-000000000102","building_type":"refinery","level":2,"status":"upgrading","upgrade_finish_at":"2026-03-11T18:01:30.000Z","slot_index":4,"factory_job":null},',
-  '{"id":"00000000-0000-4000-8000-000000000103","building_type":"storage","level":1,"status":"idle","upgrade_finish_at":null,"slot_index":10,"factory_job":null}],',
+  '{"id":"00000000-0000-4000-8000-000000000101","building_type":"mining_docks","level":3,"status":"idle","upgrade_started_at":null,"upgrade_finish_at":null,"slot_index":1,"factory_job":null,',
+  '"next_level":{"level":4,"cost":[{"resource_key":"metals","amount":349},{"resource_key":"conductors","amount":82},{"resource_key":"carbon_materials","amount":123}],"duration_sec":644,"unmet_prerequisites":[{"building_type":"scanner_survey","level":1,"current_level":0}]}},',
+  '{"id":"00000000-0000-4000-8000-000000000102","building_type":"refinery","level":2,"status":"upgrading","upgrade_started_at":"2026-03-11T18:00:30.000Z","upgrade_finish_at":"2026-03-11T18:01:30.000Z","slot_index":4,"factory_job":null,',
+  '"next_level":{"level":3,"cost":[{"resource_key":"metals","amount":175},{"resource_key":"conductors","amount":63},{"resource_key":"carbon_materials","amount":50}],"duration_sec":404,"unmet_prerequisites":[{"building_type":"life_support","level":1,"current_level":0}]}},',
+  '{"id":"00000000-0000-4000-8000-000000000103","building_type":"storage","level":1,"status":"idle","upgrade_started_at":null,"upgrade_finish_at":null,"slot_index":10,"factory_job":null,',
+  '"next_level":{"level":2,"cost":[{"resource_key":"metals","amount":78},{"resource_key":"carbon_materials","amount":39}],"duration_sec":168,"unmet_prerequisites":[]}}],',
   '"mining_rig_capacity":2,',
   '"docks_mining_rate_units_per_min":71.286,',
   '"active_mining_operations":[',

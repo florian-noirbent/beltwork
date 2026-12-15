@@ -92,9 +92,11 @@ export const buildStationBuilding = fixtureBuilder(stationBuildingSchema, {
   building_type: 'fusion_reactor',
   level: 1,
   status: 'idle',
+  upgrade_started_at: null,
   upgrade_finish_at: null,
   slot_index: 1,
   factory_job: null,
+  next_level: null,
 })
 
 /** A building the station can build at once: no unmet prerequisite. */

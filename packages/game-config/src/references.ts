@@ -116,6 +116,66 @@ export const startupResourcesExist: ReferenceRule = {
   },
 }
 
+export const startupBuildingsExist: ReferenceRule = {
+  name: 'startup-buildings-exist',
+  description:
+    'Every startup building in new-station.json names a building, at a level that building can reach.',
+  check(config) {
+    const buildings = buildingIds(config)
+    const maxLevelById = new Map(config.buildings.buildings.map((b) => [b.id, b.max_level]))
+    return config.newStation.startup_buildings.flatMap((startup, index): GameConfigIssue[] => {
+      if (!buildings.has(startup.building_id)) {
+        return [
+          {
+            file: FILE.newStation,
+            path: ['startup_buildings', index, 'building_id'],
+            message: buildings.unknown(startup.building_id),
+          },
+        ]
+      }
+      const maxLevel = maxLevelById.get(startup.building_id) ?? 0
+      if (startup.level > maxLevel) {
+        return [
+          {
+            file: FILE.newStation,
+            path: ['startup_buildings', index, 'level'],
+            message: `${startup.building_id} level ${startup.level} is above its max_level ${maxLevel}`,
+          },
+        ]
+      }
+      return []
+    })
+  },
+}
+
+export const startupBuildingPrerequisitesMet: ReferenceRule = {
+  name: 'startup-building-prerequisites-met',
+  description:
+    'The startup buildings of new-station.json, at their levels, meet the prerequisites of each other.',
+  check(config) {
+    const startupLevels = new Map(
+      config.newStation.startup_buildings.map((startup) => [startup.building_id, startup.level]),
+    )
+    const buildingsById = new Map(
+      config.buildings.buildings.map((building) => [building.id, building]),
+    )
+    return config.newStation.startup_buildings.flatMap((startup, index) => {
+      // An unknown building has no prerequisites to check: startup-buildings-exist reports it.
+      const required = buildingsById.get(startup.building_id)?.unlock_prereqs.buildings_required
+      return (required ?? [])
+        .filter((requirement) => {
+          const { buildingId, level } = parseBuildingRequirement(requirement)
+          return (startupLevels.get(buildingId) ?? 0) < level
+        })
+        .map((requirement) => ({
+          file: FILE.newStation,
+          path: ['startup_buildings', index, 'building_id'],
+          message: `${startup.building_id} requires ${requirement}, which the startup buildings do not meet`,
+        }))
+    })
+  },
+}
+
 export const asteroidCompositionResourcesExist: ReferenceRule = {
   name: 'asteroid-composition-resources-exist',
   description: 'Every resource in an asteroid template composition is defined.',
@@ -735,6 +795,8 @@ export const assetIdsUnique: ReferenceRule = {
 /** Every reference rule, in the order they run. */
 export const REFERENCE_RULES: readonly ReferenceRule[] = [
   startupResourcesExist,
+  startupBuildingsExist,
+  startupBuildingPrerequisitesMet,
   asteroidCompositionResourcesExist,
   buildingResourcesExist,
   buildingPrerequisitesExist,

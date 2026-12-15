@@ -1408,9 +1408,10 @@ sink, it needs only the kernel, and `buildings.json` already carries the numbers
   building with `placeBuilding` or `insertBuilding`, and sets amounts with
   `setStationInventory`; `buildStorage`, `buildReactor` and `buildLaunchSupport` (from `P4-03`)
   place built storage and a built reactor the same way, and the production route tests place
-  their refinery and assembler. Until `P2-07` gives new stations a starter kit that affords more,
-  the starting resources pay for life support only, so a new player cannot reach storage, a
-  reactor, mining docks or a refinery, and launches no rig.
+  their refinery and assembler. Until `P2-07` gave new stations their pre-built core, the starting
+  resources paid for life support only, so a new player could not reach storage, a reactor,
+  mining docks or a refinery, and launched no rig. Since `P2-07` the test server's new station
+  still starts bare (`test/testGameConfig.ts`), so these tests keep placing what they need.
 - **Files:** `packages/domain/src/station/commands/build.ts`, `routes/station.routes.ts`,
   `station.service.ts`, contracts.
 - **Acceptance:** Route tests for each error and the success path, including completion after the
@@ -1422,6 +1423,28 @@ sink, it needs only the kernel, and `buildings.json` already carries the numbers
 
 - **Scope:** Same treatment for `PATCH /v1/station/buildings/:buildingId`. Remove
   `BUILDING_UPGRADE_DURATION_MS`. Add `max_level_reached`.
+- **As built:** `upgradeStationBuilding` (`packages/domain/src/station/commands/upgrade.ts`)
+  refuses, in this order, a building the station does not have (`building_not_found`), a building
+  that runs a job of its own (`building_under_construction` at level 0, the code the production
+  commands already used, and `building_already_upgrading` above, which no longer covers a
+  construction), the first blocker of `constructionBlockers` for the next level
+  (`max_level_reached`, new, then `prerequisite_not_met`, then `construction_queue_full`) and a
+  station that does not hold the cost of the next level (`insufficient_resources`). On success it
+  takes that cost and starts the upgrade, which finishes `constructionDurationMs(definition,
+level + 1)` later. It reads the definitions of every building of the catalog, so a type that is
+  no longer `enabled` can still be upgraded; a building whose type has no definition throws
+  `invalid_station_state` (`500`). `resourceShortfall` and the debit (`debitCost`) moved from the
+  build command to `station/commands/cost.ts`, shared by both commands. The API constant
+  `BUILDING_UPGRADE_DURATION_MS` and the web client's copy of it are gone: each building of the
+  snapshot carries `upgrade_started_at` beside `upgrade_finish_at`, from which the canvas draws the
+  progress, and `next_level` (the level after `level` with its `cost`, `duration_sec` and
+  `unmet_prerequisites`, the fields of a buildable entry; `null` at `max_level`), which the panels
+  of `P2-06` can show. The route tests are in `routes/station-upgrade.routes.test.ts`; tests of
+  other features that upgrade give the station `TEST_UPGRADE_FUNDS` and read durations with
+  `testConstruction` (`test/stationFixtures.ts`), and the settle tests that need a second timed
+  change while an upgrade runs store it directly, since the queue refuses a second upgrade.
+  `docs/architecture.md` sections 4.3 (snapshot) and 4.4 (build and upgrade rules) were rewritten
+  without the word "temporary".
 - **Files:** `packages/domain/src/station/commands/upgrade.ts`, `station.service.ts`, routes.
 - **Acceptance:** Route tests for cost, duration by level, cap and queue. `docs/route.md` and
   `docs/architecture.md` section 4.3 rewritten without the word "temporary".
@@ -1458,6 +1481,41 @@ sink, it needs only the kernel, and `buildings.json` already carries the numbers
   machine of `P5-01`. `P5-02` left the haul as it was (`min(cargo, units left)`) and made the
   mining time depend on the docks level and the asteroid's yield: the scenario times the mining
   phase of a round trip at `miningRateUnitsPerMin` of `packages/domain/src/mining/rate.ts`.
+- **As built:** `new-station.json` gains `startup_buildings`, each a `building_id`, a `slot_index`
+  and a `level`: the fusion reactor, storage, the scanner and the mining docks, at level 1 in slots
+  1 to 4. The schema refuses a building or a slot listed twice, and two reference rules check that
+  each startup building exists at a level it can reach (`startup-buildings-exist`) and that the
+  startup buildings meet each other's prerequisites (`startup-building-prerequisites-met`). The
+  API checks at boot that every slot is one of the `STATION_SLOT_COUNT` slots
+  (`assertStartupBuildingSlots` in `apps/api/src/game-config.ts`, which `loadApiGameConfig` runs
+  through the new `apiGameConfigFromCatalog`). `createStationForPlayer` inserts the startup
+  buildings, built and idle, in the station's creation transaction; it schedules no wake event,
+  which the first settle does. No migration: stations created before this item keep their
+  buildings (section 3.8). The starting water rises from 100 to 200, so the kit (still 50 metals,
+  25 conductors and 15 carbon materials) pays for life support, the prerequisite of the refinery
+  that the core lacks, and keeps the reactor and life support burning until the first rig comes
+  home; the other values are unchanged and remain working values for `P4-08` and `P7-12` (D33).
+  The scenario plays the mining state machine of `P5-01` through `simulateStation`, which did not
+  exist when this item was written, instead of computing round trips beside it: the player builds
+  the next building of its plan (the missing prerequisites of the refinery, then the refinery) as
+  soon as the station pays for it, sends every free rig to an asteroid of the most frequent
+  template at the expected distance to the nearest one (559 map units), and lets the station run
+  to its next change. The budget is 20 minutes, which `gameconfig/README.md` records as the
+  pacing target; with the current config the refinery is built after about 17 minutes, and a run
+  with a refinery three times as costly misses the budget. The target is not a config value,
+  since nothing in the game reads it: it is the constant `REFINERY_BUDGET_MS` of the scenario
+  test, stated in the README. Like the values it guards, it is a working value that the
+  balancing pass (`P7-12`) owns and may change with them. An item that retunes values before
+  that pass (`P4-08`, `P5-02`, `P3-09`) keeps the scenario within the target and does not move
+  it. The scenarios load the config with
+  `@beltwork/game-config/loader`, so `packages/domain/test` has its own `tsconfig.json` with the
+  Node types, the ESLint block `beltwork/domain-scenarios` allows that import there, and the
+  domain's Vitest config resolves the workspace sources as the API's does. The API test server
+  keeps a bare new station: `test/testGameConfig.ts` injects the repository config without startup
+  buildings, so the tests of other features still place exactly what they need, and
+  `routes/starter-station.routes.test.ts` runs on the repository config as it is: a new station
+  has its core and its kit, launches a rig at once, pays for life support, and from its first
+  read burns the water of its reactor since the creation instant and has its wake event.
 - **Files:** `gameconfig/new-station.json`, `packages/game-config`, `station.service.ts`
   (`createStationForPlayer`), `packages/domain/test/scenarios/first-hour.test.ts`.
 - **Acceptance:** The scenario test passes and fails if costs are raised beyond the budget. A
@@ -1541,7 +1599,7 @@ cycles in memory in time order, so no database event exists per cycle.
   remainder of zero is not stored in `outputRemainders`, and a batch that completes drops its
   remainders (ADR-0006, section 3). `removeUnrunnableFactoryJobs` removes a job whose
   blueprint the config no longer runs in its building; the simulation throws
-  `invalid_station_state` for such a job. Factory changes write no journal entry: `P3-07` adds
+  `invalid_station_state` for such a job. Factory changes wrote no journal entry: `P3-07` added
   them. `nextChangeAt` still reports every cycle end, so the wake event is due at each one until
   `P3-08` separates the wake instant: the wake may be due later than the next change of the state
   when no one outside the station sees the changes before it (ADR-0003, section 3, amended). The
@@ -1609,7 +1667,7 @@ cycles in memory in time order, so no database event exists per cycle.
   `factory_jobs` columns; the body schema only asks for a whole number of at least 1. The start
   pass is not called by each command: the settle use case runs `runStartPass` after every
   command (`application/settle-station.ts`), so the build and upgrade commands, and those that
-  replace them, get it too, and the entries it will return from `P3-07` reach the journal. The
+  replace them, get it too, and the entries it returns since `P3-07` reach the journal. The
   rig-returned handler needs nothing more: with `P5-09`, which merged first, a rig's return is a
   term of the simulation that credits the cargo before the start pass of the same instant, so the
   `startPassOnly` settle that the branch first added after the handler was dropped at the merge.
@@ -1671,11 +1729,41 @@ cycles in memory in time order, so no database event exists per cycle.
 
 ### P3-07 Production in the journal
 
-- **Scope:** Replace the hard-coded `JOURNAL_EVENT_TYPE_VALUES` with a registry. Add entries for
+- **Scope:** Replace the hard-coded `JOURNAL_EVENT_TYPES` with a registry. Add entries for
   batch finished and factory blocked, as `StationJournalEntry` kinds that the factory terms of
   `P3-02` return (from the fast path `skipAhead` as well) and that the settle use case turns into
   rows. Entries are written on state change only, so a long absence produces one line per change,
   not one per cycle.
+- **As built:** the registry is `JOURNAL_EVENT_TYPE_REGISTRY` (`packages/contracts/src/journal.ts`),
+  an object from each journal event type to its definition, today its `label`, in the order of
+  the journal page's filter chips. `JournalEventType` is its key type, and `JOURNAL_EVENT_TYPES`
+  (the values of the `event_type` filter) its keys, so the filter, the type of the rows the settle
+  writes (`StationJournalRecord.eventType`) and the web client's labels all come from it. It holds
+  the six earlier types, those of the trade trips of `P6-13` included, and two new ones:
+  `station.factory.batch.finished.v1` and `station.factory.blocked.v1`. The web client reads the
+  labels through `features/journal/journalEventTypes.ts`, which replaces the filter list of
+  `JournalPage` and the label function of the banners; the banners of trade trips now say `Trade
+arrival` and `Trade return`, the page's labels, instead of `Trade`. The domain kinds are
+  `factory_batch_finished` (dated at the end of the batch's last cycle, with the cycles run) and
+  `factory_blocked` (dated at the start pass that blocked the job, with the reason). `FactoryFloor`
+  writes them, so the per-instant terms, the fast path `skipAhead` and `runStartPass` return the
+  same entries; a blocked entry is written when a job becomes blocked or its reason changes, never
+  while it stays blocked, so a job blocked by the command that placed it without inputs gets one
+  too. A job that resumes and blocks again writes one entry per block, so a factory that a slower
+  one feeds writes one each time it waits: with the test rules, a level 10 assembler fed by a
+  level 1 refinery writes 386 entries in 8 hours for 540 cycles, which a test of
+  `simulate-factory.test.ts` states as a known gap. The acceptance below holds for a job with
+  enough inputs and for factories of the same level, where the refinery is the faster one.
+  Nothing summarises the waits yet: that needs a rule for what one line stands for, which is the
+  summary of an oscillating condition that `P4-07` builds, so `P4-07` now names this case. No
+  player meets it before then, since the web client has no factory panel until `P3-06`. The
+  banner of a `warning` entry, such as a blocked job, reads `Needs attention` beside its badge
+  instead of `Completion registered` (`journalBannerTagline`). The settle use case
+  needed no change beyond its comments: it already wrote the entries of the simulation and of the
+  start pass. The API maps the new kinds in `application/factory-journal-records.ts` (a batch is
+  `important`, a block a `warning`). `services/journal.service.ts` lost the unused
+  `createPlayerJournalEntry`, which wrote any event type string, and `routes/journal.routes.ts`
+  needed no change, since its filter is the contract's.
 - **Files:** `packages/domain/src/station/journal.ts` and the factory terms, the settle use case,
   `services/journal.service.ts`, `routes/journal.routes.ts`, contracts,
   `apps/web/src/pages/JournalPage.tsx`.
@@ -1798,10 +1886,10 @@ is what creates trade.
   refuses with `storage_full` after the rig and asteroid checks, and the mining command
   (`services/mining.service.ts`) passes `isStationOverCapacity` of the settled station. The
   contracts add `storage_full` (`409`) to the launch route. A station without storage has no
-  capacity, so until the starter station of `P2-07` a new player must build storage before the
-  first launch; the API tests that launch a rig build it first (`test/stationFixtures.ts`). The
-  web client's asteroid panel names the cause of a launch refused with `storage_full`, since that
-  is what a new player's first launch meets; the capacity itself is shown from `P4-06`. The
+  capacity, so until the starter station of `P2-07` a new player had to build storage before the
+  first launch. The API tests that launch a rig place it first (`test/stationFixtures.ts`), on a
+  test station that still starts bare after `P2-07`. The web client's asteroid panel names the
+  cause of a launch refused with `storage_full`; the capacity itself is shown from `P4-06`. The
   property tests use a small storage (3 m3 plus 1 m3 per level) so that about half of the stations
   are over capacity, and check that no cycle starts over capacity and that a delivery is never
   reduced; the benchmark station has a storage of 10 000 m3 and runs about as fast as before.
@@ -1865,8 +1953,9 @@ is what creates trade.
   roles, the baseline at most the level 1 generation, and the 61 045 W bound. The repository
   loads and saves each row's `consumption_remainder`. The launch refusal
   `insufficient_power` (`409`) comes after `storage_full`. A station without a reactor generates
-  nothing, so until the starter station of `P2-07` a new player builds a reactor before the first
-  launch, as they build storage; the API tests do (`buildLaunchSupport` and `seedMiningStation`).
+  nothing, so until the starter station of `P2-07` a new player had to build a reactor before the
+  first launch, as they built storage; the API tests, whose station still starts bare, place one
+  (`buildLaunchSupport` and `seedMiningStation`).
   A rig's return credits its cargo inside the simulation (`P5-09`), so the settle that brings it
   home writes the wake row at the dry and fits instants that the cargo moves, with no second
   settle. The web asteroid panel names the cause of the refusal. Tests:
@@ -1930,11 +2019,16 @@ is what creates trade.
 ### P4-07 Constraint warnings in the journal
 
 - **Scope:** `warning` entries when throttling starts, storage goes over capacity or water runs
-  out, and `info` entries when the condition clears. Written on transitions only.
+  out, and `info` entries when the condition clears. Written on transitions only. Summarise an
+  oscillating condition, and with the same rule the `factory_blocked` entries of `P3-07`: a
+  factory that a slower one feeds blocks and resumes at almost every cycle and writes one entry
+  per wait today (386 in 8 hours in the test that `P3-07` left in `simulate-factory.test.ts`,
+  which this item replaces). The summary must keep the journal of a settle independent of where
+  the settle stops, as the entries of `P3-07` are.
 - **Files:** `packages/domain/src/station/journal.ts` (new entry kinds), the terms that write
-  them, journal registry.
+  them, `packages/domain/src/station/factory-floor.ts`, journal registry.
 - **Acceptance:** Test: an oscillating condition over a long absence is summarised, not listed
-  cycle by cycle.
+  cycle by cycle, and so are the waits of a factory that a slower one feeds.
 - **Depends on:** P4-04, P3-07. **Lane:** D.
 
 ### P4-08 Balance pass on constraints
@@ -1944,7 +2038,7 @@ is what creates trade.
   starter station runs one factory comfortably and a second one needs investment. The starter
   station of D14 has no radiators, and without them a factory runs at the efficiency floor
   (ADR-0007, example 1, row e), so the numbers or the first steps must account for it. Retune
-  water: today the reactor alone burns 180 water per hour against a 100-water kit and about 90
+  water: today the reactor alone burns 180 water per hour against a 200-water kit and about 90
   water per rig trip, so pick burn rates, the baseline output and the starting water such that
   normal play keeps the reactor fed with a fraction of the mining income. Encode all of this as
   scenario tests, including an offline one: a station left alone for 7 days with a continuous job
@@ -2127,8 +2221,10 @@ multiplies its importance.
   the multiplier for the launch and the snapshot) and each active operation its
   `mining_rate_units_per_min`. The asteroid panel shows the rate a rig sent now would get (the
   docks' rate times the yield multiplier of the map, with the server's rounding), and the operation
-  card the rate its launch fixed. The first-hour scenario of `P2-07` is not on master yet, so its
-  item text now says how it times mining. The `scanner_integration` block and the scanner stats are
+  card the rate its launch fixed. The first-hour scenario of `P2-07` launches with the docks'
+  multiplier at their level and the template's yield multiplier, so its mining phase runs at the
+  stored rate (60 units per minute on common chondrite with level 1 docks, as before: the refinery
+  still comes within the 20-minute budget). The `scanner_integration` block and the scanner stats are
   left to `P5-03` (D18). Tests: the table of hauls by template and docks level in
   `mining/rate.test.ts`, rate tests in `transitions.test.ts`, varied rates in the property tests,
   `game-config-mining.test.ts` (the domain copies against the real config),
@@ -3468,9 +3564,10 @@ owner confirmed (D32, point 4).
   (`createStationPorts` builds both), reads the balances through it (zero for a player without
   accounts), and posts one `transit_release` transaction per arrived trip. Its save refuses a trip
   that it did not load, so `P6-05` extends it to insert its trip rows (or writes them after the
-  save) and posts the commit's own transaction. The journal registry of `P3-07` does not exist yet:
-  the event types `station.trade.trip.arrived.v1` and `station.trade.trip.returned.v1` join
-  `JOURNAL_EVENT_TYPES` in the contracts and the journal page's filters. Tests insert trips with
+  save) and posts the commit's own transaction. The event types `station.trade.trip.arrived.v1`
+  and `station.trade.trip.returned.v1` joined `JOURNAL_EVENT_TYPES` in the contracts and the
+  journal page's filters, since the journal registry of `P3-07` did not exist yet; `P3-07` moved
+  them into it with the other types. Tests insert trips with
   `test/tradeTripFixtures.ts`, which also posts the commit's ledger transaction;
   `services/trade-trip-settle.test.ts` holds the acceptance tests with the API, and
   `station/simulate.property.test.ts` the split invariance with a trip and an upgrade, and with a

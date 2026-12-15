@@ -30,6 +30,7 @@ export function toStationSnapshot(payload: StationSnapshotResponse): StationSnap
       type: building.building_type,
       level: building.level,
       status: building.status,
+      upgradeStartedAt: building.upgrade_started_at,
       upgradeFinishAt: building.upgrade_finish_at,
       slotIndex: building.slot_index,
     })),

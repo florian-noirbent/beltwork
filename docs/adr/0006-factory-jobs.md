@@ -342,7 +342,9 @@ blocked. At 12:01:20.358 the refinery adds `floor(6 * 1020 / 1000) = 6` coolant 
   `nextChangeAt` reports every cycle end, and the wake instant is a second value that `P3-08`
   adds (ADR-0003, section 3, amended). Until then the wake is due at each cycle end.
 - **The journal records changes, not cycles.** A batch that completes and a job that becomes
-  blocked are journal entries. Each cycle is not (`P3-07`).
+  blocked are journal entries. Each cycle is not (`P3-07`). As built, a job that resumes and
+  blocks again writes one entry for each block, so a factory that a slower one feeds writes almost
+  one per cycle; `P4-07` summarises them.
 - **`factory_jobs` is reshaped by `P3-03`.** It needs `status`, `blocked_reason`,
   `cycle_started_at`, `cycle_duration_ms`, `cycle_output_permille`, `cycles_completed`,
   `target_cycles` and one remainder per output line (`output_remainder`), and at most one row per

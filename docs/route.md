@@ -105,11 +105,11 @@ Contracts: `apiRoutes.station` (`packages/contracts/src/station.ts`). Every rout
 commands, `createBuilding` and `upgradeBuilding`, are idempotent: they take an optional
 `Idempotency-Key` header and also return `422 idempotency_key_reused` (section 1.10).
 
-| Method  | Path                                | Contract          | Purpose                                              | Input schemas                                                                    | Errors                                                                                                                                                                                                                                                            |
-| ------- | ----------------------------------- | ----------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`   | `/v1/station`                       | `getStation`      | Settle the station and return its snapshot.          | none                                                                             | `404 station_not_found`                                                                                                                                                                                                                                           |
-| `POST`  | `/v1/station/buildings`             | `createBuilding`  | Start a construction in an empty slot.               | body `createStationBuildingRequestSchema`                                        | `400 invalid_payload \| unsupported_building_type \| invalid_slot_index`, `404 station_not_found`, `409 slot_occupied \| building_type_already_exists \| prerequisite_not_met \| construction_queue_full \| insufficient_resources`, `422 idempotency_key_reused` |
-| `PATCH` | `/v1/station/buildings/:buildingId` | `upgradeBuilding` | Start an upgrade (free, completes after 60 seconds). | params `stationBuildingParamsSchema`, body `upgradeStationBuildingRequestSchema` | `400 invalid_payload`, `404 station_not_found \| building_not_found`, `409 building_already_upgrading`, `422 idempotency_key_reused`                                                                                                                              |
+| Method  | Path                                | Contract          | Purpose                                                  | Input schemas                                                                    | Errors                                                                                                                                                                                                                                                                |
+| ------- | ----------------------------------- | ----------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`   | `/v1/station`                       | `getStation`      | Settle the station and return its snapshot.              | none                                                                             | `404 station_not_found`                                                                                                                                                                                                                                               |
+| `POST`  | `/v1/station/buildings`             | `createBuilding`  | Start a construction in an empty slot.                   | body `createStationBuildingRequestSchema`                                        | `400 invalid_payload \| unsupported_building_type \| invalid_slot_index`, `404 station_not_found`, `409 slot_occupied \| building_type_already_exists \| prerequisite_not_met \| construction_queue_full \| insufficient_resources`, `422 idempotency_key_reused`     |
+| `PATCH` | `/v1/station/buildings/:buildingId` | `upgradeBuilding` | Start the upgrade of a built building to its next level. | params `stationBuildingParamsSchema`, body `upgradeStationBuildingRequestSchema` | `400 invalid_payload`, `404 station_not_found \| building_not_found`, `409 building_under_construction \| building_already_upgrading \| max_level_reached \| prerequisite_not_met \| construction_queue_full \| insufficient_resources`, `422 idempotency_key_reused` |
 
 Every route of this section settles the station before it answers (ADR-0003): in one transaction
 it locks the station, brings it to the clock time, applies the command if there is one, saves the
@@ -168,6 +168,31 @@ the second sees the first's construction and debit: they cannot both spend the s
 }
 ```
 
+The upgrade starts the construction of the building's next level (ADR-0005), by the same rules as
+a build. The checks run in this order, in the settle, at the clock time, by the command
+(`upgradeStationBuilding` in `packages/domain/src/station/commands/upgrade.ts`):
+
+1. the station has a building with this id, or `404 building_not_found`;
+2. the building runs no job of its own: not under construction (`409 building_under_construction`)
+   and not upgrading (`409 building_already_upgrading`);
+3. the next level is not above the building's `max_level`, or `409 max_level_reached`;
+4. the station meets every prerequisite of the building, or `409 prerequisite_not_met`. Levels never
+   go down, so this fails only when the config raised a prerequisite after the building was built;
+5. no construction or upgrade of another building runs on the station (decision D4), or
+   `409 construction_queue_full`;
+6. the inventory holds the cost of the next level, or `409 insufficient_resources`.
+
+A building whose type is no longer `enabled` in `gameconfig/buildings.json` can still be upgraded:
+the flag only governs new buildings. The cost and the time of level `n` are `base_build_cost` and
+`base_build_time_sec` times `upgrade_curve.cost_multiplier_per_level ^ (n - 1)` and
+`upgrade_curve.time_multiplier_per_level ^ (n - 1)`, each rounded up to a whole unit or second;
+the snapshot shows them as the building's `next_level`. On success the cost leaves the inventory
+at once, and the building keeps its level until the finish. The first settle at or after that
+instant raises the level by one and writes a journal entry of type
+`station.building.upgrade.finalize.v1`, dated at the finish. Credits are never part of the cost
+(decision D8). Two upgrades of one station run one after the other under the station lock, so the
+second sees the first's running upgrade and debit.
+
 ### Station Snapshot Response Shape
 
 `stationSnapshotResponseSchema`, used by:
@@ -192,15 +217,27 @@ the second sees the first's construction and debit: they cannot both spend the s
       "building_type": "mining_docks",
       "level": 2,
       "status": "upgrading",
+      "upgrade_started_at": "2025-12-31T23:53:30.000Z",
       "upgrade_finish_at": "2026-01-01T00:01:00.000Z",
       "slot_index": 1,
-      "factory_job": null
+      "factory_job": null,
+      "next_level": {
+        "level": 3,
+        "cost": [
+          { "resource_key": "metals", "amount": 218 },
+          { "resource_key": "conductors", "amount": 52 },
+          { "resource_key": "carbon_materials", "amount": 77 }
+        ],
+        "duration_sec": 450,
+        "unmet_prerequisites": []
+      }
     },
     {
       "id": "building-uuid-2",
       "building_type": "refinery",
-      "level": 3,
+      "level": 10,
       "status": "idle",
+      "upgrade_started_at": null,
       "upgrade_finish_at": null,
       "slot_index": 3,
       "factory_job": {
@@ -211,7 +248,8 @@ the second sees the first's construction and debit: they cannot both spend the s
         "cycles_completed": 4,
         "cycle_started_at": "2026-01-01T00:03:11.328Z",
         "cycle_finish_at": "2026-01-01T00:03:59.160Z"
-      }
+      },
+      "next_level": null
     }
   ],
   "buildable_buildings": [
@@ -254,9 +292,15 @@ Notes:
 - `inventory` is ordered by `resource_key`. `amount` is a whole number of units, at least 0
   (ADR-0004).
 - `buildings` is ordered by `slot_index`. `status` is `constructing`, `idle` or `upgrading`;
-  `upgrade_finish_at` is set only while constructing or upgrading, to the instant the building
-  reaches its next level: the construction time of level 1 after a build order, 60 seconds after
-  an upgrade order. A building under construction has `level` 0.
+  `upgrade_started_at` and `upgrade_finish_at` are set only while constructing or upgrading, to the
+  order and to the instant the building reaches its next level, the time of that level after the
+  order. A building under construction has `level` 0.
+- `next_level` is the level after the building's `level`, with what reaching it takes, in the
+  fields of a buildable entry (`cost`, `duration_sec`, `unmet_prerequisites`). While the building
+  is constructing or upgrading it is the level the running job reaches, whose cost was taken at
+  the order; otherwise it is the level an upgrade would start. It is `null` when the building is at
+  its `max_level` (the refinery at level 10 in the example) or when its type is no longer in
+  `gameconfig/buildings.json`.
 - `factory_job` is the building's factory job ([ADR-0006](adr/0006-factory-jobs.md)), or `null`
   when it has none. `status` is `running` (a cycle is in progress: its inputs are taken, and its
   outputs arrive at `cycle_finish_at`), `blocked` (the next cycle cannot start, for the
@@ -484,10 +528,13 @@ Query parameters, all optional and each given at most once:
 
 - `date_range`: `all` (default), `24h`, `7d` or `30d`.
 - `importance`: comma-separated list of `info`, `important`, `warning`.
-- `event_type`: comma-separated list of `station.building.construction.completed.v1`,
-  `station.building.upgrade.finalize.v1`, `station.mining.rig.arrived.v1`,
-  `station.mining.rig.returned.v1`, `station.trade.trip.arrived.v1`,
-  `station.trade.trip.returned.v1`.
+- `event_type`: comma-separated list of the types of the journal event type registry
+  (`JOURNAL_EVENT_TYPE_REGISTRY` in `packages/contracts/src/journal.ts`):
+  `station.building.construction.completed.v1`, `station.building.upgrade.finalize.v1`,
+  `station.mining.rig.arrived.v1`, `station.mining.rig.returned.v1`,
+  `station.trade.trip.arrived.v1`, `station.trade.trip.returned.v1`,
+  `station.factory.batch.finished.v1` and `station.factory.blocked.v1`. Any other value answers
+  `400 invalid_payload`.
 - `cursor`: the `next_cursor` of a previous page. A cursor that cannot be decoded answers
   `400 invalid_payload` with the detail `{ "code": "custom", "path": ["cursor"], "message": "Invalid journal cursor" }`.
 
@@ -500,6 +547,17 @@ of `GET /v1/station` or command, with the change's own `occurred_at`. A complete
 the event type `station.building.construction.completed.v1`. A completed upgrade keeps the event
 type `station.building.upgrade.finalize.v1`, although the event of that name no longer schedules
 it.
+
+Factory jobs write an entry when they change, not at each cycle, so a long absence of a job
+that has its inputs gives a few entries however many cycles ran (ADR-0006). A batch that runs the last cycle of its target writes
+`station.factory.batch.finished.v1` (`important`, such as `Refinery finished its batch of Metal
+Plating: 3 cycles.`), dated at the end of that cycle. A job that becomes blocked, or whose blocked
+reason changes, writes `station.factory.blocked.v1` (`warning`, such as `Refinery stopped Metal
+Plating: missing inputs.` or `... storage is full.`), dated at the instant of the start pass that
+blocked it, which may be the instant of the command that placed the job. A job that stays blocked
+writes no second entry; one that resumes and blocks again writes one entry for each block, so a
+factory that waits for a slower one at almost every cycle writes almost one entry per cycle until
+roadmap item `P4-07` summarises them.
 
 ## 1.7 Catalog
 
@@ -737,12 +795,13 @@ table written out by hand, so moving a code to another status fails a test.
 | `email_already_used`                 | `409`  | Another player has this email (known bug: section 1.2)                                  |
 | `slot_occupied`                      | `409`  | The station slot already holds a building                                               |
 | `building_type_already_exists`       | `409`  | The station already has a building of this type                                         |
-| `building_already_upgrading`         | `409`  | The building is already upgrading or under construction                                 |
-| `prerequisite_not_met`               | `409`  | The station does not meet a prerequisite of the building it asks to build               |
+| `building_already_upgrading`         | `409`  | The building's upgrade to its next level already runs                                   |
+| `max_level_reached`                  | `409`  | The building is at its `max_level`, so it cannot be upgraded                            |
+| `prerequisite_not_met`               | `409`  | The station does not meet a prerequisite of the level it asks to build or upgrade to    |
 | `construction_queue_full`            | `409`  | A construction or an upgrade already runs on the station                                |
-| `insufficient_resources`             | `409`  | The station does not hold the cost of the construction                                  |
+| `insufficient_resources`             | `409`  | The station does not hold the cost of the construction or the upgrade                   |
 | `blueprint_not_runnable_in_building` | `409`  | The blueprint runs in another building type                                             |
-| `building_under_construction`        | `409`  | The building is under construction, so it cannot run a factory job                      |
+| `building_under_construction`        | `409`  | The building is under construction, so it can neither run a factory job nor be upgraded |
 | `building_level_too_low`             | `409`  | The building's level is below the blueprint's `building_level_min`                      |
 | `no_available_mining_rig`            | `409`  | The station has no free mining rig                                                      |
 | `asteroid_exhausted`                 | `409`  | The asteroid has no unreserved unit left for a mining launch                            |

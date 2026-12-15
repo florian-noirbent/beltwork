@@ -37,6 +37,7 @@ describe('station api', () => {
           buildings: [
             buildStationBuilding({
               status: 'upgrading',
+              upgrade_started_at: '2026-03-12T17:57:12.000Z',
               upgrade_finish_at: '2026-03-12T18:00:00.000Z',
               slot_index: 4,
             }),
@@ -68,6 +69,7 @@ describe('station api', () => {
           type: 'fusion_reactor',
           level: 1,
           status: 'upgrading',
+          upgradeStartedAt: '2026-03-12T17:57:12.000Z',
           upgradeFinishAt: '2026-03-12T18:00:00.000Z',
           slotIndex: 4,
         },

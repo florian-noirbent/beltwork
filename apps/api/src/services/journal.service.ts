@@ -5,8 +5,7 @@ import type {
   JournalImportance,
 } from '@beltwork/contracts'
 import { and, desc, eq, gte, inArray, lt, or } from 'drizzle-orm'
-import type { Tx } from '../db/client.js'
-import { playerJournalEntries, stations } from '../db/schema.js'
+import { playerJournalEntries } from '../db/schema.js'
 import type { AppServices } from '../types/api.js'
 
 export const PLAYER_JOURNAL_PAGE_SIZE = 20
@@ -20,16 +19,6 @@ type JournalEventsQuery = {
   importance?: JournalImportance[]
   eventTypes?: JournalEventType[]
   cursor?: JournalEventsCursor | null
-}
-
-type CreateJournalEntryInput = {
-  stationId: string
-  playerId?: string
-  eventType: string
-  importance: JournalImportance
-  description: string
-  occurredAt: Date
-  metadataJson?: Record<string, unknown>
 }
 
 export async function getJournalEventsForPlayer(
@@ -159,35 +148,4 @@ function resolveJournalDateRangeStart(dateRange: JournalDateRange, now: Date): D
         : 30 * 24 * 60 * 60 * 1000
 
   return new Date(now.getTime() - durationMs)
-}
-
-export async function createPlayerJournalEntry(
-  tx: Tx,
-  input: CreateJournalEntryInput,
-): Promise<void> {
-  const playerId =
-    input.playerId ??
-    (
-      await tx
-        .select({
-          playerId: stations.playerId,
-        })
-        .from(stations)
-        .where(eq(stations.id, input.stationId))
-        .limit(1)
-    )[0]?.playerId
-
-  if (!playerId) {
-    return
-  }
-
-  await tx.insert(playerJournalEntries).values({
-    playerId,
-    stationId: input.stationId,
-    eventType: input.eventType,
-    importance: input.importance,
-    description: input.description,
-    occurredAt: input.occurredAt,
-    metadataJson: input.metadataJson ?? {},
-  })
 }

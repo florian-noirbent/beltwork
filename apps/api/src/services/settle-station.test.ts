@@ -3,17 +3,19 @@ import { describe, expect, it } from 'vitest'
 import { stationWakeIdempotencyKey } from '../application/ports/station-wake-schedule.js'
 import { pool } from '../db/client.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
-import { insertBuilding } from '../test/stationFixtures.js'
+import {
+  insertBuilding,
+  setStationInventory,
+  TEST_UPGRADE_FUNDS,
+  testConstruction,
+} from '../test/stationFixtures.js'
 import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
 import { testGameConfig } from '../test/testGameConfig.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
 import type { AppServices } from '../types/api.js'
 import { processDueDomainEventById, processDueDomainEventsOnce } from './domain-events.service.js'
-import {
-  BUILDING_UPGRADE_DURATION_MS,
-  STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE,
-} from './station.service.js'
+import { STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE } from './station.service.js'
 
 /**
  * Acceptance tests of settling on request (roadmap item P1-07b, ADR-0003): every read and command
@@ -23,6 +25,15 @@ import {
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 const T0 = TEST_CLOCK_START.getTime()
+/** How long upgrading storage to level 2 takes. */
+const STORAGE_UPGRADE_MS = testConstruction('storage', 2).durationMs
+/** How long upgrading the refinery to level 2 takes: longer than storage. */
+const REFINERY_UPGRADE_MS = testConstruction('refinery', 2).durationMs
+/**
+ * The fixed duration of every upgrade before roadmap item `P2-04`, when the old finalize event was
+ * queued. The tests of that event store rows of that time.
+ */
+const LEGACY_UPGRADE_DURATION_MS = 60_000
 
 type Game = {
   clock: TestClock
@@ -68,6 +79,24 @@ function place(game: Game, buildingType: string, slotIndex: number): Promise<str
 
 async function upgrade(game: Game, buildingId: string) {
   return game.inject('PATCH', `/v1/station/buildings/${buildingId}`, { action: 'upgrade' })
+}
+
+/** Gives the station the resources of every upgrade these tests make ({@link TEST_UPGRADE_FUNDS}). */
+function fund(game: Game): Promise<void> {
+  return setStationInventory(game.stationId, TEST_UPGRADE_FUNDS)
+}
+
+/**
+ * Stores a running upgrade of a building, without the upgrade command. The construction queue
+ * lets a station run one job at a time (D4), so a test that needs a second timed change while an
+ * upgrade runs writes it here, as an upgrade stored before the queue existed would be.
+ */
+async function storeUpgrade(buildingId: string, startedAt: Date, finishAt: Date): Promise<void> {
+  await pool.query(
+    `update station_buildings set status = 'upgrading', upgrade_started_at = $2, finish_at = $3
+     where id = $1`,
+    [buildingId, startedAt, finishAt],
+  )
 }
 
 type WakeRow = {
@@ -141,8 +170,9 @@ describe('settle on request', () => {
     async () => {
       const game = await startGame()
       const storageId = await place(game, 'storage', 1)
+      await fund(game)
       expect((await upgrade(game, storageId)).statusCode).toBe(200)
-      const finishAt = new Date(T0 + BUILDING_UPGRADE_DURATION_MS)
+      const finishAt = new Date(T0 + STORAGE_UPGRADE_MS)
 
       game.clock.set(new Date(T0 + 10 * 60_000))
       const station = await snapshot(game)
@@ -179,35 +209,36 @@ describe('settle on request', () => {
 
       const storageId = await place(game, 'storage', 1)
       const refineryId = await place(game, 'refinery', 2)
+      await fund(game)
       expect(await eventTypes(game.stationId)).toEqual([])
 
       await upgrade(game, storageId)
       expect((await wakeRows(game.stationId)).map((row) => row.due_at)).toEqual([
-        new Date(T0 + BUILDING_UPGRADE_DURATION_MS),
+        new Date(T0 + STORAGE_UPGRADE_MS),
       ])
 
       // A later upgrade finishes later: the wake stays at the first finish.
       game.clock.advance(30_000)
-      await upgrade(game, refineryId)
+      const refineryFinishAt = new Date(T0 + 30_000 + REFINERY_UPGRADE_MS)
+      await storeUpgrade(refineryId, game.clock.now(), refineryFinishAt)
       await place(game, 'assembler', 3)
+      await snapshot(game)
       expect((await wakeRows(game.stationId)).map((row) => row.due_at)).toEqual([
-        new Date(T0 + BUILDING_UPGRADE_DURATION_MS),
+        new Date(T0 + STORAGE_UPGRADE_MS),
       ])
 
       // The first upgrade completes on a read: the wake moves to the second finish.
-      game.clock.set(new Date(T0 + BUILDING_UPGRADE_DURATION_MS + 1_000))
+      game.clock.set(new Date(T0 + STORAGE_UPGRADE_MS + 1_000))
       await snapshot(game)
-      expect((await wakeRows(game.stationId)).map((row) => row.due_at)).toEqual([
-        new Date(T0 + 30_000 + BUILDING_UPGRADE_DURATION_MS),
-      ])
+      expect((await wakeRows(game.stationId)).map((row) => row.due_at)).toEqual([refineryFinishAt])
 
       // The second completes: no next change, no wake row.
-      game.clock.set(new Date(T0 + 30_000 + BUILDING_UPGRADE_DURATION_MS))
+      game.clock.set(refineryFinishAt)
       await snapshot(game)
       expect(await eventTypes(game.stationId)).toEqual([])
       expect((await journal(game.stationId)).map((entry) => entry.occurred_at)).toEqual([
-        new Date(T0 + BUILDING_UPGRADE_DURATION_MS),
-        new Date(T0 + 30_000 + BUILDING_UPGRADE_DURATION_MS),
+        new Date(T0 + STORAGE_UPGRADE_MS),
+        refineryFinishAt,
       ])
     },
   )
@@ -216,30 +247,27 @@ describe('settle on request', () => {
     const game = await startGame()
     const storageId = await place(game, 'storage', 1)
     const refineryId = await place(game, 'refinery', 2)
+    await fund(game)
     await upgrade(game, storageId)
     game.clock.advance(20_000)
-    await upgrade(game, refineryId)
+    const refineryFinishAt = new Date(T0 + 20_000 + REFINERY_UPGRADE_MS)
+    await storeUpgrade(refineryId, game.clock.now(), refineryFinishAt)
     const [wake] = await wakeRows(game.stationId)
     if (!wake) {
       throw new Error('expected a wake row')
     }
 
     // The worker reaches the wake five minutes late: the entry is still dated at the finish.
-    game.clock.set(new Date(T0 + BUILDING_UPGRADE_DURATION_MS + 5 * 60_000))
+    game.clock.set(new Date(T0 + STORAGE_UPGRADE_MS + 5 * 60_000))
     expect(await processDueDomainEventById(game.services, wake.id)).toBe('processed')
 
-    expect(await lastSimulatedAt(game.stationId)).toEqual(
-      new Date(T0 + BUILDING_UPGRADE_DURATION_MS),
-    )
+    expect(await lastSimulatedAt(game.stationId)).toEqual(new Date(T0 + STORAGE_UPGRADE_MS))
     expect(await journal(game.stationId)).toEqual([
-      expect.objectContaining({ occurred_at: new Date(T0 + BUILDING_UPGRADE_DURATION_MS) }),
+      expect.objectContaining({ occurred_at: new Date(T0 + STORAGE_UPGRADE_MS) }),
     ])
     // The same row, moved to the refinery's finish.
     expect(await wakeRows(game.stationId)).toEqual([
-      expect.objectContaining({
-        id: wake.id,
-        due_at: new Date(T0 + 20_000 + BUILDING_UPGRADE_DURATION_MS),
-      }),
+      expect.objectContaining({ id: wake.id, due_at: refineryFinishAt }),
     ])
 
     await processDueDomainEventsOnce(game.services)
@@ -252,8 +280,9 @@ describe('settle on request', () => {
     async () => {
       const game = await startGame()
       const storageId = await place(game, 'storage', 1)
+      await fund(game)
       await upgrade(game, storageId)
-      const dueAt = new Date(T0 + BUILDING_UPGRADE_DURATION_MS)
+      const dueAt = new Date(T0 + STORAGE_UPGRADE_MS)
 
       const [pending] = await wakeRows(game.stationId)
       game.clock.advance(1_000)
@@ -288,8 +317,9 @@ describe('settle on request', () => {
     async () => {
       const game = await startGame()
       const storageId = await place(game, 'storage', 1)
+      await fund(game)
       await upgrade(game, storageId)
-      const finishAt = new Date(T0 + BUILDING_UPGRADE_DURATION_MS)
+      const finishAt = new Date(T0 + STORAGE_UPGRADE_MS)
 
       game.clock.set(new Date(T0 + 10 * 60_000))
       const response = await game.inject('GET', '/v1/wallet')
@@ -317,10 +347,11 @@ describe('settle on request', () => {
     async () => {
       const game = await startGame()
       const storageId = await place(game, 'storage', 1)
+      await fund(game)
       await upgrade(game, storageId)
 
       // The upgrade has finished but no settle has seen it yet.
-      game.clock.set(new Date(T0 + 2 * BUILDING_UPGRADE_DURATION_MS))
+      game.clock.set(new Date(T0 + 2 * STORAGE_UPGRADE_MS))
       const aggregateBefore = await aggregateRows(game.stationId)
       const wakeBefore = await wakeRows(game.stationId)
 
@@ -352,9 +383,12 @@ describe('settle on request', () => {
     async () => {
       const game = await startGame()
       const storageId = await place(game, 'storage', 1)
+      await fund(game)
       await upgrade(game, storageId)
 
-      game.clock.set(new Date(T0 + 2 * BUILDING_UPGRADE_DURATION_MS))
+      const orderedAt = T0 + 2 * STORAGE_UPGRADE_MS
+      const finishAt = new Date(orderedAt + testConstruction('storage', 3).durationMs)
+      game.clock.set(new Date(orderedAt))
       const response = await upgrade(game, storageId)
 
       expect(response.statusCode).toBe(200)
@@ -362,13 +396,11 @@ describe('settle on request', () => {
         expect.objectContaining({
           level: 2,
           status: 'upgrading',
-          upgrade_finish_at: new Date(T0 + 3 * BUILDING_UPGRADE_DURATION_MS).toISOString(),
+          upgrade_finish_at: finishAt.toISOString(),
         }),
       ])
       expect(await journal(game.stationId)).toHaveLength(1)
-      expect((await wakeRows(game.stationId)).map((row) => row.due_at)).toEqual([
-        new Date(T0 + 3 * BUILDING_UPGRADE_DURATION_MS),
-      ])
+      expect((await wakeRows(game.stationId)).map((row) => row.due_at)).toEqual([finishAt])
     },
   )
 
@@ -376,13 +408,9 @@ describe('settle on request', () => {
     const game = await startGame()
     const storageId = await place(game, 'storage', 1)
     const upgradeStartedAt = new Date(T0)
-    const finishAt = new Date(T0 + BUILDING_UPGRADE_DURATION_MS)
+    const finishAt = new Date(T0 + LEGACY_UPGRADE_DURATION_MS)
     // The rows the upgrade command wrote before the settle sequence existed.
-    await pool.query(
-      `update station_buildings set status = 'upgrading', upgrade_started_at = $2, finish_at = $3
-       where id = $1`,
-      [storageId, upgradeStartedAt, finishAt],
-    )
+    await storeUpgrade(storageId, upgradeStartedAt, finishAt)
     const inserted = await pool.query<{ id: string }>(
       `insert into domain_events (scope_type, scope_id, station_id, event_type, payload_json, idempotency_key, due_at)
          values ('station', $1, $1, $2, $3::jsonb, $4, $5) returning id`,
@@ -420,12 +448,8 @@ describe('settle on request', () => {
     async () => {
       const game = await startGame()
       const storageId = await place(game, 'storage', 1)
-      const finishAt = new Date(T0 + BUILDING_UPGRADE_DURATION_MS)
-      await pool.query(
-        `update station_buildings set status = 'upgrading', upgrade_started_at = $2, finish_at = $3
-         where id = $1`,
-        [storageId, new Date(T0), finishAt],
-      )
+      const finishAt = new Date(T0 + LEGACY_UPGRADE_DURATION_MS)
+      await storeUpgrade(storageId, new Date(T0), finishAt)
       const inserted = await pool.query<{ id: string }>(
         `insert into domain_events (scope_type, scope_id, station_id, event_type, payload_json, idempotency_key, due_at)
          values ('station', $1, $1, $2, $3::jsonb, 'old-finalize', $4) returning id`,
@@ -454,9 +478,10 @@ describe('settle on request', () => {
   it.runIf(runDbTests)('records the duration of every settle by trigger and result', async () => {
     const game = await startGame()
     const storageId = await place(game, 'storage', 1)
+    await fund(game)
     await upgrade(game, storageId)
     await upgrade(game, storageId)
-    game.clock.advance(BUILDING_UPGRADE_DURATION_MS)
+    game.clock.advance(STORAGE_UPGRADE_MS)
     await processDueDomainEventsOnce(game.services)
 
     const histogram = game.services.metrics.stationSettleDuration

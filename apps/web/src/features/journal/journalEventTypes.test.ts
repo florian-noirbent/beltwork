@@ -1,0 +1,34 @@
+import { JOURNAL_EVENT_TYPES } from '@beltwork/contracts'
+import { describe, expect, it } from 'vitest'
+import {
+  isJournalEventType,
+  JOURNAL_EVENT_TYPE_OPTIONS,
+  journalEventTypeLabel,
+} from './journalEventTypes'
+
+describe('journal event types', () => {
+  it('offers one filter option per registered type, in the order of the registry', () => {
+    expect(JOURNAL_EVENT_TYPE_OPTIONS.map((option) => option.value)).toEqual(JOURNAL_EVENT_TYPES)
+  })
+
+  it.each([
+    ['station.building.construction.completed.v1', 'Construction'],
+    ['station.building.upgrade.finalize.v1', 'Upgrade'],
+    ['station.mining.rig.arrived.v1', 'Mining'],
+    ['station.mining.rig.returned.v1', 'Return'],
+    ['station.trade.trip.arrived.v1', 'Trade arrival'],
+    ['station.trade.trip.returned.v1', 'Trade return'],
+    ['station.factory.batch.finished.v1', 'Batch finished'],
+    ['station.factory.blocked.v1', 'Factory blocked'],
+    ['station.unknown.v1', 'Archive'],
+    ['toString', 'Archive'],
+  ])('labels %s as %s', (eventType, label) => {
+    expect(journalEventTypeLabel(eventType)).toBe(label)
+  })
+
+  it('knows only the registered types', () => {
+    expect(JOURNAL_EVENT_TYPES.every(isJournalEventType)).toBe(true)
+    expect(isJournalEventType('station.unknown.v1')).toBe(false)
+    expect(isJournalEventType('constructor')).toBe(false)
+  })
+})

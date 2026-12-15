@@ -1,7 +1,9 @@
 import type { StationSnapshotResponse } from '@beltwork/contracts'
+import { constructionCost, constructionDurationMs, type ResourceQuantities } from '@beltwork/domain'
 import type { FastifyInstance } from 'fastify'
 import { db } from '../db/client.js'
 import { stationBuildings, stationInventory } from '../db/schema.js'
+import { testGameCatalog } from './testGameConfig.js'
 
 /**
  * The slot that {@link buildStorage} uses by default: free in every test that places mining docks
@@ -138,9 +140,10 @@ export async function buildReactor(
 }
 
 /**
- * Places what a new station needs before its first mining launch besides the docks: built storage,
- * for the room of the starting kit, and a built reactor, for the power of the docks. Tests that
- * launch a rig call it first. It places them directly ({@link placeBuilding}) rather than through
+ * Places what a test station needs before its first mining launch besides the docks: built
+ * storage, for the room of the starting kit, and a built reactor, for the power of the docks. The
+ * test server's new station starts bare (`test/testGameConfig.ts`), so tests that launch a rig
+ * call it first. It places them directly ({@link placeBuilding}) rather than through
  * the build route, which charges a cost and takes construction time.
  *
  * @param app The test server.
@@ -149,4 +152,40 @@ export async function buildReactor(
 export async function buildLaunchSupport(app: FastifyInstance, cookie: string): Promise<void> {
   await buildStorage(app, cookie)
   await buildReactor(app, cookie)
+}
+
+/**
+ * Amounts that pay for every upgrade a test of another feature makes, set with
+ * {@link setStationInventory}: the solid resources of the building costs of `buildings.json`.
+ * Water is left out, because life support and the reactor burn it and a different amount would
+ * move the instant they run dry.
+ */
+export const TEST_UPGRADE_FUNDS: Readonly<Record<string, number>> = {
+  metals: 100_000,
+  conductors: 100_000,
+  carbon_materials: 100_000,
+}
+
+/**
+ * What reaching a level of a building of the test catalog takes, from the construction rules of
+ * the domain. Tests of other features use it to know when an upgrade finishes; the upgrade route
+ * tests (`routes/station-upgrade.routes.test.ts`) check hand-computed values instead.
+ *
+ * @param buildingType Building id in `buildings.json`.
+ * @param level The level to reach, at least 1.
+ * @returns The cost and the duration in milliseconds.
+ * @throws Error when the catalog has no such building.
+ */
+export function testConstruction(
+  buildingType: string,
+  level: number,
+): { cost: ResourceQuantities; durationMs: number } {
+  const definition = testGameCatalog.buildingsById.get(buildingType)
+  if (!definition) {
+    throw new Error(`the test catalog has no building ${buildingType}`)
+  }
+  return {
+    cost: constructionCost(definition, level),
+    durationMs: constructionDurationMs(definition, level),
+  }
 }

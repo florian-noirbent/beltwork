@@ -26,6 +26,7 @@ import {
   holdStationLock,
   waitUntilBlockedBy,
 } from '../test/rowLocks.js'
+import { insertBuilding, setStationInventory, TEST_UPGRADE_FUNDS } from '../test/stationFixtures.js'
 import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import type { AppServices } from '../types/api.js'
@@ -59,6 +60,9 @@ import { getStationSnapshotForPlayer, upgradeStationBuildingForPlayer } from './
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
 type TestStation = TestMiningStation
+
+/** A slot that `seedMiningStation` leaves free: it places the docks in 1 and the reactor in 2. */
+const SCANNER_SLOT = 3
 
 /**
  * The game's handler registry, with the handler of `eventType` wrapped so that `beforeHandle` runs
@@ -103,8 +107,19 @@ function registryWithArrivalHook(
   return registryWithHook(STATION_WAKE_EVENT_TYPE, beforeHandle)
 }
 
+/**
+ * Gives a station seeded by `seedMiningStation` what an upgrade of its docks needs: the scanner
+ * that the docks require (`scanner_survey:1` in `buildings.json`) and the resources of the cost
+ * ({@link TEST_UPGRADE_FUNDS}). The seeded station holds neither.
+ */
+async function prepareDocksUpgrade(station: TestStation): Promise<void> {
+  await insertBuilding(station.stationId, 'scanner_survey', SCANNER_SLOT)
+  await setStationInventory(station.stationId, TEST_UPGRADE_FUNDS)
+}
+
 /** Starts an upgrade of the station's docks at the clock time and returns its wake row. */
 async function upgradeDocks(services: AppServices, station: TestStation) {
+  await prepareDocksUpgrade(station)
   await upgradeStationBuildingForPlayer(services, station.playerId, {
     buildingId: station.docksBuildingId,
   })
@@ -321,6 +336,7 @@ describe('station lock', () => {
       await clearTestDatabase()
       const station = await seedMiningStation(0, 0)
       const services = createTestServices({ clock: newClock() })
+      await prepareDocksUpgrade(station)
 
       const holder = await holdStationLock(station.stationId)
       let upgrade: ReturnType<typeof track<unknown>>
@@ -414,6 +430,7 @@ describe('station lock', () => {
         await handlerEntered.promise
 
         expect(await processDueDomainEventById(workerServices, free.arrival.id)).toBe('processed')
+        await prepareDocksUpgrade(freeStation)
         await upgradeStationBuildingForPlayer(services, freeStation.playerId, {
           buildingId: freeStation.docksBuildingId,
         })

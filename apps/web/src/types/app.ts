@@ -33,6 +33,9 @@ export type BuildingRow = {
   type: string
   level: number
   status: StationBuildingStatus
+  /** Start of the running construction or upgrade, or `null` while the building is idle. */
+  upgradeStartedAt: string | null
+  /** Finish of the running construction or upgrade, or `null` while the building is idle. */
   upgradeFinishAt: string | null
   slotIndex: number
 }
