@@ -1,30 +1,13 @@
-import { spawn } from 'node:child_process'
 import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { defaultGameConfigDir } from '@beltwork/game-config/loader'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { startEntryPoint, type ProcessResult } from './test/entryPointProcess.js'
 
-const apiRoot = fileURLToPath(new URL('..', import.meta.url))
-
-type ProcessResult = { code: number | null; stdout: string; stderr: string }
-
-/** Runs the API entry point with tsx and collects its output once it exits. */
+/** Runs the API entry point and collects its output once it exits. */
 function runApi(env: NodeJS.ProcessEnv): Promise<ProcessResult> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(
-      process.execPath,
-      ['--import', 'tsx', '--conditions=@beltwork/source', 'src/index.ts'],
-      { cwd: apiRoot, env: { ...process.env, ...env } },
-    )
-    let stdout = ''
-    let stderr = ''
-    child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()))
-    child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()))
-    child.on('error', reject)
-    child.on('close', (code) => resolve({ code, stdout, stderr }))
-  })
+  return startEntryPoint('src/index.ts', env).exited
 }
 
 describe('API boot', () => {
@@ -74,5 +57,43 @@ describe('API boot', () => {
       '- WEB_APP_URL: must be set in production: it is the only origin CORS allows',
     )
     expect(result.stdout).not.toContain('Server listening')
+  }, 30_000)
+
+  /**
+   * The API listens without reaching the database (readiness reports it), so these run without
+   * one. `NODE_ENV` is set, so a local `.env` cannot change the default being tested.
+   */
+  it('does not run the domain event agent when RUN_WORKER_IN_PROCESS is false, and stops on SIGTERM', async () => {
+    const api = startEntryPoint('src/index.ts', {
+      NODE_ENV: 'test',
+      RUN_WORKER_IN_PROCESS: 'false',
+      PORT: '0',
+    })
+    await api.waitForOutput('Server listening')
+    expect(api.output()).toContain('domain_events_agent_not_in_process')
+
+    api.kill('SIGTERM')
+    const result = await api.exited
+
+    expect(result.code).toBe(0)
+    expect(result.stdout).toContain('shutdown_completed')
+    expect(result.stdout).not.toContain('domain_events_agent_started')
+  }, 30_000)
+
+  it('runs the domain event agent in process when RUN_WORKER_IN_PROCESS is true, and stops it on SIGINT', async () => {
+    const api = startEntryPoint('src/index.ts', {
+      NODE_ENV: 'test',
+      RUN_WORKER_IN_PROCESS: 'true',
+      PORT: '0',
+    })
+    await api.waitForOutput('Server listening')
+    await api.waitForOutput('domain_events_agent_started')
+
+    api.kill('SIGINT')
+    const result = await api.exited
+
+    expect(result.code).toBe(0)
+    expect(result.stdout).toContain('domain_events_agent_stopped')
+    expect(result.stdout).toContain('shutdown_completed')
   }, 30_000)
 })

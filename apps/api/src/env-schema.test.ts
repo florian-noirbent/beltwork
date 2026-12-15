@@ -145,4 +145,39 @@ describe('parseEnv', () => {
       expect(refusal({ TRUST_PROXY: 'yes' })).toMatch(/TRUST_PROXY/)
     })
   })
+
+  describe('RUN_WORKER_IN_PROCESS', () => {
+    it('runs the agent in the API process by default in development only', () => {
+      expect(parseEnv({}).RUN_WORKER_IN_PROCESS).toBe(true)
+      expect(parseEnv({ NODE_ENV: 'test' }).RUN_WORKER_IN_PROCESS).toBe(false)
+      expect(parseEnv(validProduction).RUN_WORKER_IN_PROCESS).toBe(false)
+      expect(parseEnv({ RUN_WORKER_IN_PROCESS: '' }).RUN_WORKER_IN_PROCESS).toBe(true)
+    })
+
+    it('reads an explicit true or false in any environment', () => {
+      expect(parseEnv({ RUN_WORKER_IN_PROCESS: 'false' }).RUN_WORKER_IN_PROCESS).toBe(false)
+      expect(
+        parseEnv({ ...validProduction, RUN_WORKER_IN_PROCESS: ' True ' }).RUN_WORKER_IN_PROCESS,
+      ).toBe(true)
+    })
+
+    it('refuses a value that is neither true nor false', () => {
+      expect(refusal({ RUN_WORKER_IN_PROCESS: '0' })).toMatch(
+        /RUN_WORKER_IN_PROCESS: must be true or false/,
+      )
+      expect(refusal({ RUN_WORKER_IN_PROCESS: 'yes' })).toMatch(/RUN_WORKER_IN_PROCESS/)
+    })
+  })
+
+  describe('DOMAIN_EVENTS_POLL_INTERVAL_MS', () => {
+    it('defaults to 10 seconds and refuses zero', () => {
+      expect(parseEnv({}).DOMAIN_EVENTS_POLL_INTERVAL_MS).toBe(10_000)
+      expect(
+        parseEnv({ DOMAIN_EVENTS_POLL_INTERVAL_MS: '250' }).DOMAIN_EVENTS_POLL_INTERVAL_MS,
+      ).toBe(250)
+      expect(refusal({ DOMAIN_EVENTS_POLL_INTERVAL_MS: '0' })).toMatch(
+        /DOMAIN_EVENTS_POLL_INTERVAL_MS/,
+      )
+    })
+  })
 })

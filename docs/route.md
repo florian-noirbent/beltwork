@@ -21,7 +21,8 @@ Every route handles a request in the same order:
    When any is invalid the route answers `400 invalid_payload`, and `details` lists the issues of
    every invalid input, in that order. With a single invalid input, `details` holds exactly the Zod
    issues of that input. Inputs a route does not declare are ignored.
-4. The handler runs and answers `200`, or one of the other statuses its contract declares.
+4. The handler runs and answers `200`, or one of the other statuses its contract declares. The
+   only status below `400` other than `200` is the `304` of a conditional `GET` (section 1.7).
 
 Between steps 1 and 2, Fastify reads the body of every `POST` and `PATCH` request that sends one,
 so a malformed JSON body answers `400 invalid_payload` even on a route that needs a session or
@@ -299,6 +300,41 @@ Query parameters, all optional and each given at most once:
 
 The response holds up to 20 `events` (`id`, `event_type`, `importance`, `description`,
 `occurred_at`) and `next_cursor`, which is `null` on the last page.
+
+## 1.7 Catalog
+
+Contracts: `apiRoutes.catalog` (`packages/contracts/src/catalog.ts`).
+
+| Method | Path          | Contract     | Purpose                                                    | 200 body                | Other responses                                  |
+| ------ | ------------- | ------------ | ---------------------------------------------------------- | ----------------------- | ------------------------------------------------ |
+| `GET`  | `/v1/catalog` | `getCatalog` | Resources, building types and blueprints of the game data. | `catalogResponseSchema` | `304` with no body (`notModifiedResponseSchema`) |
+
+The route needs no session: the catalog is the same for every player. It is built from the game
+config that the API validated at boot, and it does not change while the process runs. It is not
+rate-limited: the body is built once at boot, so a request reads nothing from the database.
+
+The body has three lists, each in the order of its config file:
+
+- `resources` (`catalogResourceSchema`): `id`, `name`, `icon` and `tags` (`raw`, `component`,
+  `advanced_component`).
+- `buildings` (`catalogBuildingSchema`): `id`, `name`, `icon`, `description`, `max_level` and
+  `enabled` (`false` for a type players may not build).
+- `blueprints` (`catalogBlueprintSchema`): `id`, `name`, `icon`, `description`, `building_id`
+  (the building type that runs it), `min_building_level`, `inputs` and `outputs` (lines of
+  `resource_id` and a whole `amount` per cycle) and `base_duration_sec` (one cycle before the
+  building's speed is applied, ADR-0006).
+
+`icon` is the asset id of the generated image, such as `res_metals`; the web client serves it from
+`/assets/icons/<family folder>/<icon>.png`. The response is a projection of the config: costs,
+power, heat, level scaling and image prompts are not part of it, nor is the blueprint `mode`,
+which ADR-0006 removes (the player chooses the mode when starting a job).
+
+Caching: every answer carries `ETag`, a strong entity tag (the SHA-256 of the body, in base64url,
+between double quotes), and `Cache-Control: no-cache`, so a cache keeps the body but revalidates
+it before each use. A request whose `If-None-Match` header holds the current tag, alone, in a list
+or in its weak form `W/"..."`, or holds `*`, gets `304 Not Modified` with no body and the same
+`ETag` and `Cache-Control`. A `HEAD` request is answered the same way. Any other `If-None-Match` gets the `200`. A deploy that changes the
+catalog changes the tag.
 
 ## 2. Frontend Route Contract (Implemented)
 

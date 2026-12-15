@@ -61,7 +61,8 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
   of one unit, in whole credits, at least 100 so that the cheapest unit is worth about 100 credits
   and the rounding of the price of a trade line, at most one credit, is at most one percent of the
   reference value of one unit; the base prices of `hubs.json` are set around it, and contract
-  rewards will be). Used by: journal text (`name`). The rest is descriptive. `base_volume_m3`
+  rewards will be). Used by: journal text (`name`), the catalog route `GET /v1/catalog` (`id`,
+  `name`, `icon`, `tags`, which the web client shows). The rest is descriptive. `base_volume_m3`
   becomes the storage use of a unit in `P4-02` (see "Power, heat, water and storage" below).
 - `icon_master_prompt`, `icon_output_background`: icon generation (see below).
 
@@ -95,7 +96,9 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
     `blueprint_efficiency_multiplier` (refinery) are descriptive until roadmap item `P3-02`
     applies them as [ADR-0006](../docs/adr/0006-factory-jobs.md) specifies: speed shortens a
     cycle, and efficiency raises its output.
-- Used by: journal text (`name`), mining (the `mining_docks` rig and rig slots).
+- Used by: journal text (`name`), mining (the `mining_docks` rig and rig slots), the catalog route
+  `GET /v1/catalog` (`id`, `name`, `icon`, `description`, `max_level`, `enabled`, which the web
+  client shows).
 - `icon_master_prompt`, `icon_output_background`: icon generation.
 
 ### `blueprints.json`: production graph
@@ -103,7 +106,10 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
 - `blueprints[]`: `id`, `name`, `icon`, `icon_visual_description`, `description`, `building_id`,
   `mode` (`continuous` or `batch`), `inputs[]` and `outputs[]` (`resource_id`, whole `amount`),
   `base_duration_sec`, `base_power_kw`, `base_heat_hps`, `unlock_prereqs.building_level_min`.
-  Descriptive: production is not built yet. `base_power_kw` and `base_heat_hps` are the single
+  Production is not built yet. The catalog route `GET /v1/catalog` serves `id`, `name`, `icon`,
+  `description`, `building_id`, `inputs`, `outputs`, `base_duration_sec` and
+  `unlock_prereqs.building_level_min` (as `min_building_level`) to the web client, but not `mode`.
+  The rest is descriptive. `base_power_kw` and `base_heat_hps` are the single
   source of a factory's active draw and heat (see "Power, heat, water and storage" below).
 - `global_rules`: blueprint mode behaviour, `speed_scaling_stat`, `duration_formula`. Descriptive.
 - The production rules are in [ADR-0006](../docs/adr/0006-factory-jobs.md). Under that record the

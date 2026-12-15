@@ -22,6 +22,11 @@ server computes that progress.
 
 ### What exists today
 
+_Note added on 2026-12-15 (`P1-08`): this section describes the code on the date of this ADR. The
+code has changed since. In particular, ADR-0003 replaced the lease lock, and the agent now runs
+in a separate worker process, or in the API process when `RUN_WORKER_IN_PROCESS` is on.
+[architecture.md](../architecture.md) describes the current code._
+
 The code implements the event-driven half of this model. Catch-up on request does not exist yet.
 
 **Deferred events.** The `domain_events` table (`apps/api/src/db/schema.ts`) stores one row per

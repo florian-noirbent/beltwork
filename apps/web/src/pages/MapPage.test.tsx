@@ -6,6 +6,7 @@ import { stubCanvasViewport } from '../test/fixtures/canvasViewport'
 import { buildStationContextValue, toMapEntities } from '../test/fixtures/stationContext'
 import type { MapSnapshot } from '../types/app'
 import { MapPage } from './MapPage'
+import { CatalogTestProvider } from '../test/fixtures/CatalogTestProvider'
 
 const scanAsteroidMock = vi.fn<(asteroidId: string) => Promise<void>>(async () => {})
 
@@ -42,7 +43,9 @@ function buildBaseState() {
 function renderWithState(state: StationContextValue) {
   return render(
     <StationContext.Provider value={state}>
-      <MapPage />
+      <CatalogTestProvider>
+        <MapPage />
+      </CatalogTestProvider>
     </StationContext.Provider>,
   )
 }
@@ -71,6 +74,10 @@ describe('MapPage details panel', () => {
     expect(screen.getByText('Metal-Rich Fragment')).toBeInTheDocument()
     expect(screen.getByText('Yield multiplier: 1.15')).toBeInTheDocument()
     expect(screen.getByText('Remaining units (scan): 999')).toBeInTheDocument()
+    // Resource names come from the catalog fixture, where `water` is "Water Ice".
+    expect(screen.getByText('Metals')).toBeInTheDocument()
+    expect(screen.getByText('Water Ice')).toBeInTheDocument()
+    expect(screen.getByText('5%')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Scan' }))
     expect(await screen.findByText('Scan completed for target asteroid-1.')).toBeInTheDocument()
@@ -142,7 +149,9 @@ describe('MapPage camera', () => {
     const withPlayer = { ...state, playerAnchor: { id: 'station-1', x: 140, y: -25 } }
     view.rerender(
       <StationContext.Provider value={withPlayer}>
-        <MapPage />
+        <CatalogTestProvider>
+          <MapPage />
+        </CatalogTestProvider>
       </StationContext.Provider>,
     )
     clickMapAt(172, 7)
@@ -155,7 +164,9 @@ describe('MapPage camera', () => {
     const movedPlayer = { ...withPlayer, playerAnchor: { id: 'station-1', x: 5000, y: 5000 } }
     view.rerender(
       <StationContext.Provider value={movedPlayer}>
-        <MapPage />
+        <CatalogTestProvider>
+          <MapPage />
+        </CatalogTestProvider>
       </StationContext.Provider>,
     )
     vi.mocked(state.setSelectedElementRef).mockClear()
@@ -177,7 +188,9 @@ describe('MapPage camera', () => {
     }
     view.rerender(
       <StationContext.Provider value={shiftedWorld}>
-        <MapPage />
+        <CatalogTestProvider>
+          <MapPage />
+        </CatalogTestProvider>
       </StationContext.Provider>,
     )
 

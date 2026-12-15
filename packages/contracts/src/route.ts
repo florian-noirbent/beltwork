@@ -12,7 +12,10 @@ export type HttpMethod = 'GET' | 'POST' | 'PATCH'
  *   reads none of them ignores whatever the client sends. The API checks the declared inputs in
  *   that order (params, query, body) and answers one `400 invalid_payload` whose `details` hold
  *   the issues of every invalid input, in the same order.
- * - `responses` lists every status the route itself sends. Errors raised before the handler runs
+ * - `responses` lists every status the route itself sends. Success is always `200`. The only
+ *   other status below `400` is `304 Not Modified`, which a `GET` route may declare when it
+ *   answers conditional requests (`If-None-Match`); its schema is `notModifiedResponseSchema`,
+ *   because a `304` has no body. Errors raised before the handler runs
  *   (an unknown route, a malformed JSON body) and unexpected `500 internal_error` failures are
  *   not part of a route contract: every request can get them, and `requestErrorResponses`
  *   declares them once.

@@ -21,13 +21,31 @@ function createContext(overrides: Partial<StationPanelContext> = {}): StationPan
 }
 
 describe('BuildingPanelShell', () => {
-  it('disables upgrade action when building is already upgrading', () => {
+  it('titles the panel with the building name it is given', () => {
     render(
       <BuildingPanelShell
-        title="Refinery"
         placeholder="Placeholder"
         data={{
           buildingId: 'building-1',
+          buildingName: 'Survey Array',
+          slotIndex: 1,
+          level: 2,
+          status: 'idle',
+        }}
+        context={createContext()}
+      />,
+    )
+
+    expect(screen.getByRole('heading', { name: 'Survey Array' })).toBeInTheDocument()
+  })
+
+  it('disables upgrade action when building is already upgrading', () => {
+    render(
+      <BuildingPanelShell
+        placeholder="Placeholder"
+        data={{
+          buildingId: 'building-1',
+          buildingName: 'Refinery',
           slotIndex: 1,
           level: 1,
           status: 'upgrading',
@@ -45,10 +63,10 @@ describe('BuildingPanelShell', () => {
 
     render(
       <BuildingPanelShell
-        title="Refinery"
         placeholder="Placeholder"
         data={{
           buildingId: 'building-1',
+          buildingName: 'Refinery',
           slotIndex: 1,
           level: 1,
           status: 'idle',

@@ -1,14 +1,7 @@
-import { getResourceIconPath, iconFallbackPaths } from '../../../features/station/iconPaths'
+import { useCatalog } from '../../../features/catalog/useCatalog'
+import { iconFallbackPaths } from '../../../features/station/iconPaths'
 import type { BuildingPanelProps } from './types'
 import { BuildingPanelShell } from './BuildingPanelShell'
-
-function formatResourceName(resourceKey: string) {
-  return resourceKey
-    .split('_')
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ')
-}
 
 function formatResourceAmount(amount: number) {
   if (Number.isInteger(amount)) {
@@ -21,13 +14,10 @@ function formatResourceAmount(amount: number) {
 }
 
 export function StoragePanel({ data, context }: BuildingPanelProps) {
+  const { resources } = useCatalog()
+
   return (
-    <BuildingPanelShell
-      title="Storage"
-      placeholder="Station inventory overview."
-      data={data}
-      context={context}
-    >
+    <BuildingPanelShell placeholder="Station inventory overview." data={data} context={context}>
       <div className="grid gap-2 rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-100">
         <p className="m-0 text-slate-200">Inventory</p>
 
@@ -37,8 +27,8 @@ export function StoragePanel({ data, context }: BuildingPanelProps) {
               <li key={resource.resourceKey} className="flex items-center justify-between gap-2">
                 <span className="flex min-w-0 items-center gap-2">
                   <img
-                    src={getResourceIconPath(resource.resourceKey)}
-                    alt={`${formatResourceName(resource.resourceKey)} icon`}
+                    src={resources.iconPath(resource.resourceKey)}
+                    alt={`${resources.name(resource.resourceKey)} icon`}
                     className="h-7 w-7 shrink-0 rounded-sm border border-slate-500/40 bg-slate-900/60 object-cover"
                     onError={(event) => {
                       if (event.currentTarget.src.endsWith(iconFallbackPaths.resource)) {
@@ -47,7 +37,7 @@ export function StoragePanel({ data, context }: BuildingPanelProps) {
                       event.currentTarget.src = iconFallbackPaths.resource
                     }}
                   />
-                  <span className="truncate">{formatResourceName(resource.resourceKey)}</span>
+                  <span className="truncate">{resources.name(resource.resourceKey)}</span>
                 </span>
                 <span className="font-medium text-slate-200">
                   {formatResourceAmount(resource.amount)}

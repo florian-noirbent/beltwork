@@ -39,7 +39,7 @@ App root:
 
 - `api/`: the HTTP client driven by the route contracts (`contractClient.ts`) and its error
   classes (`errors.ts`), shared by every feature (section 7.4)
-- `features/`: domain-facing modules (auth, station and journal API/context)
+- `features/`: domain-facing modules (auth, catalog, station and journal API/context)
 - `hooks/`: state orchestration hooks (session and station state)
 - `pages/`: route-level screens and page-scoped submodules
 - `components/`: shared UI (`StationLayout`, `MiningOperationCard`)
@@ -79,6 +79,8 @@ The app uses React Context for app-wide state sharing:
 - `AuthSessionProvider` wraps the whole app
 - `StationProvider` wraps authenticated routes
 - `JournalNotificationsProvider` wraps the authenticated shell and reacts to refresh-driven journal updates
+- `CatalogProvider` wraps the authenticated pages inside `StationLayout`, and renders them only
+  once the game catalog is loaded (section 7.5)
 
 This avoids prop drilling and keeps pages focused on UI behavior.
 
@@ -113,15 +115,18 @@ graph TD
     F -->|true| H[StationProvider]
     H --> I[JournalNotificationsProvider]
     I --> J[StationLayout]
-    J --> K["/station/* -> StationPage"]
-    J --> L["/journal -> JournalPage"]
-    J --> M["/map -> MapPage"]
-    J --> N["/account -> AccountPage"]
+    J --> O[CatalogProvider]
+    O --> K["/station/* -> StationPage"]
+    O --> L["/journal -> JournalPage"]
+    O --> M["/map -> MapPage"]
+    O --> N["/account -> AccountPage"]
 ```
 
 Key point: `StationProvider` state is shared across station/map/account pages, while `/journal`
 uses the same authenticated shell but fetches its own page-local history data. Shell-wide
 completion banners are driven separately by journal polling after successful refreshes.
+`CatalogProvider` sits inside `StationLayout`, so the shell (navigation, logout, banners) shows
+at once and the catalog loads in parallel with the station; only the page waits for it.
 
 ## 6. Route Architecture and Responsibilities
 
@@ -190,7 +195,9 @@ Files:
 - `stationContext.ts`: context object and `StationContextValue` type
 - `StationProvider.tsx`: context provider for station/map state
 - `useStation.ts`: context access hook
-- `iconPaths.ts`: centralized asset path helpers and fallbacks
+- `iconPaths.ts`: icon path conventions: the folder of each icon family under
+  `/assets/icons` (`getIconPath(family, iconId)`), the fallback icon of each family, and the
+  asteroid and station icons, which are not in the catalog
 
 What this feature owns:
 
@@ -201,7 +208,8 @@ What this feature owns:
 - Map snapshot fetch and asteroid scan call. `fetchMapSnapshot(area?)` takes an optional
   `MapArea` and sends it as the `bbox` query parameter of `GET /v1/map`. The map page calls it
   without an area today, so it loads the whole world.
-- Icon path conventions for resources/buildings/asteroids/stations
+- Icon path conventions. Which icon a resource, building type or blueprint uses comes from the
+  catalog (section 7.5); this feature only knows where each family of icons lives.
 
 ## 7.3 Journal Feature (`features/journal`)
 
@@ -268,6 +276,53 @@ logged error out of the test output and to assert on it.
 production build and Vitest, and `tsconfig.app.json` declares it in `customConditions` for the
 type checker. The web app therefore bundles the package sources and does not need the package to
 be built first, which the web Docker image relies on.
+
+## 7.5 Catalog Feature (`features/catalog`)
+
+Files:
+
+- `api.ts`: `fetchCatalog()`, the call of `GET /v1/catalog` through `callRoute` (section 7.4)
+- `catalog.ts`: `createCatalog(response)`, which builds the `Catalog` view model from the parsed
+  body, and its types
+- `catalogContext.ts`: context object and `CatalogState` type (`loading`, `ready` with the
+  catalog, or `failed`)
+- `CatalogProvider.tsx`: loads the catalog once and renders its children only when it is ready;
+  while it loads it shows a status line, and when the request fails it shows the failure with a
+  retry button
+- `useCatalog.ts`: context access hook; returns the `Catalog` and throws outside a ready
+  `CatalogProvider`
+
+What this feature owns:
+
+- Display names, descriptions and icons of resources, building types and blueprints. No other
+  module formats an id into a name or maps an id to an icon: `StoragePanel`, `EmptySlotPanel`,
+  the building panels (through `BuildingPanelShell`), the station canvas and `AsteroidPanel` read
+  them from the catalog.
+- The lookups. `Catalog` has one section per kind (`resources`, `buildings`, `blueprints`). Each
+  section lists its entries in config order (`all`) and looks them up by id: `get(id)` returns the
+  entry or `undefined`, `name(id)` and `iconPath(id)` never fail. An id the catalog does not list
+  shows as the id itself with the fallback icon of its family, so a stale id cannot break a page.
+- Icon paths. The response gives each entry an icon id from `gameconfig/` (such as `res_carbon`
+  for `carbon_materials`), and `createCatalog` turns it into a path with `getIconPath` of
+  `features/station/iconPaths.ts`.
+
+Caching: the API sends the catalog with an `ETag` and `Cache-Control: no-cache`. The browser keeps
+the body in its HTTP cache and revalidates it with `If-None-Match` on each load. When nothing
+changed, the API answers `304` and `fetch` resolves with the cached body as a `200`, so
+`callRoute` never sees the `304` and the web code has no cache of its own. Were a `304` to reach
+`callRoute` anyway, it would throw an `ApiContractError`, since a `304` has no body to return.
+
+How pages use it: components call `useCatalog()`. Code outside React gets what it needs as data:
+`StationHomePage` resolves the name and icon path of each building into the `presentation` of its
+station slot entity (`BuildingPresentation`), which the canvas (`drawStationScene`), the renderer
+labels and the panels read.
+
+Tests use the catalog fixture: `buildCatalogResponse(overrides)` in
+`src/test/fixtures/apiResponses.ts` is a small catalog parsed with `catalogResponseSchema`, in
+which some names differ from the id written in title case (`water` is "Water Ice") so a test can
+tell a catalog name from a formatted id. `buildTestCatalog()` (`src/test/fixtures/catalog.ts`)
+builds the `Catalog` from it, and `CatalogTestProvider` (`src/test/fixtures/CatalogTestProvider.tsx`)
+provides it ready to a component under test, without a request.
 
 ## 8. Hooks Layer (Role of `hooks/`)
 
@@ -437,7 +492,7 @@ resolves an entity's selection style only when that entity is selected.
 
 ```mermaid
 graph LR
-    A[StationHomePage] --> B["slotLayout + buildings -> StationSlotEntity array"]
+    A[StationHomePage] --> B["slotLayout + buildings + catalog -> StationSlotEntity array"]
     A --> C[withStationEntityRenderer]
     C --> D[empty_slot renderer]
     C --> E[building_slot renderer]
@@ -450,7 +505,10 @@ graph LR
 `buildingPanels.tsx` maps building type id -> panel component; unknown types fall back to
 `UnknownBuildingPanel`. Every building panel takes the same `BuildingPanelProps` (defined in
 `pages/station/panels/types.ts`), so the registry is typed without `any`.
-`toStationRendererData.ts` derives the renderer data for each slot kind.
+`toStationRendererData.ts` derives the renderer data for each slot kind. A `building_slot` entity
+carries the `presentation` of its building type (name and icon path, from the catalog), so the
+canvas draws the catalog icon and `BuildingPanelShell` titles every building panel with the
+catalog name (`BuildingPanelData.buildingName`); panels do not hard-code their title.
 
 ## 12. Data Flow: API to UI
 
@@ -567,7 +625,10 @@ Typed test doubles live in `src/test/fixtures/`:
 
 - `apiResponses.ts` builds the API bodies and `Response` objects a stubbed `fetch` returns, from
   the schemas of `@beltwork/contracts` (section 7.4), so a fixture the API could not send fails
-  the test that builds it.
+  the test that builds it. `buildCatalogResponse(overrides)` is the catalog fixture.
+- `catalog.ts` (`buildTestCatalog()`) and `CatalogTestProvider.tsx` give components that call
+  `useCatalog` a ready catalog built from that fixture (section 7.5). Every test that renders a
+  page or panel under `CatalogProvider` in the app wraps it in `CatalogTestProvider`.
 
 `src/test/fixtures/canvasViewport.ts` (`stubCanvasViewport(size)`) gives elements a fixed size and
 installs a `ResizeObserver` the test can trigger, for camera and hit-testing tests.
@@ -594,7 +655,9 @@ Typical tests include:
 2. Type its props as `BuildingPanelProps` and register it in `buildingPanels.tsx` by building
    type key.
 3. Ensure API returns matching `building_type` values.
-4. Optional: add icon file aligned with `getBuildingIconPath` naming convention.
+4. Add the building's icon under `public/assets/icons/buildings/`, named after the `icon` id the
+   building has in `gameconfig/buildings.json`. The panel gets its title and the canvas its
+   image from the catalog.
 
 ## 16.3 Add a New Map Entity Type
 

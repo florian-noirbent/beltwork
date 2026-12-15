@@ -18,6 +18,9 @@ import { ApiContractError, ApiRequestError } from './errors'
  *   request can get): the body is parsed with the route's schema for that status, or else with
  *   the request-level one, and the call throws an `ApiRequestError` that carries the status and
  *   the envelope's error code.
+ * - `304`: the call throws an `ApiContractError`, even on a route that declares it. `callRoute`
+ *   sends no `If-None-Match`, so the browser answers a revalidated request from its HTTP cache
+ *   as a `200`; a `304` that reaches this code has no body to return.
  * - A `5xx` status no contract declares (a proxy's `502`, a gateway timeout): the API did not
  *   answer, so the call throws an `ApiRequestError` with no code.
  * - Any other case (a body that fails its schema, a body that is not JSON, any other undeclared
@@ -130,6 +133,12 @@ async function readResponse<Route extends RouteContract>(
 
     throw new ApiContractError(route, status, [
       customIssue(`status ${status} is not declared by the route contract`),
+    ])
+  }
+
+  if (status === 304) {
+    throw new ApiContractError(route, status, [
+      customIssue('304 Not Modified has no body: callRoute sends no conditional request'),
     ])
   }
 
