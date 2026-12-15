@@ -38,6 +38,8 @@ Validation runs in two steps:
 2. Cross-file references, once every schema passes:
    - starting inventory, build costs, upkeep, blueprint inputs and outputs, and asteroid
      compositions name resources from `resources.json`;
+   - startup buildings name buildings from `buildings.json`, at a level each can reach, and meet
+     the prerequisites of each other at their levels;
    - building prerequisites name another building, at a level it can reach, without cycles;
    - blueprints run in a building from `buildings.json`, at a level it can reach, and that
      building has the `global_rules.speed_scaling_stat` stat;
@@ -274,14 +276,36 @@ spread of 0.15.
 
 ### `new-station.json`: starting kit of a new station
 
+- `startup_buildings[]`: the pre-built core of a new station (roadmap decision D14), each with
+  `building_id` (building id), `slot_index` (a whole number of at least 1) and `level` (a whole
+  number of at least 1, at most the building's `max_level`). A building and a slot appear at most
+  once, and the startup buildings must meet each other's prerequisites at their levels. The API
+  also checks at boot that every slot is one of the 10 slots of a station (`STATION_SLOT_COUNT` of
+  the HTTP contract). Used by: station creation, which places each one built and idle. The core
+  is a fusion reactor, storage, a scanner and mining docks at level 1 (the scanner because the
+  docks require it), so a new player can send a rig at once. Only stations created after roadmap
+  item `P2-07` get it (roadmap section 3.8).
 - `startup_resources[]`: `resource_key` (resource id) and whole `amount`. Used by: station
-  creation.
+  creation. The kit pays for life support, the one building the refinery requires that the core
+  lacks, and its 200 water keep the reactor and life support burning until the first rig comes
+  home.
 - `starting_credits`: the starting grant, a whole number of credits of at least zero (10 000 by
   default). The treasury pays it into the wallet of every new player, as one `starting_grant`
   ledger transaction (ADR-0008). Zero opens the wallet with nothing in it and posts nothing. Used
   by: station creation. At the base prices of `hubs.json` (80 to 190 credits for a unit of water
   or metals) the default buys a few dozen units of a basic commodity, so a new player can trade
   before their first sale. The balancing pass (`P7-12`) may tune it.
+
+Pacing target of the starter station: a new player who mines and builds sensibly has a refinery
+within 20 minutes of the station's creation. The first-hour scenario
+(`packages/domain/test/scenarios/first-hour.test.ts`) plays that player on this folder's config:
+it builds life support at once from the kit, keeps its rig mining the most frequent asteroid
+template at the expected distance to the nearest one (559 map units for the common chondrite of
+the current belt), and builds the refinery as soon as it can pay for it. With the current values
+the refinery is ordered when the first rig comes home, about 13.7 minutes in, and built about 17
+minutes in. A change to these files that breaks the target updates the scenario, or the target,
+in the same pull request. These values are a first iteration: the balancing pass (`P7-12`) and
+the constraint pass (`P4-08`) may replace them.
 
 ### `game_assets.json` and `page-assets.json`: standalone generated images
 

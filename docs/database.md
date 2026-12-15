@@ -328,7 +328,10 @@ then `idle`, and `upgrading` from each upgrade order until it reaches the next l
 constructs or upgrades, `upgrade_started_at` holds the order's instant and `finish_at` the instant
 the building reaches its next level; both are `null` while it is `idle`. The build command inserts
 the row as `constructing` at level 0 with `finish_at` the construction time of level 1 after the
-start (`base_build_time_sec` of `gameconfig/buildings.json`). The upgrade command sets `finish_at`
+start (`base_build_time_sec` of `gameconfig/buildings.json`). Station creation inserts the
+startup buildings of `gameconfig/new-station.json` as `idle` rows at their level, with
+`created_at` and `updated_at` at the station's creation instant (roadmap item `P2-07`); stations
+created before it have no such rows. The upgrade command sets `finish_at`
 60 seconds after the start (`BUILDING_UPGRADE_DURATION_MS`) until roadmap item `P2-04` takes the
 duration from the config; the repository stores whatever finish the station aggregate holds. The
 columns `upgrade_started_at` and `finish_at` serve a construction as well as an upgrade: their

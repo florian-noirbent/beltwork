@@ -138,9 +138,10 @@ export async function buildReactor(
 }
 
 /**
- * Places what a new station needs before its first mining launch besides the docks: built storage,
- * for the room of the starting kit, and a built reactor, for the power of the docks. Tests that
- * launch a rig call it first. It places them directly ({@link placeBuilding}) rather than through
+ * Places what a test station needs before its first mining launch besides the docks: built
+ * storage, for the room of the starting kit, and a built reactor, for the power of the docks. The
+ * test server's new station starts bare (`test/testGameConfig.ts`), so tests that launch a rig
+ * call it first. It places them directly ({@link placeBuilding}) rather than through
  * the build route, which charges a cost and takes construction time.
  *
  * @param app The test server.
