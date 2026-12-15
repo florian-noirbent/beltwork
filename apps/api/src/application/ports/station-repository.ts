@@ -38,6 +38,10 @@ export interface StationRepository<TTx> {
    * Writes the difference between two states of one station: only the rows whose values changed
    * are inserted, updated or deleted, and nothing is written when the states are equal.
    *
+   * It trusts `loaded` and does not read the rows again. So between the `load` and the `save`,
+   * nothing else may write the station's rows in this transaction: a row written directly in
+   * between would be overwritten, or kept although `next` no longer has it.
+   *
    * @param tx Transaction of the caller, holding the station lock since `loaded` was read.
    * @param loaded The state as `load` returned it in this transaction.
    * @param next The state to store, derived from `loaded` by domain rules.

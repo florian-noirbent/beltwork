@@ -1082,9 +1082,10 @@ taken before the station lock would be the reverse of the order in which the exi
   `toStationSnapshot` (`apps/api/src/application/station-snapshot.ts`). The active mining
   operations of the snapshot are read beside the aggregate, and `getStationSnapshotForPlayer` now
   reads in one transaction, still without a lock. Only the snapshot uses the repository: the
-  commands keep writing their rows until `P1-07b` and Phase 2. A new ESLint block,
-  `beltwork/api-application`, keeps Drizzle, `pg`, Fastify and the adapters out of
-  `apps/api/src/application`. The byte check is `routes/station-snapshot.test.ts`, recorded before
+  commands keep writing their rows until `P1-07b` and Phase 2. The one repository instance is built by
+  `createAppServices` and reached as `AppServices.stationRepository`. A new ESLint block,
+  `beltwork/api-application`, keeps Drizzle, `pg`, Fastify, the adapters and the services (all
+  but the pure `mining-config.service.ts`) out of `apps/api/src/application`. The byte check is `routes/station-snapshot.test.ts`, recorded before
   the change; the repository tests compare the `xmin` of every row to show which rows a save
   wrote.
 - **Files:** `packages/domain/src/station/**`, `apps/api/src/application/ports/*`,

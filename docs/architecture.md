@@ -287,8 +287,8 @@ Placement is read from `station_buildings.slot_index`; there is no `stations.bui
 How the snapshot is built (`getStationSnapshotForPlayer`, `services/station.service.ts`), in one
 read transaction that takes no lock and writes nothing:
 
-1. `stationRepository.findStationIdOfPlayer` and `stationRepository.load` read the station
-   aggregate (section 4.13).
+1. `services.stationRepository.findStationIdOfPlayer` and `services.stationRepository.load` read
+   the station aggregate (section 4.13).
 2. `readActiveMiningOperations` reads the station's mining operations that have not completed,
    oldest first, with the asteroid positions for the progress of a return and the player's latest
    scan of each asteroid. Mining is not part of the aggregate until roadmap item `P5-09`.
@@ -769,7 +769,7 @@ market to it. [ADR-0002](adr/0002-package-boundaries.md) sets its place in the l
   number of at least 1), `invalid_prerequisite` (a building prerequisite that is not of the form
   `<building_id>:<level>`), `invalid_hub_parameters` (hub parameters or a hub stock out of range),
   `invalid_trade_input` (a trade quantity, a price limit or a commission rate out of range, no
-  line, or one commodity twice in a trip) and `invalid_contract_input` (an instant, a week, the
+  line, or one commodity twice in a trip), `invalid_contract_input` (an instant, a week, the
   map bounds, a margin, a freighter speed, a controller value, a predecessor, a budget, a delivery
   line or contract state out of range, or one contract or resource twice in a delivery trip) and
   `invalid_station_state` (a station aggregate that breaks an invariant of `assertStationState`).
@@ -813,7 +813,10 @@ Roadmap item `P1-06` added the station aggregate and the first two API layers of
 interfaces in `application/ports`) and `apps/api/src/infra` (the adapters that implement the ports
 with Drizzle). The ESLint block `beltwork/api-application` (`eslint.config.mjs`) forbids
 application code to import `drizzle-orm`, `pg`, `fastify` or any module under `db/`, `infra/`,
-`routes/` or `http/`, also as a type; `application/application-lint-rule.test.ts` checks it.
+`routes/`, `http/` or `services/`, also as a type; `application/application-lint-rule.test.ts`
+checks it. The services still hold SQL, which is why they are forbidden. The one exception is
+`services/mining-config.service.ts`, a pure reader of the game config that the snapshot mapper
+needs.
 
 - **Aggregate.** `StationState` (`packages/domain/src/station/state.ts`) is everything step 2 of
   the settle sequence (section 6) loads and step 5 saves: the station's id, owner and position,
@@ -836,10 +839,12 @@ application code to import `drizzle-orm`, `pg`, `fastify` or any module under `d
   refuses an upgrade it could not store. `save` writes only what differs between `loaded` and
   `next`: the station row when `lastSimulatedAt` moved, then building deletes, updates and inserts,
   then inventory deletes, updates and inserts. Equal states write nothing. A written row gets
-  `next.lastSimulatedAt` as its `updated_at`, the instant at which a settle applies its change.
+  `next.lastSimulatedAt` as its `updated_at`: the instant the station was settled to, also for a
+  change that the simulation dates earlier in the settled interval.
   `save` refuses a `next` that breaks an invariant, belongs to another station, moves the station
-  or moves `lastSimulatedAt` back. `station.service.ts` holds the one instance,
-  `stationRepository`.
+  or moves `lastSimulatedAt` back. It trusts `loaded`: between the load and the save nothing else
+  may write the station's rows in that transaction. The composition root (`createAppServices`,
+  `server.ts`) builds the one instance, and services reach it as `AppServices.stationRepository`.
 - **Consumers.** Today only the snapshot reads through the repository (section 4.3), and nothing
   calls `save` yet. The build and upgrade commands still write their rows directly. The
   `settleStation` use case of `P1-07b` loads, simulates and saves through it.

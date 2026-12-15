@@ -80,8 +80,9 @@ function amountText(amount: number): string {
  * type of a building deleted in the same save; then the inventory, deletes, updates and inserts.
  * A building that moves into the slot of another building that stays is refused by the unique
  * index on the slot: no rule moves a building. Every row it inserts or updates gets
- * `next.lastSimulatedAt` as its `updated_at` (and `created_at` when inserted): a settle applies
- * its command at that instant (ADR-0003, section 2), so it is when the change happened.
+ * `next.lastSimulatedAt` as its `updated_at` (and `created_at` when inserted): the instant the
+ * station was settled to, at which a settle applies its command (ADR-0003, section 2). A change
+ * that the simulation dates earlier in the settled interval gets that instant as well.
  *
  * Inventory amounts are stored in a `numeric(20, 4)` column, so an amount with more than four
  * decimals is rounded by the database and loads back as another number. Roadmap item `P1-09`
