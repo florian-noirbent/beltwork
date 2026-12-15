@@ -142,6 +142,25 @@ describe('buildingsConfigSchema', () => {
     ])
   })
 
+  it('rejects a station level prerequisite, since there is no station level (D5)', () => {
+    const file = realFile('buildings')
+    setAt(file, ['buildings', 0, 'unlock_prereqs', 'station_level_min'], 1)
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([
+      'buildings[0].unlock_prereqs: Unrecognized key: "station_level_min"',
+    ])
+  })
+
+  it('rejects a level multiplier below 1, so no level is cheaper or faster than the one below', () => {
+    const file = realFile('buildings')
+    setAt(file, ['buildings', 0, 'upgrade_curve', 'cost_multiplier_per_level'], 0.9)
+    setAt(file, ['buildings', 0, 'upgrade_curve', 'time_multiplier_per_level'], 1)
+    setAt(file, ['defaults', 'upgrade_time_multiplier_per_level'], 0.5)
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([
+      'defaults.upgrade_time_multiplier_per_level: Too small: expected number to be >=1',
+      'buildings[0].upgrade_curve.cost_multiplier_per_level: Too small: expected number to be >=1',
+    ])
+  })
+
   it('rejects fractional build costs and a zero max level', () => {
     const file = realFile('buildings')
     setAt(file, ['buildings', 0, 'base_build_cost', 'metals'], 1.5)
