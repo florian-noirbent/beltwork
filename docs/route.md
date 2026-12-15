@@ -165,9 +165,22 @@ first, with `400 invalid_payload`.
 Notes:
 
 - `id`, `x`, `y` are root fields. Slot ownership is represented in `buildings[].slot_index`.
-- `buildings[].status` is `idle` or `upgrading`; `upgrade_finish_at` is set only while upgrading.
-- `active_mining_operations[].status` is `flying_to_destination`, `mining` or `returning`.
-  `return_origin_progress` is set only while returning.
+- `inventory` is ordered by `resource_key`. `amount` is a number read from a `numeric(20,4)`
+  column, so it can hold decimals.
+- `buildings` is ordered by `slot_index`. `status` is `idle` or `upgrading`;
+  `upgrade_finish_at` is set only while upgrading, to the upgrade start plus 60 seconds.
+- `buildable_buildings` lists the building types of the temporary buildable list (eight types,
+  `services/station.service.ts`) that the station does not have yet.
+- `mining_rig_capacity` is the number of rigs the station's `mining_docks` level allows, `0`
+  without mining docks. A launch answers `409 no_available_mining_rig` when
+  `active_mining_operations` already holds that many.
+- `active_mining_operations` lists the operations whose `completed_at` is `null`, oldest launch
+  first. `status` is `flying_to_destination`, `mining` or `returning`, and `phase_started_at` and
+  `phase_finish_at` bound the current phase. `quantity` is the units mined so far and
+  `quantity_target` the units the rig mines in this trip (`0` until it arrives).
+  `return_origin_progress` is set only while returning: the fraction of the full trip the rig
+  flies home, below 1 when it was recalled on the way out. The columns behind each field are in
+  `docs/database.md` (`mining_operations`).
 - Timestamps are UTC ISO 8601 strings as produced by `Date.prototype.toISOString()`.
 
 ## 1.4 Map and Asteroids
@@ -239,9 +252,12 @@ Contracts: `apiRoutes.mining` (`packages/contracts/src/mining.ts`). Both routes 
 
 `POST /v1/mining/operations` takes `{ "asteroid_id": "<uuid>" }`. `PATCH
 /v1/mining/operations/:operationId` takes `{ "action": "recall" }`. On recall,
-`404 asteroid_not_found` is a defensive check that cannot be sent today: the asteroid of an
-operation that is not complete cannot be deleted (`mining_operations.asteroid_id` has no
-`ON DELETE`).
+`404 asteroid_not_found` is a defensive check that cannot be sent today: an asteroid that a
+mining operation references cannot be deleted (`mining_operations.asteroid_id` has no
+`ON DELETE`). A recall of an operation that is `returning` answers
+`409 operation_not_recallable`; one that has completed, or belongs to another station, answers
+`404 operation_not_found`. `docs/architecture.md` section 4.11 describes what a launch and a
+recall do, and the deferred events that follow.
 
 ## 1.6 Journal
 
@@ -274,8 +290,11 @@ The response holds up to 20 `events` (`id`, `event_type`, `importance`, `descrip
 | `/journal`   | Yes           | Player journal history.                               |
 | `/map`       | Yes           | World map canvas page.                                |
 | `/account`   | Yes           | Account settings page.                                |
+| `*`          | Conditional   | Any other path redirects like `/`.                    |
 
-Canonical authenticated routes are `/station`, `/journal`, `/map`, `/account`.
+Canonical authenticated routes are `/station`, `/journal`, `/map`, `/account`. An authenticated
+route without a session redirects to `/login`, and `/login` with a session redirects to
+`/station`.
 
 Legacy path notes:
 
