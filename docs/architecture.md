@@ -350,8 +350,9 @@ may write:
    scan of each asteroid. Mining is not part of the aggregate until roadmap item `P5-09`.
 3. `toStationSnapshot` (`application/station-snapshot.ts`) maps the settled aggregate to the contract:
    inventory lines sorted by resource key in code unit order, buildings in slot order with
-   `status` and `upgrade_finish_at` from their upgrade, `mining_rig_capacity` from the level of the
-   mining docks (0 without docks), and the buildable buildings the station does not have yet.
+   `status` (`constructing` at level 0, `upgrading` or `idle`) and `upgrade_finish_at` from their
+   running construction or upgrade, `mining_rig_capacity` from the level of the mining docks (0
+   without docks or while they are under construction), and the buildable buildings the station does not have yet.
 
 `routes/station-snapshot.test.ts` pins the exact bytes of `GET /v1/station` for a fixed station,
 recorded before the aggregate existed.
@@ -376,7 +377,8 @@ Upgrade (`PATCH /v1/station/buildings/:buildingId` with `{ action: 'upgrade' }`)
   as `upgrading` with its `upgrade_finish_at`, and the station's wake row is due at the earliest
   running finish (section 6)
 - the first settle at or after the finish (a read, a command or the wake event) raises the level
-  by 1, clears `upgrade_started_at` and writes a journal entry dated at the finish; an upgrade
+  by 1, clears `upgrade_started_at` and `finish_at`, sets `status` back to `idle` and writes a
+  journal entry dated at the finish; an upgrade
   that finished before the request is complete when the command checks the building, so it may be
   upgraded again at once
 - free, and no level cap
@@ -851,8 +853,8 @@ and the market to it.
 | `src/buildings/level-scaling.ts`    | `evaluateStat`: value of a `level_scaling` entry of `buildings.json` at a level, for all three growth forms, and `findLevelScaling`, which finds the entry of a stat.                                                                                                                                                                                                                                                     |
 | `src/construction/level-cost.ts`    | `constructionCost` and `constructionDurationMs`: cost (whole units per resource) and duration (whole seconds, in milliseconds) of a level, `base * multiplier ^ (level - 1)` rounded up ([ADR-0005](adr/0005-construction-rules.md)).                                                                                                                                                                                     |
 | `src/construction/prerequisites.ts` | `parsePrerequisite` (`"life_support:1"`), `isPrerequisiteMet` and `unmetPrerequisites`, against the built levels of a station.                                                                                                                                                                                                                                                                                            |
-| `src/construction/queue.ts`         | `CONSTRUCTION_QUEUE_SLOTS` (one job per station, decision D4), `constructionJobCount` and `isConstructionQueueFull`.                                                                                                                                                                                                                                                                                                      |
-| `src/station/state.ts`              | `StationState`, the station aggregate (section 4.13), with `stationBuildingStatus`, `stationBuildingLevels`, `findStationBuilding` and `assertStationState`, which checks its invariants. Each building carries its factory job, or `null`.                                                                                                                                                                               |
+| `src/construction/queue.ts`         | `BUILDING_STATUSES` and `BuildingStatus` (`constructing`, `idle`, `upgrading`), `CONSTRUCTION_QUEUE_SLOTS` (one job per station, decision D4), `constructionJobCount` and `isConstructionQueueFull`.                                                                                                                                                                                                                      |
+| `src/station/state.ts`              | `StationState`, the station aggregate (section 4.13), with `stationBuildingStatus`, `stationBuildingLevels`, `findStationBuilding`, `findBuiltStationBuilding` (none while under construction) and `assertStationState`, which checks its invariants. Each building carries its factory job, or `null`.                                                                                                                   |
 | `src/station/simulate.ts`           | `simulateStation(state, from, to, rules)`: step 3 of the settle sequence (section 6). It brings a station to an instant and returns the new state with its journal entries. `runStartPass(state, rules)`: the start pass that a command runs before it saves. See below.                                                                                                                                                  |
 | `src/station/next-change.ts`        | `nextChangeAt(state, rules)`: the earliest instant at which the station changes without a command, or `null`. The wake event of section 6 is due then.                                                                                                                                                                                                                                                                    |
 | `src/station/term.ts`               | `StationTerm`, one rule of the simulation, with its optional continuous part (`advance`) and fast path (`skipAhead`), and `STATION_INSTANT_STEPS`, the order of the steps at one instant (ADR-0006, section 6).                                                                                                                                                                                                           |
@@ -1086,13 +1088,15 @@ needs.
 - **Aggregate.** `StationState` (`packages/domain/src/station/state.ts`) is everything step 2 of
   the settle sequence (section 6) loads and step 5 saves: the station's id, owner and position,
   `lastSimulatedAt`, its buildings in ascending slot order, each with its level, its running
-  upgrade (`startedAt` and `finishAt`) and its factory job with its running cycle (the station's
+  construction or upgrade (`upgrade`, with `startedAt` and `finishAt`) and its factory job with its running cycle (the station's
   timers), and its inventory as a map from
   resource key to amount, a `Quantity` of whole units (ADR-0004). Instants are whole milliseconds since the Unix epoch. The state is
   immutable: a rule returns a new state, so the caller keeps the loaded one. Mining operations are
   not part of it until `P5-09`. `assertStationState` checks the invariants (whole instants, an
   upgrade that finishes after it starts, strictly ascending slots, distinct building ids and types,
-  slots and levels of at least 1, amounts that are whole numbers of at least zero, factory jobs
+  slots of at least 1, whole levels of at least 0, where level 0 means a building under
+  construction, which has a running `upgrade` and no factory job, amounts that are whole numbers
+  of at least zero, factory jobs
   with whole counts and cycles, remainders below 1000 and no `pending` job) and throws
   `invalid_station_state`. The consumption remainder of each inventory row is not part of it until
   `P4-03`.
@@ -1104,9 +1108,10 @@ needs.
 - **Adapter.** `DrizzleStationRepository` (`infra/station.repository.ts`) reads the `stations`,
   `station_buildings` and `station_inventory` rows and checks the result with
   `assertStationState`. It reads each `bigint` amount as a number and brands it with `toQuantity`,
-  and writes amounts as numbers; it neither reads nor writes `consumption_remainder`. The table stores only `upgrade_started_at`, so the repository is built with
-  the upgrade duration (`BUILDING_UPGRADE_DURATION_MS`) and derives `finishAt` from it; `save`
-  refuses an upgrade it could not store. Factory jobs are not stored until `P3-03`: every building
+  and writes amounts as numbers; it neither reads nor writes `consumption_remainder`. A
+  building's `upgrade` is stored in `upgrade_started_at` and `finish_at`, and its `status`
+  column is written from `stationBuildingStatus`; `load` refuses a row whose `status` is not the
+  one the aggregate gives it, or that stores only one of the two instants. Factory jobs are not stored until `P3-03`: every building
   loads with `job: null`, and `save` refuses a state with a job. `save` writes only what differs
   between `loaded` and
   `next`: the station row when `lastSimulatedAt` moved, then building deletes, updates and inserts,
