@@ -17,7 +17,9 @@ The reasons behind the main design choices are recorded as Architecture Decision
 
 - No websocket/push updates.
 - API is authoritative; frontend refreshes by query/mutation responses.
-- Build and upgrade flows for station buildings are temporary and free/instant.
+- Building construction is free and instant. A building upgrade is free and takes 60 seconds,
+  then a deferred event finalises it (section 4.4). Neither has a cost, a prerequisite or a level
+  cap yet.
 - Factory production is not implemented yet. The `factory_jobs` table exists in the schema for a
   later phase, but no route or service reads or writes it.
 
@@ -95,8 +97,10 @@ Implemented building panel coverage:
 
 Panel actions:
 
-- `Upgrade` on building panels (temporary free/instant).
+- `Upgrade` on building panels (free, takes 60 seconds; the canvas draws its progress).
 - `Go to Map` on scanner/mining docks panels.
+- Mining docks panel lists the active mining operations, with their live progress and a recall
+  action, and shows the used and total rigs.
 - Storage panel shows station inventory.
 
 ### 3.3 Map Page
@@ -106,7 +110,11 @@ Map is a full-screen canvas with entity renderers and right-side panel:
 - Camera pan/zoom is clamped to API world bounds.
 - Background draws world border rectangle (no origin cross lines).
 - Entities: stations and asteroids.
-- Asteroids support scan action via API (`POST /v1/asteroids/:id/scan`).
+- The asteroid panel scans the asteroid (`POST /v1/asteroids/:id/scan`), sends a rig to it when
+  a rig is free (`POST /v1/mining/operations`), and lists the player's operations on it with a
+  recall action (`PATCH /v1/mining/operations/:operationId`).
+- The canvas draws each active mining operation as an overlay between the station and its
+  asteroid, positioned for the current time.
 
 ### 3.4 Journal Page
 
@@ -124,7 +132,11 @@ State is managed through `StationProvider` / `useStationState`:
 
 - Station snapshot (`/v1/station`) drives station inventory/buildings/buildables.
 - Map snapshot (`/v1/map`) drives map entities and bounds.
-- Mutations (`build`, `upgrade`, `scan`) refresh local state from API responses.
+- Station mutations (build, upgrade, start mining, recall mining) replace the station state with
+  the snapshot the API answers. A scan refreshes the map snapshot.
+- When a building upgrade or a mining phase reaches its finish time, the hook reloads the station
+  and map snapshots, and keeps reloading while that finish time is past and still in the snapshot.
+- While a mining operation is active, a 250 ms tick (`uiNowMs`) advances its displayed progress.
 - Successful shell refreshes, due-event refreshes, and station actions increment a shared refresh revision.
 - Shell-wide completion banners poll the journal endpoint after those refreshes and show new journal entries for 8 seconds.
 
@@ -282,11 +294,19 @@ Build (`POST /v1/station/buildings`):
 Upgrade (`PATCH /v1/station/buildings/:buildingId` with `{ action: 'upgrade' }`):
 
 - building must belong to current player station
-- increments level by 1 instantly (free)
+- building must not be upgrading already (`409 building_already_upgrading`)
+- the request sets `upgrade_started_at` to the clock time and inserts a
+  `station.building.upgrade.finalize.v1` event due 60 seconds later
+  (`BUILDING_UPGRADE_DURATION_MS`, `services/station.service.ts`); the snapshot then shows the
+  building as `upgrading` with its `upgrade_finish_at`
+- the event's handler increments the level by 1, clears `upgrade_started_at` and writes a journal
+  entry (section 4.11); it changes nothing when `upgrade_started_at` no longer matches its payload
+- free, and no level cap
 
 Concurrency safety:
 
 - build flow executes in transaction and locks station row (`FOR UPDATE`).
+- upgrade request locks the building row (`FOR UPDATE`) in its transaction.
 
 ### 4.5 Map Contract
 
@@ -511,6 +531,49 @@ unit test is the exception: it drives the agent's real timers with Vitest's fake
 also move the system clock. `services/domain-events/effective-time.test.ts` holds the acceptance
 tests for late events.
 
+### 4.11 Domain Event Handlers and the Mining Flow
+
+The registry (`services/domain-events/game-domain-event-registry.ts`) holds four handlers, one
+per event type, in `services/domain-events/handlers/`:
+
+| Event type                             | Inserted by                             | Handler does                                                                                                                                                                                                              | Station lease | Journal entry                                                             |
+| -------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------- |
+| `station.building.upgrade.finalize.v1` | Upgrade request                         | Increments the building level and clears `upgrade_started_at`.                                                                                                                                                            | Yes           | `important`, `<building name> upgraded to level <N>!`                     |
+| `station.mining.rig.arrived.v1`        | Mining launch                           | If another rig mines the asteroid, or it is depleted, starts the return. Otherwise sets `quantity_target` to `min(cargo_capacity, remaining units)`, starts the `mining` phase and inserts `station.mining.completed.v1`. | No            | `info` when mining starts, `warning` for an occupied or depleted asteroid |
+| `station.mining.completed.v1`          | Arrival handler                         | Takes the mined units from the asteroid (at most what is left), refreshes the player's scan of it, and starts the return with reason `cargo_full` or `asteroid_depleted`.                                                 | No            | none                                                                      |
+| `station.mining.rig.returned.v1`       | Recall, arrival handler, mining handler | Splits the cargo by the asteroid template's composition, credits the station inventory and sets `completed_at`.                                                                                                           | Yes           | `important`, with the resources, when the cargo is not empty              |
+
+Every event payload carries the id of the row it changes and the start time of the phase it ends
+(`phase_started_at`, or `upgrade_started_at`). A handler whose row has moved to another phase
+since, or has completed, deletes the event and changes nothing, so an event made stale by a
+recall does no harm.
+
+Mining flow (`services/mining.service.ts`, contract in `docs/route.md` section 1.5):
+
+1. Launch (`POST /v1/mining/operations`): the station must have a free rig (its active
+   operations are fewer than `mining_rig_capacity`, which the `mining_docks` level gives) and the
+   asteroid must exist and not be depleted. The request inserts an operation in
+   `flying_to_destination`, with the rig's cargo capacity and the player's latest scan of the
+   asteroid, and the arrival event, due after the travel time (distance over the rig speed).
+2. Arrival, mining and return run in the handlers above. Mining lasts the time the rig needs to
+   mine `quantity_target` at the rig's mining speed. The return lasts the full travel time.
+3. Recall (`PATCH /v1/mining/operations/:operationId` with `{ action: 'recall' }`), allowed in
+   `flying_to_destination` and `mining`:
+   - Within 10 seconds of launch (`IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS`), the operation completes
+     at once, with nothing mined, and its arrival event is deleted.
+   - Later on the way out, the request sets `returning` and inserts the return event. The return
+     lasts as long as the rig has flown so far.
+   - While mining, the request first takes the units mined so far (by elapsed time) from the
+     asteroid and refreshes the player's scan, then sets `returning` and inserts the return event.
+     The return lasts the full travel time.
+   - An operation already `returning` answers `409 operation_not_recallable`. The arrival or
+     mining event left pending by a recall is deleted unused when it comes due.
+
+The rig speeds and cargo come from `operational_rules.rig` of the `mining_docks` entry of
+`gameconfig/buildings.json`, and the rig count per level from its `level_scaling` entry for the stat that
+`mining_rules.rig_slot_stat` of `gameconfig/asteroids.json` names (`miningDockRigConfig`,
+`services/mining-config.service.ts`).
+
 ## 5. Persistence and Data Ownership
 
 Current ownership summary:
@@ -522,16 +585,17 @@ Current ownership summary:
 - Player journal history: `player_journal_entries`
 - Map asteroids: `asteroid`
 - Per-player scanned asteroid snapshots: `scanned_asteroids`
+- Mining rig trips: `mining_operations`
+- Sessions and Google identities: `sessions`, `player_identities`
 
 Event processing ownership:
 
 - `domain_events`: transient internal scheduler records for deferred execution
+- `simulation_locks`: station leases held by the event processor while a handler runs
 - `player_journal_entries`: retained player-facing history of completed events
 
-Migration path used in this branch:
-
-- `0004`: added temporary `stations.building_layout`
-- `0005`: backfilled `station_buildings.slot_index`, enforced constraints, dropped `building_layout`
+`factory_jobs` is reserved for factory production. `docs/database.md` lists every table, column,
+index and migration.
 
 ## 6. Target Design: Station Settle Sequence (Phase 1, Not Current Behaviour)
 
@@ -540,8 +604,8 @@ Migration path used in this branch:
 > [ADR-0003](adr/0003-station-settlement.md). Sections 1 to 5 describe what the code does today.
 
 Today the API does not settle a station. `GET /v1/station` returns the stored rows, each change is
-applied by its own deferred event using the time at which the worker runs, and commands and event
-handlers use two different lock mechanisms (see the context of ADR-0003).
+applied by its own deferred event (section 4.11), and commands and event handlers use two
+different lock mechanisms (see the context of ADR-0003).
 
 In the target design, every code path that reads or changes a station runs the same five steps in
 one database transaction:
@@ -629,5 +693,7 @@ covers building upgrades. Mining keeps its own events until `P5-09`.
 ## 7. Future Work (Not Implemented Yet)
 
 - Factory production (blueprint selection, production cycles, routes) backed by `factory_jobs`.
-- Full event-driven worker loop with durable processing of due domain events.
-- Cost/time-based building upgrade economy replacing temporary instant/free behavior.
+- Durable event processing: claiming an event before running it, retrying a failing handler, and
+  one station lock for commands and handlers (section 4.10, roadmap items P1-04 and P1-05).
+- Building costs, prerequisites, level caps and configured durations, replacing the free build
+  and the fixed 60-second upgrade.
