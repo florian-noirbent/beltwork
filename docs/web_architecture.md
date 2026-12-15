@@ -460,9 +460,10 @@ Journal history screen responsibilities:
 - Shared completion banner overlay that remains visible while navigating authenticated pages
 
 `components/mining/MiningOperationCard.tsx` renders one mining operation, with a recall button,
-in the mining docks panel and the asteroid panel. Its progress maths
-(phase progress, live cargo, remaining units, status label) lives in
-`components/mining/miningOperationProgress.ts`.
+in the mining docks panel and the asteroid panel. While the rig mines, it shows the units the
+asteroid had left just after the launch reserved its haul (`asteroidRemainingUnitsAtLaunch`),
+which mining does not lower. Its progress maths (phase progress, live cargo, status label) lives
+in `components/mining/miningOperationProgress.ts`.
 
 ## 11. Renderer + Panel Pattern
 

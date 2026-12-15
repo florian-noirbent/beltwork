@@ -860,6 +860,17 @@ describe('route contracts', () => {
         }),
       )
       expectContractResponse(routes.startOperation, 404, await start({ asteroid_id: unknownUuid }))
+      const exhaustedAsteroidId = await insertAsteroid(60, 90)
+      await db
+        .update(asteroid)
+        .set({ remainingUnits: 0, isDepleted: true })
+        .where(eq(asteroid.id, exhaustedAsteroidId))
+      const exhausted = expectContractResponse(
+        routes.startOperation,
+        409,
+        await start({ asteroid_id: exhaustedAsteroidId }),
+      )
+      expect(exhausted).toEqual({ error: 'asteroid_exhausted' })
       const started = expectContractResponse(
         routes.startOperation,
         200,

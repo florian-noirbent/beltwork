@@ -1,10 +1,5 @@
 import type { ActiveMiningOperationRow } from '../../types/app'
-import {
-  liveCargoAmount,
-  liveMiningRemaining,
-  operationProgress,
-  statusLabel,
-} from './miningOperationProgress'
+import { liveCargoAmount, operationProgress, statusLabel } from './miningOperationProgress'
 
 type MiningOperationCardProps = {
   operation: ActiveMiningOperationRow
@@ -22,7 +17,6 @@ export function MiningOperationCard({
   showAsteroidId = true,
 }: MiningOperationCardProps) {
   const progress = operationProgress(operation, uiNowMs)
-  const miningRemaining = liveMiningRemaining(operation, progress)
   const displayCargo = liveCargoAmount(operation, progress)
   const canRecall = operation.status === 'flying_to_destination' || operation.status === 'mining'
 
@@ -49,7 +43,9 @@ export function MiningOperationCard({
       {operation.status === 'mining' ? (
         <>
           <ProgressBar progress={progress} colorClassName="bg-blue-500" />
-          <p className="m-0 text-xs text-slate-300">Remaining units: {miningRemaining ?? 'n/a'}</p>
+          <p className="m-0 text-xs text-slate-300">
+            Units left after launch: {operation.asteroidRemainingUnitsAtLaunch ?? 'n/a'}
+          </p>
         </>
       ) : null}
 

@@ -78,7 +78,7 @@ describe('station api', () => {
           quantityTarget: 100,
           cargoCapacity: 100,
           estimatedAsteroidRemainingUnits: null,
-          asteroidRemainingUnitsAtMiningStart: null,
+          asteroidRemainingUnitsAtLaunch: null,
         },
       ],
     })

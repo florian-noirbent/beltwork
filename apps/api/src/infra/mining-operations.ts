@@ -1,7 +1,7 @@
 import {
   assertMiningOperation,
   isMiningOperationActive,
-  type AsteroidTake,
+  type AsteroidUnitsChange,
   type MiningOperation,
   type MiningPhase,
   type MiningReturnReason,
@@ -23,9 +23,10 @@ import {
 import { stationEventScope } from '../services/domain-events/event-scope.js'
 
 /**
- * The rows of mining (roadmap item `P5-01`): `mining_operations` read into the domain's
- * `MiningOperation` and written back after a transition, the deferred event that ends each phase,
- * and the asteroid, scan and inventory rows a transition changes. Nothing here decides an outcome:
+ * The rows of mining (roadmap items `P5-01` and `P5-08`): `mining_operations` read into the
+ * domain's `MiningOperation` and written back after a transition, the deferred event that ends
+ * each phase, and the asteroid, scan and inventory rows a transition changes. Only the launch and
+ * the recall write the asteroid and the scan (ADR-0010). Nothing here decides an outcome:
  * the transitions of `@beltwork/domain` do, and the mining service and handlers load, call them and
  * save with these functions, in a transaction that holds the station lock.
  */
@@ -96,10 +97,11 @@ function operationFromRow(row: MiningOperationRow): MiningOperation {
     phaseFinishAt: row.phaseFinishAt?.getTime() ?? null,
     completedAt: row.completedAt?.getTime() ?? null,
     cargoCapacity: row.cargoCapacity,
+    travelMs: row.travelMs,
     quantity: row.quantity,
     quantityTarget: row.quantityTarget,
     estimatedAsteroidRemainingUnits: row.estimatedAsteroidRemainingUnits,
-    asteroidRemainingUnitsAtMiningStart: row.asteroidRemainingUnitsAtMiningStart,
+    asteroidRemainingUnitsAtLaunch: row.asteroidRemainingUnitsAtLaunch,
   }
   assertMiningOperation(operation)
   return operation
@@ -121,7 +123,6 @@ function changingColumns(operation: MiningOperation) {
         : null,
     quantity: operation.quantity,
     quantityTarget: operation.quantityTarget,
-    asteroidRemainingUnitsAtMiningStart: operation.asteroidRemainingUnitsAtMiningStart,
   }
 }
 
@@ -181,8 +182,9 @@ export async function loadMiningStation(tx: Tx, stationId: string): Promise<Mini
 /**
  * Reads an asteroid. With `lock`, it first takes the asteroid's row lock (`lockAsteroidRow`), which
  * comes after the station lock and any operation lock of the transaction (ADR-0003, section 5):
- * a caller that decides from the units left or from who mines the asteroid takes it, so a second
- * rig at the same asteroid waits until the first one has committed.
+ * the launch and the recall, which decide from the units left and change them, take it, so a
+ * second command at the same asteroid waits until the first one has committed and sees its
+ * reservation or release.
  *
  * @param tx Transaction of the caller.
  * @param asteroidId Asteroid.
@@ -218,34 +220,6 @@ export async function loadMiningAsteroid(
         isDepleted: row.isDepleted,
       }
     : null
-}
-
-/**
- * Checks whether another active operation is mining an asteroid.
- *
- * @param tx Transaction that holds the asteroid's row lock.
- * @param asteroidId Asteroid.
- * @param excludedOperationId The operation that asks.
- * @returns `true` when another operation is in phase `mining` there.
- */
-export async function isAsteroidBeingMined(
-  tx: Tx,
-  asteroidId: string,
-  excludedOperationId: string,
-): Promise<boolean> {
-  const [row] = await tx
-    .select({ id: miningOperations.id })
-    .from(miningOperations)
-    .where(
-      and(
-        eq(miningOperations.asteroidId, asteroidId),
-        isNull(miningOperations.completedAt),
-        eq(miningOperations.status, 'mining'),
-        sql`${miningOperations.id} <> ${excludedOperationId}`,
-      ),
-    )
-    .limit(1)
-  return Boolean(row)
 }
 
 /**
@@ -303,50 +277,24 @@ async function schedulePhaseEnd(
 }
 
 /**
- * Stores a new operation and queues the event that ends its first phase.
- *
- * @param tx Transaction that holds the station lock.
- * @param stationId Station that launched the operation.
- * @param operation The operation `launchMiningOperation` returned.
+ * Writes what a command moved between an asteroid and an operation: the asteroid's units, depleted
+ * at zero and no longer depleted when a recall gives units back, and the player's scan of it,
+ * which sees the units the command saw. Both rows are shared or read by other transactions, so
+ * their times become `greatest(current, at)` and never move back. The caller holds the asteroid's
+ * row lock.
  */
-export async function insertMiningOperation(
-  tx: Tx,
-  stationId: string,
-  operation: MiningOperation,
-): Promise<void> {
-  const launchedAt = new Date(operation.startedAt)
-  await tx.insert(miningOperations).values({
-    id: operation.id,
-    stationId,
-    asteroidId: operation.asteroidId,
-    startedAt: launchedAt,
-    cargoCapacity: operation.cargoCapacity,
-    estimatedAsteroidRemainingUnits: operation.estimatedAsteroidRemainingUnits,
-    ...changingColumns(operation),
-    createdAt: launchedAt,
-    updatedAt: launchedAt,
-  })
-  await schedulePhaseEnd(tx, stationId, operation, null)
-}
-
-/**
- * Writes what a transition took from an asteroid: the asteroid's units, depleted at zero, and the
- * player's scan of it, which the rig saw. Both rows are shared or read by other transactions, so
- * their times become `greatest(current, at)` and a late event never moves them back. The caller
- * holds the asteroid's row lock.
- */
-async function saveAsteroidTake(
+async function saveAsteroidUnitsChange(
   tx: Tx,
   station: MiningStation,
   asteroidId: string,
-  take: AsteroidTake,
+  change: AsteroidUnitsChange,
   at: Date,
 ): Promise<void> {
   await tx
     .update(asteroid)
     .set({
-      remainingUnits: take.remainingUnits,
-      isDepleted: take.remainingUnits <= 0,
+      remainingUnits: change.remainingUnits,
+      isDepleted: change.remainingUnits <= 0,
       updatedAt: sql`greatest(${asteroid.updatedAt}, ${at}::timestamptz)`,
     })
     .where(eq(asteroid.id, asteroidId))
@@ -356,18 +304,58 @@ async function saveAsteroidTake(
     .values({
       playerId: station.playerId,
       asteroidId,
-      remainingUnits: take.remainingUnits,
+      remainingUnits: change.remainingUnits,
       scannedAt: at,
       updatedAt: at,
     })
     .onConflictDoUpdate({
       target: [scannedAsteroids.playerId, scannedAsteroids.asteroidId],
       set: {
-        remainingUnits: take.remainingUnits,
+        remainingUnits: change.remainingUnits,
         scannedAt: sql`greatest(${scannedAsteroids.scannedAt}, ${at}::timestamptz)`,
         updatedAt: sql`greatest(${scannedAsteroids.updatedAt}, ${at}::timestamptz)`,
       },
     })
+}
+
+/**
+ * Stores a launch: the new operation, the units it reserved on the asteroid and the player's scan
+ * of it (`saveAsteroidUnitsChange`), and the event that ends its first phase.
+ *
+ * @param tx Transaction that holds the station lock and the asteroid's row lock.
+ * @param station Station that launched the operation.
+ * @param launch The transition `launchMiningOperation` returned.
+ */
+export async function insertMiningOperation(
+  tx: Tx,
+  station: MiningStation,
+  launch: MiningTransition,
+): Promise<void> {
+  const operation = launch.operation
+  const launchedAt = new Date(operation.startedAt)
+  await tx.insert(miningOperations).values({
+    id: operation.id,
+    stationId: station.id,
+    asteroidId: operation.asteroidId,
+    startedAt: launchedAt,
+    cargoCapacity: operation.cargoCapacity,
+    travelMs: operation.travelMs,
+    estimatedAsteroidRemainingUnits: operation.estimatedAsteroidRemainingUnits,
+    asteroidRemainingUnitsAtLaunch: operation.asteroidRemainingUnitsAtLaunch,
+    ...changingColumns(operation),
+    createdAt: launchedAt,
+    updatedAt: launchedAt,
+  })
+  if (launch.asteroidChange !== null) {
+    await saveAsteroidUnitsChange(
+      tx,
+      station,
+      operation.asteroidId,
+      launch.asteroidChange,
+      launchedAt,
+    )
+  }
+  await schedulePhaseEnd(tx, station.id, operation, null)
 }
 
 /**
@@ -398,7 +386,8 @@ async function creditStationInventory(
  * Saves the rows of a transition, everything but the journal:
  *
  * 1. The operation row, with `updated_at` at the transition's instant.
- * 2. The asteroid and the player's scan, when the transition took units.
+ * 2. The asteroid and the player's scan, when the transition moved units (a recall that releases
+ *    the units its rig did not mine).
  * 3. The cargo, added to the station's inventory.
  * 4. When a new phase started (another phase, or a new start; a recall at the instant of the
  *    arrival changes only the phase), the event that ends it. When the operation completed, the event
@@ -407,7 +396,7 @@ async function creditStationInventory(
  *    its handler drops it, since the operation's phase start no longer matches its payload.
  *
  * @param tx Transaction that holds the station lock, the operation's row lock and, when units
- *   were taken, the asteroid's row lock.
+ *   moved, the asteroid's row lock.
  * @param station Station of the operation.
  * @param before The operation as loaded.
  * @param transition What the domain returned. Its journal is not written here.
@@ -426,8 +415,8 @@ export async function saveMiningTransition(
     .set({ ...changingColumns(after), updatedAt: at })
     .where(eq(miningOperations.id, after.id))
 
-  if (transition.asteroidTake !== null) {
-    await saveAsteroidTake(tx, station, after.asteroidId, transition.asteroidTake, at)
+  if (transition.asteroidChange !== null) {
+    await saveAsteroidUnitsChange(tx, station, after.asteroidId, transition.asteroidChange, at)
   }
   await creditStationInventory(tx, station.id, transition.cargo, at)
 

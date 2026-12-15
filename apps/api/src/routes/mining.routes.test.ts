@@ -129,6 +129,31 @@ describe('mining routes', () => {
         quantity: 0,
       })
 
+      // The launch reserves its haul at once and the player's scan, 850 before, sees what is left.
+      const operation = payload.active_mining_operations[0]
+      const reserved = Math.min(900, operation.cargo_capacity)
+      expect(reserved).toBeGreaterThan(0)
+      expect(operation).toMatchObject({
+        quantity_target: reserved,
+        asteroid_remaining_units_at_launch: 900 - reserved,
+        estimated_asteroid_remaining_units: 900 - reserved,
+      })
+      const [asteroidAfterLaunch] = await db
+        .select({ remainingUnits: asteroid.remainingUnits })
+        .from(asteroid)
+        .where(eq(asteroid.id, targetAsteroid.id))
+      expect(asteroidAfterLaunch?.remainingUnits).toBe(900 - reserved)
+      const [scanAfterLaunch] = await db
+        .select({ remainingUnits: scannedAsteroids.remainingUnits })
+        .from(scannedAsteroids)
+        .where(
+          and(
+            eq(scannedAsteroids.playerId, playerId),
+            eq(scannedAsteroids.asteroidId, targetAsteroid.id),
+          ),
+        )
+      expect(scanAfterLaunch?.remainingUnits).toBe(900 - reserved)
+
       const eventsResult = await pool.query(
         'select event_type from domain_events where station_id = $1 and event_type = $2',
         [stationId, 'station.mining.rig.arrived.v1'],
@@ -264,7 +289,7 @@ describe('mining routes', () => {
   )
 
   it.runIf(process.env.RUN_DB_TESTS === '1')(
-    'writes a warning journal entry when the rig arrives on an occupied destination',
+    'lets several stations mine one asteroid: shares sum to what was left, and a recall frees units',
     async () => {
       await clearTestDatabase()
 
@@ -273,109 +298,97 @@ describe('mining routes', () => {
         checkReadiness: async () => {},
         clock,
       })
+      const cargoUnits = services.miningDockRig.cargoUnits
 
-      const startNowResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/session/start-now',
-      })
-      const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
-
-      const stationResponse = await app.inject({
-        method: 'GET',
-        url: '/v1/station',
-        headers: { cookie: cookiePair },
-      })
-      const stationX = stationResponse.json<StationSnapshotResponse>().x
-      const stationY = stationResponse.json<StationSnapshotResponse>().y
-
-      const bootstrapResponse = await app.inject({
-        method: 'GET',
-        url: '/v1/session/bootstrap',
-        headers: { cookie: cookiePair },
-      })
-      const currentPlayerId = bootstrapResponse.json<AuthenticatedSessionResponse>().profile.id
-      const currentStationId = stationResponse.json<StationSnapshotResponse>().id
-
-      await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers: { cookie: cookiePair },
-        payload: {
-          building_type: 'mining_docks',
-          slot_index: 1,
-        },
-      })
-      await buildStorage(app, cookiePair)
+      /** A new guest with mining docks: the cookie of its session. */
+      const newMiner = async () => {
+        const startNowResponse = await app.inject({ method: 'POST', url: '/v1/session/start-now' })
+        const cookie = getSessionCookiePair(startNowResponse.headers['set-cookie'])
+        const buildResponse = await app.inject({
+          method: 'POST',
+          url: '/v1/station/buildings',
+          headers: { cookie },
+          payload: { building_type: 'mining_docks', slot_index: 1 },
+        })
+        expect(buildResponse.statusCode).toBe(200)
+        await buildStorage(app, cookie)
+        return cookie
+      }
+      const launch = (cookie: string, asteroidId: string) =>
+        app.inject({
+          method: 'POST',
+          url: '/v1/mining/operations',
+          headers: { cookie },
+          payload: { asteroid_id: asteroidId },
+        })
 
       const [targetAsteroid] = await db
         .insert(asteroid)
         .values({
           templateId: 'common_chondrite',
-          x: stationX + 50,
-          y: stationY + 50,
-          remainingUnits: 400,
-          seed: 'journal-occupied-seed',
+          x: 300,
+          y: 300,
+          remainingUnits: cargoUnits + 150,
+          seed: 'shared-asteroid-seed',
           isDepleted: false,
         })
         .returning({ id: asteroid.id })
 
-      const startOperationResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/mining/operations',
-        headers: { cookie: cookiePair },
-        payload: {
-          asteroid_id: targetAsteroid.id,
-        },
+      const asteroidUnits = async () =>
+        (
+          await db
+            .select({ remainingUnits: asteroid.remainingUnits, isDepleted: asteroid.isDepleted })
+            .from(asteroid)
+            .where(eq(asteroid.id, targetAsteroid.id))
+        )[0]
+
+      const first = await launch(await newMiner(), targetAsteroid.id)
+      const secondMiner = await newMiner()
+      const second = await launch(secondMiner, targetAsteroid.id)
+      expect([first.statusCode, second.statusCode]).toEqual([200, 200])
+      const haul = (response: typeof first) =>
+        response.json<StationSnapshotResponse>().active_mining_operations[0]
+      expect(haul(first)).toMatchObject({ quantity_target: cargoUnits })
+      expect(haul(second)).toMatchObject({
+        quantity_target: 150,
+        asteroid_remaining_units_at_launch: 0,
       })
-      expect(startOperationResponse.statusCode).toBe(200)
 
-      await pool.query(
-        `insert into players (id, display_name, auth_type) values ($1, $2, 'guest')`,
-        ['00000000-0000-0000-0000-000000009001', 'Occupying Player'],
-      )
-      await pool.query(`insert into stations (id, player_id, x, y) values ($1, $2, $3, $4)`, [
-        '00000000-0000-0000-0000-000000009101',
-        '00000000-0000-0000-0000-000000009001',
-        stationX + 10,
-        stationY + 10,
-      ])
-      await pool.query(
-        `insert into mining_operations (
-           id, station_id, asteroid_id, status, started_at, phase_started_at, cargo_capacity,
-           quantity, quantity_target, created_at, updated_at
-         ) values ($1, $2, $3, 'mining', now(), now(), 50, 0, 50, now(), now())`,
-        [
-          '00000000-0000-0000-0000-000000009201',
-          '00000000-0000-0000-0000-000000009101',
-          targetAsteroid.id,
-        ],
-      )
+      expect(await asteroidUnits()).toEqual({ remainingUnits: 0, isDepleted: true })
 
-      clock.advance(600_000)
+      const thirdMiner = await newMiner()
+      const refused = await launch(thirdMiner, targetAsteroid.id)
+      expect(refused.statusCode).toBe(409)
+      expect(refused.json()).toEqual({ error: 'asteroid_exhausted' })
+
+      // The second rig is recalled at once: its haul goes back, and the asteroid is open again.
+      const recall = await app.inject({
+        method: 'PATCH',
+        url: `/v1/mining/operations/${haul(second)?.id}`,
+        headers: { cookie: secondMiner },
+        payload: { action: 'recall' },
+      })
+      expect(recall.statusCode).toBe(200)
+      expect(await asteroidUnits()).toEqual({ remainingUnits: 150, isDepleted: false })
+      const third = await launch(thirdMiner, targetAsteroid.id)
+      expect(third.statusCode).toBe(200)
+      expect(haul(third)).toMatchObject({ quantity_target: 150 })
+
+      // Both rigs reach the asteroid and mine: no rig turns back.
+      clock.advance(86_400_000)
       await processDueDomainEventsOnce(services)
-
-      const journalEntries = await selectJournalEntries()
-      expect(journalEntries[0]).toMatchObject({
-        importance: 'warning',
-        event_type: 'station.mining.rig.arrived.v1',
-        description: 'Mining rig arrived on an occupied destination!',
-      })
-      expect(journalEntries[0]?.metadata_json).toMatchObject({
-        outcome: 'occupied_destination',
-      })
-
-      const playerEntries = await pool.query<{ count: number }>(
-        `select count(*)::integer as count
-         from player_journal_entries
-         where player_id = $1 and station_id = $2`,
-        [currentPlayerId, currentStationId],
+      const arrivals = (await selectJournalEntries()).filter(
+        (entry) => entry.event_type === 'station.mining.rig.arrived.v1',
       )
-      expect(playerEntries.rows[0]?.count).toBe(1)
+      expect(arrivals.map((entry) => entry.description)).toEqual([
+        'Mining rig arrived at destination',
+        'Mining rig arrived at destination',
+      ])
     },
   )
 
   it.runIf(process.env.RUN_DB_TESTS === '1')(
-    'writes a warning journal entry when the rig arrives at a depleted destination',
+    'brings the reserved haul home even when the asteroid is emptied after the launch',
     async () => {
       await clearTestDatabase()
 
@@ -416,7 +429,7 @@ describe('mining routes', () => {
           templateId: 'common_chondrite',
           x: stationX + 100,
           y: stationY,
-          remainingUnits: 50,
+          remainingUnits: 80,
           seed: 'journal-depleted-seed',
           isDepleted: false,
         })
@@ -432,23 +445,29 @@ describe('mining routes', () => {
       })
       expect(startOperationResponse.statusCode).toBe(200)
 
+      // The launch took every unit, and whatever happens to the asteroid row afterwards does not
+      // reach the rig: arrival and completion read only the operation.
       await db
         .update(asteroid)
-        .set({
-          remainingUnits: 0,
-          isDepleted: true,
-        })
+        .set({ remainingUnits: 0, isDepleted: true })
         .where(eq(asteroid.id, targetAsteroid.id))
 
-      clock.advance(600_000)
-      await processDueDomainEventsOnce(services)
+      for (let step = 0; step < 3; step += 1) {
+        clock.advance(600_000)
+        await processDueDomainEventsOnce(services)
+      }
 
       const journalEntries = await selectJournalEntries()
-      expect(journalEntries[0]).toMatchObject({
-        importance: 'warning',
-        event_type: 'station.mining.rig.arrived.v1',
-        description: 'Mining rig arrived at a depleted destination!',
-      })
+      expect(journalEntries.map((entry) => entry.description)).toEqual([
+        `Mining rig returned after depleting the asteroid with ${formatJournalResourceList(
+          testGameCatalog,
+          allocateResourceBreakdown(
+            80,
+            asteroidCompositionForTemplate(testGameCatalog, 'common_chondrite') ?? {},
+          ),
+        )}!`,
+        'Mining rig arrived at destination',
+      ])
     },
   )
 
@@ -576,7 +595,8 @@ describe('mining routes', () => {
           ),
         )
         .limit(1)
-      expect(scanAfterRecall?.remainingUnits).toBe(555)
+      // The launch reserved the cargo and the recall gave it back; the scan saw both.
+      expect(scanAfterRecall?.remainingUnits).toBe(600)
 
       const returnEvents = await pool.query<{ count: number }>(
         `select count(*)::integer as count
@@ -735,7 +755,7 @@ describe('mining routes', () => {
   )
 
   it.runIf(process.env.RUN_DB_TESTS === '1')(
-    'recall during mining decrements asteroid and updates scanned snapshot',
+    'recall during mining gives the unmined units back to the asteroid and updates the scan',
     async () => {
       await clearTestDatabase()
 
@@ -880,7 +900,7 @@ describe('mining routes', () => {
   )
 
   it.runIf(process.env.RUN_DB_TESTS === '1')(
-    'finalizes mining operation quantity using min(cargo, remaining) and decrements asteroid units',
+    'reserves min(cargo, remaining) at launch, brings it home and leaves the asteroid depleted',
     async () => {
       await clearTestDatabase()
 
@@ -1179,12 +1199,13 @@ describe('mining routes', () => {
       const stationX = stationResponse.json<StationSnapshotResponse>().x
       const stationY = stationResponse.json<StationSnapshotResponse>().y
 
+      // Far enough that the rig is still flying out once the immediate-recall window is over.
       const [targetAsteroid] = await db
         .insert(asteroid)
         .values({
           templateId: 'common_chondrite',
-          x: stationX + 120,
-          y: stationY + 40,
+          x: stationX + 300,
+          y: stationY + 400,
           remainingUnits: 25,
           seed: 'journal-empty-return-seed',
           isDepleted: false,
@@ -1200,27 +1221,28 @@ describe('mining routes', () => {
         },
       })
       expect(startOperationResponse.statusCode).toBe(200)
+      const operationId =
+        startOperationResponse.json<StationSnapshotResponse>().active_mining_operations[0].id
 
-      await db
-        .update(asteroid)
-        .set({
-          remainingUnits: 0,
-          isDepleted: true,
-        })
-        .where(eq(asteroid.id, targetAsteroid.id))
-
-      clock.advance(600_000)
-      await processDueDomainEventsOnce(services)
-      clock.advance(600_000)
-      await processDueDomainEventsOnce(services)
-
-      const journalEntries = await selectJournalEntries()
-      expect(journalEntries).toHaveLength(1)
-      expect(journalEntries[0]).toMatchObject({
-        importance: 'warning',
-        event_type: 'station.mining.rig.arrived.v1',
-        description: 'Mining rig arrived at a depleted destination!',
+      clock.advance(IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS + 5_000)
+      const recallResponse = await app.inject({
+        method: 'PATCH',
+        url: `/v1/mining/operations/${operationId}`,
+        headers: { cookie: cookiePair },
+        payload: { action: 'recall' },
       })
+      expect(recallResponse.statusCode).toBe(200)
+
+      clock.advance(600_000)
+      await processDueDomainEventsOnce(services)
+
+      const [operationRow] = await db
+        .select({ quantity: miningOperations.quantity, completedAt: miningOperations.completedAt })
+        .from(miningOperations)
+        .where(eq(miningOperations.id, operationId))
+      expect(operationRow?.quantity).toBe(0)
+      expect(operationRow?.completedAt).not.toBeNull()
+      expect(await selectJournalEntries()).toEqual([])
     },
   )
 })

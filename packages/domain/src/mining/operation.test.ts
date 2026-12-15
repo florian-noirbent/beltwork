@@ -16,10 +16,11 @@ const operation: MiningOperation = {
   phaseFinishAt: 151_000,
   completedAt: null,
   cargoCapacity: 100,
+  travelMs: 50_000,
   quantity: 0,
   quantityTarget: 100,
   estimatedAsteroidRemainingUnits: null,
-  asteroidRemainingUnitsAtMiningStart: 1_000,
+  asteroidRemainingUnitsAtLaunch: 900,
 }
 
 const completed: MiningOperation = {
@@ -57,7 +58,8 @@ describe('assertMiningOperation', () => {
     ['a fractional quantity', { quantity: 0.5 }],
     ['a negative target', { quantityTarget: -1, quantity: -1 }],
     ['a negative estimate', { estimatedAsteroidRemainingUnits: -3 }],
-    ['a fractional units at mining start', { asteroidRemainingUnitsAtMiningStart: 0.1 }],
+    ['a fractional units at launch', { asteroidRemainingUnitsAtLaunch: 0.1 }],
+    ['a negative flight time', { travelMs: -1 }],
     ['units mined above the target', { quantity: 101 }],
     ['a completed operation that is not returning', { completedAt: 200_000 }],
   ])('refuses %s', (_label, change) => {

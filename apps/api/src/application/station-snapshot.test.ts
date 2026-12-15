@@ -45,7 +45,7 @@ const operation: ActiveMiningOperation = {
   quantity_target: 300,
   cargo_capacity: 600,
   estimated_asteroid_remaining_units: 900,
-  asteroid_remaining_units_at_mining_start: 1200,
+  asteroid_remaining_units_at_launch: 1200,
 }
 
 const context: StationSnapshotContext = {

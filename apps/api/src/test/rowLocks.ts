@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm'
 import type { PoolClient } from 'pg'
 import { db, pool, type Tx } from '../db/client.js'
-import { withHubLock, withStationLock } from '../db/row-locks.js'
+import { lockAsteroidRow, withHubLock, withStationLock } from '../db/row-locks.js'
 
 /** How long `waitUntilBlockedBy` polls before it gives up, below the 5-second test timeout. */
 const BLOCKED_BACKEND_TIMEOUT_MS = 3_000
@@ -135,6 +135,17 @@ async function holdRowLock(lock: (tx: Tx) => Promise<boolean>, label: string): P
  */
 export function holdStationLock(stationId: string): Promise<HeldLock> {
   return holdRowLock((tx) => withStationLock(tx, stationId), `station ${stationId}`)
+}
+
+/**
+ * Opens a transaction that takes an asteroid's row lock with `lockAsteroidRow` and keeps it,
+ * standing in for a mining launch or recall that is still running.
+ *
+ * @param asteroidId Asteroid to lock.
+ * @returns The held lock.
+ */
+export function holdAsteroidLock(asteroidId: string): Promise<HeldLock> {
+  return holdRowLock((tx) => lockAsteroidRow(tx, asteroidId), `asteroid ${asteroidId}`)
 }
 
 /**

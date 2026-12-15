@@ -4,12 +4,14 @@ import type { MiningReturnReason } from './operation.js'
 /**
  * What a rig found when it reached its asteroid:
  *
- * - `started_mining`: it started to mine.
- * - `occupied_destination`: another rig was mining the asteroid, so it turned home.
- * - `depleted_destination`: nothing was left to mine, so it turned home.
+ * - `started_mining`: it started to mine its reserved haul.
+ * - `depleted_destination`: it held nothing to mine, so it turned home. Since roadmap item `P5-08`
+ *   only an operation launched before that change, which reserved nothing, can arrive so.
+ *
+ * Before `P5-08` a rig could also find the asteroid occupied by another rig. Journal rows written
+ * then keep the outcome `occupied_destination`, but no transition gives it anymore.
  */
-export type MiningArrivalOutcome =
-  'started_mining' | 'occupied_destination' | 'depleted_destination'
+export type MiningArrivalOutcome = 'started_mining' | 'depleted_destination'
 
 /** A rig reached its asteroid (`arriveAtAsteroid`). */
 export interface MiningRigArrivedEntry {

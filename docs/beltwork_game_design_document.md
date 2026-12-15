@@ -81,7 +81,11 @@ Mining rigs:
 - Convert asteroid mass into usable resources
 - Accumulate heat and wear over time
 
-> **D15, decided on 2026-12-13.** What a rig brings back is fixed when it launches: the rig reserves its haul on the asteroid when it leaves, and a recall returns the part not yet mined. Several rigs may work one asteroid, until its unreserved units reach zero, so a player competes with a rival's launch and not with its arrival. `P5-08` updates this section.
+What a rig brings back is fixed when it launches (decision D15, ADR-0010):
+
+- The rig reserves its haul on the asteroid when it leaves: as much as its cargo holds, or what is left if that is less. The reserved units leave the asteroid at once.
+- Several rigs may work one asteroid at the same time. An asteroid accepts rigs until its unreserved units reach zero, and a launch at an asteroid with nothing left to reserve is refused. A player competes with a rival's launch, not with its arrival: a rig never arrives to find its asteroid taken.
+- A recall brings the rig home with what it has mined so far, and the part not yet mined goes back to the asteroid.
 
 Advanced rigs unlock better efficiency, reduced waste, and improved autonomy.
 

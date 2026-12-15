@@ -49,7 +49,7 @@ export function toStationSnapshot(payload: StationSnapshotResponse): StationSnap
       quantityTarget: operation.quantity_target,
       cargoCapacity: operation.cargo_capacity,
       estimatedAsteroidRemainingUnits: operation.estimated_asteroid_remaining_units,
-      asteroidRemainingUnitsAtMiningStart: operation.asteroid_remaining_units_at_mining_start,
+      asteroidRemainingUnitsAtLaunch: operation.asteroid_remaining_units_at_launch,
     })),
   }
 }

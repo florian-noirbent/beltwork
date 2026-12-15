@@ -184,7 +184,7 @@ first, with `400 invalid_payload`.
       "quantity_target": 600,
       "cargo_capacity": 600,
       "estimated_asteroid_remaining_units": 850,
-      "asteroid_remaining_units_at_mining_start": 900
+      "asteroid_remaining_units_at_launch": 250
     }
   ]
 }
@@ -207,13 +207,15 @@ Notes:
   `active_mining_operations` already holds that many.
 - `active_mining_operations` lists the operations whose `completed_at` is `null`, oldest launch
   first. `status` is `flying_to_destination`, `mining` or `returning`, and `phase_started_at` and
-  `phase_finish_at` bound the current phase. `quantity_target` is the units the rig mines in this
-  trip (`0` until it arrives). `quantity` is the units already taken from the asteroid: it stays
+  `phase_finish_at` bound the current phase. `quantity_target` is the haul: the units the launch
+  reserved on the asteroid, `min(cargo_capacity, units left)`, or after a recall the units mined
+  by then ([ADR-0010](adr/0010-mining-reservation.md)). `quantity` is the units mined: it stays
   `0` during the `mining` phase and is written at its end, or by a recall while mining; the web
   app computes the live cargo from the phase times. `cargo_capacity` is the rig's cargo.
   `estimated_asteroid_remaining_units` is the player's current scan of the asteroid, or without
-  one the scan stored at launch, or `null`. `asteroid_remaining_units_at_mining_start` is `null`
-  until mining starts. `return_origin_progress` is set only while returning: the fraction of the
+  one the scan stored at launch, or `null`. `asteroid_remaining_units_at_launch` is the units the
+  asteroid had left just after this launch's reservation, `0` when it took the last ones, and
+  `null` only for an operation launched before the reservation existed. `return_origin_progress` is set only while returning: the fraction of the
   full trip the rig flies home, below 1 when it was recalled on the way out. The columns behind
   these fields are in `docs/database.md` (`mining_operations`).
 - Timestamps are UTC ISO 8601 strings as produced by `Date.prototype.toISOString()`.
@@ -299,18 +301,23 @@ Contracts: `apiRoutes.mining` (`packages/contracts/src/mining.ts`). Both routes 
 idempotent: they take an optional `Idempotency-Key` header and also return
 `422 idempotency_key_reused` (section 1.10).
 
-| Method  | Path                                 | Contract          | Purpose                                    | Input schemas                                                                   | Errors                                                                                                                                                    |
-| ------- | ------------------------------------ | ----------------- | ------------------------------------------ | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST`  | `/v1/mining/operations`              | `startOperation`  | Send a mining rig to an asteroid.          | body `startMiningOperationRequestSchema`                                        | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found`, `409 no_available_mining_rig \| storage_full`, `422 idempotency_key_reused`         |
-| `PATCH` | `/v1/mining/operations/:operationId` | `recallOperation` | Recall a rig that is flying out or mining. | params `miningOperationParamsSchema`, body `recallMiningOperationRequestSchema` | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found \| operation_not_found`, `409 operation_not_recallable`, `422 idempotency_key_reused` |
+| Method  | Path                                 | Contract          | Purpose                                    | Input schemas                                                                   | Errors                                                                                                                                                                  |
+| ------- | ------------------------------------ | ----------------- | ------------------------------------------ | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST`  | `/v1/mining/operations`              | `startOperation`  | Send a mining rig to an asteroid.          | body `startMiningOperationRequestSchema`                                        | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found`, `409 no_available_mining_rig \| asteroid_exhausted \| storage_full`, `422 idempotency_key_reused` |
+| `PATCH` | `/v1/mining/operations/:operationId` | `recallOperation` | Recall a rig that is flying out or mining. | params `miningOperationParamsSchema`, body `recallMiningOperationRequestSchema` | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found \| operation_not_found`, `409 operation_not_recallable`, `422 idempotency_key_reused`               |
 
 `POST /v1/mining/operations` takes `{ "asteroid_id": "<uuid>" }`. A launch checks, in this order,
-that the station has a free rig (`409 no_available_mining_rig`), that the asteroid exists and is
-not depleted (`404 asteroid_not_found`), and that the settled station is not over its storage
-capacity (`409 storage_full`, ADR-0007, section 8): its inventory takes more room than its storage
-building holds, and a station without storage has no room at all. A rig that is already out is
-never stopped by the capacity, and its cargo arrives in full. `PATCH
-/v1/mining/operations/:operationId` takes `{ "action": "recall" }`. On recall,
+that the station has a free rig (`409 no_available_mining_rig`), that the asteroid exists
+(`404 asteroid_not_found`), that it has a unit left to reserve (`409 asteroid_exhausted`), and
+that the settled station is not over its storage capacity (`409 storage_full`, ADR-0007,
+section 8): its inventory takes more room than its storage building holds, and a station without
+storage has no room at all. The asteroid checks come before the capacity, so an asteroid that can
+give no haul is reported as such whatever the station holds. A rig that is already out is never
+stopped by the capacity, and its cargo arrives in full. The launch reserves its haul on the
+asteroid, `min(rig cargo, units left)`, and the asteroid's units drop at once
+([ADR-0010](adr/0010-mining-reservation.md)). Several rigs may work one asteroid. `PATCH /v1/mining/operations/:operationId` takes
+`{ "action": "recall" }`; the recall gives the units its rig has not mined back to the asteroid.
+On recall,
 `404 asteroid_not_found` is a defensive check that cannot be sent today: an asteroid that a
 mining operation references cannot be deleted (`mining_operations.asteroid_id` has no
 `ON DELETE`). A recall of an operation that is `returning` answers
@@ -569,7 +576,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `player_not_found`             | `404`  | The player of the request no longer exists                                          |
 | `station_not_found`            | `404`  | The player has no station                                                           |
 | `building_not_found`           | `404`  | No building of the player's station has this id                                     |
-| `asteroid_not_found`           | `404`  | The asteroid does not exist or is depleted                                          |
+| `asteroid_not_found`           | `404`  | The asteroid does not exist (for a scan: or is depleted)                            |
 | `operation_not_found`          | `404`  | No mining operation of the player's station has this id                             |
 | `wallet_not_found`             | `404`  | The player has no wallet: they were created before the ledger existed               |
 | `not_found`                    | `404`  | No route matches the method and path                                                |
@@ -580,6 +587,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `building_type_already_exists` | `409`  | The station already has a building of this type                                     |
 | `building_already_upgrading`   | `409`  | The building is already upgrading                                                   |
 | `no_available_mining_rig`      | `409`  | The station has no free mining rig                                                  |
+| `asteroid_exhausted`           | `409`  | The asteroid has no unreserved unit left for a mining launch                        |
 | `storage_full`                 | `409`  | The station is over its storage capacity, so no rig can be launched                 |
 | `operation_not_recallable`     | `409`  | The mining operation is already returning                                           |
 | `idempotency_key_reused`       | `422`  | The player used the `Idempotency-Key` for another request (section 1.10)            |

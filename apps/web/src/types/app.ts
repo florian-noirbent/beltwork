@@ -76,7 +76,8 @@ export type ActiveMiningOperationRow = {
   quantityTarget: number
   cargoCapacity: number
   estimatedAsteroidRemainingUnits: number | null
-  asteroidRemainingUnitsAtMiningStart: number | null
+  /** Units the asteroid had left just after this launch's reservation (ADR-0010). */
+  asteroidRemainingUnitsAtLaunch: number | null
 }
 
 /**

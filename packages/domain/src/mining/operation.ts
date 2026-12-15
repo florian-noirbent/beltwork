@@ -13,10 +13,14 @@ export type MiningPhase = (typeof MINING_PHASES)[number]
 /**
  * Why a rig flies home by itself, without a recall:
  *
- * - `cargo_full`: it mined its whole target.
- * - `asteroid_depleted`: its mining took the asteroid's last units.
- * - `destination_occupied`: it arrived while another rig was mining the asteroid.
- * - `destination_depleted`: it arrived at an asteroid with nothing left to mine.
+ * - `cargo_full`: it mined its whole haul, and the asteroid kept units after its launch.
+ * - `asteroid_depleted`: it mined its whole haul, and its launch reserved the asteroid's last
+ *   units.
+ * - `destination_occupied`: it arrived while another rig was mining the asteroid. No transition
+ *   gives this reason since roadmap item `P5-08` let several rigs work one asteroid. It stays in
+ *   the list because a return event queued before that change may still carry it.
+ * - `destination_depleted`: it arrived with nothing to mine. Since `P5-08` only an operation
+ *   launched before that change, which reserved nothing, can arrive so.
  */
 export const MINING_RETURN_REASONS = [
   'cargo_full',
@@ -43,7 +47,13 @@ export interface MiningRig {
 
 /**
  * One mining operation: one rig sent from a station to an asteroid, from its launch until it is
- * back home. Instants are whole milliseconds since the Unix epoch, and quantities whole units.
+ * back home. Instants are whole milliseconds since the Unix epoch, durations whole milliseconds,
+ * and quantities whole units.
+ *
+ * The haul is fixed at launch (decision D15, ADR-0010): the launch reserves `quantityTarget` units
+ * on the asteroid, which leave the asteroid at once, and stores the one-way flight time. Every
+ * later phase time and the cargo are then functions of the operation alone, so arrival, the end
+ * of mining and the return read nothing shared. Only a recall gives units back to the asteroid.
  *
  * The operation changes only through the transitions of `transitions.ts`, each a pure function
  * that returns a new operation: `launchMiningOperation` creates it, `arriveAtAsteroid`,
@@ -70,14 +80,28 @@ export interface MiningOperation {
   readonly completedAt: number | null
   /** Units the rig can carry, copied from the rig at launch. */
   readonly cargoCapacity: number
+  /**
+   * One-way flight time between the station and the asteroid, fixed at launch. Arrival and the
+   * end of mining time the flights from it, without reading the station's or asteroid's
+   * position. Zero for an operation launched before roadmap item `P5-08` that was already flying
+   * home or complete when its migration ran, since nothing reads it then.
+   */
+  readonly travelMs: number
   /** Units mined so far: the cargo the rig brings home. */
   readonly quantity: number
-  /** Units the mining phase set out to mine. Zero before the rig starts mining. */
+  /**
+   * Units the operation holds on the asteroid: reserved at launch, `min(cargoCapacity, units the
+   * asteroid had)`, and mined in the mining phase. A recall gives back the part not yet mined and
+   * lowers this to `quantity`, so the units an operation holds are always `quantityTarget`.
+   */
   readonly quantityTarget: number
   /** Units the player's last scan saw on the asteroid at launch, or `null` without a scan. */
   readonly estimatedAsteroidRemainingUnits: number | null
-  /** Units on the asteroid when the rig started mining, or `null` before it did. */
-  readonly asteroidRemainingUnitsAtMiningStart: number | null
+  /**
+   * Units left on the asteroid just after this launch's reservation, or `null` for an operation
+   * launched before roadmap item `P5-08`. Zero means the launch took the asteroid's last units.
+   */
+  readonly asteroidRemainingUnitsAtLaunch: number | null
 }
 
 /**
@@ -131,7 +155,7 @@ function assertUnits(operation: MiningOperation, value: number | null, name: str
  * every transition returns an operation that keeps them.
  *
  * The invariants: the phase is one of `MINING_PHASES`; the instants are whole milliseconds; the
- * quantities are whole numbers of at least zero; the units mined never exceed the target; and a
+ * flight time and the quantities are whole numbers of at least zero; the units mined never exceed the target; and a
  * completed operation is in the phase `returning`.
  *
  * @param operation The operation to check.
@@ -146,6 +170,7 @@ export function assertMiningOperation(operation: MiningOperation): void {
   assertInstant(operation, operation.phaseFinishAt, 'phaseFinishAt')
   assertInstant(operation, operation.completedAt, 'completedAt')
   assertUnits(operation, operation.cargoCapacity, 'cargoCapacity')
+  assertUnits(operation, operation.travelMs, 'travelMs')
   assertUnits(operation, operation.quantity, 'quantity')
   assertUnits(operation, operation.quantityTarget, 'quantityTarget')
   assertUnits(
@@ -153,11 +178,7 @@ export function assertMiningOperation(operation: MiningOperation): void {
     operation.estimatedAsteroidRemainingUnits,
     'estimatedAsteroidRemainingUnits',
   )
-  assertUnits(
-    operation,
-    operation.asteroidRemainingUnitsAtMiningStart,
-    'asteroidRemainingUnitsAtMiningStart',
-  )
+  assertUnits(operation, operation.asteroidRemainingUnitsAtLaunch, 'asteroidRemainingUnitsAtLaunch')
   if (operation.quantity > operation.quantityTarget) {
     throw invalidOperation(
       operation,

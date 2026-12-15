@@ -142,7 +142,7 @@ describe('AsteroidPanel', () => {
         quantityTarget: 60,
         cargoCapacity: 600,
         estimatedAsteroidRemainingUnits: 500,
-        asteroidRemainingUnitsAtMiningStart: 500,
+        asteroidRemainingUnitsAtLaunch: 500,
       },
       {
         id: 'bbbbbbb2-0000-0000-0000-000000000002',
@@ -155,7 +155,7 @@ describe('AsteroidPanel', () => {
         quantityTarget: 0,
         cargoCapacity: 600,
         estimatedAsteroidRemainingUnits: 400,
-        asteroidRemainingUnitsAtMiningStart: null,
+        asteroidRemainingUnitsAtLaunch: null,
       },
     ]
     state.uiNowMs = Date.parse('2026-03-11T12:00:30.000Z')

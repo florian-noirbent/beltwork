@@ -70,6 +70,5 @@ reverses a decision of the record still needs a new ADR that supersedes it.
 | [0007](0007-station-constraints.md)        | Power, heat, water and storage model                    | Accepted | D6, D7, D17, D34                      |
 | [0008](0008-currency-and-ledger.md)        | Currency and double-entry ledger                        | Accepted | D8                                    |
 | [0009](0009-hub-markets.md)                | Hub markets                                             | Accepted | D9, D10, D11, D13, D19, D20, D21, D22 |
+| [0010](0010-mining-reservation.md)         | The mining haul is reserved at launch                   | Accepted | D15                                   |
 | [0011](0011-delivery-contracts.md)         | Delivery contracts and the Aldrin Cycler                | Accepted | D23 to D32                            |
-
-No record has the number 0010.

@@ -48,6 +48,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0013_idempotency_keys.sql`          | Creates `idempotency_keys` (section `idempotency_keys`). No wipe is needed. The cleanup event is created by the next `npm run world:bootstrap`; until then no key is deleted.                                                                                                                                                                                                                                                                                                                                   |
 | `0014_building_lifecycle.sql`        | Creates `building_status` and adds `station_buildings.status` and `finish_at` with the checks `station_buildings_level_status_chk` and `station_buildings_timer_status_chk` (section `station_buildings`). Existing rows are filled from `upgrade_started_at`: a row without one is `idle`, and a row with one is `upgrading` and finishes 60 seconds after it, the fixed duration every upgrade had until then. No wipe is needed.                                                                             |
 | `0015_factory_job_persistence.sql`   | Creates `factory_job_status` and `factory_blocked_reason`, and reshapes `factory_jobs` for [ADR-0006](adr/0006-factory-jobs.md) (section `factory_jobs`): adds the job columns and their checks, makes `factory_building_id` and `blueprint_key` required, allows one job per building, and drops `selected_at`, `due_at`, `completed_at`, `idempotency_key` and their indexes. It first deletes every existing row: no code ever wrote the table, and a row of the old shape has no status. No wipe is needed. |
+| `0016_mining_reservation.sql`        | Fixes the mining haul at launch ([ADR-0010](adr/0010-mining-reservation.md)): adds `mining_operations.travel_ms` and `asteroid_remaining_units_at_launch`, drops `asteroid_remaining_units_at_mining_start` and the one-miner index `mining_operations_active_asteroid_mining_unique_idx`. Active operations reserve their units now: the rig in phase `mining` first, then the rigs flying out in launch order, and `travel_ms` is read back from the phase times. No wipe is needed.                          |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -139,10 +140,11 @@ clause.
   its hub lock, so locking them never waits.
   Creating a player locks the treasury to pay the starting grant, so concurrent sign-ups queue on
   that row.
-- **Asteroids.** The rig-arrived handler locks the asteroid before it checks whether another rig
-  mines it, so two rigs that reach one asteroid together are handled one after the other, and the
-  second turns around (`destination_occupied`). The mining-completed handler and a recall of a
-  mining rig lock the asteroid before they take units from it.
+- **Asteroids.** Only the two mining commands lock an asteroid, after their station lock
+  ([ADR-0010](adr/0010-mining-reservation.md)): the launch, before it reserves units on it, and the
+  recall, before it gives back the units its rig did not mine. Two stations that launch at one
+  asteroid together are handled one after the other, and the second reserves from what the first
+  left. The mining event handlers neither read nor lock the asteroid's units.
 
 ## Enums
 
@@ -366,8 +368,9 @@ Key constraints:
 ### `asteroid`
 
 Purpose: runtime asteroid entities in world space. Created by the world bootstrap
-(`topUpAsteroidBelt`), never by a route. Mining lowers `remaining_units` and sets `is_depleted`
-when it reaches zero.
+(`topUpAsteroidBelt`), never by a route. A mining launch lowers `remaining_units` by the haul it
+reserves and sets `is_depleted` when it reaches zero; a recall adds back the units its rig did not
+mine and clears `is_depleted` when units are left ([ADR-0010](adr/0010-mining-reservation.md)).
 
 Key constraints:
 
@@ -375,23 +378,24 @@ Key constraints:
 - Indexes: `(is_depleted, template_id)`, `(x, y)`
 - Non-negative units check: `remaining_units >= 0`
 
-| Column            | Type          | Description                  |
-| ----------------- | ------------- | ---------------------------- |
-| `id`              | `uuid`        | Asteroid id.                 |
-| `template_id`     | `text`        | Template key from config.    |
-| `x`               | `integer`     | World X coordinate.          |
-| `y`               | `integer`     | World Y coordinate.          |
-| `remaining_units` | `integer`     | Remaining extractable units. |
-| `seed`            | `text`        | Generation seed.             |
-| `spawned_at`      | `timestamptz` | Spawn timestamp.             |
-| `is_depleted`     | `boolean`     | Depletion flag.              |
-| `created_at`      | `timestamptz` | Creation timestamp.          |
-| `updated_at`      | `timestamptz` | Last update timestamp.       |
+| Column            | Type          | Description                |
+| ----------------- | ------------- | -------------------------- |
+| `id`              | `uuid`        | Asteroid id.               |
+| `template_id`     | `text`        | Template key from config.  |
+| `x`               | `integer`     | World X coordinate.        |
+| `y`               | `integer`     | World Y coordinate.        |
+| `remaining_units` | `integer`     | Units no rig has reserved. |
+| `seed`            | `text`        | Generation seed.           |
+| `spawned_at`      | `timestamptz` | Spawn timestamp.           |
+| `is_depleted`     | `boolean`     | Depletion flag.            |
+| `created_at`      | `timestamptz` | Creation timestamp.        |
+| `updated_at`      | `timestamptz` | Last update timestamp.     |
 
 ### `scanned_asteroids`
 
 Purpose: per-player asteroid scan snapshot. Written by `POST /v1/asteroids/:id/scan`, and
-refreshed when the player's rig mines the asteroid (end of mining or recall while mining).
+refreshed with the asteroid's new units when the player's mining launch reserves units on it or a
+recall gives units back.
 
 Key constraints:
 
@@ -420,9 +424,9 @@ Purpose: one trip of a mining rig, from launch to its return to the station. Cre
 Phases (`status`):
 
 - `flying_to_destination`: the rig flies to the asteroid. The launch sets it.
-- `mining`: the rig mines. Set when the rig arrives and the asteroid is free and not depleted.
-- `returning`: the rig flies home. Set by a recall, by a full cargo or a depleted asteroid at the
-  end of mining, and by an arrival at an occupied or depleted asteroid.
+- `mining`: the rig mines the haul its launch reserved. Set when the rig arrives.
+- `returning`: the rig flies home. Set by a recall, at the end of mining, and by the arrival of an
+  operation that holds nothing (only one launched before migration `0014`).
 
 An operation is complete when `completed_at` is set; its `status` then stays `returning`. The
 return handler sets it when the rig is home and credits the cargo to the station inventory. A
@@ -433,34 +437,34 @@ Key constraints:
 - Primary key: `id`
 - Foreign keys: `station_id -> stations.id` (cascade), `asteroid_id -> asteroid.id` (no action)
 - Indexes: `(station_id, completed_at)`, `(completed_at)`, `(due_at)`, `(status, completed_at)`
-- One rig mining an asteroid at a time: unique `(asteroid_id)` where
-  `completed_at IS NULL AND status = 'mining'` (`mining_operations_active_asteroid_mining_unique_idx`).
-  Several rigs may fly to or from the same asteroid.
+- Several rigs may work one asteroid at once; an asteroid accepts launches until its
+  `remaining_units` reach zero ([ADR-0010](adr/0010-mining-reservation.md)).
 - Unique `idempotency_key` when present
-- Checks: `cargo_capacity >= 0`, `quantity >= 0`, `quantity_target >= 0`,
+- Checks: `cargo_capacity >= 0`, `travel_ms >= 0`, `quantity >= 0`, `quantity_target >= 0`,
   `quantity <= quantity_target`
 
-| Column                                     | Type                  | Description                                                                                                |
-| ------------------------------------------ | --------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `id`                                       | `uuid`                | Operation id.                                                                                              |
-| `station_id`                               | `uuid`                | Station that sent the rig.                                                                                 |
-| `asteroid_id`                              | `uuid`                | Target asteroid.                                                                                           |
-| `status`                                   | `text`                | `flying_to_destination` (default), `mining` or `returning`. Not constrained by the database.               |
-| `started_at`                               | `timestamptz`         | Launch time.                                                                                               |
-| `phase_started_at`                         | `timestamptz`         | Start of the current phase. Also part of the payload and idempotency key of the phase's event.             |
-| `phase_finish_at`                          | `timestamptz \| null` | Planned end of the current phase; the completion time once complete. Every phase the API starts sets it.   |
-| `completed_at`                             | `timestamptz \| null` | Time the operation completed; `null` while it is active.                                                   |
-| `due_at`                                   | `timestamptz \| null` | Due time of the operation's pending event (the phase end); `null` once complete.                           |
-| `cargo_capacity`                           | `integer`             | Rig cargo in units, copied from the `mining_docks` rig config at launch. Default `0`.                      |
-| `quantity`                                 | `integer`             | Units taken from the asteroid. Written at the end of mining or by a recall while mining; `0` before.       |
-| `quantity_target`                          | `integer`             | Units the rig mines in this trip, `min(cargo_capacity, asteroid remaining units)` at arrival. Default `0`. |
-| `estimated_asteroid_remaining_units`       | `integer \| null`     | The player's latest scan of the asteroid at launch, if any.                                                |
-| `asteroid_remaining_units_at_mining_start` | `integer \| null`     | The asteroid's remaining units when mining started.                                                        |
-| `rig_power`                                | `integer`             | Unused: no code reads or writes it, so it keeps its default `1`.                                           |
-| `distance_multiplier`                      | `numeric(12,6)`       | Unused: no code reads or writes it, so it keeps its default `1`.                                           |
-| `idempotency_key`                          | `text \| null`        | Unused: no code writes it.                                                                                 |
-| `created_at`                               | `timestamptz`         | Creation timestamp.                                                                                        |
-| `updated_at`                               | `timestamptz`         | Last update timestamp.                                                                                     |
+| Column                               | Type                  | Description                                                                                                                                                                                      |
+| ------------------------------------ | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`                                 | `uuid`                | Operation id.                                                                                                                                                                                    |
+| `station_id`                         | `uuid`                | Station that sent the rig.                                                                                                                                                                       |
+| `asteroid_id`                        | `uuid`                | Target asteroid.                                                                                                                                                                                 |
+| `status`                             | `text`                | `flying_to_destination` (default), `mining` or `returning`. Not constrained by the database.                                                                                                     |
+| `started_at`                         | `timestamptz`         | Launch time.                                                                                                                                                                                     |
+| `phase_started_at`                   | `timestamptz`         | Start of the current phase. Also part of the payload and idempotency key of the phase's event.                                                                                                   |
+| `phase_finish_at`                    | `timestamptz \| null` | Planned end of the current phase; the completion time once complete. Every phase the API starts sets it.                                                                                         |
+| `completed_at`                       | `timestamptz \| null` | Time the operation completed; `null` while it is active.                                                                                                                                         |
+| `due_at`                             | `timestamptz \| null` | Due time of the operation's pending event (the phase end); `null` once complete.                                                                                                                 |
+| `cargo_capacity`                     | `integer`             | Rig cargo in units, copied from the `mining_docks` rig config at launch. Default `0`.                                                                                                            |
+| `travel_ms`                          | `integer`             | One-way flight time in milliseconds, fixed at launch. Default `0`, kept by rows that were flying home or complete when migration `0014` ran.                                                     |
+| `quantity`                           | `integer`             | Units mined: set to the whole haul at the end of mining, or to the units mined so far by a recall while mining; `0` before.                                                                      |
+| `quantity_target`                    | `integer`             | The haul: `min(cargo_capacity, asteroid remaining_units)` reserved at launch. A recall lowers it to `quantity`, having given the rest back to the asteroid. Default `0`.                         |
+| `estimated_asteroid_remaining_units` | `integer \| null`     | The player's latest scan of the asteroid at launch, if any.                                                                                                                                      |
+| `asteroid_remaining_units_at_launch` | `integer \| null`     | The asteroid's `remaining_units` just after this launch's reservation; `0` when it took the last units. `null` for rows launched before migration `0014` that were flying home or complete then. |
+| `rig_power`                          | `integer`             | Unused: no code reads or writes it, so it keeps its default `1`.                                                                                                                                 |
+| `distance_multiplier`                | `numeric(12,6)`       | Unused: no code reads or writes it, so it keeps its default `1`.                                                                                                                                 |
+| `idempotency_key`                    | `text \| null`        | Unused: no code writes it.                                                                                                                                                                       |
+| `created_at`                         | `timestamptz`         | Creation timestamp.                                                                                                                                                                              |
+| `updated_at`                         | `timestamptz`         | Last update timestamp.                                                                                                                                                                           |
 
 ### `factory_jobs`
 

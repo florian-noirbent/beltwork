@@ -70,7 +70,11 @@ export type BuildableBuilding = z.infer<typeof buildableBuildingSchema>
  * - `phase_finish_at` is nullable because the column is; every phase the API starts sets it.
  * - `return_origin_progress` is set only while `returning`: the fraction (0 to 1) of the full
  *   trip the rig still has to fly, which is below 1 when it was recalled on the way out.
+ * - `quantity_target` is the haul: the units the launch reserved on the asteroid, or after a
+ *   recall the units mined by then (ADR-0010).
  * - `estimated_asteroid_remaining_units` is the player's latest scan of the asteroid, if any.
+ * - `asteroid_remaining_units_at_launch` is the units the asteroid had left just after this
+ *   launch's reservation, or `null` for an operation launched before the reservation existed.
  */
 export const activeMiningOperationSchema = z.strictObject({
   id: entityIdSchema,
@@ -83,7 +87,7 @@ export const activeMiningOperationSchema = z.strictObject({
   quantity_target: countSchema,
   cargo_capacity: countSchema,
   estimated_asteroid_remaining_units: countSchema.nullable(),
-  asteroid_remaining_units_at_mining_start: countSchema.nullable(),
+  asteroid_remaining_units_at_launch: countSchema.nullable(),
 })
 
 export type ActiveMiningOperation = z.infer<typeof activeMiningOperationSchema>

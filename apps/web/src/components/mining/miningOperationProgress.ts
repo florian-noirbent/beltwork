@@ -24,22 +24,6 @@ export function operationProgress(operation: ActiveMiningOperationRow, nowMs: nu
   return Math.max(0, Math.min(1, elapsed / totalDuration))
 }
 
-export function liveMiningRemaining(
-  operation: ActiveMiningOperationRow,
-  progress: number,
-): number | null {
-  if (operation.status !== 'mining') {
-    return null
-  }
-
-  if (operation.asteroidRemainingUnitsAtMiningStart === null) {
-    return null
-  }
-
-  const consumed = Math.floor(operation.quantityTarget * progress)
-  return Math.max(0, operation.asteroidRemainingUnitsAtMiningStart - consumed)
-}
-
 export function liveCargoAmount(operation: ActiveMiningOperationRow, progress: number): number {
   if (operation.status !== 'mining') {
     return operation.quantity

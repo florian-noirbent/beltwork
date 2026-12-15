@@ -29,7 +29,7 @@ separate branches, as long as the dependencies listed on the item are already me
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | Auth and session | Guest start, email/password, Google sign-in and linking, signed cookie sessions stored in Postgres.                                                                                                                                                                        | `apps/api/src/routes/auth.routes.ts`, `services/auth.service.ts`, `services/session.service.ts`                     |
 | Station          | One station per player, 10 slots, one building per type. Build is free and instant. Upgrade is free and takes a fixed 60 seconds, finalised by a domain event.                                                                                                             | `apps/api/src/services/station.service.ts`                                                                          |
-| Mining           | Persistent three-phase operation (outbound, mining, returning) with recall, shared asteroid depletion, one miner per asteroid, cargo split by composition and credited to inventory.                                                                                       | `services/mining.service.ts`, `services/domain-events/handlers/*`                                                   |
+| Mining           | Persistent three-phase operation (outbound, mining, returning) with recall, shared asteroid depletion, a haul reserved on the asteroid at launch so that several rigs can work one asteroid (`P5-08`), cargo split by composition and credited to inventory.               | `services/mining.service.ts`, `services/domain-events/handlers/*`                                                   |
 | Deferred events  | `domain_events` table, handler registry, in-process agent that polls every 10 seconds. A per-station lease lock is taken only by the handlers that ask for it (rig returned, upgrade finalize). The rig-arrived and mining-completed handlers lock only the operation row. | `services/domain-events.service.ts`, `services/domain-events-agent.service.ts`, `services/domain-events/handlers/*` |
 | Journal          | Player-facing history with filters and cursor pagination, plus shell banners.                                                                                                                                                                                              | `services/journal.service.ts`, `apps/web/src/pages/JournalPage.tsx`                                                 |
 | Map              | Shared world, asteroid generation script, per-player scan snapshots.                                                                                                                                                                                                       | `services/map.service.ts`, `scripts/generateAsteroids.ts`, `map/placement.ts`                                       |
@@ -1929,8 +1929,34 @@ multiplies its importance.
   current time: it returns the part not yet mined to the asteroid. Arrival and completion no
   longer read or write the asteroid. Remove the one-miner-per-asteroid index and its conflict
   path.
-- **Files:** `packages/domain/src/mining`, `mining.service.ts`, the handlers, `db/schema.ts`,
-  migration, contracts, `docs/adr/0010-mining-reservation.md`, GDD section 5.
+- **Files:** `packages/domain/src/mining`, `mining.service.ts`, `infra/mining-operations.ts`, the
+  handlers, `db/schema.ts`, migration, contracts, the web mining card and types,
+  `docs/adr/0010-mining-reservation.md`, GDD section 5.
+- **As built:** ADR-0010 closes D15. `launchMiningOperation` takes the asteroid as the launch read
+  it under its row lock and returns a `MiningTransition` whose `asteroidChange` reserves
+  `min(cargo, units left)`; it refuses with the new code `asteroid_exhausted` (`409`) when nothing
+  is left, and `asteroid_not_found` now means only a missing asteroid. The refusals run in the
+  order rig, asteroid not found, asteroid exhausted, then the capacity check of `P4-02`
+  (`storage_full`), so an asteroid that can give no haul is reported as such whatever the station
+  holds. The operation stores the
+  reservation in `quantity_target`, the one-way flight time in the new column `travel_ms`, and the
+  units left after it in `asteroid_remaining_units_at_launch`, which replaces
+  `asteroid_remaining_units_at_mining_start` in the schema, the snapshot contract and the web
+  types. `arriveAtAsteroid(operation, at, rig)` and `completeMining(operation, at)` read nothing
+  else, and the completion's return reason is `asteroid_depleted` when the launch left `0` units.
+  A recall gives back `quantity_target - mined` and lowers `quantity_target` to what was mined, so
+  it cannot release twice; an asteroid that gets units back is no longer depleted. The launch and
+  the recall both refresh the player's scan with the units they saw. The arrival outcome
+  `occupied_destination` and `isAsteroidBeingMined` are gone; the return reason
+  `destination_occupied` stays in the domain list for return events queued before the change.
+  Migration `0016_mining_reservation` drops the index and reserves units for the active operations
+  of existing rows (the rig mining first, then the rigs flying out in launch order), so no wipe is
+  needed. The web mining card shows the units left after the launch while a rig mines, instead of
+  a value interpolated from the mining start. Tests: `transitions.property.test.ts` (conservation
+  over random launches, recalls and late, unordered phase ends; same cargo in any order), the
+  concurrent launch test in `station-lock.test.ts`, `services/mining-reservation.test.ts` (same
+  outcome for an on-time and a late, reversed worker; a recall releases once, retries included),
+  route tests in `mining.routes.test.ts`, and the migration test in `db/migrations.test.ts`.
 - **Acceptance:** Tests: two stations launching at the last units of one asteroid get shares that
   sum to what was left; processing arrival and completion events in any order and with any delay
   gives the same cargo; a recall returns the unmined part exactly once; total units are conserved
