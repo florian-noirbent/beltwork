@@ -1,0 +1,42 @@
+import type { INVALID_PAYLOAD_ERROR_CODE } from '@beltwork/contracts'
+import type { DomainError, DomainErrorCode } from '@beltwork/domain'
+import { ApiError, type ThrowableErrorCode } from './api-error.js'
+
+/** An `ApiError` code a domain code can map to: any throwable code that needs no `details`. */
+export type DomainMappedApiErrorCode = Exclude<
+  ThrowableErrorCode,
+  typeof INVALID_PAYLOAD_ERROR_CODE
+>
+
+/** For each domain code, the `ApiError` code it answers, or `null` when it can only be a bug. */
+export type DomainErrorApiCodes = Readonly<Record<DomainErrorCode, DomainMappedApiErrorCode | null>>
+
+/**
+ * How the HTTP edge answers each code of `@beltwork/domain`. The table covers every
+ * `DomainErrorCode`, so a new domain code does not compile until it is placed here.
+ *
+ * A code mapped to `null` answers `500 internal_error`, with a log line: the domain refused an
+ * input that the API should never have passed it.
+ *
+ * - `invalid_level`: building levels come from the database and are whole numbers of at least 1.
+ */
+export const DOMAIN_ERROR_API_CODES: DomainErrorApiCodes = {
+  invalid_level: null,
+}
+
+/**
+ * Turns a domain error into the `ApiError` the route answers, at the HTTP edge
+ * (`registerContractRoute`). The result still goes through the contract check of
+ * `registerContractRoute`, so a mapped code the route does not declare answers `500` as well.
+ *
+ * @param error Error thrown by a domain rule.
+ * @param table Code mapping. Tests pass their own; the API uses `DOMAIN_ERROR_API_CODES`.
+ * @returns The `ApiError`, or `undefined` when the code maps to `null`.
+ */
+export function apiErrorFromDomainError(
+  error: DomainError,
+  table: DomainErrorApiCodes = DOMAIN_ERROR_API_CODES,
+): ApiError | undefined {
+  const code = table[error.code]
+  return code === null ? undefined : new ApiError(code)
+}
