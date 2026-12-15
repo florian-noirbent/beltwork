@@ -45,8 +45,13 @@ describe('station api', () => {
             buildBuildableBuilding({ id: 'life_support', name: 'Life Support' }),
           ],
           mining_rig_capacity: 2,
+          docks_mining_rate_units_per_min: 65.4,
           active_mining_operations: [
-            buildActiveMiningOperation({ status: 'returning', return_origin_progress: 0.25 }),
+            buildActiveMiningOperation({
+              status: 'returning',
+              return_origin_progress: 0.25,
+              mining_rate_units_per_min: 75.21,
+            }),
           ],
         }),
       ),
@@ -69,6 +74,7 @@ describe('station api', () => {
       ],
       buildableBuildings: [{ id: 'life_support', name: 'Life Support' }],
       miningRigCapacity: 2,
+      docksMiningRateUnitsPerMin: 65.4,
       activeMiningOperations: [
         {
           id: fixtureId(301),
@@ -82,6 +88,7 @@ describe('station api', () => {
           cargoCapacity: 100,
           estimatedAsteroidRemainingUnits: null,
           asteroidRemainingUnitsAtLaunch: null,
+          miningRateUnitsPerMin: 75.21,
         },
       ],
     })

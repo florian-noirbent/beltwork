@@ -1,5 +1,6 @@
 import type { ActiveMiningOperationRow } from '../../types/app'
 import { liveCargoAmount, operationProgress, statusLabel } from './miningOperationProgress'
+import { formatMiningRate } from './miningRate'
 
 type MiningOperationCardProps = {
   operation: ActiveMiningOperationRow
@@ -29,6 +30,9 @@ export function MiningOperationCard({
       ) : null}
       <p className="m-0 text-xs text-slate-300">
         Cargo: {displayCargo}/{operation.cargoCapacity}
+      </p>
+      <p className="m-0 text-xs text-slate-300">
+        Mining rate: {formatMiningRate(operation.miningRateUnitsPerMin)}
       </p>
 
       {operation.status === 'flying_to_destination' || operation.status === 'returning' ? (

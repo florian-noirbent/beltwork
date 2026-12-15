@@ -119,6 +119,7 @@ export const buildActiveMiningOperation = fixtureBuilder(activeMiningOperationSc
   cargo_capacity: 100,
   estimated_asteroid_remaining_units: null,
   asteroid_remaining_units_at_launch: null,
+  mining_rate_units_per_min: 60,
 })
 
 /** A station with no building, one rig and no operation. */
@@ -130,6 +131,7 @@ export const buildStationSnapshotResponse = fixtureBuilder(stationSnapshotRespon
   buildings: [],
   buildable_buildings: [],
   mining_rig_capacity: 1,
+  docks_mining_rate_units_per_min: 60,
   active_mining_operations: [],
 })
 

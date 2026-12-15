@@ -2,6 +2,10 @@ import { useState } from 'react'
 import type { ApiErrorCode } from '@beltwork/contracts'
 import { apiErrorCodeOf } from '../../../api/errors'
 import { MiningOperationCard } from '../../../components/mining/MiningOperationCard'
+import {
+  formatMiningRate,
+  launchMiningRateUnitsPerMin,
+} from '../../../components/mining/miningRate'
 import { useCatalog } from '../../../features/catalog/useCatalog'
 import { scanAsteroid } from '../../../features/station/api'
 import { useStation } from '../../../features/station/useStation'
@@ -41,6 +45,7 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
   const { resources } = useCatalog()
   const {
     activeMiningOperations,
+    docksMiningRateUnitsPerMin,
     deployMiningRigToAsteroid,
     recallMiningOperationById,
     isStationActionPending,
@@ -52,6 +57,10 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
     (operation) => operation.asteroidId === asteroid.id,
   )
   const hasAvailableRig = (activeMiningOperations?.length ?? 0) < (miningRigCapacity ?? 0)
+  const launchRate = launchMiningRateUnitsPerMin(
+    docksMiningRateUnitsPerMin,
+    asteroid.yieldMultiplier,
+  )
 
   async function handleScanAsteroid() {
     try {
@@ -100,6 +109,14 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
       {isScanned ? (
         <div className="rounded-md border border-emerald-400/30 bg-emerald-950/25 p-3 text-sm text-emerald-100">
           <p>Yield multiplier: {asteroid.yieldMultiplier ?? 'n/a'}</p>
+          <p>
+            Mining rate of a rig sent now:{' '}
+            {launchRate !== null
+              ? formatMiningRate(launchRate)
+              : docksMiningRateUnitsPerMin === null
+                ? 'n/a (no built mining docks)'
+                : 'n/a'}
+          </p>
           <p>Remaining units (scan): {asteroid.scannedRemainingUnits ?? 'n/a'}</p>
           <p>Scanned at: {formatTimestamp(asteroid.scannedAt)}</p>
         </div>
