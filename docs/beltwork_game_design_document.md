@@ -118,9 +118,9 @@ Crew mood has no rules yet and is not part of the MVP (roadmap section 15).
 
 ### 6.2 Station Buildings
 
-Each building has a level that can be upgraded individually, capped by the station level itself.
+Each building has a level that can be upgraded individually. There is no station level: a building's level is capped by its own maximum level and by the levels of the buildings it requires (decision D5, [ADR-0005](adr/0005-construction-rules.md)). The life support gate on factories adds a further cap (`P4-05`).
 
-> **D5, decided on 2026-12-13.** There is no station level. A building's level is capped by its own `max_level`, by the levels of the buildings it requires and by the life support gate. `P2-01` removes the station level from this sentence and from the config.
+Constructing a building and upgrading it cost resources and time, and both grow with the level. Credits are never a building cost. A station runs one construction job at a time, whether it constructs a new building or upgrades a built one (decision D4).
 
 - Fusion reactor - produce energy for all other buildings - consume water
 

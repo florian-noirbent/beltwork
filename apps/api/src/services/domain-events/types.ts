@@ -28,7 +28,6 @@ export type DomainEventHandlerInput<
  * Handler for one event type, written against its own payload type.
  */
 export type DomainEventHandlerDefinition<TPayload, TServices = unknown> = {
-  requiresStationLock: boolean
   parsePayload: (payloadJson: unknown) => TPayload | null
   handle: (input: DomainEventHandlerInput<TPayload, TServices>) => Promise<void>
 }
@@ -39,7 +38,6 @@ export type DomainEventHandlerDefinition<TPayload, TServices = unknown> = {
  * handlers with different payload types share one registry without `any` or casts.
  */
 export type RegisteredDomainEventHandler<TServices = unknown> = {
-  requiresStationLock: boolean
   preparePayload: (
     payloadJson: unknown,
   ) => ((context: DomainEventContext<TServices>) => Promise<void>) | null
@@ -60,7 +58,6 @@ export function registerDomainEventHandler<TPayload, TServices>(
   definition: DomainEventHandlerDefinition<TPayload, TServices>,
 ): RegisteredDomainEventHandler<TServices> {
   return {
-    requiresStationLock: definition.requiresStationLock,
     preparePayload(payloadJson) {
       const payload = definition.parsePayload(payloadJson)
       if (payload === null) {
