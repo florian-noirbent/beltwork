@@ -25,12 +25,17 @@ export type DomainErrorApiCodes = Readonly<Record<DomainErrorCode, DomainMappedA
  *   database.
  * - `invalid_trade_input`: the request contracts accept only whole positive quantities, whole
  *   non-negative limits and one line per commodity, and commission rates come from the config.
+ * - `invalid_contract_input`: instants come from the injected clock and the stored contract week,
+ *   the controller and cycler values from the validated config and contract state from the
+ *   database. The request contracts accept only whole positive quantities and one line per
+ *   contract, and the delivery commit route (`P6-17`) refuses one resource twice before it quotes.
  */
 export const DOMAIN_ERROR_API_CODES: DomainErrorApiCodes = {
   invalid_level: null,
   invalid_prerequisite: null,
   invalid_hub_parameters: null,
   invalid_trade_input: null,
+  invalid_contract_input: null,
 }
 
 /**
