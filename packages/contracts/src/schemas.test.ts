@@ -5,6 +5,13 @@ import {
   sessionBootstrapResponseSchema,
   type AuthenticatedSessionResponse,
 } from './auth.js'
+import {
+  catalogBlueprintLineSchema,
+  catalogIdSchema,
+  catalogResponseSchema,
+  notModifiedResponseSchema,
+  type CatalogResponse,
+} from './catalog.js'
 import { entityIdSchema, isoDateTimeSchema, requestUuidSchema } from './common.js'
 import { apiErrorResponseSchema, apiErrorSchema } from './errors.js'
 import { journalEventsQuerySchema, journalEventsResponseSchema } from './journal.js'
@@ -297,5 +304,63 @@ describe('response schemas', () => {
         next_cursor: null,
       }).success,
     ).toBe(true)
+  })
+})
+
+describe('catalog schemas', () => {
+  const catalog: CatalogResponse = {
+    resources: [
+      { id: 'metals', name: 'Metals', icon: 'res_metals', tags: ['raw'] },
+      { id: 'metal_plates', name: 'Metal Plates', icon: 'cmp_metal_plates', tags: ['component'] },
+    ],
+    buildings: [
+      {
+        id: 'refinery',
+        name: 'Refinery',
+        icon: 'bld_refinery',
+        description: 'Turns raw resources into components.',
+        max_level: 10,
+        enabled: true,
+      },
+    ],
+    blueprints: [
+      {
+        id: 'refine_metal_plates',
+        name: 'Metal Plating',
+        icon: 'bp_refine_metal_plates',
+        description: 'Presses metals into plates.',
+        building_id: 'refinery',
+        min_building_level: 1,
+        inputs: [{ resource_id: 'metals', amount: 4 }],
+        outputs: [{ resource_id: 'metal_plates', amount: 1 }],
+        base_duration_sec: 30,
+      },
+    ],
+  }
+
+  it('accepts a full catalog', () => {
+    expect(catalogResponseSchema.parse(catalog)).toEqual(catalog)
+  })
+
+  it('rejects a blueprint that carries a field the contract does not declare', () => {
+    const [blueprint] = catalog.blueprints
+    expect(
+      catalogResponseSchema.safeParse({
+        ...catalog,
+        blueprints: [{ ...blueprint, mode: 'continuous' }],
+      }).success,
+    ).toBe(false)
+  })
+
+  it('rejects ids that are not snake_case and fractional recipe amounts', () => {
+    expect(catalogIdSchema.safeParse('Metal-Plates').success).toBe(false)
+    expect(
+      catalogBlueprintLineSchema.safeParse({ resource_id: 'metals', amount: 1.5 }).success,
+    ).toBe(false)
+  })
+
+  it('accepts only an absent body for 304', () => {
+    expect(notModifiedResponseSchema.safeParse(undefined).success).toBe(true)
+    expect(notModifiedResponseSchema.safeParse({}).success).toBe(false)
   })
 })

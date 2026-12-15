@@ -9,6 +9,7 @@ import {
   requestErrorResponses,
   type ApiErrorResponse,
 } from './errors.js'
+import { notModifiedResponseSchema } from './catalog.js'
 import type { NotReadyResponse } from './health.js'
 import type { RouteContract } from './route.js'
 import { apiRoutes, listApiRoutes } from './routes.js'
@@ -62,9 +63,28 @@ describe('apiRoutes', () => {
     for (const { name, route } of routes) {
       const successStatuses = Object.keys(route.responses)
         .map(Number)
-        .filter((status) => status < 400)
+        .filter((status) => status < 300)
       expect(successStatuses, name).toEqual([200])
     }
+  })
+
+  it('declares no status from 300 to 399 except a bodiless 304 on a GET route', () => {
+    const conditionalRoutes: string[] = []
+    for (const { name, route } of routes) {
+      const redirectStatuses = Object.keys(route.responses)
+        .map(Number)
+        .filter((status) => status >= 300 && status < 400)
+      if (redirectStatuses.length === 0) {
+        continue
+      }
+
+      expect(redirectStatuses, name).toEqual([304])
+      expect(route.method, name).toBe('GET')
+      expect(declaredSchema(route, 304), name).toBe(notModifiedResponseSchema)
+      conditionalRoutes.push(name)
+    }
+
+    expect(conditionalRoutes).toEqual(['catalog.getCatalog'])
   })
 
   it('declares 400 invalid_payload on every route that reads an input', () => {
