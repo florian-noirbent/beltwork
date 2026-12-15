@@ -395,3 +395,44 @@ export function nextConsumptionChangeAt(station: StationState, rules: StationRul
     consumptionChangeAfterMs(stocks, rest, storageCapacityCm3(station.buildings, rules.storage)),
   )
 }
+
+/** A resource that a station burns, as the station status shows it. */
+export interface BurnedResource {
+  /** Resource id in `resources.json`. */
+  readonly resourceKey: string
+  /** The total burn rate of the station's buildings, in millionths of a unit per millisecond. */
+  readonly millionthsPerMs: number
+  /** Whether its fuel is zero, so that its consumers are dry (ADR-0007, section 6). */
+  readonly dry: boolean
+  /**
+   * The dry instant at the current burn, `lastSimulatedAt + ceil(F / B)`, in whole milliseconds
+   * since the epoch, or `null` while it is dry or when the instant would leave the safe integer
+   * range. It holds while nothing else takes or adds the resource: a factory input, a rig's cargo
+   * or a purchase moves it.
+   */
+  readonly dryAt: number | null
+}
+
+/**
+ * Every resource that a station burns, with its total rate, whether it is dry and its dry instant
+ * (ADR-0007, section 6), in resource key order.
+ *
+ * @example
+ * // 100 water, no remainder, a reactor and life support, at 10:00:00.000 (example 2 of ADR-0007).
+ * burnedResources(station, rules)
+ * // [{ resourceKey: 'water', millionthsPerMs: 80, dry: false, dryAt: 10:20:50.000 }]
+ *
+ * @param station The station.
+ * @param rules The station rules.
+ * @returns One entry per resource that a built building burns; none when nothing burns.
+ */
+export function burnedResources(station: StationState, rules: StationRules): BurnedResource[] {
+  return burningStocks(station, rules)
+    .sort((a, b) => (a.resourceKey < b.resourceKey ? -1 : a.resourceKey > b.resourceKey ? 1 : 0))
+    .map((stock) => ({
+      resourceKey: stock.resourceKey,
+      millionthsPerMs: stock.rate,
+      dry: stock.fuel <= 0n,
+      dryAt: instantAfter(station.lastSimulatedAt, dryAfterMs([stock])),
+    }))
+}

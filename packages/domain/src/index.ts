@@ -178,6 +178,12 @@ export {
   type SlowdownReason,
   type StationEfficiency,
 } from './station/efficiency.js'
+export {
+  BUILDING_LEVEL_EFFECT_KINDS,
+  buildingLevelEffects,
+  type BuildingLevelEffect,
+  type BuildingLevelEffectKind,
+} from './station/level-effects.js'
 export { coveragePermille, PERMILLE } from './station/permille.js'
 export {
   factoryLevelGate,
@@ -186,15 +192,18 @@ export {
   type LifeSupportRules,
 } from './station/life-support.js'
 export {
+  burnedResources,
   burnFor,
   burnRates,
   consumptionRateMillionthsPerMs,
   fuelMillionths,
   isBuildingSupplied,
   nextConsumptionChangeAt,
+  type BurnedResource,
   type ConsumptionRate,
   type ConsumptionRules,
 } from './station/water.js'
+export { stationStatus, type StationStatus, type StorageStatus } from './station/status.js'
 export type {
   BuildingConstructionCompletedEntry,
   BuildingUpgradeCompletedEntry,
