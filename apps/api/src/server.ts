@@ -6,9 +6,11 @@ import type { AppLogger, AppServices, BuildServerOptions } from './types/api.js'
 import { createDefaultVerifyGoogleIdToken } from './utils/google.js'
 import { answerClientError, registerErrorHandler, sendErrorResponse } from './http/error-handler.js'
 import { httpServerOptions, registerHttpPlugins } from './http/plugins.js'
+import { DrizzleStationRepository } from './infra/station.repository.js'
 import { registerApiRoutes } from './routes/index.js'
 import { logSerializers } from './utils/log-serializers.js'
 import { buildGameDomainEventHandlerRegistry } from './services/domain-events/game-domain-event-registry.js'
+import { BUILDING_UPGRADE_DURATION_MS } from './services/station.service.js'
 
 /**
  * Builds the service container shared by routes and the domain events agent.
@@ -23,6 +25,9 @@ function createAppServices(options: BuildServerOptions, logger: AppLogger): AppS
     logger,
     clock: options.clock ?? systemClock,
     env,
+    stationRepository: new DrizzleStationRepository({
+      upgradeDurationMs: BUILDING_UPGRADE_DURATION_MS,
+    }),
     checkReadiness: options.checkReadiness ?? checkDatabaseConnection,
     verifyGoogleIdToken: options.verifyGoogleIdToken ?? createDefaultVerifyGoogleIdToken(env),
     catalog: options.catalog,

@@ -5,8 +5,9 @@
  * `@beltwork/contracts`.
  */
 import type { FastifyBaseLogger } from 'fastify'
+import type { StationRepository } from '../application/ports/station-repository.js'
 import type { Clock } from '../clock.js'
-import type { Database } from '../db/client.js'
+import type { Database, Tx } from '../db/client.js'
 import type { env } from '../config.js'
 import type { ApiGameConfig } from '../game-config.js'
 import type { DomainEventHandlerRegistry } from '../services/domain-events/types.js'
@@ -45,13 +46,15 @@ export type AppLogger = Pick<FastifyBaseLogger, 'debug' | 'info' | 'warn' | 'err
 /**
  * Services shared by routes and the domain events agent. `catalog` and `miningDockRig` come from
  * `loadApiGameConfig`, called once at boot (see `ApiGameConfig`). `clock` is the only source of
- * the current time (see `Clock`).
+ * the current time (see `Clock`). `stationRepository` reads and writes the station aggregate
+ * inside a transaction of `db`; it is stateless, so one instance serves every request.
  */
 export type AppServices = ApiGameConfig & {
   db: Database
   logger: AppLogger
   clock: Clock
   env: typeof env
+  stationRepository: StationRepository<Tx>
   checkReadiness: () => Promise<void>
   verifyGoogleIdToken: VerifyGoogleIdToken
   domainEventHandlers?: DomainEventHandlerRegistry<AppServices>

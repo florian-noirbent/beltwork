@@ -27,7 +27,6 @@ import { ApiError } from '../errors/api-error.js'
 import { mapRules } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
 import { isUniqueViolation } from '../utils/postgres-errors.js'
-import { DrizzleStationRepository } from '../infra/station.repository.js'
 import type { MiningDockRigConfig } from './mining-config.service.js'
 import { stationEventScope } from './domain-events/event-scope.js'
 
@@ -175,13 +174,6 @@ export async function createStationForPlayer(
 }
 
 /**
- * Station repository of the API. It is stateless, so one instance serves every request.
- */
-export const stationRepository = new DrizzleStationRepository({
-  upgradeDurationMs: BUILDING_UPGRADE_DURATION_MS,
-})
-
-/**
  * Reads the station's mining operations that have not completed, in the form of the snapshot,
  * oldest first. Mining is not part of the station aggregate until roadmap item `P5-09`, so the
  * snapshot reads it beside the aggregate: the asteroid positions give the progress of a return,
@@ -311,8 +303,8 @@ export async function getStationSnapshotForPlayer(
   playerId: string,
 ): Promise<StationSnapshotResponse | null> {
   return services.db.transaction(async (tx) => {
-    const stationId = await stationRepository.findStationIdOfPlayer(tx, playerId)
-    const station = stationId === null ? null : await stationRepository.load(tx, stationId)
+    const stationId = await services.stationRepository.findStationIdOfPlayer(tx, playerId)
+    const station = stationId === null ? null : await services.stationRepository.load(tx, stationId)
     if (!station) {
       return null
     }
