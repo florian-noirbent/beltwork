@@ -9,7 +9,7 @@ import {
   requestErrorResponses,
   type ApiErrorResponse,
 } from './errors.js'
-import { notModifiedResponseSchema } from './catalog.js'
+import { notModifiedResponseSchema } from './common.js'
 import type { NotReadyResponse } from './health.js'
 import type { RouteContract } from './route.js'
 import { apiRoutes, listApiRoutes } from './routes.js'

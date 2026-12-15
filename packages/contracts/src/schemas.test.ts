@@ -9,10 +9,14 @@ import {
   catalogBlueprintLineSchema,
   catalogIdSchema,
   catalogResponseSchema,
-  notModifiedResponseSchema,
   type CatalogResponse,
 } from './catalog.js'
-import { entityIdSchema, isoDateTimeSchema, requestUuidSchema } from './common.js'
+import {
+  entityIdSchema,
+  isoDateTimeSchema,
+  notModifiedResponseSchema,
+  requestUuidSchema,
+} from './common.js'
 import { apiErrorResponseSchema, apiErrorSchema } from './errors.js'
 import { journalEventsQuerySchema, journalEventsResponseSchema } from './journal.js'
 import { mapQuerySchema, mapSnapshotResponseSchema, type MapSnapshotResponse } from './map.js'

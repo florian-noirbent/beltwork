@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { notModifiedResponseSchema } from './common.js'
 import type { RouteContract } from './route.js'
 
 /**
@@ -87,12 +88,6 @@ export const catalogResponseSchema = z.strictObject({
 })
 
 export type CatalogResponse = z.infer<typeof catalogResponseSchema>
-
-/**
- * Body of a `304 Not Modified` response: there is none. A route declares `304` only for a
- * conditional `GET`: the client sent `If-None-Match` with the current entity tag of the resource.
- */
-export const notModifiedResponseSchema = z.undefined()
 
 export const catalogRoutes = {
   getCatalog: {
