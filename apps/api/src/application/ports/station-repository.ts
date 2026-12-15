@@ -36,7 +36,10 @@ export interface StationRepository<TTx> {
 
   /**
    * Writes the difference between two states of one station: only the rows whose values changed
-   * are inserted, updated or deleted, and nothing is written when the states are equal.
+   * are inserted, updated or deleted, and nothing is written when the states are equal. The
+   * balances are ledger accounts, so a change of them is posted to the ledger: the release of
+   * the credits a trade trip left in transit, dated at the trip's arrival, is the one change it
+   * accepts.
    *
    * It trusts `loaded` and does not read the rows again. So between the `load` and the `save`,
    * nothing else may write the station's rows in this transaction: a row written directly in
@@ -47,7 +50,9 @@ export interface StationRepository<TTx> {
    * @param next The state to store, derived from `loaded` by domain rules.
    * @throws DomainError `invalid_station_state` when `next` breaks an invariant of the aggregate.
    * @throws Error when `next` is not a later state of the same station: another id, owner or
-   *   position, or a `lastSimulatedAt` earlier than the loaded one.
+   *   position, a `lastSimulatedAt` earlier than the loaded one, a trade trip added, dropped,
+   *   changed after its commit or moved back a phase, or balances that its trade trips' releases
+   *   do not explain.
    */
   save(tx: TTx, loaded: StationState, next: StationState): Promise<void>
 }
