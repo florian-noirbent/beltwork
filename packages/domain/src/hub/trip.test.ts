@@ -1,0 +1,258 @@
+import fc from 'fast-check'
+import { describe, expect, it } from 'vitest'
+import type { HubCommodityParameters } from './parameters.js'
+import { quotePurchase, quoteSale, spotPrice } from './pricing.js'
+import { quoteTrip, saleCommission, type HubState, type TradeLine, type TripQuote } from './trip.js'
+
+const EXAMPLE: HubCommodityParameters = {
+  targetStock: 10_000,
+  maxStock: 20_000,
+  basePrice: 100,
+  elasticity: 1,
+  spread: 0.1,
+}
+
+const HUB: HubState = new Map([
+  ['iron_ore', { parameters: EXAMPLE, stock: 10_000 }],
+  ['water_ice', { parameters: { ...EXAMPLE, basePrice: 250, maxStock: 12_000 }, stock: 11_500 }],
+])
+
+function quoteOf(result: ReturnType<typeof quoteTrip>): TripQuote {
+  if (!result.ok) {
+    throw new Error(`expected a quote, got ${JSON.stringify(result)}`)
+  }
+  return result.quote
+}
+
+describe('quoteTrip', () => {
+  it('prices a sale and a purchase on the stocks before the trip, with the commission', () => {
+    const quote = quoteOf(
+      quoteTrip(
+        HUB,
+        [
+          { resourceId: 'iron_ore', side: 'sale', quantity: 1_000 },
+          { resourceId: 'water_ice', side: 'purchase', quantity: 500 },
+        ],
+        0.05,
+      ),
+    )
+    const purchase = quotePurchase(HUB.get('water_ice')!.parameters, 11_500, 500)
+    expect(purchase.ok).toBe(true)
+    const purchaseCost = purchase.ok ? purchase.totalCredits : 0
+
+    expect(quote.lines).toEqual([
+      {
+        resourceId: 'iron_ore',
+        side: 'sale',
+        quantity: 1_000,
+        totalCredits: 90_404,
+        // ceil(90 404 * 0.05) = ceil(4 520.2)
+        commissionCredits: 4_521,
+        stockBefore: 10_000,
+        stockAfter: 11_000,
+        spotPriceAfter: spotPrice(EXAMPLE, 11_000),
+      },
+      {
+        resourceId: 'water_ice',
+        side: 'purchase',
+        quantity: 500,
+        totalCredits: purchaseCost,
+        commissionCredits: 0,
+        stockBefore: 11_500,
+        stockAfter: 11_000,
+        spotPriceAfter: spotPrice(HUB.get('water_ice')!.parameters, 11_000),
+      },
+    ])
+    expect(quote.grossProceedsCredits).toBe(90_404)
+    expect(quote.commissionCredits).toBe(4_521)
+    expect(quote.netProceedsCredits).toBe(85_883)
+    expect(quote.purchaseCostCredits).toBe(purchaseCost)
+    expect(quote.stocksAfter).toEqual(
+      new Map([
+        ['iron_ore', 11_000],
+        ['water_ice', 11_000],
+      ]),
+    )
+  })
+
+  it('refuses commodities the hub does not trade, before any other check', () => {
+    expect(
+      quoteTrip(
+        HUB,
+        [
+          { resourceId: 'iron_ore', side: 'sale', quantity: 999_999 },
+          { resourceId: 'helium_3', side: 'purchase', quantity: 1 },
+          { resourceId: 'gold', side: 'sale', quantity: 1 },
+        ],
+        0,
+      ),
+    ).toEqual({
+      ok: false,
+      refusal: { code: 'commodity_not_traded', resourceIds: ['helium_3', 'gold'] },
+    })
+  })
+
+  it('refuses the whole trip on a stock limit and lists every line with what fits', () => {
+    expect(
+      quoteTrip(
+        HUB,
+        [
+          { resourceId: 'iron_ore', side: 'purchase', quantity: 10_001 },
+          { resourceId: 'water_ice', side: 'sale', quantity: 501 },
+        ],
+        0,
+      ),
+    ).toEqual({
+      ok: false,
+      refusal: {
+        code: 'hub_stock_limit',
+        lines: [
+          { resourceId: 'iron_ore', side: 'purchase', quantity: 10_001, maxQuantity: 10_000 },
+          { resourceId: 'water_ice', side: 'sale', quantity: 501, maxQuantity: 500 },
+        ],
+      },
+    })
+  })
+
+  it('accepts a line at its limit and refuses one worse than it with the fresh quote', () => {
+    const atLimit: TradeLine[] = [
+      { resourceId: 'iron_ore', side: 'sale', quantity: 1_000, limitTotalCredits: 90_404 },
+      { resourceId: 'water_ice', side: 'purchase', quantity: 1, limitTotalCredits: 1_000_000 },
+    ]
+    const accepted = quoteOf(quoteTrip(HUB, atLimit, 0))
+
+    const saleMoved = quoteTrip(HUB, [{ ...atLimit[0]!, limitTotalCredits: 90_405 }], 0)
+    expect(saleMoved).toMatchObject({
+      ok: false,
+      refusal: { code: 'price_moved', resourceIds: ['iron_ore'] },
+    })
+
+    const purchaseCost = accepted.lines[1]!.totalCredits
+    const bothMoved = quoteTrip(
+      HUB,
+      [
+        { ...atLimit[0]!, limitTotalCredits: 90_405 },
+        { ...atLimit[1]!, limitTotalCredits: purchaseCost - 1 },
+      ],
+      0,
+    )
+    expect(bothMoved).toEqual({
+      ok: false,
+      refusal: { code: 'price_moved', resourceIds: ['iron_ore', 'water_ice'], quote: accepted },
+    })
+  })
+
+  it('takes no commission at a rate of zero and none on purchases', () => {
+    const quote = quoteOf(
+      quoteTrip(
+        HUB,
+        [
+          { resourceId: 'iron_ore', side: 'sale', quantity: 10 },
+          { resourceId: 'water_ice', side: 'purchase', quantity: 10 },
+        ],
+        0,
+      ),
+    )
+    expect(quote.commissionCredits).toBe(0)
+    expect(quote.lines.map((line) => line.commissionCredits)).toEqual([0, 0])
+  })
+
+  it('refuses malformed input as a bug', () => {
+    const line: TradeLine = { resourceId: 'iron_ore', side: 'sale', quantity: 1 }
+    const cases: [TradeLine[], number][] = [
+      [[], 0],
+      [[line, { ...line, side: 'purchase' }], 0],
+      [[{ ...line, quantity: 0 }], 0],
+      [[{ ...line, quantity: 2.5 }], 0],
+      [[{ ...line, limitTotalCredits: -1 }], 0],
+      [[{ ...line, limitTotalCredits: 0.5 }], 0],
+      [[line], -0.01],
+      [[line], 1],
+      [[line], Number.NaN],
+    ]
+    for (const [lines, rate] of cases) {
+      expect(() => quoteTrip(HUB, lines, rate)).toThrowError(
+        expect.objectContaining({ code: 'invalid_trade_input' }) as Error,
+      )
+    }
+  })
+
+  const tripCase = fc
+    .uniqueArray(
+      fc.record({
+        resourceId: fc.constantFrom('iron_ore', 'water_ice'),
+        side: fc.constantFrom('sale' as const, 'purchase' as const),
+        quantity: fc.integer({ min: 1, max: 15_000 }),
+      }),
+      { minLength: 1, maxLength: 2, selector: (line) => line.resourceId },
+    )
+    .chain((lines) => fc.tuple(fc.constant(lines), fc.double({ min: 0, max: 0.99, noNaN: true })))
+
+  it('prices each line as quoteSale and quotePurchase do, and sums them', () => {
+    fc.assert(
+      fc.property(tripCase, ([lines, rate]) => {
+        const result = quoteTrip(HUB, lines, rate)
+        const singles = lines.map((line) => {
+          const { parameters, stock } = HUB.get(line.resourceId)!
+          return line.side === 'sale'
+            ? quoteSale(parameters, stock, line.quantity)
+            : quotePurchase(parameters, stock, line.quantity)
+        })
+        if (singles.some((single) => !single.ok)) {
+          expect(result).toMatchObject({ ok: false, refusal: { code: 'hub_stock_limit' } })
+          return
+        }
+        const quote = quoteOf(result)
+        let gross = 0
+        let cost = 0
+        quote.lines.forEach((quoted, index) => {
+          const single = singles[index]!
+          expect(single.ok && quoted.totalCredits === single.totalCredits).toBe(true)
+          expect(quoted.commissionCredits).toBeLessThanOrEqual(quoted.totalCredits)
+          if (quoted.side === 'sale') {
+            gross += quoted.totalCredits
+            expect(quoted.commissionCredits).toBe(saleCommission(quoted.totalCredits, rate))
+          } else {
+            cost += quoted.totalCredits
+          }
+        })
+        expect(quote.grossProceedsCredits).toBe(gross)
+        expect(quote.purchaseCostCredits).toBe(cost)
+        expect(quote.netProceedsCredits).toBeGreaterThanOrEqual(0)
+        expect(quoteTrip(HUB, lines, rate)).toEqual(result)
+      }),
+    )
+  })
+})
+
+describe('saleCommission', () => {
+  it('rounds up, in the hub favour', () => {
+    expect(saleCommission(90_404, 0.05)).toBe(4_521)
+    expect(saleCommission(1, 0.01)).toBe(1)
+    expect(saleCommission(0, 0.05)).toBe(0)
+    expect(saleCommission(1_000, 0)).toBe(0)
+  })
+
+  it('applies a rate as the decimal it was written as', () => {
+    // 100 * 0.07 is 7.000000000000001 in floating point.
+    expect(100 * 0.07).toBeGreaterThan(7)
+    expect(saleCommission(100, 0.07)).toBe(7)
+    expect(saleCommission(1_000, 0.035)).toBe(35)
+  })
+
+  it('is a whole number between the exact product and the proceeds', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 1e12 }),
+        fc.double({ min: 0, max: 0.99, noNaN: true }),
+        (proceeds, rate) => {
+          const commission = saleCommission(proceeds, rate)
+          expect(Number.isSafeInteger(commission)).toBe(true)
+          expect(commission).toBeLessThanOrEqual(proceeds)
+          expect(commission).toBeGreaterThanOrEqual(Math.floor(proceeds * rate))
+          expect(commission).toBeLessThanOrEqual(Math.ceil(proceeds * rate))
+        },
+      ),
+    )
+  })
+})
