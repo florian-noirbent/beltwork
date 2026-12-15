@@ -360,8 +360,9 @@ blocked. At 12:01:20.358 the refinery adds `floor(6 * 1020 / 1000) = 6` coolant 
   blueprint's inputs or outputs while a cycle runs gives that cycle its inputs from the old config
   and its outputs from the new one. Before the first public deployment (`P8-07`) development data
   may be wiped instead (D16). A blueprint removed from config while a job uses it has no rule of its
-  own: `P3-02` must remove such a job when it loads the station. The inputs of its running cycle
-  cannot be returned, because the job does not store them and the recipe is gone.
+  own: the settle removes such a job after it loads the station and before it simulates it
+  (`removeUnrunnableFactoryJobs`, written by `P3-02` and called since `P3-03`). The inputs of its
+  running cycle cannot be returned, because the job does not store them and the recipe is gone.
 
 ## Alternatives considered
 
