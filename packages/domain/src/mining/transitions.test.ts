@@ -37,6 +37,7 @@ const launchInput: MiningLaunchInput = {
   stationPosition: route.stationPosition,
   asteroid: { id: 'asteroid-1', position: route.asteroidPosition, isDepleted: false },
   estimatedAsteroidRemainingUnits: 640,
+  stationOverCapacity: false,
 }
 
 function launched(): MiningOperation {
@@ -106,6 +107,22 @@ describe('launchMiningOperation', () => {
     expect(launchMiningOperation({ ...depleted, rigSlots: 0 })).toEqual({
       ok: false,
       refusal: { code: 'no_available_mining_rig' },
+    })
+  })
+
+  it('refuses a station over capacity, after the rig and asteroid checks', () => {
+    const overCapacity = { ...launchInput, stationOverCapacity: true }
+    expect(launchMiningOperation(overCapacity)).toEqual({
+      ok: false,
+      refusal: { code: 'storage_full' },
+    })
+    expect(launchMiningOperation({ ...overCapacity, rigSlots: 0 })).toEqual({
+      ok: false,
+      refusal: { code: 'no_available_mining_rig' },
+    })
+    expect(launchMiningOperation({ ...overCapacity, asteroid: null })).toEqual({
+      ok: false,
+      refusal: { code: 'asteroid_not_found' },
     })
   })
 })

@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest'
 import { quantityMap } from '../test-support/quantity-map.js'
 import { REPLAY_TERMS } from '../test-support/replay-terms.js'
-import { testStationRules as rules } from '../test-support/station-rules.js'
+import { testStationRules } from '../test-support/station-rules.js'
 import type { FactoryJob } from './factory.js'
+import type { StationRules } from './rules.js'
 import { runStartPass, simulateStation, simulateStationWithTerms } from './simulate.js'
 import type { StationState } from './state.js'
 
@@ -11,9 +12,23 @@ import type { StationState } from './state.js'
  * turns them into coolant packs, both continuously and with inputs for the whole time (ADR-0006,
  * Consequences: cost grows with cycles). Run it with `npm run bench -w @beltwork/domain`. The
  * roadmap item `P3-02` asks for well under 50 ms per settle.
+ *
+ * The inputs of 30 days take far more room than a storage of the config holds, so the bench
+ * gives its storage building a capacity of 10 000 m3: every start checks the capacity (ADR-0007,
+ * section 8), and the check never blocks.
  */
 const START = Date.UTC(2027, 0, 1)
 const THIRTY_DAYS_MS = 30 * 24 * 3_600_000
+
+const rules: StationRules = {
+  ...testStationRules,
+  storage: {
+    ...testStationRules.storage,
+    capacityScaling: new Map([
+      ['storage', { stat: 'inventory_capacity_m3', base: 10_000, per_level_add: 0 }],
+    ]),
+  },
+}
 
 function pending(blueprintId: string): FactoryJob {
   return {
@@ -49,6 +64,14 @@ function chainedStation(level: number): StationState {
         upgrade: null,
         job: pending('assemble_emergency_coolant_pack'),
       },
+      {
+        id: 'b-storage',
+        buildingType: 'storage',
+        slotIndex: 6,
+        level: 1,
+        upgrade: null,
+        job: null,
+      },
     ],
     inventory: quantityMap([
       ['carbon_materials', 2_000_000],
@@ -61,6 +84,15 @@ function chainedStation(level: number): StationState {
 
 describe.each([1, 10])('30 days of two chained factories at level %i', (level) => {
   const station = chainedStation(level)
+
+  test('runs both factories for the whole 30 days', () => {
+    const { state } = simulateStation(station, START, START + THIRTY_DAYS_MS, rules)
+    expect(state.buildings.slice(0, 2).map((building) => building.job?.status)).toEqual([
+      'running',
+      'running',
+    ])
+  })
+
   const settle = () => simulateStation(station, START, START + THIRTY_DAYS_MS, rules)
   const replay = () =>
     simulateStationWithTerms(REPLAY_TERMS, station, START, START + THIRTY_DAYS_MS, rules)
