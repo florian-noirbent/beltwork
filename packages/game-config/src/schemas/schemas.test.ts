@@ -500,6 +500,27 @@ describe('hubsConfigSchema', () => {
     ])
   })
 
+  it('applies the cost bound to an elasticity so small that exp(k) rounds to 1', () => {
+    // The cost tends to base_price * max_stock as k tends to zero: 5e6 * 3,000 = 1.5e10 credits.
+    const file = realFile('hubs')
+    setAt(file, commodityPath(0, 'target_stock'), 1_000)
+    setAt(file, commodityPath(0, 'max_stock'), 3_000)
+    setAt(file, commodityPath(0, 'base_price'), 5_000_000)
+    setAt(file, commodityPath(0, 'elasticity'), 1e-20)
+    setAt(file, commodityPath(0, 'spread'), 0)
+    expect(issuesOf(hubsConfigSchema, file)).toEqual([
+      'hubs[0].commodities[0]: buying the whole max_stock costs 1.500e+10 credits, which is not below 1e+10',
+    ])
+  })
+
+  it('rejects parameters whose cost overflows', () => {
+    const file = realFile('hubs')
+    setAt(file, commodityPath(0, 'elasticity'), 1e-320)
+    expect(issuesOf(hubsConfigSchema, file)).toHaveLength(1)
+    setAt(file, commodityPath(0, 'elasticity'), 1_000)
+    expect(issuesOf(hubsConfigSchema, file)).toHaveLength(1)
+  })
+
   it('applies the default spread in the cost bound unless the commodity gives its own', () => {
     // About 9.8e9 credits at spread 0, and 1.03e10 at the real default spread of 0.1.
     const file = realFile('hubs')
@@ -546,6 +567,17 @@ describe('wholeMaxStockCost', () => {
     }
     expect(wholeMaxStockCost(pricing)).toBeCloseTo(1.05 * 2_350_402.3872876, 4)
     expect(wholeMaxStockCost({ ...pricing, spread: 0 })).toBeCloseTo(2_350_402.3872876, 4)
+  })
+
+  it('tends to base_price * max_stock as the elasticity tends to zero', () => {
+    const pricing: HubCommodityPricing = {
+      target_stock: 1_000,
+      max_stock: 3_000,
+      base_price: 200,
+      elasticity: 1e-20,
+      spread: 0,
+    }
+    expect(wholeMaxStockCost(pricing)).toBeCloseTo(600_000, 6)
   })
 
   it('is infinite when the evaluation overflows, so the bound still rejects it', () => {

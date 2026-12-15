@@ -119,8 +119,14 @@ export function resolveHubCommodityPricing(
  * `(1 + spread / 2) * value(0, max_stock)`, with
  * `value(0, b) = (P0 * S0 / k) * (exp(k) - exp(k * (1 - b / S0)))` (ADR-0009, section 2), before
  * rounding. While the stock is within `[0, max_stock]`, no single line, sale or purchase, can reach
- * a larger total under these parameters, so the schema bounds it by {@link MAX_WHOLE_STOCK_COST_CREDITS}. The domain's pricing module is the
- * implementation of prices; this function only checks the size of the config.
+ * a larger total under these parameters, so the schema bounds it by
+ * {@link MAX_WHOLE_STOCK_COST_CREDITS}.
+ *
+ * The difference of the two exponentials is evaluated as `exp(k * (1 - b / S0)) * expm1(k * b / S0)`,
+ * the form the ADR prescribes and the domain uses. The plain difference cancels to zero for a very
+ * small `k`, and the bound would then accept any base price. The domain's pricing module is the
+ * implementation of prices; this function only checks the size of the config, and a test in
+ * `apps/api` (`game-config-hubs.test.ts`) checks that the two agree.
  *
  * @param pricing Pricing parameters, defaults applied.
  * @returns Real-valued cost in credits. Infinite when the evaluation overflows.
@@ -129,8 +135,13 @@ export function wholeMaxStockCost(pricing: HubCommodityPricing): number {
   const { target_stock, max_stock, base_price, elasticity, spread } = pricing
   const scale = (base_price * target_stock) / elasticity
   const value =
-    scale * (Math.exp(elasticity) - Math.exp(elasticity * (1 - max_stock / target_stock)))
-  return (1 + spread / 2) * value
+    scale *
+    Math.exp(elasticity * (1 - max_stock / target_stock)) *
+    Math.expm1((elasticity * max_stock) / target_stock)
+  // An overflow can also show as NaN (zero times infinity). The exact cost is then beyond any
+  // double, so it is reported as infinite.
+  const cost = (1 + spread / 2) * value
+  return Number.isNaN(cost) ? Infinity : cost
 }
 
 /** Schema of `gameconfig/hubs.json`: the NPC trading hubs on the map and what each trades. */
