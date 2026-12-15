@@ -62,6 +62,10 @@ export {
   type StationInventory,
   type StationState,
 } from './station/state.js'
+export type { BuildingUpgradeCompletedEntry, StationJournalEntry } from './station/journal.js'
+export type { StationSimulation } from './station/term.js'
+export { nextChangeAt } from './station/next-change.js'
+export { simulateStation } from './station/simulate.js'
 export { allocateResourceBreakdown } from './mining/cargo.js'
 export { minedQuantityByElapsedMs, miningDurationMs, travelDurationMs } from './mining/durations.js'
 export { miningRigCapacityForLevel } from './mining/rig-capacity.js'

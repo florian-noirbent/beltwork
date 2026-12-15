@@ -34,6 +34,8 @@ export type DomainErrorApiCodes = Readonly<Record<DomainErrorCode, DomainMappedA
  * - `invalid_quantity`: amounts come from the database, whose `bigint` columns hold only whole
  *   numbers checked to be at least zero and safe integers, and the rules check that units are there
  *   before they take them.
+ * - `invalid_simulation_interval`: the settle sequence simulates a station from its stored
+ *   `lastSimulatedAt` to an instant that is never earlier (ADR-0003, section 2).
  */
 export const DOMAIN_ERROR_API_CODES: DomainErrorApiCodes = {
   invalid_level: null,
@@ -43,6 +45,7 @@ export const DOMAIN_ERROR_API_CODES: DomainErrorApiCodes = {
   invalid_contract_input: null,
   invalid_station_state: null,
   invalid_quantity: null,
+  invalid_simulation_interval: null,
 }
 
 /**

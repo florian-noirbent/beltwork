@@ -1100,7 +1100,28 @@ taken before the station lock would be the reverse of the order in which the exi
   entries to write. At this point it handles one thing: completing an upgrade at its finish time.
   Pure `nextChangeAt(state)` returning the earliest instant at which the state changes by itself
   (here, the upgrade finish) or nothing. No database, no route.
-- **Files:** `packages/domain/src/station/simulate.ts`, `next-change.ts`, tests.
+- **As built:** the simulation runs a list of terms, `STATION_TERMS`
+  (`packages/domain/src/station/station-terms.ts`). A term (`StationTerm`, `term.ts`) reports its
+  next change (`nextChangeAt`), applies what is due at an instant (`applyAt`) in one of the four
+  steps of ADR-0006, section 6 (`STATION_INSTANT_STEPS`), and may have a continuous part
+  (`advance`) for the consumption of ADR-0007, which no term has yet. A later term is a new module
+  in `station/terms/` and one entry in the list. The one term today is `upgradeCompletionTerm`
+  (`terms/upgrade-completion.ts`). `simulateStation` returns the state and the journal entries as
+  domain values (`StationJournalEntry`, `journal.ts`, of kind `building_upgrade_completed`, dated
+  at the upgrade's `finishAt`); `P1-07b` turns them into journal rows. `from` must equal
+  `state.lastSimulatedAt` and `to` must be a whole millisecond not before it, or the new domain code
+  `invalid_simulation_interval` is thrown, mapped to `null` (`500`). A change overdue in a stored
+  state (an upgrade that finished at or before `lastSimulatedAt`) is applied at its own instant
+  without moving the station back, and `nextChangeAt` then returns that past instant.
+  Two things are left to the items that first need them. A term receives the state and nothing
+  else, so no game config reaches it: `P3-02`, the first rule that reads config, decides how it
+  does, and `simulateStation` and `nextChangeAt` gain that input then. A term's `nextChangeAt` is
+  both the instant the simulation stops at and the instant of the wake event: `P3-08`, which wants
+  a wake event later than the next cycle end, has to separate the two.
+- **Files:** `packages/domain/src/station/simulate.ts`, `next-change.ts`, `term.ts`, `journal.ts`,
+  `station-terms.ts`, `terms/upgrade-completion.ts`, tests (`simulate.test.ts`,
+  `simulate.property.test.ts`), `packages/domain/src/errors.ts`,
+  `apps/api/src/errors/domain-error.ts` (the mapping of the new code).
 - **Acceptance:** Unit tests for completion before, at and after the finish time. Property tests:
   split invariance, idempotence, and `simulateStation` up to `nextChangeAt` changes nothing before
   that instant.
@@ -1358,8 +1379,9 @@ cycles in memory in time order, so no database event exists per cycle.
   blueprint `mode` and `global_rules.continuous_blueprint_behavior` and `batch_blueprint_behavior`,
   add `global_rules.efficiency_scaling_stat` with its cross-file check, and rewrite
   `duration_formula` to the formula of the ADR.
-- **Files:** `packages/domain/src/station/factory.ts`, `simulate.ts`, tests,
-  `gameconfig/blueprints.json`, `packages/game-config`, `gameconfig/README.md`.
+- **Files:** `packages/domain/src/station/factory.ts`, the factory terms in `station/terms/` (one
+  per step of the instant) with their entries in `station-terms.ts`, the config input of the terms
+  in `term.ts`, `simulate.ts` and `next-change.ts` (`P1-07a`), tests, `gameconfig/blueprints.json`, `packages/game-config`, `gameconfig/README.md`.
 - **Acceptance:** Unit tests for each transition, including the cases kept from P0-12. Property
   tests: conservation of inputs and outputs, split invariance with two chained factories, and no
   negative inventory. A benchmark shows 30 simulated days settle in well under 50 ms.
@@ -1446,7 +1468,9 @@ cycles in memory in time order, so no database event exists per cycle.
   factory that will block, a factory that will unblock. A continuous job with enough inputs has no
   term per cycle. The wake event itself needs no change. Expose `next_change_at` in the snapshot,
   and make the web due-time refresh use it instead of scanning buildings and mining operations.
-- **Files:** `packages/domain/src/station/next-change.ts`, snapshot mapper, contracts,
+- **Files:** the factory terms in `packages/domain/src/station/terms/`, and `term.ts` and
+  `next-change.ts` for a wake instant apart from the instants the simulation stops at (the cycle
+  ends, see `P1-07a`), snapshot mapper, contracts,
   `apps/web/src/hooks/useStationState.ts`.
 - **Acceptance:** Domain tests for each term. Integration test: a job that will run out of inputs
   in one hour has its wake row at that time. The web hook schedules one timer.
@@ -1476,7 +1500,7 @@ is what creates trade.
 | Lane | Items               | Notes                                                                                                  |
 | ---- | ------------------- | ------------------------------------------------------------------------------------------------------ |
 | A    | P4-01               | ADR first.                                                                                             |
-| B    | P4-02, P4-03, P4-04 | Pure domain, all in `simulate.ts`: sequential.                                                         |
+| B    | P4-02, P4-03, P4-04 | Pure domain, terms of the station simulation that read each other's results: sequential.               |
 | C    | P4-05               | Construction rules and the dry life support rule. After P4-04, whose floor and station factor it uses. |
 | D    | P4-06, P4-07        | After lanes B and C. API and web, parallel to each other.                                              |
 | E    | P4-08               | Last.                                                                                                  |
@@ -1547,7 +1571,8 @@ is what creates trade.
   the baseline covers the essential demand with one rig away and is not above the generation at
   level 1, and delete the power keys that
   `P4-01` marked as redundant.
-- **Files:** `packages/domain/src/station/power.ts`, `water.ts`, `simulate.ts`, `next-change.ts`,
+- **Files:** `packages/domain/src/station/power.ts`, `water.ts`, their terms in `station/terms/`
+  (water with a continuous `advance`) and `station-terms.ts`,
   mining command, `gameconfig/buildings.json`, `packages/game-config`.
 - **Acceptance:** Tests: factor changes exactly at breakpoints; water burned over an interval
   equals rate times time to the unit; a dry reactor supplies the baseline and the docks can still
@@ -1562,7 +1587,8 @@ is what creates trade.
   the floor (ADR-0007, section 7). In config, add `station_constraints.heat_dissipation_stat` and
   `efficiency_floor`, set the radiators' idle heat to 0, make every heat value zero or more, and
   delete the heat keys that `P4-01` marked as redundant.
-- **Files:** `packages/domain/src/station/heat.ts`, `simulate.ts`, `factory.ts`,
+- **Files:** `packages/domain/src/station/heat.ts`, the station factor term in `station/terms/`
+  (step `station_factor`), `factory.ts`,
   `gameconfig/buildings.json`, `packages/game-config`.
 - **Acceptance:** Table tests per building level, including rows a to e and g of example 1 of
   ADR-0007 (row f needs the dry life support rule of `P4-05`). Scenario: adding a second factory
@@ -1577,8 +1603,8 @@ is what creates trade.
   factories run at the efficiency floor of `P4-04` and nothing stops (D17): this item adds the dry
   branch of the station factor (ADR-0007, section 7). The gate depends on the level only, not on
   water. In config, add `station_constraints.factory_gate_stat`.
-- **Files:** `packages/domain/src/construction`, `water.ts` (shared consumption helper),
-  `simulate.ts`, `gameconfig/buildings.json`, `packages/game-config`.
+- **Files:** `packages/domain/src/construction`, `water.ts` (shared consumption helper), the life
+  support term in `station/terms/`, `gameconfig/buildings.json`, `packages/game-config`.
 - **Acceptance:** Tests for the gate error, for water consumption and for the dry case, including
   row f of example 1 of ADR-0007. GDD line for life support made precise.
 - **Depends on:** P2-04, P4-03 (consumption helper), P4-04 (floor and station factor). **Lane:** C.
@@ -1600,7 +1626,8 @@ is what creates trade.
 
 - **Scope:** `warning` entries when throttling starts, storage goes over capacity or water runs
   out, and `info` entries when the condition clears. Written on transitions only.
-- **Files:** `packages/domain/src/station/simulate.ts` (journal output), journal registry.
+- **Files:** `packages/domain/src/station/journal.ts` (new entry kinds), the terms that write
+  them, journal registry.
 - **Acceptance:** Test: an oscillating condition over a long absence is summarised, not listed
   cycle by cycle.
 - **Depends on:** P4-04, P3-07. **Lane:** D.
@@ -1679,8 +1706,8 @@ multiplies its importance.
   through arrival, mining and return and credit the cargo at the return time. Add the mining terms
   to `nextChangeAt`. The four mining event types are replaced by the station wake event; queued
   old events are still handled.
-- **Files:** `packages/domain/src/station/simulate.ts`, `next-change.ts`,
-  `packages/domain/src/mining`, `application/settle-station.ts`, the four handlers, registry.
+- **Files:** `packages/domain/src/station/state.ts` (operations join the aggregate), a mining term
+  in `station/terms/` with its entry in `station-terms.ts`, `packages/domain/src/mining`, `application/settle-station.ts`, the four handlers, registry.
 - **Acceptance:** Integration test with the worker stopped for the whole trip: launch, advance the
   clock past the return time, read the station, and the cargo is in inventory with journal entries
   at the phase times. The same test with the worker running gives the same inventory and journal.
