@@ -33,12 +33,14 @@ const station: StationState = {
   id: 'station-1',
   playerId: 'player-1',
   position: { x: 10, y: -20 },
+  miningOperations: [],
   lastSimulatedAt: 500,
   buildings: [docks, refinery],
   inventory: quantityMap([['metals', 12]]),
   tradeTrips: [],
   walletCredits: 0,
   transitCredits: 0,
+  consumptionRemainders: new Map(),
 }
 
 const upgradedRefinery: StationBuildingState = { ...refinery, level: 3, upgrade: null }

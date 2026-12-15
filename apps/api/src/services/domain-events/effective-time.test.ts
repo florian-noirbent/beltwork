@@ -16,9 +16,8 @@ import { clearTestDatabase } from '../../test/testDatabase.js'
 import { buildTestServerWithServices } from '../../test/testServer.js'
 import type { AppServices } from '../../types/api.js'
 import { processDueDomainEventsOnce } from '../domain-events.service.js'
-import { STATION_MINING_RIG_ARRIVED_EVENT_TYPE } from '../mining.service.js'
 import { BUILDING_UPGRADE_DURATION_MS } from '../station.service.js'
-import { buildStorage } from '../../test/stationFixtures.js'
+import { buildLaunchSupport } from '../../test/stationFixtures.js'
 
 const TEN_MINUTES_MS = 10 * 60_000
 
@@ -54,7 +53,7 @@ async function launchMiningOperation(): Promise<LaunchedOperation> {
     headers: { cookie },
     payload: { building_type: 'mining_docks', slot_index: 1 },
   })
-  await buildStorage(app, cookie)
+  await buildLaunchSupport(app, cookie)
 
   const [targetAsteroid] = await db
     .insert(asteroid)
@@ -80,6 +79,10 @@ async function launchMiningOperation(): Promise<LaunchedOperation> {
   return { clock, services, stationId: station.id, operationId }
 }
 
+/**
+ * The next queued event of a station: its wake row, due at the next phase end of the rig while
+ * the trip lasts, which comes long before the reactor has burned the starting water.
+ */
 async function nextQueuedEvent(stationId: string) {
   const [event] = await db
     .select({ eventType: domainEvents.eventType, dueAt: domainEvents.dueAt })
@@ -123,7 +126,8 @@ async function selectJournalTimeline(stationId: string) {
 
 /**
  * Runs one mining operation from launch to return. Each queued event is processed as soon as it is
- * due, except the arrival, which the worker reaches `arrivalDelayMs` late. The clock never moves
+ * due, except the first, the station's wake at the arrival, which the worker reaches
+ * `arrivalDelayMs` late. The clock never moves
  * back, so the events after a late arrival are processed late as well: the worker catches up.
  *
  * @param arrivalDelayMs How late the arrival event is processed.
@@ -135,12 +139,13 @@ async function runOperation(arrivalDelayMs: number) {
   let arrivalProcessedAt: Date | null = null
   let miningStartedAt: Date | null = null
 
+  // The run stops once the rig is home: the wake left then is the reactor's dry instant.
   for (
     let event = await nextQueuedEvent(stationId);
-    event;
+    event && !(await selectOperation(operationId))?.completedAt;
     event = await nextQueuedEvent(stationId)
   ) {
-    const isArrival = event.eventType === STATION_MINING_RIG_ARRIVED_EVENT_TYPE
+    const isArrival = arrivalDueAt === null
     const processAtMs = event.dueAt.getTime() + (isArrival ? arrivalDelayMs : 0)
     clock.set(new Date(Math.max(clock.now().getTime(), processAtMs)))
     await processDueDomainEventsOnce(services)

@@ -1,5 +1,5 @@
 {
-  "id": "7b6e46f9-49ce-440a-8c3a-638c8212c022",
+  "id": "dd2af029-a0be-47f8-8d45-10310bd6b90c",
   "prevId": "a2ad7662-53b1-4453-8908-37c4d7cbd1a2",
   "version": "7",
   "dialect": "postgresql",
@@ -1302,6 +1302,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "return_reason": {
+          "name": "return_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "rig_power": {
           "name": "rig_power",
           "type": "integer",
@@ -1410,6 +1416,22 @@
           "method": "btree",
           "with": {}
         },
+        "mining_operations_active_asteroid_idx": {
+          "name": "mining_operations_active_asteroid_idx",
+          "columns": [
+            {
+              "expression": "asteroid_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"mining_operations\".\"completed_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "mining_operations_idempotency_key_unique_idx": {
           "name": "mining_operations_idempotency_key_unique_idx",
           "columns": [
@@ -1478,6 +1500,10 @@
         "mining_operations_quantity_le_target_chk": {
           "name": "mining_operations_quantity_le_target_chk",
           "value": "\"mining_operations\".\"quantity\" <= \"mining_operations\".\"quantity_target\""
+        },
+        "mining_operations_return_reason_chk": {
+          "name": "mining_operations_return_reason_chk",
+          "value": "\"mining_operations\".\"return_reason\" is null or (\"mining_operations\".\"status\" = 'returning' and \"mining_operations\".\"return_reason\" in ('cargo_full', 'asteroid_depleted', 'destination_occupied', 'destination_depleted'))"
         }
       },
       "isRLSEnabled": false
@@ -2464,207 +2490,6 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
-    },
-    "public.trade_trip_lines": {
-      "name": "trade_trip_lines",
-      "schema": "",
-      "columns": {
-        "trip_id": {
-          "name": "trip_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "resource_id": {
-          "name": "resource_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "side": {
-          "name": "side",
-          "type": "trade_side",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "quantity": {
-          "name": "quantity",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "total_credits": {
-          "name": "total_credits",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "commission_credits": {
-          "name": "commission_credits",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "trade_trip_lines_trip_id_trade_trips_id_fk": {
-          "name": "trade_trip_lines_trip_id_trade_trips_id_fk",
-          "tableFrom": "trade_trip_lines",
-          "tableTo": "trade_trips",
-          "columnsFrom": [
-            "trip_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "trade_trip_lines_trip_id_resource_id_pk": {
-          "name": "trade_trip_lines_trip_id_resource_id_pk",
-          "columns": [
-            "trip_id",
-            "resource_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "trade_trip_lines_amounts_chk": {
-          "name": "trade_trip_lines_amounts_chk",
-          "value": "\"trade_trip_lines\".\"quantity\" between 1 and 9007199254740991 and \"trade_trip_lines\".\"total_credits\" between 0 and 9007199254740991 and \"trade_trip_lines\".\"commission_credits\" between 0 and \"trade_trip_lines\".\"total_credits\""
-        },
-        "trade_trip_lines_purchase_commission_chk": {
-          "name": "trade_trip_lines_purchase_commission_chk",
-          "value": "\"trade_trip_lines\".\"side\" = 'sale' or \"trade_trip_lines\".\"commission_credits\" = 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.trade_trips": {
-      "name": "trade_trips",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "station_id": {
-          "name": "station_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "hub_id": {
-          "name": "hub_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "phase": {
-          "name": "phase",
-          "type": "trade_trip_phase",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "launched_at": {
-          "name": "launched_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "arrive_at": {
-          "name": "arrive_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "return_at": {
-          "name": "return_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "trade_trips_station_active_idx": {
-          "name": "trade_trips_station_active_idx",
-          "columns": [
-            {
-              "expression": "station_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"trade_trips\".\"phase\" <> 'completed'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "trade_trips_station_id_stations_id_fk": {
-          "name": "trade_trips_station_id_stations_id_fk",
-          "tableFrom": "trade_trips",
-          "tableTo": "stations",
-          "columnsFrom": [
-            "station_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "trade_trips_hub_id_hubs_id_fk": {
-          "name": "trade_trips_hub_id_hubs_id_fk",
-          "tableFrom": "trade_trips",
-          "tableTo": "hubs",
-          "columnsFrom": [
-            "hub_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "trade_trips_legs_chk": {
-          "name": "trade_trips_legs_chk",
-          "value": "\"trade_trips\".\"arrive_at\" >= \"trade_trips\".\"launched_at\" and \"trade_trips\".\"return_at\" - \"trade_trips\".\"arrive_at\" = \"trade_trips\".\"arrive_at\" - \"trade_trips\".\"launched_at\""
-        }
-      },
-      "isRLSEnabled": false
     }
   },
   "enums": {
@@ -2750,23 +2575,6 @@
         "hub_purchase",
         "commission",
         "transit_release"
-      ]
-    },
-    "public.trade_side": {
-      "name": "trade_side",
-      "schema": "public",
-      "values": [
-        "sale",
-        "purchase"
-      ]
-    },
-    "public.trade_trip_phase": {
-      "name": "trade_trip_phase",
-      "schema": "public",
-      "values": [
-        "outbound",
-        "returning",
-        "completed"
       ]
     }
   },

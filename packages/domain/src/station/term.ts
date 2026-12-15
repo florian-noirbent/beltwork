@@ -77,7 +77,7 @@ export interface StationTerm {
    * Optional continuous part of the term, such as a resource consumed at a rate (ADR-0007,
    * section 6). The simulation calls it for each interval `(from, to]` in which no term reports an
    * instant, so the rate it reads is constant there. Advancing over `(a, b]` and then `(b, c]` must
-   * give the same state as advancing over `(a, c]`. No term of `STATION_TERMS` has one yet.
+   * give the same state as advancing over `(a, c]`. In `STATION_TERMS` the water term has one.
    *
    * @param state The station at `from`.
    * @param from Start of the interval. It equals `state.lastSimulatedAt`.
@@ -90,22 +90,37 @@ export interface StationTerm {
    * Optional fast path (ADR-0006, Consequences: cost grows with cycles). The simulation calls it
    * when this term reports the earliest instant and every other term reports none before `before`.
    * It must return exactly what the simulation would reach by applying, one instant after the
-   * other, every instant of this term before `before`: at each of them, every step of every term.
-   * It may do so in any way that gives that result, such as a tight loop over a working copy.
+   * other, its own instants before `before` that come before the first instant of any other term:
+   * at each of them, every step of every term, and between them, the continuous part (`advance`)
+   * of every term. It may do so in any way that gives that result, such as a tight loop over a
+   * working copy.
    *
    * The simulation does not stop at the instants it skips, so the method applies there what every
    * other term would change as well. The factory fast path runs the start pass itself, and a term
-   * that changes only at the instants it reports changes nothing there. Two more conditions must
-   * hold. No other term may report an earlier instant because of what the skipped instants change,
-   * since the simulation reads the other terms' instants before the skip. And no continuous rate
-   * may depend on it, since the simulation runs the other terms' `advance` over the skipped span in
-   * one piece. The property tests compare the simulation with and without this method.
+   * that changes only at the instants it reports changes nothing there. Between the instants, the
+   * method applies the continuous part of the terms that `skipAheadAdvances` names, and the
+   * simulation runs the continuous part of every other term over the skipped span in one piece,
+   * after the skip, so no such other rate may depend on what the skipped instants change.
+   *
+   * The method must stop before an instant of another term, also one that the skipped instants
+   * move earlier, since the simulation reads the other terms' instants before the skip: the factory
+   * fast path computes the dry and fits instants of the water term again after each cycle end,
+   * because inputs and outputs move them. The simulation checks after the skip that the term's next
+   * instant is not before `before` and not before the first instant of another term. The property
+   * tests compare the simulation with and without this method.
    *
    * @param state The station.
    * @param before The first instant not to apply. It is later than the term's `nextChangeAt`.
    * @param rules The station rules.
-   * @returns The state with every instant of this term before `before` applied, its
-   * `lastSimulatedAt` unchanged, and the journal entries of those instants in order.
+   * @returns The state at the last instant applied, with `lastSimulatedAt` moved to it and the
+   * continuous part of the terms of `skipAheadAdvances` applied up to it, or `state` when none was
+   * applied, and the journal entries of those instants in order.
    */
   skipAhead?(state: StationState, before: number, rules: StationRules): StationSimulation
+  /**
+   * The names of the terms whose continuous part `skipAhead` applies itself between the instants it
+   * skips, because those instants change the quantities it burns. The factory fast path names the
+   * water term, since a start takes water and an output adds to the use of storage.
+   */
+  readonly skipAheadAdvances?: readonly string[]
 }

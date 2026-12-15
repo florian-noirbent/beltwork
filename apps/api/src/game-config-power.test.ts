@@ -1,0 +1,215 @@
+import {
+  burnRates,
+  essentialDemandWithNewRigW,
+  isLaunchUnderpowered,
+  nextChangeAt,
+  powerPermille,
+  simulateStation,
+  stationPowerBalance,
+  toQuantity,
+  type FactoryJob,
+  type MiningOperation,
+  type StationBuildingState,
+  type StationRules,
+  type StationState,
+} from '@beltwork/domain'
+import type { GameCatalog } from '@beltwork/game-config'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { loadApiGameConfig } from './game-config.js'
+
+const START = Date.parse('2027-01-04T10:00:00.000Z')
+
+/** A building at a level, with no job and no upgrade. */
+function building(buildingType: string, slotIndex: number, level = 1): StationBuildingState {
+  return { id: `b-${slotIndex}`, buildingType, slotIndex, level, upgrade: null, job: null }
+}
+
+/** A factory running a cycle of a blueprint, started at `START`. */
+function runningFactory(
+  buildingType: string,
+  slotIndex: number,
+  level: number,
+  blueprintId: string,
+): StationBuildingState {
+  const job: FactoryJob = {
+    status: 'running',
+    blueprintId,
+    targetCycles: null,
+    cyclesCompleted: 0,
+    outputRemainders: new Map(),
+    cycle: { startedAt: START, durationMs: 60_000, outputPermille: 1_000 },
+  }
+  return { ...building(buildingType, slotIndex, level), job }
+}
+
+/** A rig away: an operation mining at an asteroid until a day after `START`. */
+function rigAway(index: number): MiningOperation {
+  return {
+    id: `away-${index}`,
+    asteroidId: `asteroid-${index}`,
+    asteroidTemplateId: 'common_chondrite',
+    phase: 'mining',
+    startedAt: START,
+    phaseStartedAt: START,
+    phaseFinishAt: START + 24 * 60 * 60 * 1000,
+    completedAt: null,
+    cargoCapacity: 600,
+    travelMs: 0,
+    quantity: 0,
+    quantityTarget: 600,
+    returnReason: null,
+    estimatedAsteroidRemainingUnits: null,
+    asteroidRemainingUnitsAtLaunch: null,
+  }
+}
+
+function station(
+  buildings: readonly StationBuildingState[],
+  water: number,
+  rigsAway = 0,
+): StationState {
+  return {
+    id: 'station-1',
+    playerId: 'player-1',
+    position: { x: 0, y: 0 },
+    lastSimulatedAt: START,
+    buildings,
+    inventory: new Map([['water', toQuantity(water)]]),
+    tradeTrips: [],
+    walletCredits: 0,
+    transitCredits: 0,
+    consumptionRemainders: new Map(),
+    miningOperations: Array.from({ length: rigsAway }, (_, index) => rigAway(index)),
+  }
+}
+
+/** The station of example 1 of ADR-0007, row a, with a level per building type. */
+function exampleStation(levels: Record<string, number> = {}): StationBuildingState[] {
+  const level = (type: string) => levels[type] ?? 1
+  return [
+    building('fusion_reactor', 1, level('fusion_reactor')),
+    building('storage', 2, level('storage')),
+    building('life_support', 3, level('life_support')),
+    building('scanner_survey', 4, level('scanner_survey')),
+    building('mining_docks', 5, level('mining_docks')),
+    building('radiators', 6, level('radiators')),
+    runningFactory('refinery', 7, level('refinery'), 'refine_metal_plates'),
+  ]
+}
+
+/**
+ * The water and power rules of `@beltwork/domain` built from the repository's `gameconfig/`. The
+ * domain tests use fixed copies of the burn rates, draws and generation, because the domain may
+ * not load the config. These tests read the real files: a config change that moves the power
+ * figures of worked example 1 or the water figures of worked example 2 of ADR-0007 fails here.
+ */
+describe('water and power rules on the repository config', () => {
+  let catalog: GameCatalog
+  let rules: StationRules
+
+  beforeAll(async () => {
+    const config = await loadApiGameConfig()
+    catalog = config.catalog
+    rules = config.stationRules
+  })
+
+  it('reads the generation stat and the launch check that station_constraints names', () => {
+    const constraints = catalog.config.buildings.station_constraints
+    expect(constraints.power_generation_stat).toBe('power_generation_kw')
+    expect(rules.power.launchPowerCheck).toBe(constraints.launch_power_check)
+    expect(
+      [...rules.power.buildings].map(([type, power]) => [type, power.role.kind]).sort(),
+    ).toEqual([
+      ['assembler', 'factory'],
+      ['fusion_reactor', 'generator'],
+      ['life_support', 'passive'],
+      ['mining_docks', 'rig_dock'],
+      ['radiators', 'passive'],
+      ['refinery', 'factory'],
+      ['scanner_survey', 'passive'],
+      ['storage', 'passive'],
+    ])
+  })
+
+  it('burns the water of the reactor and of life support, in millionths per millisecond', () => {
+    expect(burnRates(exampleStation(), rules.consumption)).toEqual(new Map([['water', 80]]))
+  })
+
+  it('gives the power figures of rows a, b, e and f of example 1 of ADR-0007', () => {
+    const rows = {
+      a: station(exampleStation(), 1_000),
+      b: station(exampleStation(), 1_000, 1),
+      e: station(
+        exampleStation().filter((entry) => entry.buildingType !== 'radiators'),
+        1_000,
+      ),
+      f: station(exampleStation(), 0),
+    }
+    const figures = Object.fromEntries(
+      Object.entries(rows).map(([row, state]) => {
+        const balance = stationPowerBalance(state, rules)
+        return [row, { ...balance, power: powerPermille(balance) }]
+      }),
+    )
+    expect(figures).toEqual({
+      a: { generationW: 120_000, demandW: 35_000, power: 1000 },
+      b: { generationW: 120_000, demandW: 49_000, power: 1000 },
+      e: { generationW: 120_000, demandW: 32_000, power: 1000 },
+      f: { generationW: 80_000, demandW: 35_000, power: 1000 },
+    })
+  })
+
+  it('gives the power deficit of row g of example 1 of ADR-0007', () => {
+    const rowG = station(
+      [
+        building('fusion_reactor', 1),
+        building('storage', 2),
+        building('life_support', 3, 10),
+        building('scanner_survey', 4),
+        building('mining_docks', 5, 10),
+        building('radiators', 6, 10),
+        runningFactory('refinery', 7, 10, 'refine_coolant_cells'),
+        runningFactory('assembler', 8, 10, 'assemble_station_parts'),
+      ],
+      1_000,
+      1,
+    )
+    const balance = stationPowerBalance(rowG, rules)
+    expect(balance).toEqual({ generationW: 120_000, demandW: 188_606 })
+    expect(powerPermille(balance)).toBe(636)
+  })
+
+  it('lets a dry reactor launch the rig of mining docks at their highest level', () => {
+    const docks = catalog.config.buildings.buildings.find((entry) => entry.id === 'mining_docks')
+    const dry = station(
+      [
+        building('fusion_reactor', 1),
+        building('storage', 2),
+        building('life_support', 3),
+        building('scanner_survey', 4),
+        building('mining_docks', 5, docks?.max_level ?? 1),
+        building('radiators', 6),
+      ],
+      0,
+    )
+    expect(stationPowerBalance(dry, rules).generationW).toBe(80_000)
+    expect(essentialDemandWithNewRigW(dry, rules)).toBe(61_045)
+    expect(isLaunchUnderpowered(dry, rules)).toBe(false)
+  })
+
+  it('runs the reactor and life support dry at the instant of example 2 of ADR-0007', () => {
+    // 100 units burn at 80 millionths per millisecond: dry after 1 250 000 ms.
+    const supplied = station(
+      [building('fusion_reactor', 1), building('storage', 2), building('life_support', 3)],
+      100,
+    )
+    expect(nextChangeAt(supplied, rules)).toBe(START + 1_250_000)
+    const settled = simulateStation(supplied, START, START + 420_123, rules).state
+    expect(settled.inventory.get('water')).toBe(66)
+    expect(settled.consumptionRemainders.get('water')).toBe(390_160)
+    expect(nextChangeAt(settled, rules)).toBe(START + 1_250_000)
+    const dry = simulateStation(settled, START + 420_123, START + 1_250_000, rules).state
+    expect(dry.inventory.get('water')).toBe(0)
+    expect(stationPowerBalance(dry, rules).generationW).toBe(80_000)
+  })
+})

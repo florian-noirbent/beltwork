@@ -9,12 +9,13 @@ import { testGameConfig } from '../test/testGameConfig.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
 import { processDueDomainEventsOnce } from './domain-events.service.js'
-import { buildStorage } from '../test/stationFixtures.js'
+import { buildLaunchSupport } from '../test/stationFixtures.js'
 
 /**
  * The times the mining commands write (roadmap items `P5-01` and `P5-08`): a launch dates its
  * operation and its reservation on the asteroid at the launch instant, and a recall never moves
- * the times of the shared asteroid row or of the player's scan back. `routes/mining.routes.test.ts` covers the outcomes of the commands.
+ * the times of the shared asteroid row or of the player's scan back. `routes/mining.routes.test.ts`
+ * covers the outcomes of the commands.
  */
 describe('mining command times', () => {
   it.runIf(process.env.RUN_DB_TESTS === '1')(
@@ -42,7 +43,7 @@ describe('mining command times', () => {
         headers,
         payload: { building_type: 'mining_docks', slot_index: 1 },
       })
-      await buildStorage(app, cookiePair)
+      await buildLaunchSupport(app, cookiePair)
       expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
@@ -89,7 +90,8 @@ describe('mining command times', () => {
         .where(eq(asteroid.id, targetAsteroid.id))
       expect(asteroidAtLaunch?.remainingUnits).toBe(700 - testGameConfig.miningDockRig.cargoUnits)
 
-      clock.advance(600_000)
+      // The asteroid lies on the station: the rig arrives at once and mines for a minute.
+      clock.advance(60_000)
       await processDueDomainEventsOnce(services)
 
       // Another transaction saw the asteroid and the player's scan at a later instant than the

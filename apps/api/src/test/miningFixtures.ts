@@ -1,12 +1,12 @@
 import { and, eq } from 'drizzle-orm'
 import { db, pool } from '../db/client.js'
 import { asteroid, domainEvents, stationBuildings } from '../db/schema.js'
-import { STATION_MINING_RIG_ARRIVED_EVENT_TYPE } from '../infra/mining-operations.js'
+import { STATION_WAKE_EVENT_TYPE } from '../application/ports/station-wake-schedule.js'
 import { startMiningOperationForPlayer } from '../services/mining.service.js'
 import type { AppServices } from '../types/api.js'
 import { TEST_CLOCK_START } from './testClock.js'
 
-/** A seeded station with mining docks at level 1 (one rig). */
+/** A seeded station with mining docks at level 1 (one rig) and a fusion reactor without water. */
 export type TestMiningStation = {
   playerId: string
   stationId: string
@@ -16,8 +16,10 @@ export type TestMiningStation = {
 let stationCounter = 0
 
 /**
- * Inserts a player and a station with mining docks at level 1 (one rig), simulated up to
- * `TEST_CLOCK_START`. Each call uses new ids, so a test may seed several stations.
+ * Inserts a player and a station with mining docks at level 1 (one rig) and a fusion reactor in
+ * slot 2, simulated up to `TEST_CLOCK_START`. The station holds no water, so the reactor gives its
+ * dry baseline, which carries the launch power check of ADR-0007, section 10. Each call uses new
+ * ids, so a test may seed several stations.
  *
  * @param x Station position.
  * @param y Station position.
@@ -41,6 +43,9 @@ export async function seedMiningStation(x: number, y: number): Promise<TestMinin
     .insert(stationBuildings)
     .values({ stationId, slotIndex: 1, buildingType: 'mining_docks', level: 1 })
     .returning({ id: stationBuildings.id })
+  await db
+    .insert(stationBuildings)
+    .values({ stationId, slotIndex: 2, buildingType: 'fusion_reactor', level: 1 })
   return { playerId, stationId, docksBuildingId: docks.id }
 }
 
@@ -72,13 +77,16 @@ export async function insertMiningAsteroid(
 }
 
 /**
- * Launches the station's rig at the services' clock time and returns the operation and its queued
- * arrival event.
+ * Launches the station's rig at the services' clock time and returns the operation and the event
+ * that will bring it to the asteroid: the station's wake row, due at the arrival. Since roadmap
+ * item `P5-09` the station simulation ends the phases of an operation, and the wake row is due at
+ * the station's next change, which for a station with nothing else under way is the arrival.
  *
  * @param services Application services.
- * @param station Station whose rig is launched. It must have no other active operation.
+ * @param station Station whose rig is launched. It must have no other active operation, and
+ *   nothing else that changes before the arrival.
  * @param asteroidId Asteroid to mine.
- * @returns The operation id and the arrival event's id and due time.
+ * @returns The operation id, and the wake event's id and due time (the arrival).
  */
 export async function launchRig(
   services: AppServices,
@@ -86,8 +94,8 @@ export async function launchRig(
   asteroidId: string,
 ) {
   const snapshot = await startMiningOperationForPlayer(services, station.playerId, { asteroidId })
-  const operationId = snapshot.active_mining_operations[0]?.id
-  if (!operationId) {
+  const operation = snapshot.active_mining_operations[0]
+  if (!operation) {
     throw new Error('launch created no operation')
   }
   const [arrival] = await db
@@ -96,13 +104,13 @@ export async function launchRig(
     .where(
       and(
         eq(domainEvents.stationId, station.stationId),
-        eq(domainEvents.eventType, STATION_MINING_RIG_ARRIVED_EVENT_TYPE),
+        eq(domainEvents.eventType, STATION_WAKE_EVENT_TYPE),
       ),
     )
-  if (!arrival) {
-    throw new Error('launch queued no arrival event')
+  if (!arrival || arrival.dueAt.toISOString() !== operation.phase_finish_at) {
+    throw new Error('the launch left no wake row due at the arrival')
   }
-  return { operationId, arrival }
+  return { operationId: operation.id, arrival }
 }
 
 /**

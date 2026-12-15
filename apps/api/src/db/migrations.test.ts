@@ -350,4 +350,93 @@ describe.runIf(runDbTests)('migrations over existing rows', () => {
       ])
     })
   })
+
+  describe('0017_mining_settle', () => {
+    const ASTEROID_ID = '00000000-0000-4000-8000-00000000c001'
+    const at = (time: string) => `2026-03-11T${time}.000Z`
+    /** Operations before the migration: status, phase start, completion. */
+    const operations = [
+      // Flying home with a queued return event that carries its reason.
+      ['e001', 'returning', '18:10:00', null],
+      // Flying home after a recall: its return event carries no reason.
+      ['e002', 'returning', '18:11:00', null],
+      // Flying home, but the queued event is of an earlier phase start: it does not match.
+      ['e003', 'returning', '18:12:00', null],
+      // Mining, and a finished trip.
+      ['e004', 'mining', '18:05:00', null],
+      ['e005', 'returning', '17:00:00', '17:01:00'],
+    ] as const
+    /** Queued return events: operation, phase start in the payload, reason. */
+    const returnEvents = [
+      ['e001', '18:10:00', 'asteroid_depleted'],
+      ['e002', '18:11:00', null],
+      ['e003', '18:02:00', 'cargo_full'],
+    ] as const
+
+    it('moves the reason of each queued return event onto its operation (roadmap section 3.8)', async () => {
+      await migrateOverSeededRows('0016_mining_reservation', async () => {
+        await pool.query(`insert into players (id, display_name) values ($1, 'Pilot')`, [PLAYER_ID])
+        await pool.query(`insert into stations (id, player_id, x, y) values ($1, $2, 0, 0)`, [
+          STATION_ID,
+          PLAYER_ID,
+        ])
+        await pool.query(
+          `insert into asteroid (id, template_id, x, y, remaining_units, seed)
+           values ($1, 'common_chondrite', 10, 10, 700, 'a')`,
+          [ASTEROID_ID],
+        )
+        for (const [suffix, status, phaseStartedAt, completedAt] of operations) {
+          await pool.query(
+            `insert into mining_operations (id, station_id, asteroid_id, status, started_at,
+               phase_started_at, phase_finish_at, completed_at, cargo_capacity, quantity,
+               quantity_target)
+             values ($1, $2, $3, $4, $5, $5, $6, $7, 600, 0, 0)`,
+            [
+              `00000000-0000-4000-8000-00000000${suffix}`,
+              STATION_ID,
+              ASTEROID_ID,
+              status,
+              at(phaseStartedAt),
+              at(completedAt ?? '19:00:00'),
+              completedAt === null ? null : at(completedAt),
+            ],
+          )
+        }
+        for (const [suffix, phaseStartedAt, reason] of returnEvents) {
+          const operationId = `00000000-0000-4000-8000-00000000${suffix}`
+          await pool.query(
+            `insert into domain_events (scope_type, scope_id, station_id, event_type, payload_json,
+               idempotency_key, due_at)
+             values ('station', $1, $1, 'station.mining.rig.returned.v1', $2, $3, $4)`,
+            [
+              STATION_ID,
+              JSON.stringify({
+                operation_id: operationId,
+                phase_started_at: at(phaseStartedAt),
+                ...(reason === null ? {} : { return_reason: reason }),
+              }),
+              `station.mining.rig.returned.v1:${operationId}:${at(phaseStartedAt)}`,
+              at('19:00:00'),
+            ],
+          )
+        }
+      })
+
+      const rows = await pool.query<{ id: string; return_reason: string | null }>(
+        `select right(id::text, 4) as id, return_reason from mining_operations order by id`,
+      )
+      expect(rows.rows).toEqual([
+        { id: 'e001', return_reason: 'asteroid_depleted' },
+        { id: 'e002', return_reason: null },
+        { id: 'e003', return_reason: null },
+        { id: 'e004', return_reason: null },
+        { id: 'e005', return_reason: null },
+      ])
+      // The queued events stay: their handler settles the station at their due time.
+      const events = await pool.query<{ count: number }>(
+        `select count(*)::integer as count from domain_events`,
+      )
+      expect(events.rows[0]?.count).toBe(returnEvents.length)
+    })
+  })
 })

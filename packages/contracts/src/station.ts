@@ -40,10 +40,43 @@ export const stationInventoryItemSchema = z.strictObject({
 
 export type StationInventoryItem = z.infer<typeof stationInventoryItemSchema>
 
+/** State of a factory job (ADR-0006, section 5). */
+export const stationFactoryJobStatusSchema = z.enum(['running', 'blocked', 'completed'])
+
+export type StationFactoryJobStatus = z.infer<typeof stationFactoryJobStatusSchema>
+
+/**
+ * Why a blocked factory job cannot start its next cycle (ADR-0006, section 5): the station is
+ * over its storage capacity, or it lacks an input of one cycle.
+ */
+export const stationFactoryBlockedReasonSchema = z.enum(['storage_full', 'missing_inputs'])
+
+export type StationFactoryBlockedReason = z.infer<typeof stationFactoryBlockedReasonSchema>
+
+/**
+ * The job of a factory building (ADR-0006).
+ *
+ * - `target_cycles` is the number of cycles of a batch job, or `null` for a continuous job.
+ * - `blocked_reason` is set only while `blocked`.
+ * - `cycle_started_at` and `cycle_finish_at` are set only while `running`: the cycle in progress,
+ *   whose inputs are taken and whose outputs arrive at its finish.
+ */
+export const stationFactoryJobSchema = z.strictObject({
+  blueprint_id: z.string(),
+  status: stationFactoryJobStatusSchema,
+  blocked_reason: stationFactoryBlockedReasonSchema.nullable(),
+  target_cycles: z.int().positive().nullable(),
+  cycles_completed: countSchema,
+  cycle_started_at: isoDateTimeSchema.nullable(),
+  cycle_finish_at: isoDateTimeSchema.nullable(),
+})
+
+export type StationFactoryJob = z.infer<typeof stationFactoryJobSchema>
+
 /**
  * A building placed in a slot. Its `level` is 0 while it is under construction.
  * `upgrade_finish_at` is set only while it is constructing or upgrading: the instant it reaches its
- * next level.
+ * next level. `factory_job` is the job of a factory building, or `null` when it has none.
  */
 export const stationBuildingSchema = z.strictObject({
   id: entityIdSchema,
@@ -52,6 +85,7 @@ export const stationBuildingSchema = z.strictObject({
   status: stationBuildingStatusSchema,
   upgrade_finish_at: isoDateTimeSchema.nullable(),
   slot_index: z.int().min(1).max(STATION_SLOT_COUNT),
+  factory_job: stationFactoryJobSchema.nullable(),
 })
 
 export type StationBuilding = z.infer<typeof stationBuildingSchema>
@@ -94,7 +128,8 @@ export type ActiveMiningOperation = z.infer<typeof activeMiningOperationSchema>
 
 /**
  * The player's station. Returned by `GET /v1/station` and by every command that changes the
- * station (build, upgrade, start and recall mining), so the client replaces its state with it.
+ * station (build, upgrade, start and stop production, start and recall mining), so the client
+ * replaces its state with it.
  */
 export const stationSnapshotResponseSchema = z.strictObject({
   id: entityIdSchema,
@@ -118,8 +153,9 @@ export const createStationBuildingRequestSchema = z.object({
 export type CreateStationBuildingRequest = z.infer<typeof createStationBuildingRequestSchema>
 
 /**
- * `PATCH /v1/station/buildings/:buildingId` path parameters. Any non-empty id is accepted here;
- * an id that is not a UUID answers `404 building_not_found`.
+ * Path parameters of `PATCH /v1/station/buildings/:buildingId` and of the production routes
+ * (`/v1/station/buildings/:buildingId/production`). Any non-empty id is accepted here; an id that
+ * is not a UUID answers `404 building_not_found`.
  */
 export const stationBuildingParamsSchema = z.object({
   buildingId: z.string().min(1),

@@ -350,6 +350,11 @@ export const statReferencesExist: ReferenceRule = {
         path: ['station_constraints', 'storage_capacity_stat'],
         stat: config.buildings.station_constraints.storage_capacity_stat,
       },
+      {
+        file: FILE.buildings,
+        path: ['station_constraints', 'power_generation_stat'],
+        stat: config.buildings.station_constraints.power_generation_stat,
+      },
     ]
     return references
       .filter((reference) => !stats.has(reference.stat))
@@ -380,6 +385,189 @@ export const blueprintBuildingsScaleSpeed: ReferenceRule = {
           ]
         : [],
     )
+  },
+}
+
+/**
+ * The power role of a building (ADR-0007, section 2): what decides its draw and its generation.
+ *
+ * - `factory`: some blueprint of `blueprints.json` runs in it.
+ * - `rig_dock`: it has `operational_rules.rig`.
+ * - `generator`: it scales the stat that `station_constraints.power_generation_stat` names.
+ */
+export type BuildingPowerRole = 'factory' | 'rig_dock' | 'generator'
+
+/**
+ * The power roles of each building of `buildings.json`, in the order of the file. A valid config
+ * gives a building at most one (`building-power-keys-match-role`). The domain reads the roles the
+ * same way when it builds its power rules.
+ *
+ * @param config A schema-valid config.
+ * @returns The roles of each building, by building index.
+ */
+export function buildingPowerRoles(config: GameConfig): BuildingPowerRole[][] {
+  const factoryIds = new Set(config.blueprints.blueprints.map((blueprint) => blueprint.building_id))
+  const generationStat = config.buildings.station_constraints.power_generation_stat
+  return config.buildings.buildings.map((building) => {
+    const roles: BuildingPowerRole[] = []
+    if (factoryIds.has(building.id)) {
+      roles.push('factory')
+    }
+    if (building.operational_rules?.rig !== undefined) {
+      roles.push('rig_dock')
+    }
+    if (building.level_scaling.some((scaling) => scaling.stat === generationStat)) {
+      roles.push('generator')
+    }
+    return roles
+  })
+}
+
+/** Watts in one kilowatt. Power is compared in whole watts, as the domain computes it. */
+const WATTS_PER_KILOWATT = 1000
+
+/**
+ * A power in kW as whole watts, rounded half up, the way the domain rounds every power figure
+ * (ADR-0007, section 3).
+ */
+function wholeWatts(kilowatts: number): number {
+  return Math.round(kilowatts * WATTS_PER_KILOWATT)
+}
+
+export const buildingPowerKeysMatchRole: ReferenceRule = {
+  name: 'building-power-keys-match-role',
+  description:
+    'Every building has at most one power role and exactly the power keys of that role: a factory has active_kw_scale_per_level and no active_kw, a rig dock has both, and a generator or any other building has neither; only a generator has dry_power_kw.',
+  check(config) {
+    const roles = buildingPowerRoles(config)
+    return config.buildings.buildings.flatMap((building, index): GameConfigIssue[] => {
+      const buildingRoles = roles[index] ?? []
+      const path = ['buildings', index]
+      if (buildingRoles.length > 1) {
+        return [
+          {
+            file: FILE.buildings,
+            path,
+            message: `has more than one power role (${buildingRoles.join(', ')}), so its draw is not defined`,
+          },
+        ]
+      }
+      const role = buildingRoles.at(0) ?? 'none'
+      const roleName = role === 'none' ? 'a building without a power role' : `a ${role}`
+      const expected = {
+        active_kw: role === 'rig_dock',
+        active_kw_scale_per_level: role === 'rig_dock' || role === 'factory',
+      }
+      const issues: GameConfigIssue[] = []
+      for (const key of ['active_kw', 'active_kw_scale_per_level'] as const) {
+        const present = building.power_rules[key] !== undefined
+        if (present !== expected[key]) {
+          issues.push({
+            file: FILE.buildings,
+            path: [...path, 'power_rules', key],
+            message: present
+              ? `${roleName} has no ${key} (ADR-0007, section 11)`
+              : `${roleName} needs ${key} (ADR-0007, section 11)`,
+          })
+        }
+      }
+      const hasBaseline = building.operational_rules?.dry_power_kw !== undefined
+      if (hasBaseline !== (role === 'generator')) {
+        issues.push({
+          file: FILE.buildings,
+          path: [...path, 'operational_rules', 'dry_power_kw'],
+          message: hasBaseline
+            ? `only a generator has dry_power_kw, and this is ${roleName}`
+            : 'a generator needs dry_power_kw, the power it gives without what it consumes (D17)',
+        })
+      }
+      return issues
+    })
+  },
+}
+
+export const generatorsConsumeAboveBaseline: ReferenceRule = {
+  name: 'generators-consume-above-baseline',
+  description:
+    'Every generator consumes a resource, and its generation stat at level 1 is at least its dry_power_kw, so water never lowers its output.',
+  check(config) {
+    const generationStat = config.buildings.station_constraints.power_generation_stat
+    return config.buildings.buildings.flatMap((building, index): GameConfigIssue[] => {
+      const generation = building.level_scaling.find((scaling) => scaling.stat === generationStat)
+      if (generation === undefined) {
+        return []
+      }
+      const issues: GameConfigIssue[] = []
+      if (Object.keys(building.operational_rules?.consumes_per_sec ?? {}).length === 0) {
+        issues.push({
+          file: FILE.buildings,
+          path: ['buildings', index, 'operational_rules', 'consumes_per_sec'],
+          message: `scales ${generationStat}, so it is a generator and must consume a resource`,
+        })
+      }
+      const baseline = building.operational_rules?.dry_power_kw
+      // Level 1 has the base value in every form of level_scaling.
+      if (baseline !== undefined && wholeWatts(generation.base) < wholeWatts(baseline)) {
+        issues.push({
+          file: FILE.buildings,
+          path: ['buildings', index, 'operational_rules', 'dry_power_kw'],
+          message: `is ${String(baseline)} kW, above the ${String(generation.base)} kW of ${generationStat} at level 1`,
+        })
+      }
+      return issues
+    })
+  },
+}
+
+/**
+ * The largest essential demand that one rig away can cause, in whole watts (ADR-0007, section 10):
+ * the idle draw of every building that is neither a factory nor a rig dock, plus the active draw of
+ * every rig dock at the level at which it draws most: its maximum level, or level 1 when its scale
+ * per level is below 1. Each building's draw is rounded to whole watts on its own, as the domain
+ * rounds it.
+ *
+ * @param config A schema-valid config.
+ * @returns Whole watts.
+ */
+export function largestEssentialDemandWatts(config: GameConfig): number {
+  const roles = buildingPowerRoles(config)
+  return config.buildings.buildings.reduce((sum, building, index) => {
+    const buildingRoles = roles[index] ?? []
+    if (buildingRoles.includes('factory')) {
+      return sum
+    }
+    const { idle_kw, active_kw, active_kw_scale_per_level } = building.power_rules
+    if (buildingRoles.includes('rig_dock')) {
+      // The draw is monotonic in the level, so it is largest at level 1 or at the maximum level.
+      const scale = Math.max(1, (active_kw_scale_per_level ?? 1) ** (building.max_level - 1))
+      return sum + wholeWatts((active_kw ?? 0) * scale)
+    }
+    return sum + wholeWatts(idle_kw)
+  }, 0)
+}
+
+export const launchBaselineCoversEssentialDemand: ReferenceRule = {
+  name: 'launch-baseline-covers-essential-demand',
+  description:
+    'While station_constraints.launch_power_check is true, the dry_power_kw of every generator covers the largest essential demand that one rig away can cause, so power never keeps a dry station from launching a rig.',
+  check(config) {
+    if (!config.buildings.station_constraints.launch_power_check) {
+      return []
+    }
+    const demand = largestEssentialDemandWatts(config)
+    return config.buildings.buildings.flatMap((building, index): GameConfigIssue[] => {
+      const baseline = building.operational_rules?.dry_power_kw
+      if (baseline === undefined || wholeWatts(baseline) >= demand) {
+        return []
+      }
+      return [
+        {
+          file: FILE.buildings,
+          path: ['buildings', index, 'operational_rules', 'dry_power_kw'],
+          message: `is ${String(wholeWatts(baseline))} W, below the ${String(demand)} W that the buildings other than the factories draw with a rig away and each rig dock at the level of its largest draw, while station_constraints.launch_power_check is true (ADR-0007, section 10)`,
+        },
+      ]
+    })
   },
 }
 
@@ -551,6 +739,9 @@ export const REFERENCE_RULES: readonly ReferenceRule[] = [
   rareAsteroidProfilesExist,
   statReferencesExist,
   blueprintBuildingsScaleSpeed,
+  buildingPowerKeysMatchRole,
+  generatorsConsumeAboveBaseline,
+  launchBaselineCoversEssentialDemand,
   hubCommodityResourcesExist,
   hubPositionsInsideWorld,
   hubDistanceLeavesRoom,

@@ -192,11 +192,13 @@ describe('apiRoutes', () => {
     }
   })
 
-  it('marks the station and mining commands idempotent, with 422 idempotency_key_reused', () => {
+  it('marks the station, production and mining commands idempotent, with 422 idempotency_key_reused', () => {
     const idempotent = routes.filter(({ route }) => route.idempotent === true)
     expect(idempotent.map(({ name }) => name)).toEqual([
       'station.createBuilding',
       'station.upgradeBuilding',
+      'production.startProduction',
+      'production.stopProduction',
       'mining.startOperation',
       'mining.recallOperation',
     ])

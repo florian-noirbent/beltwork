@@ -52,6 +52,8 @@ function station(
     tradeTrips,
     walletCredits: WALLET,
     transitCredits: options.transitCredits ?? EXAMPLE_TRIP_TRANSIT_CREDITS,
+    consumptionRemainders: new Map(),
+    miningOperations: [],
   }
 }
 

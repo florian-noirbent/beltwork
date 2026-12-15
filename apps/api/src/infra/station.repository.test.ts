@@ -4,6 +4,7 @@ import {
   isDomainError,
   toQuantity,
   type FactoryJob,
+  type MiningOperation,
   type Quantity,
   type StationBuildingState,
   type StationState,
@@ -110,6 +111,7 @@ const seededState: StationState = {
   id: STATION_ID,
   playerId: PLAYER_ID,
   position: { x: 120, y: -45 },
+  miningOperations: [],
   lastSimulatedAt: LAST_SIMULATED_AT,
   buildings: [
     {
@@ -139,6 +141,7 @@ const seededState: StationState = {
   tradeTrips: [],
   walletCredits: 0,
   transitCredits: 0,
+  consumptionRemainders: new Map(),
 }
 
 /**
@@ -456,12 +459,25 @@ describe('DrizzleStationRepository', () => {
       })
     })
 
-    it('keeps the consumption remainder of a row whose amount it updates, and inserts rows with 0', async () => {
+    it('loads the consumption remainder of each row, leaving out a remainder of zero', async () => {
       await seedStations()
       await pool.query(
         `update station_inventory set consumption_remainder = 999920 where station_id = $1 and resource_key = 'water'`,
         [STATION_ID],
       )
+
+      expect((await loadStation(STATION_ID))?.consumptionRemainders).toEqual(
+        new Map([['water', 999_920]]),
+      )
+    })
+
+    it('writes the amount and remainder of a burned row, a row whose remainder alone changed, and a new row', async () => {
+      await seedStations()
+      await pool.query(
+        `update station_inventory set consumption_remainder = 500000 where station_id = $1 and resource_key = 'metals'`,
+        [STATION_ID],
+      )
+      const before = await rowVersions()
 
       await saveChange((loaded) => ({
         ...loaded,
@@ -470,21 +486,38 @@ describe('DrizzleStationRepository', () => {
           ['water', toQuantity(99)],
           ['ice', toQuantity(4)],
         ]),
+        consumptionRemainders: new Map([
+          ['water', 999_920],
+          ['ice', 250_000],
+        ]),
       }))
 
+      expect(changedRows(before, await rowVersions())).toEqual([
+        `inventory:${STATION_ID}:ice`,
+        `inventory:${STATION_ID}:metals`,
+        `inventory:${STATION_ID}:water`,
+      ])
       const rows = await pool.query<{
         resource_key: string
         amount: string
         consumption_remainder: number
       }>(
         `select resource_key, amount, consumption_remainder from station_inventory
-         where station_id = $1 and resource_key in ('water', 'ice') order by resource_key`,
+         where station_id = $1 order by resource_key`,
         [STATION_ID],
       )
       expect(rows.rows).toEqual([
-        { resource_key: 'ice', amount: '4', consumption_remainder: 0 },
+        { resource_key: 'conductors', amount: '0', consumption_remainder: 0 },
+        { resource_key: 'ice', amount: '4', consumption_remainder: 250_000 },
+        { resource_key: 'metals', amount: '12', consumption_remainder: 0 },
         { resource_key: 'water', amount: '99', consumption_remainder: 999_920 },
       ])
+      expect((await loadStation(STATION_ID))?.consumptionRemainders).toEqual(
+        new Map([
+          ['ice', 250_000],
+          ['water', 999_920],
+        ]),
+      )
     })
 
     it('stores and loads the largest safe amount exactly', async () => {
@@ -526,6 +559,241 @@ describe('DrizzleStationRepository', () => {
           STATION_ID,
         ]),
       ).rejects.toThrow(/violates check constraint/)
+    })
+
+    describe('mining operations', () => {
+      const ASTEROID_ID = '00000000-0000-4000-8000-00000000d001'
+      const FLYING_ID = '00000000-0000-4000-8000-00000000e001'
+      const MINING_ID = '00000000-0000-4000-8000-00000000e002'
+      const DONE_ID = '00000000-0000-4000-8000-00000000e003'
+      const OTHER_ID = '00000000-0000-4000-8000-00000000e004'
+
+      /** The operation that flies out, launched 20 seconds before the seeded settle instant. */
+      const flying: MiningOperation = {
+        id: FLYING_ID,
+        asteroidId: ASTEROID_ID,
+        asteroidTemplateId: 'icy_rare',
+        phase: 'flying_to_destination',
+        startedAt: LAST_SIMULATED_AT - 20_000,
+        phaseStartedAt: LAST_SIMULATED_AT - 20_000,
+        phaseFinishAt: LAST_SIMULATED_AT + 40_000,
+        completedAt: null,
+        cargoCapacity: 600,
+        travelMs: 60_000,
+        quantity: 0,
+        quantityTarget: 300,
+        returnReason: null,
+        estimatedAsteroidRemainingUnits: 900,
+        asteroidRemainingUnitsAtLaunch: 900,
+      }
+
+      /** The operation that mines, launched before `flying`. */
+      const mining: MiningOperation = {
+        ...flying,
+        id: MINING_ID,
+        phase: 'mining',
+        startedAt: LAST_SIMULATED_AT - 90_000,
+        phaseStartedAt: LAST_SIMULATED_AT - 30_000,
+        phaseFinishAt: LAST_SIMULATED_AT + 270_000,
+        estimatedAsteroidRemainingUnits: null,
+        asteroidRemainingUnitsAtLaunch: 1200,
+      }
+
+      /** Inserts an asteroid, the two active operations above and a completed one. */
+      async function seedOperations(): Promise<void> {
+        await seedStations()
+        await pool.query(
+          `insert into asteroid (id, template_id, x, y, remaining_units, seed)
+           values ($1, 'icy_rare', 10, 10, 600, 'a')`,
+          [ASTEROID_ID],
+        )
+        for (const operation of [flying, mining]) {
+          await pool.query(
+            `insert into mining_operations (id, station_id, asteroid_id, status, started_at,
+               phase_started_at, phase_finish_at, due_at, cargo_capacity, travel_ms, quantity,
+               quantity_target, estimated_asteroid_remaining_units,
+               asteroid_remaining_units_at_launch, created_at, updated_at)
+             values ($1, $2, $3, $4, $5, $6, $7, $7, $8, $9, $10, $11, $12, $13, $5, $5)`,
+            [
+              operation.id,
+              STATION_ID,
+              ASTEROID_ID,
+              operation.phase,
+              new Date(operation.startedAt),
+              new Date(operation.phaseStartedAt),
+              new Date(operation.phaseFinishAt ?? 0),
+              operation.cargoCapacity,
+              operation.travelMs,
+              operation.quantity,
+              operation.quantityTarget,
+              operation.estimatedAsteroidRemainingUnits,
+              operation.asteroidRemainingUnitsAtLaunch,
+            ],
+          )
+        }
+        await pool.query(
+          `insert into mining_operations (id, station_id, asteroid_id, status, started_at,
+             phase_started_at, phase_finish_at, completed_at, cargo_capacity, travel_ms, quantity,
+             quantity_target, return_reason)
+           values ($1, $2, $3, 'returning', $4, $4, $4, $4, 600, 0, 0, 0, 'cargo_full')`,
+          [DONE_ID, STATION_ID, ASTEROID_ID, new Date(SPAWNED_AT)],
+        )
+      }
+
+      /** Every stored operation row with its `xmin`. */
+      async function operationVersions(): Promise<Map<string, string>> {
+        const result = await pool.query<{ id: string; xmin: string }>(
+          `select id, xmin::text as xmin from mining_operations`,
+        )
+        return new Map(result.rows.map((row) => [row.id, row.xmin]))
+      }
+
+      /** The stored row of an operation, with the columns a test reads. */
+      async function operationRow(id: string) {
+        const result = await pool.query<{
+          status: string
+          quantity: number
+          return_reason: string | null
+          due_at: Date | null
+          completed_at: Date | null
+          updated_at: Date
+        }>(
+          `select status, quantity, return_reason, due_at, completed_at, updated_at
+           from mining_operations where id = $1`,
+          [id],
+        )
+        return result.rows[0]
+      }
+
+      it('loads the active operations in launch order with their template, and leaves the completed one out', async () => {
+        await seedOperations()
+
+        const loaded = await loadStation(STATION_ID)
+
+        expect(loaded?.miningOperations).toEqual([mining, flying])
+        expect((await loadStation(OTHER_STATION_ID))?.miningOperations).toEqual([])
+      })
+
+      it('writes only the operation whose phase ended, with its reason and the end of the next phase', async () => {
+        await seedOperations()
+        const before = await operationVersions()
+        const settledAt = LAST_SIMULATED_AT + 50_000
+        const returning: MiningOperation = {
+          ...mining,
+          phase: 'returning',
+          phaseStartedAt: settledAt,
+          phaseFinishAt: settledAt + 60_000,
+          quantity: 80,
+          quantityTarget: 80,
+          returnReason: 'asteroid_depleted',
+        }
+
+        await saveChange((loaded) => ({
+          ...loaded,
+          lastSimulatedAt: settledAt,
+          miningOperations: [returning, flying],
+        }))
+
+        expect(changedRows(before, await operationVersions())).toEqual([MINING_ID])
+        expect(await operationRow(MINING_ID)).toEqual({
+          status: 'returning',
+          quantity: 80,
+          return_reason: 'asteroid_depleted',
+          due_at: new Date(settledAt + 60_000),
+          completed_at: null,
+          updated_at: new Date(settledAt),
+        })
+        expect((await loadStation(STATION_ID))?.miningOperations).toEqual([returning, flying])
+      })
+
+      it('stores a completed operation with no due instant, and no longer loads it', async () => {
+        await seedOperations()
+        const returnedAt = LAST_SIMULATED_AT + 10_000
+        const completed: MiningOperation = {
+          ...flying,
+          phase: 'returning',
+          phaseStartedAt: LAST_SIMULATED_AT,
+          phaseFinishAt: returnedAt,
+          completedAt: returnedAt,
+          // A recall leaves no reason.
+          returnReason: null,
+        }
+
+        await saveChange((loaded) => ({
+          ...loaded,
+          lastSimulatedAt: returnedAt,
+          miningOperations: [mining, completed],
+        }))
+
+        expect(await operationRow(FLYING_ID)).toMatchObject({
+          status: 'returning',
+          due_at: null,
+          completed_at: new Date(returnedAt),
+        })
+        expect((await loadStation(STATION_ID))?.miningOperations).toEqual([mining])
+      })
+
+      it('inserts the operation a launch adds', async () => {
+        await seedOperations()
+        const launched: MiningOperation = {
+          ...flying,
+          id: OTHER_ID,
+          startedAt: LAST_SIMULATED_AT,
+          phaseStartedAt: LAST_SIMULATED_AT,
+          phaseFinishAt: LAST_SIMULATED_AT + 60_000,
+        }
+        const before = await operationVersions()
+
+        await saveChange((loaded) => ({
+          ...loaded,
+          miningOperations: [...loaded.miningOperations, launched],
+        }))
+
+        expect(changedRows(before, await operationVersions())).toEqual([OTHER_ID])
+        expect(await operationRow(OTHER_ID)).toMatchObject({
+          status: 'flying_to_destination',
+          due_at: new Date(LAST_SIMULATED_AT + 60_000),
+          updated_at: new Date(LAST_SIMULATED_AT),
+        })
+        expect((await loadStation(STATION_ID))?.miningOperations).toEqual([
+          mining,
+          flying,
+          launched,
+        ])
+      })
+
+      it.each<[string, (loaded: StationState) => StationState, RegExp]>([
+        [
+          'a state that drops an active operation',
+          (loaded) => ({ ...loaded, miningOperations: [mining] }),
+          /without its mining operation/,
+        ],
+        [
+          'an operation moved to another asteroid',
+          (loaded) => ({
+            ...loaded,
+            miningOperations: [{ ...mining, asteroidId: OTHER_ID }, flying],
+          }),
+          /with another asteroid/,
+        ],
+        [
+          'an operation with another cargo capacity',
+          (loaded) => ({
+            ...loaded,
+            miningOperations: [mining, { ...flying, cargoCapacity: 700 }],
+          }),
+          /with another asteroid/,
+        ],
+      ])('refuses to save %s and writes nothing', async (_name, change, expected) => {
+        await seedOperations()
+        const before = await operationVersions()
+
+        const error: unknown = await saveChange(change).catch((thrown: unknown) => thrown)
+
+        expect(error).toBeInstanceOf(Error)
+        expect((error as Error).message).toMatch(expected)
+        expect(changedRows(before, await operationVersions())).toEqual([])
+      })
     })
 
     describe('factory jobs', () => {

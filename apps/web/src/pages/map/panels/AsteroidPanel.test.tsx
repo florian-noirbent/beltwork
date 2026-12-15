@@ -104,6 +104,32 @@ describe('AsteroidPanel', () => {
     ).toBeInTheDocument()
   })
 
+  it('names the cause when a launch is refused with insufficient_power', async () => {
+    const state = buildState()
+    vi.mocked(state.deployMiningRigToAsteroid).mockRejectedValueOnce(
+      new ApiRequestError(apiRoutes.mining.startOperation, 409, 'insufficient_power'),
+    )
+
+    render(
+      <StationContext.Provider value={state}>
+        <CatalogTestProvider>
+          <AsteroidPanel
+            asteroid={{ id: 'ast-8', x: 10, y: 20, isScanned: false }}
+            context={{ onClose: vi.fn() }}
+          />
+        </CatalogTestProvider>
+      </StationContext.Provider>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Deploy mining rig' }))
+
+    expect(
+      await screen.findByText(
+        /^Not enough power to launch a rig\. Build or upgrade the fusion reactor/,
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('shows a general failure when a launch fails for another reason', async () => {
     const state = buildState()
     vi.mocked(state.deployMiningRigToAsteroid).mockRejectedValueOnce(

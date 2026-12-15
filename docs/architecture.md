@@ -20,9 +20,10 @@ The reasons behind the main design choices are recorded as Architecture Decision
 - Building construction is free and instant. A building upgrade is free and takes 60 seconds,
   then the first settle of the station at or after its finish completes it (sections 4.4 and 6). Neither has a cost, a prerequisite or a level
   cap yet.
-- Factory production is not available to players yet. The domain runs factory cycles in the
-  station simulation (section 4.12), and the station repository stores each building's job in
-  `factory_jobs` (section 4.13), but no route starts a job until roadmap item `P3-04`.
+- Factory production has an API but no screen yet. The domain runs factory cycles in the station
+  simulation (section 4.12), the station repository stores each building's job in `factory_jobs`
+  (section 4.13), and the production routes start and stop a job (section 4.4a), but the web
+  client has no factory panel until roadmap item `P3-06`.
 
 ## 2. Runtime Components
 
@@ -199,6 +200,11 @@ Station:
 - `POST /v1/station/buildings`
 - `PATCH /v1/station/buildings/:buildingId`
 
+Production:
+
+- `PUT /v1/station/buildings/:buildingId/production`
+- `DELETE /v1/station/buildings/:buildingId/production`
+
 Journal:
 
 - `GET /v1/journal/events`
@@ -324,12 +330,12 @@ each status code it sends. `docs/route.md` names the contract and schemas of eve
 
 ### 4.3 Station Snapshot Contract
 
-`GET /v1/station` (and the station build/upgrade and mining responses) returns
+`GET /v1/station` (and the station build/upgrade, production and mining responses) returns
 `stationSnapshotResponseSchema`:
 
 - root `id`, `x`, `y`
 - `inventory[]`
-- `buildings[]` with `slot_index`
+- `buildings[]` with `slot_index` and `factory_job`
 - `buildable_buildings[]`
 - `mining_rig_capacity`
 - `active_mining_operations[]`
@@ -342,17 +348,21 @@ may write:
 
 1. `settleStationOfPlayer` (`application/settle-station.ts`) finds the player's station, locks it,
    loads it, simulates it to the clock time and saves it, with the journal entries of what
-   happened in between and the station's wake row (section 6). A command (build, upgrade, mining
-   launch or recall) answers with the same snapshot, built after its command in the same
+   happened in between and the station's wake row (section 6). A command (build, upgrade, start or
+   stop production, mining launch or recall) answers with the same snapshot, built after its command in the same
    transaction.
 2. `readActiveMiningOperations` reads the station's mining operations that have not completed,
    oldest first, with the asteroid positions for the progress of a return and the player's latest
-   scan of each asteroid. Mining is not part of the aggregate until roadmap item `P5-09`.
+   scan of each asteroid. Since roadmap item `P5-09` the operations are also part of the aggregate,
+   which step 1 settles, so this read sees each operation in the phase it has at the clock time.
 3. `toStationSnapshot` (`application/station-snapshot.ts`) maps the settled aggregate to the contract:
    inventory lines sorted by resource key in code unit order, buildings in slot order with
    `status` (`constructing` at level 0, `upgrading` or `idle`) and `upgrade_finish_at` from their
-   running construction or upgrade, `mining_rig_capacity` from the level of the mining docks (0
-   without docks or while they are under construction), and the buildable buildings the station does not have yet.
+   running construction or upgrade and `factory_job` from their job (`toFactoryJobSnapshot`: the
+   blueprint, `running`, `blocked` with its reason or `completed`, the batch target and the
+   completed cycles, and the start and finish of the cycle in progress), `mining_rig_capacity`
+   from the level of the mining docks (0 without docks or while they are under construction), and
+   the buildable buildings the station does not have yet.
 
 `routes/station-snapshot.test.ts` pins the exact bytes of `GET /v1/station` for a fixed station,
 recorded before the aggregate existed.
@@ -396,6 +406,31 @@ Concurrency safety:
   so two builds or two upgrades of one station run one after the other: the second sees the slot
   taken or the building already upgrading.
 
+### 4.4a Production Commands
+
+Roadmap item `P3-04` built the commands of ADR-0006, section 7, on the settle sequence
+(`services/production.service.ts`, `routes/production.routes.ts`, contract in `docs/route.md`
+section 1.3a). Both are `StationCommand`s that call a pure rule of the domain
+(`packages/domain/src/station/production.ts`) and turn its refusal into a
+`ProductionCommandError` with the same code:
+
+- Start (`PUT /v1/station/buildings/:buildingId/production` with
+  `{ blueprint_id, mode: 'continuous' }` or `{ blueprint_id, mode: 'batch', batch_count }`):
+  `startFactoryJob` checks that the building is the station's (`404 building_not_found`), that
+  the blueprint exists (`404 blueprint_not_found`) and runs in this building type
+  (`409 blueprint_not_runnable_in_building`), that the building is built
+  (`409 building_under_construction` at level 0) and at no less than the blueprint's
+  `building_level_min` (`409 building_level_too_low`), and that a batch has from 1 to
+  `global_rules.max_batch_cycles` cycles (`400 invalid_batch_count`). Any job the building has is
+  replaced as if it were stopped, and the new job is placed as `pending`.
+- Stop (`DELETE /v1/station/buildings/:buildingId/production`): `stopFactoryJob` removes the job
+  (`404 factory_job_not_found` when there is none) and gives back the inputs of a running cycle.
+
+Neither runs the start pass itself: the settle runs `runStartPass` after every command (section
+6), so the new job starts or is blocked at the settle instant, and inputs given back may let a
+blocked job start. A start is never refused for missing inputs. Both routes take an
+`Idempotency-Key` (section 4.17).
+
 ### 4.5 Map Contract
 
 `GET /v1/map` returns:
@@ -413,10 +448,14 @@ Read model (`services/map.service.ts`):
 - `getMapSnapshot(services, scope)` builds the response for a `MapReadScope`: the reading player
   and an area, or `null` for the whole world. It takes no lock and writes nothing.
 - Each part of the map comes from one reader, a `MapReader<Part>`: `readMapStations` joins
-  `stations` to `players` for the names, and `readMapAsteroids` reads the live asteroids with a
+  `stations` to `players` for the names, and `readMapAsteroids` reads the asteroids of the map (`isOnMap`: not depleted, or depleted
+  while an operation that has not completed targets it, roadmap item `P5-09`) with a
   left join to the reader's own row of `scanned_asteroids`. Each reader selects only the columns it
   returns and filters by the area in SQL (both tables have an index on `x, y`). The two readers
   run together, so a map read costs two queries, whatever the number of rows.
+- `scanAsteroidForPlayer` is the scan behind `POST /v1/asteroids/:id/scan`. It stores the units of
+  an asteroid of the map (the same `isOnMap`) as the player's scan, dated at the clock time, and
+  returns `null`, which the route answers with `404 asteroid_not_found`, for any other asteroid.
 - `toMapAsteroid` is the pure projection of an asteroid row and its scan into the contract's
   scanned or unscanned entry.
 - A new part of the map is one more reader and one more field of the contract. Roadmap item
@@ -712,11 +751,12 @@ in parallel. A transaction waits for the row instead of failing: there is no lea
 `lock_contended` result and no retry. `FOR NO KEY UPDATE` does not conflict with the
 `FOR KEY SHARE` lock that an insert referencing the station takes, so such an insert never waits.
 Every transaction then follows the lock order of ADR-0003, section 5: station row, the station's
-event rows (`claimDomainEventRow`), mining operation rows (`lockMiningOperationRow`), asteroid rows (`lockAsteroidRow`),
-all `FOR NO KEY UPDATE`. Only the mining launch and recall lock an asteroid, so two stations that
-launch at one asteroid together are handled one after the other; the mining handlers do not lock
-it (ADR-0010). The settle
-writes the station's wake row (an event row) at its end, after the lock of an operation or an
+event rows (`claimDomainEventRow`), mining operation rows, asteroid rows (`lockAsteroidRow`),
+all `FOR NO KEY UPDATE`. Since `P5-09` no code locks an operation row on its own: the operations
+of a station are part of its aggregate, so the station lock covers them. Only the mining launch
+and recall lock an asteroid, so two stations that launch at one asteroid together are handled one
+after the other; the simulation of a phase end does not lock it (ADR-0010). The settle
+writes the station's wake row (an event row) at its end, after the lock of an
 asteroid that a mining command took; the station lock already covers that row, so the write
 waits for nobody. `services/station-lock.test.ts` and `db/row-locks.test.ts` hold the concurrency
 tests, among them a worker processing a station's wake row against a read of the same station, in
@@ -728,24 +768,24 @@ Tests call it after moving the test clock; the API process does not use it.
 **Effective time.** A handler receives `effectiveAt`, the event's `due_at`, and no processing time.
 ESLint (`beltwork/api-clock-handlers`) forbids any `clock` member access in
 `services/domain-events/handlers/` and `game-domain-event-utils.ts`, so `effectiveAt` is the only
-time a handler can use. It dates everything it writes with it: the start of the next phase and its
-finish and due time, `completed_at`, the journal entry's `occurred_at`, and the `updated_at` of the
-rows it changes. An event that the worker reaches late therefore gives the same timeline as one
-processed on time. For example, a rig that arrives at 12:00 starts mining at 12:00 even when the
-arrival is processed at 12:10, and the whole operation ends when it would have ended anyway. Every
-handler settles its station first, with `effectiveAt` as the effective time (section 6), which moves
+time a handler can use. The simulation dates every change with the change's own instant: an
+upgrade's finish, a mining phase end, the journal entry's `occurred_at`, and the `updated_at` of
+the rows the settle changes follow it. An event that the worker reaches late therefore gives the
+same timeline as one processed on time. For example, a rig that arrives at 12:00 starts mining at
+12:00 even when the station is settled at 12:10, and the whole operation ends when it would have
+ended anyway. Every handler settles its station first, with `effectiveAt` as the effective time (section 6), which moves
 `stations.last_simulated_at` to `greatest(last_simulated_at, effectiveAt)`: a station never moves
 back in time. A late event for a station that is already at a later instant leaves
-`last_simulated_at` where it is, while a mining handler's phase times and journal entry still
-carry the event's `due_at`. The `updated_at` of a station inventory row a handler credits follows
-the same rule. The mining commands do the same for the shared rows they write: the asteroid's
+`last_simulated_at` where it is, while the mining phase times and journal entries still
+carry their own instants, which the simulation applied before. The `updated_at` of a station
+inventory row a settle credits follows the same rule. The mining commands do the same for the shared rows they write: the asteroid's
 `updated_at` and the player's `scanned_asteroids.scanned_at` and `updated_at` become
 `greatest(current, at)`, so they never move back behind a later write.
 
-Since roadmap item `P5-08` (ADR-0010) the haul is fixed at launch and the mining handlers read only
-the operation row, so a late or reordered event gives the same outcome as one processed on time.
-Mining still needs the worker for its phases to happen until it joins the station simulation in
-`P5-09`.
+Since roadmap item `P5-08` (ADR-0010) the haul is fixed at launch and a phase end reads only the
+operation, and since `P5-09` the phase ends are a term of the station simulation. A read or a
+command therefore brings a rig home with its cargo at its phase times even when the worker is
+stopped; the worker only makes the wake row run on time.
 
 **Tests.** `createTestServices` and `buildTestServer` inject a test clock (`createTestClock`,
 `apps/api/src/test/testClock.ts`) that stands at `TEST_CLOCK_START` until a test calls `set` or
@@ -757,49 +797,48 @@ and retries.
 
 ### 4.11 Domain Event Handlers and the Mining Flow
 
-The registry (`services/domain-events/game-domain-event-registry.ts`) holds five handlers, one
-per event type, in `services/domain-events/handlers/`. Every one settles its station at the
-event's `due_at` first (section 6). The wake handler and the old upgrade handler do nothing else;
-the mining handlers are wrapped by `settleBeforeHandling`
-(`services/domain-events/settle-before-handling.ts`) and then change their mining rows in the same
-transaction, since mining is not part of the station simulation until roadmap item `P5-09`. Each
-mining handler loads, calls the domain and saves (roadmap item `P5-01`):
+The registry (`services/domain-events/game-domain-event-registry.ts`) holds a handler for each of
+five station event types, in `services/domain-events/handlers/`, and the world-scoped cleanup of
+idempotency keys. Every station handler settles its station at the event's `due_at` (section 6),
+and the settle does all the work: since roadmap item `P5-09` a mining phase end is a term of the
+station simulation (`miningPhaseEndTerm`, section 4.12), like an upgrade completion. The wake
+handler does nothing else. The old upgrade event and the three old mining events, which nothing
+inserts any more, only delete their row after the settle (`settleEventStation` of
+`settle-before-handling.ts`, then `deleteDomainEvent`); they stay registered for the rows queued
+before their item. A rig's return
+credits its cargo in the mining term, before the factory start pass of the same instant
+(`STATION_TERMS`), so a factory job that the cargo lets start starts at the return (ADR-0006,
+section 6), and the dry and fits instants of the water that the cargo moves (`P4-03`) are part of
+the next change that the same settle writes to the wake row, with no settle of its own after the
+handler.
 
-1. Load: `loadMiningPhaseEventSubject` (`game-domain-event-utils.ts`) locks the operation, loads it
-   as a `MiningOperation` of the domain with its station, and drops the event when the operation
-   is gone or no longer in the phase and phase start the payload names. No handler reads or locks
-   the asteroid's units (ADR-0010); the return handler reads only its template, for the
-   composition of the cargo.
-2. Call: the pure transition of `packages/domain/src/mining/transitions.ts` (`arriveAtAsteroid`,
-   `completeMining` or `returnHome`, section 4.12) decides the new operation, the return reason,
-   the cargo and the journal entries.
-3. Save: `applyMiningTransition` (`services/mining.service.ts`) writes the rows through
-   `saveMiningTransition` (`infra/mining-operations.ts`): the operation row, the asteroid and the
-   player's scan when units moved (only a recall moves them), the cargo into the inventory, and the event that ends the
-   new phase (or, when the operation completed, the deletion of the event of the phase it left).
-   It then appends the journal entries, mapped by `toMiningJournalRecord`
-   (`services/mining-journal.ts`), through the `StationJournal` port.
+| Event type                             | Inserted by                                                          | Handler does                                                                                                    | Journal entry       |
+| -------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `station.wake.v1`                      | Every settle (step 5)                                                | Nothing beyond the settle, which completes what is due and moves or deletes this row (section 6).               | Those of the settle |
+| `station.building.upgrade.finalize.v1` | Nothing any more (the upgrade request before `P1-07b`)               | Deletes its row after the settle, which completed the upgrade unless an earlier settle did.                     | Those of the settle |
+| `station.mining.rig.arrived.v1`        | Nothing any more (the mining launch before `P5-09`)                  | Deletes its row after the settle, which ended the phase at its own `phase_finish_at` unless an earlier one did. | Those of the settle |
+| `station.mining.completed.v1`          | Nothing any more (the arrival handler before `P5-09`)                | The same.                                                                                                       | Those of the settle |
+| `station.mining.rig.returned.v1`       | Nothing any more (the recall and the mining handlers before `P5-09`) | The same.                                                                                                       | Those of the settle |
 
-| Event type                             | Inserted by                                            | Handler does                                                                                                                                                                                                                    | Journal entry                                                              |
-| -------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `station.wake.v1`                      | Every settle (step 5)                                  | Nothing beyond the settle, which completes what is due and moves or deletes this row (section 6).                                                                                                                               | Those of the settle: `important`, `<building name> upgraded to level <N>!` |
-| `station.building.upgrade.finalize.v1` | Nothing any more (the upgrade request before `P1-07b`) | Deletes its row after the settle, which completed the upgrade unless an earlier settle did. Kept for the rows still queued.                                                                                                     | Those of the settle                                                        |
-| `station.mining.rig.arrived.v1`        | Mining launch                                          | Starts the `mining` phase of the haul the launch reserved (`quantity_target`) and inserts `station.mining.completed.v1`. An operation that holds nothing, only one launched before migration `0014`, starts the return instead. | `info` when mining starts, `warning` for an operation that holds nothing   |
-| `station.mining.completed.v1`          | Arrival handler                                        | Sets `quantity` to the whole haul and starts the return with reason `asteroid_depleted` when the launch reserved the asteroid's last units, `cargo_full` otherwise. Reads and writes no asteroid row.                           | none                                                                       |
-| `station.mining.rig.returned.v1`       | Recall, arrival handler, mining handler                | Splits the cargo by the asteroid template's composition, credits the station inventory and sets `completed_at`.                                                                                                                 | `important`, with the resources, when the cargo is not empty               |
+The settle writes these journal entries: `important`, `<building name> upgraded to level <N>!`,
+when an upgrade completes; `info` when a rig starts mining, `warning` when a rig reaches an
+asteroid with nothing to mine (only an operation launched before migration `0014`), and
+`important`, with the resources, when a rig comes home with cargo. The mining entries are mapped
+by `toMiningJournalRecord` (`application/mining-journal-records.ts`).
 
-Every event payload carries the id of the row it changes and the start time of the phase it ends
-(`phase_started_at`, or `upgrade_started_at`); the wake payload is empty. A return event that a
-handler inserts also carries
-a `return_reason` (`cargo_full`, `asteroid_depleted` or `destination_depleted`; a return event
-queued before `P5-08` may also carry `destination_occupied`), which the return handler only uses
-for its journal entry; the return event of a recall has none. A handler whose row has moved to another phase
-since, or has completed, deletes the event and changes nothing, so an event made stale by a
-recall does no harm.
+An operation keeps the reason it flies home in its row (`return_reason`: `cargo_full`,
+`asteroid_depleted` or `destination_depleted`, and `destination_occupied` for an operation turned
+home before `P5-08`), from the phase end that started the return to the return itself, whose
+journal entry uses it. A recall leaves it `null`. Migration `0017` copied the reason of every
+return event still queued into its operation.
 
 Mining flow (`services/mining.service.ts`, contract in `docs/route.md` section 1.5). The two
-commands follow the same load, call and save steps with `launchMiningOperation` and
-`recallMiningOperation`, at the settle instant:
+commands are station commands (section 6): the settle brings the station and its operations to
+the clock time, a preparation (`prepareCommand` of `settleStation`) then reads and locks the
+asteroid the command needs, and the command calls `launchMiningOperation` or
+`recallMiningOperation` on the settled state at the settle instant. The save writes the operation
+row with the station, and the command writes the asteroid units it moved and refreshes the
+player's scan in the same transaction (`saveAsteroidUnitsChange`, `infra/mining-operations.ts`):
 
 1. Launch (`POST /v1/mining/operations`): the station must have a free rig (its active
    operations are fewer than `mining_rig_capacity`, which the `mining_docks` level gives) and the
@@ -807,30 +846,38 @@ commands follow the same load, call and save steps with `launchMiningOperation` 
    station and reserves `min(cargo capacity, remaining units)` on it (`409 asteroid_exhausted`
    when that is nothing). Last, the settled station must not be over its storage capacity
    (`409 storage_full`, `isStationOverCapacity`, ADR-0007, section 8): the asteroid checks come
-   first, so an asteroid that can give no haul is reported as such whatever the station holds. A
-   rig that is already out is never stopped by the capacity, and its cargo arrives in full. The
+   first, so an asteroid that can give no haul is reported as such whatever the station holds.
+   After that, while `station_constraints.launch_power_check` is true, the station must generate
+   at least what its buildings other than the factories draw with the new rig away
+   (`409 insufficient_power`, `isLaunchUnderpowered`, ADR-0007, section 10). A rig that is already
+   out is never stopped by the capacity or by power, and its cargo arrives in full. The
    reservation lowers the asteroid's units at once, depletes it at zero and refreshes the
    player's scan (ADR-0010). The request inserts an operation in `flying_to_destination`, with the
    reservation as `quantity_target`, the units left as `asteroid_remaining_units_at_launch`, the
    rig's cargo capacity, the one-way travel time as `travel_ms` (distance over the rig speed) and
-   the player's latest scan of the asteroid, and the arrival event, due after the travel time.
-   Several rigs may work one asteroid.
-2. Arrival, mining and return run in the handlers above. Mining lasts the time the rig needs to
-   mine `quantity_target` at the rig's mining speed. The return lasts `travel_ms`.
+   the player's latest scan of the asteroid. The station's wake row moves to the arrival if it is
+   the station's next change. Several rigs may work one asteroid.
+2. Arrival, mining and return are phase ends of the simulation, each at its own
+   `phase_finish_at` (`endDueMiningPhases`, section 4.12), whenever the station is next settled.
+   Mining lasts the time the rig needs to mine `quantity_target` at the rig's mining speed. The
+   return lasts `travel_ms` and adds the cargo, split by the asteroid template's composition, to
+   the inventory.
 3. Recall (`PATCH /v1/mining/operations/:operationId` with `{ action: 'recall' }`), allowed in
    `flying_to_destination` and `mining`:
-   - The request locks the operation and then the asteroid, and gives the units of the
+   - The settle first ends every phase that is due, so a rig whose arrival is overdue is recalled
+     as a mining rig, with the units it mined since its arrival, and a rig that is already home
+     cannot be recalled. The request then locks the asteroid and gives the units of the
      reservation that the rig has not mined back to the asteroid, which is no longer depleted
      when it has units again, and refreshes the player's scan. `quantity_target` drops to the
      units mined, so the operation holds nothing more to give back.
    - Within 10 seconds of launch (`IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS`), the operation completes
-     at once, with nothing mined, and its arrival event is deleted.
-   - Later on the way out, the request sets `returning` and inserts the return event. The return
-     lasts as long as the rig has flown so far.
+     at once, with nothing mined.
+   - Later on the way out, the request sets `returning`. The return lasts as long as the rig has
+     flown so far.
    - While mining, the rig keeps the units mined so far (by elapsed time), and the request sets
-     `returning` and inserts the return event. The return lasts `travel_ms`.
-   - An operation already `returning` answers `409 operation_not_recallable`. The arrival or
-     mining event left pending by a recall is deleted unused when it comes due.
+     `returning`. The return lasts `travel_ms`.
+   - An operation already `returning` answers `409 operation_not_recallable`. The station's wake
+     row follows the new phase end, so no event is left pending.
 
 The rig speeds and cargo come from `operational_rules.rig` of the `mining_docks` entry of
 `gameconfig/buildings.json`, and the rig count per level from its `level_scaling` entry for the stat that
@@ -848,55 +895,59 @@ the mining state machine, and `P4-02` the storage capacity. Later items add the 
 constraints and the market to it.
 [ADR-0002](adr/0002-package-boundaries.md) sets its place in the layering.
 
-| Module                              | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/quantity.ts`                   | `Quantity`, a whole number of units from 0 to `Number.MAX_SAFE_INTEGER` as a branded `number` ([ADR-0004](adr/0004-quantities-and-data-policy.md)), with `toQuantity`, `isQuantity`, `addQuantities` and `subtractQuantities`; and `consumeContinuously`, which burns an amount and its consumption remainder in millionths at a constant rate (ADR-0007, section 6), exactly and the same however the interval is split.                                                                                                                                                                                                                                                                                                     |
-| `src/geometry/point.ts`             | `Point` and `distanceUnits`, the one distance of the game (the API had three copies), and `portableDistanceUnits`, the same distance as a plain square root, which every engine rounds alike (the cycler maths uses it).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `src/random/seeded.ts`              | `seededRandom01`: a seeded random source (FNV-1a of the seed, then Mulberry32), the same on every platform. The cycler's path draws from it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `src/trip/lines.ts`                 | The lines of a freighter trip: `TradeLine` (`sale`, `purchase`), `DeliveryLine` (`deliver`), their union `TripLine` and `isDeliveryLine`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `src/map/placement.ts`              | Random placement in the world bounds under minimum-distance rules: `findConstrainedPoint`, `findPointWithFallback` (its fallback keeps only the required rules), `isFarEnoughFromPoints`, `randomIntInRange`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `src/map/spawn-rules.ts`            | `stationSpawnRules` and `asteroidSpawnRules`: the distances a new station or asteroid keeps from hubs, stations and asteroids. A station's hub distance is required, so the fallback keeps it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `src/mining/durations.ts`           | `travelDurationMs`, `miningDurationMs` (both rounded up to the millisecond) and `minedQuantityByElapsedMs` (whole units, rounded down, and the whole target once the mining duration has elapsed).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `src/mining/cargo.ts`               | `allocateResourceBreakdown`: splits a haul into whole units per resource by the asteroid composition, with the largest remainder method.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `src/mining/rig-capacity.ts`        | `miningRigCapacityForLevel`: rig slots of the mining docks at a level.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `src/mining/operation.ts`           | `MiningOperation`, one rig's trip as an immutable value, its phases (`MINING_PHASES`), return reasons (`MINING_RETURN_REASONS`) and `MiningRig`; `assertMiningOperation` (throws `invalid_mining_operation`), `isMiningOperationActive` and `miningPhaseEndsAt`, the instant the operation changes by itself.                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `src/mining/transitions.ts`         | The state machine of an operation (`P5-01`, `P5-08`): `launchMiningOperation` (refusals, in this order, `no_available_mining_rig`, `asteroid_not_found`, `asteroid_exhausted`, `storage_full`), which reserves the haul, `arriveAtAsteroid`, `completeMining` and `returnHome`, which read only the operation, and `recallMiningOperation` (refusal `operation_not_recallable`, `miningRecallRefusal`), which releases the unmined part. Each returns the new operation, the units moved between the asteroid and the operation, the return reason, the cargo and the journal entries. `transitions.property.test.ts` checks that units are conserved and that the order and delay of the phase ends do not change the cargo. |
-| `src/mining/journal.ts`             | `MiningJournalEntry`: a rig arrived (with its outcome) or came home with cargo. `P5-09` adds these kinds to `StationJournalEntry`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `src/buildings/level.ts`            | `assertBuildingLevel`: the one check that a building level is a whole number of at least 1, shared by the rules that read a level.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `src/buildings/level-scaling.ts`    | `evaluateStat`: value of a `level_scaling` entry of `buildings.json` at a level, for all three growth forms, and `findLevelScaling`, which finds the entry of a stat.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `src/construction/level-cost.ts`    | `constructionCost` and `constructionDurationMs`: cost (whole units per resource) and duration (whole seconds, in milliseconds) of a level, `base * multiplier ^ (level - 1)` rounded up ([ADR-0005](adr/0005-construction-rules.md)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `src/construction/prerequisites.ts` | `parsePrerequisite` (`"life_support:1"`), `isPrerequisiteMet` and `unmetPrerequisites`, against the built levels of a station.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `src/construction/queue.ts`         | `BUILDING_STATUSES` and `BuildingStatus` (`constructing`, `idle`, `upgrading`), `CONSTRUCTION_QUEUE_SLOTS` (one job per station, decision D4), `constructionJobCount` and `isConstructionQueueFull`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `src/station/state.ts`              | `StationState`, the station aggregate (section 4.13), with `stationBuildingStatus`, `stationBuildingLevels`, `findStationBuilding`, `findBuiltStationBuilding` (none while under construction), `isTradeTripActive` and `assertStationState`, which checks its invariants. Each building carries its factory job, or `null`.                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `src/station/simulate.ts`           | `simulateStation(state, from, to, rules)`: step 3 of the settle sequence (section 6). It brings a station to an instant and returns the new state with its journal entries. `runStartPass(state, rules)`: the start pass that a command runs before it saves. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `src/station/next-change.ts`        | `nextChangeAt(state, rules)`: the earliest instant at which the station changes without a command, or `null`. The wake event of section 6 is due then.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `src/station/term.ts`               | `StationTerm`, one rule of the simulation, with its optional continuous part (`advance`) and fast path (`skipAhead`), and `STATION_INSTANT_STEPS`, the order of the steps at one instant (ADR-0006, section 6).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `src/station/station-terms.ts`      | `STATION_TERMS`, the list of terms that `simulateStation` and `nextChangeAt` run. A new rule is a module in `src/station/terms/` and one entry here.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `src/station/rules.ts`              | `StationRules`, the game config that the simulation reads (the blueprints, the speed and efficiency `level_scaling` entries of each building that runs one, and the storage rules), and `stationRulesFromCatalog`, which builds it from the catalog.                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `src/station/storage.ts`            | The storage rules of ADR-0007, section 8 (`P4-02`): `StorageRules` (unit volumes in whole cm3 and the capacity stat of each building type that scales it), `cubicMetresToWholeCm3`, `storageCapacityCm3`, `storageUseCm3`, `exceedsCapacity` and `isStationOverCapacity`.                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `src/station/factory.ts`            | The factory job (`FactoryJob`: `pending`, `running` with its `FactoryCycle`, `blocked` with its reason, `completed`) and the rules of ADR-0006: `factoryCycleDurationMs`, `factoryOutputPermille`, `cycleOutput` (whole units and the remainder in thousandths), `factoryStartBlocker`, `assertFactoryJob` and `removeUnrunnableFactoryJobs`.                                                                                                                                                                                                                                                                                                                                                                                 |
-| `src/station/factory-floor.ts`      | `FactoryFloor`, the mutable working copy of a station's jobs and inventory, with its storage capacity and the storage use of its amounts, on which both factory terms and the fast path run the steps of an instant.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `src/station/terms/*.ts`            | The terms: `upgradeCompletionTerm` (`upgrade-completion.ts`), which completes an upgrade at its `finishAt`; `factoryCycleEndTerm` (`factory-cycle-end.ts`), which adds the outputs of a cycle at its end and has the fast path; `tradeTripTerm` (`trade-trip.ts`), which releases a trade trip's proceeds at its `arriveAt` and delivers its goods at its `returnAt` (`P6-13`); `factoryStartPassTerm` (`factory-start-pass.ts`), which starts or blocks factory jobs in slot order.                                                                                                                                                                                                                                          |
-| `src/station/journal.ts`            | `StationJournalEntry`, what the simulation reports for the player's journal: today `building_upgrade_completed`, dated at the upgrade's finish, and `trade_trip_arrived` and `trade_trip_returned`, dated at a trip's `arriveAt` and `returnAt`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `src/construction/blockers.ts`      | `constructionBlockers`: every reason a level may not start (`max_level_reached`, `prerequisite_not_met`, `construction_queue_full`). The build and upgrade commands of Phase 2 will call it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `src/hub/parameters.ts`             | `HubCommodityParameters`, the pricing parameters of one commodity at one hub, and the checks of parameters, stocks and trade quantities.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `src/hub/pricing.ts`                | Hub prices (roadmap section 12, point 2): spot, bid, ask, price range, tradable quantities, the curve integral, `quoteSale` and `quotePurchase`. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `src/hub/trip.ts`                   | `quoteTrip`: prices every line of a trip against one hub, with the commission on sales, the totals and the new stocks, or a typed refusal; and the committed trip (`P6-13`): `TradeTrip` with its `TradeTripLine`s and its phase (`TRADE_TRIP_PHASES`: `outbound`, `returning`, `completed`), `tradeTripTransitCredits` (what the trip leaves in transit: the net proceeds minus the purchases, at least zero), `tradeTripCargoHome` (the goods of its purchase lines) and `tradeTripNextChangeAt`.                                                                                                                                                                                                                           |
-| `src/contract/week.ts`              | `WEEK_MS` and `weekOf`: the contract week, the ISO week in UTC, `[opensAt, closesAt)`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `src/contract/cycler.ts`            | The Aldrin Cycler (ADR-0011, sections 2 and 7): `cyclerPath`, `cyclerPosition`, `meetCycler`, `lastDeliveryInstant` and `closestApproach`. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `src/contract/controller.ts`        | The weekly controller (ADR-0011, section 5): `contractPriceRange`, `activePlayerDays`, `contractBudget`, `nextReward`, `contractDemand` and `sizeContract`, which runs the four for a new contract.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `src/contract/delivery.ts`          | `quoteDeliveryTrip`: the rewards, the new progress and the trip times of a delivery trip, or a typed refusal; and `deliveryAllowed`, the Trade Dock gate.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `src/contract/leaderboard.ts`       | `rankContributions`: the participation leaderboard of a contract, a total order.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `src/ledger/accounts.ts`            | The account kinds of the ledger ([ADR-0008](adr/0008-currency-and-ledger.md), section 2): `ACCOUNT_KINDS`, the player kinds (`wallet`, `transit`) and the system kinds (`hub`, `contract`, `treasury`), and `LedgerAccount`, what a movement check needs to know of an account.                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `src/ledger/entry-kinds.ts`         | `LEDGER_ENTRY_KINDS` and `LEDGER_ENTRY_KIND_RULES`: the tag of every entry kind (`faucet`, `sink` or `transfer`) and the account kinds its movements may leave and reach (ADR-0008, section 4), with `ledgerEntryTag`, `isAllowedMovement` and `moneySupplyChange`.                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `src/ledger/transaction.ts`         | `ledgerPostings`: checks the movements of one ledger transaction and turns each into a negative and a positive posting of its kind, so the postings sum to zero; and `accountBalanceChanges`, the net change of each account, in ascending account id.                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `src/errors.ts`                     | `DomainError`, the error a rule throws when it refuses its input, with a stable `code` from `DOMAIN_ERROR_CODES` and nothing about HTTP.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Module                              | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/quantity.ts`                   | `Quantity`, a whole number of units from 0 to `Number.MAX_SAFE_INTEGER` as a branded `number` ([ADR-0004](adr/0004-quantities-and-data-policy.md)), with `toQuantity`, `isQuantity`, `addQuantities` and `subtractQuantities`; and `consumeContinuously`, which burns an amount and its consumption remainder in millionths at a constant rate (ADR-0007, section 6), exactly and the same however the interval is split.                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `src/geometry/point.ts`             | `Point` and `distanceUnits`, the one distance of the game (the API had three copies), and `portableDistanceUnits`, the same distance as a plain square root, which every engine rounds alike (the cycler maths uses it).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `src/random/seeded.ts`              | `seededRandom01`: a seeded random source (FNV-1a of the seed, then Mulberry32), the same on every platform. The cycler's path draws from it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `src/trip/lines.ts`                 | The lines of a freighter trip: `TradeLine` (`sale`, `purchase`), `DeliveryLine` (`deliver`), their union `TripLine` and `isDeliveryLine`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `src/map/placement.ts`              | Random placement in the world bounds under minimum-distance rules: `findConstrainedPoint`, `findPointWithFallback` (its fallback keeps only the required rules), `isFarEnoughFromPoints`, `randomIntInRange`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `src/map/spawn-rules.ts`            | `stationSpawnRules` and `asteroidSpawnRules`: the distances a new station or asteroid keeps from hubs, stations and asteroids. A station's hub distance is required, so the fallback keeps it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `src/mining/durations.ts`           | `travelDurationMs`, `miningDurationMs` (both rounded up to the millisecond) and `minedQuantityByElapsedMs` (whole units, rounded down, and the whole target once the mining duration has elapsed).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `src/mining/cargo.ts`               | `allocateResourceBreakdown`: splits a haul into whole units per resource by the asteroid composition, with the largest remainder method.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `src/mining/rig-capacity.ts`        | `miningRigCapacityForLevel`: rig slots of the mining docks at a level.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `src/mining/operation.ts`           | `MiningOperation`, one rig's trip as an immutable value, with its asteroid's template and the reason it flies home by itself (`returnReason`), its phases (`MINING_PHASES`), return reasons (`MINING_RETURN_REASONS`) and `MiningRig`; `assertMiningOperation` (throws `invalid_mining_operation`), `isMiningOperationActive` and `miningPhaseEndsAt`, the instant the operation changes by itself.                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `src/mining/transitions.ts`         | The state machine of an operation (`P5-01`, `P5-08`): `launchMiningOperation` (refusals, in this order, `no_available_mining_rig`, `asteroid_not_found`, `asteroid_exhausted`, `storage_full`, `insufficient_power`), which reserves the haul, `arriveAtAsteroid`, `completeMining` and `returnHome`, which read only the operation, and `recallMiningOperation` (refusal `operation_not_recallable`, `miningRecallRefusal`), which releases the unmined part. Each returns the new operation, the units moved between the asteroid and the operation, the cargo and the journal entries. `transitions.property.test.ts` checks that units are conserved and that the order and delay of the phase ends do not change the cargo.                                                                                                  |
+| `src/mining/phase-ends.ts`          | `endDueMiningPhases(operation, at, rules)` (`P5-09`): applies every phase end of an operation up to an instant, each at its own `phaseFinishAt`, and returns the operation, the cargo that came home and the journal entries. `MiningRules` holds the rig and the composition of each asteroid template.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `src/mining/journal.ts`             | `MiningJournalEntry`: a rig arrived (with its outcome) or came home with cargo. Since `P5-09` these kinds are part of `StationJournalEntry`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `src/buildings/level.ts`            | `assertBuildingLevel`: the one check that a building level is a whole number of at least 1, shared by the rules that read a level.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `src/buildings/level-scaling.ts`    | `evaluateStat`: value of a `level_scaling` entry of `buildings.json` at a level, for all three growth forms, and `findLevelScaling`, which finds the entry of a stat.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `src/construction/level-cost.ts`    | `constructionCost` and `constructionDurationMs`: cost (whole units per resource) and duration (whole seconds, in milliseconds) of a level, `base * multiplier ^ (level - 1)` rounded up ([ADR-0005](adr/0005-construction-rules.md)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `src/construction/prerequisites.ts` | `parsePrerequisite` (`"life_support:1"`), `isPrerequisiteMet` and `unmetPrerequisites`, against the built levels of a station.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `src/construction/queue.ts`         | `BUILDING_STATUSES` and `BuildingStatus` (`constructing`, `idle`, `upgrading`), `CONSTRUCTION_QUEUE_SLOTS` (one job per station, decision D4), `constructionJobCount` and `isConstructionQueueFull`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `src/station/state.ts`              | `StationState`, the station aggregate (section 4.13), with `stationBuildingStatus`, `stationBuildingLevels`, `findStationBuilding`, `findBuiltStationBuilding` (none while under construction), `withMiningOperation` and `replaceMiningOperation`, `stationRigsAway` (its operations that are not completed), `isTradeTripActive`, and `assertStationState`, which checks its invariants. Each building carries its factory job, or `null`, and the station its active mining operations. Each resource it burns carries its consumption remainder in millionths.                                                                                                                                                                                                                                                                |
+| `src/station/simulate.ts`           | `simulateStation(state, from, to, rules)`: step 3 of the settle sequence (section 6). It brings a station to an instant and returns the new state with its journal entries. `runStartPass(state, rules)`: the start pass that the settle runs after every command, before it saves. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `src/station/next-change.ts`        | `nextChangeAt(state, rules)`: the earliest instant at which the station changes without a command, or `null`. The wake event of section 6 is due then.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `src/station/term.ts`               | `StationTerm`, one rule of the simulation, with its optional continuous part (`advance`) and fast path (`skipAhead`), and `STATION_INSTANT_STEPS`, the order of the steps at one instant (ADR-0006, section 6).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `src/station/station-terms.ts`      | `STATION_TERMS`, the list of terms that `simulateStation` and `nextChangeAt` run. A new rule is a module in `src/station/terms/` and one entry here.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `src/station/rules.ts`              | `StationRules`, the game config that the simulation reads (the blueprints, the speed and efficiency `level_scaling` entries of each building that runs one, the largest batch, the storage rules, the consumption rates, the power rules, and the mining rig with the asteroid compositions), and `stationRulesFromCatalog(catalog, miningRig)`, which builds it from the catalog and the rig of the `mining_docks`.                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `src/station/storage.ts`            | The storage rules of ADR-0007, section 8 (`P4-02`): `StorageRules` (unit volumes in whole cm3 and the capacity stat of each building type that scales it), `cubicMetresToWholeCm3`, `storageCapacityCm3`, `storageUseCm3`, `exceedsCapacity` and `isStationOverCapacity`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `src/station/water.ts`              | The water burn of ADR-0007, section 6 (`P4-03`): `ConsumptionRules` (the rates of each building type in millionths of a unit per millisecond), `burnRates`, `fuelMillionths`, `isBuildingSupplied`, `burnFor`, which burns an interval exactly with the consumption remainders, and the dry and fits instants (`dryAfterMs`, `fitsAfterMs`, `nextConsumptionChangeAt`).                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `src/station/power.ts`              | The power balance of ADR-0007, sections 2 to 4 and 10 (`P4-03`): `PowerRules` (the role and draw of each building type and the launch check), `buildingDrawW`, `buildingGenerationW`, `stationPowerBalance`, `powerPermille`, `essentialDemandWithNewRigW` and `isLaunchUnderpowered`. The rig dock is active while `stationRigsAway` is above 0. Power has no term: it changes only at instants that other terms report.                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `src/station/factory.ts`            | The factory job (`FactoryJob`: `pending`, `running` with its `FactoryCycle`, `blocked` with its reason, `completed`) and the rules of ADR-0006: `factoryCycleDurationMs`, `factoryOutputPermille`, `cycleOutput` (whole units and the remainder in thousandths), `factoryStartBlocker`, `assertFactoryJob` and `removeUnrunnableFactoryJobs`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `src/station/production.ts`         | The production commands of ADR-0006, section 7: `startFactoryJob` (checks the building, the blueprint, the level and the batch size, replaces any job as if it were stopped, and places the new one as `pending`) and `stopFactoryJob` (removes the job and gives back the inputs of a running cycle). Each returns the new state or a refusal with the API error code.                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `src/station/factory-floor.ts`      | `FactoryFloor`, the mutable working copy of a station's jobs and inventory, with its storage capacity, the storage use of its amounts and the burn of its consumed resources, on which both factory terms and the fast path run the steps of an instant.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `src/station/terms/*.ts`            | The terms: `waterConsumptionTerm` (`water-consumption.ts`), which burns water continuously and reports the dry and fits instants; `upgradeCompletionTerm` (`upgrade-completion.ts`), which completes an upgrade at its `finishAt`; `factoryCycleEndTerm` (`factory-cycle-end.ts`), which adds the outputs of a cycle at its end and has the fast path; `miningPhaseEndTerm` (`mining-phase-end.ts`), which ends the phases of the mining operations and adds the cargo of a rig that comes home, in the same step as the cycle ends; `tradeTripTerm` (`trade-trip.ts`), which releases a trade trip's proceeds at its `arriveAt` and delivers its goods at its `returnAt` (`P6-13`), in the same step after the mining term; `factoryStartPassTerm` (`factory-start-pass.ts`), which starts or blocks factory jobs in slot order. |
+| `src/station/journal.ts`            | `StationJournalEntry`, what the simulation reports for the player's journal: `building_upgrade_completed`, dated at the upgrade's finish, the mining entries of `MiningJournalEntry`, dated at their phase end, and `trade_trip_arrived` and `trade_trip_returned`, dated at a trip's `arriveAt` and `returnAt`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `src/construction/blockers.ts`      | `constructionBlockers`: every reason a level may not start (`max_level_reached`, `prerequisite_not_met`, `construction_queue_full`). The build and upgrade commands of Phase 2 will call it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `src/hub/parameters.ts`             | `HubCommodityParameters`, the pricing parameters of one commodity at one hub, and the checks of parameters, stocks and trade quantities.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `src/hub/pricing.ts`                | Hub prices (roadmap section 12, point 2): spot, bid, ask, price range, tradable quantities, the curve integral, `quoteSale` and `quotePurchase`. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `src/hub/trip.ts`                   | `quoteTrip`: prices every line of a trip against one hub, with the commission on sales, the totals and the new stocks, or a typed refusal; and the committed trip (`P6-13`): `TradeTrip` with its `TradeTripLine`s and its phase (`TRADE_TRIP_PHASES`: `outbound`, `returning`, `completed`), `tradeTripTransitCredits` (what the trip leaves in transit: the net proceeds minus the purchases, at least zero), `tradeTripCargoHome` (the goods of its purchase lines) and `tradeTripNextChangeAt`.                                                                                                                                                                                                                                                                                                                               |
+| `src/contract/week.ts`              | `WEEK_MS` and `weekOf`: the contract week, the ISO week in UTC, `[opensAt, closesAt)`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `src/contract/cycler.ts`            | The Aldrin Cycler (ADR-0011, sections 2 and 7): `cyclerPath`, `cyclerPosition`, `meetCycler`, `lastDeliveryInstant` and `closestApproach`. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `src/contract/controller.ts`        | The weekly controller (ADR-0011, section 5): `contractPriceRange`, `activePlayerDays`, `contractBudget`, `nextReward`, `contractDemand` and `sizeContract`, which runs the four for a new contract.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `src/contract/delivery.ts`          | `quoteDeliveryTrip`: the rewards, the new progress and the trip times of a delivery trip, or a typed refusal; and `deliveryAllowed`, the Trade Dock gate.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `src/contract/leaderboard.ts`       | `rankContributions`: the participation leaderboard of a contract, a total order.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `src/ledger/accounts.ts`            | The account kinds of the ledger ([ADR-0008](adr/0008-currency-and-ledger.md), section 2): `ACCOUNT_KINDS`, the player kinds (`wallet`, `transit`) and the system kinds (`hub`, `contract`, `treasury`), and `LedgerAccount`, what a movement check needs to know of an account.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `src/ledger/entry-kinds.ts`         | `LEDGER_ENTRY_KINDS` and `LEDGER_ENTRY_KIND_RULES`: the tag of every entry kind (`faucet`, `sink` or `transfer`) and the account kinds its movements may leave and reach (ADR-0008, section 4), with `ledgerEntryTag`, `isAllowedMovement` and `moneySupplyChange`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `src/ledger/transaction.ts`         | `ledgerPostings`: checks the movements of one ledger transaction and turns each into a negative and a positive posting of its kind, so the postings sum to zero; and `accountBalanceChanges`, the net change of each account, in ascending account id.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `src/errors.ts`                     | `DomainError`, the error a rule throws when it refuses its input, with a stable `code` from `DOMAIN_ERROR_CODES` and nothing about HTTP.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 - Station simulation (`P1-07a`): `simulateStation(state, from, to, rules)` requires `from` to be the
   state's `lastSimulatedAt` and `to` to be a whole millisecond not before it, and otherwise throws
   `invalid_simulation_interval`. It repeatedly takes the earliest instant that any term of
   `STATION_TERMS` reports (`StationTerm.nextChangeAt`), stops when there is none up to `to`, and
-  otherwise runs the continuous part of the terms (`advance`, which no term has yet) up to that
+  otherwise runs the continuous part of the terms (`advance`, which the water term has) up to that
   instant and then every term's `applyAt` there, in the steps of `STATION_INSTANT_STEPS`
   (`level_changes`, `arrivals`, `start_pass`, `station_factor`) and in list order within a step.
   A change due at `to` is applied. The result is the state at `to`, with `lastSimulatedAt` set to
@@ -913,7 +964,23 @@ constraints and the market to it.
   path, `skipAhead`: when it reports the earliest instant and no other term reports
   one before the next instant of the others (or before `to`, included), the simulation lets it
   apply that whole run of its own instants at once, with what every other term would change at
-  them. Its result must equal the instant-by-instant replay, which the property tests check.
+  them. A fast path stops before the next instant of any other term, also one that its own run
+  moves (the burn of water that a cycle takes moves the dry instant), and applies the continuous
+  part of the terms it names in `skipAheadAdvances`; the simulation runs the continuous part of
+  the other terms over the skipped span in one piece. Its result must equal the instant-by-instant
+  replay, which the property tests check.
+- Water and power (`P4-03`, [ADR-0007](adr/0007-station-constraints.md), sections 4 and 6): every
+  built building with `consumes_per_sec` burns its resources continuously, in millionths of a unit
+  per millisecond. The fuel of a resource is its amount in millionths plus its consumption
+  remainder, a unit leaves the inventory at the first millisecond in which it starts to burn, and
+  the burn of an interval is `min(fuel, rate * t)`, so it is exact and the same however the
+  interval is split. `nextChangeAt` reports the dry instant of a burned resource and, while the
+  station is over capacity, the fits instant at which burning brings it back to capacity, where a
+  job blocked with `storage_full` starts. A generator gives its generation stat while it is
+  supplied and its `dry_power_kw` once it is dry. Draws are whole watts: the idle draw of every
+  building, the blueprint draw of a running factory and the active draw of the docks while a rig
+  is away, each scaled to the level. `powerPermille` is the power factor in thousandths, which
+  factories read from `P4-04` on.
 - Factory production (`P3-02`, [ADR-0006](adr/0006-factory-jobs.md)): a building of the aggregate
   has at most one `job`. At a cycle end (step `arrivals`) each output line adds the whole units of
   `amount * outputPermille + remainder` thousandths and keeps the rest as its remainder; a batch
@@ -929,13 +996,16 @@ constraints and the market to it.
   `ceil(base_duration_sec * 1000 / speed)` milliseconds, and its output efficiency,
   `round(1000 * efficiency)` thousandths, come from the building's level at its start and stay
   fixed until it ends. The start pass runs at every instant, so a blocked job retries at every
-  later change of the station. `runStartPass` runs steps 3 and 4 at `lastSimulatedAt` for a
-  command that placed a job or changed the inventory, a level or a job. A stored state never holds
+  later change of the station. `runStartPass` runs steps 3 and 4 at `lastSimulatedAt`; the settle
+  use case runs it after every command, so a command that placed a job or changed the inventory, a
+  level or a job needs no call of its own. A stored state never holds
   a `pending` job (`assertStationState` refuses one), and a stored blocked job that could start is
   reported by `nextChangeAt` as due at `lastSimulatedAt`. The fast path of the cycle end term
   replays a run of cycle ends on one `FactoryFloor`, which holds the inventory as an array indexed
-  by resource: 30 days of a refinery feeding an assembler settle in about 7 ms at level 1 and
-  18 ms at level 10 (`station/simulate.bench.ts`, `npm run bench -w @beltwork/domain`). Factory
+  by resource and burns water between two cycle ends: 30 days of a refinery feeding an assembler
+  that takes water, with a reactor and life support burning it, settle in about 15 ms at level 1
+  and 37 ms at level 10 (`station/simulate.bench.ts`, `npm run bench -w @beltwork/domain`; before
+  `P4-03`, without the burn, about 7 ms and 18 ms). Factory
   changes write no journal entry until `P3-07`, and `nextChangeAt` reports every cycle end until
   `P3-08` lets the wake be later (ADR-0003, section 3). A job whose blueprint the config no longer
   runs in its building makes the simulation throw `invalid_station_state`; the settle use case
@@ -946,7 +1016,11 @@ constraints and the market to it.
   `outbound` and its `returnAt` while it is `returning`. In step `arrivals` it moves what the trip
   left in transit (`tradeTripTransitCredits`) to the wallet at `arriveAt`, and adds the goods of its
   purchase lines to the inventory at `returnAt`, above the storage capacity too (D7), so the start
-  pass of that instant can use them. Each step moves the phase on, so it runs once, and writes a
+  pass of that instant can use them. The term comes after the mining phase end term in
+  `STATION_TERMS`: both add to the inventory in step `arrivals`, and additions commute, so the
+  place only puts the trip entries of an instant after the mining entries. Water a trip brings home
+  moves the dry and fits instants of the water term, which reports them again from the state after
+  the return. Each step moves the phase on, so it runs once, and writes a
   journal entry dated at its own instant; the entries of one instant are in trip id order. The
   term reads nothing of the hub: every price was fixed at commit. A completed trip stays in the
   state in phase `completed` until the state is saved. `assertStationState` also checks the trips
@@ -1082,7 +1156,9 @@ constraints and the market to it.
   they check split invariance again, that settling twice changes nothing, that each step of each
   trip runs once at its own instant, that the wallet and transit balances together do not change,
   and that the goods a trip brings home are never reduced (`station/simulate-trade-trip.test.ts`
-  has the worked cases). Factory tests use copies of the factory values of `gameconfig/`
+  has the worked cases). A trip that buys water and returns at a station that burns it, with
+  factories and rigs out, is split-invariant too: its return moves the dry and fits instants of the
+  burn. Factory tests use copies of the factory values of `gameconfig/`
   (`test-support/station-rules.ts`). The ledger tests check that every entry kind has exactly one
   tag, that a kind without one or a rule against its tag does not compile (`@ts-expect-error`,
   checked by `npm run typecheck`), that only the movements of ADR-0008 are allowed, and, for
@@ -1097,13 +1173,13 @@ constraints and the market to it.
   `apps/api/src/game-config-factory.test.ts` builds the `StationRules` from the real config and
   checks worked example 1 of ADR-0006 with it.
 - Consumers: the API imports the package for station spawning, the station aggregate (its
-  repository and the snapshot mapper, section 4.13), the mining commands, the mining event
-  handlers and the ledger (section 4.15). Nothing calls the construction rules yet: the build and
+  repository and the snapshot mapper, section 4.13), the production commands (section 4.4a), the
+  mining commands and the ledger (section 4.15). Nothing calls the construction rules yet: the
+  build and
   upgrade commands of `P2-03` and `P2-04` will. The `settleStation` use case
   (`apps/api/src/application/settle-station.ts`, section 6) calls `simulateStation` and
   `nextChangeAt` with the `StationRules` that `stationRulesFromCatalog` builds once at boot
-  (`AppServices.stationRules`). Nothing calls `runStartPass` yet: the production commands of
-  `P3-04` will. The web client does not import the package yet.
+  (`AppServices.stationRules`), and `runStartPass` after every command. The web client does not import the package yet.
 - Build: like the other packages, it exports its TypeScript sources under the `@beltwork/source`
   condition and its compiled `dist/` otherwise (section 4.6). Its only dependency is
   `@beltwork/game-config`, for types, so `npm run build` builds `game-config` before `domain`,
@@ -1127,30 +1203,40 @@ needs.
   `lastSimulatedAt`, its buildings in ascending slot order, each with its level, its running
   construction or upgrade (`upgrade`, with `startedAt` and `finishAt`) and its factory job with its running cycle (the station's
   timers), and its inventory as a map from
-  resource key to amount, a `Quantity` of whole units (ADR-0004), its trade trips that are not
-  completed (`P6-13`) and the balances of its owner's `wallet` and `transit` accounts. Instants are whole milliseconds since the Unix epoch. The state is
-  immutable: a rule returns a new state, so the caller keeps the loaded one. Mining operations are
-  not part of it until `P5-09`. `assertStationState` checks the invariants (whole instants, an
+  resource key to amount, a `Quantity` of whole units (ADR-0004), with the consumption remainder
+  of each burned resource in millionths of a unit (`consumptionRemainders`, ADR-0007, section 6),
+  its trade trips that are not completed (`P6-13`) and the balances of its owner's `wallet` and
+  `transit` accounts. Instants are whole milliseconds since the Unix epoch. The state is
+  immutable: a rule returns a new state, so the caller keeps the loaded one. Since `P5-09` it also
+  holds the station's active mining operations in launch order; an operation that completes stays
+  in the state until it is saved. The rigs away, which the draw of the docks reads, are the
+  operations that are not completed (`stationRigsAway`). `assertStationState` checks the
+  invariants (whole instants, an
   upgrade that finishes after it starts, strictly ascending slots, distinct building ids and types,
   slots of at least 1, whole levels of at least 0, where level 0 means a building under
   construction, which has a running `upgrade` and no factory job, amounts that are whole numbers
   of at least zero, factory jobs
-  with whole counts and cycles, remainders below 1000 and no `pending` job, trade trips with two
+  with whole counts and cycles, remainders below 1000 and no `pending` job, and mining operations
+  that pass `assertMiningOperation`, in launch order, with distinct ids, trade trips with two
   legs of one duration and whole lines, balances of at least zero and a transit balance that covers
   the `outbound` trips) and throws
-  `invalid_station_state`. The consumption remainder of each inventory row is not part of it until
-  `P4-03`.
+  `invalid_station_state`. It also checks that every consumption remainder is from 1 to 999 999
+  and belongs to a resource of the inventory.
 - **Port.** `StationRepository<TTx>` (`application/ports/station-repository.ts`) has
   `findStationIdOfPlayer(tx, playerId)`, `load(tx, stationId)` and `save(tx, loaded, next)`. Every
   method runs in the caller's transaction, and `TTx` is the adapter's transaction handle, which
   application code passes along without looking inside it. A state that will be saved is loaded
   under the station lock, in the transaction that saves it.
 - **Adapter.** `DrizzleStationRepository` (`infra/station.repository.ts`) reads the `stations`,
-  `station_buildings`, `factory_jobs` and `station_inventory` rows, the `trade_trips` that are not
+  `station_buildings`, `factory_jobs` and `station_inventory` rows, and the station's
+  `mining_operations` rows that have no `completed_at`, in launch order, each with the template of
+  its asteroid (`infra/mining-operation-rows.ts` maps them), the `trade_trips` that are not
   `completed` with their `trade_trip_lines` (`infra/trade-trip-rows.ts` maps them), and the
   player's two balances through the `Ledger` port it is built with (zero for a player who has no
-  accounts), and checks the result with `assertStationState`. It reads each `bigint` amount as a number and brands it with `toQuantity`,
-  and writes amounts as numbers; it neither reads nor writes `consumption_remainder`. A
+  accounts), and checks the result with
+  `assertStationState`. It reads each `bigint` amount as a number and brands it with `toQuantity`,
+  and writes amounts as numbers. It reads and writes each row's `consumption_remainder` with its
+  amount: a row with a remainder of zero has no entry in `consumptionRemainders`. A
   building's `upgrade` is stored in `upgrade_started_at` and `finish_at`, and its `status`
   column is written from `stationBuildingStatus`; `load` refuses a row whose `status` is not the
   one the aggregate gives it, or that stores only one of the two instants. The job of a building
@@ -1162,8 +1248,10 @@ needs.
   construction. `save` writes only what differs between `loaded` and `next`: the station row when
   `lastSimulatedAt` moved, then building deletes, updates and inserts, then job deletes, updates
   and inserts (a new job of a building updates the row of the job it replaces, and the job of a
-  deleted building goes with it by cascade), then inventory deletes, updates and inserts, then the
-  `phase` of each trade trip that moved, and last, through the `Ledger` port, one
+  deleted building goes with it by cascade), then inventory deletes, updates and inserts, then
+  the mining operations: an update of each one whose phase, phase times, completion, quantities or
+  return reason changed, with `due_at` at the end of its phase, and an insert of each new one,
+  then the `phase` of each trade trip that moved, and last, through the `Ledger` port, one
   `transit_release` from transit to the wallet for each trip that left `outbound` with credits in
   transit, dated at its `arriveAt` (ADR-0009, section 6). Before it writes, it checks that the
   balances of `next` are those of `loaded` moved by exactly these releases, and it refuses a trip
@@ -1172,21 +1260,25 @@ needs.
   `next.lastSimulatedAt` as its `updated_at`: the instant the station was settled to, also for a
   change that the simulation dates earlier in the settled interval.
   `save` refuses a `next` that breaks an invariant, belongs to another station, moves the station
-  or moves `lastSimulatedAt` back. It trusts `loaded`: between the load and the save nothing else
+  or moves `lastSimulatedAt` back, and one that drops a loaded operation or changes what its
+  launch fixed (asteroid, launch instant, cargo capacity, flight time, launch estimates). It trusts `loaded`: between the load and the save nothing else
   may write the station's rows in that transaction. The composition root builds the one instance
   with the other station ports and the ledger it posts through (`createStationPorts`,
   `app-services.ts`), and services reach it as `AppServices.stationRepository`.
 - **Consumers.** The `settleStation` use case (section 6) is the one caller of `load` and `save`:
-  every read, command and station-scoped handler goes through it. The mining commands and
-  handlers still write their mining rows directly, after the settle has saved.
+  every read, command and station-scoped handler goes through it. The mining commands write the
+  asteroid units they moved directly, after the settle has saved.
 - **Tests.** `infra/station.repository.test.ts` runs against Postgres: a round trip through
   inserts, updates and deletes, and, by comparing the `xmin` of every row before and after,
   that a save writes exactly the rows that changed and nothing when the state is equal. It also
   checks that the largest safe amount round-trips, that an update keeps the row's consumption
   remainder and that the table refuses an amount or a remainder out of range. Its factory job
   tests round-trip a job of each status, check which job rows a save writes, and check that the
-  table refuses each row its checks forbid. `infra/factory-job-rows.test.ts` tests the mapping
-  without a database. `infra/station.repository.trips.test.ts` loads active trips and balances,
+  table refuses each row its checks forbid. Its mining tests load the active operations with
+  their template, check which operation rows a phase end, a completion and a launch write, and
+  check that a save that drops an operation or changes its launch is refused.
+  `infra/factory-job-rows.test.ts` tests the mapping without a database.
+  `infra/station.repository.trips.test.ts` loads active trips and balances,
   saves a phase with its release dated at the arrival, checks every refusal above and the checks
   of the trip tables, and `services/trade-trip-settle.test.ts` runs trips through the settle with
   the worker stopped and running.
@@ -1517,9 +1609,10 @@ every table, column, index and migration.
 Decided in [ADR-0003](adr/0003-station-settlement.md) and built by roadmap Phase 1: the clock and
 effective time (`P1-03`), event claiming (`P1-04`), the station lock (`P1-05`), the station
 aggregate and repository (`P1-06`), the simulation (`P1-07a`) and the use case with the wake event
-(`P1-07b`). The sequence covers building upgrades. Mining keeps its own events until `P5-09`: its
-commands and handlers settle the station first and then change their mining rows with direct
-writes, in the same transaction.
+(`P1-07b`). The sequence covers building upgrades, factory jobs and, since `P5-09`, mining: the
+simulation ends each mining phase at its own time, and the mining commands run as commands of the
+sequence. A mining command also writes the asteroid units it moved, after its station save, in
+the same transaction.
 
 Every code path that reads or changes a station runs the same five steps in one database
 transaction:
@@ -1528,7 +1621,9 @@ transaction:
 2. Load the station state.
 3. Remove the factory jobs that the config no longer runs, then simulate from
    `last_simulated_at` to the effective time, in the domain.
-4. Apply the command, if any, in the domain.
+4. Apply the command, if any, in the domain, then the factory start pass at the same instant. A
+   command that needs rows outside the aggregate, such as the asteroid of a mining command, reads
+   and locks them first, after the simulation (`prepareCommand`).
 5. Save the state and journal entries, and schedule one wake event at the next change.
 
 ```mermaid
@@ -1558,6 +1653,8 @@ sequenceDiagram
         S->>D: apply command to the settled state
         D-->>S: new state, or a typed error
         Note over S,DB: A typed error rolls back the whole transaction,<br/>the settle included
+        S->>D: runStartPass(new state, rules)
+        D-->>S: state with every pending job started or blocked
     end
 
     S->>D: nextChangeAt(state, rules)
@@ -1585,6 +1682,13 @@ Rules that go with the sequence:
 - **Time never moves back.** The settle works with `max(last_simulated_at, effectiveAt)`, so
   `last_simulated_at` only increases. A late event for a station that is already settled past its
   due time changes nothing.
+- **Every command ends with the start pass.** After a command the settle runs `runStartPass` at
+  the settle instant (ADR-0006, section 6): a job that the command placed as `pending` starts or
+  is blocked, and a blocked job that the command let start (inputs given back by a stop, a storage
+  level that raises the capacity) starts at once. So a stored state never holds a job that waits
+  for the start pass, and no command has to remember it. A rig's cargo needs no command: since
+  `P5-09` the return is a term of the simulation, which credits the cargo before the start pass
+  of the same instant.
 - **A rejected command saves nothing.** A typed error from the command rolls back the transaction,
   and the settle with it. The next settle computes the same state again.
 - **One wake event.** Each station has at most one `station.wake.v1` row in `domain_events`, due
@@ -1628,10 +1732,12 @@ in `infra/` and are built once by `createStationPorts` (`app-services.ts`):
 | `StationWakeSchedule` | 5    | `DrizzleStationWakeSchedule` (`infra/station-wake-schedule.ts`) | Upserts the station's wake row at `nextChangeAt`, resetting its processing columns, or deletes it (`docs/database.md`, `domain_events`). |
 
 A command is a `StationCommand`, a pure function `(settled, at) => state` applied at the settle
-instant. The build and upgrade commands are of this kind (section 4.4). The mining commands are
-not yet: they run in `andThen`, after the save, and write their mining rows directly; they write
-no row of the aggregate, so the saved state stays the station's state and the wake row stays
-right. Event handlers settle in the processor's transaction, which holds the station lock already
+instant, which the settle follows with the start pass. The build, upgrade and production commands
+are of this kind (sections 4.4 and 4.4a), and so, since `P5-09`, are the mining launch and
+recall: their preparation (`prepareCommand`) locks and reads the asteroid on the settled state,
+and the command adds or replaces the operation in the aggregate, so the rigs away that the power
+rules read and the next phase end in the wake row follow it. `andThen` then writes only the units
+the command moved on the asteroid. Event handlers settle in the processor's transaction, which holds the station lock already
 (`settleEventStation`, `services/domain-events/settle-before-handling.ts`). Between the load and the
 save only pure code runs, which is what the repository's `save` relies on.
 
@@ -1649,7 +1755,7 @@ the same transaction.
 
 ## 7. Future Work (Not Implemented Yet)
 
-- Factory production for players: the domain runs factory cycles (`P3-02`) and the repository
-  stores jobs (`P3-03`), but no route starts a job (`P3-04`).
+- Factory panels in the web client (`P3-06`): the production routes exist (section 4.4a), but no
+  screen calls them yet.
 - Building costs, prerequisites, level caps and configured durations, replacing the free build
   and the fixed 60-second upgrade.
