@@ -1,9 +1,11 @@
 # AGENT.md
 
 ## Project Mission
+
 Build **Beltwork** as a browser-based, cozy automation game to learn React, TypeScript, and Node.js.
 
 Iteration 1 goals:
+
 - Pure web UI (`HTML/CSS`, no canvas)
 - No websocket/push updates (state refreshes on page load/manual refresh)
 - Event-driven backend (no global game tick loop)
@@ -11,7 +13,9 @@ Iteration 1 goals:
 - Frictionless start: one-click guest start from login page
 
 ## Product Scope (Iteration 1)
+
 Implement only:
+
 - Station main UI
 - Create and upgrade buildings
 - Basic asteroid mining
@@ -19,11 +23,13 @@ Implement only:
 - Continuous production selection in factories
 
 Out of scope:
+
 - Market and multiplayer economy
 - Combat or fail states
 - Real-time notifications
 
 ## Identity and Authentication (Iteration 1)
+
 - Login page includes a `Start now` button for guest creation.
 - Missing/invalid cookie does not auto-create a new game.
 - Server sets a cookie with `player_id` (signed, `HttpOnly`, `Secure`, `SameSite=Lax`).
@@ -35,6 +41,7 @@ Out of scope:
 - Upgrading from guest to account must not reset progress.
 
 ## Architecture Constraints
+
 - Backend executes logic only:
   - On HTTP requests
   - On explicit domain events (e.g. building completed, mining completed)
@@ -42,6 +49,7 @@ Out of scope:
 - Never rely on per-second loops or in-memory ticking simulation.
 
 ## Recommended Stack
+
 - Frontend: React + TypeScript + Vite + Tailwind
 - Backend: Node.js + TypeScript + Fastify
 - Database: PostgreSQL
@@ -52,6 +60,7 @@ Out of scope:
 - NestJS: optional; not required for v1. Prefer Fastify for lower ceremony while learning core patterns.
 
 ## Engineering Rules
+
 - Keep domain logic deterministic and server-authoritative.
 - Store event timestamps in UTC and always compute with server time.
 - Make catch-up/idempotent logic safe to run repeatedly.
@@ -64,6 +73,7 @@ Out of scope:
   or migrations.
 
 ## Initial Module Boundaries
+
 - `apps/web`: React UI
 - `apps/api`: HTTP API + event processing (also owns the database schema and migrations)
 - `packages/game-config`: schemas, typed catalog and loader for `gameconfig/*.json`
@@ -71,6 +81,7 @@ Out of scope:
 - `packages/domain` (planned): shared types and pure simulation functions
 
 ## Definition of Done (v1)
+
 - First visit can start instantly via login page `Start now` button.
 - Missing cookie lands on login/start screen (no automatic new game creation).
 - Player can create station and view inventory.
@@ -81,13 +92,16 @@ Out of scope:
 - All above works after being offline and returning later.
 
 ## Non-Goals for v1
+
 - Perfect balancing
 - Real-time multiplayer
 - Advanced visuals
 - Market simulation
 
 ## Documentation
+
 Keep these files updated when scope changes:
+
 - `docs/beltwork_game_design_document.md`
 - `docs/architecture.md`
 - `docs/route.md`
@@ -98,6 +112,7 @@ Keep these files updated when scope changes:
 Significant design decisions are recorded as ADRs, see [`docs/adr/README.md`](docs/adr/README.md).
 
 ## Git LFS Asset Policy
+
 - Git LFS is used for game asset binaries.
 - Tracked extensions: `*.png`, `*.jpg`, `*.jpeg`, `*.webp`, `*.gif`, `*.psd`, `*.aseprite`, `*.wav`, `*.mp3`, `*.ogg`, `*.flac`, `*.mp4`, `*.webm`, `*.glb`, `*.gltf`, `*.fbx`, `*.obj`, `*.blend`, `*.ttf`, `*.otf`, `*.zip`, `*.7z`.
 - Policy: future commits only; no history rewrite/migration in this repo unless explicitly requested later.
