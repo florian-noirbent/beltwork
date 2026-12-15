@@ -95,4 +95,34 @@ describe('accountBalanceChanges', () => {
       { accountId: 'b2', change: -40 },
     ])
   })
+
+  it('adds amounts exactly when their running sum passes the largest safe integer', () => {
+    const largest = Number.MAX_SAFE_INTEGER
+    const postings = ledgerPostings(
+      [
+        movement('hub_sale', hub, transit, largest),
+        movement('hub_sale', hub, transit, 3),
+        movement('hub_sale', hub, transit, 1),
+        movement('hub_purchase', transit, hub, largest),
+      ],
+      accounts,
+    )
+    // Added as numbers, the transit postings give 5: 2^53 + 3 is not a number and rounds up.
+    expect(largest + 3 + 1 - largest).toBe(5)
+    expect(accountBalanceChanges(postings)).toEqual([
+      { accountId: 'a1', change: -4 },
+      { accountId: 'b1', change: 4 },
+    ])
+  })
+
+  it('refuses a net change that is not a safe integer', () => {
+    const postings = ledgerPostings(
+      [
+        movement('hub_sale', hub, transit, Number.MAX_SAFE_INTEGER),
+        movement('hub_sale', hub, transit, 1),
+      ],
+      accounts,
+    )
+    expectDomainError(() => accountBalanceChanges(postings), 'invalid_ledger_transaction')
+  })
 })

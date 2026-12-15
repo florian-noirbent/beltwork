@@ -159,6 +159,44 @@ describe.runIf(runDbTests)('DrizzleLedger', () => {
     expect(await db.$count(ledgerEntries)).toBe(0)
   })
 
+  it('keeps balances exact up to the largest safe integer, and refuses one above it', async () => {
+    await clearTestDatabase()
+    const largest = Number.MAX_SAFE_INTEGER
+    const playerId = await insertPlayer()
+    const { transit } = await db.transaction((tx) => ledger.openPlayerAccounts(tx, playerId))
+    const hub = await insertSystemAccount('hub')
+    const sale = (amount: number): LedgerMovement => ({
+      kind: 'hub_sale',
+      fromAccountId: hub,
+      toAccountId: transit.id,
+      amount,
+    })
+
+    // The running sum of the transit postings passes the largest safe integer; the net is 4.
+    await post([
+      sale(largest),
+      sale(3),
+      sale(1),
+      { kind: 'hub_purchase', fromAccountId: transit.id, toAccountId: hub, amount: largest },
+    ])
+    const sums = await pool.query<{ balance: string; entries: string }>(
+      `select a.balance::text, sum(e.amount)::text as entries
+         from accounts a join ledger_entries e on e.account_id = a.id
+         where a.id = $1 group by a.id`,
+      [transit.id],
+    )
+    expect(sums.rows).toEqual([{ balance: '4', entries: '4' }])
+
+    await post([sale(largest - 4)])
+    expect(await balanceOf(transit.id)).toBe(largest)
+    expect(await balanceOf(hub)).toBe(-largest)
+
+    await expect(post([sale(1)])).rejects.toMatchObject({
+      cause: { constraint: 'accounts_balance_safe_integer_chk' },
+    })
+    expect(await balanceOf(transit.id)).toBe(largest)
+  })
+
   it('has a database trigger that refuses an unbalanced transaction at commit', async () => {
     await clearTestDatabase()
     const treasury = await treasuryId()

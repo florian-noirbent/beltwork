@@ -127,15 +127,29 @@ export function ledgerPostings(
  * a transaction locks the accounts (ADR-0003, section 5, step 6). Ids are compared by UTF-16 code
  * units, the order of PostgreSQL's `uuid` comparison for the lowercase ids it returns.
  *
+ * The amounts are added as `bigint`: a sum of safe integers may pass through a value above
+ * `Number.MAX_SAFE_INTEGER`, where adding numbers rounds, and the balance would then differ from
+ * the sum of its entries.
+ *
  * @param postings Postings of one transaction.
  * @returns One change per account, in ascending account id.
+ * @throws DomainError `invalid_ledger_transaction` when the net change of an account is not a safe
+ *   integer, which no balance could take.
  */
 export function accountBalanceChanges(postings: readonly LedgerPosting[]): AccountBalanceChange[] {
-  const changes = new Map<string, number>()
+  const changes = new Map<string, bigint>()
   for (const posting of postings) {
-    changes.set(posting.accountId, (changes.get(posting.accountId) ?? 0) + posting.amount)
+    changes.set(posting.accountId, (changes.get(posting.accountId) ?? 0n) + BigInt(posting.amount))
   }
-  return [...changes.keys()]
-    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
-    .map((accountId) => ({ accountId, change: changes.get(accountId) ?? 0 }))
+  return [...changes.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([accountId, exactChange]) => {
+      const change = Number(exactChange)
+      if (!Number.isSafeInteger(change)) {
+        refuse(
+          `the net change of account ${accountId} is not a safe integer: ${String(exactChange)}`,
+        )
+      }
+      return { accountId, change }
+    })
 }
