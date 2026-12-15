@@ -235,9 +235,10 @@ each status code it sends. `docs/route.md` names the contract and schemas of eve
   carry answers `500` too. `docs/route.md` section 3 lists the table and the responses that are
   not the envelope.
 - Error layering: `ApiError` belongs to the HTTP edge: its codes are the contract's, and it knows
-  its status. Services throw it until roadmap item `P1-02`, which adds a pure domain error
-  (`{ code: string }`, with no status and no HTTP) in `packages/domain`. The API maps its codes to
-  `ApiError` codes at the HTTP edge; a domain code with no mapping answers `500 internal_error`.
+  its status. Services still throw it. The rules of `packages/domain` throw `DomainError`, a pure
+  error with a `code`, no status and no HTTP (section 4.11). `registerContractRoute` maps its code
+  to an `ApiError` code at the HTTP edge; a domain code with no mapping answers
+  `500 internal_error`.
 - Logging: the logger's `err` serializer (`utils/log-serializers.ts`) is pino's, except that the
   parameters of a failed Drizzle query (`DrizzleQueryError`, in its message, stack and `params`,
   also as the `cause` of the logged error) are replaced with `params: [redacted]`: they can hold a
