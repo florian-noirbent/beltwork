@@ -4,7 +4,8 @@ import { constructionCost, constructionDurationMs } from '../../construction/lev
 import { expectDomainError } from '../../test-support/expect-domain-error.js'
 import { quantityMap } from '../../test-support/quantity-map.js'
 import { assertStationState, type StationBuildingState, type StationState } from '../state.js'
-import { buildStationBuilding, resourceShortfall, type BuildingConstruction } from './build.js'
+import { buildStationBuilding, type BuildingConstruction } from './build.js'
+import { resourceShortfall } from './cost.js'
 
 // The fusion reactor and the refinery of gameconfig/buildings.json.
 const fusionReactor: BuildingConstruction = {
@@ -234,17 +235,5 @@ describe('buildStationBuilding', () => {
         }
       }),
     )
-  })
-})
-
-describe('resourceShortfall', () => {
-  it('lists the missing units in cost order and counts a resource without a row as 0', () => {
-    expect(
-      resourceShortfall(quantityMap([['metals', 50]]), { metals: 80, conductors: 30, water: 0 }),
-    ).toEqual({ metals: 30, conductors: 30 })
-  })
-
-  it('is empty when the inventory pays the cost', () => {
-    expect(resourceShortfall(quantityMap([['metals', 80]]), { metals: 80 })).toEqual({})
   })
 })

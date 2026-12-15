@@ -23,6 +23,8 @@ import {
   MAX_HUB_EXCLUSION_SHARE,
   rareAsteroidProfilesExist,
   REFERENCE_RULES,
+  startupBuildingPrerequisitesMet,
+  startupBuildingsExist,
   startupResourcesExist,
   statReferencesExist,
   type ReferenceRule,
@@ -78,6 +80,62 @@ describe(startupResourcesExist.name, () => {
     ).toEqual([
       `new-station.json at startup_resources[1].resource_key: unknown resource "gold" (not defined in resources.json; known: ${KNOWN_RESOURCES})`,
     ])
+  })
+})
+
+describe(startupBuildingsExist.name, () => {
+  it('reports a startup building that is not defined', () => {
+    expect(
+      issuesAfter(startupBuildingsExist, (config) =>
+        setAt(config, ['newStation', 'startup_buildings', 2, 'building_id'], 'shipyard'),
+      ),
+    ).toEqual([
+      `new-station.json at startup_buildings[2].building_id: unknown building "shipyard" (not defined in buildings.json; known: ${KNOWN_BUILDINGS})`,
+    ])
+  })
+
+  it('reports a startup level above the max level of the building', () => {
+    expect(
+      issuesAfter(startupBuildingsExist, (config) =>
+        setAt(config, ['newStation', 'startup_buildings', 2, 'level'], 9),
+      ),
+    ).toEqual([
+      'new-station.json at startup_buildings[2].level: scanner_survey level 9 is above its max_level 8',
+    ])
+  })
+})
+
+describe(startupBuildingPrerequisitesMet.name, () => {
+  it('reports a startup building whose prerequisite is not a startup building', () => {
+    expect(
+      issuesAfter(startupBuildingPrerequisitesMet, (config) =>
+        setAt(config, ['newStation', 'startup_buildings', 0, 'building_id'], 'refinery'),
+      ),
+    ).toEqual([
+      'new-station.json at startup_buildings[0].building_id: refinery requires life_support:1, which the startup buildings do not meet',
+    ])
+  })
+
+  it('reports a prerequisite whose startup building has too low a level', () => {
+    expect(
+      issuesAfter(startupBuildingPrerequisitesMet, (config) =>
+        setAt(
+          config,
+          ['buildings', 'buildings', 6, 'unlock_prereqs', 'buildings_required'],
+          ['scanner_survey:2'],
+        ),
+      ),
+    ).toEqual([
+      'new-station.json at startup_buildings[3].building_id: mining_docks requires scanner_survey:2, which the startup buildings do not meet',
+    ])
+  })
+
+  it('ignores a startup building that is not defined', () => {
+    expect(
+      issuesAfter(startupBuildingPrerequisitesMet, (config) =>
+        setAt(config, ['newStation', 'startup_buildings', 0, 'building_id'], 'shipyard'),
+      ),
+    ).toEqual([])
   })
 })
 

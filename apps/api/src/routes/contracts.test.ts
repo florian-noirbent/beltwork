@@ -27,7 +27,13 @@ import { registerErrorHandler } from '../http/error-handler.js'
 import { createTestServices } from '../test/createTestServices.js'
 import { bootstrapTestHubs } from '../test/hubFixtures.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
-import { insertBuilding, placeBuilding, readTestStationId } from '../test/stationFixtures.js'
+import {
+  insertBuilding,
+  placeBuilding,
+  readTestStationId,
+  setStationInventory,
+  TEST_UPGRADE_FUNDS,
+} from '../test/stationFixtures.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
 import { testGameCatalog } from '../test/testGameConfig.js'
@@ -700,9 +706,6 @@ describe('route contracts', () => {
         await build({ building_type: 'assembler', slot_index: 3 }, 'build-key'),
       )
       expect(reusedKey).toEqual({ error: 'idempotency_key_reused' })
-      // The construction finishes before the upgrades below.
-      clock.advance(10 * 60_000)
-
       const buildingId = built.buildings[0]?.id
       if (!buildingId) {
         throw new Error('expected the built building in the snapshot')
@@ -714,6 +717,15 @@ describe('route contracts', () => {
           headers: { cookie, ...idempotencyHeader(idempotencyKey) },
           payload,
         })
+      const upgradeRefusal = async (id: string) =>
+        expectContractResponse(
+          routes.upgradeBuilding,
+          409,
+          await upgrade(id, { action: 'upgrade' }),
+        )
+      expect(await upgradeRefusal(buildingId)).toEqual({ error: 'building_under_construction' })
+      // The construction finishes before the upgrades below.
+      clock.advance(10 * 60_000)
       expectContractResponse(
         routes.upgradeBuilding,
         400,
@@ -724,17 +736,30 @@ describe('route contracts', () => {
         404,
         await upgrade(unknownUuid, { action: 'upgrade' }),
       )
+      // What the build left does not pay for level 2 of life support.
+      expect(
+        expectContractResponse(
+          routes.upgradeBuilding,
+          409,
+          await upgrade(buildingId, { action: 'upgrade' }),
+        ),
+      ).toEqual({ error: 'insufficient_resources' })
+      await setStationInventory(built.id, { ...TEST_UPGRADE_FUNDS, water: 1_000 })
       const upgrading = expectContractResponse(
         routes.upgradeBuilding,
         200,
         await upgrade(buildingId, { action: 'upgrade' }),
       )
       expect(upgrading.buildings[0]?.status).toBe('upgrading')
-      expectContractResponse(
-        routes.upgradeBuilding,
-        409,
-        await upgrade(buildingId, { action: 'upgrade' }),
-      )
+      expect(await upgradeRefusal(buildingId)).toEqual({ error: 'building_already_upgrading' })
+      // Scanner and Survey at its max_level; the assembler without the refinery it requires; idle
+      // storage while life support upgrades.
+      const scannerId = await insertBuilding(built.id, 'scanner_survey', 4, 8)
+      const assemblerId = await insertBuilding(built.id, 'assembler', 5)
+      const storageId = await insertBuilding(built.id, 'storage', 6)
+      expect(await upgradeRefusal(scannerId)).toEqual({ error: 'max_level_reached' })
+      expect(await upgradeRefusal(assemblerId)).toEqual({ error: 'prerequisite_not_met' })
+      expect(await upgradeRefusal(storageId)).toEqual({ error: 'construction_queue_full' })
       // The key of the build, sent with another route.
       expectContractResponse(
         routes.upgradeBuilding,

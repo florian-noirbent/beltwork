@@ -40,6 +40,8 @@ Validation runs in two steps:
 2. Cross-file references, once every schema passes:
    - starting inventory, build costs, upkeep, blueprint inputs and outputs, and asteroid
      compositions name resources from `resources.json`;
+   - startup buildings name buildings from `buildings.json`, at a level each can reach, and meet
+     the prerequisites of each other at their levels;
    - building prerequisites name another building, at a level it can reach, without cycles;
    - blueprints run in a building from `buildings.json`, at a level it can reach, and that
      building has the `global_rules.speed_scaling_stat` stat;
@@ -120,9 +122,9 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
     whole unit, and takes `base_build_time_sec * time_multiplier_per_level ^ (n - 1)`, rounded up
     to a whole second ([ADR-0005](../docs/adr/0005-construction-rules.md)). The domain computes
     these values (`packages/domain/src/construction/`). The build route takes the cost and the time
-    of level 1 and checks the prerequisites; the station snapshot shows them for every building
-    the station can build. An upgrade is still free and takes a fixed 60 seconds set in the API
-    code, until roadmap item `P2-04`;
+    of level 1 and the upgrade route those of the next level; both check the prerequisites, and
+    the upgrade route also `max_level`. The station snapshot shows them for every building the
+    station can build and for the next level of every building it has;
   - power: `power_rules`, with `idle_kw` (the draw of the building while it is idle, zero or more)
     on every building, `active_kw_scale_per_level` on the factories and the rig dock, and
     `active_kw` on the rig dock only. Used by the power rules of the domain, as "Power, heat,
@@ -286,14 +288,41 @@ spread of 0.15.
 
 ### `new-station.json`: starting kit of a new station
 
+- `startup_buildings[]`: the pre-built core of a new station (roadmap decision D14), each with
+  `building_id` (building id), `slot_index` (a whole number of at least 1) and `level` (a whole
+  number of at least 1, at most the building's `max_level`). A building and a slot appear at most
+  once, and the startup buildings must meet each other's prerequisites at their levels. The API
+  also checks at boot that every slot is one of the 10 slots of a station (`STATION_SLOT_COUNT` of
+  the HTTP contract). Used by: station creation, which places each one built and idle. The core
+  is a fusion reactor, storage, a scanner and mining docks at level 1 (the scanner because the
+  docks require it), so a new player can send a rig at once. Only stations created after roadmap
+  item `P2-07` get it (roadmap section 3.8).
 - `startup_resources[]`: `resource_key` (resource id) and whole `amount`. Used by: station
-  creation.
+  creation. The kit pays for life support, the one building the refinery requires that the core
+  lacks, and its 200 water keep the reactor and life support burning until the first rig comes
+  home.
 - `starting_credits`: the starting grant, a whole number of credits of at least zero (10 000 by
   default). The treasury pays it into the wallet of every new player, as one `starting_grant`
   ledger transaction (ADR-0008). Zero opens the wallet with nothing in it and posts nothing. Used
   by: station creation. At the base prices of `hubs.json` (80 to 190 credits for a unit of water
   or metals) the default buys a few dozen units of a basic commodity, so a new player can trade
   before their first sale. The balancing pass (`P7-12`) may tune it.
+
+Pacing target of the starter station: a new player who mines and builds sensibly has a refinery
+within 20 minutes of the station's creation. The first-hour scenario
+(`packages/domain/test/scenarios/first-hour.test.ts`) plays that player on this folder's config:
+it builds life support at once from the kit, keeps its rig mining the most frequent asteroid
+template at the expected distance to the nearest one (559 map units for the common chondrite of
+the current belt), and builds the refinery as soon as it can pay for it. With the current values
+the refinery is ordered when the first rig comes home, about 13.7 minutes in, and built about 17
+minutes in. The station factor of `P4-04` does not change this: construction is not slowed, and
+the starter station, which has no radiators, runs its first factories at the efficiency floor.
+The target is the constant `REFINERY_BUDGET_MS` of that test and not a value of
+these files, since nothing in the game reads it. The kit and the target are a first iteration.
+The balancing pass (`P7-12`) owns both and may replace them. An earlier item that changes these
+files, such as the constraint pass (`P4-08`), keeps the scenario within the target and does not
+move it: a change that breaks the scenario is fixed in the same pull request (roadmap section
+3.2).
 
 ### `game_assets.json` and `page-assets.json`: standalone generated images
 

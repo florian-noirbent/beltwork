@@ -481,5 +481,47 @@ describe('the station factor in the simulation', () => {
     ).toMatchObject({ status: 'completed' })
     // With the assembler idle, 4 500 mhps: a factor of 944.
     expect(cycleMsOf(settled.state, 'b-refinery')).toBe(63_560)
+    // The batch entry is dated at the end of its fifth slowed cycle (P3-07).
+    expect(settled.journal).toEqual([
+      {
+        kind: 'factory_batch_finished',
+        occurredAt: START + 5 * 127_517,
+        buildingId: 'b-assembler',
+        buildingType: 'assembler',
+        blueprintId: 'assemble_emergency_coolant_pack',
+        cyclesCompleted: 5,
+      },
+    ])
+  })
+
+  it('writes the same journal entries with and without the fast path at the floor, wherever the settle stops', () => {
+    // No reactor and no radiators: every cycle runs at the floor of 250. A level 10 assembler
+    // takes polymer parts faster than the level 1 refinery makes them, so it blocks and resumes
+    // again and again, and the refinery's batch finishes and the carbon runs out (P3-07).
+    const placed = station(
+      [
+        storageBuilding(2),
+        factoryBuilding('refinery', 7, 1, pendingJob('refine_polymer_parts', { targetCycles: 40 })),
+        factoryBuilding('assembler', 8, 10, pendingJob('assemble_emergency_coolant_pack')),
+      ],
+      { carbon_materials: 600, water: 2_000 },
+    )
+    const started = runStartPass(placed, rules)
+    expect(stationEfficiency(started.state, rules).stationPermille).toBe(250)
+    expect(cycleMsOf(started.state, 'b-refinery')).toBe(248_000)
+    const end = START + 8 * 3_600_000
+
+    const fast = simulateStation(started.state, START, end, rules)
+
+    expect(fast).toEqual(simulateStationWithTerms(REPLAY_TERMS, started.state, START, end, rules))
+    const kinds = fast.journal.map((entry) => entry.kind)
+    expect(kinds).toContain('factory_batch_finished')
+    expect(kinds).toContain('factory_blocked')
+    for (const middle of [START + 248_000 - 1, START + 248_000, START + 3_600_000]) {
+      const first = simulateStation(started.state, START, middle, rules)
+      const second = simulateStation(first.state, middle, end, rules)
+      expect([...first.journal, ...second.journal]).toEqual(fast.journal)
+      expect(second.state).toEqual(fast.state)
+    }
   })
 })

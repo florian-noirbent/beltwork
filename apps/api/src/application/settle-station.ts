@@ -231,7 +231,8 @@ async function runSettleSteps<TTx>(
 
 /**
  * Step 4: the command, then the start pass at the settle instant. Returns the state and the
- * journal entries of the start pass (none until roadmap item `P3-07`).
+ * journal entries of the start pass: a `factory_blocked` entry for each job it blocked, such as a
+ * job the command placed without its inputs.
  */
 function applyCommand(
   command: StationCommand,

@@ -15,6 +15,7 @@ import {
 import { buildingDissipationMhps, buildingHeatMhps } from './heat.js'
 import { coveragePermille } from './permille.js'
 import { buildingDrawW, buildingGenerationW, isBuildingActive } from './power.js'
+import type { FactoryBatchFinishedEntry, FactoryBlockedEntry } from './journal.js'
 import type { FactoryBlueprint, FactoryBuildingRules, RecipeLine, StationRules } from './rules.js'
 import { stationRigsAway, type StationBuildingState, type StationState } from './state.js'
 import { exceedsCapacity, storageCapacityCm3, unitVolumeCm3, type StorageRules } from './storage.js'
@@ -181,6 +182,8 @@ export class FactoryFloor {
   private loads: FloorLoads | null = null
   /** The factor that `stationPermille` computed last, with the states it holds for. */
   private lastPermille: { states: number; permille: number } | null = null
+  /** The journal entries of the changes the floor applied, in the order it applied them. */
+  private readonly entries: (FactoryBatchFinishedEntry | FactoryBlockedEntry)[] = []
 
   private constructor(
     private readonly state: StationState,
@@ -232,8 +235,9 @@ export class FactoryFloor {
   /**
    * Step 2 of an instant for the factories: every cycle that ends at or before `at` adds its
    * outputs, with the remainder of each line, and counts as completed. A batch job that reaches its
-   * target becomes `completed` and drops its remainders (ADR-0006, section 3), and any other job is
-   * `pending` until the start pass.
+   * target becomes `completed` and drops its remainders (ADR-0006, section 3), with a
+   * `factory_batch_finished` journal entry dated at `at`, and any other job is `pending` until the
+   * start pass.
    *
    * @param at The instant being applied.
    */
@@ -256,6 +260,14 @@ export class FactoryFloor {
       if (job.original.targetCycles !== null && job.cyclesCompleted >= job.original.targetCycles) {
         job.status = 'completed'
         job.remainders.fill(0)
+        this.entries.push({
+          kind: 'factory_batch_finished',
+          occurredAt: at,
+          buildingId: job.building.id,
+          buildingType: job.building.buildingType,
+          blueprintId: job.original.blueprintId,
+          cyclesCompleted: job.cyclesCompleted,
+        })
       } else {
         job.status = 'pending'
       }
@@ -268,7 +280,9 @@ export class FactoryFloor {
    * cycle at `at`, in ascending slot order. A job does not start while the station is over
    * capacity (`storage_full`) or lacks an input (`missing_inputs`). A start takes all inputs of one
    * cycle at once, so an earlier building can leave too little for a later one. A job that cannot
-   * start is `blocked` with its reason.
+   * start is `blocked` with its reason. A job that becomes blocked, or whose blocked reason
+   * changes, gets a `factory_blocked` journal entry dated at `at`; a job that stays blocked for the
+   * same reason gets none.
    *
    * ADR-0007 checks the capacity at each job's turn. The floor checks it once, at the first job
    * that tries to start, which gives the same answer: a start only takes units, so it never brings
@@ -306,6 +320,14 @@ export class FactoryFloor {
         job.status = 'blocked'
         job.blockedReason = reason
         job.changed = true
+        this.entries.push({
+          kind: 'factory_blocked',
+          occurredAt: at,
+          buildingId: job.building.id,
+          buildingType: job.building.buildingType,
+          blueprintId: job.original.blueprintId,
+          reason,
+        })
       }
     }
   }
@@ -549,6 +571,17 @@ export class FactoryFloor {
     }
     const at = BigInt(this.at) + after
     return at <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(at) : null
+  }
+
+  /**
+   * The journal entries of the changes the floor applied since it was opened: a batch that
+   * finished and a job that became blocked, in the order they were applied, so in time order and,
+   * at one instant, the cycle ends before the start pass and each step in slot order.
+   *
+   * @returns A copy of the entries.
+   */
+  journal(): (FactoryBatchFinishedEntry | FactoryBlockedEntry)[] {
+    return [...this.entries]
   }
 
   /**

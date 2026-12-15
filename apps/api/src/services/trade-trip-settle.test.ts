@@ -27,7 +27,7 @@ const ARRIVE_AT = T0 + LEG_MS
 const RETURN_AT = T0 + 2 * LEG_MS
 const STARTING_CREDITS = 10_000
 /** Water of the starting kit (`gameconfig/new-station.json`). */
-const STARTING_WATER = 100
+const STARTING_WATER = 200
 
 /** The lines of ADR-0009, section 10: they leave 22 909 credits in transit and buy 200 water. */
 const LINES: readonly TradeTripLine[] = [

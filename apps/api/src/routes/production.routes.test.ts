@@ -1,4 +1,8 @@
-import type { StationSnapshotResponse } from '@beltwork/contracts'
+import type {
+  JournalEvent,
+  JournalEventsResponse,
+  StationSnapshotResponse,
+} from '@beltwork/contracts'
 import { simulateStation, type StationState } from '@beltwork/domain'
 import { and, eq } from 'drizzle-orm'
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify'
@@ -131,6 +135,46 @@ async function setAmount(pilot: Pilot, resourceKey: string, amount: number): Pro
 /** Loads the station aggregate as the repository stores it. */
 function loadStation(services: AppServices, stationId: string): Promise<StationState | null> {
   return services.db.transaction((tx) => services.stationRepository.load(tx, stationId))
+}
+
+/**
+ * A pilot whose refinery runs Polymer Forming on carbon for 250 cycles (about 17 hours at the
+ * floor of the station factor, since the starter station has no radiators), feeding an assembler
+ * batch of 60 coolant packs.
+ */
+async function startChain(
+  app: FastifyInstance,
+): Promise<{ pilot: Pilot & { refineryId: string }; assemblerId: string }> {
+  const pilot = await refineryPilot(app)
+  const assemblerId = await place(pilot, 'assembler', ASSEMBLER_SLOT)
+  await setAmount(pilot, 'carbon_materials', 2_500)
+  await setAmount(pilot, 'water', 1_000)
+  await startProduction(app, pilot, pilot.refineryId, {
+    blueprint_id: 'refine_polymer_parts',
+    mode: 'continuous',
+  })
+  await startProduction(app, pilot, assemblerId, {
+    blueprint_id: 'assemble_emergency_coolant_pack',
+    mode: 'batch',
+    batch_count: 60,
+  })
+  return { pilot, assemblerId }
+}
+
+/** The first page of the pilot's journal, newest first, of the given event types or of all. */
+async function readJournal(
+  app: FastifyInstance,
+  pilot: Pilot,
+  eventTypes?: string,
+): Promise<JournalEvent[]> {
+  const response = await app.inject({
+    method: 'GET',
+    url: '/v1/journal/events',
+    query: eventTypes === undefined ? {} : { event_type: eventTypes },
+    headers: { cookie: pilot.cookie },
+  })
+  expect(response.statusCode).toBe(200)
+  return response.json<JournalEventsResponse>().events
 }
 
 describe('production routes', () => {
@@ -287,15 +331,10 @@ describe('production routes', () => {
       const { app, clock } = buildApp()
       const pilot = await refineryPilot(app)
       const assemblerId = await place(pilot, 'assembler', ASSEMBLER_SLOT)
-      // Only enough water for one of the two jobs. The refinery reaches level 2 for coolant cells.
+      // Only enough water for one of the two jobs. The refinery is at level 2 for coolant cells.
       await setAmount(pilot, 'water', 14)
       await setAmount(pilot, 'polymer_parts', 6)
-      await app.inject({
-        method: 'PATCH',
-        url: `/v1/station/buildings/${pilot.refineryId}`,
-        headers: { cookie: pilot.cookie },
-        payload: { action: 'upgrade' },
-      })
+      await pool.query('update station_buildings set level = 2 where id = $1', [pilot.refineryId])
       clock.advance(60_000)
       await startProduction(app, pilot, pilot.refineryId, {
         blueprint_id: 'refine_coolant_cells',
@@ -325,21 +364,7 @@ describe('production routes', () => {
     async () => {
       await clearTestDatabase()
       const { app, services, clock } = buildApp()
-      const pilot = await refineryPilot(app)
-      const assemblerId = await place(pilot, 'assembler', ASSEMBLER_SLOT)
-      // Carbon for 250 refinery cycles (about 17 hours at the floor), feeding a batch of 60 coolant
-      // packs.
-      await setAmount(pilot, 'carbon_materials', 2_500)
-      await setAmount(pilot, 'water', 1_000)
-      await startProduction(app, pilot, pilot.refineryId, {
-        blueprint_id: 'refine_polymer_parts',
-        mode: 'continuous',
-      })
-      await startProduction(app, pilot, assemblerId, {
-        blueprint_id: 'assemble_emergency_coolant_pack',
-        mode: 'batch',
-        batch_count: 60,
-      })
+      const { pilot, assemblerId } = await startChain(app)
       const started = await loadStation(services, pilot.stationId)
       if (!started) {
         throw new Error('no station')
@@ -373,6 +398,54 @@ describe('production routes', () => {
         ...expected,
         lastSimulatedAt: START_MS + DAY_MS,
       })
+    },
+  )
+
+  it.runIf(runDbTests)(
+    'journals the changes of a day offline, not the cycles: a handful of entries',
+    async () => {
+      await clearTestDatabase()
+      const { app, clock } = buildApp()
+      const { pilot } = await startChain(app)
+
+      clock.advance(DAY_MS)
+      await readStation(app, pilot)
+      const factoryEntries = await readJournal(
+        app,
+        pilot,
+        'station.factory.batch.finished.v1,station.factory.blocked.v1',
+      )
+
+      // 310 cycles ran. The assembler waited for the first polymer parts, its batch finished, and
+      // the refinery ran out of carbon; newest first.
+      expect(
+        factoryEntries.map(({ event_type, importance, description }) => ({
+          event_type,
+          importance,
+          description,
+        })),
+      ).toEqual([
+        {
+          event_type: 'station.factory.blocked.v1',
+          importance: 'warning',
+          description: 'Refinery stopped Polymer Forming: missing inputs.',
+        },
+        {
+          event_type: 'station.factory.batch.finished.v1',
+          importance: 'important',
+          description: 'Assembler finished its batch of Emergency Coolant Pack: 60 cycles.',
+        },
+        {
+          event_type: 'station.factory.blocked.v1',
+          importance: 'warning',
+          description: 'Assembler stopped Emergency Coolant Pack: missing inputs.',
+        },
+      ])
+      expect(factoryEntries.at(-1)?.occurred_at).toBe(TEST_CLOCK_START.toISOString())
+      const sinceStart = (await readJournal(app, pilot)).filter(
+        (entry) => Date.parse(entry.occurred_at) > START_MS,
+      )
+      expect(sinceStart).toHaveLength(2)
     },
   )
 

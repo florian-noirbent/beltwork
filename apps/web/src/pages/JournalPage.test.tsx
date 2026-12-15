@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import {
   buildJournalEvent,
@@ -202,6 +202,43 @@ describe('JournalPage', () => {
           ?.includes('station.trade.trip.arrived.v1'),
       ),
     ).toBe(true)
+  })
+
+  it('labels factory entries and filters on the factory event types', async () => {
+    const fetchSpy = vi.spyOn(window, 'fetch').mockImplementation(async () =>
+      journalEventsPageResponse({
+        events: [
+          {
+            id: fixtureId(7),
+            event_type: 'station.factory.blocked.v1',
+            importance: 'warning',
+            description: 'Refinery stopped Metal Plating: missing inputs.',
+            occurred_at: '2026-03-12T18:45:00.000Z',
+          },
+        ],
+        next_cursor: null,
+      }),
+    )
+
+    render(<JournalPage />)
+
+    const entry = await screen.findByText(/refinery stopped metal plating: missing inputs/i)
+    expect(within(entry.closest('article')!).getByText('Factory blocked')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /^batch finished$/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^factory blocked$/i }))
+
+    await waitFor(() =>
+      expect(
+        fetchSpy.mock.calls.some(
+          ([input]) =>
+            new URL(String(input)).searchParams.get('event_type') ===
+            'station.factory.batch.finished.v1,station.factory.blocked.v1',
+        ),
+      ).toBe(true),
+    )
+    expect(
+      screen.getByText(/filtered archive: batch finished \+ factory blocked/i),
+    ).toBeInTheDocument()
   })
 
   it('loads more older entries without replacing the existing archive', async () => {

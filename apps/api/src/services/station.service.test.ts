@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LedgerTransaction } from '../application/ports/ledger.js'
-import { asteroid, stationInventory, stations } from '../db/schema.js'
+import { asteroid, stationBuildings, stationInventory, stations } from '../db/schema.js'
 import type { Database } from '../db/client.js'
 import { mapRules } from '../map/config.js'
 import { createTestServices } from '../test/createTestServices.js'
 import { TEST_CLOCK_START } from '../test/testClock.js'
-import { testGameCatalog } from '../test/testGameConfig.js'
+import { repositoryGameConfig } from '../test/testGameConfig.js'
 import { createTestLogger } from '../test/testLogger.js'
 
 vi.mock('@beltwork/domain', async (importOriginal) => ({
@@ -32,6 +32,7 @@ function createFakeDb(options: FakeDbOptions) {
       spawnedAt: Date
       lastSimulatedAt: Date
     } | null
+    insertedBuildingValues: Array<Record<string, unknown>> | null
     insertedInventoryValues: Array<{
       stationId: string
       resourceKey: string
@@ -39,6 +40,7 @@ function createFakeDb(options: FakeDbOptions) {
     }> | null
   } = {
     insertedStationValues: null,
+    insertedBuildingValues: null,
     insertedInventoryValues: null,
   }
 
@@ -98,6 +100,15 @@ function createFakeDb(options: FakeDbOptions) {
         }
       }
 
+      if (table === stationBuildings) {
+        return {
+          values(payload: Array<Record<string, unknown>>) {
+            captures.insertedBuildingValues = payload
+            return Promise.resolve([])
+          },
+        }
+      }
+
       if (table === stationInventory) {
         return {
           values(payload: Array<{ stationId: string; resourceKey: string; amount: number }>) {
@@ -151,7 +162,7 @@ describe('createStationForPlayer', () => {
     vi.clearAllMocks()
   })
 
-  it('uses map placement result for station insert and seeds startup inventory', async () => {
+  it('uses map placement result for station insert and seeds startup buildings and inventory', async () => {
     const { db, captures } = createFakeDb({
       stationPoints: [{ x: 100, y: 100 }],
       asteroidPoints: [{ x: 1000, y: 1000 }],
@@ -164,7 +175,11 @@ describe('createStationForPlayer', () => {
     })
 
     const { ledger, posted, openedFor } = createFakeLedger()
-    const stationId = await createStationForPlayer(createTestServices({ db, ledger }), 'player-1')
+    // The repository's config, whose new station has its startup buildings (test/testGameConfig.ts).
+    const stationId = await createStationForPlayer(
+      createTestServices({ ...repositoryGameConfig, db, ledger }),
+      'player-1',
+    )
 
     expect(stationId).toBe('st-new')
     expect(captures.insertedStationValues).toEqual({
@@ -176,7 +191,7 @@ describe('createStationForPlayer', () => {
     })
 
     expect(findPointWithFallback).toHaveBeenCalledTimes(1)
-    const map = mapRules(testGameCatalog)
+    const map = mapRules(repositoryGameConfig.catalog)
     expect(vi.mocked(findPointWithFallback).mock.calls[0]?.[0]).toMatchObject({
       worldBounds: map.worldBounds,
       maxAttempts: 5000,
@@ -191,8 +206,21 @@ describe('createStationForPlayer', () => {
       random01: Math.random,
     })
 
+    expect(captures.insertedBuildingValues).toEqual(
+      repositoryGameConfig.catalog.config.newStation.startup_buildings.map((building) => ({
+        stationId: 'st-new',
+        buildingType: building.building_id,
+        slotIndex: building.slot_index,
+        level: building.level,
+        status: 'idle',
+        createdAt: TEST_CLOCK_START,
+        updatedAt: TEST_CLOCK_START,
+      })),
+    )
+    expect(captures.insertedBuildingValues).not.toHaveLength(0)
+
     expect(captures.insertedInventoryValues).toEqual(
-      testGameCatalog.config.newStation.startup_resources.map((resource) => ({
+      repositoryGameConfig.catalog.config.newStation.startup_resources.map((resource) => ({
         stationId: 'st-new',
         resourceKey: resource.resource_key,
         amount: resource.amount,
@@ -208,7 +236,7 @@ describe('createStationForPlayer', () => {
             kind: 'starting_grant',
             fromAccountId: 'acc-treasury',
             toAccountId: 'acc-wallet',
-            amount: testGameCatalog.config.newStation.starting_credits,
+            amount: repositoryGameConfig.catalog.config.newStation.starting_credits,
           },
         ],
       },
@@ -237,7 +265,7 @@ describe('createStationForPlayer', () => {
     )
   })
 
-  it('returns existing station id when insert conflicts and skips startup inventory and wallet', async () => {
+  it('returns existing station id when insert conflicts and skips startup buildings, inventory and wallet', async () => {
     const { db, captures } = createFakeDb({
       stationPoints: [],
       asteroidPoints: [],
@@ -254,6 +282,7 @@ describe('createStationForPlayer', () => {
     const stationId = await createStationForPlayer(createTestServices({ db, ledger }), 'player-3')
 
     expect(stationId).toBe('st-existing')
+    expect(captures.insertedBuildingValues).toBeNull()
     expect(captures.insertedInventoryValues).toBeNull()
     expect(openedFor).toEqual([])
     expect(posted).toEqual([])

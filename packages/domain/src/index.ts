@@ -119,12 +119,17 @@ export {
 } from './station/storage.js'
 export {
   buildStationBuilding,
-  resourceShortfall,
   type BuildOrder,
   type BuildRefusal,
   type BuildResult,
   type BuildingConstruction,
 } from './station/commands/build.js'
+export { debitCost, resourceShortfall } from './station/commands/cost.js'
+export {
+  upgradeStationBuilding,
+  type UpgradeRefusal,
+  type UpgradeResult,
+} from './station/commands/upgrade.js'
 export {
   buildingDrawW,
   buildingGenerationW,
@@ -172,6 +177,8 @@ export {
 export type {
   BuildingConstructionCompletedEntry,
   BuildingUpgradeCompletedEntry,
+  FactoryBatchFinishedEntry,
+  FactoryBlockedEntry,
   StationJournalEntry,
   TradeTripArrivedEntry,
   TradeTripReturnedEntry,
