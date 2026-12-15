@@ -124,7 +124,7 @@ Crew mood has no rules yet and is not part of the MVP (roadmap section 15).
 
 Each building has a level that can be upgraded individually. There is no station level: a building's level is capped by its own maximum level and by the levels of the buildings it requires (decision D5, [ADR-0005](adr/0005-construction-rules.md)). The life support gate on factories adds a further cap (`P4-05`).
 
-Constructing a building and upgrading it cost resources and time, and both grow with the level. Credits are never a building cost. A station runs one construction job at a time, whether it constructs a new building or upgrades a built one (decision D4).
+Constructing a building and upgrading it cost resources and time, and both grow with the level. Credits are never a building cost. A station runs one construction job at a time, whether it constructs a new building or upgrades a built one (decision D4). A running construction or upgrade may be cancelled before it finishes, and its full cost comes back: a cancelled construction frees its slot, and a cancelled upgrade leaves the building at its level.
 
 - Fusion reactor - produce power for all other buildings - consume water at a constant rate - level up: more power. Without water it still supplies a smaller baseline that always covers the buildings other than the factories with one rig out, so a lack of power never keeps a station whose owner was away from sending a rig for water (decision D17)
 
@@ -144,7 +144,7 @@ Constructing a building and upgrading it cost resources and time, and both grow 
 
 - Trade Dock - sends freighters to the trading hubs and to the Aldrin Cycler - level up: more freighters, lower commission (down to a floor), and from a set level deliveries to planetary contracts (section 7.4)
 
-  > **D22, open.** A station needs a Trade Dock to trade, and the dock provides the freighters and sets the commission ([ADR-0009](adr/0009-hub-markets.md)). The alternative is no building and one freighter for every station.
+  > **D22, built by `P6-07`.** A station needs a Trade Dock to trade, and the dock provides the freighters and sets the commission ([ADR-0009](adr/0009-hub-markets.md), section 7). `buildings.json` gives its freighter (cargo and speed), and at each level the number of freighters that can fly at once and the commission rate on sales, which never rises with the level. The commission of a sale is never below `min_commission_rate` of `hubs.json` (section 7.3). Like every building, it costs resources and time, never credits. It is not part of the starting station, and its first level is cheap enough to build in the first session, after the refinery. The choice is a recommended default that the owner has not confirmed; the alternative is no building and one freighter for every station.
 
 - Radiators - remove the station's heat - level up: more cooling. When the station makes more heat than they remove, the factories slow down. Nothing stops (decision D6)
 

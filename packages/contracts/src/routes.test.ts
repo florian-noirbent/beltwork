@@ -114,7 +114,7 @@ describe('apiRoutes', () => {
   })
 
   it('accepts only the declared codes for each error status', () => {
-    const notFound = declaredSchema(apiRoutes.station.upgradeBuilding, 404)
+    const notFound = declaredSchema(apiRoutes.station.updateBuilding, 404)
     expect(notFound?.safeParse({ error: 'building_not_found' }).success).toBe(true)
     expect(notFound?.safeParse({ error: 'asteroid_not_found' }).success).toBe(false)
     expect(notFound?.safeParse({ error: 'building_not_found', extra: true }).success).toBe(false)
@@ -196,7 +196,7 @@ describe('apiRoutes', () => {
     const idempotent = routes.filter(({ route }) => route.idempotent === true)
     expect(idempotent.map(({ name }) => name)).toEqual([
       'station.createBuilding',
-      'station.upgradeBuilding',
+      'station.updateBuilding',
       'production.startProduction',
       'production.stopProduction',
       'mining.startOperation',

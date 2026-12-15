@@ -28,7 +28,9 @@ documents that match the code matter as much as features.
   level. Building or upgrading takes the cost of the level it reaches from the station's
   inventory, needs the building's prerequisites and a free construction queue (one job per
   station), and completes after the time of that level in the config, when the station is next
-  settled.
+  settled. The API cancels a running construction or upgrade with a full refund
+  (`PATCH /v1/station/buildings/:buildingId` with `{ "action": "cancel" }`); the web client has no
+  cancel button yet (`P2-06`).
 - **Map and mining.** The shared map is a canvas scene of the belt, with every station and
   asteroid. A player can scan an asteroid, send mining rigs from the mining docks (the docks level
   sets how many rigs can be out at once), and recall a rig. A rig flies out, mines, flies back,

@@ -187,6 +187,28 @@ describe('buildingsConfigSchema', () => {
     ])
   })
 
+  it('accepts a freighter with whole cargo and a positive speed, and rejects other values', () => {
+    const dock = (file: object): number =>
+      (getAt(file, ['buildings']) as Array<{ id: string }>).findIndex(
+        (building) => building.id === 'trade_dock',
+      )
+    const valid = realFile('buildings')
+    expect(getAt(valid, ['buildings', dock(valid), 'operational_rules', 'freighter'])).toBeDefined()
+    expect(issuesOf(buildingsConfigSchema, valid)).toEqual([])
+
+    const invalid = realFile('buildings')
+    const index = dock(invalid)
+    const freighter = ['buildings', index, 'operational_rules', 'freighter']
+    setAt(invalid, [...freighter, 'cargo_units'], 0.5)
+    setAt(invalid, [...freighter, 'move_speed_units_per_min'], 0)
+    setAt(invalid, [...freighter, 'mining_speed_units_per_min'], 60)
+    expect(issuesOf(buildingsConfigSchema, invalid)).toEqual([
+      `buildings[${String(index)}].operational_rules.freighter.cargo_units: Invalid input: expected int, received number`,
+      `buildings[${String(index)}].operational_rules.freighter.move_speed_units_per_min: Too small: expected number to be >0`,
+      `buildings[${String(index)}].operational_rules.freighter: Unrecognized key: "mining_speed_units_per_min"`,
+    ])
+  })
+
   it('requires station_constraints with a storage capacity stat id', () => {
     const missing = realFile('buildings')
     deleteAt(missing, ['station_constraints'])
@@ -645,6 +667,38 @@ describe('hubsConfigSchema', () => {
     expect(issuesOf(hubsConfigSchema, file)).toEqual([
       `defaults.spread: ${message}`,
       `hubs[0].commodities[0].spread: ${message}`,
+    ])
+  })
+
+  it('sets no commission floor in the first values', () => {
+    expect(hubsConfigSchema.parse(realFile('hubs')).min_commission_rate).toBe(0)
+  })
+
+  it.each([0, 0.05, 0.999])('accepts a min_commission_rate of %s', (rate) => {
+    const file = realFile('hubs')
+    setAt(file, ['min_commission_rate'], rate)
+    expect(issuesOf(hubsConfigSchema, file)).toEqual([])
+  })
+
+  it.each([
+    [-0.01, 'Too small: expected number to be >=0'],
+    [1, 'must be below 1'],
+    [1.5, 'must be below 1'],
+  ])('rejects a min_commission_rate of %s', (rate, message) => {
+    const file = realFile('hubs')
+    setAt(file, ['min_commission_rate'], rate)
+    expect(issuesOf(hubsConfigSchema, file)).toEqual([`min_commission_rate: ${message}`])
+  })
+
+  it('requires min_commission_rate and the two Trade Dock stat names', () => {
+    const file = realFile('hubs')
+    deleteAt(file, ['min_commission_rate'])
+    deleteAt(file, ['freighter_slot_stat'])
+    setAt(file, ['commission_rate_stat'], 'Commission')
+    expect(issuesOf(hubsConfigSchema, file)).toEqual([
+      'min_commission_rate: Invalid input: expected number, received undefined',
+      'freighter_slot_stat: Invalid input: expected string, received undefined',
+      'commission_rate_stat: must be a lowercase snake_case id (a-z, 0-9, _)',
     ])
   })
 

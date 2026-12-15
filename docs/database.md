@@ -90,7 +90,7 @@ clause.
   station row and holds it until the transaction ends. It is the only way to take the station
   lock. The settle sequence takes it as its first lock (step 1 of ADR-0003, through the
   `StationTransactions` port), so every read of `GET /v1/station` and `GET /v1/wallet` and every
-  build, upgrade, mining launch and recall takes it first. The deletion of a guest at logout takes
+  build, upgrade, cancel, mining launch and recall takes it first. The deletion of a guest at logout takes
   it before it deletes the player's row and, with it, the station. The event processor takes it as
   the first statement of the transaction of each station-scoped event. Two transactions
   for one station therefore run one after the other, and transactions for different stations run
@@ -344,6 +344,10 @@ existing players only through `npm run db:reset`, which wipes them.
 
 The row keeps its timer past `finish_at` until the next settle of the station completes the
 construction or upgrade: it raises `level` by 1, clears both instants and sets `status` to `idle`.
+The cancel command (roadmap item `P2-05`) ends a job before its `finish_at`: it deletes a
+`constructing` row, which frees its slot and its type, and sets an `upgrading` row back to `idle`
+at its level with both instants cleared. No column stores the cost a job took: the refund is
+computed from `gameconfig/buildings.json` ([ADR-0005](adr/0005-construction-rules.md)).
 Every read settles first, so no response shows such a row as `constructing` or `upgrading`. The
 station repository writes `status` from the aggregate (`stationBuildingStatus` of
 `@beltwork/domain`) and refuses to load a row whose `status` does not match its level and timer.

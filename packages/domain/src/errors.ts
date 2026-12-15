@@ -18,8 +18,9 @@
  *   the database, so this is a bug.
  * - `invalid_trade_input`: a trade line or a quote was given a quantity that is not a whole number
  *   of at least 1, a price limit that is not a whole number of at least zero, a commission rate
- *   outside `[0, 1)`, or the same commodity twice in one trip. The request contract rules these
- *   out, so this is a bug too.
+ *   outside `[0, 1)` (also when `saleCommissionRate` computes one from the Trade Dock rules), or the
+ *   same commodity twice in one trip. The request contract and the config checks rule these out,
+ *   so this is a bug too.
  * - `invalid_contract_input`: a contract or cycler rule was given an input out of range: an instant
  *   that is not a whole number of milliseconds or lies outside the week it is read in, an interval
  *   that is not a contract week, world bounds that are empty, an edge margin outside `[0, 500)`
@@ -39,7 +40,9 @@
  *   not whole milliseconds, an unknown blocked reason, or a job left `pending` without the start
  *   pass). The simulation also throws it for a factory job whose blueprint the station rules do not
  *   run in its building, which the settle removes with `removeUnrunnableFactoryJobs` after the load,
- *   and the upgrade command (`upgradeStationBuilding`) for a building whose type has no definition.
+ *   the upgrade command (`upgradeStationBuilding`) and the cancel command
+ *   (`cancelStationConstruction`) for a building whose type has no definition, and the cancel
+ *   command for a job that finished by the settle instant, which a settled state does not hold.
  *   The state comes from the database or from a domain rule, so this is a bug.
  * - `invalid_quantity`: a quantity rule (`toQuantity`, `addQuantities`, `subtractQuantities`,
  *   `consumeContinuously`) was given or would produce an amount that is not a whole number of

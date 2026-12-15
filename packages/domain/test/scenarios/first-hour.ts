@@ -35,8 +35,9 @@ import {
  * station changes, does two things in this order:
  *
  * 1. builds the next building of its plan as soon as the station can pay for it and its queue is
- *    free. The plan is the target building after every building it requires that the station
- *    lacks, prerequisites first (`buildPlan`);
+ *    free. The plan is each target building in turn, after every building it requires that the
+ *    station lacks, prerequisites first (`buildPlan`). Roadmap item `P6-07` added the list of
+ *    targets, so that one run can reach the refinery and then the Trade Dock;
  * 2. sends every free rig to the asteroid it mines (`ScenarioAsteroid`).
  *
  * Time then runs to the station's next change (`nextChangeAt`) with `simulateStation`, which flies
@@ -79,10 +80,15 @@ export type ScenarioAction =
 /** How a scenario run ended. */
 export interface ScenarioResult {
   /**
-   * Milliseconds from the start until the target building is built (reaches level 1), or `null`
-   * when it is not built within the horizon.
+   * Milliseconds from the start until every target building is built (reaches level 1), or `null`
+   * when one is not built within the horizon.
    */
   readonly targetBuiltAfterMs: number | null
+  /**
+   * Milliseconds from the start until each building of the plan was built, by building id. A
+   * building that was not built within the horizon is missing.
+   */
+  readonly builtAfterMs: ReadonlyMap<string, number>
   /** The player's actions, in time order. */
   readonly actions: readonly ScenarioAction[]
   /** Launches the station refused, by code, for a report that explains a slow run. */
@@ -93,8 +99,8 @@ export interface ScenarioResult {
 
 /** What one scenario run plays. */
 export interface ScenarioOptions {
-  /** Building to reach, such as `refinery`. */
-  readonly target: string
+  /** Buildings to reach, in order, such as `['refinery', 'trade_dock']`. */
+  readonly targets: readonly string[]
   /** Simulated time after which the run stops, in milliseconds. */
   readonly horizonMs: number
 }
@@ -219,20 +225,22 @@ export function newScenarioStation(config: DeepReadonly<GameConfig>): StationSta
 }
 
 /**
- * The buildings to build, in order, to reach `target` from a station: every building that the
- * target requires and the station lacks, each after its own missing prerequisites, then the
- * target. Only level 1 prerequisites are supported: the scenario does not upgrade.
+ * The buildings to build, in order, to reach each target from a station: for each target in turn,
+ * every building that it requires and that neither the station nor the plan so far has, each after
+ * its own missing prerequisites, then the target. Only level 1 prerequisites are supported: the
+ * scenario does not upgrade.
  *
  * @param config The game config.
  * @param station The station at the start.
- * @param target Building to reach.
- * @returns Building ids, prerequisites first, the target last. Empty when the station has it.
+ * @param targets Buildings to reach, in order.
+ * @returns Building ids, prerequisites first, the last target last. Empty when the station has
+ *   every target.
  * @throws Error for an unknown building or a prerequisite above level 1.
  */
 export function buildPlan(
   config: DeepReadonly<GameConfig>,
   station: StationState,
-  target: string,
+  targets: readonly string[],
 ): string[] {
   const plan: string[] = []
   const visit = (buildingType: string): void => {
@@ -257,16 +265,16 @@ export function buildPlan(
     }
     plan.push(buildingType)
   }
-  visit(target)
+  targets.forEach(visit)
   return plan
 }
 
 /**
- * Plays the scenario: the player of this module, on a new station, until the target building is
+ * Plays the scenario: the player of this module, on a new station, until every target building is
  * built or the horizon passes.
  *
  * @param config The game config.
- * @param options The target and the horizon.
+ * @param options The targets and the horizon.
  * @returns How the run ended.
  */
 export function playFirstHour(
@@ -279,7 +287,8 @@ export function playFirstHour(
   const end = SCENARIO_START_MS + options.horizonMs
 
   let station = newScenarioStation(config)
-  const plan = buildPlan(config, station, options.target)
+  const plan = buildPlan(config, station, options.targets)
+  const builtAfterMs = new Map<string, number>()
   const actions: ScenarioAction[] = []
   const refusedLaunches: MiningLaunchRefusal['code'][] = []
   let asteroidCount = 1
@@ -288,8 +297,19 @@ export function playFirstHour(
 
   for (;;) {
     const at = station.lastSimulatedAt
-    if (findBuiltStationBuilding(station, options.target)) {
-      return { targetBuiltAfterMs: at - SCENARIO_START_MS, actions, refusedLaunches, station }
+    for (const buildingType of plan) {
+      if (!builtAfterMs.has(buildingType) && findBuiltStationBuilding(station, buildingType)) {
+        builtAfterMs.set(buildingType, at - SCENARIO_START_MS)
+      }
+    }
+    if (options.targets.every((target) => findBuiltStationBuilding(station, target))) {
+      return {
+        targetBuiltAfterMs: at - SCENARIO_START_MS,
+        builtAfterMs,
+        actions,
+        refusedLaunches,
+        station,
+      }
     }
 
     const nextBuilding = plan.find((buildingType) => !findStationBuilding(station, buildingType))
@@ -338,7 +358,7 @@ export function playFirstHour(
 
     const next = nextChangeAt(station, rules)
     if (next === null || next > end) {
-      return { targetBuiltAfterMs: null, actions, refusedLaunches, station }
+      return { targetBuiltAfterMs: null, builtAfterMs, actions, refusedLaunches, station }
     }
     if (next <= at) {
       throw new Error(`the station reports a change at ${next}, not after ${at}`)

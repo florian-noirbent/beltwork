@@ -124,7 +124,12 @@ export {
   type BuildResult,
   type BuildingConstruction,
 } from './station/commands/build.js'
-export { debitCost, resourceShortfall } from './station/commands/cost.js'
+export {
+  cancelStationConstruction,
+  type CancelRefusal,
+  type CancelResult,
+} from './station/commands/cancel.js'
+export { debitCost, refundCost, resourceShortfall } from './station/commands/cost.js'
 export {
   upgradeStationBuilding,
   type UpgradeRefusal,
@@ -273,6 +278,17 @@ export {
   type TripQuoteResult,
   type TripRefusal,
 } from './hub/trip.js'
+export {
+  maxActiveFreighters,
+  saleCommissionRate,
+  stationTradeDockLevel,
+  tradeDockLevelStats,
+  tradeDockRulesFromCatalog,
+  type Freighter,
+  type TradeDockLevelStats,
+  type TradeDockRules,
+  type TradeDockRulesCatalog,
+} from './hub/trade-dock.js'
 export {
   isDeliveryLine,
   type DeliveryLine,

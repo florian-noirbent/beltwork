@@ -229,12 +229,30 @@ export const stationBuildingParamsSchema = z.object({
 
 export type StationBuildingParams = z.infer<typeof stationBuildingParamsSchema>
 
-/** `PATCH /v1/station/buildings/:buildingId` body. */
+/** `PATCH /v1/station/buildings/:buildingId` body that starts the upgrade to the next level. */
 export const upgradeStationBuildingRequestSchema = z.object({
   action: z.literal('upgrade'),
 })
 
 export type UpgradeStationBuildingRequest = z.infer<typeof upgradeStationBuildingRequestSchema>
+
+/**
+ * `PATCH /v1/station/buildings/:buildingId` body that cancels the building's running construction
+ * or upgrade and refunds its cost.
+ */
+export const cancelStationBuildingRequestSchema = z.object({
+  action: z.literal('cancel'),
+})
+
+export type CancelStationBuildingRequest = z.infer<typeof cancelStationBuildingRequestSchema>
+
+/** `PATCH /v1/station/buildings/:buildingId` body: one action on the building. */
+export const updateStationBuildingRequestSchema = z.discriminatedUnion('action', [
+  upgradeStationBuildingRequestSchema,
+  cancelStationBuildingRequestSchema,
+])
+
+export type UpdateStationBuildingRequest = z.infer<typeof updateStationBuildingRequestSchema>
 
 /** `404 station_not_found`: the player has no station. */
 export const stationNotFoundErrorSchema = apiErrorSchema(['station_not_found'])
@@ -275,13 +293,13 @@ export const stationRoutes = {
       422: idempotencyKeyReusedErrorSchema,
     },
   },
-  upgradeBuilding: {
+  updateBuilding: {
     method: 'PATCH',
     path: '/v1/station/buildings/:buildingId',
     summary:
-      'Start the upgrade of a built building to its next level: takes its cost and starts its timer.',
+      'Upgrade a building to its next level, or cancel its running construction or upgrade with a full refund.',
     params: stationBuildingParamsSchema,
-    body: upgradeStationBuildingRequestSchema,
+    body: updateStationBuildingRequestSchema,
     idempotent: true,
     responses: {
       200: stationSnapshotResponseSchema,
@@ -295,6 +313,7 @@ export const stationRoutes = {
         'prerequisite_not_met',
         'construction_queue_full',
         'insufficient_resources',
+        'construction_not_running',
       ]),
       422: idempotencyKeyReusedErrorSchema,
     },
