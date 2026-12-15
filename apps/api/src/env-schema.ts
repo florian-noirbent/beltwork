@@ -73,7 +73,18 @@ const trustProxySchema = z.preprocess(
 )
 
 /**
- * Environment schema for API process configuration.
+ * A boolean variable: `true` or `false`, in any case. Not set or empty gives `undefined`, so the
+ * caller picks the default. Anything else is refused, rather than read as `true` the way
+ * `Boolean("false")` would.
+ */
+const booleanFlagSchema = z.preprocess(
+  (value) => (typeof value === 'string' ? emptyAsUnset(value.trim().toLowerCase()) : value),
+  z.enum(['true', 'false'], { error: 'must be true or false' }).optional(),
+)
+
+/**
+ * Environment schema for API process configuration, shared by the API, the worker
+ * (`src/worker.ts`) and the command-line scripts.
  *
  * Outside production every variable has a default that suits local development: the default
  * session secret, and CORS that reflects any origin. In production the process refuses to start
@@ -112,6 +123,17 @@ const envSchema = z
     GOOGLE_ALLOWED_ISSUERS: z.string().default('accounts.google.com,https://accounts.google.com'),
     /** Directory of the game config files. Defaults to the repository's `gameconfig/`. */
     GAME_CONFIG_DIR: z.string().min(1).optional(),
+    /**
+     * Whether the API process also runs the domain event agent. Defaults to `true` in development,
+     * so `npm run dev:api` alone plays the game, and to `false` in test and production, where a
+     * separate worker (`src/worker.ts`) runs it. Resolved below, once `NODE_ENV` is known.
+     */
+    RUN_WORKER_IN_PROCESS: booleanFlagSchema,
+    /**
+     * How often the domain event agent looks for events due within its next 10-second window, in
+     * milliseconds. Used by the worker and by the API when it runs the agent.
+     */
+    DOMAIN_EVENTS_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(10_000),
   })
   .superRefine((values, context) => {
     if (values.NODE_ENV !== 'production') {
@@ -140,6 +162,13 @@ const envSchema = z
       })
     }
   })
+  .transform(({ RUN_WORKER_IN_PROCESS, ...values }) => ({
+    ...values,
+    RUN_WORKER_IN_PROCESS:
+      RUN_WORKER_IN_PROCESS === undefined
+        ? values.NODE_ENV === 'development'
+        : RUN_WORKER_IN_PROCESS === 'true',
+  }))
 
 /** Parsed and validated environment configuration. */
 export type Env = z.output<typeof envSchema>

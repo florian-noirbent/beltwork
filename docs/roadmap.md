@@ -1136,7 +1136,27 @@ taken before the station lock would be the reverse of the order in which the exi
 - **Scope:** `apps/api/src/worker.ts` runs the agent alone. The API process runs it only when
   `RUN_WORKER_IN_PROCESS=true` (default in development). Graceful shutdown for both. Add a `worker`
   service to Compose.
-- **Files:** `apps/api/src/index.ts`, `worker.ts`, `config.ts`, `docker-compose.yml`, `README.md`.
+- **As built:** the switch is `RUN_WORKER_IN_PROCESS` in `env-schema.ts` (where the schema lives;
+  `config.ts` only parses it): `true` or `false`, any other value refused, and when unset `true` in
+  development and `false` in test and production. A second variable,
+  `DOMAIN_EVENTS_POLL_INTERVAL_MS`, sets the agent's poll interval wherever it runs; the
+  integration test uses it to make three agents race. The API and the worker share their boot and
+  shutdown in `process-lifecycle.ts` (`loadGameConfigOrExit`, `exitOnShutdownSignal`) and their
+  service container in `app-services.ts` (`createAppServices`, moved out of `server.ts`). The
+  agent's stop function now resolves once the poll and the event in progress have finished, starts
+  nothing more, and logs `domain_events_agent_stopped`; the worker's agent keeps the process alive
+  (`keepProcessAlive`). Shutdown on SIGTERM or SIGINT closes the server (API), stops the agent,
+  closes the pool and exits with code 0; a second signal exits with code 1 at once. The Compose
+  `worker` service uses the API image with `node apps/api/dist/worker.js` and has no fixed
+  container name, so it scales; `api` sets `RUN_WORKER_IN_PROCESS=false`. `npm run dev:worker`
+  starts it locally. `src/worker.test.ts` starts two workers and an API with its agent on one
+  database, seeds 40 upgrades due once all three have started, and checks every building rose one
+  level, the journal holds one entry each and all three exit with code 0 on SIGTERM.
+- **Files:** `apps/api/src/index.ts`, `worker.ts`, `env-schema.ts`, `app-services.ts`,
+  `process-lifecycle.ts`, `services/domain-events-agent.service.ts`, `docker-compose.yml`,
+  `apps/api/Dockerfile` (comment only), `README.md`, `docs/architecture.md`,
+  `docs/adr/0001-tick-less-event-simulation.md` (a dated note: its "What exists today" section
+  describes the code on the ADR's date, when the agent ran only in the API process).
 - **Acceptance:** Two workers and one API run together in an integration test without double
   processing. README and architecture document describe both modes.
 - **Depends on:** P1-04. **Lane:** C.
