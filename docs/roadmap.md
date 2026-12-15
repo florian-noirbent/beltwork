@@ -987,6 +987,24 @@ taken before the station lock would be the reverse of the order in which the exi
   looping. The retry bookkeeping runs in a new transaction after the handler's transaction has
   rolled back, and takes the station lock before it writes the event row. Log through the
   Fastify logger.
+- **As built:** the scope is a new enum `domain_event_scope_type` (`station`, `world`) and
+  `scope_id`. `station_id` stays, as the foreign key that deletes a station's events with it, and
+  the check `domain_events_scope_chk` keeps it equal to `scope_id` for a station and `null` for the
+  world. Inserts take the three columns from `stationEventScope` or `WORLD_EVENT_SCOPE`
+  (`services/domain-events/event-scope.ts`). Handlers are registered with
+  `registerStationDomainEventHandler` or `registerWorldDomainEventHandler`; a world-scoped
+  handler's context has no `stationId`, and a row whose handler has the other scope is logged and
+  deleted. The claim is `claimDomainEventRow` in `db/row-locks.ts`, beside the other row locks.
+  The processor returns `processed`, `not_due`, `superseded` (which replaces `missing`),
+  `retry_scheduled` or `failed`. The policy is `DEFAULT_DOMAIN_EVENT_RETRY_POLICY` in
+  `services/domain-events/retry-policy.ts`: five attempts, 5 seconds after the first failure,
+  doubling, at most 5 minutes. A failure is not recorded if the row was deleted, moved or reset
+  between the rolled-back attempt and the bookkeeping. The agent schedules each event at its next
+  attempt (`next_attempt_at`, or `due_at` before any failure) and processes every event on its own,
+  so one that throws does not stop the others. The `(due_at, processed_at)` index is replaced by a
+  partial index on `coalesce(next_attempt_at, due_at)` of pending rows. The deadlock test against a
+  recall is the one `P1-05` added in `services/station-lock.test.ts`, which now runs through the
+  claim. Migration `0009_event_scheduler_hardening.sql`.
 - **Files:** `db/schema.ts`, new migration, `domain-events.service.ts`,
   `domain-events-agent.service.ts`, `domain-events/types.ts`.
 - **Acceptance:** Tests: a throwing handler is retried N times with growing delay and then parked;

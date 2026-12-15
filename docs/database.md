@@ -20,17 +20,18 @@ This document describes the current PostgreSQL schema implemented in
 
 The schema in `apps/api/src/db/schema.ts` is the result of these migrations, applied in order:
 
-| Migration                            | Change                                                                                                                                                                                                                      |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0000_fair_shinobi_shaw.sql`         | Creates `auth_type` (`guest`, `local`) and the tables `players`, `sessions`, `stations`, `station_buildings`, `station_inventory`, `asteroid`, `mining_operations`, `factory_jobs`, `domain_events` and `simulation_locks`. |
-| `0001_vivid_google_identity.sql`     | Adds `google` to `auth_type` and creates `player_identities`.                                                                                                                                                               |
-| `0002_adorable_sheva_callister.sql`  | Creates `scanned_asteroids`.                                                                                                                                                                                                |
-| `0003_fancy_blueprint_rename.sql`    | Renames `factory_jobs.recipe_key` to `blueprint_key`.                                                                                                                                                                       |
-| `0004_stormy_mimic.sql`              | Adds `stations.building_layout` (`jsonb`), a temporary slot layout.                                                                                                                                                         |
-| `0005_lumpy_lilandra.sql`            | Adds `station_buildings.slot_index`, fills it from `building_layout`, adds the slot index and check, and drops `stations.building_layout`.                                                                                  |
-| `0006_restful_mining_operations.sql` | Adds the mining phase columns of `mining_operations` and their checks, and replaces the open-operation index with the active-mining index (section `mining_operations`).                                                    |
-| `0007_naive_ma_gnuci.sql`            | Creates `journal_importance` and `player_journal_entries`.                                                                                                                                                                  |
-| `0008_drop_simulation_locks.sql`     | Drops `simulation_locks`. The station lock is now a row lock on `stations` (section "Row locks").                                                                                                                           |
+| Migration                            | Change                                                                                                                                                                                                                                                                  |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0000_fair_shinobi_shaw.sql`         | Creates `auth_type` (`guest`, `local`) and the tables `players`, `sessions`, `stations`, `station_buildings`, `station_inventory`, `asteroid`, `mining_operations`, `factory_jobs`, `domain_events` and `simulation_locks`.                                             |
+| `0001_vivid_google_identity.sql`     | Adds `google` to `auth_type` and creates `player_identities`.                                                                                                                                                                                                           |
+| `0002_adorable_sheva_callister.sql`  | Creates `scanned_asteroids`.                                                                                                                                                                                                                                            |
+| `0003_fancy_blueprint_rename.sql`    | Renames `factory_jobs.recipe_key` to `blueprint_key`.                                                                                                                                                                                                                   |
+| `0004_stormy_mimic.sql`              | Adds `stations.building_layout` (`jsonb`), a temporary slot layout.                                                                                                                                                                                                     |
+| `0005_lumpy_lilandra.sql`            | Adds `station_buildings.slot_index`, fills it from `building_layout`, adds the slot index and check, and drops `stations.building_layout`.                                                                                                                              |
+| `0006_restful_mining_operations.sql` | Adds the mining phase columns of `mining_operations` and their checks, and replaces the open-operation index with the active-mining index (section `mining_operations`).                                                                                                |
+| `0007_naive_ma_gnuci.sql`            | Creates `journal_importance` and `player_journal_entries`.                                                                                                                                                                                                              |
+| `0008_drop_simulation_locks.sql`     | Drops `simulation_locks`. The station lock is now a row lock on `stations` (section "Row locks").                                                                                                                                                                       |
+| `0009_event_scheduler_hardening.sql` | Creates `domain_event_scope_type` (`station`, `world`) and adds the scope and retry columns of `domain_events` (section `domain_events`). Existing rows take their scope from `station_id`. Replaces the `(due_at, processed_at)` index with the pending-attempt index. |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -53,7 +54,7 @@ clause.
 - **Station lock.** `withStationLock(tx, stationId)` runs `SELECT ... FOR NO KEY UPDATE` on the
   station row and holds it until the transaction ends. It is the only way to take the station
   lock. The build, upgrade, mining launch and recall commands take it as their first lock, and the
-  event processor takes it as the first statement of each handler's transaction. Two transactions
+  event processor takes it as the first statement of the transaction of each station-scoped event. Two transactions
   for one station therefore run one after the other, and transactions for different stations run
   in parallel. A transaction that waits for the lock waits for the row; nothing fails and retries.
 - **Why `FOR NO KEY UPDATE`.** It excludes a second holder and any `UPDATE` or `DELETE` of the
@@ -67,11 +68,17 @@ clause.
   rows without the lock, and the deletion of a player, which removes everything by cascade. The database does not enforce the rule for inserts; the code and the
   concurrency tests do.
 - **Lock order.** A transaction takes its locks in this order and never goes back up the list:
-  the station row (at most one), that station's `domain_events` rows, `mining_operations` rows
-  (`lockMiningOperationRow`), then `asteroid` rows (`lockAsteroidRow`). Operation and asteroid
-  locks are `FOR NO KEY UPDATE` too, so inserting a row that references them does not wait. Rows
-  covered by a lock the transaction already holds may be written at any point: a recall deletes
-  the station's queued arrival event after it has locked the operation.
+  the station row (at most one), that station's `domain_events` rows (`claimDomainEventRow`),
+  `mining_operations` rows (`lockMiningOperationRow`), then `asteroid` rows (`lockAsteroidRow`).
+  Operation and asteroid locks are `FOR NO KEY UPDATE` too, so inserting a row that references them
+  does not wait. Rows covered by a lock the transaction already holds may be written at any point: a
+  recall deletes the station's queued arrival event after it has locked the operation.
+- **Event rows.** The event processor claims an event row with `claimDomainEventRow`, a
+  `SELECT ... FOR UPDATE SKIP LOCKED`. For a station-scoped event it does so only after it has taken
+  the station lock, as the lock order requires, so a worker and a command for the same station never
+  deadlock. A world-scoped event has no station: its row is claimed as the first lock of the
+  transaction, and its handler never takes a station lock. `SKIP LOCKED` returns no row when
+  another worker holds a world-scoped event, and the second worker skips it instead of waiting.
 - **Asteroids.** The rig-arrived handler locks the asteroid before it checks whether another rig
   mines it, so two rigs that reach one asteroid together are handled one after the other, and the
   second turns around (`destination_occupied`). The mining-completed handler and a recall of a
@@ -345,33 +352,55 @@ Key constraints:
 
 - Primary key: `id`
 - Foreign key: `station_id -> stations.id` (nullable)
-- Indexes: `(due_at, processed_at)`, `station_id`
+- Indexes: `station_id`, and `domain_events_pending_attempt_idx` on
+  `coalesce(next_attempt_at, due_at)` for rows where `processed_at` and `failed_at` are `null`
 - Unique `idempotency_key`
+- Check `domain_events_scope_chk`: a `station` row has a `station_id` and the same value in
+  `scope_id`; a `world` row has neither
+- Check `domain_events_attempts_non_negative_chk`: `attempts >= 0`
 
-| Column            | Type                  | Description                                                                          |
-| ----------------- | --------------------- | ------------------------------------------------------------------------------------ |
-| `id`              | `uuid`                | Event id.                                                                            |
-| `station_id`      | `uuid \| null`        | Station the event applies to. An event without one is logged and deleted.            |
-| `event_type`      | `text`                | Versioned event type, such as `station.mining.rig.arrived.v1`.                       |
-| `payload_json`    | `jsonb`               | Event payload. Default `{}`.                                                         |
-| `idempotency_key` | `text`                | Unique key built from the change, the target row id and the start time of its phase. |
-| `due_at`          | `timestamptz`         | Time at which the event applies.                                                     |
-| `processed_at`    | `timestamptz \| null` | Never set: the processor only selects rows where it is `null`.                       |
-| `created_at`      | `timestamptz`         | Creation timestamp.                                                                  |
+| Column            | Type                      | Description                                                                                           |
+| ----------------- | ------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `id`              | `uuid`                    | Event id.                                                                                             |
+| `station_id`      | `uuid \| null`            | Station of a station-scoped event, `null` for a world-scoped one. Deletes the event with its station. |
+| `scope_type`      | `domain_event_scope_type` | `station` or `world`: which lock the processor takes before it claims the row.                        |
+| `scope_id`        | `uuid \| null`            | Id of the row the scope names: the station id, or `null` for the world scope.                         |
+| `event_type`      | `text`                    | Versioned event type, such as `station.mining.rig.arrived.v1`.                                        |
+| `payload_json`    | `jsonb`                   | Event payload. Default `{}`.                                                                          |
+| `idempotency_key` | `text`                    | Unique key built from the change, the target row id and the start time of its phase.                  |
+| `due_at`          | `timestamptz`             | Time at which the event applies. Every attempt runs with it as its effective time.                    |
+| `processed_at`    | `timestamptz \| null`     | Never set yet. The processor only runs rows where it is `null`.                                       |
+| `attempts`        | `integer`                 | Failed attempts so far. Default `0`.                                                                  |
+| `last_error`      | `text \| null`            | Message of the last failure, cut to 2000 characters.                                                  |
+| `next_attempt_at` | `timestamptz \| null`     | Time of the next attempt after a failure. `null` means at `due_at`.                                   |
+| `failed_at`       | `timestamptz \| null`     | Time at which the event was parked after its last allowed attempt failed.                             |
+| `created_at`      | `timestamptz`             | Creation timestamp.                                                                                   |
 
 Current runtime behavior:
 
 - A row is inserted for each change that happens later. Commands insert the upgrade finalisation,
   the rig arrival and the rig return of a recall; the mining handlers insert the end of mining and
-  the other rig returns.
-- A row is processed only once its `due_at` is at or before the clock time.
+  the other rig returns. All of these are station-scoped. No world-scoped event type exists yet;
+  the processor supports them for the items that add one.
+- A row is pending while `processed_at` and `failed_at` are both `null`. A pending row is
+  processed once its next attempt (`next_attempt_at`, or `due_at` before any failure) is at or
+  before the clock time.
 - A handler runs with the row's `due_at` as its effective time, not the time it is processed, and
   dates what it writes with it.
-- The processor reads the row's `station_id` without a lock, then opens the handler's
-  transaction, takes the station lock (section "Row locks") and reads the row again. A row that is
-  gone by then was deleted while the processor waited, and nothing runs.
-- The handler deletes the row in the same transaction as its changes. A row with no station, an
-  event type with no handler or an invalid payload is logged and deleted too.
+- The processor reads the row's scope and `station_id` without a lock, then opens the handler's
+  transaction. For a station-scoped row it takes the station lock (section "Row locks") and then
+  claims the row; a world-scoped row is claimed directly. A row that is gone, no longer pending or
+  due later by then was handled, deleted or moved while the processor waited: it is superseded and
+  nothing runs.
+- The handler deletes or rewrites the row in the same transaction as its changes. A row with an
+  event type that has no handler, a handler of the other scope or an invalid payload is logged
+  and deleted.
+- A handler that throws rolls back everything it did. A second transaction then takes the same
+  locks again and records the failure: `attempts` goes up by one, `last_error` holds the message
+  and `next_attempt_at` is set 5, 10, 20 and then 40 seconds after the failure (the delay doubles
+  and is capped at 5 minutes). The fifth failure sets `failed_at` instead, and the row is parked:
+  it is never selected again and stays in the table for inspection. If the row was deleted or moved
+  between the two transactions, nothing is recorded.
 - The agent only selects rows whose `event_type` has a registered handler. A row of any other type
   is never processed and stays in the table.
 - A recall within 10 seconds of launch deletes the pending arrival row.
