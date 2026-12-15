@@ -2,6 +2,7 @@ import {
   nextChangeAt,
   simulateStation,
   type StationJournalEntry,
+  type StationRules,
   type StationState,
 } from '@beltwork/domain'
 import type { GameCatalog } from '@beltwork/game-config'
@@ -48,6 +49,10 @@ export type SettleStationDeps<TTx> = {
   readonly stations: StationRepository<TTx>
   readonly journal: StationJournal<TTx>
   readonly wakeSchedule: StationWakeSchedule<TTx>
+  /**
+   * The game config that the simulation reads, built once at boot (`stationRulesFromCatalog`).
+   */
+  readonly stationRules: StationRules
   /** Game catalog, for the text of journal entries. */
   readonly catalog: GameCatalog
   /** Records the duration of each settle, whatever its result. */
@@ -156,11 +161,11 @@ async function runSettleSteps<TTx>(
   }
 
   const settleAt = Math.max(loaded.lastSimulatedAt, request.effectiveAt)
-  const simulation = simulateStation(loaded, loaded.lastSimulatedAt, settleAt)
+  const simulation = simulateStation(loaded, loaded.lastSimulatedAt, settleAt, deps.stationRules)
   const next = request.command
     ? applyCommand(request.command, simulation.state, settleAt)
     : simulation.state
-  const wakeAt = nextChangeAt(next)
+  const wakeAt = nextChangeAt(next, deps.stationRules)
 
   await deps.stations.save(tx, loaded, next)
   await deps.journal.append(

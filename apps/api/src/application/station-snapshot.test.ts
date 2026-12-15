@@ -12,7 +12,7 @@ const station: StationState = {
   position: { x: 7, y: -3 },
   lastSimulatedAt: Date.parse('2026-03-11T18:00:00.000Z'),
   buildings: [
-    { id: 'b-1', buildingType: 'mining_docks', slotIndex: 2, level: 3, upgrade: null },
+    { id: 'b-1', buildingType: 'mining_docks', slotIndex: 2, level: 3, upgrade: null, job: null },
     {
       id: 'b-2',
       buildingType: 'refinery',
@@ -22,6 +22,7 @@ const station: StationState = {
         startedAt: Date.parse('2026-03-11T17:59:30.000Z'),
         finishAt: Date.parse('2026-03-11T18:00:30.000Z'),
       },
+      job: null,
     },
   ],
   // Inserted out of order: the snapshot sorts by key.

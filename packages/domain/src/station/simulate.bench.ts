@@ -1,0 +1,77 @@
+import { describe, expect, test } from 'vitest'
+import { quantityMap } from '../test-support/quantity-map.js'
+import { REPLAY_TERMS } from '../test-support/replay-terms.js'
+import { testStationRules as rules } from '../test-support/station-rules.js'
+import type { FactoryJob } from './factory.js'
+import { runStartPass, simulateStation, simulateStationWithTerms } from './simulate.js'
+import type { StationState } from './state.js'
+
+/**
+ * Settles 30 simulated days of a station whose refinery makes polymer parts and whose assembler
+ * turns them into coolant packs, both continuously and with inputs for the whole time (ADR-0006,
+ * Consequences: cost grows with cycles). Run it with `npm run bench -w @beltwork/domain`. The
+ * roadmap item `P3-02` asks for well under 50 ms per settle.
+ */
+const START = Date.UTC(2027, 0, 1)
+const THIRTY_DAYS_MS = 30 * 24 * 3_600_000
+
+function pending(blueprintId: string): FactoryJob {
+  return {
+    status: 'pending',
+    blueprintId,
+    targetCycles: null,
+    cyclesCompleted: 0,
+    outputRemainders: new Map(),
+  }
+}
+
+/** The chained station at a level of both factories, after the start pass of its two new jobs. */
+function chainedStation(level: number): StationState {
+  const placed: StationState = {
+    id: 'station-1',
+    playerId: 'player-1',
+    position: { x: 0, y: 0 },
+    lastSimulatedAt: START,
+    buildings: [
+      {
+        id: 'b-refinery',
+        buildingType: 'refinery',
+        slotIndex: 3,
+        level,
+        upgrade: null,
+        job: pending('refine_polymer_parts'),
+      },
+      {
+        id: 'b-assembler',
+        buildingType: 'assembler',
+        slotIndex: 4,
+        level,
+        upgrade: null,
+        job: pending('assemble_emergency_coolant_pack'),
+      },
+    ],
+    inventory: quantityMap([
+      ['carbon_materials', 2_000_000],
+      ['polymer_parts', 6],
+      ['water', 1_000_000],
+    ]),
+  }
+  return runStartPass(placed, rules).state
+}
+
+describe.each([1, 10])('30 days of two chained factories at level %i', (level) => {
+  const station = chainedStation(level)
+  const settle = () => simulateStation(station, START, START + THIRTY_DAYS_MS, rules)
+  const replay = () =>
+    simulateStationWithTerms(REPLAY_TERMS, station, START, START + THIRTY_DAYS_MS, rules)
+
+  test('settles with the fast path in well under 50 ms, as the replay would', async ({ bench }) => {
+    expect(settle()).toEqual(replay())
+    const result = await bench.compare(
+      bench('simulateStation (fast path)', settle),
+      bench('cycle-by-cycle replay', replay),
+      { iterations: 5, warmupIterations: 1 },
+    )
+    expect(result.get('simulateStation (fast path)').latency.mean).toBeLessThan(50)
+  })
+})

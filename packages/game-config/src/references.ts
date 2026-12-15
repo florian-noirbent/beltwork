@@ -340,6 +340,11 @@ export const statReferencesExist: ReferenceRule = {
         path: ['global_rules', 'speed_scaling_stat'],
         stat: config.blueprints.global_rules.speed_scaling_stat,
       },
+      {
+        file: FILE.blueprints,
+        path: ['global_rules', 'efficiency_scaling_stat'],
+        stat: config.blueprints.global_rules.efficiency_scaling_stat,
+      },
     ]
     return references
       .filter((reference) => !stats.has(reference.stat))

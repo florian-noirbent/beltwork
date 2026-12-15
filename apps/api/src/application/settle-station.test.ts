@@ -1,6 +1,6 @@
 import { toQuantity, type StationState } from '@beltwork/domain'
 import { describe, expect, it } from 'vitest'
-import { testGameCatalog } from '../test/testGameConfig.js'
+import { testGameCatalog, testGameConfig } from '../test/testGameConfig.js'
 import type { StationJournalRecord } from './ports/station-journal.js'
 import {
   settleStation,
@@ -41,6 +41,7 @@ function storageStation(overrides: Partial<StationState> = {}): StationState {
         slotIndex: 1,
         level: 1,
         upgrade: { startedAt: T0, finishAt: T0 + UPGRADE_MS },
+        job: null,
       },
     ],
     inventory: new Map([['metals', toQuantity(5)]]),
@@ -110,6 +111,7 @@ function inMemoryDeps(store: Store, options: { failOn?: string } = {}) {
         return Promise.resolve()
       },
     },
+    stationRules: testGameConfig.stationRules,
     catalog: testGameCatalog,
     observeSettle: (observation) => observations.push(observation),
   }

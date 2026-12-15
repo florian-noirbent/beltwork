@@ -16,6 +16,7 @@ const docks: StationBuildingState = {
   slotIndex: 1,
   level: 3,
   upgrade: null,
+  job: null,
 }
 
 const refinery: StationBuildingState = {
@@ -24,6 +25,7 @@ const refinery: StationBuildingState = {
   slotIndex: 4,
   level: 2,
   upgrade: { startedAt: 1_000, finishAt: 61_000 },
+  job: null,
 }
 
 const station: StationState = {
