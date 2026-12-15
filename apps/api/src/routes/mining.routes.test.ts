@@ -13,7 +13,12 @@ import { buildTestServer, buildTestServerWithServices } from '../test/testServer
 import type { AuthenticatedSessionResponse, StationSnapshotResponse } from '@beltwork/contracts'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
-import { buildStorage } from '../test/stationFixtures.js'
+import {
+  buildStorage,
+  placeBuilding,
+  readTestStationId,
+  setStationInventory,
+} from '../test/stationFixtures.js'
 
 type JournalEntryRow = {
   importance: string
@@ -79,17 +84,8 @@ describe('mining routes', () => {
       })
       const stationId = stationResponse.json<StationSnapshotResponse>().id
 
-      const buildResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers: { cookie: cookiePair },
-        payload: {
-          building_type: 'mining_docks',
-          slot_index: 1,
-        },
-      })
+      await placeBuilding(app, cookiePair, 'mining_docks', 1)
       await buildStorage(app, cookiePair)
-      expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
         .insert(asteroid)
@@ -171,6 +167,13 @@ describe('mining routes', () => {
       const { app } = buildTestServerWithServices({ checkReadiness: async () => {}, clock })
       const startNowResponse = await app.inject({ method: 'POST', url: '/v1/session/start-now' })
       const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
+      // The docks require the scanner, and their cost is above the starting kit.
+      await placeBuilding(app, cookiePair, 'scanner_survey', 2)
+      await setStationInventory(await readTestStationId(app, cookiePair), {
+        metals: 85,
+        conductors: 20,
+        carbon_materials: 30,
+      })
       const buildResponse = await app.inject({
         method: 'POST',
         url: '/v1/station/buildings',
@@ -178,13 +181,6 @@ describe('mining routes', () => {
         payload: { building_type: 'mining_docks', slot_index: 1 },
       })
       expect(buildResponse.statusCode).toBe(200)
-      // No command constructs yet (roadmap item P2-03): the row is put under construction by hand.
-      await pool.query(
-        `update station_buildings
-         set level = 0, status = 'constructing', upgrade_started_at = $1, finish_at = $2
-         where building_type = 'mining_docks'`,
-        [clock.now(), new Date(clock.now().getTime() + 600_000)],
-      )
       const [targetAsteroid] = await db
         .insert(asteroid)
         .values({
@@ -211,7 +207,10 @@ describe('mining routes', () => {
 
       expect(stationResponse.json<StationSnapshotResponse>()).toMatchObject({
         mining_rig_capacity: 0,
-        buildings: [{ building_type: 'mining_docks', level: 0, status: 'constructing' }],
+        buildings: [
+          { building_type: 'mining_docks', level: 0, status: 'constructing' },
+          { building_type: 'scanner_survey', level: 1, status: 'idle' },
+        ],
       })
       expect(startOperationResponse.statusCode).toBe(409)
       expect(startOperationResponse.json()).toEqual({ error: 'no_available_mining_rig' })
@@ -243,15 +242,7 @@ describe('mining routes', () => {
       const stationX = stationResponse.json<StationSnapshotResponse>().x
       const stationY = stationResponse.json<StationSnapshotResponse>().y
 
-      await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers: { cookie: cookiePair },
-        payload: {
-          building_type: 'mining_docks',
-          slot_index: 1,
-        },
-      })
+      await placeBuilding(app, cookiePair, 'mining_docks', 1)
       await buildStorage(app, cookiePair)
 
       const [targetAsteroid] = await db
@@ -304,13 +295,7 @@ describe('mining routes', () => {
       const newMiner = async () => {
         const startNowResponse = await app.inject({ method: 'POST', url: '/v1/session/start-now' })
         const cookie = getSessionCookiePair(startNowResponse.headers['set-cookie'])
-        const buildResponse = await app.inject({
-          method: 'POST',
-          url: '/v1/station/buildings',
-          headers: { cookie },
-          payload: { building_type: 'mining_docks', slot_index: 1 },
-        })
-        expect(buildResponse.statusCode).toBe(200)
+        await placeBuilding(app, cookie, 'mining_docks', 1)
         await buildStorage(app, cookie)
         return cookie
       }
@@ -404,15 +389,7 @@ describe('mining routes', () => {
       })
       const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
 
-      await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers: { cookie: cookiePair },
-        payload: {
-          building_type: 'mining_docks',
-          slot_index: 1,
-        },
-      })
+      await placeBuilding(app, cookiePair, 'mining_docks', 1)
       await buildStorage(app, cookiePair)
 
       const stationResponse = await app.inject({
@@ -496,17 +473,8 @@ describe('mining routes', () => {
       })
       const playerId = bootstrapResponse.json<AuthenticatedSessionResponse>().profile.id
 
-      const buildResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers: { cookie: cookiePair },
-        payload: {
-          building_type: 'mining_docks',
-          slot_index: 1,
-        },
-      })
+      await placeBuilding(app, cookiePair, 'mining_docks', 1)
       await buildStorage(app, cookiePair)
-      expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
         .insert(asteroid)
@@ -648,17 +616,8 @@ describe('mining routes', () => {
       })
       const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
 
-      const buildResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers: { cookie: cookiePair },
-        payload: {
-          building_type: 'mining_docks',
-          slot_index: 1,
-        },
-      })
+      await placeBuilding(app, cookiePair, 'mining_docks', 1)
       await buildStorage(app, cookiePair)
-      expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
         .insert(asteroid)
@@ -785,17 +744,8 @@ describe('mining routes', () => {
       const stationX = stationResponse.json<StationSnapshotResponse>().x
       const stationY = stationResponse.json<StationSnapshotResponse>().y
 
-      const buildResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers: { cookie: cookiePair },
-        payload: {
-          building_type: 'mining_docks',
-          slot_index: 1,
-        },
-      })
+      await placeBuilding(app, cookiePair, 'mining_docks', 1)
       await buildStorage(app, cookiePair)
-      expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
         .insert(asteroid)
@@ -931,17 +881,8 @@ describe('mining routes', () => {
       const stationX = stationResponse.json<StationSnapshotResponse>().x
       const stationY = stationResponse.json<StationSnapshotResponse>().y
 
-      const buildResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers: { cookie: cookiePair },
-        payload: {
-          building_type: 'mining_docks',
-          slot_index: 1,
-        },
-      })
+      await placeBuilding(app, cookiePair, 'mining_docks', 1)
       await buildStorage(app, cookiePair)
-      expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
         .insert(asteroid)
@@ -1079,17 +1020,8 @@ describe('mining routes', () => {
       const stationX = stationResponse.json<StationSnapshotResponse>().x
       const stationY = stationResponse.json<StationSnapshotResponse>().y
 
-      const buildResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers: { cookie: cookiePair },
-        payload: {
-          building_type: 'mining_docks',
-          slot_index: 1,
-        },
-      })
+      await placeBuilding(app, cookiePair, 'mining_docks', 1)
       await buildStorage(app, cookiePair)
-      expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
         .insert(asteroid)
@@ -1180,15 +1112,7 @@ describe('mining routes', () => {
       })
       const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
 
-      await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers: { cookie: cookiePair },
-        payload: {
-          building_type: 'mining_docks',
-          slot_index: 1,
-        },
-      })
+      await placeBuilding(app, cookiePair, 'mining_docks', 1)
       await buildStorage(app, cookiePair)
 
       const stationResponse = await app.inject({

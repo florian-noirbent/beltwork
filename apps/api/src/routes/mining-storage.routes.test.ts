@@ -8,7 +8,7 @@ import { asteroid, miningOperations, stationInventory } from '../db/schema.js'
 import { processDueDomainEventsOnce } from '../services/domain-events.service.js'
 import { asteroidCompositionForTemplate } from '../services/mining-config.service.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
-import { buildStorage } from '../test/stationFixtures.js'
+import { buildStorage, placeBuilding } from '../test/stationFixtures.js'
 import { createTestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { testGameCatalog } from '../test/testGameConfig.js'
@@ -35,13 +35,7 @@ async function startPilot(app: FastifyInstance): Promise<Pilot> {
 }
 
 async function buildDocks(app: FastifyInstance, pilot: Pilot): Promise<void> {
-  const response = await app.inject({
-    method: 'POST',
-    url: '/v1/station/buildings',
-    headers: { cookie: pilot.cookie },
-    payload: { building_type: 'mining_docks', slot_index: 1 },
-  })
-  expect(response.statusCode).toBe(200)
+  await placeBuilding(app, pilot.cookie, 'mining_docks', 1)
 }
 
 /** An asteroid of 300 units at the station's position, so a trip is short. */

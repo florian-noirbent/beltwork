@@ -27,8 +27,9 @@ import { registerErrorHandler } from '../http/error-handler.js'
 import { createTestServices } from '../test/createTestServices.js'
 import { bootstrapTestHubs } from '../test/hubFixtures.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
+import { placeBuilding } from '../test/stationFixtures.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
-import { TEST_CLOCK_START } from '../test/testClock.js'
+import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
 import { testGameCatalog } from '../test/testGameConfig.js'
 import { buildTestServer } from '../test/testServer.js'
 import type { GoogleIdentityClaims } from '../types/api.js'
@@ -202,10 +203,11 @@ function fakeVerifyGoogleIdToken(idToken: string): Promise<GoogleIdentityClaims>
   })
 }
 
-function buildContractTestServer(): FastifyInstance {
+function buildContractTestServer(clock: TestClock = createTestClock()): FastifyInstance {
   return buildTestServer({
     checkReadiness: () => Promise.resolve(),
     verifyGoogleIdToken: fakeVerifyGoogleIdToken,
+    clock,
   })
 }
 
@@ -640,7 +642,8 @@ describe('route contracts', () => {
 
     it('station routes', async () => {
       await clearTestDatabase()
-      const app = buildContractTestServer()
+      const clock = createTestClock()
+      const app = buildContractTestServer(clock)
       const routes = apiRoutes.station
       const cookie = await startGuestSession(app)
 
@@ -657,6 +660,8 @@ describe('route contracts', () => {
           headers: { cookie, ...idempotencyHeader(idempotencyKey) },
           payload,
         })
+      const refusal = async (payload: Record<string, unknown>) =>
+        expectContractResponse(routes.createBuilding, 409, await build(payload))
       expectContractResponse(
         routes.createBuilding,
         400,
@@ -668,34 +673,35 @@ describe('route contracts', () => {
         await build({ building_type: 'warp_gate', slot_index: 1 }),
       )
       expect(unsupported).toEqual({ error: 'unsupported_building_type' })
+      // The starting kit pays for life support only.
+      expect(await refusal({ building_type: 'fusion_reactor', slot_index: 1 })).toEqual({
+        error: 'insufficient_resources',
+      })
+      expect(await refusal({ building_type: 'refinery', slot_index: 1 })).toEqual({
+        error: 'prerequisite_not_met',
+      })
       const built = expectContractResponse(
         routes.createBuilding,
         200,
-        await build({ building_type: 'storage', slot_index: 1 }),
+        await build({ building_type: 'life_support', slot_index: 1 }, 'build-key'),
       )
-      const slotOccupied = expectContractResponse(
-        routes.createBuilding,
-        409,
-        await build({ building_type: 'refinery', slot_index: 1 }),
-      )
-      expect(slotOccupied).toEqual({ error: 'slot_occupied' })
-      const typeExists = expectContractResponse(
-        routes.createBuilding,
-        409,
-        await build({ building_type: 'storage', slot_index: 2 }),
-      )
-      expect(typeExists).toEqual({ error: 'building_type_already_exists' })
-      expectContractResponse(
-        routes.createBuilding,
-        200,
-        await build({ building_type: 'refinery', slot_index: 2 }, 'build-key'),
-      )
+      expect(await refusal({ building_type: 'storage', slot_index: 1 })).toEqual({
+        error: 'slot_occupied',
+      })
+      expect(await refusal({ building_type: 'life_support', slot_index: 2 })).toEqual({
+        error: 'building_type_already_exists',
+      })
+      expect(await refusal({ building_type: 'radiators', slot_index: 2 })).toEqual({
+        error: 'construction_queue_full',
+      })
       const reusedKey = expectContractResponse(
         routes.createBuilding,
         422,
         await build({ building_type: 'assembler', slot_index: 3 }, 'build-key'),
       )
       expect(reusedKey).toEqual({ error: 'idempotency_key_reused' })
+      // The construction finishes before the upgrades below.
+      clock.advance(10 * 60_000)
 
       const buildingId = built.buildings[0]?.id
       if (!buildingId) {
@@ -831,16 +837,7 @@ describe('route contracts', () => {
       // No mining docks yet, so the station has no rig.
       expectContractResponse(routes.startOperation, 409, await start({ asteroid_id: asteroidId }))
 
-      expectContractResponse(
-        apiRoutes.station.createBuilding,
-        200,
-        await app.inject({
-          method: 'POST',
-          url: apiRoutes.station.createBuilding.path,
-          headers: { cookie },
-          payload: { building_type: 'mining_docks', slot_index: 1 },
-        }),
-      )
+      await placeBuilding(app, cookie, 'mining_docks', 1)
       // No storage yet, so the starting kit is over capacity.
       expect(
         expectContractResponse(
@@ -849,16 +846,7 @@ describe('route contracts', () => {
           await start({ asteroid_id: asteroidId }),
         ),
       ).toEqual({ error: 'storage_full' })
-      expectContractResponse(
-        apiRoutes.station.createBuilding,
-        200,
-        await app.inject({
-          method: 'POST',
-          url: apiRoutes.station.createBuilding.path,
-          headers: { cookie },
-          payload: { building_type: 'storage', slot_index: 2 },
-        }),
-      )
+      await placeBuilding(app, cookie, 'storage', 2)
       expectContractResponse(routes.startOperation, 404, await start({ asteroid_id: unknownUuid }))
       const exhaustedAsteroidId = await insertAsteroid(60, 90)
       await db

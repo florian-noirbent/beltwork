@@ -9,9 +9,10 @@ import { buildTestServer } from '../test/testServer.js'
  * was recorded from the snapshot code before roadmap item `P1-06` moved it to the station
  * aggregate (`StationState`), its repository and the snapshot mapper, so any change in field
  * order, number format, sort order or derived value shows up here. Roadmap item `P1-09` changed
- * the inventory amounts of the fixture to whole units, since the column holds no other; the rest of
- * the body is as recorded. `<station-id>` stands for the id of the station that the guest start
- * creates.
+ * the inventory amounts of the fixture to whole units, since the column holds no other. Roadmap
+ * item `P2-03` took the buildable list from the catalog, in config order, and gave each entry the
+ * cost, duration and unmet prerequisites of its construction. The rest of the body is as recorded.
+ * `<station-id>` stands for the id of the station that the guest start creates.
  */
 const EXPECTED_BODY = [
   '{"id":"<station-id>","x":1200,"y":-340,',
@@ -27,9 +28,13 @@ const EXPECTED_BODY = [
   '{"id":"00000000-0000-4000-8000-000000000302","asteroid_id":"00000000-0000-4000-8000-000000000202","status":"mining","phase_started_at":"2026-03-11T17:51:00.000Z","phase_finish_at":"2026-03-11T18:10:00.000Z","return_origin_progress":null,"quantity":0,"quantity_target":500,"cargo_capacity":600,"estimated_asteroid_remaining_units":4000,"asteroid_remaining_units_at_launch":4500},',
   '{"id":"00000000-0000-4000-8000-000000000303","asteroid_id":"00000000-0000-4000-8000-000000000203","status":"returning","phase_started_at":"2026-03-11T17:52:00.000Z","phase_finish_at":"2026-03-11T17:53:00.000Z","return_origin_progress":0.3,"quantity":0,"quantity_target":0,"cargo_capacity":600,"estimated_asteroid_remaining_units":null,"asteroid_remaining_units_at_launch":null}',
   '],',
-  '"buildable_buildings":[{"id":"fusion_reactor","name":"Fusion Reactor"},{"id":"life_support","name":"Life Support"},',
-  '{"id":"radiators","name":"Radiators"},{"id":"scanner_survey","name":"Scanner and Survey"},',
-  '{"id":"assembler","name":"Assembler"}]}',
+  '"buildable_buildings":[',
+  '{"id":"fusion_reactor","name":"Fusion Reactor","cost":[{"resource_key":"metals","amount":80},{"resource_key":"conductors","amount":30},{"resource_key":"carbon_materials","amount":20}],"duration_sec":180,"unmet_prerequisites":[]},',
+  '{"id":"life_support","name":"Life Support","cost":[{"resource_key":"metals","amount":35},{"resource_key":"conductors","amount":20},{"resource_key":"water","amount":80}],"duration_sec":140,"unmet_prerequisites":[]},',
+  '{"id":"scanner_survey","name":"Scanner and Survey","cost":[{"resource_key":"metals","amount":30},{"resource_key":"conductors","amount":35}],"duration_sec":110,"unmet_prerequisites":[]},',
+  '{"id":"assembler","name":"Assembler","cost":[{"resource_key":"metals","amount":90},{"resource_key":"conductors","amount":45},{"resource_key":"carbon_materials","amount":30}],"duration_sec":260,"unmet_prerequisites":[{"building_type":"life_support","level":2,"current_level":0}]},',
+  '{"id":"radiators","name":"Radiators","cost":[{"resource_key":"metals","amount":55},{"resource_key":"water","amount":40}],"duration_sec":130,"unmet_prerequisites":[]}',
+  ']}',
 ].join('')
 
 /**

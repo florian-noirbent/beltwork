@@ -4,9 +4,15 @@ import type {
   StationSnapshotResponse,
 } from '@beltwork/contracts'
 import {
+  constructionCost,
+  constructionDurationMs,
   findBuiltStationBuilding,
   miningRigCapacityForLevel,
+  stationBuildingLevels,
   stationBuildingStatus,
+  unmetPrerequisites,
+  type BuildingConstruction,
+  type BuildingLevels,
   type StationState,
 } from '@beltwork/domain'
 import {
@@ -14,13 +20,21 @@ import {
   type MiningDockRigConfig,
 } from '../services/mining-config.service.js'
 
+/** A building type players may build, as the snapshot shows it: its name and its construction. */
+export type BuildableBuildingDefinition = BuildingConstruction & {
+  /** Building id in `buildings.json`. */
+  readonly id: string
+  /** Display name. */
+  readonly name: string
+}
+
 /** What the station snapshot shows beside the station aggregate. */
 export type StationSnapshotContext = {
   /**
-   * Every building the game lets a station build, in the order the snapshot lists them. The
-   * snapshot leaves out the types the station already has.
+   * Every building the game lets a station build (`enabled` in `buildings.json`), in the order
+   * the snapshot lists them. The snapshot leaves out the types the station already has.
    */
-  buildableBuildings: readonly BuildableBuilding[]
+  buildableBuildings: readonly BuildableBuildingDefinition[]
   /** Rig settings of the mining docks, for the rig capacity. */
   miningDockRig: Pick<MiningDockRigConfig, 'rigSlotScaling'>
   /**
@@ -43,12 +57,44 @@ function compareCodeUnits(a: string, b: string): number {
 }
 
 /**
+ * What constructing a building takes on a station: the cost and duration of level 1
+ * (`constructionCost`, `constructionDurationMs`) and the prerequisites the station does not meet.
+ *
+ * @param building The building's definition.
+ * @param levels Built levels of the station's buildings.
+ * @returns The buildable entry of the snapshot.
+ */
+function toBuildableBuilding(
+  building: BuildableBuildingDefinition,
+  levels: BuildingLevels,
+): BuildableBuilding {
+  return {
+    id: building.id,
+    name: building.name,
+    cost: Object.entries(constructionCost(building, 1)).map(([resourceKey, amount]) => ({
+      resource_key: resourceKey,
+      amount,
+    })),
+    duration_sec: constructionDurationMs(building, 1) / 1000,
+    unmet_prerequisites: unmetPrerequisites(building.unlock_prereqs.buildings_required, levels).map(
+      (requirement) => ({
+        building_type: requirement.buildingId,
+        level: requirement.level,
+        current_level: levels.get(requirement.buildingId) ?? 0,
+      }),
+    ),
+  }
+}
+
+/**
  * Builds the HTTP station snapshot (`GET /v1/station` and the command responses) from the station
  * aggregate. Inventory lines are sorted by resource key in code unit order, and buildings keep the
  * ascending slot order of the aggregate. A building is `constructing` (at level 0) or `upgrading`
  * with its `upgrade_finish_at` while its construction or upgrade runs, and `idle` with `null`
  * otherwise. The rig capacity is the mining docks' rig slots at their level, and 0 without built
- * docks.
+ * docks. Each buildable building carries the cost, duration and unmet prerequisites of its
+ * construction; whether the station holds the cost and whether its construction queue is free are
+ * read from the inventory and the building statuses of the same snapshot.
  *
  * @param state The station.
  * @param context The values the snapshot shows that are not part of the aggregate.
@@ -61,6 +107,7 @@ export function toStationSnapshot(
 ): StationSnapshotResponse {
   const miningDocks = findBuiltStationBuilding(state, MINING_DOCKS_BUILDING_ID)
   const builtTypes = new Set(state.buildings.map((building) => building.buildingType))
+  const levels = stationBuildingLevels(state)
 
   return {
     id: state.id,
@@ -85,6 +132,6 @@ export function toStationSnapshot(
     active_mining_operations: [...context.activeMiningOperations],
     buildable_buildings: context.buildableBuildings
       .filter((building) => !builtTypes.has(building.id))
-      .map((building) => ({ id: building.id, name: building.name })),
+      .map((building) => toBuildableBuilding(building, levels)),
   }
 }

@@ -18,7 +18,7 @@ import type { AppServices } from '../../types/api.js'
 import { processDueDomainEventsOnce } from '../domain-events.service.js'
 import { STATION_MINING_RIG_ARRIVED_EVENT_TYPE } from '../mining.service.js'
 import { BUILDING_UPGRADE_DURATION_MS } from '../station.service.js'
-import { buildStorage } from '../../test/stationFixtures.js'
+import { buildStorage, placeBuilding, readTestStationId } from '../../test/stationFixtures.js'
 
 const TEN_MINUTES_MS = 10 * 60_000
 
@@ -48,12 +48,7 @@ async function launchMiningOperation(): Promise<LaunchedOperation> {
     await app.inject({ method: 'GET', url: '/v1/station', headers: { cookie } })
   ).json<StationSnapshotResponse>()
 
-  await app.inject({
-    method: 'POST',
-    url: '/v1/station/buildings',
-    headers: { cookie },
-    payload: { building_type: 'mining_docks', slot_index: 1 },
-  })
+  await placeBuilding(app, cookie, 'mining_docks', 1)
   await buildStorage(app, cookie)
 
   const [targetAsteroid] = await db
@@ -247,14 +242,8 @@ describe('effective event time', () => {
       })
       const startNowResponse = await app.inject({ method: 'POST', url: '/v1/session/start-now' })
       const cookie = getSessionCookiePair(startNowResponse.headers['set-cookie'])
-      const buildResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers: { cookie },
-        payload: { building_type: 'storage', slot_index: 1 },
-      })
-      const station = buildResponse.json<StationSnapshotResponse>()
-      const buildingId = station.buildings[0].id
+      const stationId = await readTestStationId(app, cookie)
+      const buildingId = await placeBuilding(app, cookie, 'storage', 1)
       await app.inject({
         method: 'PATCH',
         url: `/v1/station/buildings/${buildingId}`,
@@ -271,8 +260,8 @@ describe('effective event time', () => {
         .from(stationBuildings)
         .where(eq(stationBuildings.id, buildingId))
       expect(building).toEqual({ level: 2, updatedAt: upgradeDueAt })
-      expect(await selectLastSimulatedAt(station.id)).toEqual(upgradeDueAt)
-      expect(await selectJournalTimeline(station.id)).toEqual([
+      expect(await selectLastSimulatedAt(stationId)).toEqual(upgradeDueAt)
+      expect(await selectJournalTimeline(stationId)).toEqual([
         { eventType: 'station.building.upgrade.finalize.v1', occurredAt: upgradeDueAt },
       ])
     },

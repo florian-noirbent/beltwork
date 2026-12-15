@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { stationWakeIdempotencyKey } from '../application/ports/station-wake-schedule.js'
 import { pool } from '../db/client.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
+import { insertBuilding } from '../test/stationFixtures.js'
 import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
 import { testGameConfig } from '../test/testGameConfig.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
@@ -57,19 +58,12 @@ async function snapshot(game: Game): Promise<StationSnapshotResponse> {
   return response.json() as StationSnapshotResponse
 }
 
-async function build(game: Game, buildingType: string, slotIndex: number): Promise<string> {
-  const response = await game.inject('POST', '/v1/station/buildings', {
-    building_type: buildingType,
-    slot_index: slotIndex,
-  })
-  expect(response.statusCode).toBe(200)
-  const built = (response.json() as StationSnapshotResponse).buildings.find(
-    (building) => building.building_type === buildingType,
-  )
-  if (!built) {
-    throw new Error(`no ${buildingType} after the build`)
-  }
-  return built.id
+/**
+ * Gives the station a built building at level 1 with no settle ({@link insertBuilding}): these
+ * tests are about the settle sequence, and the build route has its own tests.
+ */
+function place(game: Game, buildingType: string, slotIndex: number): Promise<string> {
+  return insertBuilding(game.stationId, buildingType, slotIndex)
 }
 
 async function upgrade(game: Game, buildingId: string) {
@@ -146,7 +140,7 @@ describe('settle on request', () => {
     'completes an upgrade on the first read after its finish, with the worker stopped, and dates the journal entry at the finish',
     async () => {
       const game = await startGame()
-      const storageId = await build(game, 'storage', 1)
+      const storageId = await place(game, 'storage', 1)
       expect((await upgrade(game, storageId)).statusCode).toBe(200)
       const finishAt = new Date(T0 + BUILDING_UPGRADE_DURATION_MS)
 
@@ -183,8 +177,8 @@ describe('settle on request', () => {
       const game = await startGame()
       expect(await wakeRows(game.stationId)).toEqual([])
 
-      const storageId = await build(game, 'storage', 1)
-      const refineryId = await build(game, 'refinery', 2)
+      const storageId = await place(game, 'storage', 1)
+      const refineryId = await place(game, 'refinery', 2)
       expect(await eventTypes(game.stationId)).toEqual([])
 
       await upgrade(game, storageId)
@@ -195,7 +189,7 @@ describe('settle on request', () => {
       // A later upgrade finishes later: the wake stays at the first finish.
       game.clock.advance(30_000)
       await upgrade(game, refineryId)
-      await build(game, 'assembler', 3)
+      await place(game, 'assembler', 3)
       expect((await wakeRows(game.stationId)).map((row) => row.due_at)).toEqual([
         new Date(T0 + BUILDING_UPGRADE_DURATION_MS),
       ])
@@ -220,8 +214,8 @@ describe('settle on request', () => {
 
   it.runIf(runDbTests)('processes the wake row at its due time and moves it on', async () => {
     const game = await startGame()
-    const storageId = await build(game, 'storage', 1)
-    const refineryId = await build(game, 'refinery', 2)
+    const storageId = await place(game, 'storage', 1)
+    const refineryId = await place(game, 'refinery', 2)
     await upgrade(game, storageId)
     game.clock.advance(20_000)
     await upgrade(game, refineryId)
@@ -257,7 +251,7 @@ describe('settle on request', () => {
     'makes a parked wake row pending again on the next settle, and does not rewrite a pending one',
     async () => {
       const game = await startGame()
-      const storageId = await build(game, 'storage', 1)
+      const storageId = await place(game, 'storage', 1)
       await upgrade(game, storageId)
       const dueAt = new Date(T0 + BUILDING_UPGRADE_DURATION_MS)
 
@@ -293,7 +287,7 @@ describe('settle on request', () => {
     'settles the station on a wallet read, then answers the balances read under its lock',
     async () => {
       const game = await startGame()
-      const storageId = await build(game, 'storage', 1)
+      const storageId = await place(game, 'storage', 1)
       await upgrade(game, storageId)
       const finishAt = new Date(T0 + BUILDING_UPGRADE_DURATION_MS)
 
@@ -322,7 +316,7 @@ describe('settle on request', () => {
     'leaves the station, the journal and the wake row unchanged when a command is rejected',
     async () => {
       const game = await startGame()
-      const storageId = await build(game, 'storage', 1)
+      const storageId = await place(game, 'storage', 1)
       await upgrade(game, storageId)
 
       // The upgrade has finished but no settle has seen it yet.
@@ -357,7 +351,7 @@ describe('settle on request', () => {
     'starts a new upgrade at once when the running one finished before the command',
     async () => {
       const game = await startGame()
-      const storageId = await build(game, 'storage', 1)
+      const storageId = await place(game, 'storage', 1)
       await upgrade(game, storageId)
 
       game.clock.set(new Date(T0 + 2 * BUILDING_UPGRADE_DURATION_MS))
@@ -380,7 +374,7 @@ describe('settle on request', () => {
 
   it.runIf(runDbTests)('still handles a queued finalize event of the old type, once', async () => {
     const game = await startGame()
-    const storageId = await build(game, 'storage', 1)
+    const storageId = await place(game, 'storage', 1)
     const upgradeStartedAt = new Date(T0)
     const finishAt = new Date(T0 + BUILDING_UPGRADE_DURATION_MS)
     // The rows the upgrade command wrote before the settle sequence existed.
@@ -425,7 +419,7 @@ describe('settle on request', () => {
     'handles a queued finalize event whose upgrade a read already completed without a second entry',
     async () => {
       const game = await startGame()
-      const storageId = await build(game, 'storage', 1)
+      const storageId = await place(game, 'storage', 1)
       const finishAt = new Date(T0 + BUILDING_UPGRADE_DURATION_MS)
       await pool.query(
         `update station_buildings set status = 'upgrading', upgrade_started_at = $2, finish_at = $3
@@ -459,7 +453,7 @@ describe('settle on request', () => {
 
   it.runIf(runDbTests)('records the duration of every settle by trigger and result', async () => {
     const game = await startGame()
-    const storageId = await build(game, 'storage', 1)
+    const storageId = await place(game, 'storage', 1)
     await upgrade(game, storageId)
     await upgrade(game, storageId)
     game.clock.advance(BUILDING_UPGRADE_DURATION_MS)
@@ -468,7 +462,7 @@ describe('settle on request', () => {
     const histogram = game.services.metrics.stationSettleDuration
     // The first read is the one `startGame` makes.
     expect(histogram.count({ trigger: 'read', result: 'settled' })).toBe(1)
-    expect(histogram.count({ trigger: 'command', result: 'settled' })).toBe(2)
+    expect(histogram.count({ trigger: 'command', result: 'settled' })).toBe(1)
     expect(histogram.count({ trigger: 'command', result: 'rejected' })).toBe(1)
     expect(histogram.count({ trigger: 'event', result: 'settled' })).toBe(1)
     expect(await game.services.metrics.registry.render()).toContain(
@@ -515,8 +509,8 @@ describe('settle on request', () => {
         }
         // Storage gives the station the capacity for the output (ADR-0007, section 8), so the
         // next cycle is blocked on its inputs only.
-        await build(game, 'storage', 1)
-        const refineryId = await build(game, 'refinery', 2)
+        await place(game, 'storage', 1)
+        const refineryId = await place(game, 'refinery', 2)
         // No input is left for a second cycle.
         await pool.query(
           `delete from station_inventory where station_id = $1 and resource_key = any($2)`,
@@ -543,7 +537,7 @@ describe('settle on request', () => {
       'deletes the stored job of a blueprint that the config no longer has on the next settle',
       async () => {
         const game = await startGame()
-        const refineryId = await build(game, 'refinery', 2)
+        const refineryId = await place(game, 'refinery', 2)
         await storeRunningJob(game, refineryId, 'retired_blueprint', 60_000)
 
         game.clock.advance(1_000)
