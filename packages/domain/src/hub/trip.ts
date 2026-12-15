@@ -278,3 +278,109 @@ function assertTripInput(lines: readonly TradeLine[], commissionRate: number): v
     }
   }
 }
+
+/**
+ * Where a committed trade trip is (ADR-0009, section 5), in this order:
+ *
+ * - `outbound`: the freighter flies to the hub. The net proceeds it leaves in transit wait for
+ *   `arriveAt`.
+ * - `returning`: the freighter flies home, the proceeds released. The goods bought wait for
+ *   `returnAt`.
+ * - `completed`: the goods bought are in the inventory and the freighter is free.
+ */
+export const TRADE_TRIP_PHASES = ['outbound', 'returning', 'completed'] as const
+
+/** A phase from `TRADE_TRIP_PHASES`. */
+export type TradeTripPhase = (typeof TRADE_TRIP_PHASES)[number]
+
+/** One line of a committed trip, with the price that the commit fixed for good (D19). */
+export interface TradeTripLine {
+  readonly resourceId: string
+  readonly side: TradeSide
+  /** Units, a whole number of at least 1. */
+  readonly quantity: number
+  /** Final proceeds of a sale or cost of a purchase, before commission, in whole credits. */
+  readonly totalCredits: number
+  /** Commission of a sale in whole credits, at most `totalCredits`; zero for a purchase. */
+  readonly commissionCredits: number
+}
+
+/**
+ * A trip of one freighter from its station to one hub and back, committed and priced (ADR-0009,
+ * section 5). Everything but the phase is fixed at commit: the times, the lines and their prices.
+ * The station owns the trip, so its settle applies the two steps of the trip without reading or
+ * locking the hub.
+ */
+export interface TradeTrip {
+  /** Row id. The trip commit gives it. */
+  readonly id: string
+  /** Hub id in `hubs.json`. */
+  readonly hubId: string
+  /** Instant of the commit, in whole milliseconds since the Unix epoch. */
+  readonly launchedAt: number
+  /** Instant the freighter reaches the hub: `launchedAt` plus one leg. */
+  readonly arriveAt: number
+  /** Instant the freighter is home again: `arriveAt` plus one leg. */
+  readonly returnAt: number
+  readonly phase: TradeTripPhase
+  /** The lines, at least one, each commodity at most once. */
+  readonly lines: readonly TradeTripLine[]
+}
+
+/**
+ * The credits a trip leaves in the player's transit account at commit, which the settle moves to
+ * the wallet at `arriveAt` (ADR-0009, sections 5 and 6): the net proceeds of the sale lines minus
+ * the part of the purchase cost that they paid, and zero when the purchases cost as much or more,
+ * since the wallet then paid the rest.
+ *
+ * @example
+ * // ADR-0009, section 10: 46 332 of proceeds, 2 317 of commission, a purchase of 21 106.
+ * tradeTripTransitCredits(trip.lines) // 22_909
+ *
+ * @param lines The lines of a committed trip.
+ * @returns Whole credits, at least zero.
+ */
+export function tradeTripTransitCredits(lines: readonly TradeTripLine[]): number {
+  let netProceeds = 0
+  let purchaseCost = 0
+  for (const line of lines) {
+    if (line.side === 'sale') {
+      netProceeds += line.totalCredits - line.commissionCredits
+    } else {
+      purchaseCost += line.totalCredits
+    }
+  }
+  return Math.max(0, netProceeds - purchaseCost)
+}
+
+/**
+ * The goods a trip brings home at `returnAt`: the quantity of every purchase line.
+ *
+ * @param lines The lines of a committed trip.
+ * @returns Units by resource id, in the order of the lines; empty for a trip that only sells.
+ */
+export function tradeTripCargoHome(lines: readonly TradeTripLine[]): ReadonlyMap<string, number> {
+  return new Map(
+    lines
+      .filter((line) => line.side === 'purchase')
+      .map((line) => [line.resourceId, line.quantity]),
+  )
+}
+
+/**
+ * The instant at which a trip next changes its station by itself: `arriveAt` while it is
+ * `outbound`, `returnAt` while it is `returning`.
+ *
+ * @param trip A trip.
+ * @returns An instant in whole milliseconds since the epoch, or `null` for a completed trip.
+ */
+export function tradeTripNextChangeAt(trip: TradeTrip): number | null {
+  switch (trip.phase) {
+    case 'outbound':
+      return trip.arriveAt
+    case 'returning':
+      return trip.returnAt
+    case 'completed':
+      return null
+  }
+}

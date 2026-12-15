@@ -37,6 +37,9 @@ const station: StationState = {
   lastSimulatedAt: 500,
   buildings: [docks, refinery],
   inventory: quantityMap([['metals', 12]]),
+  tradeTrips: [],
+  walletCredits: 0,
+  transitCredits: 0,
   consumptionRemainders: new Map(),
 }
 
@@ -116,7 +119,7 @@ describe('simulateStation', () => {
     expect(
       journal.map((entry) => [
         entry.occurredAt,
-        entry.kind === 'building_upgrade_completed' ? entry.buildingId : entry.operationId,
+        entry.kind === 'building_upgrade_completed' ? entry.buildingId : entry.kind,
       ]),
     ).toEqual([
       [5_000, 'b-refinery'],

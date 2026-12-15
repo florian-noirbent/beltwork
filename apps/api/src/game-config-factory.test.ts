@@ -112,6 +112,9 @@ describe('factory rules on the repository config', () => {
         },
       ],
       inventory: new Map([['metals', toQuantity(45)]]),
+      tradeTrips: [],
+      walletCredits: 0,
+      transitCredits: 0,
       consumptionRemainders: new Map(),
     }
     const started = runStartPass(placed, rules).state

@@ -162,6 +162,48 @@ describe('JournalPage', () => {
     )
   })
 
+  it('filters on the trade trip event types', async () => {
+    const fetchSpy = vi.spyOn(window, 'fetch').mockImplementation(async () =>
+      journalEventsPageResponse({
+        events: [
+          {
+            id: fixtureId(6),
+            event_type: 'station.trade.trip.returned.v1',
+            importance: 'info',
+            description: 'Freighter returned from Ares Freight Depot with Water x200.',
+            occurred_at: '2026-03-12T18:30:00.000Z',
+          },
+        ],
+        next_cursor: null,
+      }),
+    )
+
+    render(<JournalPage />)
+
+    expect(
+      await screen.findByText(/freighter returned from ares freight depot with water x200/i),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /^trade arrival$/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^trade return$/i }))
+
+    await waitFor(() =>
+      expect(
+        fetchSpy.mock.calls.some(([input]) =>
+          new URL(String(input)).searchParams
+            .get('event_type')
+            ?.includes('station.trade.trip.returned.v1'),
+        ),
+      ).toBe(true),
+    )
+    expect(
+      fetchSpy.mock.calls.some(([input]) =>
+        new URL(String(input)).searchParams
+          .get('event_type')
+          ?.includes('station.trade.trip.arrived.v1'),
+      ),
+    ).toBe(true)
+  })
+
   it('loads more older entries without replacing the existing archive', async () => {
     const fetchSpy = vi
       .spyOn(window, 'fetch')

@@ -13,9 +13,8 @@ import { settleStationDeps } from './station-settlement.js'
  * locks the player's station, simulates it up to the clock time and saves it
  * (`settleStationOfPlayer`), then reads the balances before the commit, while the station lock is
  * still held. The wallet and transit accounts are rows of the station (ADR-0008, section 6), so
- * the read takes no other lock. No settle term moves credits yet: the release of credits in
- * transit at the arrival of a trip joins the settle with roadmap item `P6-13`, and this read then
- * answers the released balances with no change here.
+ * the read takes no other lock. The settle releases the credits a trade trip left in transit at
+ * the trip's arrival, so this read answers the released balances.
  *
  * @param services Application services.
  * @param playerId Owner of the wallet.

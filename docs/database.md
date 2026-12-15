@@ -50,6 +50,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0015_factory_job_persistence.sql`   | Creates `factory_job_status` and `factory_blocked_reason`, and reshapes `factory_jobs` for [ADR-0006](adr/0006-factory-jobs.md) (section `factory_jobs`): adds the job columns and their checks, makes `factory_building_id` and `blueprint_key` required, allows one job per building, and drops `selected_at`, `due_at`, `completed_at`, `idempotency_key` and their indexes. It first deletes every existing row: no code ever wrote the table, and a row of the old shape has no status. No wipe is needed. |
 | `0016_mining_reservation.sql`        | Fixes the mining haul at launch ([ADR-0010](adr/0010-mining-reservation.md)): adds `mining_operations.travel_ms` and `asteroid_remaining_units_at_launch`, drops `asteroid_remaining_units_at_mining_start` and the one-miner index `mining_operations_active_asteroid_mining_unique_idx`. Active operations reserve their units now: the rig in phase `mining` first, then the rigs flying out in launch order, and `travel_ms` is read back from the phase times. No wipe is needed.                          |
 | `0017_mining_settle.sql`             | Mining joins the station simulation (roadmap item `P5-09`): adds `mining_operations.return_reason` with its check, copied from the payload of each queued `station.mining.rig.returned.v1` event of a rig flying home, and the partial index `mining_operations_active_asteroid_idx` on `asteroid_id` of the active operations, which the map reads. The queued mining events stay; their handler only settles the station.                                                                                     |
+| `0018_trade_trips.sql`               | Creates `trade_trip_phase`, `trade_side`, `trade_trips` and `trade_trip_lines` ([ADR-0009](adr/0009-hub-markets.md), section 5; sections `trade_trips` and `trade_trip_lines`). No wipe is needed: no trip exists before the trip commit of roadmap item `P6-05`.                                                                                                                                                                                                                                               |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -63,8 +64,8 @@ these:
   references, completed or not, cannot be deleted.
 - `ledger_entries.account_id` has no `ON DELETE` action: an account that has entries cannot be
   deleted, since the ledger is append-only.
-- `hub_commodities.hub_id`, `hub_trades (hub_id, resource_id)` and `accounts.hub_id` have no
-  `ON DELETE` action: a hub and a hub commodity are never deleted (the world bootstrap keeps a hub
+- `hub_commodities.hub_id`, `hub_trades (hub_id, resource_id)`, `accounts.hub_id` and
+  `trade_trips.hub_id` have no `ON DELETE` action: a hub and a hub commodity are never deleted (the world bootstrap keeps a hub
   or a commodity that left the config), and the history and the ledger that reference them stay
   whole.
 - `accounts.player_id` is `ON DELETE SET NULL`: a deleted player's wallet and transit account stay,
@@ -99,8 +100,8 @@ clause.
   waits for the station lock. `FOR UPDATE` would make it wait.
 - **What it covers.** The station lock covers the rows the station owns: `station_buildings`,
   `station_inventory`, its `factory_jobs`, its `mining_operations`, its `domain_events`, its
-  `player_journal_entries`, its player's `wallet` and `transit` rows of `accounts`, and its
-  player's `idempotency_keys`. Commands
+  `player_journal_entries`, its `trade_trips` and their `trade_trip_lines`, its player's `wallet`
+  and `transit` rows of `accounts`, and its player's `idempotency_keys`. Commands
   and event handlers change these rows only while they hold the station lock. The exceptions are
   the creation of a station, which inserts its starting rows and opens its player's accounts
   without the lock, the deletion of a player, which removes everything by cascade, and the cleanup
@@ -181,9 +182,11 @@ The kind of a ledger entry (ADR-0008, section 4), the values of `LEDGER_ENTRY_KI
 - `contract_reward` (faucet): contract account to transit, at the commit of a delivery (`P6-18`)
 - `hub_purchase` (sink): transit or wallet to hub, at the commit of a purchase (`P6-05`)
 - `commission` (sink): transit to hub, at the commit of a sale (`P6-05`)
-- `transit_release` (transfer): transit to wallet, when a trip arrives (`P6-13`, `P6-17`)
+- `transit_release` (transfer): transit to wallet, when a trip arrives: the settle posts it for a
+  trade trip at its `arrive_at` (`P6-13`), and `P6-17` for a delivery trip
 
-Only `starting_grant` is written today.
+`starting_grant` and `transit_release` are written today; no trade trip exists until the trip
+commit of `P6-05` writes one.
 
 ### `hub_trade_kind`
 
@@ -192,6 +195,24 @@ The kind of a `hub_trades` row ([ADR-0009](adr/0009-hub-markets.md), sections 2 
 - `sale`: a player sold to the hub (written by the trip commit of roadmap item `P6-05`)
 - `purchase`: a player bought from the hub (`P6-05`)
 - `retune`: the world bootstrap stored new parameters of the commodity, and left its stock as it was
+
+### `trade_trip_phase`
+
+Where a trade trip is (`trade_trips.phase`, [ADR-0009](adr/0009-hub-markets.md), section 5), the
+values of `TRADE_TRIP_PHASES` in `@beltwork/domain`;
+`apps/api/src/infra/station.repository.trips.test.ts` checks that they match.
+
+- `outbound`: the freighter flies to the hub; the proceeds it left in transit wait for `arrive_at`
+- `returning`: the proceeds were released at `arrive_at`; the goods bought wait for `return_at`
+- `completed`: the goods bought entered the inventory at `return_at`, and the freighter is free
+
+### `trade_side`
+
+The side of a trade trip line, seen from the player (`trade_trip_lines.side`), the values of
+`TradeSide` in `@beltwork/domain`.
+
+- `sale`: goods sold to the hub, carried on the outbound leg
+- `purchase`: goods bought from the hub, carried on the return leg
 
 ### `building_status`
 
@@ -667,7 +688,9 @@ Current runtime behavior:
 - `createStationForPlayer` opens a player's `wallet` and `transit` rows at zero, in the
   transaction that creates the station, and posts the starting grant into the wallet.
 - Only `DrizzleLedger.post` (`apps/api/src/infra/ledger.ts`) changes a balance, in the
-  transaction that appends the entries. No code deletes an account.
+  transaction that appends the entries. The station repository reads the `wallet` and `transit`
+  balances into the station aggregate and posts through it the `transit_release` of a trade trip
+  that arrived. No code deletes an account.
 
 ### `ledger_entries`
 
@@ -691,15 +714,15 @@ Key constraints:
   row, the rows of its `transaction_id` must sum to zero, or the commit fails with
   `check_violation`. A transaction may insert its rows in any order.
 
-| Column           | Type                | Description                                                                                |
-| ---------------- | ------------------- | ------------------------------------------------------------------------------------------ |
-| `id`             | `bigint`            | Entry id, increasing with insertion.                                                       |
-| `transaction_id` | `uuid`              | The ledger transaction: every row written for one cause (a starting grant, a trip commit). |
-| `account_id`     | `uuid`              | The account whose balance the row changes.                                                 |
-| `kind`           | `ledger_entry_kind` | Kind of the movement; its tag is a constant of the domain.                                 |
-| `amount`         | `bigint`            | Signed credits, never zero: negative where credits leave, positive where they arrive.      |
-| `effective_at`   | `timestamptz`       | Effective time of the command or settle that wrote the row (ADR-0003, section 2).          |
-| `created_at`     | `timestamptz`       | Insert timestamp.                                                                          |
+| Column           | Type                | Description                                                                                                                                                                                       |
+| ---------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`             | `bigint`            | Entry id, increasing with insertion.                                                                                                                                                              |
+| `transaction_id` | `uuid`              | The ledger transaction: every row written for one cause (a starting grant, a trip commit).                                                                                                        |
+| `account_id`     | `uuid`              | The account whose balance the row changes.                                                                                                                                                        |
+| `kind`           | `ledger_entry_kind` | Kind of the movement; its tag is a constant of the domain.                                                                                                                                        |
+| `amount`         | `bigint`            | Signed credits, never zero: negative where credits leave, positive where they arrive.                                                                                                             |
+| `effective_at`   | `timestamptz`       | Effective time of the command that wrote the row (ADR-0003, section 2), or, for a row that a settle writes, the instant of the change it applied: the trip's `arrive_at` for a `transit_release`. |
+| `created_at`     | `timestamptz`       | Insert timestamp.                                                                                                                                                                                 |
 
 What the database does not enforce:
 
@@ -823,6 +846,66 @@ Current runtime behavior:
 
 - Only the world bootstrap writes rows today (`retune`). The trip commit of roadmap item `P6-05`
   adds one `sale` or `purchase` row per trade line.
+
+### `trade_trips`
+
+Purpose: the trade trips of a station ([ADR-0009](adr/0009-hub-markets.md), section 5): one
+freighter from the station to one hub and back, committed and priced. The rows are station-owned:
+the station lock covers them, and the trip commit of roadmap item `P6-05` inserts them. Everything
+but `phase` is fixed at commit. The station repository
+(`apps/api/src/infra/station.repository.ts`) loads every trip of the station that is not
+`completed`, with its lines, into the station aggregate, and its save writes `phase` when the
+settle moves it: to `returning` at `arrive_at`, when it posts the `transit_release` of what the
+trip left in transit, dated `arrive_at`, and to `completed` at `return_at`, when the goods bought
+enter the inventory. A trip is never deleted while its station exists: there is no recall (D20),
+and a completed trip stays as history.
+
+Key constraints:
+
+- Primary key: `id`
+- Foreign keys: `station_id -> stations.id` (`ON DELETE CASCADE`), `hub_id -> hubs.id` (no
+  `ON DELETE` action)
+- Index `trade_trips_station_active_idx` on `(station_id)` where `phase <> 'completed'`, by which
+  the repository loads the active trips of a station
+- Check `trade_trips_legs_chk`: `arrive_at >= launched_at` and
+  `return_at - arrive_at = arrive_at - launched_at`, two legs of one duration
+
+| Column        | Type               | Description                                                                                                |
+| ------------- | ------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `id`          | `uuid`             | Trip id.                                                                                                   |
+| `station_id`  | `uuid`             | Owning station.                                                                                            |
+| `hub_id`      | `text`             | Destination hub.                                                                                           |
+| `phase`       | `trade_trip_phase` | `outbound`, `returning` or `completed`.                                                                    |
+| `launched_at` | `timestamptz`      | Effective time of the commit.                                                                              |
+| `arrive_at`   | `timestamptz`      | The freighter reaches the hub: `launched_at` plus one leg. The proceeds left in transit are released then. |
+| `return_at`   | `timestamptz`      | The freighter is home: `arrive_at` plus one leg. The goods bought enter the inventory then.                |
+| `created_at`  | `timestamptz`      | Creation timestamp.                                                                                        |
+| `updated_at`  | `timestamptz`      | Last update timestamp: the instant the station was settled to when the phase was last written.             |
+
+### `trade_trip_lines`
+
+Purpose: the lines of a trade trip, one per commodity, with the price that the commit fixed (D19).
+What the trip leaves in transit, and so releases at `arrive_at`, follows from them alone: the
+total minus the commission of the sale lines, minus the totals of the purchase lines, and zero if
+that is negative (ADR-0009, section 6). The goods of the purchase lines enter the inventory at
+`return_at`, above the storage capacity too (D7). The rows never change after the commit.
+
+Key constraints:
+
+- Primary key: `(trip_id, resource_id)`: a commodity appears at most once in a trip
+- Foreign key: `trip_id -> trade_trips.id` (`ON DELETE CASCADE`)
+- Check `trade_trip_lines_amounts_chk`: `quantity` from 1 to `9007199254740991`, `total_credits`
+  from 0 to `9007199254740991`, and `commission_credits` from 0 to `total_credits`
+- Check `trade_trip_lines_purchase_commission_chk`: a `purchase` line has no commission
+
+| Column               | Type         | Description                                                                          |
+| -------------------- | ------------ | ------------------------------------------------------------------------------------ |
+| `trip_id`            | `uuid`       | The trip.                                                                            |
+| `resource_id`        | `text`       | The commodity.                                                                       |
+| `side`               | `trade_side` | `sale` or `purchase`.                                                                |
+| `quantity`           | `bigint`     | Whole units.                                                                         |
+| `total_credits`      | `bigint`     | Final proceeds of a sale or cost of a purchase, before commission, in whole credits. |
+| `commission_credits` | `bigint`     | Commission of a sale in whole credits; 0 for a purchase.                             |
 
 ### `sessions`
 

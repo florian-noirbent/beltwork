@@ -7,6 +7,8 @@ const testTables = [
   'idempotency_keys',
   'ledger_entries',
   'accounts',
+  'trade_trip_lines',
+  'trade_trips',
   'hub_trades',
   'hub_commodities',
   'hubs',

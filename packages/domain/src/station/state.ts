@@ -3,6 +3,12 @@ import type { BuildingStatus } from '../construction/queue.js'
 import { DomainError } from '../errors.js'
 import type { Point } from '../geometry/point.js'
 import {
+  TRADE_TRIP_PHASES,
+  tradeTripTransitCredits,
+  type TradeTrip,
+  type TradeTripLine,
+} from '../hub/trip.js'
+import {
   assertMiningOperation,
   isMiningOperationActive,
   type MiningOperation,
@@ -66,8 +72,9 @@ export type ConsumptionRemainders = ReadonlyMap<string, number>
 /**
  * The station aggregate (ADR-0003): every station-owned value that the settle sequence loads,
  * simulates, changes by a command and saves, in one immutable value. The station's timers are the
- * upgrades of its buildings, the cycles of its factory jobs and the phases of its mining
- * operations, and its continuous change is the consumption of ADR-0007, section 6.
+ * upgrades of its buildings, the cycles of its factory jobs, the phases of its mining operations
+ * and the arrival and return of its trade trips, and its continuous change is the consumption of
+ * ADR-0007, section 6.
  *
  * A rule never changes a state in place. It returns a new one, so the caller still holds the state
  * it loaded and the repository can save only what differs between the two.
@@ -88,6 +95,23 @@ export interface StationState {
   readonly buildings: readonly StationBuildingState[]
   /** Resources held by the station. */
   readonly inventory: StationInventory
+  /**
+   * The station's trade trips that were not completed when it was loaded (ADR-0009, section 5), in
+   * any order. A trip that the simulation completes stays here in phase `completed` until the
+   * state is saved; the repository loads no completed trip, and no rule removes a trip (D20).
+   */
+  readonly tradeTrips: readonly TradeTrip[]
+  /**
+   * Balance of the owner's `wallet` account (ADR-0008, section 2), whole credits of at least zero:
+   * the player's accounts are rows of the station. Zero for a player created before the ledger,
+   * who has no account.
+   */
+  readonly walletCredits: number
+  /**
+   * Balance of the owner's `transit` account, whole credits of at least zero. It holds at least
+   * what the `outbound` trips will release at their arrival.
+   */
+  readonly transitCredits: number
   /** Consumption remainders of the resources the station burns, in millionths of a unit. */
   readonly consumptionRemainders: ConsumptionRemainders
   /**
@@ -220,6 +244,17 @@ export function findBuiltStationBuilding(
   return building !== undefined && building.level >= 1 ? building : undefined
 }
 
+/**
+ * Whether a trade trip still changes its station: it is `outbound` or `returning`. A station's
+ * active trips are the freighters it has in flight.
+ *
+ * @param trip A trip of the station.
+ * @returns `false` for a completed trip.
+ */
+export function isTradeTripActive(trip: TradeTrip): boolean {
+  return trip.phase !== 'completed'
+}
+
 function invalidState(message: string): DomainError<'invalid_station_state'> {
   return new DomainError('invalid_station_state', message)
 }
@@ -259,6 +294,84 @@ function assertBuilding(building: StationBuildingState): void {
   }
 }
 
+function assertCredits(value: number, name: string): void {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw invalidState(`${name} must be a whole number of credits of at least 0, got ${value}`)
+  }
+}
+
+function assertTradeTripLine(tripId: string, line: TradeTripLine): void {
+  const where = `line ${line.resourceId} of trade trip ${tripId}`
+  if (line.side !== 'sale' && line.side !== 'purchase') {
+    throw invalidState(`${where} has the unknown side ${String(line.side)}`)
+  }
+  if (!Number.isSafeInteger(line.quantity) || line.quantity < 1) {
+    throw invalidState(`${where} has ${line.quantity} units, not a whole number of at least 1`)
+  }
+  assertCredits(line.totalCredits, `the total of ${where}`)
+  assertCredits(line.commissionCredits, `the commission of ${where}`)
+  if (line.commissionCredits > line.totalCredits) {
+    throw invalidState(`${where} has a commission above its total`)
+  }
+  if (line.side === 'purchase' && line.commissionCredits !== 0) {
+    throw invalidState(`${where} is a purchase with a commission`)
+  }
+}
+
+function assertTradeTrip(trip: TradeTrip, lastSimulatedAt: number): void {
+  if (!(TRADE_TRIP_PHASES as readonly string[]).includes(trip.phase)) {
+    throw invalidState(`trade trip ${trip.id} has the unknown phase ${String(trip.phase)}`)
+  }
+  assertInstant(trip.launchedAt, `launch of trade trip ${trip.id}`)
+  assertInstant(trip.arriveAt, `arrival of trade trip ${trip.id}`)
+  assertInstant(trip.returnAt, `return of trade trip ${trip.id}`)
+  if (
+    trip.arriveAt < trip.launchedAt ||
+    trip.returnAt - trip.arriveAt !== trip.arriveAt - trip.launchedAt
+  ) {
+    throw invalidState(`trade trip ${trip.id} does not have two legs of one duration`)
+  }
+  if (trip.phase === 'returning' && trip.arriveAt > lastSimulatedAt) {
+    throw invalidState(`trade trip ${trip.id} is returning before its arrival`)
+  }
+  if (trip.phase === 'completed' && trip.returnAt > lastSimulatedAt) {
+    throw invalidState(`trade trip ${trip.id} is completed before its return`)
+  }
+  if (trip.lines.length === 0) {
+    throw invalidState(`trade trip ${trip.id} has no line`)
+  }
+  const resources = new Set<string>()
+  for (const line of trip.lines) {
+    if (resources.has(line.resourceId)) {
+      throw invalidState(`trade trip ${trip.id} has two lines of ${line.resourceId}`)
+    }
+    resources.add(line.resourceId)
+    assertTradeTripLine(trip.id, line)
+  }
+}
+
+function assertTradeTrips(state: StationState): void {
+  const ids = new Set<string>()
+  let pendingRelease = 0
+  for (const trip of state.tradeTrips) {
+    if (ids.has(trip.id)) {
+      throw invalidState(`trade trip id ${trip.id} appears twice`)
+    }
+    ids.add(trip.id)
+    assertTradeTrip(trip, state.lastSimulatedAt)
+    if (trip.phase === 'outbound') {
+      pendingRelease += tradeTripTransitCredits(trip.lines)
+    }
+  }
+  assertCredits(state.walletCredits, 'walletCredits')
+  assertCredits(state.transitCredits, 'transitCredits')
+  if (state.transitCredits < pendingRelease) {
+    throw invalidState(
+      `the transit account holds ${state.transitCredits} credits, less than the ${pendingRelease} that the outbound trade trips release`,
+    )
+  }
+}
+
 /**
  * Checks the invariants of a station aggregate. The repository calls it on every state it loads
  * and on every state it is asked to save, so a rule that breaks one fails before anything is
@@ -274,7 +387,13 @@ function assertBuilding(building: StationBuildingState): void {
  * `assertFactoryJob` (whole counts, a batch target not passed, remainders from 0 to 999, a running
  * cycle of whole milliseconds, a known blocked reason, and no `pending` job); every mining
  * operation meets the invariants of `assertMiningOperation`, and the operations have distinct ids
- * and are in ascending launch order (launch instant, then id).
+ * and are in ascending launch order (launch instant, then id); trade trips have
+ * distinct ids, a known phase, instants of whole milliseconds with two legs of one duration, a
+ * phase that the station has reached (a `returning` trip has arrived by `lastSimulatedAt`, a
+ * `completed` one has returned), and at least one line, each commodity once, with a whole quantity
+ * of at least 1, whole credits of at least zero and a commission at most the total, zero on a
+ * purchase; the two balances are whole credits of at least zero, and the transit balance covers
+ * what the `outbound` trips release (`tradeTripTransitCredits`).
  *
  * @param state The state to check.
  * @throws DomainError `invalid_station_state` naming the first invariant that does not hold, or
@@ -335,4 +454,5 @@ export function assertStationState(state: StationState): void {
     }
     previous = operation
   }
+  assertTradeTrips(state)
 }

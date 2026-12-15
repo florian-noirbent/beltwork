@@ -1,5 +1,12 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import {
+  TRADE_TRIP_PHASES,
+  tradeTripCargoHome,
+  tradeTripTransitCredits,
+  type TradeTrip,
+  type TradeTripLine,
+} from '../hub/trip.js'
 import { miningDurationMs } from '../mining/durations.js'
 import { MINING_RETURN_REASONS, type MiningOperation } from '../mining/operation.js'
 import {
@@ -283,6 +290,9 @@ function stationOf(
     lastSimulatedAt: START,
     buildings,
     inventory,
+    tradeTrips: [],
+    walletCredits: 0,
+    transitCredits: 0,
     consumptionRemainders:
       waterRemainder === 0 || !inventory.has('water')
         ? new Map()
@@ -796,6 +806,9 @@ describe('simulateStation properties', () => {
               },
             ],
             inventory: quantityMap([['metals', metals]]),
+            tradeTrips: [],
+            walletCredits: 0,
+            transitCredits: 0,
             consumptionRemainders: new Map(),
           }
           const { state } = simulateStation(placed, START, START + step, rules)
@@ -1052,4 +1065,328 @@ describe('simulateStation properties', () => {
       ),
     )
   })
+})
+
+/** One line of a committed trip, with a commission only on a sale. */
+const tradeTripLineArbitrary = (resourceId: string): fc.Arbitrary<TradeTripLine> =>
+  fc
+    .record({
+      side: fc.constantFrom('sale' as const, 'purchase' as const),
+      quantity: fc.integer({ min: 1, max: 2_000 }),
+      totalCredits: fc.integer({ min: 0, max: 200_000 }),
+      commissionPermille: fc.integer({ min: 0, max: 200 }),
+    })
+    .map(({ side, quantity, totalCredits, commissionPermille }) => ({
+      resourceId,
+      side,
+      quantity,
+      totalCredits,
+      commissionCredits:
+        side === 'sale' ? Math.ceil((totalCredits * commissionPermille) / 1000) : 0,
+    }))
+
+/**
+ * A committed trip launched before the station's `lastSimulatedAt`, with legs from zero to two
+ * hours, in any phase that the station has reached: one whose arrival is past may still be
+ * `outbound` (overdue), and one whose return is past may still be `returning`.
+ */
+const tradeTripArbitrary = (id: string): fc.Arbitrary<TradeTrip> =>
+  fc
+    .record({
+      launchOffset: fc.integer({ min: -3 * HOUR_MS, max: 0 }),
+      legMs: fc.integer({ min: 0, max: 2 * HOUR_MS }),
+      phasePick: fc.constantFrom(...TRADE_TRIP_PHASES),
+      lines: fc
+        .subarray(RESOURCES, { minLength: 1, maxLength: 3 })
+        .chain((resources) => fc.tuple(...resources.map(tradeTripLineArbitrary))),
+    })
+    .map(({ launchOffset, legMs, phasePick, lines }): TradeTrip => {
+      const launchedAt = START + launchOffset
+      const arriveAt = launchedAt + legMs
+      const returnAt = arriveAt + legMs
+      const reached =
+        returnAt <= START
+          ? phasePick
+          : arriveAt <= START && phasePick !== 'completed'
+            ? phasePick
+            : 'outbound'
+      return {
+        id,
+        hubId: 'moon_relay',
+        launchedAt,
+        arriveAt,
+        returnAt,
+        phase: reached,
+        lines: [...lines],
+      }
+    })
+
+/**
+ * Up to three trips, with transit credits that cover the outbound ones and possibly more, and any
+ * wallet balance.
+ */
+const tradeTripsArbitrary = fc
+  .record({
+    trips: fc
+      .integer({ min: 0, max: 3 })
+      .chain((count) =>
+        fc.tuple(
+          ...Array.from({ length: count }, (_, index) => tradeTripArbitrary(`trip-${index}`)),
+        ),
+      ),
+    extraTransit: fc.integer({ min: 0, max: 50_000 }),
+    walletCredits: fc.integer({ min: 0, max: 1_000_000 }),
+  })
+  .map(({ trips, extraTransit, walletCredits }) => ({
+    tradeTrips: [...trips],
+    walletCredits,
+    transitCredits:
+      extraTransit +
+      trips
+        .filter((trip) => trip.phase === 'outbound')
+        .reduce((sum, trip) => sum + tradeTripTransitCredits(trip.lines), 0),
+  }))
+
+/** Stations of `stationArbitrary` with trade trips in flight. */
+const tradingStationArbitrary: fc.Arbitrary<StationState> = fc
+  .record({ station: stationArbitrary, trips: tradeTripsArbitrary })
+  .map(({ station, trips }) => ({ ...station, ...trips }))
+
+/**
+ * A station of `tradingStationArbitrary` whose first building, or new mining docks if it has
+ * none, has an upgrade that finishes in the first hours of a run, and with one more trip whose
+ * arrival and return fall in the same hours: a trip and an upgrade in one interval.
+ */
+const tripAndUpgradeStationArbitrary: fc.Arbitrary<StationState> = fc
+  .record({
+    station: tradingStationArbitrary,
+    upgradeIn: fc.integer({ min: 1, max: 3 * HOUR_MS }),
+    trip: tradeTripArbitrary('trip-in-interval'),
+    tripLaunchOffset: fc.integer({ min: 0, max: HOUR_MS }),
+    tripLegMs: fc.integer({ min: 1, max: HOUR_MS }),
+  })
+  .map(({ station, upgradeIn, trip, tripLaunchOffset, tripLegMs }) => {
+    const upgrade = { startedAt: START - 1, finishAt: START + upgradeIn }
+    const [first, ...others] = station.buildings
+    const buildings: StationBuildingState[] =
+      first === undefined
+        ? [
+            {
+              id: 'b-mining_docks',
+              buildingType: 'mining_docks',
+              slotIndex: 1,
+              level: 1,
+              upgrade,
+              job: null,
+            },
+          ]
+        : [{ ...first, upgrade }, ...others]
+    // Launched at `START` at the latest, so that its arrival and its return lie in the run.
+    const launchedAt = START - tripLaunchOffset
+    const inInterval: TradeTrip = {
+      ...trip,
+      launchedAt,
+      arriveAt: launchedAt + tripLaunchOffset + tripLegMs,
+      returnAt: launchedAt + 2 * (tripLaunchOffset + tripLegMs),
+      phase: 'outbound',
+    }
+    return {
+      ...station,
+      buildings,
+      tradeTrips: [...station.tradeTrips, inInterval],
+      transitCredits: station.transitCredits + tradeTripTransitCredits(inInterval.lines),
+    }
+  })
+
+/** Steps whose sum always passes the return of the trip in the interval: up to 6 hours each. */
+const longStepArbitrary = fc.integer({ min: 0, max: 6 * HOUR_MS })
+
+describe('simulateStation properties with trade trips', () => {
+  it('builds only valid stations', () => {
+    fc.assert(
+      fc.property(tripAndUpgradeStationArbitrary, (station) => {
+        expect(() => assertStationState(station)).not.toThrow()
+      }),
+    )
+  })
+
+  it.each(TERM_SETS)(
+    'is split-invariant with a trip and an upgrade in one interval, with %s',
+    (_name, terms) => {
+      fc.assert(
+        fc.property(
+          tripAndUpgradeStationArbitrary,
+          fc.array(longStepArbitrary, { minLength: 1, maxLength: 5 }),
+          (station, steps) => {
+            const instants = steps.reduce<number[]>(
+              (acc, step) => [...acc, (acc.at(-1) ?? station.lastSimulatedAt) + step],
+              [],
+            )
+            const end = instants.at(-1) ?? station.lastSimulatedAt
+
+            const once = simulateStationWithTerms(
+              terms,
+              station,
+              station.lastSimulatedAt,
+              end,
+              rules,
+            )
+            const inSteps = simulateInSteps(terms, station, instants)
+
+            expect(inSteps.state).toEqual(once.state)
+            expect(inSteps.journal).toEqual(once.journal)
+          },
+        ),
+      )
+    },
+  )
+
+  it('changes nothing when settled twice to one instant', () => {
+    fc.assert(
+      fc.property(tradingStationArbitrary, longStepArbitrary, (station, step) => {
+        const to = station.lastSimulatedAt + step
+        const settled = simulateStation(station, station.lastSimulatedAt, to, rules)
+        const again = simulateStation(settled.state, to, to, rules)
+
+        expect(again.state).toEqual(settled.state)
+        expect(again.journal).toEqual([])
+      }),
+    )
+  })
+
+  it('applies each step of each trip once, at its own instant, and conserves credits', () => {
+    fc.assert(
+      fc.property(tripAndUpgradeStationArbitrary, longStepArbitrary, (station, step) => {
+        const to = station.lastSimulatedAt + step
+        const { state, journal } = simulateStation(station, station.lastSimulatedAt, to, rules)
+
+        expect(() => assertStationState(state)).not.toThrow()
+        // A release is a transfer between two accounts of the player.
+        expect(state.walletCredits + state.transitCredits).toBe(
+          station.walletCredits + station.transitCredits,
+        )
+        let released = 0
+        station.tradeTrips.forEach((before, index) => {
+          const after = state.tradeTrips[index]
+          const arrives = before.phase === 'outbound' && before.arriveAt <= to
+          const returns = before.phase !== 'completed' && before.returnAt <= to
+          expect(after).toEqual({
+            ...before,
+            phase: returns
+              ? 'completed'
+              : arrives || before.phase === 'returning'
+                ? 'returning'
+                : before.phase,
+          })
+          const ownEntries = journal.filter(
+            (entry) => 'tripId' in entry && entry.tripId === before.id,
+          )
+          expect(ownEntries.map(({ kind, occurredAt }) => ({ kind, occurredAt }))).toEqual([
+            ...(arrives ? [{ kind: 'trade_trip_arrived', occurredAt: before.arriveAt }] : []),
+            ...(returns ? [{ kind: 'trade_trip_returned', occurredAt: before.returnAt }] : []),
+          ])
+          if (arrives) {
+            released += tradeTripTransitCredits(before.lines)
+          }
+        })
+        expect(state.walletCredits - station.walletCredits).toBe(released)
+      }),
+    )
+  })
+
+  it('never reduces the goods a trip brings home, over capacity or not', () => {
+    // Without factories, water burners and rigs out, nothing else changes the inventory.
+    const storesOnly = tradingStationArbitrary.map((station) => ({
+      ...station,
+      buildings: station.buildings.filter(
+        (building) => building.job === null && !WATER_BURNERS.includes(building.buildingType),
+      ),
+      miningOperations: [],
+    }))
+    fc.assert(
+      fc.property(storesOnly, longStepArbitrary, (station, step) => {
+        const to = station.lastSimulatedAt + step
+        const { state } = simulateStation(station, station.lastSimulatedAt, to, rules)
+
+        const delivered = new Map<string, number>()
+        for (const trip of station.tradeTrips) {
+          if (trip.phase !== 'completed' && trip.returnAt <= to) {
+            for (const [resourceId, units] of tradeTripCargoHome(trip.lines)) {
+              delivered.set(resourceId, (delivered.get(resourceId) ?? 0) + units)
+            }
+          }
+        }
+        for (const resource of RESOURCES) {
+          expect(state.inventory.get(resource) ?? 0, resource).toBe(
+            (station.inventory.get(resource) ?? 0) + (delivered.get(resource) ?? 0),
+          )
+        }
+      }),
+    )
+  })
+
+  it.each(TERM_SETS)(
+    'is split-invariant when a trip brings water home to a station that burns it, with %s',
+    (_name, terms) => {
+      // A busy station (burners, factories, rigs) with one more trip that buys water and returns
+      // in the run: the return moves the dry and fits instants of the burn.
+      const waterTripStation = fc
+        .record({
+          station: busyStationArbitrary,
+          legMs: fc.integer({ min: 1, max: 2 * HOUR_MS }),
+          units: fc.integer({ min: 1, max: 2_000 }),
+          totalCredits: fc.integer({ min: 0, max: 50_000 }),
+        })
+        .map(({ station, legMs, units, totalCredits }): StationState => {
+          const trip: TradeTrip = {
+            id: 'trip-water',
+            hubId: 'moon_relay',
+            launchedAt: START,
+            arriveAt: START + legMs,
+            returnAt: START + 2 * legMs,
+            phase: 'outbound',
+            lines: [
+              {
+                resourceId: 'water',
+                side: 'purchase',
+                quantity: units,
+                totalCredits,
+                commissionCredits: 0,
+              },
+            ],
+          }
+          return {
+            ...station,
+            tradeTrips: [trip],
+            walletCredits: 0,
+            transitCredits: tradeTripTransitCredits(trip.lines),
+          }
+        })
+      fc.assert(
+        fc.property(
+          waterTripStation,
+          fc.array(stepArbitrary, { minLength: 1, maxLength: 5 }),
+          (station, steps) => {
+            const instants = steps.reduce<number[]>(
+              (acc, step) => [...acc, (acc.at(-1) ?? station.lastSimulatedAt) + step],
+              [],
+            )
+            const end = instants.at(-1) ?? station.lastSimulatedAt
+
+            const once = simulateStationWithTerms(
+              terms,
+              station,
+              station.lastSimulatedAt,
+              end,
+              rules,
+            )
+            const inSteps = simulateInSteps(terms, station, instants)
+
+            expect(canonical(inSteps.state)).toEqual(canonical(once.state))
+            expect(inSteps.journal).toEqual(once.journal)
+          },
+        ),
+      )
+    },
+  )
 })

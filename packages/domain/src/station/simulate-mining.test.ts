@@ -35,6 +35,9 @@ function station(buildings: readonly StationBuildingState[]): StationState {
     lastSimulatedAt: START,
     buildings,
     inventory: quantityMap([]),
+    tradeTrips: [],
+    walletCredits: 0,
+    transitCredits: 0,
     consumptionRemainders: new Map(),
     miningOperations: [],
   }

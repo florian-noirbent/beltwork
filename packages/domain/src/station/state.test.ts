@@ -4,9 +4,16 @@ import { expectDomainError } from '../test-support/expect-domain-error.js'
 import { blockedJob } from '../test-support/factory-jobs.js'
 import { rigsAwayOperations } from '../test-support/mining-operations.js'
 import {
+  EXAMPLE_TRIP_LINES,
+  EXAMPLE_TRIP_TRANSIT_CREDITS,
+  tradeTrip,
+} from '../test-support/trade-trips.js'
+import type { TradeTrip, TradeTripLine } from '../hub/trip.js'
+import {
   assertStationState,
   findBuiltStationBuilding,
   findStationBuilding,
+  isTradeTripActive,
   stationBuildingLevels,
   stationBuildingStatus,
   stationRigsAway,
@@ -43,6 +50,9 @@ const station: StationState = {
     ['metals', toQuantity(12)],
     ['water', toQuantity(0)],
   ]),
+  tradeTrips: [],
+  walletCredits: 0,
+  transitCredits: 0,
   consumptionRemainders: new Map(),
 }
 
@@ -62,6 +72,23 @@ function withInventoryAmount(amount: number): StationState {
 /** The fixture with its refinery replaced. */
 function withRefinery(changes: Partial<StationBuildingState>): StationState {
   return withState({ buildings: [docks, { ...refinery, ...changes }] })
+}
+
+/** An outbound trip of the fixture, launched before its `lastSimulatedAt` and arriving after it. */
+const outbound: TradeTrip = tradeTrip({ id: 'trip-1', launchedAt: 100, legMs: 900 })
+
+/** The fixture with one trip and transit credits that cover its release. */
+function withTrip(changes: Partial<TradeTrip>): StationState {
+  return withState({
+    tradeTrips: [{ ...outbound, ...changes }],
+    transitCredits: EXAMPLE_TRIP_TRANSIT_CREDITS,
+  })
+}
+
+/** The fixture's trip with its first line replaced. */
+function withTripLine(changes: Partial<TradeTripLine>): StationState {
+  const [first, ...others] = EXAMPLE_TRIP_LINES as [TradeTripLine, ...TradeTripLine[]]
+  return withTrip({ lines: [{ ...first, ...changes }, ...others] })
 }
 
 /** The refinery of the fixture under construction: level 0 with its timer running. */
@@ -107,6 +134,14 @@ describe('findBuiltStationBuilding', () => {
   })
 })
 
+describe('isTradeTripActive', () => {
+  it('is true while a trip is outbound or returning, and false once it is completed', () => {
+    expect(isTradeTripActive(outbound)).toBe(true)
+    expect(isTradeTripActive({ ...outbound, phase: 'returning' })).toBe(true)
+    expect(isTradeTripActive({ ...outbound, phase: 'completed' })).toBe(false)
+  })
+})
+
 describe('stationRigsAway', () => {
   it('counts the mining operations that are not completed', () => {
     const [first, second] = rigsAwayOperations(2, 0)
@@ -131,6 +166,37 @@ describe('assertStationState', () => {
     ).not.toThrow()
     expect(() =>
       assertStationState(withState({ consumptionRemainders: new Map([['water', 999_999]]) })),
+    ).not.toThrow()
+  })
+
+  it('accepts trips in every phase the station has reached, and transit credits that cover them', () => {
+    expect(() => assertStationState(withTrip({}))).not.toThrow()
+    // Overdue: stored before the settle that applies its arrival.
+    expect(() =>
+      assertStationState(withTrip({ launchedAt: 0, arriveAt: 200, returnAt: 400 })),
+    ).not.toThrow()
+    expect(() =>
+      assertStationState(
+        withState({
+          tradeTrips: [
+            { ...outbound, launchedAt: 0, arriveAt: 250, returnAt: 500, phase: 'returning' },
+          ],
+          walletCredits: 5,
+        }),
+      ),
+    ).not.toThrow()
+    expect(() =>
+      assertStationState(
+        withState({
+          tradeTrips: [
+            { ...outbound, launchedAt: 0, arriveAt: 250, returnAt: 500, phase: 'completed' },
+          ],
+        }),
+      ),
+    ).not.toThrow()
+    // A trip whose leg is zero, at a hub on the station's position.
+    expect(() =>
+      assertStationState(withTrip({ launchedAt: 500, arriveAt: 500, returnAt: 500 })),
     ).not.toThrow()
   })
 
@@ -165,6 +231,41 @@ describe('assertStationState', () => {
     ['an amount above the safe integer range', withInventoryAmount(Number.MAX_SAFE_INTEGER + 1)],
     ['an infinite amount', withInventoryAmount(Infinity)],
     ['a NaN amount', withInventoryAmount(Number.NaN)],
+    ['a negative wallet', withState({ walletCredits: -1 })],
+    ['a fractional wallet', withState({ walletCredits: 0.5 })],
+    ['a negative transit balance', withState({ transitCredits: -1 })],
+    [
+      'a transit balance below what the outbound trips release',
+      withState({ tradeTrips: [outbound], transitCredits: EXAMPLE_TRIP_TRANSIT_CREDITS - 1 }),
+    ],
+    [
+      'one trip id twice',
+      withState({
+        tradeTrips: [outbound, outbound],
+        transitCredits: 2 * EXAMPLE_TRIP_TRANSIT_CREDITS,
+      }),
+    ],
+    ['an unknown trip phase', withTrip({ phase: 'lost' as TradeTrip['phase'] })],
+    ['a fractional trip instant', withTrip({ launchedAt: 100.5 })],
+    ['an arrival before the launch', withTrip({ arriveAt: 50, returnAt: 0 })],
+    ['a return leg longer than the outbound leg', withTrip({ returnAt: 2_000 })],
+    ['a trip returning before its arrival', withTrip({ phase: 'returning' })],
+    ['a trip completed before its return', withTrip({ phase: 'completed' })],
+    ['a trip with no line', withTrip({ lines: [] })],
+    [
+      'a trip with two lines of one commodity',
+      withTrip({ lines: [...EXAMPLE_TRIP_LINES, { ...EXAMPLE_TRIP_LINES[1]!, side: 'sale' }] }),
+    ],
+    ['an unknown side', withTripLine({ side: 'gift' as TradeTripLine['side'] })],
+    ['a line of zero units', withTripLine({ quantity: 0 })],
+    ['a fractional line quantity', withTripLine({ quantity: 1.5 })],
+    ['a negative line total', withTripLine({ totalCredits: -1, commissionCredits: 0 })],
+    ['a fractional commission', withTripLine({ commissionCredits: 0.5 })],
+    ['a commission above the total', withTripLine({ commissionCredits: 50_000 })],
+    [
+      'a purchase with a commission',
+      withTrip({ lines: [{ ...EXAMPLE_TRIP_LINES[1]!, commissionCredits: 1 }] }),
+    ],
     [
       'a remainder of a resource without a row',
       withState({ consumptionRemainders: new Map([['carbon_materials', 5]]) }),

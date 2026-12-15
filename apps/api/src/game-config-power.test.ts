@@ -75,6 +75,9 @@ function station(
     lastSimulatedAt: START,
     buildings,
     inventory: new Map([['water', toQuantity(water)]]),
+    tradeTrips: [],
+    walletCredits: 0,
+    transitCredits: 0,
     consumptionRemainders: new Map(),
     miningOperations: Array.from({ length: rigsAway }, (_, index) => rigAway(index)),
   }
