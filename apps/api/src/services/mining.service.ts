@@ -1,6 +1,7 @@
 import type { StationSnapshotResponse } from '@beltwork/contracts'
 import {
   findStationBuilding,
+  isStationOverCapacity,
   launchMiningOperation,
   miningRecallRefusal,
   miningRigCapacityForLevel,
@@ -51,6 +52,7 @@ export class MiningOperationError extends ApiError<
   | 'operation_not_found'
   | 'operation_not_recallable'
   | 'no_available_mining_rig'
+  | 'storage_full'
 > {}
 
 type StartMiningOperationInput = {
@@ -106,7 +108,9 @@ export async function applyMiningTransition(
  * settled at the clock time first, under its lock, and the launch runs in the same transaction at
  * the settle instant: it loads what `launchMiningOperation` needs, calls it, and stores the new
  * operation with its arrival event. Mining is not part of the station simulation until roadmap
- * item `P5-09`. A refused launch rolls the settle back with it.
+ * item `P5-09`. A refused launch rolls the settle back with it. The launch is refused while the
+ * settled station is over its storage capacity (ADR-0007, section 8); rigs already out are never
+ * stopped by it, and their cargo arrives in full.
  *
  * @param services Application services.
  * @param playerId Owner of the station.
@@ -115,8 +119,8 @@ export async function applyMiningTransition(
  *   key sends no second rig: it answers with the stored snapshot of the first
  *   (`settleStationOfPlayerIdempotently`).
  * @returns The snapshot after the launch.
- * @throws MiningOperationError when the player has no station, no free rig, or the asteroid is
- *   missing or depleted.
+ * @throws MiningOperationError when the player has no station, no free rig, the asteroid is
+ *   missing or depleted, or the station is over capacity (`storage_full`).
  */
 export async function startMiningOperationForPlayer(
   services: AppServices,
@@ -142,6 +146,7 @@ export async function startMiningOperationForPlayer(
         estimatedAsteroidRemainingUnits: asteroidRow
           ? await loadScannedRemainingUnits(tx, playerId, asteroidRow.id)
           : null,
+        stationOverCapacity: isStationOverCapacity(station, services.stationRules),
       })
       if (!launch.ok) {
         throw new MiningOperationError(launch.refusal.code)

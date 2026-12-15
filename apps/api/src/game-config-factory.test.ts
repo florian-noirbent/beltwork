@@ -53,10 +53,11 @@ describe('factory rules on the repository config', () => {
   })
 
   it('refuses a config in which a building that runs a blueprint does not scale the speed stat', () => {
-    const { blueprints, buildings } = catalog.config
+    const { blueprints, buildings, resources } = catalog.config
     const withoutSpeed = {
       config: {
         blueprints,
+        resources,
         buildings: {
           ...buildings,
           buildings: buildings.buildings.map((building) =>
@@ -91,6 +92,15 @@ describe('factory rules on the repository config', () => {
             cyclesCompleted: 0,
             outputRemainders: new Map(),
           },
+        },
+        // The example's station is within storage capacity (ADR-0007, section 8).
+        {
+          id: 'b-storage',
+          buildingType: 'storage',
+          slotIndex: 4,
+          level: 1,
+          upgrade: null,
+          job: null,
         },
       ],
       inventory: new Map([['metals', toQuantity(45)]]),
