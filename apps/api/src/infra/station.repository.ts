@@ -6,7 +6,6 @@ import {
   type ConsumptionRemainders,
   type FactoryJob,
   type StationBuildingState,
-  type StationInventory,
   type StationState,
 } from '@beltwork/domain'
 import { and, asc, eq, inArray } from 'drizzle-orm'
