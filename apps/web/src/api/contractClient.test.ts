@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   buildJournalEventsResponse,
   buildStationSnapshotResponse,
+  captureContractErrorLog,
   fixtureId,
   requestErrorResponse,
   routeResponse,
@@ -117,6 +118,7 @@ describe('callRoute', () => {
     })
 
     it('throws ApiRequestError with the code of an error the route declares', async () => {
+      const errorLog = captureContractErrorLog()
       answerWith(routeResponse(apiRoutes.auth.googleLink, 409, { error: 'google_identity_in_use' }))
 
       const error = await rejectionOf(() =>
@@ -126,6 +128,8 @@ describe('callRoute', () => {
       expect(error).toBeInstanceOf(ApiRequestError)
       expect(error).toMatchObject({ status: 409, code: 'google_identity_in_use' })
       expect(apiErrorCodeOf(error)).toBe('google_identity_in_use')
+      // An error the contract declares is an expected outcome: only contract breaks are logged.
+      expect(errorLog).not.toHaveBeenCalled()
     })
 
     it('throws ApiRequestError for the errors any request can get', async () => {
@@ -161,6 +165,7 @@ describe('callRoute', () => {
     })
 
     it('throws ApiContractError when the 200 body breaks its schema', async () => {
+      const errorLog = captureContractErrorLog()
       answerWith(
         unvalidatedJsonResponse(200, {
           ...buildStationSnapshotResponse(),
@@ -176,9 +181,11 @@ describe('callRoute', () => {
       const issues = (error as ApiContractError).issues.map((issue) => issue.path.join('.'))
       expect(issues).toEqual(expect.arrayContaining(['id', 'mining_rig_capacity']))
       expect((error as ApiContractError).message).toContain('GET /v1/station answered 200')
+      expect(errorLog).toHaveBeenCalledExactlyOnceWith(error)
     })
 
     it('throws ApiContractError when a declared error status carries another body', async () => {
+      captureContractErrorLog()
       answerWith(unvalidatedJsonResponse(409, { error: 'slot_occupied' }))
 
       const error = await rejectionOf(() =>
@@ -190,6 +197,7 @@ describe('callRoute', () => {
     })
 
     it('throws ApiContractError when the body is not JSON', async () => {
+      captureContractErrorLog()
       answerWith(new Response('not json', { status: 200 }))
 
       const error = await rejectionOf(() => callRoute(apiRoutes.station.getStation))
@@ -199,6 +207,7 @@ describe('callRoute', () => {
     })
 
     it('throws ApiContractError for a status below 500 that the contract does not declare', async () => {
+      captureContractErrorLog()
       answerWith(unvalidatedJsonResponse(409, { error: 'slot_occupied' }))
       const conflict = await rejectionOf(() => callRoute(apiRoutes.station.getStation))
       answerWith(new Response(null, { status: 204 }))

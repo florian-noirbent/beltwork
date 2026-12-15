@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import {
   buildJournalEvent,
+  captureContractErrorLog,
   fixtureId,
   journalEventsPageResponse,
   requestErrorResponse,
@@ -93,6 +94,7 @@ describe('JournalPage', () => {
   })
 
   it('shows the error state when the journal body breaks the contract', async () => {
+    captureContractErrorLog()
     vi.spyOn(window, 'fetch').mockResolvedValue(
       unvalidatedJsonResponse(200, {
         events: [{ ...buildJournalEvent(), importance: 'critical' }],

@@ -22,7 +22,8 @@ import { ApiContractError, ApiRequestError } from './errors'
  *   answer, so the call throws an `ApiRequestError` with no code.
  * - Any other case (a body that fails its schema, a body that is not JSON, any other undeclared
  *   status): the call throws an `ApiContractError` with the issues found. The response is not
- *   used.
+ *   used. The error is also written to the console, because callers show their usual failure
+ *   state for it and a disagreement on the wire format would otherwise leave no trace.
  *
  * A network failure rejects with the error of `fetch`, unchanged.
  */
@@ -96,7 +97,15 @@ export async function callRoute<Route extends RouteContract>(
     },
   )
 
-  return readResponse(route, response)
+  try {
+    return await readResponse(route, response)
+  } catch (error) {
+    if (error instanceof ApiContractError) {
+      console.error(error)
+    }
+
+    throw error
+  }
 }
 
 /**

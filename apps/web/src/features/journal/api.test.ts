@@ -4,6 +4,7 @@ import { ApiContractError } from '../../api/errors'
 import {
   buildJournalEvent,
   buildJournalEventsResponse,
+  captureContractErrorLog,
   fixtureId,
   routeResponse,
   unvalidatedJsonResponse,
@@ -62,6 +63,7 @@ describe('journal api', () => {
   })
 
   it('rejects a page whose entry has an unknown importance', async () => {
+    captureContractErrorLog()
     vi.spyOn(window, 'fetch').mockResolvedValue(
       unvalidatedJsonResponse(200, {
         events: [{ ...buildJournalEvent(), importance: 'critical' }],

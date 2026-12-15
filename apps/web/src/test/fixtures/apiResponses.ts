@@ -17,6 +17,7 @@ import {
   type JournalEventsResponse,
   type RouteContract,
 } from '@beltwork/contracts'
+import { vi } from 'vitest'
 import type { z } from 'zod'
 
 /**
@@ -27,7 +28,7 @@ import type { z } from 'zod'
  * builds it. `routeResponse` wraps a body in the `Response` a route sends, again checked against
  * that route's schema for the status, and `requestErrorResponse` does the same for the errors any
  * request can get. `unvalidatedJsonResponse` skips the check: only tests of how the client
- * rejects a body that breaks the contract use it.
+ * rejects a body that breaks the contract use it, together with `captureContractErrorLog`.
  */
 
 /**
@@ -228,4 +229,15 @@ export function unvalidatedJsonResponse(status: number, body: unknown): Response
     status,
     headers: { 'content-type': 'application/json' },
   })
+}
+
+/**
+ * Captures what the client writes to `console.error`, which is every `ApiContractError` it
+ * throws. A test that sends a body that breaks the contract calls this first, to keep the test
+ * output clean and to assert on what was logged.
+ *
+ * @returns The `console.error` spy. The shared test teardown restores it.
+ */
+export function captureContractErrorLog() {
+  return vi.spyOn(console, 'error').mockImplementation(() => undefined)
 }

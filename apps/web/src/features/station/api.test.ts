@@ -10,6 +10,7 @@ import {
   buildStationBuilding,
   buildStationSnapshotResponse,
   buildUnscannedAsteroid,
+  captureContractErrorLog,
   fixtureId,
   routeResponse,
   unvalidatedJsonResponse,
@@ -151,6 +152,7 @@ describe('station api', () => {
   })
 
   it('checks the scan response against its contract', async () => {
+    captureContractErrorLog()
     vi.spyOn(window, 'fetch').mockResolvedValue(
       unvalidatedJsonResponse(200, { scanned: true, asteroid_id: fixtureId(401) }),
     )
@@ -159,6 +161,7 @@ describe('station api', () => {
   })
 
   it('rejects a station body that breaks the contract instead of mapping it', async () => {
+    captureContractErrorLog()
     // JSON leaves out an undefined property, so the body has no `mining_rig_capacity`.
     vi.spyOn(window, 'fetch').mockResolvedValue(
       unvalidatedJsonResponse(200, {

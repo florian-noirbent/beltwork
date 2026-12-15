@@ -5,6 +5,7 @@ import { beforeEach, vi } from 'vitest'
 import App from './App'
 import {
   buildAuthenticatedSession,
+  captureContractErrorLog,
   buildInventoryItem,
   buildJournalEvent,
   buildJournalEventsResponse,
@@ -177,6 +178,7 @@ describe('Login page', () => {
   })
 
   it('shows the sign-in page when the session bootstrap body breaks the contract', async () => {
+    captureContractErrorLog()
     bootstrapBody = { authenticated: true, profile: { id: 'p-1' } }
     renderAppAt('/station')
 

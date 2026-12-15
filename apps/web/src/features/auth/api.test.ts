@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ApiContractError, ApiRequestError } from '../../api/errors'
 import {
   buildAuthenticatedSession,
+  captureContractErrorLog,
   requestErrorResponse,
   routeResponse,
   unvalidatedJsonResponse,
@@ -28,6 +29,7 @@ describe('auth api', () => {
   })
 
   it('throws ApiContractError when the bootstrap body breaks the contract', async () => {
+    captureContractErrorLog()
     vi.spyOn(window, 'fetch').mockResolvedValue(
       unvalidatedJsonResponse(200, { authenticated: true, profile: { id: 'p-1' } }),
     )
@@ -36,6 +38,7 @@ describe('auth api', () => {
   })
 
   it('ignores an error status on logout but not a body that breaks the contract', async () => {
+    captureContractErrorLog()
     vi.spyOn(window, 'fetch').mockResolvedValueOnce(
       requestErrorResponse(500, { error: 'internal_error' }),
     )
