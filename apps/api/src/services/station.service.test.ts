@@ -147,6 +147,7 @@ describe('createStationForPlayer', () => {
     expect(vi.mocked(findPointWithFallback).mock.calls[0]?.[0]).toMatchObject({
       worldBounds: map.worldBounds,
       maxAttempts: 5000,
+      requiredRules: [{ points: map.hubPoints, minDistance: map.spawnConstraints.minHubDistance }],
       rules: [
         { points: [{ x: 100, y: 100 }], minDistance: map.stationSpawnRules.avoidOverlapRadius },
         {
@@ -166,7 +167,7 @@ describe('createStationForPlayer', () => {
     )
   })
 
-  it('logs warning when station spawn falls back to unconstrained location', async () => {
+  it('logs a warning when station spawn falls back to the hub distance alone', async () => {
     const { db } = createFakeDb({
       stationPoints: [],
       asteroidPoints: [],

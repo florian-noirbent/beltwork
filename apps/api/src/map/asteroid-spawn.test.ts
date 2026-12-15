@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { isFarEnoughFromPoints } from '@beltwork/domain'
+import { isFarEnoughFromPoints, seededRandom01, type SpawnDistances } from '@beltwork/domain'
+import { testGameCatalog } from '../test/testGameConfig.js'
 import { buildAsteroidSpawnBatch, selectWeightedTemplate } from './asteroid-spawn.js'
+import { mapRules, spawnDistances } from './config.js'
+
+/** Spawn distances that are all zero, apart from the given ones. */
+function distancesWith(overrides: Partial<SpawnDistances>): SpawnDistances {
+  return {
+    minHubDistance: 0,
+    stationOverlapRadius: 0,
+    minStationToAsteroidDistance: 0,
+    minAsteroidSeparation: 0,
+    ...overrides,
+  }
+}
 
 function sequenceRandom(values: number[]): () => number {
   let index = 0
@@ -47,8 +60,8 @@ describe('asteroid spawning', () => {
     const rows = buildAsteroidSpawnBatch({
       templates,
       worldBounds: { minX: 0, maxX: 10, minY: 0, maxY: 10 },
-      minStationDistance: 3,
-      minAsteroidSeparation: 2,
+      distances: distancesWith({ minStationToAsteroidDistance: 3, minAsteroidSeparation: 2 }),
+      hubPoints: [],
       stationPoints: [{ x: 5, y: 5 }],
       existingAsteroidPoints: [{ x: 0, y: 0 }],
       countToGenerate: 1,
@@ -74,8 +87,8 @@ describe('asteroid spawning', () => {
       buildAsteroidSpawnBatch({
         templates,
         worldBounds: { minX: 0, maxX: 0, minY: 0, maxY: 0 },
-        minStationDistance: 1,
-        minAsteroidSeparation: 0,
+        distances: distancesWith({ minStationToAsteroidDistance: 1 }),
+        hubPoints: [],
         stationPoints: [{ x: 0, y: 0 }],
         existingAsteroidPoints: [],
         countToGenerate: 1,
@@ -83,5 +96,55 @@ describe('asteroid spawning', () => {
         createSeed: () => 'seed-1',
       }),
     ).toThrow(/Unable to place asteroid/)
+  })
+
+  it('retries placement until the asteroid is far enough from every hub', () => {
+    const random01 = sequenceRandom([
+      0.1, // template pick
+      0.46, // x=5 (too close to the hub)
+      0.46, // y=5 (too close to the hub)
+      0.9, // x=9
+      0.9, // y=9 (far enough)
+    ])
+
+    const rows = buildAsteroidSpawnBatch({
+      templates: [{ id: 'common', spawn_weight: 1, depletion_units: 1800 }],
+      worldBounds: { minX: 0, maxX: 10, minY: 0, maxY: 10 },
+      distances: distancesWith({ minHubDistance: 3 }),
+      hubPoints: [{ x: 5, y: 5 }],
+      stationPoints: [],
+      existingAsteroidPoints: [],
+      countToGenerate: 1,
+      random01,
+      createSeed: () => 'seed-1',
+    })
+
+    expect(rows.map((row) => ({ x: row.x, y: row.y }))).toEqual([{ x: 9, y: 9 }])
+  })
+
+  it('keeps a full belt of the real config at least min_hub_distance from every hub', () => {
+    const map = mapRules(testGameCatalog)
+    const minHubDistance = map.spawnConstraints.minHubDistance
+    expect(minHubDistance).toBeGreaterThan(0)
+    expect(map.hubPoints.length).toBeGreaterThan(0)
+
+    for (const seed of ['belt-a', 'belt-b', 'belt-c']) {
+      const rows = buildAsteroidSpawnBatch({
+        templates: testGameCatalog.config.asteroids.asteroid_templates,
+        worldBounds: map.worldBounds,
+        distances: spawnDistances(map),
+        hubPoints: map.hubPoints,
+        stationPoints: [],
+        existingAsteroidPoints: [],
+        countToGenerate: map.asteroidSpawnRules.targetNonDepletedAsteroids,
+        random01: seededRandom01(seed),
+        createSeed: () => seed,
+      })
+
+      expect(rows).toHaveLength(map.asteroidSpawnRules.targetNonDepletedAsteroids)
+      for (const row of rows) {
+        expect(isFarEnoughFromPoints(row.x, row.y, map.hubPoints, minHubDistance)).toBe(true)
+      }
+    }
   })
 })

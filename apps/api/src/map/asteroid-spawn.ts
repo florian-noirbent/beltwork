@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import type { AsteroidTemplate as CatalogAsteroidTemplate } from '@beltwork/game-config'
-import { findConstrainedPoint, type Point, type WorldBounds } from '@beltwork/domain'
+import {
+  asteroidSpawnRules,
+  findConstrainedPoint,
+  type Point,
+  type SpawnDistances,
+  type WorldBounds,
+} from '@beltwork/domain'
 
 /** Placement attempts per asteroid before `buildAsteroidSpawnBatch` gives up. */
 const MAX_POSITION_ATTEMPTS_PER_ASTEROID = 5_000
@@ -24,10 +30,11 @@ export type AsteroidSpawnRow = {
 export type AsteroidSpawnInput = {
   templates: readonly AsteroidTemplate[]
   worldBounds: WorldBounds
-  minStationDistance: number
-  minAsteroidSeparation: number
-  stationPoints: Point[]
-  existingAsteroidPoints: Point[]
+  /** Minimum distances of the map config. A new asteroid reads all but `stationOverlapRadius`. */
+  distances: SpawnDistances
+  hubPoints: readonly Point[]
+  stationPoints: readonly Point[]
+  existingAsteroidPoints: readonly Point[]
   countToGenerate: number
   /** Source of randomness in `[0, 1)`. Defaults to `Math.random`. */
   random01?: () => number
@@ -60,8 +67,9 @@ export function selectWeightedTemplate(
 }
 
 /**
- * Builds new asteroids: a weighted template each, placed in the world bounds away from stations
- * and from every other asteroid, existing or new. Pure apart from the default randomness.
+ * Builds new asteroids: a weighted template each, placed in the world bounds away from the hubs,
+ * from stations and from every other asteroid, existing or new (`asteroidSpawnRules` of the
+ * domain). Pure apart from the default randomness.
  *
  * @param input Templates, map constraints, occupied points and how many asteroids to build.
  * @returns One row per new asteroid, full deposit, not depleted.
@@ -70,8 +78,8 @@ export function selectWeightedTemplate(
 export function buildAsteroidSpawnBatch({
   templates,
   worldBounds,
-  minStationDistance,
-  minAsteroidSeparation,
+  distances,
+  hubPoints,
   stationPoints,
   existingAsteroidPoints,
   countToGenerate,
@@ -86,10 +94,11 @@ export function buildAsteroidSpawnBatch({
     const placedPoint = findConstrainedPoint({
       worldBounds,
       maxAttempts: MAX_POSITION_ATTEMPTS_PER_ASTEROID,
-      rules: [
-        { points: stationPoints, minDistance: minStationDistance },
-        { points: asteroidPoints, minDistance: minAsteroidSeparation },
-      ],
+      rules: asteroidSpawnRules(distances, {
+        hubs: hubPoints,
+        stations: stationPoints,
+        asteroids: asteroidPoints,
+      }),
       random01,
     })
 

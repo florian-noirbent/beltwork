@@ -27,7 +27,7 @@ async function countNonDepleted(): Promise<number> {
 }
 
 describe.runIf(runDbTests)('bootstrapWorld', () => {
-  it('fills an empty belt to its target, with the map spacing between asteroids', async () => {
+  it('fills an empty belt to its target, with the map spacing between asteroids and from hubs', async () => {
     await clearTestDatabase()
 
     const report = await bootstrapWorld(services)
@@ -42,6 +42,14 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
     rows.forEach((row, index) => {
       const others = rows.filter((_, otherIndex) => otherIndex !== index)
       expect(isFarEnoughFromPoints(row.x, row.y, others, separation)).toBe(true)
+      expect(
+        isFarEnoughFromPoints(
+          row.x,
+          row.y,
+          mapConfig.hubPoints,
+          mapConfig.spawnConstraints.minHubDistance,
+        ),
+      ).toBe(true)
     })
   })
 

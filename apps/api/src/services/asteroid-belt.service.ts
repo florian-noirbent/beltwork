@@ -2,7 +2,7 @@ import { eq, sql } from 'drizzle-orm'
 import { AdvisoryLockKey, advisoryTransactionLock } from '../db/advisory-locks.js'
 import { asteroid, stations } from '../db/schema.js'
 import { buildAsteroidSpawnBatch, type AsteroidSpawnInput } from '../map/asteroid-spawn.js'
-import { mapRules } from '../map/config.js'
+import { mapRules, spawnDistances } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
 
 /** What `topUpAsteroidBelt` needs: the database and the catalog. */
@@ -23,8 +23,8 @@ export type AsteroidBeltReport = {
 
 /**
  * Brings the number of non-depleted asteroids up to `target_non_depleted_asteroids`: new
- * asteroids get a weighted template and a position that keeps the map spawn constraints from
- * stations and from every existing asteroid, depleted or not. Does nothing when the belt is at or
+ * asteroids get a weighted template and a position that keeps the map spawn constraints from the
+ * hubs, from stations and from every existing asteroid, depleted or not. Does nothing when the belt is at or
  * above target, so running it again changes nothing.
  *
  * Runs in one transaction that holds the `asteroidBeltTopUp` advisory lock
@@ -61,8 +61,8 @@ export async function topUpAsteroidBelt(
     const rows = buildAsteroidSpawnBatch({
       templates: services.catalog.config.asteroids.asteroid_templates,
       worldBounds: mapConfig.worldBounds,
-      minStationDistance: mapConfig.spawnConstraints.minStationToAsteroidDistance,
-      minAsteroidSeparation: mapConfig.spawnConstraints.minAsteroidSeparation,
+      distances: spawnDistances(mapConfig),
+      hubPoints: mapConfig.hubPoints,
       stationPoints,
       existingAsteroidPoints,
       countToGenerate: missing,
