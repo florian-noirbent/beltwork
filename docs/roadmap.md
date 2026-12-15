@@ -2116,7 +2116,8 @@ multiplies its importance.
   `MiningRules` and `StationRules.mining` hold no rig and `stationRulesFromCatalog(catalog)` takes
   no rig parameter. `asteroids.json` `mining_rules` keeps `rig_slot_stat` and gains
   `mining_rate_stat` (`mining_rate_multiplier`), checked by the stat reference rule and required on
-  the docks by `miningDockRigConfig`; the cycle, yield and distance formulas, which no code
+  the docks by `miningDockRigConfig`, which also refuses at boot a rate stat that is not above 0
+  at every level of the docks; the cycle, yield and distance formulas, which no code
   evaluated, are deleted. Migration `0019_mining_rate` adds
   `mining_operations.mining_rate_units_per_min` (`double precision`, above 0 and finite; `60` for
   existing rows, the rate the code applied to them) and drops `rig_power`, `distance_multiplier`

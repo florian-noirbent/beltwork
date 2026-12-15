@@ -88,6 +88,28 @@ describe('miningDockRigConfig', () => {
       `buildings.json at buildings[${docksIndex}].level_scaling: building "${MINING_DOCKS_BUILDING_ID}" must scale "${miningRateStat}"`,
     )
   })
+
+  it('fails with a config error when the mining rate stat is not above 0 at some level', async () => {
+    const miningRateStat = testGameCatalog.config.asteroids.mining_rules.mining_rate_stat
+    let docksIndex = -1
+    const catalog = parseGameCatalog(
+      await rawConfigWithBuildings((file) => {
+        docksIndex = file.buildings.findIndex(
+          (building) => building.id === MINING_DOCKS_BUILDING_ID,
+        )
+        // 1 at level 1, then 0.5 less per level: 0 at level 3.
+        file.buildings[docksIndex].level_scaling = file.buildings[docksIndex].level_scaling.map(
+          (scaling) =>
+            scaling.stat === miningRateStat
+              ? { stat: miningRateStat, base: 1, per_level_add: -0.5 }
+              : scaling,
+        )
+      }),
+    )
+    expect(() => miningDockRigConfig(catalog)).toThrow(
+      `buildings.json at buildings[${docksIndex}].level_scaling: building "${MINING_DOCKS_BUILDING_ID}" must scale "${miningRateStat}" to a finite value above 0 at every level, got 0 at level 3`,
+    )
+  })
 })
 
 describe('miningDocksCapacity', () => {

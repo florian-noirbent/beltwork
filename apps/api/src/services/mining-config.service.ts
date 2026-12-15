@@ -42,7 +42,9 @@ function miningConfigError(path: PropertyKey[], message: string): GameConfigErro
 /**
  * Reads the mining rig settings from the catalog: the rig of the mining docks, its rig slot stat
  * (named by `asteroids.json` `mining_rules.rig_slot_stat`), which must use stepped scaling, and
- * its mining rate stat (named by `mining_rules.mining_rate_stat`), in any growth form.
+ * its mining rate stat (named by `mining_rules.mining_rate_stat`), in any growth form. The rate
+ * stat must be finite and above 0 at every level of the docks: a launch stores the rate it gives,
+ * and an operation's mining rate is greater than zero (`assertMiningOperation`).
  *
  * The API calls it once at boot, in `loadApiGameConfig`, so that a catalog without these
  * settings stops the process; services read the result from `AppServices.miningDockRig`.
@@ -50,7 +52,7 @@ function miningConfigError(path: PropertyKey[], message: string): GameConfigErro
  * @param catalog Validated game catalog.
  * @returns Rig speeds, cargo, slot scaling and rate scaling.
  * @throws GameConfigError when the mining docks, their rig, their rig slot scaling or their mining
- *   rate scaling is missing.
+ *   rate scaling is missing, or when the rate stat is not above 0 at some level.
  */
 export function miningDockRigConfig(catalog: GameCatalog): MiningDockRigConfig {
   const buildings = catalog.config.buildings.buildings
@@ -84,6 +86,15 @@ export function miningDockRigConfig(catalog: GameCatalog): MiningDockRigConfig {
       ['buildings', docksIndex, 'level_scaling'],
       `building "${MINING_DOCKS_BUILDING_ID}" must scale "${miningRateStat}" (asteroids.json mining_rules.mining_rate_stat)`,
     )
+  }
+  for (let level = 1; level <= docks.max_level; level += 1) {
+    const multiplier = miningRateMultiplierForLevel(level, rateScaling)
+    if (!Number.isFinite(multiplier) || multiplier <= 0) {
+      throw miningConfigError(
+        ['buildings', docksIndex, 'level_scaling'],
+        `building "${MINING_DOCKS_BUILDING_ID}" must scale "${miningRateStat}" to a finite value above 0 at every level, got ${multiplier} at level ${level}`,
+      )
+    }
   }
 
   return {

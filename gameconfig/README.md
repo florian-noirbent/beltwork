@@ -179,7 +179,7 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
 - `mining_rules`: the two docks stats that mining reads by name, both used by mining and both
   required on the `mining_docks` building (the API refuses to start otherwise): `rig_slot_stat`
   (the rigs a station can have out at once) and `mining_rate_stat` (the multiplier of the rig's
-  mining speed at the docks' level).
+  mining speed at the docks' level, which must be finite and above 0 at every level of the docks).
 - `asteroid_templates[]`: `id`, `name`, `icon`, `icon_visual_description`, `spawn_weight` and
   `depletion_units` (used by the world bootstrap, `npm run world:bootstrap`), `yield_multiplier`
   (multiplies the mining rate of a rig at an asteroid of the template, and is shown on scanned
