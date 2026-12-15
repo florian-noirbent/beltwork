@@ -50,8 +50,8 @@ async function insertRowsReferencingStation(stationId: string, playerId: string)
   try {
     await inserter.query(`set local lock_timeout = '1s'`)
     await inserter.query(
-      `insert into domain_events (station_id, event_type, payload_json, idempotency_key, due_at)
-       values ($1, 'tests.row-locks.v1', '{}'::jsonb, 'row-locks-fk-insert', now())`,
+      `insert into domain_events (scope_type, scope_id, station_id, event_type, payload_json, idempotency_key, due_at)
+       values ('station', $1, $1, 'tests.row-locks.v1', '{}'::jsonb, 'row-locks-fk-insert', now())`,
       [stationId],
     )
     await inserter.query(
