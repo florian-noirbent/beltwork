@@ -4,6 +4,7 @@ import { ApiContractError } from '../../api/errors'
 import {
   buildActiveMiningOperation,
   buildBuildableBuilding,
+  buildFactoryJob,
   buildInventoryItem,
   buildMapSnapshotResponse,
   buildMapStation,
@@ -23,6 +24,8 @@ import {
   recallMiningOperation,
   scanAsteroid,
   startMiningOperation,
+  startProduction,
+  stopProduction,
   upgradeStationBuilding,
 } from './api'
 
@@ -46,6 +49,19 @@ describe('station api', () => {
                 duration_sec: 261,
                 unmet_prerequisites: [],
               },
+            }),
+            buildStationBuilding({
+              id: fixtureId(202),
+              building_type: 'refinery',
+              slot_index: 5,
+              factory_job: buildFactoryJob({
+                status: 'blocked',
+                blocked_reason: 'missing_inputs',
+                target_cycles: 10,
+                cycles_completed: 3,
+                cycle_started_at: null,
+                cycle_finish_at: null,
+              }),
             }),
           ],
           buildable_buildings: [
@@ -87,12 +103,33 @@ describe('station api', () => {
           upgradeStartedAt: '2026-03-12T17:57:12.000Z',
           upgradeFinishAt: '2026-03-12T18:00:00.000Z',
           slotIndex: 4,
+          factoryJob: null,
           nextLevel: {
             level: 2,
             cost: [{ resourceKey: 'metals', amount: 128 }],
             durationSec: 261,
             unmetPrerequisites: [],
           },
+        },
+        {
+          id: fixtureId(202),
+          type: 'refinery',
+          level: 1,
+          status: 'idle',
+          upgradeStartedAt: null,
+          upgradeFinishAt: null,
+          slotIndex: 5,
+          factoryJob: {
+            blueprintId: 'refine_metal_plates',
+            status: 'blocked',
+            blockedReason: 'missing_inputs',
+            targetCycles: 10,
+            cyclesCompleted: 3,
+            cycleStartedAt: null,
+            cycleFinishAt: null,
+            slowdownReason: null,
+          },
+          nextLevel: null,
         },
       ],
       buildableBuildings: [
@@ -188,6 +225,16 @@ describe('station api', () => {
     await upgradeStationBuilding(fixtureId(201))
     await startMiningOperation(fixtureId(401))
     await recallMiningOperation(fixtureId(301))
+    await startProduction(fixtureId(202), {
+      blueprintId: 'refine_metal_plates',
+      mode: 'continuous',
+    })
+    await startProduction(fixtureId(202), {
+      blueprintId: 'refine_metal_plates',
+      mode: 'batch',
+      batchCount: 12,
+    })
+    await stopProduction(fixtureId(202))
 
     expect(
       fetchSpy.mock.calls.map(([url, init]) => [init?.method, String(url), init?.body]),
@@ -207,6 +254,21 @@ describe('station api', () => {
         'PATCH',
         `http://localhost:3000/v1/mining/operations/${fixtureId(301)}`,
         '{"action":"recall"}',
+      ],
+      [
+        'PUT',
+        `http://localhost:3000/v1/station/buildings/${fixtureId(202)}/production`,
+        '{"blueprint_id":"refine_metal_plates","mode":"continuous"}',
+      ],
+      [
+        'PUT',
+        `http://localhost:3000/v1/station/buildings/${fixtureId(202)}/production`,
+        '{"blueprint_id":"refine_metal_plates","mode":"batch","batch_count":12}',
+      ],
+      [
+        'DELETE',
+        `http://localhost:3000/v1/station/buildings/${fixtureId(202)}/production`,
+        undefined,
       ],
     ])
   })

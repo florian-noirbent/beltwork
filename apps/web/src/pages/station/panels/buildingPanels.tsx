@@ -1,10 +1,9 @@
 import type { ComponentType } from 'react'
-import { AssemblerPanel } from './AssemblerPanel'
+import { FactoryPanel } from './factory/FactoryPanel'
 import { FusionReactorPanel } from './FusionReactorPanel'
 import { LifeSupportPanel } from './LifeSupportPanel'
 import { MiningDocksPanel } from './MiningDocksPanel'
 import { RadiatorsPanel } from './RadiatorsPanel'
-import { RefineryPanel } from './RefineryPanel'
 import { ScannerSurveyPanel } from './ScannerSurveyPanel'
 import { StoragePanel } from './StoragePanel'
 import { TradeDockPanel } from './TradeDockPanel'
@@ -19,8 +18,8 @@ const buildingPanelByType: Partial<Record<string, BuildingPanelComponent>> = {
   radiators: RadiatorsPanel,
   mining_docks: MiningDocksPanel,
   scanner_survey: ScannerSurveyPanel,
-  refinery: RefineryPanel,
-  assembler: AssemblerPanel,
+  refinery: FactoryPanel,
+  assembler: FactoryPanel,
   storage: StoragePanel,
   trade_dock: TradeDockPanel,
 }

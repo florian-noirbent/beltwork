@@ -32,6 +32,7 @@ function createBuildingEntity(status: 'constructing' | 'idle' | 'upgrading'): St
       upgradeStartedAt: isRunning ? new Date(Date.now() - 30_000).toISOString() : null,
       upgradeFinishAt: isRunning ? new Date(Date.now() + 30_000).toISOString() : null,
       slotIndex: 1,
+      factoryJob: null,
       nextLevel: null,
     },
     presentation: { name: 'Storage', iconPath: STORAGE_ICON_PATH },

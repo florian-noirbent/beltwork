@@ -11,6 +11,7 @@ import {
   requestErrorResponses,
   scannedMapAsteroidSchema,
   stationBuildingSchema,
+  stationFactoryJobSchema,
   stationInventoryItemSchema,
   stationSnapshotResponseSchema,
   unscannedMapAsteroidSchema,
@@ -99,6 +100,18 @@ export const buildStationBuilding = fixtureBuilder(stationBuildingSchema, {
   next_level: null,
 })
 
+/** A continuous Metal Plating job running its first cycle, at full speed. */
+export const buildFactoryJob = fixtureBuilder(stationFactoryJobSchema, {
+  blueprint_id: 'refine_metal_plates',
+  status: 'running',
+  blocked_reason: null,
+  target_cycles: null,
+  cycles_completed: 0,
+  cycle_started_at: '2026-03-12T17:00:00.000Z',
+  cycle_finish_at: '2026-03-12T17:01:00.000Z',
+  slowdown_reason: null,
+})
+
 /** A building the station can build at once: no unmet prerequisite. */
 export const buildBuildableBuilding = fixtureBuilder(buildableBuildingSchema, {
   id: 'fusion_reactor',
@@ -175,9 +188,11 @@ export const buildMapSnapshotResponse = fixtureBuilder(mapSnapshotResponseSchema
 })
 
 /**
- * A small game catalog: four raw resources and one component, five building types and one
- * blueprint. Some names differ on purpose from the id written in title case (`water` is "Water
- * Ice", `scanner_survey` is "Survey Array"), so a test can tell a catalog name from a formatted id.
+ * A small game catalog: four raw resources and two components, six building types and two
+ * refinery blueprints, the second from refinery level 2. Some names differ on purpose from the id
+ * written in title case (`water` is "Water Ice", `scanner_survey` is "Survey Array"), so a test
+ * can tell a catalog name from a formatted id. `max_batch_cycles` is 50, not the 1000 of the game
+ * config, so a test can tell the catalog's bound from a hard-coded one.
  */
 export const buildCatalogResponse = fixtureBuilder(catalogResponseSchema, {
   resources: [
@@ -186,6 +201,7 @@ export const buildCatalogResponse = fixtureBuilder(catalogResponseSchema, {
     { id: 'conductors', name: 'Conductors', icon: 'res_conductors', tags: ['raw'] },
     { id: 'carbon_materials', name: 'Carbon Materials', icon: 'res_carbon', tags: ['raw'] },
     { id: 'metal_plates', name: 'Metal Plates', icon: 'cmp_metal_plates', tags: ['component'] },
+    { id: 'coolant_cells', name: 'Coolant Cells', icon: 'cmp_coolant_cells', tags: ['component'] },
   ],
   buildings: [
     {
@@ -228,6 +244,14 @@ export const buildCatalogResponse = fixtureBuilder(catalogResponseSchema, {
       max_level: 10,
       enabled: true,
     },
+    {
+      id: 'assembler',
+      name: 'Assembler',
+      icon: 'bld_assembler',
+      description: 'Assembles components into advanced components.',
+      max_level: 10,
+      enabled: true,
+    },
   ],
   blueprints: [
     {
@@ -241,7 +265,22 @@ export const buildCatalogResponse = fixtureBuilder(catalogResponseSchema, {
       outputs: [{ resource_id: 'metal_plates', amount: 1 }],
       base_duration_sec: 30,
     },
+    {
+      id: 'refine_coolant_cells',
+      name: 'Coolant Cell Filling',
+      icon: 'bp_refine_coolant_cells',
+      description: 'Fills cells with chilled water.',
+      building_id: 'refinery',
+      min_building_level: 2,
+      inputs: [
+        { resource_id: 'water', amount: 14 },
+        { resource_id: 'metals', amount: 4 },
+      ],
+      outputs: [{ resource_id: 'coolant_cells', amount: 6 }],
+      base_duration_sec: 90,
+    },
   ],
+  max_batch_cycles: 50,
 })
 
 /** A routine journal entry. */

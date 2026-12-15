@@ -1,4 +1,5 @@
 import type { ActiveMiningOperationRow } from '../../types/app'
+import { ProgressBar } from '../ProgressBar'
 import { liveCargoAmount, operationProgress, statusLabel } from './miningOperationProgress'
 import { formatMiningRate } from './miningRate'
 
@@ -64,16 +65,5 @@ export function MiningOperationCard({
         Recall
       </button>
     </li>
-  )
-}
-
-function ProgressBar(props: { progress: number; colorClassName: string }) {
-  return (
-    <div className="h-2 w-full overflow-hidden rounded bg-slate-800">
-      <div
-        className={`h-full ${props.colorClassName}`}
-        style={{ width: `${Math.round(Math.max(0, Math.min(1, props.progress)) * 100)}%` }}
-      />
-    </div>
   )
 }

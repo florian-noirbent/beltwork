@@ -15,6 +15,7 @@ function panelData(buildingType: string, buildingName: string): BuildingPanelDat
     upgradeStartedAt: null,
     upgradeFinishAt: null,
     nextLevel: null,
+    factoryJob: null,
   }
 }
 

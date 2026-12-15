@@ -5,6 +5,9 @@ import type {
   JournalImportance,
   MiningOperationStatus,
   StationBuildingStatus,
+  StationFactoryBlockedReason,
+  StationFactoryJobStatus,
+  StationFactorySlowdownReason,
 } from '@beltwork/contracts'
 
 /**
@@ -24,6 +27,33 @@ export type InventoryRow = {
   /** Whole units held. */
   amount: number
 }
+
+/**
+ * The job of a factory building (ADR-0006), as the station snapshot gives it.
+ */
+export type FactoryJobRow = {
+  blueprintId: string
+  status: StationFactoryJobStatus
+  /** Why the next cycle cannot start, set only while `blocked`. */
+  blockedReason: StationFactoryBlockedReason | null
+  /** Number of cycles of a batch job, or `null` for a continuous job. */
+  targetCycles: number | null
+  cyclesCompleted: number
+  /** Start of the cycle in progress, set only while `running`. */
+  cycleStartedAt: string | null
+  /** Finish of the cycle in progress, when its outputs arrive; set only while `running`. */
+  cycleFinishAt: string | null
+  /** Why the station runs its cycles below full speed, or `null` (always, until `P4-06`). */
+  slowdownReason: StationFactorySlowdownReason | null
+}
+
+/**
+ * What a player orders when starting a factory job: a blueprint, run continuously or for a number
+ * of cycles from 1 to the catalog's `maxBatchCycles`.
+ */
+export type ProductionOrder =
+  | { blueprintId: string; mode: 'continuous' }
+  | { blueprintId: string; mode: 'batch'; batchCount: number }
 
 /**
  * Whole units of one resource, such as one line of a construction cost.
@@ -79,6 +109,8 @@ export type BuildingRow = {
   /** Finish of the running construction or upgrade, or `null` while the building is idle. */
   upgradeFinishAt: string | null
   slotIndex: number
+  /** The job of a factory building, or `null` when it has none. */
+  factoryJob: FactoryJobRow | null
   /**
    * The level after `level`: while the building is constructing or upgrading, the level it is
    * reaching (its cost was taken at the order), otherwise the level an upgrade would start. `null`

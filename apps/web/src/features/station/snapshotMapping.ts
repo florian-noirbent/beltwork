@@ -3,10 +3,12 @@ import type {
   BuildingNextLevel as BuildingNextLevelResponse,
   MapAsteroid as MapAsteroidResponse,
   MapSnapshotResponse,
+  StationFactoryJob,
   StationSnapshotResponse,
 } from '@beltwork/contracts'
 import type {
   ConstructionLevelRow,
+  FactoryJobRow,
   MapAsteroid,
   MapSnapshot,
   StationSnapshot,
@@ -40,6 +42,7 @@ export function toStationSnapshot(payload: StationSnapshotResponse): StationSnap
       upgradeStartedAt: building.upgrade_started_at,
       upgradeFinishAt: building.upgrade_finish_at,
       slotIndex: building.slot_index,
+      factoryJob: building.factory_job === null ? null : toFactoryJobRow(building.factory_job),
       nextLevel: building.next_level
         ? { level: building.next_level.level, ...toConstructionLevel(building.next_level) }
         : null,
@@ -65,6 +68,25 @@ export function toStationSnapshot(payload: StationSnapshotResponse): StationSnap
       asteroidRemainingUnitsAtLaunch: operation.asteroid_remaining_units_at_launch,
       miningRateUnitsPerMin: operation.mining_rate_units_per_min,
     })),
+  }
+}
+
+/**
+ * Maps the factory job of a building of the station body.
+ *
+ * @param job The `factory_job` of a building.
+ * @returns The factory job view model.
+ */
+function toFactoryJobRow(job: StationFactoryJob): FactoryJobRow {
+  return {
+    blueprintId: job.blueprint_id,
+    status: job.status,
+    blockedReason: job.blocked_reason,
+    targetCycles: job.target_cycles,
+    cyclesCompleted: job.cycles_completed,
+    cycleStartedAt: job.cycle_started_at,
+    cycleFinishAt: job.cycle_finish_at,
+    slowdownReason: job.slowdown_reason,
   }
 }
 

@@ -9,8 +9,9 @@ import { buildingStatusLabel } from './construction/constructionOrder'
  * upgrade with its countdown, or the next level with its cost and the upgrade action).
  */
 type BuildingPanelShellProps = {
-  placeholder: string
-  data: Omit<BuildingPanelData, 'buildingType'>
+  /** A line of text under the panel's content, for panels that have no content of their own yet. */
+  placeholder?: string
+  data: Omit<BuildingPanelData, 'buildingType' | 'factoryJob'>
   context: StationPanelContext
   showGoToMap?: boolean
   children?: ReactNode
@@ -34,7 +35,7 @@ export function BuildingPanelShell({
 
       {children}
 
-      <p className="text-sm text-slate-300">{placeholder}</p>
+      {placeholder ? <p className="text-sm text-slate-300">{placeholder}</p> : null}
 
       {context.actionError ? <p className="text-sm text-red-300">{context.actionError}</p> : null}
 

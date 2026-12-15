@@ -62,6 +62,8 @@ export function buildStationPanelContext(
     actionError: null,
     onBuildBuilding: vi.fn(async () => {}),
     onUpgradeBuilding: vi.fn(async () => {}),
+    onStartProduction: vi.fn(async () => {}),
+    onStopProduction: vi.fn(async () => {}),
     onRecallMiningOperation: vi.fn(async () => {}),
     onGoToMap: vi.fn(),
     ...overrides,

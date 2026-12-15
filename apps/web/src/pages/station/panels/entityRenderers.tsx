@@ -45,6 +45,7 @@ const buildingSlotRenderer: StationEntityRenderer<BuildingSlotRendererData> = {
         slotIndex: data.slotIndex,
         level: data.level,
         status: data.status,
+        factoryJob: data.factoryJob,
         upgradeStartedAt: data.upgradeStartedAt,
         upgradeFinishAt: data.upgradeFinishAt,
         nextLevel: data.nextLevel,

@@ -47,6 +47,11 @@ describe('createCatalog', () => {
     })
   })
 
+  it('keeps the largest batch of a production order', () => {
+    expect(catalog.maxBatchCycles).toBe(buildCatalogResponse().max_batch_cycles)
+    expect(createCatalog(buildCatalogResponse({ max_batch_cycles: 7 })).maxBatchCycles).toBe(7)
+  })
+
   it('uses the icon id of the config, not one derived from the entry id', () => {
     // `carbon_materials` uses the icon `res_carbon`.
     expect(catalog.resources.iconPath('carbon_materials')).toBe(
@@ -71,7 +76,12 @@ describe('createCatalog', () => {
   })
 
   it('builds an empty catalog from an empty response', () => {
-    const empty = createCatalog({ resources: [], buildings: [], blueprints: [] })
+    const empty = createCatalog({
+      resources: [],
+      buildings: [],
+      blueprints: [],
+      max_batch_cycles: 1,
+    })
     expect(empty.resources.all).toEqual([])
     expect(empty.buildings.name('storage')).toBe('storage')
   })

@@ -3,7 +3,8 @@ import { getIconPath, iconFallbackPaths, type IconFamily } from '../station/icon
 
 /**
  * The game catalog as the web app reads it: the resources, building types and blueprints of
- * `GET /v1/catalog`, with each icon id turned into an image path, and lookups by id.
+ * `GET /v1/catalog`, with each icon id turned into an image path, and lookups by id, and the
+ * largest batch of a production order.
  *
  * The lookups never fail. An id the catalog does not list (an inventory line of a resource that a
  * later config removed, for example) gets its id as name and the fallback icon of its family, so a
@@ -71,6 +72,8 @@ export type Catalog = {
   readonly resources: CatalogSection<CatalogResourceEntry>
   readonly buildings: CatalogSection<CatalogBuildingEntry>
   readonly blueprints: CatalogSection<CatalogBlueprintEntry>
+  /** The largest number of cycles a batch production order may ask for. */
+  readonly maxBatchCycles: number
 }
 
 /**
@@ -140,5 +143,6 @@ export function createCatalog(response: CatalogResponse): Catalog {
       })),
       'blueprint',
     ),
+    maxBatchCycles: response.max_batch_cycles,
   }
 }

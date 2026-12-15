@@ -57,12 +57,23 @@ export const stationFactoryBlockedReasonSchema = z.enum(['storage_full', 'missin
 export type StationFactoryBlockedReason = z.infer<typeof stationFactoryBlockedReasonSchema>
 
 /**
+ * Why a factory job runs below full speed (ADR-0007, section 7): life support is dry
+ * (`no_water`), power covers less of the demand than dissipation covers of the heat
+ * (`low_power`), or the reverse (`too_hot`).
+ */
+export const stationFactorySlowdownReasonSchema = z.enum(['low_power', 'too_hot', 'no_water'])
+
+export type StationFactorySlowdownReason = z.infer<typeof stationFactorySlowdownReasonSchema>
+
+/**
  * The job of a factory building (ADR-0006).
  *
  * - `target_cycles` is the number of cycles of a batch job, or `null` for a continuous job.
  * - `blocked_reason` is set only while `blocked`.
  * - `cycle_started_at` and `cycle_finish_at` are set only while `running`: the cycle in progress,
  *   whose inputs are taken and whose outputs arrive at its finish.
+ * - `slowdown_reason` names why the station runs its cycles below full speed. The API sends `null`
+ *   until roadmap item `P4-06` fills it; the factory panel already shows it.
  */
 export const stationFactoryJobSchema = z.strictObject({
   blueprint_id: z.string(),
@@ -72,6 +83,7 @@ export const stationFactoryJobSchema = z.strictObject({
   cycles_completed: countSchema,
   cycle_started_at: isoDateTimeSchema.nullable(),
   cycle_finish_at: isoDateTimeSchema.nullable(),
+  slowdown_reason: stationFactorySlowdownReasonSchema.nullable(),
 })
 
 export type StationFactoryJob = z.infer<typeof stationFactoryJobSchema>

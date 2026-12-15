@@ -4,7 +4,7 @@ import { ConstructionProgress } from './ConstructionProgress'
 import { ConstructionRequirements } from './ConstructionRequirements'
 
 type BuildingConstructionSectionProps = {
-  data: Omit<BuildingPanelData, 'buildingType' | 'buildingName'>
+  data: Omit<BuildingPanelData, 'buildingType' | 'buildingName' | 'factoryJob'>
   context: StationPanelContext
 }
 

@@ -321,6 +321,7 @@ describe('toStationSnapshot', () => {
         cycles_completed: 1,
         cycle_started_at: '2026-03-11T18:00:00.000Z',
         cycle_finish_at: '2026-03-11T18:00:47.832Z',
+        slowdown_reason: null,
       })
     })
 
@@ -340,6 +341,7 @@ describe('toStationSnapshot', () => {
         cycles_completed: 1,
         cycle_started_at: null,
         cycle_finish_at: null,
+        slowdown_reason: null,
       })
     })
 

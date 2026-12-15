@@ -5,6 +5,8 @@ import {
   recallMiningOperation,
   fetchStationSnapshot,
   startMiningOperation,
+  startProduction,
+  stopProduction,
   upgradeStationBuilding,
 } from '../features/station/api'
 import type {
@@ -15,6 +17,8 @@ import type {
   MapElement,
   MapElementRef,
   MapSnapshot,
+  ProductionOrder,
+  StationSnapshot,
 } from '../types/app'
 
 const defaultWorldBounds = {
@@ -23,35 +27,39 @@ const defaultWorldBounds = {
   minY: 0,
   maxY: 10000,
 } as const
-const STATION_DUE_EVENT_REFRESH_RETRY_MS = 1_000
+/**
+ * Least time between the starts of two due-event reloads, and the delay of a retry after a failed
+ * one. A snapshot may still hold a finish time that is past for this browser (the API has not
+ * applied the event yet, or the browser clock is ahead of the server's); without this gap the
+ * reloads would then follow each other with no pause, and so would those at every cycle end of a
+ * continuous factory job.
+ */
+const STATION_DUE_REFRESH_MIN_GAP_MS = 1_000
 const STATION_LIVE_PROGRESS_TICK_MS = 250
 
 /**
  * Milliseconds the due-event refresh waits before reloading the snapshots for the earliest finish
  * time they hold.
  *
- * A finish time ahead waits until it. A past finish time is reloaded at once the first time, but
- * once a reload has run for it (or for a later time) and the new snapshot still holds it, because
- * the API has not applied the event yet or the browser clock is ahead of the server's, the next
- * reload waits the retry delay, so the reloads do not follow each other with no pause.
+ * It waits until that finish time, and at least until `STATION_DUE_REFRESH_MIN_GAP_MS` after the
+ * start of the last due-event reload. A past finish time is thus reloaded at once when no reload
+ * ran in the last second, and otherwise once the gap has passed.
  *
  * @param earliestFinishAtMs The earliest finish time of the snapshot, in epoch milliseconds.
  * @param nowMs The current time.
- * @param lastRefreshedForMs The finish time the last due-event reload ran for, or `null`.
+ * @param lastRefreshStartedAtMs The start of the last due-event reload, or `null` if none ran.
  * @returns The delay before the next reload.
  */
 export function dueEventRefreshDelayMs(
   earliestFinishAtMs: number,
   nowMs: number,
-  lastRefreshedForMs: number | null,
+  lastRefreshStartedAtMs: number | null,
 ): number {
-  if (earliestFinishAtMs > nowMs) {
-    return earliestFinishAtMs - nowMs
-  }
-  if (lastRefreshedForMs !== null && earliestFinishAtMs <= lastRefreshedForMs) {
-    return STATION_DUE_EVENT_REFRESH_RETRY_MS
-  }
-  return 0
+  const untilGapEndsMs =
+    lastRefreshStartedAtMs === null
+      ? 0
+      : lastRefreshStartedAtMs + STATION_DUE_REFRESH_MIN_GAP_MS - nowMs
+  return Math.max(0, earliestFinishAtMs - nowMs, untilGapEndsMs)
 }
 
 /**
@@ -84,8 +92,8 @@ export function useStationState() {
   const [isStationActionPending, setIsStationActionPending] = useState(false)
   const [isShellRefreshPending, setIsShellRefreshPending] = useState(false)
   const [snapshotRefreshRevision, setSnapshotRefreshRevision] = useState(0)
-  // The finish time the last due-event reload ran for (`dueEventRefreshDelayMs`).
-  const lastDueEventRefreshForMsRef = useRef<number | null>(null)
+  /** Start of the last due-event reload, in epoch milliseconds (`dueEventRefreshDelayMs`). */
+  const lastDueRefreshStartedAtMsRef = useRef<number | null>(null)
 
   const mapEntities = useMemo<MapElement[]>(
     () => [
@@ -170,11 +178,15 @@ export function useStationState() {
     }
   }, [markSnapshotsRefreshed, refreshMapSnapshot, refreshStationSnapshot])
 
-  const buildBuildingInSlot = useCallback(
-    async (slotIndex: number, buildingType: string) => {
+  /**
+   * Runs a station command: marks an action pending while it runs, then applies the station
+   * snapshot it answers. A failure propagates to the caller, which shows it.
+   */
+  const runStationCommand = useCallback(
+    async (command: () => Promise<StationSnapshot>) => {
       setIsStationActionPending(true)
       try {
-        const stationSnapshot = await createStationBuilding(buildingType, slotIndex)
+        const stationSnapshot = await command()
         applyStationSnapshot(stationSnapshot)
         markSnapshotsRefreshed()
       } finally {
@@ -182,48 +194,38 @@ export function useStationState() {
       }
     },
     [applyStationSnapshot, markSnapshotsRefreshed],
+  )
+
+  const buildBuildingInSlot = useCallback(
+    (slotIndex: number, buildingType: string) =>
+      runStationCommand(() => createStationBuilding(buildingType, slotIndex)),
+    [runStationCommand],
   )
 
   const upgradeBuildingById = useCallback(
-    async (buildingId: string) => {
-      setIsStationActionPending(true)
-      try {
-        const stationSnapshot = await upgradeStationBuilding(buildingId)
-        applyStationSnapshot(stationSnapshot)
-        markSnapshotsRefreshed()
-      } finally {
-        setIsStationActionPending(false)
-      }
-    },
-    [applyStationSnapshot, markSnapshotsRefreshed],
+    (buildingId: string) => runStationCommand(() => upgradeStationBuilding(buildingId)),
+    [runStationCommand],
+  )
+
+  const startProductionInBuilding = useCallback(
+    (buildingId: string, order: ProductionOrder) =>
+      runStationCommand(() => startProduction(buildingId, order)),
+    [runStationCommand],
+  )
+
+  const stopProductionInBuilding = useCallback(
+    (buildingId: string) => runStationCommand(() => stopProduction(buildingId)),
+    [runStationCommand],
   )
 
   const deployMiningRigToAsteroid = useCallback(
-    async (asteroidId: string) => {
-      setIsStationActionPending(true)
-      try {
-        const stationSnapshot = await startMiningOperation(asteroidId)
-        applyStationSnapshot(stationSnapshot)
-        markSnapshotsRefreshed()
-      } finally {
-        setIsStationActionPending(false)
-      }
-    },
-    [applyStationSnapshot, markSnapshotsRefreshed],
+    (asteroidId: string) => runStationCommand(() => startMiningOperation(asteroidId)),
+    [runStationCommand],
   )
 
   const recallMiningOperationById = useCallback(
-    async (operationId: string) => {
-      setIsStationActionPending(true)
-      try {
-        const stationSnapshot = await recallMiningOperation(operationId)
-        applyStationSnapshot(stationSnapshot)
-        markSnapshotsRefreshed()
-      } finally {
-        setIsStationActionPending(false)
-      }
-    },
-    [applyStationSnapshot, markSnapshotsRefreshed],
+    (operationId: string) => runStationCommand(() => recallMiningOperation(operationId)),
+    [runStationCommand],
   )
 
   useEffect(() => {
@@ -239,7 +241,17 @@ export function useStationState() {
         operation.phaseFinishAt ? Date.parse(operation.phaseFinishAt) : Number.NaN,
       )
       .filter((value) => Number.isFinite(value))
-    const refreshAtTimes = [...constructionFinishTimes, ...miningFinishTimes]
+    // The end of a running factory cycle brings its outputs and starts or blocks the next cycle.
+    const factoryCycleFinishTimes = buildings
+      .map((building) => building.factoryJob?.cycleFinishAt ?? null)
+      .filter((value) => value !== null)
+      .map((value) => Date.parse(value))
+      .filter((value) => Number.isFinite(value))
+    const refreshAtTimes = [
+      ...constructionFinishTimes,
+      ...miningFinishTimes,
+      ...factoryCycleFinishTimes,
+    ]
 
     if (refreshAtTimes.length === 0) {
       return
@@ -249,12 +261,13 @@ export function useStationState() {
     const initialDelayMs = dueEventRefreshDelayMs(
       earliestFinishAtMs,
       Date.now(),
-      lastDueEventRefreshForMsRef.current,
+      lastDueRefreshStartedAtMsRef.current,
     )
     let isCancelled = false
     let timeoutHandle: ReturnType<typeof setTimeout> | undefined
 
     const refreshSnapshots = async () => {
+      lastDueRefreshStartedAtMsRef.current = Date.now()
       try {
         await Promise.all([refreshStationSnapshot(), refreshMapSnapshot()])
         markSnapshotsRefreshed()
@@ -270,11 +283,10 @@ export function useStationState() {
         if (!isCancelled) {
           scheduleRetry()
         }
-      }, STATION_DUE_EVENT_REFRESH_RETRY_MS)
+      }, STATION_DUE_REFRESH_MIN_GAP_MS)
     }
 
     timeoutHandle = setTimeout(async () => {
-      lastDueEventRefreshForMsRef.current = earliestFinishAtMs
       await refreshSnapshots()
 
       if (!isCancelled) {
@@ -308,8 +320,11 @@ export function useStationState() {
         operation.status === 'mining' ||
         operation.status === 'returning',
     )
+    const hasRunningFactoryJobs = buildings.some(
+      (building) => building.factoryJob?.status === 'running',
+    )
 
-    if (!hasLiveOperations) {
+    if (!hasLiveOperations && !hasRunningFactoryJobs) {
       return () => {
         clearTimeout(catchUp)
       }
@@ -323,7 +338,7 @@ export function useStationState() {
       clearTimeout(catchUp)
       clearInterval(timer)
     }
-  }, [activeMiningOperations])
+  }, [activeMiningOperations, buildings])
 
   useEffect(() => {
     let isMounted = true
@@ -433,6 +448,8 @@ export function useStationState() {
     refreshShellData,
     buildBuildingInSlot,
     upgradeBuildingById,
+    startProductionInBuilding,
+    stopProductionInBuilding,
     deployMiningRigToAsteroid,
     recallMiningOperationById,
   }

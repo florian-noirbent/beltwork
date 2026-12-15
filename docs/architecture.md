@@ -173,13 +173,15 @@ State is managed through `StationProvider` / `useStationState`:
   icons of resources, building types and blueprints. It is loaded once per authenticated shell;
   the browser revalidates it with its `ETag` (section 4.6).
 - Map snapshot (`/v1/map`) drives map entities and bounds.
-- Station mutations (build, upgrade, start mining, recall mining) replace the station state with
-  the snapshot the API answers. A scan refreshes the map snapshot.
-- When a building construction or upgrade or a mining phase reaches its finish time, the hook
-  reloads the station and map snapshots, and keeps reloading while that finish time is past and
-  still in the snapshot. The first reload for a past finish time runs at once and the next ones
-  wait one second each (`docs/web_architecture.md` section 8.2).
-- While a mining operation is active, a 250 ms tick (`uiNowMs`) advances its displayed progress.
+- Station mutations (build, upgrade, start and stop production, start mining, recall mining)
+  replace the station state with the snapshot the API answers. A scan refreshes the map snapshot.
+- When a building construction or upgrade, a mining phase or a factory cycle reaches its finish
+  time, the hook reloads the station and map snapshots, and keeps reloading while that finish time
+  (or a later one that is already past) is in the snapshot. A reload runs at once unless another
+  one started less than a second before, in which case it waits for that second to pass
+  (`docs/web_architecture.md` section 8.2).
+- While a mining operation is active or a factory job runs, a 250 ms tick (`uiNowMs`) advances
+  the displayed progress.
 - Successful shell refreshes, due-event refreshes, and station actions increment a shared refresh revision.
 - Shell-wide completion banners poll the journal endpoint after those refreshes and show new journal entries for 8 seconds.
 
@@ -368,7 +370,8 @@ may write:
    `status` (`constructing` at level 0, `upgrading` or `idle`), `upgrade_started_at` and
    `upgrade_finish_at` from their running construction or upgrade, `factory_job` from their job
    (`toFactoryJobSnapshot`: the blueprint, `running`, `blocked` with its reason or `completed`, the
-   batch target and the completed cycles, and the start and finish of the cycle in progress) and
+   batch target and the completed cycles, the start and finish of the cycle in progress, and a
+   `slowdown_reason` that stays `null` until roadmap item `P4-06`) and
    `next_level` (`toNextLevel`: the level after the current one with the cost, duration and unmet
    prerequisites of reaching it, read from the definitions of every building of the catalog, and
    `null` at the building's `max_level` or for a type the catalog does not have), `mining_rig_capacity`
@@ -553,8 +556,9 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   module level. Small pure projections, such as `mapRules` (`map/config.ts`), turn catalog data
   into the shapes services use.
 - Clients: `GET /v1/catalog` (`routes/catalog.routes.ts`) serves the part of the catalog that
-  clients display: resources, building types and blueprints, built by `toCatalogResponse`
-  (`services/catalog.service.ts`). It is a projection, not a copy of the files: costs, power,
+  clients display: resources, building types and blueprints, and `max_batch_cycles`, the largest
+  batch of a production order, which the factory panel bounds its input with. `toCatalogResponse`
+  (`services/catalog.service.ts`) builds it. It is a projection, not a copy of the files: costs, power,
   heat, level scaling and the image generator prompts stay on the server, and the blueprint
   `mode` is left out because ADR-0006 removes it. The body and its strong entity tag (the
   SHA-256 of the body, `http/entity-tag.ts`) are computed once when the route is registered,

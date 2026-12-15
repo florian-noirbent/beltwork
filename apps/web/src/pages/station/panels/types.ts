@@ -3,7 +3,9 @@ import type {
   ActiveMiningOperationRow,
   BuildableBuildingRow,
   BuildingRow,
+  FactoryJobRow,
   InventoryRow,
+  ProductionOrder,
 } from '../../../types/app'
 import type { StationSlotLayout } from '../slotLayout'
 
@@ -41,6 +43,8 @@ export type StationPanelContext = {
   actionError: string | null
   onBuildBuilding: (slotIndex: number, buildingType: string) => Promise<void>
   onUpgradeBuilding: (buildingId: string) => Promise<void>
+  onStartProduction: (buildingId: string, order: ProductionOrder) => Promise<void>
+  onStopProduction: (buildingId: string) => Promise<void>
   onRecallMiningOperation: (operationId: string) => Promise<void>
   onGoToMap: () => void
 }
@@ -61,6 +65,8 @@ export type BuildingPanelData = {
   slotIndex: number
   level: number
   status: BuildingRow['status']
+  /** The job of a factory building, or `null` when it has none or is not a factory. */
+  factoryJob: FactoryJobRow | null
   upgradeStartedAt: BuildingRow['upgradeStartedAt']
   upgradeFinishAt: BuildingRow['upgradeFinishAt']
   nextLevel: BuildingRow['nextLevel']

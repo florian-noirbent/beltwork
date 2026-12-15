@@ -193,7 +193,10 @@ What this feature owns:
 
 Files:
 
-- `api.ts`: station, mining and map HTTP calls, through `callRoute` (section 7.4)
+- `api.ts`: station, production, mining and map HTTP calls, through `callRoute` (section 7.4).
+  `startProduction(buildingId, order)` and `stopProduction(buildingId)` call the production
+  routes (`PUT` and `DELETE /v1/station/buildings/:id/production`) and return the station
+  snapshot they answer
 - `snapshotMapping.ts`: maps the parsed station and map bodies to the view models of
   `types/app.ts`
 - `stationContext.ts`: context object and `StationContextValue` type
@@ -322,6 +325,9 @@ What this feature owns:
   section lists its entries in config order (`all`) and looks them up by id: `get(id)` returns the
   entry or `undefined`, `name(id)` and `iconPath(id)` never fail. An id the catalog does not list
   shows as the id itself with the fallback icon of its family, so a stale id cannot break a page.
+- The largest batch of a production order (`maxBatchCycles`, the `max_batch_cycles` of the
+  response), which bounds the batch input of the factory panel, so the web app does not repeat
+  the config value.
 - Icon paths. The response gives each entry an icon id from `gameconfig/` (such as `res_carbon`
   for `carbon_materials`), and `createCatalog` turns it into a path with `getIconPath` of
   `features/station/iconPaths.ts`.
@@ -340,7 +346,8 @@ labels and the panels read.
 Tests use the catalog fixture: `buildCatalogResponse(overrides)` in
 `src/test/fixtures/apiResponses.ts` is a small catalog parsed with `catalogResponseSchema`, in
 which some names differ from the id written in title case (`water` is "Water Ice") so a test can
-tell a catalog name from a formatted id. `buildTestCatalog()` (`src/test/fixtures/catalog.ts`)
+tell a catalog name from a formatted id. Its `max_batch_cycles` is 50, not the 1000 of the game
+config, so a test can tell the catalog's bound from a hard-coded one. `buildTestCatalog()` (`src/test/fixtures/catalog.ts`)
 builds the `Catalog` from it, and `CatalogTestProvider` (`src/test/fixtures/CatalogTestProvider.tsx`)
 provides it ready to a component under test, without a request.
 
@@ -374,9 +381,10 @@ Owns:
 - Loading/error state for map/station actions: `inventoryError`, `mapError`, `isMapLoading`,
   `isStationActionPending` (also exposed as `isBuildingPending`), `isShellRefreshPending`
 - Actions: `refreshMapSnapshot`, `refreshStationSnapshot`, `refreshShellData`,
-  `buildBuildingInSlot`, `upgradeBuildingById`, `deployMiningRigToAsteroid` (start a mining
-  operation), `recallMiningOperationById`, selection setters
-- Live clock: `uiNowMs`, the time that mining progress is drawn for
+  `buildBuildingInSlot`, `upgradeBuildingById`, `startProductionInBuilding`,
+  `stopProductionInBuilding`, `deployMiningRigToAsteroid` (start a mining operation),
+  `recallMiningOperationById`, selection setters
+- Live clock: `uiNowMs`, the time that mining progress and factory cycle progress are drawn for
 - Refresh signal: `snapshotRefreshRevision` for shell-level observers
 
 Important behavior:
@@ -384,21 +392,27 @@ Important behavior:
 - Loads station snapshot and map snapshot on mount
 - Applies snapshot through `applyStationSnapshot`
 - Reconciles selected map element when map refresh changes entity set
-- Station actions (build, upgrade, start and recall mining) apply the station snapshot the API
-  answers. The asteroid scan is called by the asteroid panel, which then calls
+- Station actions (build, upgrade, start and stop production, start and recall mining) run
+  through one helper, `runStationCommand`, which marks an action pending, applies the station
+  snapshot the API answers and lets a failure reach the caller. The asteroid scan is called by the asteroid panel, which then calls
   `refreshMapSnapshot`.
 - Due-event refresh: an effect waits for the earliest `upgradeFinishAt` of a building that is
-  constructing or upgrading, or `phaseFinishAt` of a mining operation, then reloads the station
-  and map snapshots. A reload that fails is retried one second later. A reload that succeeds
-  stores new `buildings` and `activeMiningOperations` arrays, which restarts the effect from the
-  finish times of the new snapshot.
-- A finish time that is already past is reloaded at once the first time only. The hook remembers
-  the finish time its last due-event reload ran for, and when the new snapshot still holds that
-  time or an earlier one (the API has not applied the event yet, or the browser clock is ahead of
-  the server), the restarted effect waits the one-second retry delay instead, so the reloads never
-  follow each other with no pause (`dueEventRefreshDelayMs`).
-- Live progress tick: while any mining operation is active, updates `uiNowMs` every 250 ms, so the
-  mining cards and map overlays advance between snapshots
+  constructing or upgrading, `phaseFinishAt` of a mining operation, or factory `cycleFinishAt`
+  (the end of a running cycle, which brings its outputs and starts or blocks the next one), then
+  reloads the station and map snapshots. A reload that fails is retried one second later. A reload
+  that succeeds stores new `buildings` and `activeMiningOperations` arrays, which restarts the
+  effect from the finish times of the new snapshot.
+- Least gap between due-event reloads: a new snapshot may still hold a finish time that is past
+  for this browser (the API has not applied the event yet, or the browser clock is ahead of the
+  server), or, for a continuous factory job with the browser clock ahead, a new cycle end that is
+  already past. The hook remembers when its last due-event reload started, and the restarted
+  effect waits until the finish time and at least until one second after that start
+  (`dueEventRefreshDelayMs`, `STATION_DUE_REFRESH_MIN_GAP_MS`, also the retry delay). A past
+  finish time is thus reloaded at once when no reload ran in the last second, and the reloads
+  come at most once a second, never one pair of requests per round trip.
+- Live progress tick: while any mining operation is active or any factory job runs, updates
+  `uiNowMs` every 250 ms, so the mining cards, map overlays and factory progress bars advance
+  between snapshots. The construction countdown has its own clock (`useNowMs`, section 11.2).
 - Increments a shared refresh revision after successful shell refreshes, due-event refreshes, and successful station actions
 
 ## 9. Page Layer (Role of `pages/`)
@@ -584,6 +598,33 @@ No button cancels a running construction or upgrade yet: the cancel command is t
 `P2-05` and its button the follow-up item `P2-08`. The panels do not show the effect of the next
 level either: the snapshot carries none until `P4-06`.
 
+## 11.3 Factory Panel
+
+The refinery and the assembler share one panel, `FactoryPanel` in `pages/station/panels/factory/`.
+Like every building panel it renders inside `BuildingPanelShell`, so it ends with the construction
+section (section 11.2): the running construction or upgrade of the factory, or its next level and
+upgrade button. While the factory is under construction (level 0) every blueprint is locked, since
+the API refuses production until the building is built. Its parts:
+
+- `factoryPanelModel.ts`: pure functions, tested on their own. They list the blueprints of a
+  building type with their lock state (a blueprint is locked while the building level is below
+  its `minBuildingLevel`), choose the blueprint selected first, compute the cycle progress from
+  `cycleStartedAt` and `cycleFinishAt` for the live clock, list why the factory is not at full
+  speed, and read the batch count.
+- `FactoryJobCard`: the current job, its status (running, blocked or batch complete), its cycle
+  count, the progress bar of the running cycle (the shared `components/ProgressBar.tsx`, drawn for
+  the hook's `uiNowMs`) and the button that stops the job or clears a completed batch.
+- `FactorySpeedNotice`: the one area that says why the factory is not at full speed. It lists the
+  blocked reason of the job (`missing_inputs` with the inputs of one cycle the station lacks, or
+  `storage_full`) and then the `slowdownReason` of the snapshot (`low_power`, `too_hot`,
+  `no_water`), which the API sends as `null` until `P4-06`. It renders nothing when there is no
+  reason.
+- `ProductionOrderForm`: the blueprint picker (locked blueprints are listed, disabled, with the
+  level they need), the recipe of the selected blueprint with the units the station holds
+  (`RecipeLines`), the mode (continuous or batch) and the start button. The batch count is a whole
+  number from 1 to the catalog's `maxBatchCycles`, so the web app does not repeat the config
+  value. Starting a job while another runs or is blocked replaces it, which the button says.
+
 ## 12. Data Flow: API to UI
 
 ```mermaid
@@ -693,7 +734,8 @@ Typed test doubles live in `src/test/fixtures/`:
   the context shape changes.
 - `stationRows.ts` builds station view models from contract bodies mapped with
   `toStationSnapshot` (`buildBuildingRow`, `buildBuildableBuildingRow`), and the context of the
-  station panels (`buildStationPanelContext(overrides)`) with spies for every action.
+  station panels (`buildStationPanelContext(overrides)`) with spies for every action, production
+  commands included.
 - `canvasContext.ts` builds the 2D canvas context double (`createCanvasContextDouble()`) used by
   `setup.ts` and by the canvas drawing tests. It returns the context and its typed spies, so tests
   assert on what was drawn without casting. Page tests call `captureCanvasDrawing()` to make every

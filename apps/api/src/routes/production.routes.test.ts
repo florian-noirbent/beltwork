@@ -201,6 +201,7 @@ describe('production routes', () => {
         cycles_completed: 0,
         cycle_started_at: TEST_CLOCK_START.toISOString(),
         cycle_finish_at: new Date(START_MS + METAL_PLATING_MS).toISOString(),
+        slowdown_reason: null,
       })
       expect(amountOf(snapshot, 'metals')).toBe(40)
       expect(await readStation(app, pilot)).toEqual(snapshot)
@@ -230,6 +231,7 @@ describe('production routes', () => {
         cycles_completed: 0,
         cycle_started_at: null,
         cycle_finish_at: null,
+        slowdown_reason: null,
       })
     },
   )
