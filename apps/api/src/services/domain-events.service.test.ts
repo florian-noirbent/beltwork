@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { pool } from '../db/client.js'
+import { db, pool, type Database } from '../db/client.js'
 import { withStationLock } from '../db/row-locks.js'
 import { domainEvents } from '../db/schema.js'
 import { createTestServices } from '../test/createTestServices.js'
@@ -536,8 +536,23 @@ describe('processDueDomainEventById retries', () => {
       let commandLock: Promise<void> | undefined
       let commandEnded = false
       const command = await beginHeldTransaction()
+      // PostgreSQL does not promise the station lock to the queued command when the failed
+      // attempt rolls back: a transaction that asks for the lock at that instant may take it
+      // first. The processor therefore opens the transaction that writes the failure only once
+      // the command holds the lock, which is the order this test is about.
+      const transactionAfterCommandLock: Database['transaction'] = async (transaction, config) => {
+        await commandLock
+        return db.transaction(transaction, config)
+      }
+      const gatedDb = new Proxy(db, {
+        get: (target, property, receiver): unknown =>
+          property === 'transaction'
+            ? transactionAfterCommandLock
+            : Reflect.get(target, property, receiver),
+      })
       try {
         const testServices = createTestServices({
+          db: gatedDb,
           clock: createTestClock(dueAt),
           logger,
           domainEventHandlers: {

@@ -39,7 +39,9 @@
  *   not whole milliseconds, an unknown blocked reason, or a job left `pending` without the start
  *   pass). The simulation also throws it for a factory job whose blueprint the station rules do not
  *   run in its building, which the settle removes with `removeUnrunnableFactoryJobs` after the load,
- *   and the upgrade command (`upgradeStationBuilding`) for a building whose type has no definition.
+ *   the upgrade command (`upgradeStationBuilding`) and the cancel command
+ *   (`cancelStationConstruction`) for a building whose type has no definition, and the cancel
+ *   command for a job that finished by the settle instant, which a settled state does not hold.
  *   The state comes from the database or from a domain rule, so this is a bug.
  * - `invalid_quantity`: a quantity rule (`toQuantity`, `addQuantities`, `subtractQuantities`,
  *   `consumeContinuously`) was given or would produce an amount that is not a whole number of

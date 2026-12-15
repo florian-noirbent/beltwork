@@ -1454,6 +1454,30 @@ level + 1)` later. It reads the definitions of every building of the catalog, so
 
 - **Scope:** `PATCH ... { "action": "cancel" }` for a running construction or upgrade. Full refund.
   A cancelled new building frees its slot.
+- **As built:** `cancelStationConstruction` (`packages/domain/src/station/commands/cancel.ts`)
+  refuses a building the station does not have (`building_not_found`) and one that runs neither a
+  construction nor an upgrade (`construction_not_running`, a new `409` code). A job that finished
+  by the settle instant has completed in the settle's simulation, so cancelling it after its finish
+  answers that `409` and refunds nothing; a settled state never holds such a job, so the command
+  throws `invalid_station_state` if it is given one. On success it adds `constructionCost` of the
+  level the job would have reached back to the inventory through `refundCost`, the inverse of
+  `debitCost` in `station/commands/cost.ts`, whatever the storage use. A construction is cancelled
+  by removing the building, which the repository deletes, so its slot and type are free; an upgrade
+  by clearing its timer, which keeps the level and any factory job. The settle then runs the start
+  pass and moves the wake row to the next change, or deletes it. The refund is computed again from
+  the config, not stored with the job: it equals the debit unless the config changed that level's
+  cost while the job ran, a window ADR-0005 records; storing the cost would need a migration. The
+  `PATCH` body is now `updateStationBuildingRequestSchema`, a union on `action` of the upgrade body
+  and the new `cancelStationBuildingRequestSchema`, and its contract is renamed from
+  `upgradeBuilding` to `updateBuilding`, since it carries both actions (the web client's call was
+  renamed with it; the cancel button is `P2-06`). The route handler picks
+  `upgradeStationBuildingForPlayer` or `cancelStationConstructionForPlayer` from the action. Route
+  tests are in `routes/station-cancel.routes.test.ts`: a cancelled construction restores the
+  inventory, deletes the row and the wake row and lets the same type be built in the slot again; a
+  cancelled upgrade restores the inventory and moves the wake row back to the reactor's dry
+  instant; a cancel after completion answers `409`; a replay with the idempotency key refunds once,
+  and of two concurrent cancels only one refunds. Domain property tests show that a cancel right
+  after a build or an upgrade gives back the state before it.
 - **Files:** domain command, `routes/station.routes.ts`, contracts.
 - **Acceptance:** Tests: refund equals debit; cancelling after completion returns `409`; the
   station's wake event (`P1-07b`) moves or is removed. `docs/route.md` updated.
