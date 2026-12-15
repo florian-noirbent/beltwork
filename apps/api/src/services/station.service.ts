@@ -25,6 +25,7 @@ import { mapRules } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
 import { isUniqueViolation } from '../utils/postgres-errors.js'
 import { MINING_DOCKS_BUILDING_ID } from './mining-config.service.js'
+import { stationEventScope } from './domain-events/event-scope.js'
 
 const STATION_SPAWN_MAX_ATTEMPTS = 5_000
 export const BUILDING_UPGRADE_DURATION_MS = 60_000
@@ -482,7 +483,7 @@ export async function upgradeStationBuildingForPlayer(
       .where(eq(stationBuildings.id, input.buildingId))
 
     await tx.insert(domainEvents).values({
-      stationId: stationRow.id,
+      ...stationEventScope(stationRow.id),
       eventType: STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE,
       payloadJson: {
         building_id: input.buildingId,

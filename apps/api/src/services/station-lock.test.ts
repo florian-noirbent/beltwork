@@ -21,7 +21,10 @@ import { clearTestDatabase } from '../test/testDatabase.js'
 import type { AppServices } from '../types/api.js'
 import { processDueDomainEventById } from './domain-events.service.js'
 import { buildGameDomainEventHandlerRegistry } from './domain-events/game-domain-event-registry.js'
-import type { DomainEventContext, DomainEventHandlerRegistry } from './domain-events/types.js'
+import type {
+  StationDomainEventContext,
+  DomainEventHandlerRegistry,
+} from './domain-events/types.js'
 import {
   recallMiningOperationForPlayer,
   startMiningOperationForPlayer,
@@ -114,17 +117,18 @@ async function launchRig(services: AppServices, station: TestStation, asteroidId
  * first, inside the handler's transaction, after the processor took the station lock.
  */
 function registryWithArrivalHook(
-  beforeHandle: (context: DomainEventContext<AppServices>) => Promise<void>,
+  beforeHandle: (context: StationDomainEventContext<AppServices>) => Promise<void>,
 ): DomainEventHandlerRegistry<AppServices> {
   const registry = buildGameDomainEventHandlerRegistry()
   const arrivalHandler = registry[STATION_MINING_RIG_ARRIVED_EVENT_TYPE]
-  if (!arrivalHandler) {
-    throw new Error('no rig-arrived handler registered')
+  if (arrivalHandler?.scope !== 'station') {
+    throw new Error('no station-scoped rig-arrived handler registered')
   }
 
   return {
     ...registry,
     [STATION_MINING_RIG_ARRIVED_EVENT_TYPE]: {
+      scope: 'station',
       preparePayload(payloadJson) {
         const handle = arrivalHandler.preparePayload(payloadJson)
         if (!handle) {
@@ -278,7 +282,7 @@ describe('station lock', () => {
       }
 
       await recall
-      expect(await processing).toBe('missing')
+      expect(await processing).toBe('superseded')
       expect(await selectQueuedEventTypes(station.stationId)).toEqual([])
       expect(await selectArrivalOutcomes(station.stationId)).toEqual([])
       expect(await selectOperation(operationId)).toMatchObject({
