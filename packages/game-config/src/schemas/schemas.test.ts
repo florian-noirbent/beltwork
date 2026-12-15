@@ -8,6 +8,7 @@ import { gameAssetsConfigSchema, pageAssetsConfigSchema } from './assets.js'
 import { blueprintsConfigSchema } from './blueprints.js'
 import {
   buildingsConfigSchema,
+  isWholeThousandths,
   levelScalingSchema,
   parseBuildingRequirement,
   steppedLevelScalingSchema,
@@ -197,6 +198,48 @@ describe('buildingsConfigSchema', () => {
     setAt(malformed, ['station_constraints', 'storage_capacity_stat'], 'Capacity')
     expect(issuesOf(buildingsConfigSchema, malformed)).toEqual([
       'station_constraints.storage_capacity_stat: must be a lowercase snake_case id (a-z, 0-9, _)',
+    ])
+  })
+
+  it('requires the power keys of station_constraints', () => {
+    const missing = realFile('buildings')
+    deleteAt(missing, ['station_constraints', 'power_generation_stat'])
+    deleteAt(missing, ['station_constraints', 'launch_power_check'])
+    expect(issuesOf(buildingsConfigSchema, missing)).toEqual([
+      'station_constraints.power_generation_stat: Invalid input: expected string, received undefined',
+      'station_constraints.launch_power_check: Invalid input: expected boolean, received undefined',
+    ])
+
+    const malformed = realFile('buildings')
+    setAt(malformed, ['station_constraints', 'launch_power_check'], 'yes')
+    expect(issuesOf(buildingsConfigSchema, malformed)).toEqual([
+      'station_constraints.launch_power_check: Invalid input: expected boolean, received string',
+    ])
+  })
+
+  it('refuses a negative power value, the old form of generation', () => {
+    const file = realFile('buildings')
+    setAt(file, ['buildings', 0, 'power_rules', 'active_kw'], -120)
+    setAt(file, ['buildings', 1, 'power_rules', 'idle_kw'], -1)
+    setAt(file, ['buildings', 0, 'operational_rules', 'dry_power_kw'], -80)
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([
+      'buildings[0].power_rules.active_kw: Too small: expected number to be >=0',
+      'buildings[0].operational_rules.dry_power_kw: Too small: expected number to be >=0',
+      'buildings[1].power_rules.idle_kw: Too small: expected number to be >=0',
+    ])
+  })
+
+  it('refuses a consumption rate that is not a whole number of thousandths per second', () => {
+    expect(isWholeThousandths(0.05)).toBe(true)
+    expect(isWholeThousandths(0.03)).toBe(true)
+    expect(isWholeThousandths(1.001)).toBe(true)
+    expect(isWholeThousandths(0.0005)).toBe(false)
+    expect(isWholeThousandths(0.0301)).toBe(false)
+
+    const file = realFile('buildings')
+    setAt(file, ['buildings', 0, 'operational_rules', 'consumes_per_sec', 'water'], 0.0505)
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([
+      'buildings[0].operational_rules.consumes_per_sec.water: must be a whole number of thousandths of a unit per second (a multiple of 0.001)',
     ])
   })
 

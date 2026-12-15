@@ -7,10 +7,15 @@ import {
   blueprintBuildingsExist,
   blueprintBuildingsScaleSpeed,
   blueprintResourcesExist,
+  buildingPowerKeysMatchRole,
+  buildingPowerRoles,
   buildingPrerequisitesAcyclic,
   buildingPrerequisitesExist,
   buildingResourcesExist,
   checkReferences,
+  generatorsConsumeAboveBaseline,
+  largestEssentialDemandWatts,
+  launchBaselineCoversEssentialDemand,
   hubCommodityResourcesExist,
   hubDistanceLeavesRoom,
   hubPositionsInsideWorld,
@@ -21,7 +26,7 @@ import {
   statReferencesExist,
   type ReferenceRule,
 } from './references.js'
-import { getAt, readRealConfig, setAt } from './test-support/fixtures.js'
+import { deleteAt, getAt, readRealConfig, setAt } from './test-support/fixtures.js'
 
 /** Runs one rule on the real config after `mutate`, and returns its issues as text. */
 function issuesAfter(rule: ReferenceRule, mutate: (config: GameConfig) => void): string[] {
@@ -225,8 +230,9 @@ describe(statReferencesExist.name, () => {
       setAt(config, ['blueprints', 'global_rules', 'speed_scaling_stat'], 'speed')
       setAt(config, ['blueprints', 'global_rules', 'efficiency_scaling_stat'], 'efficiency')
       setAt(config, ['buildings', 'station_constraints', 'storage_capacity_stat'], 'capacity')
+      setAt(config, ['buildings', 'station_constraints', 'power_generation_stat'], 'power_kw')
     })
-    expect(issues).toHaveLength(5)
+    expect(issues).toHaveLength(6)
     expect(issues[0]).toMatch(
       /^asteroids\.json at mining_rules\.rig_slot_stat: unknown building level_scaling stat "max_rigs" \(not defined in buildings\.json; known: .*max_active_rigs/,
     )
@@ -236,6 +242,132 @@ describe(statReferencesExist.name, () => {
     expect(issues[4]).toMatch(
       /^buildings\.json at station_constraints\.storage_capacity_stat: unknown building level_scaling stat "capacity"/,
     )
+    expect(issues[5]).toMatch(
+      /^buildings\.json at station_constraints\.power_generation_stat: unknown building level_scaling stat "power_kw"/,
+    )
+  })
+})
+
+describe(buildingPowerRoles.name, () => {
+  it('finds the factories, the rig dock and the generator of the real config', () => {
+    const config = readRealConfig()
+    const roles = buildingPowerRoles(config)
+    expect(
+      config.buildings.buildings.map((building, index) => [building.id, roles[index]]),
+    ).toEqual([
+      ['fusion_reactor', ['generator']],
+      ['storage', []],
+      ['life_support', []],
+      ['scanner_survey', []],
+      ['refinery', ['factory']],
+      ['assembler', ['factory']],
+      ['mining_docks', ['rig_dock']],
+      ['radiators', []],
+    ])
+  })
+})
+
+describe(buildingPowerKeysMatchRole.name, () => {
+  it('reports the power keys that a role does not have or lacks', () => {
+    expect(
+      issuesAfter(buildingPowerKeysMatchRole, (config) => {
+        setAt(config, ['buildings', 'buildings', 0, 'power_rules', 'active_kw'], 120)
+        setAt(config, ['buildings', 'buildings', 1, 'power_rules', 'active_kw_scale_per_level'], 1)
+        setAt(config, ['buildings', 'buildings', 4, 'power_rules', 'active_kw'], 24)
+        deleteAt(config, ['buildings', 'buildings', 5, 'power_rules', 'active_kw_scale_per_level'])
+        deleteAt(config, ['buildings', 'buildings', 6, 'power_rules', 'active_kw'])
+      }),
+    ).toEqual([
+      'buildings.json at buildings[0].power_rules.active_kw: a generator has no active_kw (ADR-0007, section 11)',
+      'buildings.json at buildings[1].power_rules.active_kw_scale_per_level: a building without a power role has no active_kw_scale_per_level (ADR-0007, section 11)',
+      'buildings.json at buildings[4].power_rules.active_kw: a factory has no active_kw (ADR-0007, section 11)',
+      'buildings.json at buildings[5].power_rules.active_kw_scale_per_level: a factory needs active_kw_scale_per_level (ADR-0007, section 11)',
+      'buildings.json at buildings[6].power_rules.active_kw: a rig_dock needs active_kw (ADR-0007, section 11)',
+    ])
+  })
+
+  it('reports a dry baseline outside a generator, and a generator without one', () => {
+    expect(
+      issuesAfter(buildingPowerKeysMatchRole, (config) => {
+        deleteAt(config, ['buildings', 'buildings', 0, 'operational_rules', 'dry_power_kw'])
+        setAt(config, ['buildings', 'buildings', 2, 'operational_rules', 'dry_power_kw'], 10)
+      }),
+    ).toEqual([
+      'buildings.json at buildings[0].operational_rules.dry_power_kw: a generator needs dry_power_kw, the power it gives without what it consumes (D17)',
+      'buildings.json at buildings[2].operational_rules.dry_power_kw: only a generator has dry_power_kw, and this is a building without a power role',
+    ])
+  })
+
+  it('reports a building with two power roles', () => {
+    expect(
+      issuesAfter(buildingPowerKeysMatchRole, (config) =>
+        setAt(config, ['buildings', 'buildings', 4, 'level_scaling', 2], {
+          stat: 'power_generation_kw',
+          base: 10,
+          per_level_add: 1,
+        }),
+      ),
+    ).toEqual([
+      'buildings.json at buildings[4]: has more than one power role (factory, generator), so its draw is not defined',
+    ])
+  })
+})
+
+describe(generatorsConsumeAboveBaseline.name, () => {
+  it('reports a generator that consumes nothing', () => {
+    expect(
+      issuesAfter(generatorsConsumeAboveBaseline, (config) =>
+        deleteAt(config, ['buildings', 'buildings', 0, 'operational_rules', 'consumes_per_sec']),
+      ),
+    ).toEqual([
+      'buildings.json at buildings[0].operational_rules.consumes_per_sec: scales power_generation_kw, so it is a generator and must consume a resource',
+    ])
+  })
+
+  it('reports a baseline above the generation at level 1, and accepts one equal to it', () => {
+    expect(
+      issuesAfter(generatorsConsumeAboveBaseline, (config) =>
+        setAt(config, ['buildings', 'buildings', 0, 'operational_rules', 'dry_power_kw'], 120.001),
+      ),
+    ).toEqual([
+      'buildings.json at buildings[0].operational_rules.dry_power_kw: is 120.001 kW, above the 120 kW of power_generation_kw at level 1',
+    ])
+    expect(
+      issuesAfter(generatorsConsumeAboveBaseline, (config) =>
+        setAt(config, ['buildings', 'buildings', 0, 'operational_rules', 'dry_power_kw'], 120),
+      ),
+    ).toEqual([])
+  })
+})
+
+describe(launchBaselineCoversEssentialDemand.name, () => {
+  it('computes the essential demand of ADR-0007, section 10, from the real config', () => {
+    // 2 + 6 + 4 + 3 + 0 kW of idle draw, and the docks at level 10: round(18 000 * 1.11^9) W.
+    expect(largestEssentialDemandWatts(readRealConfig())).toBe(15_000 + 46_045)
+  })
+
+  it('reports a baseline below the essential demand, and accepts one equal to it', () => {
+    expect(
+      issuesAfter(launchBaselineCoversEssentialDemand, (config) =>
+        setAt(config, ['buildings', 'buildings', 0, 'operational_rules', 'dry_power_kw'], 61.044),
+      ),
+    ).toEqual([
+      'buildings.json at buildings[0].operational_rules.dry_power_kw: is 61044 W, below the 61045 W that the buildings other than the factories draw with a rig away and the rig docks at their max_level, while station_constraints.launch_power_check is true (ADR-0007, section 10)',
+    ])
+    expect(
+      issuesAfter(launchBaselineCoversEssentialDemand, (config) =>
+        setAt(config, ['buildings', 'buildings', 0, 'operational_rules', 'dry_power_kw'], 61.045),
+      ),
+    ).toEqual([])
+  })
+
+  it('does not check the baseline while launch_power_check is false', () => {
+    expect(
+      issuesAfter(launchBaselineCoversEssentialDemand, (config) => {
+        setAt(config, ['buildings', 'station_constraints', 'launch_power_check'], false)
+        setAt(config, ['buildings', 'buildings', 0, 'operational_rules', 'dry_power_kw'], 0)
+      }),
+    ).toEqual([])
   })
 })
 
