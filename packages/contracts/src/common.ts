@@ -21,3 +21,11 @@ export const coordinateSchema = z.int()
 
 /** Count of units, levels or slots: a non-negative integer. */
 export const countSchema = z.int().nonnegative()
+
+/**
+ * A query string parameter given once. A parameter repeated in the URL (`?a=1&a=2`) is parsed by
+ * Fastify into an array and is rejected here.
+ */
+export const singleQueryValueSchema = z.custom<string>((value) => typeof value === 'string', {
+  message: 'Expected query string value',
+})

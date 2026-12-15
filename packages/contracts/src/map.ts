@@ -5,6 +5,7 @@ import {
   entityIdSchema,
   isoDateTimeSchema,
   requestUuidSchema,
+  singleQueryValueSchema,
 } from './common.js'
 import { apiErrorSchema, invalidPayloadErrorSchema, unauthorizedErrorSchema } from './errors.js'
 import type { RouteContract } from './route.js'
@@ -18,6 +19,47 @@ export const worldBoundsSchema = z.strictObject({
 })
 
 export type WorldBounds = z.infer<typeof worldBoundsSchema>
+
+/** One integer map coordinate written in a query string, such as `-120`. */
+const coordinateTokenSchema = z
+  .string()
+  .regex(/^-?\d+$/, 'Expected an integer coordinate')
+  .transform(Number)
+  .pipe(coordinateSchema)
+
+/**
+ * `bbox` query parameter of `GET /v1/map`: `min_x,min_y,max_x,max_y`, four integer map
+ * coordinates separated by commas, such as `bbox=0,0,2500,2500`. It parses to a rectangle with the
+ * keys of `world_bounds`. Each minimum must be at most its maximum. The bounds are inclusive: a
+ * point on an edge is inside.
+ */
+export const mapBoundingBoxSchema = singleQueryValueSchema
+  .pipe(z.string().transform((rawValue) => rawValue.split(',')))
+  .pipe(
+    z.tuple([
+      coordinateTokenSchema,
+      coordinateTokenSchema,
+      coordinateTokenSchema,
+      coordinateTokenSchema,
+    ]),
+  )
+  .transform(([min_x, min_y, max_x, max_y]) => ({ min_x, max_x, min_y, max_y }))
+  .refine((box) => box.min_x <= box.max_x && box.min_y <= box.max_y, {
+    message: 'Each minimum must be at most its maximum',
+  })
+
+export type MapBoundingBox = z.output<typeof mapBoundingBoxSchema>
+
+/**
+ * `GET /v1/map` query string. `bbox` (`mapBoundingBoxSchema`) is optional and may be given at most
+ * once. With it, the map holds only the stations and asteroids inside the box; without it, the
+ * whole world.
+ */
+export const mapQuerySchema = z.object({
+  bbox: mapBoundingBoxSchema.optional(),
+})
+
+export type MapQuery = z.output<typeof mapQuerySchema>
 
 /** A station on the map. `name` is the owner's display name. */
 export const mapStationSchema = z.strictObject({
@@ -63,7 +105,11 @@ export const mapAsteroidSchema = z.discriminatedUnion('is_scanned', [
 
 export type MapAsteroid = z.infer<typeof mapAsteroidSchema>
 
-/** `GET /v1/map` body: every station and every asteroid that is not depleted. */
+/**
+ * `GET /v1/map` body. `world_bounds` is always the whole world. `stations` and `asteroids` hold
+ * every station and every asteroid that is not depleted, or only those inside the `bbox` of the
+ * query when it is given.
+ */
 export const mapSnapshotResponseSchema = z.strictObject({
   world_bounds: worldBoundsSchema,
   stations: z.array(mapStationSchema),
@@ -94,8 +140,10 @@ export const mapRoutes = {
     method: 'GET',
     path: '/v1/map',
     summary: 'Return world bounds, stations and asteroids for the map view.',
+    query: mapQuerySchema,
     responses: {
       200: mapSnapshotResponseSchema,
+      400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
     },
   },
