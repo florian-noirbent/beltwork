@@ -357,4 +357,52 @@ export default defineConfig([
     files: ['packages/domain/**/*.ts'],
     rules: domainPurityRules,
   },
+
+  {
+    // Roadmap section 3.2: the scenarios play the rules on the repository's config, so they may
+    // load it with the game-config loader. They are not part of the package build, have their own
+    // tsconfig with the Node types, and import the rules through `src` like the unit tests.
+    name: 'beltwork/domain-scenarios',
+    files: ['packages/domain/test/**/*.ts'],
+    languageOptions: {
+      parserOptions: {
+        project: './packages/domain/test/tsconfig.json',
+        tsconfigRootDir: repoRoot,
+      },
+    },
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^(?!@beltwork/game-config(/loader)?$|vitest$|\\.{1,2}/)',
+              message:
+                'Domain scenarios may import the rules through ../../src, @beltwork/game-config with its loader, and vitest.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
+  {
+    // The Vitest config of the domain resolves the workspace sources with Vite's conditions, as the
+    // API's does; it is tooling, not part of the rules.
+    name: 'beltwork/domain-vitest-config',
+    files: ['packages/domain/vitest.config.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^(?!vite$|vitest/config$)',
+              message: 'The Vitest config of the domain may import only vite and vitest/config.',
+            },
+          ],
+        },
+      ],
+    },
+  },
 ])

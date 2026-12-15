@@ -1,0 +1,373 @@
+import type { DeepReadonly, GameConfig, SteppedLevelScaling } from '@beltwork/game-config'
+import {
+  assertStationState,
+  buildStationBuilding,
+  findBuiltStationBuilding,
+  findStationBuilding,
+  isLaunchUnderpowered,
+  isStationOverCapacity,
+  launchMiningOperation,
+  miningRigCapacityForLevel,
+  nextChangeAt,
+  simulateStation,
+  stationBuildingLevels,
+  stationRigsAway,
+  stationRulesFromCatalog,
+  toQuantity,
+  unmetPrerequisites,
+  withMiningOperation,
+  type MiningLaunchRefusal,
+  type MiningLaunchTarget,
+  type MiningRig,
+  type StationState,
+} from '../../src/index.js'
+
+/**
+ * The first-hour scenario of roadmap item `P2-07`: a new player who plays sensibly, scripted on
+ * the pure station rules with the repository's config. The player starts with the station of
+ * `gameconfig/new-station.json` (its startup buildings and starting kit) and, at every instant the
+ * station changes, does two things in this order:
+ *
+ * 1. builds the next building of its plan as soon as the station can pay for it and its queue is
+ *    free. The plan is the target building after every building it requires that the station
+ *    lacks, prerequisites first (`buildPlan`);
+ * 2. sends every free rig to the asteroid it mines (`ScenarioAsteroid`).
+ *
+ * Time then runs to the station's next change (`nextChangeAt`) with `simulateStation`, which flies
+ * and empties the rigs, completes the constructions and burns the water, exactly as a settle does.
+ * Mining income is therefore the round trips of the mining state machine (`P5-01`), with the
+ * duration, capacity and cargo split functions of `P1-02` that it calls. The scenario does not
+ * trade and does not upgrade: it measures how soon the plan completes with mining alone.
+ */
+
+/**
+ * The instant the scenario starts at, in milliseconds since the Unix epoch (2026-01-01T00:00:00Z).
+ * Any value works.
+ */
+export const SCENARIO_START_MS = 1_767_225_600_000
+
+/**
+ * The asteroid the player mines: one of the most frequent template of `asteroids.json`, at the
+ * distance a player can expect to its nearest one, with the template's full units. When it is
+ * emptied the player moves on to a fresh asteroid of the same template at the same distance: the
+ * belt holds `target_non_depleted_asteroids` of them, and the first hour empties a few at most.
+ */
+export interface ScenarioAsteroid {
+  readonly templateId: string
+  /** Distance from the station, in map units. */
+  readonly distance: number
+  /** Units of a fresh asteroid (`depletion_units`). */
+  readonly units: number
+}
+
+/** One action of the player, for the scenario's report. */
+export type ScenarioAction =
+  | { readonly kind: 'build'; readonly at: number; readonly buildingType: string }
+  | { readonly kind: 'launch'; readonly at: number; readonly units: number }
+
+/** How a scenario run ended. */
+export interface ScenarioResult {
+  /**
+   * Milliseconds from the start until the target building is built (reaches level 1), or `null`
+   * when it is not built within the horizon.
+   */
+  readonly targetBuiltAfterMs: number | null
+  /** The player's actions, in time order. */
+  readonly actions: readonly ScenarioAction[]
+  /** Launches the station refused, by code, for a report that explains a slow run. */
+  readonly refusedLaunches: readonly MiningLaunchRefusal['code'][]
+  /** The station at the end of the run. */
+  readonly station: StationState
+}
+
+/** What one scenario run plays. */
+export interface ScenarioOptions {
+  /** Building to reach, such as `refinery`. */
+  readonly target: string
+  /** Simulated time after which the run stops, in milliseconds. */
+  readonly horizonMs: number
+}
+
+/**
+ * The rig of the building that has one (`operational_rules.rig`, the mining docks), with the
+ * stepped scaling of its rig slot stat (`asteroids.json` `mining_rules.rig_slot_stat`).
+ *
+ * @param config The game config.
+ * @returns The rig dock's id, its rig and its slot scaling.
+ * @throws Error when no building has a rig or its slot stat is not stepped, which the API refuses
+ *   at boot too.
+ */
+export function scenarioRigDock(config: DeepReadonly<GameConfig>): {
+  readonly buildingType: string
+  readonly rig: MiningRig
+  readonly slotScaling: DeepReadonly<SteppedLevelScaling>
+} {
+  const docks = config.buildings.buildings.find((building) => building.operational_rules?.rig)
+  const rig = docks?.operational_rules?.rig
+  const slotStat = config.asteroids.mining_rules.rig_slot_stat
+  const slotScaling = docks?.level_scaling.find((scaling) => scaling.stat === slotStat)
+  if (!docks || !rig || !slotScaling || !('per_level_add_every_n_levels' in slotScaling)) {
+    throw new Error('the config has no rig dock with a stepped rig slot stat')
+  }
+  return {
+    buildingType: docks.id,
+    rig: {
+      cargoUnits: rig.cargo_units,
+      moveSpeedUnitsPerMin: rig.move_speed_units_per_min,
+      miningSpeedUnitsPerMin: rig.mining_speed_units_per_min,
+    },
+    slotScaling,
+  }
+}
+
+/**
+ * The asteroid a sensible player mines: the template with the largest `spawn_weight`, at the
+ * expected distance from a point to the nearest asteroid of that template. The belt spreads its
+ * `target_non_depleted_asteroids` over the world, each of the template with probability
+ * `spawn_weight / total weight`. For points spread at random with density `λ` per square map unit,
+ * the expected distance to the nearest one is `1 / (2 √λ)`. Placement keeps every asteroid at least
+ * `min_station_to_asteroid_distance` from a station, so the distance is never below that.
+ *
+ * @example
+ * // 200 asteroids on 10 000 x 10 000, common chondrite at weight 40 of 100:
+ * // λ = 200 * 0.4 / 1e8 = 8e-7, distance = 1 / (2 √8e-7) ≈ 559 map units.
+ *
+ * @param config The game config.
+ * @returns The asteroid.
+ */
+export function sensibleAsteroid(config: DeepReadonly<GameConfig>): ScenarioAsteroid {
+  const templates = config.asteroids.asteroid_templates
+  const totalWeight = templates.reduce((sum, template) => sum + template.spawn_weight, 0)
+  const [template] = [...templates].sort((left, right) => right.spawn_weight - left.spawn_weight)
+  if (!template) {
+    throw new Error('the config has no asteroid template')
+  }
+  const bounds = config.map.world_bounds
+  const area = (bounds.max_x - bounds.min_x) * (bounds.max_y - bounds.min_y)
+  const count = config.map.asteroid_spawn_rules.target_non_depleted_asteroids
+  const density = (count * template.spawn_weight) / totalWeight / area
+  const expectedNearest = 1 / (2 * Math.sqrt(density))
+  return {
+    templateId: template.id,
+    distance: Math.max(
+      config.map.spawn_constraints.min_station_to_asteroid_distance,
+      Math.round(expectedNearest),
+    ),
+    units: template.depletion_units,
+  }
+}
+
+/**
+ * The station of a new player at `SCENARIO_START_MS`, as `createStationForPlayer` creates it: the
+ * startup buildings built and idle in their slots, the starting kit, the starting credits, and
+ * nothing in flight. The station stands at the origin of the map.
+ *
+ * @param config The game config.
+ * @returns A valid station state.
+ */
+export function newScenarioStation(config: DeepReadonly<GameConfig>): StationState {
+  const { newStation } = config
+  const station: StationState = {
+    id: 'scenario-station',
+    playerId: 'scenario-player',
+    position: { x: 0, y: 0 },
+    lastSimulatedAt: SCENARIO_START_MS,
+    buildings: newStation.startup_buildings
+      .map((startup) => ({
+        id: `startup-${startup.building_id}`,
+        buildingType: startup.building_id,
+        slotIndex: startup.slot_index,
+        level: startup.level,
+        upgrade: null,
+        job: null,
+      }))
+      .sort((left, right) => left.slotIndex - right.slotIndex),
+    inventory: new Map(
+      newStation.startup_resources.map((line) => [line.resource_key, toQuantity(line.amount)]),
+    ),
+    tradeTrips: [],
+    walletCredits: newStation.starting_credits,
+    transitCredits: 0,
+    consumptionRemainders: new Map(),
+    miningOperations: [],
+  }
+  assertStationState(station)
+  return station
+}
+
+/**
+ * The buildings to build, in order, to reach `target` from a station: every building that the
+ * target requires and the station lacks, each after its own missing prerequisites, then the
+ * target. Only level 1 prerequisites are supported: the scenario does not upgrade.
+ *
+ * @param config The game config.
+ * @param station The station at the start.
+ * @param target Building to reach.
+ * @returns Building ids, prerequisites first, the target last. Empty when the station has it.
+ * @throws Error for an unknown building or a prerequisite above level 1.
+ */
+export function buildPlan(
+  config: DeepReadonly<GameConfig>,
+  station: StationState,
+  target: string,
+): string[] {
+  const plan: string[] = []
+  const visit = (buildingType: string): void => {
+    if (plan.includes(buildingType) || findStationBuilding(station, buildingType)) {
+      return
+    }
+    const definition = config.buildings.buildings.find((building) => building.id === buildingType)
+    if (!definition) {
+      throw new Error(`unknown building ${buildingType}`)
+    }
+    const levels = stationBuildingLevels(station)
+    for (const requirement of unmetPrerequisites(
+      definition.unlock_prereqs.buildings_required,
+      levels,
+    )) {
+      if (requirement.level > 1) {
+        throw new Error(
+          `${buildingType} requires ${requirement.buildingId} level ${requirement.level}: the scenario does not upgrade`,
+        )
+      }
+      visit(requirement.buildingId)
+    }
+    plan.push(buildingType)
+  }
+  visit(target)
+  return plan
+}
+
+/**
+ * Plays the scenario: the player of this module, on a new station, until the target building is
+ * built or the horizon passes.
+ *
+ * @param config The game config.
+ * @param options The target and the horizon.
+ * @returns How the run ended.
+ */
+export function playFirstHour(
+  config: DeepReadonly<GameConfig>,
+  options: ScenarioOptions,
+): ScenarioResult {
+  const docks = scenarioRigDock(config)
+  const rules = stationRulesFromCatalog({ config }, docks.rig)
+  const target = sensibleAsteroid(config)
+  const end = SCENARIO_START_MS + options.horizonMs
+
+  let station = newScenarioStation(config)
+  const plan = buildPlan(config, station, options.target)
+  const actions: ScenarioAction[] = []
+  const refusedLaunches: MiningLaunchRefusal['code'][] = []
+  let asteroidCount = 1
+  let asteroid = freshAsteroid(target, asteroidCount)
+  let launchCount = 0
+
+  for (;;) {
+    const at = station.lastSimulatedAt
+    if (findBuiltStationBuilding(station, options.target)) {
+      return { targetBuiltAfterMs: at - SCENARIO_START_MS, actions, refusedLaunches, station }
+    }
+
+    const nextBuilding = plan.find((buildingType) => !findStationBuilding(station, buildingType))
+    if (nextBuilding !== undefined) {
+      const built = tryBuild(config, station, at, nextBuilding)
+      if (built) {
+        station = built
+        actions.push({ kind: 'build', at: at - SCENARIO_START_MS, buildingType: nextBuilding })
+      }
+    }
+
+    for (;;) {
+      if (asteroid.remainingUnits === 0) {
+        asteroidCount += 1
+        asteroid = freshAsteroid(target, asteroidCount)
+      }
+      const launch = launchMiningOperation({
+        id: `scenario-trip-${launchCount + 1}`,
+        at,
+        rig: docks.rig,
+        rigSlots: rigSlots(station, docks),
+        activeOperations: stationRigsAway(station),
+        stationPosition: station.position,
+        asteroid,
+        estimatedAsteroidRemainingUnits: null,
+        stationOverCapacity: isStationOverCapacity(station, rules),
+        launchUnderpowered: isLaunchUnderpowered(station, rules),
+      })
+      if (!launch.ok) {
+        if (launch.refusal.code !== 'no_available_mining_rig') {
+          refusedLaunches.push(launch.refusal.code)
+        }
+        break
+      }
+      launchCount += 1
+      station = withMiningOperation(station, launch.transition.operation)
+      const reserved = launch.transition.asteroidChange
+      asteroid = { ...asteroid, remainingUnits: reserved?.remainingUnits ?? 0 }
+      actions.push({
+        kind: 'launch',
+        at: at - SCENARIO_START_MS,
+        units: launch.transition.operation.quantityTarget,
+      })
+    }
+
+    const next = nextChangeAt(station, rules)
+    if (next === null || next > end) {
+      return { targetBuiltAfterMs: null, actions, refusedLaunches, station }
+    }
+    if (next <= at) {
+      throw new Error(`the station reports a change at ${next}, not after ${at}`)
+    }
+    station = simulateStation(station, at, next, rules).state
+  }
+}
+
+/** A fresh asteroid of the scenario's template, at its distance east of the station. */
+function freshAsteroid(asteroid: ScenarioAsteroid, index: number): MiningLaunchTarget {
+  return {
+    id: `scenario-asteroid-${index}`,
+    templateId: asteroid.templateId,
+    position: { x: asteroid.distance, y: 0 },
+    remainingUnits: asteroid.units,
+    isDepleted: false,
+  }
+}
+
+/** Rigs the station can have out: those of its built rig dock, 0 without one. */
+function rigSlots(
+  station: StationState,
+  docks: { readonly buildingType: string; readonly slotScaling: DeepReadonly<SteppedLevelScaling> },
+): number {
+  const built = findBuiltStationBuilding(station, docks.buildingType)
+  return built ? miningRigCapacityForLevel(built.level, docks.slotScaling) : 0
+}
+
+/**
+ * Builds a building in the first free slot when the station accepts the order.
+ *
+ * @returns The new station, or `null` when the build is refused (unaffordable or queue full).
+ */
+function tryBuild(
+  config: DeepReadonly<GameConfig>,
+  station: StationState,
+  at: number,
+  buildingType: string,
+): StationState | null {
+  const definition = config.buildings.buildings.find((building) => building.id === buildingType)
+  if (!definition) {
+    throw new Error(`unknown building ${buildingType}`)
+  }
+  const usedSlots = new Set(station.buildings.map((building) => building.slotIndex))
+  let slotIndex = 1
+  while (usedSlots.has(slotIndex)) {
+    slotIndex += 1
+  }
+  const result = buildStationBuilding(station, at, {
+    id: `scenario-${buildingType}`,
+    buildingType,
+    slotIndex,
+    definition,
+  })
+  return result.ok ? result.state : null
+}
