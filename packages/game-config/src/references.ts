@@ -321,7 +321,7 @@ export const rareAsteroidProfilesExist: ReferenceRule = {
 export const statReferencesExist: ReferenceRule = {
   name: 'stat-references-exist',
   description:
-    'Stats named by asteroids.json and blueprints.json exist in some building level_scaling.',
+    'Stats named by asteroids.json, blueprints.json and the station_constraints of buildings.json exist in some building level_scaling.',
   check(config) {
     const stats = levelScalingStats(config)
     const references: Array<{ file: string; path: PropertyKey[]; stat: string }> = [
@@ -344,6 +344,11 @@ export const statReferencesExist: ReferenceRule = {
         file: FILE.blueprints,
         path: ['global_rules', 'efficiency_scaling_stat'],
         stat: config.blueprints.global_rules.efficiency_scaling_stat,
+      },
+      {
+        file: FILE.buildings,
+        path: ['station_constraints', 'storage_capacity_stat'],
+        stat: config.buildings.station_constraints.storage_capacity_stat,
       },
     ]
     return references
