@@ -3,6 +3,7 @@
 This folder contains rough balancing data for Beltwork.
 
 Purpose:
+
 - centralize content definitions
 - make balancing tunable without rewriting logic
 - serve as a reference baseline for iteration
@@ -132,6 +133,7 @@ state in the database.
 
 Per-icon visual text is stored in each config entry as `icon_visual_description`.
 Each asset family config also defines:
+
 - `icon_master_prompt`: family-level master prompt
 - `icon_output_background`: family-level output background mode (`transparent` or `opaque`)
 
@@ -158,6 +160,7 @@ npm run assets:generate -- -- --provider openai
 ```
 
 Defaults:
+
 - output folder: `apps/web/public/assets/icons`
 - category folders: `ressources`, `buildings`, `blueprints`, `asteroids`
 - size: `1024x1024`
@@ -178,6 +181,7 @@ npm run assets:generate -- -- --provider openai --model gpt-image-1 --background
 ## Generation record
 
 Last full icon batch was generated with:
+
 - provider: `comfyui`
 - checkpoint: `zavychromaxl_v80.safetensors`
 - comfyui endpoint used: `http://192.168.1.224:8188`

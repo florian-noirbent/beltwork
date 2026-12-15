@@ -188,9 +188,7 @@
       "max_level": 10,
       "unlock_prereqs": {
         "station_level_min": 1,
-        "buildings_required": [
-          "life_support:1"
-        ]
+        "buildings_required": ["life_support:1"]
       },
       "base_build_cost": {
         "metals": 70,
@@ -235,10 +233,7 @@
       "max_level": 10,
       "unlock_prereqs": {
         "station_level_min": 2,
-        "buildings_required": [
-          "refinery:2",
-          "life_support:2"
-        ]
+        "buildings_required": ["refinery:2", "life_support:2"]
       },
       "base_build_cost": {
         "metals": 90,
@@ -284,9 +279,7 @@
       "max_level": 10,
       "unlock_prereqs": {
         "station_level_min": 1,
-        "buildings_required": [
-          "scanner_survey:1"
-        ]
+        "buildings_required": ["scanner_survey:1"]
       },
       "base_build_cost": {
         "metals": 85,

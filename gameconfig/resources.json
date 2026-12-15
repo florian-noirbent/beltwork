@@ -9,9 +9,7 @@
       "id": "water",
       "name": "Water",
       "icon": "res_water",
-      "tags": [
-        "raw"
-      ],
+      "tags": ["raw"],
       "base_mass_kg": 1,
       "base_volume_m3": 0.001,
       "base_value_credits": 1,
@@ -21,9 +19,7 @@
       "id": "metals",
       "name": "Metals",
       "icon": "res_metals",
-      "tags": [
-        "raw"
-      ],
+      "tags": ["raw"],
       "base_mass_kg": 2,
       "base_volume_m3": 0.0008,
       "base_value_credits": 2,
@@ -33,9 +29,7 @@
       "id": "conductors",
       "name": "Conductors",
       "icon": "res_conductors",
-      "tags": [
-        "raw"
-      ],
+      "tags": ["raw"],
       "base_mass_kg": 1.2,
       "base_volume_m3": 0.0007,
       "base_value_credits": 3,
@@ -45,9 +39,7 @@
       "id": "carbon_materials",
       "name": "Carbon Materials",
       "icon": "res_carbon",
-      "tags": [
-        "raw"
-      ],
+      "tags": ["raw"],
       "base_mass_kg": 0.8,
       "base_volume_m3": 0.0012,
       "base_value_credits": 2,
@@ -57,9 +49,7 @@
       "id": "metal_plates",
       "name": "Metal Plates",
       "icon": "cmp_metal_plates",
-      "tags": [
-        "component"
-      ],
+      "tags": ["component"],
       "base_mass_kg": 1.8,
       "base_volume_m3": 0.001,
       "base_value_credits": 5,
@@ -69,9 +59,7 @@
       "id": "wire_spools",
       "name": "Wire Spools",
       "icon": "cmp_wire_spools",
-      "tags": [
-        "component"
-      ],
+      "tags": ["component"],
       "base_mass_kg": 1,
       "base_volume_m3": 0.001,
       "base_value_credits": 6,
@@ -81,9 +69,7 @@
       "id": "polymer_parts",
       "name": "Polymer Parts",
       "icon": "cmp_polymer_parts",
-      "tags": [
-        "component"
-      ],
+      "tags": ["component"],
       "base_mass_kg": 0.9,
       "base_volume_m3": 0.0012,
       "base_value_credits": 5,
@@ -93,9 +79,7 @@
       "id": "coolant_cells",
       "name": "Coolant Cells",
       "icon": "cmp_coolant_cells",
-      "tags": [
-        "component"
-      ],
+      "tags": ["component"],
       "base_mass_kg": 1.5,
       "base_volume_m3": 0.0015,
       "base_value_credits": 8,
@@ -105,10 +89,7 @@
       "id": "rig_kits",
       "name": "Rig Kits",
       "icon": "adv_rig_kits",
-      "tags": [
-        "component",
-        "advanced_component"
-      ],
+      "tags": ["component", "advanced_component"],
       "base_mass_kg": 4,
       "base_volume_m3": 0.003,
       "base_value_credits": 24,
@@ -118,10 +99,7 @@
       "id": "station_parts",
       "name": "Station Parts",
       "icon": "adv_station_parts",
-      "tags": [
-        "component",
-        "advanced_component"
-      ],
+      "tags": ["component", "advanced_component"],
       "base_mass_kg": 5,
       "base_volume_m3": 0.004,
       "base_value_credits": 30,

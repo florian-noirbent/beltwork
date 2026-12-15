@@ -373,7 +373,7 @@ A migrated database is empty: it becomes playable after the world bootstrap.
 
 - Migrations: `runMigrations` (`db/migrate.ts`) applies the SQL of `apps/api/drizzle` with
   Drizzle's migrator, which records them in `drizzle.__drizzle_migrations` like `drizzle-kit
-  migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) still generates
+migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) still generates
   migrations.
 - World bootstrap: `bootstrapWorld` (`services/world-bootstrap.service.ts`) runs each step that
   makes the world playable. Each step creates only what is missing and never changes player data,

@@ -250,4 +250,3 @@ The player should feel calm, clever, and curious about long-term outcomes. A typ
 ## 15. One-Sentence Pitch
 
 Beltwork is a cozy, idle-friendly space station game where you manage asteroid resources, and shape a shared economy at your own pace.
-
