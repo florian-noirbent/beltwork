@@ -116,6 +116,12 @@ export type MapWorldBounds = {
   maxY: number
 }
 
+/**
+ * A rectangle of the map to load, in integer map units, bounds included. It has the shape of
+ * `MapWorldBounds`; `fetchMapSnapshot` sends it as the `bbox` query parameter of `GET /v1/map`.
+ */
+export type MapArea = MapWorldBounds
+
 export type MapSnapshot = {
   worldBounds: MapWorldBounds
   stations: MapStation[]

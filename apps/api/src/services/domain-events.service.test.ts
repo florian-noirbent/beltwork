@@ -2,17 +2,29 @@ import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { pool } from '../db/client.js'
+import { withStationLock } from '../db/row-locks.js'
 import { domainEvents } from '../db/schema.js'
 import { createTestServices } from '../test/createTestServices.js'
-import { createTestClock } from '../test/testClock.js'
+import { createTestClock, TEST_CLOCK_START } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { createTestLogger } from '../test/testLogger.js'
-import { holdStationLock, waitUntilBlockedBy } from '../test/rowLocks.js'
 import {
+  backendPid,
+  beginHeldTransaction,
+  createDeferred,
+  holdStationLock,
+  waitUntilBlockedBy,
+} from '../test/rowLocks.js'
+import {
+  prefetchDueEventsWindow,
   processDueDomainEventById,
+  processDueDomainEventsOnce,
   type ProcessDomainEventResult,
 } from './domain-events.service.js'
-import { registerDomainEventHandler } from './domain-events/types.js'
+import {
+  registerStationDomainEventHandler,
+  registerWorldDomainEventHandler,
+} from './domain-events/types.js'
 import { STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE } from './station.service.js'
 
 function parseValuePayload(payloadJson: unknown): { value: number } | null {
@@ -31,18 +43,20 @@ async function seedStation(stationId: string, playerId: string) {
   ])
 }
 
+/** Inserts an event row. A `null` station makes it world-scoped. */
 async function insertDomainEvent(params: {
   eventId: string
-  stationId: string
+  stationId: string | null
   eventType: string
   payload: Record<string, unknown>
   dueAt: Date
 }) {
   await pool.query(
-    `insert into domain_events (id, station_id, event_type, payload_json, idempotency_key, due_at)
-     values ($1, $2, $3, $4::jsonb, $5, $6)`,
+    `insert into domain_events (id, scope_type, scope_id, station_id, event_type, payload_json, idempotency_key, due_at)
+     values ($1, $2, $3, $3, $4, $5::jsonb, $6, $7)`,
     [
       params.eventId,
+      params.stationId === null ? 'world' : 'station',
       params.stationId,
       params.eventType,
       JSON.stringify(params.payload),
@@ -50,6 +64,24 @@ async function insertDomainEvent(params: {
       params.dueAt,
     ],
   )
+}
+
+type EventRowState = {
+  dueAt: Date
+  attempts: number
+  lastError: string | null
+  nextAttemptAt: Date | null
+  failedAt: Date | null
+}
+
+async function selectEventState(eventId: string): Promise<EventRowState | undefined> {
+  const result = await pool.query<EventRowState>(
+    `select due_at as "dueAt", attempts, last_error as "lastError",
+            next_attempt_at as "nextAttemptAt", failed_at as "failedAt"
+     from domain_events where id = $1`,
+    [eventId],
+  )
+  return result.rows[0]
 }
 
 async function eventExists(eventId: string): Promise<boolean> {
@@ -79,7 +111,7 @@ describe('processDueDomainEventById', () => {
       let handledPayload: unknown = null
       const testServices = createTestServices({
         domainEventHandlers: {
-          [eventType]: registerDomainEventHandler({
+          [eventType]: registerStationDomainEventHandler({
             parsePayload: parseValuePayload,
             async handle(input) {
               handledPayload = input.payload
@@ -122,7 +154,7 @@ describe('processDueDomainEventById', () => {
       const testServices = createTestServices({
         clock,
         domainEventHandlers: {
-          [eventType]: registerDomainEventHandler({
+          [eventType]: registerStationDomainEventHandler({
             parsePayload: parseValuePayload,
             async handle(input) {
               handledCount += 1
@@ -195,7 +227,7 @@ describe('processDueDomainEventById', () => {
       const logger = createTestLogger()
       const testServices = createTestServices({
         domainEventHandlers: {
-          [eventType]: registerDomainEventHandler({
+          [eventType]: registerStationDomainEventHandler({
             parsePayload() {
               return null
             },
@@ -221,7 +253,10 @@ describe('processDueDomainEventById', () => {
       expect(result).toBe('processed')
       expect(handleCalled).toBe(false)
       expect(await eventExists(eventId)).toBe(false)
-      expect(logger.warn).toHaveBeenCalledWith({ eventId }, 'domain_event_invalid_payload')
+      expect(logger.warn).toHaveBeenCalledWith(
+        { eventId, eventType },
+        'domain_event_invalid_payload',
+      )
       expect(await journalEntryCount()).toBe(0)
     },
   )
@@ -244,8 +279,8 @@ describe('processDueDomainEventById', () => {
         [buildingId, stationId, upgradeStartedAt],
       )
       await pool.query(
-        `insert into domain_events (id, station_id, event_type, payload_json, idempotency_key, due_at)
-         values ($1, $2, $3, $4::jsonb, $5, $6)`,
+        `insert into domain_events (id, scope_type, scope_id, station_id, event_type, payload_json, idempotency_key, due_at)
+         values ($1, 'station', $2, $2, $3, $4::jsonb, $5, $6)`,
         [
           eventId,
           stationId,
@@ -311,6 +346,482 @@ describe('processDueDomainEventById', () => {
         description: 'Storage upgraded to level 2!',
         occurred_at: new Date(upgradeStartedAt.getTime() + 1_000),
       })
+    },
+  )
+})
+
+describe('processDueDomainEventById retries', () => {
+  const retryPolicy = { maxAttempts: 4, baseDelayMs: 1_000, maxDelayMs: 3_000 }
+
+  it.runIf(process.env.RUN_DB_TESTS === '1')(
+    'retries a throwing handler with growing delays, then parks it',
+    async () => {
+      await clearTestDatabase()
+
+      const stationId = '00000000-0000-0000-0000-000000000150'
+      const playerId = '00000000-0000-0000-0000-000000000050'
+      const eventId = '00000000-0000-0000-0000-000000000350'
+      const eventType = 'tests.domain-events.always-throws.v1'
+      await seedStation(stationId, playerId)
+
+      const dueAt = new Date('2026-03-11T18:00:00.000Z')
+      const clock = createTestClock(dueAt)
+      const logger = createTestLogger()
+      const effectiveTimes: Date[] = []
+      const testServices = createTestServices({
+        clock,
+        logger,
+        domainEventHandlers: {
+          [eventType]: registerStationDomainEventHandler({
+            parsePayload: parseValuePayload,
+            async handle(input) {
+              effectiveTimes.push(input.effectiveAt)
+              // Rolled back with the rest of the attempt.
+              await input.tx.delete(domainEvents).where(eq(domainEvents.id, input.eventId))
+              throw new Error(`boom ${effectiveTimes.length}`)
+            },
+          }),
+        },
+      })
+      await insertDomainEvent({ eventId, stationId, eventType, payload: { value: 1 }, dueAt })
+
+      const delays: number[] = []
+      for (let attempt = 1; attempt < retryPolicy.maxAttempts; attempt += 1) {
+        const failedAt = clock.now()
+        expect(await processDueDomainEventById(testServices, eventId, { retryPolicy })).toBe(
+          'retry_scheduled',
+        )
+
+        const state = await selectEventState(eventId)
+        expect(state).toMatchObject({
+          dueAt,
+          attempts: attempt,
+          lastError: `boom ${attempt}`,
+          failedAt: null,
+        })
+        const nextAttemptAt = state?.nextAttemptAt
+        if (!nextAttemptAt) {
+          throw new Error('no next attempt scheduled')
+        }
+        delays.push(nextAttemptAt.getTime() - failedAt.getTime())
+
+        // Not before its next attempt, and the agent does not select it either.
+        clock.set(new Date(nextAttemptAt.getTime() - 1))
+        expect(await processDueDomainEventById(testServices, eventId, { retryPolicy })).toBe(
+          'not_due',
+        )
+        expect(await prefetchDueEventsWindow(testServices, clock.now())).toEqual([])
+        expect(await prefetchDueEventsWindow(testServices, nextAttemptAt)).toEqual([
+          { id: eventId, attemptAt: nextAttemptAt },
+        ])
+        clock.set(nextAttemptAt)
+      }
+
+      // Each delay doubles, up to the cap.
+      expect(delays).toEqual([1_000, 2_000, 3_000])
+
+      const parkedAt = clock.now()
+      expect(await processDueDomainEventById(testServices, eventId, { retryPolicy })).toBe('failed')
+      expect(await selectEventState(eventId)).toEqual({
+        dueAt,
+        attempts: retryPolicy.maxAttempts,
+        lastError: `boom ${retryPolicy.maxAttempts}`,
+        nextAttemptAt: null,
+        failedAt: parkedAt,
+      })
+
+      // Parked: never selected or run again.
+      clock.advance(3_600_000)
+      expect(await prefetchDueEventsWindow(testServices, clock.now())).toEqual([])
+      expect(await processDueDomainEventById(testServices, eventId, { retryPolicy })).toBe(
+        'superseded',
+      )
+
+      // Every attempt ran at the event's due time.
+      expect(effectiveTimes).toEqual(Array.from({ length: retryPolicy.maxAttempts }, () => dueAt))
+      expect(logger.warn).toHaveBeenCalledTimes(retryPolicy.maxAttempts - 1)
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ eventId, eventType, attempts: 1 }),
+        'domain_event_retry_scheduled',
+      )
+      expect(logger.error).toHaveBeenCalledTimes(1)
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ eventId, eventType, attempts: retryPolicy.maxAttempts }),
+        'domain_event_failed',
+      )
+    },
+  )
+
+  it.runIf(process.env.RUN_DB_TESTS === '1')(
+    'runs the other due events while one of them fails',
+    async () => {
+      await clearTestDatabase()
+
+      const stationId = '00000000-0000-0000-0000-000000000151'
+      const playerId = '00000000-0000-0000-0000-000000000051'
+      const failingEventId = '00000000-0000-0000-0000-000000000351'
+      const healthyEventId = '00000000-0000-0000-0000-000000000352'
+      const failingType = 'tests.domain-events.fails.v1'
+      const healthyType = 'tests.domain-events.succeeds.v1'
+      await seedStation(stationId, playerId)
+
+      const dueAt = new Date('2026-03-11T18:00:00.000Z')
+      const testServices = createTestServices({
+        clock: createTestClock(dueAt),
+        domainEventHandlers: {
+          [failingType]: registerStationDomainEventHandler({
+            parsePayload: parseValuePayload,
+            handle() {
+              return Promise.reject(new Error('handler failed'))
+            },
+          }),
+          [healthyType]: registerStationDomainEventHandler({
+            parsePayload: parseValuePayload,
+            async handle(input) {
+              await input.tx.delete(domainEvents).where(eq(domainEvents.id, input.eventId))
+            },
+          }),
+        },
+      })
+      // The failing event comes first.
+      await insertDomainEvent({
+        eventId: failingEventId,
+        stationId,
+        eventType: failingType,
+        payload: { value: 1 },
+        dueAt: new Date(dueAt.getTime() - 1),
+      })
+      await insertDomainEvent({
+        eventId: healthyEventId,
+        stationId,
+        eventType: healthyType,
+        payload: { value: 2 },
+        dueAt,
+      })
+
+      expect(await processDueDomainEventsOnce(testServices)).toBe(1)
+      expect(await eventExists(healthyEventId)).toBe(false)
+      expect(await selectEventState(failingEventId)).toMatchObject({
+        attempts: 1,
+        lastError: 'handler failed',
+      })
+    },
+  )
+
+  it.runIf(process.env.RUN_DB_TESTS === '1')(
+    'does not record a failure for an event that was moved before the failure was written',
+    async () => {
+      await clearTestDatabase()
+
+      const stationId = '00000000-0000-0000-0000-000000000152'
+      const playerId = '00000000-0000-0000-0000-000000000052'
+      const eventId = '00000000-0000-0000-0000-000000000353'
+      const eventType = 'tests.domain-events.moved-after-failure.v1'
+      await seedStation(stationId, playerId)
+
+      const dueAt = new Date('2026-03-11T18:00:00.000Z')
+      const movedDueAt = new Date('2026-03-11T19:00:00.000Z')
+      const logger = createTestLogger()
+      let commandLock: Promise<void> | undefined
+      let commandEnded = false
+      const command = await beginHeldTransaction()
+      try {
+        const testServices = createTestServices({
+          clock: createTestClock(dueAt),
+          logger,
+          domainEventHandlers: {
+            [eventType]: registerStationDomainEventHandler({
+              parsePayload: parseValuePayload,
+              async handle(input) {
+                // A command for the same station queues for the station lock while the handler
+                // holds it. It gets the lock when the failed attempt rolls back, before the
+                // processor can write the failure.
+                commandLock = command.query(
+                  'select id from stations where id = $1 for no key update',
+                  [input.stationId],
+                )
+                await waitUntilBlockedBy(await backendPid(input.tx))
+                throw new Error('handler failed')
+              },
+            }),
+          },
+        })
+        await insertDomainEvent({ eventId, stationId, eventType, payload: { value: 1 }, dueAt })
+
+        const processing = processDueDomainEventById(testServices, eventId)
+        await waitUntilBlockedBy(command.pid)
+        await commandLock
+        // The command moves the event, as a settle moves the wake row.
+        await command.query('update domain_events set due_at = $2 where id = $1', [
+          eventId,
+          movedDueAt,
+        ])
+        commandEnded = true
+        await command.commit()
+
+        expect(await processing).toBe('superseded')
+      } finally {
+        if (!commandEnded) {
+          await command.commit()
+        }
+      }
+
+      expect(await selectEventState(eventId)).toEqual({
+        dueAt: movedDueAt,
+        attempts: 0,
+        lastError: null,
+        nextAttemptAt: null,
+        failedAt: null,
+      })
+      expect(logger.info).toHaveBeenCalledWith(
+        expect.objectContaining({ eventId, eventType }),
+        'domain_event_failure_superseded',
+      )
+    },
+  )
+})
+
+describe('processDueDomainEventById claims', () => {
+  it.runIf(process.env.RUN_DB_TESTS === '1')(
+    'never lets two workers process the same station event',
+    async () => {
+      await clearTestDatabase()
+
+      const stationId = '00000000-0000-0000-0000-000000000160'
+      const playerId = '00000000-0000-0000-0000-000000000060'
+      const eventId = '00000000-0000-0000-0000-000000000360'
+      const eventType = 'tests.domain-events.two-workers.v1'
+      await seedStation(stationId, playerId)
+
+      const handlerEntered = createDeferred<number>()
+      const handlerMayGo = createDeferred()
+      let handledCount = 0
+      const testServices = createTestServices({
+        domainEventHandlers: {
+          [eventType]: registerStationDomainEventHandler({
+            parsePayload: parseValuePayload,
+            async handle(input) {
+              handledCount += 1
+              handlerEntered.resolve(await backendPid(input.tx))
+              await handlerMayGo.promise
+              await input.tx.delete(domainEvents).where(eq(domainEvents.id, input.eventId))
+            },
+          }),
+        },
+      })
+      await insertDomainEvent({
+        eventId,
+        stationId,
+        eventType,
+        payload: { value: 1 },
+        dueAt: TEST_CLOCK_START,
+      })
+
+      const first = processDueDomainEventById(testServices, eventId)
+      let second: Promise<ProcessDomainEventResult> | undefined
+      try {
+        const firstPid = await handlerEntered.promise
+        // The second worker read the row before the first deleted it, and waits for the station.
+        second = processDueDomainEventById(testServices, eventId)
+        await waitUntilBlockedBy(firstPid)
+      } finally {
+        handlerMayGo.resolve()
+      }
+
+      expect(await first).toBe('processed')
+      expect(await second).toBe('superseded')
+      expect(handledCount).toBe(1)
+    },
+  )
+
+  it.runIf(process.env.RUN_DB_TESTS === '1')(
+    'skips an event that was moved to a later time while it waited for the station lock',
+    async () => {
+      await clearTestDatabase()
+
+      const stationId = '00000000-0000-0000-0000-000000000161'
+      const playerId = '00000000-0000-0000-0000-000000000061'
+      const eventId = '00000000-0000-0000-0000-000000000361'
+      const eventType = 'tests.domain-events.moved.v1'
+      await seedStation(stationId, playerId)
+
+      let handledCount = 0
+      const testServices = createTestServices({
+        domainEventHandlers: {
+          [eventType]: registerStationDomainEventHandler({
+            parsePayload: parseValuePayload,
+            handle() {
+              handledCount += 1
+              return Promise.resolve()
+            },
+          }),
+        },
+      })
+      await insertDomainEvent({
+        eventId,
+        stationId,
+        eventType,
+        payload: { value: 1 },
+        dueAt: TEST_CLOCK_START,
+      })
+      const movedDueAt = new Date(TEST_CLOCK_START.getTime() + 60_000)
+
+      const holder = await holdStationLock(stationId)
+      let processing: Promise<ProcessDomainEventResult> | undefined
+      try {
+        processing = processDueDomainEventById(testServices, eventId)
+        await waitUntilBlockedBy(holder.pid)
+        // The transaction that holds the station lock moves the event, as a settle moves the
+        // station's wake row.
+        await pool.query('update domain_events set due_at = $2 where id = $1', [
+          eventId,
+          movedDueAt,
+        ])
+      } finally {
+        await holder.commit()
+      }
+
+      expect(await processing).toBe('superseded')
+      expect(handledCount).toBe(0)
+      expect(await selectEventState(eventId)).toMatchObject({ dueAt: movedDueAt, attempts: 0 })
+    },
+  )
+
+  it.runIf(process.env.RUN_DB_TESTS === '1')(
+    'claims a world-scoped event directly, and a second worker skips it instead of waiting',
+    async () => {
+      await clearTestDatabase()
+
+      const eventId = '00000000-0000-0000-0000-000000000362'
+      const eventType = 'tests.domain-events.world.v1'
+
+      const handlerEntered = createDeferred()
+      const handlerMayGo = createDeferred()
+      const contexts: Record<string, unknown>[] = []
+      const testServices = createTestServices({
+        domainEventHandlers: {
+          [eventType]: registerWorldDomainEventHandler({
+            parsePayload: parseValuePayload,
+            async handle(input) {
+              contexts.push({ ...input, tx: undefined, services: undefined })
+              handlerEntered.resolve()
+              await handlerMayGo.promise
+              await input.tx.delete(domainEvents).where(eq(domainEvents.id, input.eventId))
+            },
+          }),
+        },
+      })
+      await insertDomainEvent({
+        eventId,
+        stationId: null,
+        eventType,
+        payload: { value: 3 },
+        dueAt: TEST_CLOCK_START,
+      })
+
+      const first = processDueDomainEventById(testServices, eventId)
+      try {
+        await handlerEntered.promise
+        // The first worker holds the row: the second returns at once.
+        expect(await processDueDomainEventById(testServices, eventId)).toBe('superseded')
+      } finally {
+        handlerMayGo.resolve()
+      }
+
+      expect(await first).toBe('processed')
+      expect(await eventExists(eventId)).toBe(false)
+      expect(contexts).toEqual([
+        {
+          tx: undefined,
+          services: undefined,
+          eventId,
+          effectiveAt: TEST_CLOCK_START,
+          payload: { value: 3 },
+        },
+      ])
+    },
+  )
+
+  it.runIf(process.env.RUN_DB_TESTS === '1')(
+    'refuses the station lock to the handler of a world-scoped event',
+    async () => {
+      await clearTestDatabase()
+
+      const stationId = '00000000-0000-0000-0000-000000000164'
+      const playerId = '00000000-0000-0000-0000-000000000064'
+      const eventId = '00000000-0000-0000-0000-000000000364'
+      const eventType = 'tests.domain-events.world-locks-station.v1'
+      await seedStation(stationId, playerId)
+
+      let reachedAfterLock = false
+      const testServices = createTestServices({
+        domainEventHandlers: {
+          [eventType]: registerWorldDomainEventHandler({
+            parsePayload: parseValuePayload,
+            async handle(input) {
+              await withStationLock(input.tx, stationId)
+              reachedAfterLock = true
+            },
+          }),
+        },
+      })
+      await insertDomainEvent({
+        eventId,
+        stationId: null,
+        eventType,
+        payload: { value: 1 },
+        dueAt: TEST_CLOCK_START,
+      })
+
+      // The lock is refused before any statement runs, and the refusal is a failed attempt.
+      expect(await processDueDomainEventById(testServices, eventId)).toBe('retry_scheduled')
+      expect(reachedAfterLock).toBe(false)
+      const state = await selectEventState(eventId)
+      expect(state?.attempts).toBe(1)
+      expect(state?.lastError).toContain('must not lock a station')
+
+      // Only that transaction is refused: another one takes the station lock at once.
+      const holder = await holdStationLock(stationId)
+      await holder.commit()
+    },
+  )
+
+  it.runIf(process.env.RUN_DB_TESTS === '1')(
+    'warns and deletes an event whose handler has the other scope',
+    async () => {
+      await clearTestDatabase()
+
+      const eventId = '00000000-0000-0000-0000-000000000363'
+      const eventType = 'tests.domain-events.scope-mismatch.v1'
+      let handleCalled = false
+      const logger = createTestLogger()
+      const testServices = createTestServices({
+        logger,
+        domainEventHandlers: {
+          [eventType]: registerStationDomainEventHandler({
+            parsePayload: parseValuePayload,
+            handle() {
+              handleCalled = true
+              return Promise.resolve()
+            },
+          }),
+        },
+      })
+      await insertDomainEvent({
+        eventId,
+        stationId: null,
+        eventType,
+        payload: { value: 1 },
+        dueAt: TEST_CLOCK_START,
+      })
+
+      expect(await processDueDomainEventById(testServices, eventId)).toBe('processed')
+      expect(handleCalled).toBe(false)
+      expect(await eventExists(eventId)).toBe(false)
+      expect(logger.warn).toHaveBeenCalledWith(
+        { eventId, eventType },
+        'domain_event_scope_mismatch',
+      )
     },
   )
 })

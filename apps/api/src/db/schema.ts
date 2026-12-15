@@ -21,6 +21,13 @@ export const authTypeEnum = pgEnum('auth_type', ['guest', 'local', 'google'])
 export const journalImportanceEnum = pgEnum('journal_importance', ['info', 'important', 'warning'])
 
 /**
+ * What a domain event applies to, and so which lock the event processor takes before it claims the
+ * row (ADR-0003, section 5). A `station` event belongs to one station; a `world` event belongs to
+ * none.
+ */
+export const domainEventScopeTypeEnum = pgEnum('domain_event_scope_type', ['station', 'world'])
+
+/**
  * Player accounts and profile credentials.
  */
 export const players = pgTable(
@@ -269,18 +276,45 @@ export const domainEvents = pgTable(
   'domain_events',
   {
     id: uuid('id').defaultRandom().primaryKey(),
+    /**
+     * The station of a station-scoped event, and `null` for a world-scoped one. It repeats
+     * `scope_id` for the station scope, so that deleting a station deletes its events.
+     */
     stationId: uuid('station_id').references(() => stations.id, { onDelete: 'cascade' }),
+    scopeType: domainEventScopeTypeEnum('scope_type').notNull(),
+    /** Id of the row the scope names: the station id, or `null` for the world scope. */
+    scopeId: uuid('scope_id'),
     eventType: text('event_type').notNull(),
     payloadJson: jsonb('payload_json').default({}).notNull(),
     idempotencyKey: text('idempotency_key').notNull(),
     dueAt: timestamp('due_at', { withTimezone: true }).defaultNow().notNull(),
+    /**
+     * Never set today: a handler deletes its row instead. A row is pending only while this and
+     * `failed_at` are `null`, and ADR-0003, section 3, names it among the columns that the wake
+     * upsert resets.
+     */
     processedAt: timestamp('processed_at', { withTimezone: true }),
+    /** Failed runs of the handler so far. */
+    attempts: integer('attempts').default(0).notNull(),
+    /** Message of the last failure, or `null` before the first one. */
+    lastError: text('last_error'),
+    /** When a failed event runs again; `null` means at `due_at`. */
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }),
+    /** When the event was parked after its last allowed attempt failed. */
+    failedAt: timestamp('failed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    index('domain_events_due_processed_idx').on(table.dueAt, table.processedAt),
+    index('domain_events_pending_attempt_idx')
+      .on(sql`coalesce(${table.nextAttemptAt}, ${table.dueAt})`)
+      .where(sql`${table.processedAt} is null and ${table.failedAt} is null`),
     index('domain_events_station_id_idx').on(table.stationId),
     uniqueIndex('domain_events_idempotency_key_unique_idx').on(table.idempotencyKey),
+    check(
+      'domain_events_scope_chk',
+      sql`(${table.scopeType} = 'station' and ${table.stationId} is not null and ${table.scopeId} = ${table.stationId}) or (${table.scopeType} = 'world' and ${table.stationId} is null and ${table.scopeId} is null)`,
+    ),
+    check('domain_events_attempts_non_negative_chk', sql`${table.attempts} >= 0`),
   ],
 )
 

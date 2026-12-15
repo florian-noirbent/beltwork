@@ -8,7 +8,7 @@ import {
 import { entityIdSchema, isoDateTimeSchema, requestUuidSchema } from './common.js'
 import { apiErrorResponseSchema, apiErrorSchema } from './errors.js'
 import { journalEventsQuerySchema, journalEventsResponseSchema } from './journal.js'
-import { mapSnapshotResponseSchema, type MapSnapshotResponse } from './map.js'
+import { mapQuerySchema, mapSnapshotResponseSchema, type MapSnapshotResponse } from './map.js'
 import { startMiningOperationRequestSchema } from './mining.js'
 import {
   createStationBuildingRequestSchema,
@@ -178,6 +178,46 @@ describe('journal query', () => {
   it('keeps the issue keys in the order the route has always sent them', () => {
     const [issue] = journalEventsQuerySchema.safeParse({ importance: 'a,,b' }).error?.issues ?? []
     expect(Object.keys(issue ?? {})).toEqual(['code', 'path', 'message'])
+  })
+})
+
+describe('map query', () => {
+  it('parses a bounding box into a rectangle with inclusive integer bounds', () => {
+    expect(mapQuerySchema.parse({ bbox: '-100,20,300,20' })).toEqual({
+      bbox: { min_x: -100, max_x: 300, min_y: 20, max_y: 20 },
+    })
+    expect(mapQuerySchema.parse({ bbox: '-2147483648,-2147483648,2147483647,2147483647' })).toEqual(
+      {
+        bbox: {
+          min_x: -2147483648,
+          max_x: 2147483647,
+          min_y: -2147483648,
+          max_y: 2147483647,
+        },
+      },
+    )
+    expect(mapQuerySchema.parse({})).toEqual({})
+  })
+
+  it.each([
+    ['too few values', '0,0,10'],
+    ['too many values', '0,0,10,10,10'],
+    ['an empty value', '0,,10,10'],
+    ['a decimal', '0,0,10.5,10'],
+    ['a value that is not a number', '0,0,ten,10'],
+    ['an unsafe integer', '0,0,9007199254740993,10'],
+    ['a value above the 32-bit integer range', '0,0,2147483648,10'],
+    ['a value below the 32-bit integer range', '-2147483649,0,10,10'],
+    ['a minimum above its maximum', '10,0,0,10'],
+    ['an empty string', ''],
+  ])('rejects %s', (_label, bbox) => {
+    expect(mapQuerySchema.safeParse({ bbox }).success).toBe(false)
+  })
+
+  it('rejects a bounding box given twice', () => {
+    expect(mapQuerySchema.safeParse({ bbox: ['0,0,1,1', '0,0,2,2'] }).error?.issues).toEqual([
+      expect.objectContaining({ path: ['bbox'], message: 'Expected query string value' }),
+    ])
   })
 })
 

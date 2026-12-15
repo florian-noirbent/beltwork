@@ -317,12 +317,27 @@ Concurrency safety:
 
 `GET /v1/map` returns:
 
-- `world_bounds { min_x, max_x, min_y, max_y }`
+- `world_bounds { min_x, max_x, min_y, max_y }`, always the whole world
 - `stations[]`
 - `asteroids[]`
 
 Asteroids can be scanned per player; scanned rows include additional details such as
-`name`, `yield_multiplier`, `composition`, and scanned snapshot metadata.
+`name`, `yield_multiplier`, `composition`, and scanned snapshot metadata. An optional `bbox` query
+parameter limits `stations` and `asteroids` to a rectangle (`docs/route.md` section 1.4).
+
+Read model (`services/map.service.ts`):
+
+- `getMapSnapshot(services, scope)` builds the response for a `MapReadScope`: the reading player
+  and an area, or `null` for the whole world. It takes no lock and writes nothing.
+- Each part of the map comes from one reader, a `MapReader<Part>`: `readMapStations` joins
+  `stations` to `players` for the names, and `readMapAsteroids` reads the live asteroids with a
+  left join to the reader's own row of `scanned_asteroids`. Each reader selects only the columns it
+  returns and filters by the area in SQL (both tables have an index on `x, y`). The two readers
+  run together, so a map read costs two queries, whatever the number of rows.
+- `toMapAsteroid` is the pure projection of an asteroid row and its scan into the contract's
+  scanned or unscanned entry.
+- A new part of the map is one more reader and one more field of the contract. Roadmap item
+  P7-09 adds the hubs this way, and P7-11 the Aldrin Cycler.
 
 ### 4.6 Game Config
 
@@ -495,27 +510,67 @@ Reads that depend on the time (session validity, the journal's date-range filter
 
 **Deferred events.** A change that happens later is a `domain_events` row with a `due_at`. The
 in-process agent (`startDomainEventsAgent`, `services/domain-events-agent.service.ts`) polls every
-10 seconds for the events due within the next 10 seconds, keeps them in memory and sets a timer at
-each due time; its timing also reads `services.clock`. `processDueDomainEventById`
+10 seconds for the pending events whose next attempt falls within the next 10 seconds, keeps them
+in memory and sets a timer at each attempt time; its timing also reads `services.clock`. The next
+attempt is `next_attempt_at` after a failure and `due_at` before any. `processDueDomainEventById`
 (`services/domain-events.service.ts`) then runs the handler of the event type, registered in
 `services/domain-events/game-domain-event-registry.ts`, inside one transaction. It first checks the
-event against the clock: an event whose `due_at` is still after the clock time is left untouched
-(`not_due`), and a later poll picks it up.
+event against the clock: an event whose next attempt is still after the clock time is left
+untouched (`not_due`), and a later poll picks it up. The agent processes each event on its own, so
+an event that throws is logged (`domain_event_processing_failed`) and the others still run.
+
+**Event scope.** Each event row has a scope (`scope_type`, `scope_id`). A station-scoped event
+belongs to one station, and its handler, registered with `registerStationDomainEventHandler`
+(`services/domain-events/types.ts`), receives the `stationId`. A world-scoped event belongs to no
+station; its handler, registered with `registerWorldDomainEventHandler`, receives no station, holds
+no station lock and must never take one (ADR-0003, section 5): `withStationLock` throws in a
+transaction that claimed a world-scoped event, and the throw counts as a failed attempt. Inserts
+take their scope columns from `stationEventScope(stationId)` or `WORLD_EVENT_SCOPE`
+(`services/domain-events/event-scope.ts`).
+Today every event type is station-scoped. The weekly contract opening (`P6-16`), the belt top-up
+(`P5-04`) and the cleanup of idempotency keys (`P1-10`) will be the first world-scoped ones. A row
+whose handler has the other scope is logged and deleted.
+
+**Claiming an event.** The processor reads the event's scope and `station_id` without a lock: they
+never change. For a station-scoped event it opens the transaction, takes the station lock with
+`withStationLock` (below) and only then claims the row with `claimDomainEventRow`
+(`apps/api/src/db/row-locks.ts`, `SELECT ... FOR UPDATE SKIP LOCKED`). A world-scoped row is
+claimed directly. If the claim returns no row, or a row that is no longer pending (`processed_at`
+or `failed_at` set) or whose next attempt is now after the clock time, another transaction
+handled, deleted or moved the event while this one waited: the result is `superseded`, the
+transaction commits and nothing runs. Two workers therefore never run one event: the second waits
+for the station lock and then finds the row gone, or, for a world-scoped event, skips the row the
+first one holds instead of waiting.
+
+**Retries.** A handler reports a failure by throwing. Its transaction rolls back, and a new
+transaction takes the same locks in the same order (the station lock, then the claim) before it
+writes the row. It increments `attempts`, stores the message in `last_error` and sets
+`next_attempt_at` after a delay that doubles with each failure, up to a cap. The failure that
+reaches the last allowed attempt sets `failed_at` instead: the event is parked, never selected
+again and kept for inspection. The policy is `DEFAULT_DOMAIN_EVENT_RETRY_POLICY`
+(`services/domain-events/retry-policy.ts`): five attempts, 5 seconds after the first failure,
+doubling, at most 5 minutes; the agent and `processDueDomainEventById` accept another policy as an
+option. If the row was deleted, moved or reset between the two transactions, the failure belonged
+to a schedule that no longer exists and nothing is recorded. A retried event keeps its `due_at`, so
+every attempt runs with the same effective time. The processor logs through `services.logger`, the
+Fastify logger in the server: `domain_event_retry_scheduled` as a warning and `domain_event_failed`
+as an error. An error before the row is claimed (the database is unreachable, for example) is not
+an attempt: it is thrown to the agent, which logs it, and a later poll tries again.
 
 **Station lock.** Commands and event handlers that change a station serialize on its `stations`
 row ([ADR-0003](adr/0003-station-settlement.md), section 4). `withStationLock(tx, stationId)`
 (`apps/api/src/db/row-locks.ts`) runs `SELECT ... FOR NO KEY UPDATE` on the row and is the only way
 to take the lock; a test fails if another API source file contains a locking clause. The build,
-upgrade, mining launch and recall commands take it first in their transaction. For an event, the
-processor reads the row's `station_id` without a lock, takes the station lock as the first
-statement of the handler's transaction, and only then reads the event row again; if the row is
-gone (a recall deleted it while the processor waited), it returns `missing` and runs nothing. Two
+upgrade, mining launch and recall commands take it first in their transaction. For a
+station-scoped event the processor takes it as the first statement of the handler's transaction
+and claims the event row after it, as described above; if the row is gone (a recall deleted it
+while the processor waited), it returns `superseded` and runs nothing. Two
 transactions for one station therefore run one after the other, and those of different stations
 in parallel. A transaction waits for the row instead of failing: there is no lease, no
 `lock_contended` result and no retry. `FOR NO KEY UPDATE` does not conflict with the
 `FOR KEY SHARE` lock that an insert referencing the station takes, so such an insert never waits.
 Every transaction then follows the lock order of ADR-0003, section 5: station row, the station's
-event rows, mining operation rows (`lockMiningOperationRow`), asteroid rows (`lockAsteroidRow`),
+event rows (`claimDomainEventRow`), mining operation rows (`lockMiningOperationRow`), asteroid rows (`lockAsteroidRow`),
 all `FOR NO KEY UPDATE`. The rig-arrived handler locks the asteroid before it looks for another
 miner, so two rigs that reach one asteroid together are handled one after the other.
 `services/station-lock.test.ts` and `db/row-locks.test.ts` hold the concurrency tests.
@@ -543,15 +598,14 @@ Limits, each closed by a later roadmap item:
 
 - The mining handlers still decide the haul from the shared `asteroid` row when they run, so the
   outcome of a late event can depend on what other stations did meanwhile (P5-08, P5-09).
-- The processor does not check that an event is still pending (`processed_at`) when it runs it,
-  and does not retry a failing handler (P1-04).
 
 **Tests.** `createTestServices` and `buildTestServer` inject a test clock (`createTestClock`,
 `apps/api/src/test/testClock.ts`) that stands at `TEST_CLOCK_START` until a test calls `set` or
 `advance`. Tests move that clock instead of sleeping or replacing the global `Date`. The agent's
 unit test is the exception: it drives the agent's real timers with Vitest's fake timers, which
 also move the system clock. `services/domain-events/effective-time.test.ts` holds the acceptance
-tests for late events.
+tests for late events, and `services/domain-events.service.test.ts` those for claims, supersession
+and retries.
 
 ### 4.11 Domain Event Handlers and the Mining Flow
 
@@ -813,7 +867,5 @@ covers building upgrades. Mining keeps its own events until `P5-09`.
 ## 7. Future Work (Not Implemented Yet)
 
 - Factory production (blueprint selection, production cycles, routes) backed by `factory_jobs`.
-- Durable event processing: claiming an event before running it and retrying a failing handler
-  (section 4.10, roadmap item P1-04).
 - Building costs, prerequisites, level caps and configured durations, replacing the free build
   and the fixed 60-second upgrade.

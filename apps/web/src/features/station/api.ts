@@ -1,6 +1,6 @@
 import { apiRoutes } from '@beltwork/contracts'
 import { callRoute } from '../../api/contractClient'
-import type { MapSnapshot, StationSnapshot } from '../../types/app'
+import type { MapArea, MapSnapshot, StationSnapshot } from '../../types/app'
 import { toMapSnapshot, toStationSnapshot } from './snapshotMapping'
 
 /**
@@ -74,9 +74,30 @@ export async function recallMiningOperation(operationId: string): Promise<Statio
   )
 }
 
-/** Loads the world bounds, stations and asteroids of the map. */
-export async function fetchMapSnapshot(): Promise<MapSnapshot> {
-  return toMapSnapshot(await callRoute(apiRoutes.map.getMap))
+/**
+ * Loads the world bounds, stations and asteroids of the map.
+ *
+ * @param area The rectangle to load, in integer map units, bounds included. Without it, the whole
+ *   world. `worldBounds` in the result is always the whole world.
+ * @returns The map view model.
+ */
+export async function fetchMapSnapshot(area?: MapArea): Promise<MapSnapshot> {
+  return toMapSnapshot(
+    await callRoute(apiRoutes.map.getMap, {
+      query: { bbox: area ? toBoundingBoxParameter(area) : undefined },
+    }),
+  )
+}
+
+/**
+ * Writes an area as the `bbox` query parameter of `GET /v1/map` (`mapBoundingBoxSchema`):
+ * `min_x,min_y,max_x,max_y`.
+ *
+ * @param area The rectangle to load.
+ * @returns The parameter value, such as `0,0,2500,2500`.
+ */
+function toBoundingBoxParameter(area: MapArea): string {
+  return [area.minX, area.minY, area.maxX, area.maxY].join(',')
 }
 
 /**
