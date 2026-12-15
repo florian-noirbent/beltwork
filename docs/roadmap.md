@@ -1950,7 +1950,8 @@ is what creates trade.
   37 ms at level 10. In config, `power_rules.active_kw` and its scale remain only on the docks,
   the factories keep only the scale, and the reference rules `building-power-keys-match-role`,
   `generators-consume-above-baseline` and `launch-baseline-covers-essential-demand` check the
-  roles, the baseline at most the level 1 generation, and the 61 045 W bound. The repository
+  roles, the baseline at most the level 1 generation, and the 61 045 W bound (64 045 W since the
+  Trade Dock of `P6-07`). The repository
   loads and saves each row's `consumption_remainder`. The launch refusal
   `insufficient_power` (`409`) comes after `storage_full`. A station without a reactor generates
   nothing, so until the starter station of `P2-07` a new player had to build a reactor before the

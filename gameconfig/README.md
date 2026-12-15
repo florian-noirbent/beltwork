@@ -453,6 +453,12 @@ npm run assets:generate -- --dry-run
 
 Default provider: `comfyui`.
 
+An icon whose PNG is missing does not break the web client: the station canvas draws a plain tile
+in its place, and an `<img>` of the build list falls back to the family's fallback icon
+(`iconFallbackPaths` in `apps/web/src/features/station/iconPaths.ts`). This is the case of
+`bld_trade_dock` (roadmap `P6-07`): its entry is in `buildings.json`, its PNG is not generated yet,
+and the dry run above lists it as the one file to generate.
+
 Generate all icon PNGs (31 files) with ComfyUI:
 
 ```powershell
