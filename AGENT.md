@@ -39,9 +39,14 @@ documents that match the code matter as much as features.
   ([ADR-0008](docs/adr/0008-currency-and-ledger.md)). `GET /v1/wallet` and
   `GET /v1/wallet/entries` read it. Nothing spends or earns credits yet, and the web client does
   not show them.
+- **Hubs.** The world bootstrap creates the trading hubs of `gameconfig/hubs.json`, each with a
+  ledger account and its commodities at their target stock ([ADR-0009](docs/adr/0009-hub-markets.md)).
+  `GET /v1/hubs` shows their stocks and price estimates. Nobody can trade with them yet, and the
+  web client does not show them.
 
 Not built yet: factories and production, power, heat, water and storage limits, trading with
-credits, trading hubs, delivery contracts and the Aldrin Cycler. The roadmap plans each of them.
+credits (trips, freighters, the Trade Dock), delivery contracts and the Aldrin Cycler. The roadmap
+plans each of them.
 
 ## Identity and Authentication
 
@@ -92,7 +97,8 @@ credits, trading hubs, delivery contracts and the Aldrin Cycler. The roadmap pla
 - `packages/contracts`: Zod schemas and types for every HTTP request, response and error body.
 - `packages/domain`: pure game rules, with no I/O, clock or random source of their own. It holds
   the construction rules of Phase 2 (cost, duration, prerequisites and queue, not yet called by a
-  route), the hub pricing and the delivery contract rules of Phase 6 (not called yet either), and
+  route), the hub pricing of Phase 6 (called by the hub state of the API), the delivery contract
+  rules of Phase 6 (not called yet), and
   the station simulation (`simulateStation` and `nextChangeAt`, `P1-07a`), which the settle use
   case of `P1-07b` (`apps/api/src/application/settle-station.ts`) calls, and the mining state
   machine (`P5-01`), whose transitions the mining commands and event handlers call.
@@ -110,7 +116,7 @@ import rules are in section 3.1 of the roadmap.
 - No game number lives in code: it belongs in `gameconfig/`, with a schema entry and a line in
   `gameconfig/README.md`. The config files are the reference for every content value.
 - Add tests for every behaviour, and test the economy maths and the time-based rules first.
-- Put world setup (the asteroid belt, the ledger's system accounts) in the idempotent world bootstrap
+- Put world setup (the asteroid belt, the ledger's system accounts, the hubs) in the idempotent world bootstrap
   (`npm run world:bootstrap`, `apps/api/src/services/world-bootstrap.service.ts`), not in routes
   or migrations.
 - Section 3 of the roadmap lists the standards every pull request follows. `npm run check` must

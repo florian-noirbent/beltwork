@@ -3,6 +3,7 @@
  * (`bootstrapWorld`). Idempotent. The `bootstrap` service of Docker Compose runs the compiled
  * file after the `migrate` service.
  */
+import { systemClock } from '../clock.js'
 import {
   bootstrapWorld,
   describeWorldBootstrapReport,
@@ -10,6 +11,6 @@ import {
 import { runScript } from './run-script.js'
 
 runScript('world:bootstrap', async ({ db, loadCatalog }) => {
-  const report = await bootstrapWorld({ db, catalog: await loadCatalog() })
+  const report = await bootstrapWorld({ db, catalog: await loadCatalog(), clock: systemClock })
   return describeWorldBootstrapReport(report)
 })

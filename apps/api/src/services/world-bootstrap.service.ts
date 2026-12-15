@@ -1,4 +1,9 @@
 import {
+  bootstrapHubs,
+  describeBootstrapHubsReport,
+  type BootstrapHubsReport,
+} from '../application/hub/bootstrap-hubs.js'
+import {
   describeAsteroidBeltReport,
   topUpAsteroidBelt,
   type AsteroidBeltRandomness,
@@ -10,12 +15,14 @@ import {
   type SystemAccountsReport,
 } from './system-accounts.service.js'
 import type { AppServices } from '../types/api.js'
+import { hubPorts } from './hub.service.js'
 
 /**
- * What `bootstrapWorld` needs: the database and the catalog. Declared on its own, not as the
- * services of one step, so a later step can need more without changing the others.
+ * What `bootstrapWorld` needs: the database, the catalog and the clock, which dates the `retune`
+ * rows of the hub step. Declared on its own, not as the services of one step, so a later step can
+ * need more without changing the others.
  */
-export type WorldBootstrapServices = Pick<AppServices, 'db' | 'catalog'>
+export type WorldBootstrapServices = Pick<AppServices, 'db' | 'catalog' | 'clock'>
 
 /** Randomness of the generated world, injected by tests. */
 export type WorldBootstrapOptions = {
@@ -26,23 +33,26 @@ export type WorldBootstrapOptions = {
 export type WorldBootstrapReport = {
   asteroidBelt: AsteroidBeltReport
   systemAccounts: SystemAccountsReport
+  hubs: BootstrapHubsReport
 }
 
 /**
  * Brings a migrated database to a playable state. Each step creates only what is missing, so the
  * bootstrap is idempotent: running it twice leaves the same world as running it once. It never
- * deletes or changes player data.
+ * deletes or changes player data, and never changes a hub stock.
  *
  * Steps, in order:
  *
  * 1. Asteroid belt: top up the non-depleted asteroids to the map target (`topUpAsteroidBelt`).
  * 2. System accounts: create the ledger's treasury if it is missing (`ensureSystemAccounts`).
  *    Player creation pays the starting grant from it, so a database is not playable without it.
+ * 3. Hubs: create the missing hubs of `hubs.json` with their ledger account, and their missing
+ *    commodities at `target_stock`; store the parameters of a commodity whose config changed, with a
+ *    `retune` row, and leave its stock as it is (`bootstrapHubs`).
  *
- * Later roadmap items add steps here (the hubs with their stock and accounts in `P6-12`, the
- * current contract week in `P6-16`).
+ * A later roadmap item adds a step here (the current contract week in `P6-16`).
  *
- * @param services Database and catalog.
+ * @param services Database, catalog and clock.
  * @param options Randomness of the generated world, for tests.
  * @returns What each step did.
  */
@@ -52,7 +62,11 @@ export async function bootstrapWorld(
 ): Promise<WorldBootstrapReport> {
   const asteroidBelt = await topUpAsteroidBelt(services, options.asteroidBelt)
   const systemAccounts = await ensureSystemAccounts(services)
-  return { asteroidBelt, systemAccounts }
+  const hubs = await bootstrapHubs(hubPorts(services), {
+    hubs: services.catalog.config.hubs,
+    effectiveAt: services.clock.now(),
+  })
+  return { asteroidBelt, systemAccounts, hubs }
 }
 
 /**
@@ -65,5 +79,6 @@ export function describeWorldBootstrapReport(report: WorldBootstrapReport): stri
   return [
     describeAsteroidBeltReport(report.asteroidBelt),
     describeSystemAccountsReport(report.systemAccounts),
+    describeBootstrapHubsReport(report.hubs),
   ]
 }

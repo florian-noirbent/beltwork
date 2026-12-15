@@ -6,6 +6,9 @@ import { ensureSystemAccounts } from '../services/system-accounts.service.js'
 const testTables = [
   'ledger_entries',
   'accounts',
+  'hub_trades',
+  'hub_commodities',
+  'hubs',
   'player_identities',
   'sessions',
   'player_journal_entries',
@@ -33,7 +36,7 @@ function assertUsingTestDatabase() {
 /**
  * Empties every table of the test database, then creates the system accounts as the world
  * bootstrap does (`ensureSystemAccounts`), so that a test can create players, whose starting grant
- * the treasury pays. The asteroid belt is left empty.
+ * the treasury pays. The asteroid belt and the hubs are left empty.
  */
 export async function clearTestDatabase() {
   assertUsingTestDatabase()

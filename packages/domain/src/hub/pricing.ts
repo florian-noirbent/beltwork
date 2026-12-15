@@ -3,6 +3,7 @@ import {
   assertHubCommodityParameters,
   assertHubStock,
   assertTradeQuantity,
+  hubBuysCommodity,
   type HubCommodityParameters,
 } from './parameters.js'
 
@@ -23,7 +24,10 @@ import {
 
 /** The most a player can trade with the hub at its current stock, in units. */
 export interface TradableQuantities {
-  /** Largest sale the hub still accepts: `max(0, maxStock - stock)`. Zero above `maxStock`. */
+  /**
+   * Largest sale the hub still accepts: `max(0, maxStock - stock)`. Zero above `maxStock`, and
+   * always zero for a commodity the hub does not buy (`hubBuys` false).
+   */
   readonly maxSale: number
   /** Largest purchase the hub still accepts: the whole stock. */
   readonly maxPurchase: number
@@ -119,7 +123,8 @@ export function priceRange(parameters: HubCommodityParameters): PriceRange {
 
 /**
  * The largest sale and the largest purchase the hub accepts at a stock. A stock above `maxStock`
- * (possible after a retune lowered it) accepts no sale and every purchase up to the stock.
+ * (possible after a retune lowered it) accepts no sale and every purchase up to the stock. A
+ * commodity whose `hubBuys` is false accepts no sale at any stock, and purchases as usual.
  *
  * @param parameters Pricing parameters of the commodity at this hub.
  * @param stock Hub stock, a whole number of at least zero.
@@ -132,7 +137,8 @@ export function tradableQuantities(
 ): TradableQuantities {
   assertHubCommodityParameters(parameters)
   assertHubStock(stock)
-  return { maxSale: Math.max(0, parameters.maxStock - stock), maxPurchase: stock }
+  const maxSale = hubBuysCommodity(parameters) ? Math.max(0, parameters.maxStock - stock) : 0
+  return { maxSale, maxPurchase: stock }
 }
 
 /**
@@ -237,7 +243,9 @@ export function valueErrorBound(
 /**
  * Prices a sale of `quantity` units to the hub: `floor((1 - spread / 2) * value(S, S + q))`. A sale
  * that would take the stock above `maxStock` is refused as a whole with `hub_stock_limit` and the
- * largest quantity that fits, which is zero when the stock is already at or above `maxStock`.
+ * largest quantity that fits, which is zero when the stock is already at or above `maxStock`. A
+ * sale of a commodity the hub does not buy (`hubBuys` false) is refused the same way, with zero:
+ * `quoteTrip` refuses such a line earlier, with `commodity_not_traded`.
  *
  * @param parameters Pricing parameters of the commodity at this hub.
  * @param stock Hub stock before the sale, a whole number of at least zero.

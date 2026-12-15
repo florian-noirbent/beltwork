@@ -41,6 +41,11 @@ export const hubCommoditySchema = z
     elasticity: elasticitySchema.optional(),
     /** Spread. Defaults to `defaults.spread`. */
     spread: spreadSchema.optional(),
+    /**
+     * Whether the hub buys the commodity. Defaults to true. False: the hub sells it and never buys
+     * it (ADR-0009, section 1, amendment of 2026-12-15).
+     */
+    hub_buys: z.boolean().optional(),
   })
   .superRefine((commodity, ctx) => {
     // The domain prices any max_stock of at least 1, so this is the only place that requires it.
@@ -80,8 +85,8 @@ export type HubCommodity = z.infer<typeof hubCommoditySchema>
 export type HubDefinition = z.infer<typeof hubDefinitionSchema>
 
 /**
- * The five pricing parameters of a hub commodity, with the file-level defaults applied. Each has
- * the range of its field in {@link hubCommoditySchema}.
+ * The parameters of a hub commodity, with the defaults applied: the five pricing parameters and
+ * `hub_buys`. Each has the range of its field in {@link hubCommoditySchema}.
  */
 const hubCommodityPricingSchema = z.object({
   target_stock: positiveIntSchema,
@@ -89,17 +94,22 @@ const hubCommodityPricingSchema = z.object({
   base_price: positiveIntSchema,
   elasticity: elasticitySchema,
   spread: spreadSchema,
+  hub_buys: z.boolean(),
 })
 
-/** The five pricing parameters of a hub commodity, with the file-level defaults applied. */
+/**
+ * The parameters of a hub commodity, with the defaults applied: the five pricing parameters and
+ * `hub_buys`. These are what the hub state stores as the parameters last applied (roadmap `P6-12`).
+ */
 export type HubCommodityPricing = Readonly<z.infer<typeof hubCommodityPricingSchema>>
 
 /**
- * Applies the file-level defaults to a commodity.
+ * Applies the defaults to a commodity: the file-level `defaults` for `elasticity` and `spread`, and
+ * true for `hub_buys`.
  *
  * @param defaults The `defaults` block of `hubs.json`.
  * @param commodity One commodity of a hub.
- * @returns The commodity's pricing parameters, each from the commodity when it gives one.
+ * @returns The commodity's parameters, each from the commodity when it gives one.
  */
 export function resolveHubCommodityPricing(
   defaults: Readonly<HubDefaults>,
@@ -111,6 +121,7 @@ export function resolveHubCommodityPricing(
     base_price: commodity.base_price,
     elasticity: commodity.elasticity ?? defaults.elasticity,
     spread: commodity.spread ?? defaults.spread,
+    hub_buys: commodity.hub_buys ?? true,
   }
 }
 
@@ -128,7 +139,8 @@ export function resolveHubCommodityPricing(
  * implementation of prices; this function only checks the size of the config, and a test in
  * `apps/api` (`game-config-hubs.test.ts`) checks that the two agree.
  *
- * @param pricing Pricing parameters, defaults applied.
+ * @param pricing Pricing parameters, defaults applied. `hub_buys` plays no part: a hub that does not
+ *   buy a commodity still sells it.
  * @returns Real-valued cost in credits. Infinite when the evaluation overflows.
  */
 export function wholeMaxStockCost(pricing: HubCommodityPricing): number {

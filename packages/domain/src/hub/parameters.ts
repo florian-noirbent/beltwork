@@ -16,6 +16,23 @@ export interface HubCommodityParameters {
   readonly elasticity: number
   /** `spread`: `ask - bid` as a fraction of the spot price. Finite, in `[0, 2)`. */
   readonly spread: number
+  /**
+   * `hub_buys`: whether the hub buys the commodity. Absent means true. False makes it a good that
+   * the hub sells and never buys (ADR-0009, section 1, amendment of 2026-12-15): the hub can still
+   * buy nothing of it (`tradableQuantities`), and `quoteTrip` refuses a sale line of it with
+   * `commodity_not_traded`. It does not change any price.
+   */
+  readonly hubBuys?: boolean
+}
+
+/**
+ * Whether the hub buys a commodity: `hubBuys`, true when absent.
+ *
+ * @param parameters Parameters of the commodity at this hub.
+ * @returns `false` only when `hubBuys` is `false`.
+ */
+export function hubBuysCommodity(parameters: HubCommodityParameters): boolean {
+  return parameters.hubBuys !== false
 }
 
 /**
@@ -44,6 +61,13 @@ export function assertHubCommodityParameters(parameters: HubCommodityParameters)
   }
   if (!Number.isFinite(spread) || spread < 0 || spread >= 2) {
     throw invalidParameter('spread must be a finite number in [0, 2)', spread)
+  }
+  const { hubBuys } = parameters
+  if (hubBuys !== undefined && typeof hubBuys !== 'boolean') {
+    throw new DomainError(
+      'invalid_hub_parameters',
+      `hubBuys must be a boolean when given, got ${String(hubBuys)}`,
+    )
   }
 }
 

@@ -2124,7 +2124,8 @@ change. If the new `max_stock` is below the current stock, the hub buys none of 
 until purchases bring the stock below it, and nothing is removed. Each commodity row stores the
 parameters last applied. When the world bootstrap finds that the config differs, it stores the
 new ones under the hub lock and writes a `retune` row to `hub_trades` with the spot price before
-and after, so the price history shows the step. `hub_buys` (point 1) is one of the stored
+and after and the parameters it replaced, so the price history shows the step and the trades of
+every period can be priced again. `hub_buys` (point 1) is one of the stored
 parameters: a change of it moves no price and applies from the next trade. The bounds of point 2 (the price range, the
 round trip and the total paid out) are stated for one set of parameters: they hold between two
 changes, once the stock is inside the new limits. A change of parameters is an operator's act
@@ -3117,6 +3118,29 @@ owner confirmed (D32, point 4).
   `hub_buys` is false has nothing the hub can still buy in `tradableQuantities`, and `quoteTrip`
   refuses a sale line of it with `commodity_not_traded`. The route shows that the hub buys none of
   it. The first values of `hubs.json` keep every commodity bought.
+- **As built:** migration `0012_hub_state`. The column of `hub_trades` that the scope calls side is
+  `kind` (enum `hub_trade_kind`: `sale`, `purchase`, `retune`), its time is `occurred_at`, and the
+  spot price before a `retune` is `spot_price_before`, which a trade row leaves null; a check ties
+  each kind to its quantities. A `retune` row also stores the six parameters it replaced
+  (`previous_target_stock` to `previous_hub_buys`, null on a trade row), so that the history gives
+  the parameters of every period and the seed, which the replay of `P6-09` needs (ADR-0009, section
+  4, amended 2026-12-15). A hub's account names its hub in the new column `accounts.hub_id`
+  (one account of each kind per hub, so `P6-16` can add the contract accounts the same way), and
+  the hub row stores only its config id: the name, the operator and the position stay in the config.
+  The bootstrap step lives in `application/hub/bootstrap-hubs.ts`, called by
+  `services/world-bootstrap.service.ts`, which now takes the clock to date the `retune` rows. A hub
+  or a commodity removed from the config keeps its rows and its stock and is neither listed nor
+  traded, and it is traded again from that stock when the config lists it again (ADR-0009, section
+  4, amended 2026-12-15); prices
+  always use the stored parameters, so a config change takes effect when the bootstrap stores it.
+  The ports are `HubRepository` and a generic `Transactions`, and `services/hub.service.ts` builds
+  their adapters, so `AppServices` is unchanged. `GET /v1/hubs` answers `distance_units: null` for
+  a player without a station, and shows a commodity whose `hub_buys` is false with no bid, no lowest
+  bid and `max_sale_units` zero. In the domain, `hubBuys` is an optional field of
+  `HubCommodityParameters` (`hubBuysCommodity`); `quoteSale` alone refuses such a sale with
+  `hub_stock_limit` and zero, and `quoteTrip` refuses it earlier with `commodity_not_traded`. Until
+  `P6-05` writes trades, tests move a stock with `test/hubFixtures.ts`, which commits lines through
+  `quoteTrip` under the hub lock.
 - **Files:** `db/schema.ts`, migration, `infra/hub.repository.ts`,
   `apps/api/src/application/hub/**`, `scripts/worldBootstrap.ts`, new `routes/hub.routes.ts`,
   contracts, `packages/domain/src/hub/**` and `packages/game-config` (`hub_buys`),
@@ -3523,7 +3547,9 @@ owner confirmed (D32, point 4).
   between, against real Postgres. It then checks all invariants from section 3.2, and that each
   hub's stock equals exactly its seeded stock plus the units sold minus the units bought in its
   `hub_trades` rows, and that replaying those rows through the domain functions in commit order
-  gives the stored totals. The random trips include delivery trips to the cycler, and the clock
+  gives the stored totals. The replay takes the seed and the parameters of each period from the
+  history: a `retune` row keeps the parameters it replaced, and the commodity row holds the last
+  ones (`P6-12`). The random trips include delivery trips to the cycler, and the clock
   advances cross a week boundary: the suite checks that every delivery trip has its `arrive_at`
   before the `closes_at` of its week and its meeting point at the cycler's position at that time,
   that no trip has both trade lines and delivery lines, that every contract's `committed_units`

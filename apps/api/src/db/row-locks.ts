@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import type { Tx } from './client.js'
-import { accounts, asteroid, domainEvents, miningOperations, stations } from './schema.js'
+import { accounts, asteroid, domainEvents, hubs, miningOperations, stations } from './schema.js'
 
 /**
  * Row locks of the simulation, in one place so the lock mode and the lock order of ADR-0003 are
@@ -10,7 +10,7 @@ import { accounts, asteroid, domainEvents, miningOperations, stations } from './
  * Every lock here is `SELECT ... FOR NO KEY UPDATE`. It excludes a second holder of the same lock
  * and any `UPDATE` or `DELETE` of the row, but not the `FOR KEY SHARE` lock that PostgreSQL takes
  * on a row when another row that references it is inserted. An insert that references a locked
- * station, operation or asteroid therefore never waits for the lock.
+ * station, operation, asteroid or hub therefore never waits for the lock.
  *
  * Lock order (ADR-0003, section 5). A transaction acquires its locks in this order and never goes
  * back up the list:
@@ -19,7 +19,8 @@ import { accounts, asteroid, domainEvents, miningOperations, stations } from './
  * 2. `domain_events` rows of that station (`claimDomainEventRow`);
  * 3. mining operation rows (`lockMiningOperationRow`);
  * 4. asteroid rows (`lockAsteroidRow`);
- * 5. the row of a trading hub or of a contract week (roadmap Phase 6, not built yet);
+ * 5. the row of a trading hub (`withHubLock`) or of a contract week (roadmap item `P6-16`), at
+ *    most one of them per transaction;
  * 6. ledger account rows (`lockLedgerAccountRows`), in ascending id.
  *
  * The station lock covers every row the station owns: its buildings, inventory, mining
@@ -171,6 +172,32 @@ export async function lockAsteroidRow(tx: Tx, asteroidId: string): Promise<boole
   return lockedRows.length > 0
 }
 
+/**
+ * Takes the hub lock: `SELECT ... FOR NO KEY UPDATE` on the hub's row in `hubs`, held until the
+ * transaction ends (ADR-0009, section 8). It is the only way to lock a hub. The lock covers the
+ * hub's `hub_commodities` rows, its `hub_trades` rows and its ledger account: a transaction writes
+ * them only while it holds this lock. Two transactions on one hub therefore run one after the
+ * other, and transactions on different hubs run in parallel.
+ *
+ * It stands at step 5 of the lock order: a trade commit takes it after its station lock, and the
+ * world bootstrap, which stores changed parameters, takes it as the first lock of its transaction.
+ * A transaction locks at most one hub, and never a hub and a contract week together. No read of a
+ * hub takes it.
+ *
+ * @param tx Transaction that does the work.
+ * @param hubId Hub to lock, its config id.
+ * @returns `true` when the hub exists and is now locked, `false` when there is no such hub row.
+ */
+export async function withHubLock(tx: Tx, hubId: string): Promise<boolean> {
+  const lockedRows = await tx
+    .select({ id: hubs.id })
+    .from(hubs)
+    .where(eq(hubs.id, hubId))
+    .for('no key update')
+
+  return lockedRows.length > 0
+}
+
 /** The columns of a locked `accounts` row that the ledger needs. */
 export type LockedLedgerAccountRow = {
   id: string
@@ -184,9 +211,10 @@ export type LockedLedgerAccountRow = {
  * 6), and reads them. Two transactions that post to the same system accounts therefore take them in
  * the same order and cannot deadlock on them.
  *
- * Only the system accounts (`hub`, `contract`, `treasury`) can be contended. A player's wallet and
- * transit accounts are covered by the lock of the player's station, so locking them here never
- * waits; the ledger locks them anyway, with the rest, so that it reads their balance under a lock.
+ * Only the `contract` accounts and the treasury can be contended. A player's wallet and transit
+ * accounts are covered by the lock of the player's station, and a `hub` account by its hub lock
+ * (`withHubLock`), so locking them here never waits; the ledger locks them anyway, with the rest, so
+ * that it reads their balance under a lock.
  * Call it after every other lock of the transaction.
  *
  * @param tx Transaction that posts to the accounts.

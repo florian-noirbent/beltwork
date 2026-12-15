@@ -141,6 +141,7 @@ export type {
 export {
   assertHubCommodityParameters,
   assertHubStock,
+  hubBuysCommodity,
   type HubCommodityParameters,
 } from './hub/parameters.js'
 export {

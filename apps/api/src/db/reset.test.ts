@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { env } from '../config.js'
 import { activeDatabaseUrl } from '../env-schema.js'
 import { bootstrapWorld } from '../services/world-bootstrap.service.js'
+import { createTestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { testGameCatalog } from '../test/testGameConfig.js'
 import { db } from './client.js'
@@ -113,7 +114,7 @@ describe.runIf(runDbTests)('database lifecycle', () => {
 
   it('leaves an already migrated database unchanged when migrating again', async () => {
     await clearTestDatabase()
-    await bootstrapWorld({ db, catalog: testGameCatalog })
+    await bootstrapWorld({ db, catalog: testGameCatalog, clock: createTestClock() })
     const asteroidsBefore = await asteroidCount()
 
     await runMigrations(db)
@@ -124,7 +125,7 @@ describe.runIf(runDbTests)('database lifecycle', () => {
 
   it('drops every row and leaves the schema migrated', async () => {
     await clearTestDatabase()
-    await bootstrapWorld({ db, catalog: testGameCatalog })
+    await bootstrapWorld({ db, catalog: testGameCatalog, clock: createTestClock() })
     expect(await asteroidCount()).toBeGreaterThan(0)
 
     // The host check is covered above; the test database may be on any host.

@@ -410,6 +410,44 @@ is not shown.
 Both routes answer `404 wallet_not_found` for a player who has no wallet: a player created before
 migration `0011_wallet_ledger` (roadmap section 3.8). Every player created since has one.
 
+## 1.9 Hubs
+
+Contracts: `apiRoutes.hub` (`packages/contracts/src/hub.ts`).
+
+| Method | Path       | Contract   | Purpose                                                        | Input schemas | 200 body             | Errors             |
+| ------ | ---------- | ---------- | -------------------------------------------------------------- | ------------- | -------------------- | ------------------ |
+| `GET`  | `/v1/hubs` | `listHubs` | The trading hubs, their positions, stocks and price estimates. | none          | `hubsResponseSchema` | `401 unauthorized` |
+
+`GET /v1/hubs` lists every hub of `gameconfig/hubs.json`, in the order of the file
+([ADR-0009](adr/0009-hub-markets.md)). It takes no lock and writes nothing: it reads the player's
+station position and the stored hub commodities, so it never waits for a trade, and it does not
+settle the station. Each hub (`hubSchema`) has:
+
+- `id`, `name`, `operator` (`mars` or `moon`), `x` and `y`, from the config;
+- `distance_units`: the straight-line distance from the player's station, in map units, or `null`
+  when the player has no station;
+- `commodities`: the commodities the hub trades, in the order of the config. A commodity is listed
+  once the world bootstrap has stored it; one that the config no longer lists is not shown.
+
+Each commodity (`hubCommoditySchema`) is an estimate that binds nobody (ADR-0009, section 3). It is
+the stored stock priced with the parameters last applied by the world bootstrap, so it stays exact
+for as long as nobody trades that commodity at that hub, however much time passes:
+
+- `resource_id` and `hub_buys`: false for a good the hub sells and never buys;
+- `stock_units`, `target_stock_units` and `max_stock_units`: the stock, which may lie above
+  `max_stock_units` after a change of parameters, against its target and its maximum;
+- `spot_price_credits`, `bid_price_credits` and `ask_price_credits`: the spot price at the stock,
+  and what the hub pays and charges per unit for a very small trade, in credits per unit, not
+  rounded. `bid_price_credits` is `null` when the hub does not buy the commodity;
+- `price_range`: `lowest_bid_credits`, the bid at `max_stock_units` (the least the hub ever pays
+  for a unit, `null` when it does not buy the commodity), and `highest_ask_credits`, the ask at a
+  stock of zero (the most it ever charges);
+- `max_sale_units`: the most a player can still sell to the hub, `max_stock_units - stock_units`,
+  zero when the stock is at or above its maximum and always zero when `hub_buys` is false;
+- `max_purchase_units`: the most a player can still buy, the whole stock.
+
+The quotes and trades of roadmap item `P6-05` use the same prices, from `@beltwork/domain`.
+
 ## 2. Frontend Route Contract (Implemented)
 
 | Path         | Auth Required | Purpose                                               |
