@@ -31,6 +31,9 @@ export type DomainErrorApiCodes = Readonly<Record<DomainErrorCode, DomainMappedA
  *   contract, and the delivery use case (`P6-18`) refuses one resource twice before it quotes.
  * - `invalid_station_state`: the station aggregate is read from the database and changed only by
  *   domain rules, so a broken invariant is a bug.
+ * - `invalid_quantity`: amounts come from the database, whose `bigint` columns hold only whole
+ *   numbers checked to be at least zero and safe integers, and the rules check that units are there
+ *   before they take them.
  */
 export const DOMAIN_ERROR_API_CODES: DomainErrorApiCodes = {
   invalid_level: null,
@@ -39,6 +42,7 @@ export const DOMAIN_ERROR_API_CODES: DomainErrorApiCodes = {
   invalid_trade_input: null,
   invalid_contract_input: null,
   invalid_station_state: null,
+  invalid_quantity: null,
 }
 
 /**

@@ -5,6 +5,17 @@
  * it. ESLint enforces this (`beltwork/domain` in `eslint.config.mjs`).
  */
 export { DOMAIN_ERROR_CODES, DomainError, isDomainError, type DomainErrorCode } from './errors.js'
+export {
+  addQuantities,
+  consumeContinuously,
+  isQuantity,
+  MILLIONTHS_PER_UNIT,
+  subtractQuantities,
+  toQuantity,
+  ZERO_QUANTITY,
+  type ContinuousStock,
+  type Quantity,
+} from './quantity.js'
 export { distanceUnits, portableDistanceUnits, type Point } from './geometry/point.js'
 export {
   findConstrainedPoint,

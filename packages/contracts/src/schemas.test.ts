@@ -31,7 +31,7 @@ const stationSnapshot: StationSnapshotResponse = {
   id: '0f5f1c1e-6a51-4f0a-9d7e-2b8f1a3c4d5e',
   x: 1234,
   y: 5678,
-  inventory: [{ resource_key: 'metals', amount: 100.5 }],
+  inventory: [{ resource_key: 'metals', amount: 100 }],
   buildings: [
     {
       id: '1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d',
@@ -240,6 +240,18 @@ describe('response schemas', () => {
   it('rejects keys the contract does not declare', () => {
     expect(
       stationSnapshotResponseSchema.safeParse({ ...stationSnapshot, building_layout: [] }).success,
+    ).toBe(false)
+  })
+
+  it.each([
+    ['a fractional', 100.5],
+    ['a negative', -1],
+  ])('rejects %s inventory amount: amounts are whole units', (_name, amount) => {
+    expect(
+      stationSnapshotResponseSchema.safeParse({
+        ...stationSnapshot,
+        inventory: [{ resource_key: 'metals', amount }],
+      }).success,
     ).toBe(false)
   })
 

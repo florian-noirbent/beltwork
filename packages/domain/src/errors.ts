@@ -30,8 +30,15 @@
  * - `invalid_station_state`: a station aggregate breaks one of its invariants
  *   (`assertStationState`): an instant that is not a whole number of milliseconds, an upgrade that
  *   does not finish after it starts, buildings out of slot order or sharing an id or a type, a slot
- *   or a level that is not a whole number of at least 1, or an inventory amount that is negative or
- *   not finite. The state comes from the database or from a domain rule, so this is a bug.
+ *   or a level that is not a whole number of at least 1, or an inventory amount that is not a
+ *   whole number of at least zero. The state comes from the database or from a domain rule, so
+ *   this is a bug.
+ * - `invalid_quantity`: a quantity rule (`toQuantity`, `addQuantities`, `subtractQuantities`,
+ *   `consumeContinuously`) was given or would produce an amount that is not a whole number of
+ *   units from 0 to `Number.MAX_SAFE_INTEGER`, a consumption remainder outside `[0, 1 000 000)`, or
+ *   a rate or a duration that is not a whole number of at least zero. Amounts come from the
+ *   database, whose column holds only such values, and from rules that check before they take
+ *   units, so this is a bug.
  */
 export const DOMAIN_ERROR_CODES = [
   'invalid_level',
@@ -40,6 +47,7 @@ export const DOMAIN_ERROR_CODES = [
   'invalid_trade_input',
   'invalid_contract_input',
   'invalid_station_state',
+  'invalid_quantity',
 ] as const
 
 /** A code from `DOMAIN_ERROR_CODES`. */
