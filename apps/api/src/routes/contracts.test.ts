@@ -138,7 +138,9 @@ function expectContractResponse<
     throw new Error(`${responseKey(route, status)} is not declared in the contract`)
   }
 
-  const result = schema.safeParse(response.json())
+  // A response without a body (a `304`) is checked as `undefined`, which is what its schema
+  // (`notModifiedResponseSchema`) accepts.
+  const result = schema.safeParse(response.body === '' ? undefined : response.json())
   if (!result.success) {
     throw new Error(
       `${responseKey(route, status)} does not match its contract:\n${z.prettifyError(result.error)}\nbody: ${response.body}`,
@@ -273,6 +275,23 @@ describe('route contracts', () => {
         503,
         await failingApp.inject({ method: 'GET', url: apiRoutes.health.ready.path }),
       )
+    })
+  })
+
+  describe('catalog', () => {
+    it('answers the catalog, then 304 to a request that sends its ETag', async () => {
+      const app = buildContractTestServer()
+      const route = apiRoutes.catalog.getCatalog
+      const first = await app.inject({ method: 'GET', url: route.path })
+      const body = expectContractResponse(route, 200, first)
+      expect(body.resources.length).toBeGreaterThan(0)
+
+      const revalidated = await app.inject({
+        method: 'GET',
+        url: route.path,
+        headers: { 'if-none-match': String(first.headers.etag) },
+      })
+      expectContractResponse(route, 304, revalidated)
     })
   })
 
