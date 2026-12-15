@@ -534,10 +534,12 @@ market to it. [ADR-0002](adr/0002-package-boundaries.md) sets its place in the l
   as a `fast-check` arbitrary. Two mechanisms enforce this. The ESLint blocks `beltwork/domain`
   and `beltwork/domain-purity` (`eslint.config.mjs`) allow no import but relative files, `vitest`,
   `fast-check` in tests and types from `@beltwork/game-config` (`import type` only), and they
-  forbid `Date.now()`, `new Date()` without arguments, `Date()`, `performance.now`,
-  `Math.random` and the `crypto` random functions. The package's `tsconfig.json` loads no ambient
-  types (`types: []`, `lib: ["ES2022"]`), so Node and browser globals such as `process`,
-  `setTimeout` or `fetch` do not typecheck.
+  forbid `import()`, every Node and browser global (`process`, `setTimeout`, `fetch`, `document`
+  and the like, also through `globalThis`), `Date.now()`, `new Date()` without arguments,
+  `Date()` and `Math.random`. The build is the second mechanism: `tsconfig.build.json` compiles
+  the sources without the tests and with no ambient types (`types: []`, `lib: ["ES2022"]`), so a
+  Node or browser global does not compile. `npm run typecheck` does not catch one, because it
+  also covers the tests, and the Vitest types load the Node types.
 - Config: rules take the config values they need as arguments, typed with the
   `@beltwork/game-config` types (a `LevelScaling` entry, for example). The API reads them from the
   catalog at boot (`miningDockRigConfig` keeps the docks' rig slot `level_scaling` entry for

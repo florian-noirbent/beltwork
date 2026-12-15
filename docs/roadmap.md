@@ -927,8 +927,8 @@ side lanes.
   defaulting to `Math.random`. `MiningDockRigConfig` keeps the docks' rig slot `level_scaling`
   entry, and the rig capacity is `evaluateStat` of it. `map/asteroid-spawn.ts` stays in the API
   and imports the placement from the package; asteroid generation moves in `P5-04`. Lint also
-  forbids `Math.random` and the `crypto` random functions in the package, and its tsconfig loads
-  no ambient types, so Node and browser globals do not typecheck. A property test found that
+  forbids `Math.random`, `import()` and every Node and browser global in the package, and its
+  build compiles with no ambient types, so Node and browser globals do not compile. A property test found that
   `minedQuantityByElapsedMs` could return one unit short of the target at the exact end of the
   mining phase (floating-point rounding); it now returns the whole target once the mining duration
   has elapsed.

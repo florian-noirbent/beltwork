@@ -140,13 +140,42 @@ const domainTimeMessage =
 const domainRandomMessage =
   'The domain takes randomness as a parameter (a Random01 source): it never reads a random source of its own.'
 
+const domainGlobalMessage =
+  'The domain is pure: it uses no Node or browser global (no I/O, timers, process or DOM). Pass what it needs as a parameter.'
+const domainDynamicImportMessage =
+  'The domain loads no module at run time: import() would get around its import allow-list.'
+
 /**
- * Restrictions of the domain package beyond its imports: no wall clock and no random source of
- * its own. Node and browser APIs are already out of reach, because its tsconfig loads no ambient
- * types (`types: []`, `lib: ["ES2022"]`) and the package has no globals.
+ * Names the domain may not read as globals: every Node and browser global that is not part of
+ * the language itself. `Date`, `Math` and the other language globals stay, and the rules below
+ * forbid their impure parts.
+ */
+const domainRestrictedGlobals = Object.keys({ ...globals.node, ...globals.browser }).filter(
+  (name) => !(name in globals.es2022),
+)
+
+/**
+ * Restrictions of the domain package beyond its static imports: no Node or browser global, also
+ * through `globalThis`, no `import()`, no wall clock and no random source of its own.
+ *
+ * The compiler does not guard this in `npm run typecheck`: the package's `tsconfig.json` asks for
+ * no ambient types, but it covers the tests and the Vitest config, and the Vitest types bring
+ * `@types/node` in. Only the build (`tsconfig.build.json`, without tests) compiles with no Node
+ * and no DOM types.
  */
 const domainPurityRules = {
-  'no-restricted-syntax': ['error', ...wallClockSyntaxRestrictions(domainTimeMessage)],
+  'no-restricted-globals': [
+    'error',
+    {
+      globals: domainRestrictedGlobals.map((name) => ({ name, message: domainGlobalMessage })),
+      checkGlobalObject: true,
+    },
+  ],
+  'no-restricted-syntax': [
+    'error',
+    ...wallClockSyntaxRestrictions(domainTimeMessage),
+    { selector: 'ImportExpression', message: domainDynamicImportMessage },
+  ],
   'no-restricted-properties': [
     'error',
     { object: 'globalThis', property: 'Date', message: domainTimeMessage },
@@ -184,8 +213,8 @@ const handlerClockRestrictions = [
  * - `packages/contracts`: HTTP schemas shared by the API and the web client, with type-aware
  *   rules. It runs in both, so it gets no Node or browser globals.
  * - `packages/domain`: pure game rules, with type-aware rules. It imports only types from
- *   `@beltwork/game-config` (and `fast-check` in tests), gets no globals, and never reads the
- *   clock or a random source of its own.
+ *   `@beltwork/game-config` (and `fast-check` in tests), may not read a Node or browser global, and never
+ *   reads the clock or a random source of its own.
  */
 export default defineConfig([
   globalIgnores(['**/node_modules/', '**/dist/', '**/coverage/', 'apps/api/drizzle/']),
