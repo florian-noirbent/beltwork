@@ -75,7 +75,15 @@ const stationSnapshot: StationSnapshotResponse = {
       },
     },
   ],
-  buildable_buildings: [{ id: 'storage', name: 'Storage' }],
+  buildable_buildings: [
+    {
+      id: 'refinery',
+      name: 'Refinery',
+      cost: [{ resource_key: 'metals', amount: 70 }],
+      duration_sec: 200,
+      unmet_prerequisites: [{ building_type: 'life_support', level: 1, current_level: 0 }],
+    },
+  ],
   mining_rig_capacity: 1,
   active_mining_operations: [
     {
@@ -308,6 +316,25 @@ describe('response schemas', () => {
     expect(withBuilding({ level: 0, status: 'constructing' })).toBe(true)
     expect(withBuilding({ level: -1 })).toBe(false)
     expect(withBuilding({ status: 'demolishing' })).toBe(false)
+  })
+
+  it('accepts a buildable building with whole costs, a positive duration and levels', () => {
+    const [buildable] = stationSnapshot.buildable_buildings
+    const withBuildable = (changes: Record<string, unknown>) =>
+      stationSnapshotResponseSchema.safeParse({
+        ...stationSnapshot,
+        buildable_buildings: [{ ...buildable, ...changes }],
+      }).success
+    expect(withBuildable({ cost: [], unmet_prerequisites: [] })).toBe(true)
+    expect(withBuildable({ cost: [{ resource_key: 'metals', amount: 1.5 }] })).toBe(false)
+    expect(withBuildable({ duration_sec: 0 })).toBe(false)
+    expect(withBuildable({ duration_sec: 1.5 })).toBe(false)
+    expect(
+      withBuildable({
+        unmet_prerequisites: [{ building_type: 'life_support', level: 0, current_level: 0 }],
+      }),
+    ).toBe(false)
+    expect(withBuildable({ cost: undefined })).toBe(false)
   })
 
   it('rejects keys the contract does not declare', () => {

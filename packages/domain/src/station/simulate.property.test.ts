@@ -650,11 +650,7 @@ describe('simulateStation properties', () => {
           (building) => building.upgrade !== null && building.upgrade.finishAt <= to,
         )
         expect(
-          journal
-            .flatMap((entry) =>
-              entry.kind === 'building_upgrade_completed' ? [entry.buildingId] : [],
-            )
-            .sort(),
+          journal.flatMap((entry) => ('buildingId' in entry ? [entry.buildingId] : [])).sort(),
         ).toEqual(completed.map((building) => building.id).sort())
         const levels = (buildings: readonly StationBuildingState[]) =>
           buildings.map(({ id, level, upgrade }) => ({ id, level, upgrade }))

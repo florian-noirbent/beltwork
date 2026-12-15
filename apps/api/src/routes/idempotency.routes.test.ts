@@ -6,7 +6,7 @@ import { db, pool } from '../db/client.js'
 import { asteroid, idempotencyKeys, miningOperations } from '../db/schema.js'
 import { holdStationLock, waitUntilBlockedBy } from '../test/rowLocks.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
-import { buildLaunchSupport } from '../test/stationFixtures.js'
+import { buildLaunchSupport, placeBuilding } from '../test/stationFixtures.js'
 import { createTestClock, TEST_CLOCK_START } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { buildTestServer } from '../test/testServer.js'
@@ -38,15 +38,9 @@ async function startPilot(app: FastifyInstance): Promise<Pilot> {
   }
 }
 
-/** Builds mining docks and storage on the pilot's station and adds one asteroid to mine. */
+/** Places mining docks and storage on the pilot's station and adds one asteroid to mine. */
 async function prepareLaunch(app: FastifyInstance, pilot: Pilot): Promise<string> {
-  const build = await app.inject({
-    method: 'POST',
-    url: '/v1/station/buildings',
-    headers: { cookie: pilot.cookie },
-    payload: { building_type: 'mining_docks', slot_index: 1 },
-  })
-  expect(build.statusCode).toBe(200)
+  await placeBuilding(app, pilot.cookie, 'mining_docks', 1)
   await buildLaunchSupport(app, pilot.cookie)
 
   const [target] = await db
@@ -164,17 +158,20 @@ describe.runIf(runDbTests)('Idempotency-Key on the command routes', () => {
     const app = buildTestServer()
     const pilot = await startPilot(app)
 
+    // Life support is the building the starting kit pays for.
     const build = await app.inject({
       method: 'POST',
       url: '/v1/station/buildings',
       headers: { cookie: pilot.cookie, 'idempotency-key': 'shared' },
-      payload: { building_type: 'mining_docks', slot_index: 1 },
+      payload: { building_type: 'life_support', slot_index: 1 },
     })
     const station = build.json<StationSnapshotResponse>()
-    const docks = station.buildings.find((building) => building.building_type === 'mining_docks')
+    const lifeSupport = station.buildings.find(
+      (building) => building.building_type === 'life_support',
+    )
     const upgrade = await app.inject({
       method: 'PATCH',
-      url: `/v1/station/buildings/${docks?.id ?? ''}`,
+      url: `/v1/station/buildings/${lifeSupport?.id ?? ''}`,
       headers: { cookie: pilot.cookie, 'idempotency-key': 'shared' },
       payload: { action: 'upgrade' },
     })
@@ -193,7 +190,7 @@ describe.runIf(runDbTests)('Idempotency-Key on the command routes', () => {
       method: 'POST',
       url: '/v1/station/buildings',
       headers: { cookie: pilot.cookie, 'idempotency-key': 'build-1' },
-      payload: { building_type: 'mining_docks', slot_index: 1 },
+      payload: { building_type: 'life_support', slot_index: 1 },
     }
 
     const build = await app.inject(buildRequest)
@@ -202,13 +199,24 @@ describe.runIf(runDbTests)('Idempotency-Key on the command routes', () => {
     // Without the key the second build is refused: the type exists.
     expect(buildAgain.statusCode).toBe(200)
     expect(buildAgain.body).toBe(build.body)
+    // The replay took the cost once.
+    const afterReplay = await app.inject({
+      method: 'GET',
+      url: '/v1/station',
+      headers: { cookie: pilot.cookie },
+    })
+    expect(afterReplay.json<StationSnapshotResponse>().inventory).toEqual(
+      build.json<StationSnapshotResponse>().inventory,
+    )
 
-    const docks = build
+    const lifeSupport = build
       .json<StationSnapshotResponse>()
-      .buildings.find((building) => building.building_type === 'mining_docks')
+      .buildings.find((building) => building.building_type === 'life_support')
+    // The construction finishes first: a building under construction cannot be upgraded.
+    clock.advance(10 * 60_000)
     const upgradeRequest: InjectOptions = {
       method: 'PATCH',
-      url: `/v1/station/buildings/${docks?.id ?? ''}`,
+      url: `/v1/station/buildings/${lifeSupport?.id ?? ''}`,
       headers: { cookie: pilot.cookie, 'idempotency-key': 'upgrade-1' },
       payload: { action: 'upgrade' },
     }
@@ -226,7 +234,7 @@ describe.runIf(runDbTests)('Idempotency-Key on the command routes', () => {
     })
     const upgraded = current
       .json<StationSnapshotResponse>()
-      .buildings.find((building) => building.id === docks?.id)
+      .buildings.find((building) => building.id === lifeSupport?.id)
     expect(upgraded).toMatchObject({ level: 2, upgrade_finish_at: null })
   })
 
@@ -273,12 +281,7 @@ describe.runIf(runDbTests)('Idempotency-Key on the command routes', () => {
     expect(refused.statusCode).toBe(409)
     expect(await db.select().from(idempotencyKeys)).toEqual([])
 
-    await app.inject({
-      method: 'POST',
-      url: '/v1/station/buildings',
-      headers: { cookie: pilot.cookie },
-      payload: { building_type: 'mining_docks', slot_index: 1 },
-    })
+    await placeBuilding(app, pilot.cookie, 'mining_docks', 1)
     await buildLaunchSupport(app, pilot.cookie)
     const retried = await app.inject(launchRequest(pilot, target?.id ?? '', 'launch-1'))
     expect(retried.statusCode).toBe(200)
@@ -295,7 +298,7 @@ describe.runIf(runDbTests)('Idempotency-Key on the command routes', () => {
         method: 'POST',
         url: '/v1/station/buildings',
         headers: { cookie: pilot.cookie, 'idempotency-key': 'same-key' },
-        payload: { building_type: 'mining_docks', slot_index: 1 },
+        payload: { building_type: 'life_support', slot_index: 1 },
       })
 
     const firstBuild = await build(first)

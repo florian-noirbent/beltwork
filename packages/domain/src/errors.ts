@@ -5,7 +5,9 @@
  *
  * - `invalid_level`: a building level that is not a whole number of at least 1 was given to a
  *   rule that reads a level (`evaluateStat`, `constructionCost`, `constructionDurationMs`,
- *   `constructionBlockers`). Levels come from the database, so this is a bug, not a player error.
+ *   `constructionBlockers`), or the build command (`buildStationBuilding`) was given a building
+ *   whose `max_level` is below 1, so that level 1 is above its cap. Levels come from the database
+ *   and `max_level` from the validated config, so this is a bug, not a player error.
  * - `invalid_prerequisite`: a building prerequisite that does not have the form
  *   `<building_id>:<level>` was given to a rule that parses it (`parsePrerequisite`). The catalog
  *   refuses such a config at boot, so this is a bug, not a player error.

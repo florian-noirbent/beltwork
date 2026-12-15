@@ -30,6 +30,7 @@ const importanceOptions: Array<{ value: JournalImportance; label: string }> = [
 ]
 
 const eventTypeOptions: Array<{ value: JournalEventType; label: string }> = [
+  { value: 'station.building.construction.completed.v1', label: 'Construction' },
   { value: 'station.building.upgrade.finalize.v1', label: 'Upgrade' },
   { value: 'station.mining.rig.arrived.v1', label: 'Mining' },
   { value: 'station.mining.rig.returned.v1', label: 'Return' },

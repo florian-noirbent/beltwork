@@ -7,7 +7,11 @@ import {
 } from '@beltwork/domain'
 import { describe, expect, it } from 'vitest'
 import { testGameConfig } from '../test/testGameConfig.js'
-import { toStationSnapshot, type StationSnapshotContext } from './station-snapshot.js'
+import {
+  toStationSnapshot,
+  type BuildableBuildingDefinition,
+  type StationSnapshotContext,
+} from './station-snapshot.js'
 
 const rigSlotScaling = testGameConfig.miningDockRig.rigSlotScaling
 
@@ -58,12 +62,39 @@ const operation: ActiveMiningOperation = {
   asteroid_remaining_units_at_launch: 1200,
 }
 
+/** A buildable entry of the context, with the construction values of `buildings.json`. */
+function buildable(
+  id: string,
+  name: string,
+  construction: Partial<BuildableBuildingDefinition> = {},
+): BuildableBuildingDefinition {
+  return {
+    id,
+    name,
+    max_level: 10,
+    unlock_prereqs: { buildings_required: [] },
+    base_build_cost: { metals: 10 },
+    base_build_time_sec: 60,
+    upgrade_curve: { cost_multiplier_per_level: 1.5, time_multiplier_per_level: 1.5 },
+    ...construction,
+  }
+}
+
 const context: StationSnapshotContext = {
   buildableBuildings: [
-    { id: 'refinery', name: 'Refinery' },
-    { id: 'storage', name: 'Storage' },
-    { id: 'mining_docks', name: 'Mining Docks' },
-    { id: 'assembler', name: 'Assembler' },
+    buildable('refinery', 'Refinery'),
+    // Storage and the assembler of gameconfig/buildings.json.
+    buildable('storage', 'Storage', {
+      base_build_cost: { metals: 50, carbon_materials: 25 },
+      base_build_time_sec: 120,
+    }),
+    buildable('mining_docks', 'Mining Docks'),
+    buildable('assembler', 'Assembler', {
+      unlock_prereqs: { buildings_required: ['refinery:2', 'life_support:2', 'mining_docks:3'] },
+      base_build_cost: { metals: 90, conductors: 45, carbon_materials: 30 },
+      // A fraction of a second rounds up to a whole second.
+      base_build_time_sec: 259.5,
+    }),
   ],
   miningDockRig: { rigSlotScaling },
   activeMiningOperations: [operation],
@@ -104,8 +135,31 @@ describe('toStationSnapshot', () => {
       mining_rig_capacity: miningRigCapacityForLevel(3, rigSlotScaling),
       active_mining_operations: [operation],
       buildable_buildings: [
-        { id: 'storage', name: 'Storage' },
-        { id: 'assembler', name: 'Assembler' },
+        {
+          id: 'storage',
+          name: 'Storage',
+          cost: [
+            { resource_key: 'metals', amount: 50 },
+            { resource_key: 'carbon_materials', amount: 25 },
+          ],
+          duration_sec: 120,
+          unmet_prerequisites: [],
+        },
+        {
+          id: 'assembler',
+          name: 'Assembler',
+          cost: [
+            { resource_key: 'metals', amount: 90 },
+            { resource_key: 'conductors', amount: 45 },
+            { resource_key: 'carbon_materials', amount: 30 },
+          ],
+          duration_sec: 260,
+          // The refinery is being upgraded and keeps its level 1; the docks at level 3 meet theirs.
+          unmet_prerequisites: [
+            { building_type: 'refinery', level: 2, current_level: 1 },
+            { building_type: 'life_support', level: 2, current_level: 0 },
+          ],
+        },
       ],
     })
   })
@@ -240,6 +294,8 @@ describe('toStationSnapshot', () => {
     expect(snapshot.inventory).toEqual([])
     expect(snapshot.buildings).toEqual([])
     expect(snapshot.active_mining_operations).toEqual([])
-    expect(snapshot.buildable_buildings).toEqual(context.buildableBuildings)
+    expect(snapshot.buildable_buildings.map((building) => building.id)).toEqual(
+      context.buildableBuildings.map((building) => building.id),
+    )
   })
 })

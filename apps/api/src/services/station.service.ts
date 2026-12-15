@@ -6,11 +6,12 @@ import {
 } from '@beltwork/contracts'
 import { randomUUID } from 'node:crypto'
 import {
+  buildStationBuilding,
   distanceUnits,
   findPointWithFallback,
   stationSpawnRules,
   travelDurationMs,
-  type StationBuildingState,
+  type BuildOrder,
   type StationState,
 } from '@beltwork/domain'
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
@@ -19,7 +20,10 @@ import {
   type IdempotentRequest,
 } from '../application/idempotent-command.js'
 import type { StationCommand } from '../application/settle-station.js'
-import { toStationSnapshot } from '../application/station-snapshot.js'
+import {
+  toStationSnapshot,
+  type BuildableBuildingDefinition,
+} from '../application/station-snapshot.js'
 import { openPlayerWallet } from '../application/wallet.js'
 import type { Tx } from '../db/client.js'
 import {
@@ -45,19 +49,6 @@ export const BUILDING_UPGRADE_DURATION_MS = 60_000
  */
 export const STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE = 'station.building.upgrade.finalize.v1'
 
-const temporaryBuildableBuildings = [
-  { id: 'fusion_reactor', name: 'Fusion Reactor' },
-  { id: 'life_support', name: 'Life Support' },
-  { id: 'radiators', name: 'Radiators' },
-  { id: 'mining_docks', name: 'Mining Docks' },
-  { id: 'scanner_survey', name: 'Scanner and Survey' },
-  { id: 'refinery', name: 'Refinery' },
-  { id: 'assembler', name: 'Assembler' },
-  { id: 'storage', name: 'Storage' },
-] as const
-
-type TemporaryBuildableBuildingId = (typeof temporaryBuildableBuildings)[number]['id']
-
 /** Failure of a station building command, answered by the error handler with its code. */
 export class StationBuildError extends ApiError<
   | 'station_not_found'
@@ -65,6 +56,9 @@ export class StationBuildError extends ApiError<
   | 'slot_occupied'
   | 'unsupported_building_type'
   | 'building_type_already_exists'
+  | 'prerequisite_not_met'
+  | 'construction_queue_full'
+  | 'insufficient_resources'
   | 'building_not_found'
   | 'building_already_upgrading'
 > {}
@@ -84,8 +78,31 @@ function clampUnitInterval(value: number): number {
   return Math.max(0, Math.min(1, value))
 }
 
-function isTemporaryBuildableBuildingId(value: string): value is TemporaryBuildableBuildingId {
-  return temporaryBuildableBuildings.some((building) => building.id === value)
+/**
+ * The buildings players may build: every building of the catalog whose `enabled` flag is set, in
+ * the order of `buildings.json`.
+ *
+ * @param services Application services, for the catalog.
+ * @returns The buildable definitions.
+ */
+function buildableBuildings(services: AppServices): readonly BuildableBuildingDefinition[] {
+  return services.catalog.config.buildings.buildings.filter((building) => building.enabled)
+}
+
+/**
+ * Finds a building players may build.
+ *
+ * @param services Application services, for the catalog.
+ * @param buildingType Building id asked for.
+ * @returns Its definition, or `undefined` when the catalog has no such building or it is not
+ *   enabled.
+ */
+function findBuildableBuilding(
+  services: AppServices,
+  buildingType: string,
+): BuildableBuildingDefinition | undefined {
+  const building = services.catalog.buildingsById.get(buildingType)
+  return building?.enabled ? building : undefined
 }
 
 /**
@@ -339,7 +356,7 @@ export async function readStationSnapshot(
   station: StationState,
 ): Promise<StationSnapshotResponse> {
   return toStationSnapshot(station, {
-    buildableBuildings: temporaryBuildableBuildings,
+    buildableBuildings: buildableBuildings(services),
     miningDockRig: services.miningDockRig,
     activeMiningOperations: await readActiveMiningOperations(tx, station, services.miningDockRig),
   })
@@ -394,40 +411,30 @@ export function getStationSnapshotForPlayer(
 }
 
 /**
- * The build command under the current temporary rules (`docs/architecture.md`, section 4.4): the
- * station has no building of the type and nothing in the slot, and the building is added at
- * level 1, at once and for free. Roadmap item `P2-03` replaces it with the construction rules of
- * the domain.
+ * The build command: `buildStationBuilding` of the domain at the settle instant (ADR-0005). A
+ * refusal is thrown as a `StationBuildError` with its code, and the settle rolls back with it.
  *
- * @param building The new building's id, type and slot.
+ * @param order The new building's id, type, slot and definition.
  * @returns The command.
  */
-function buildCommand(building: {
-  id: string
-  buildingType: string
-  slotIndex: number
-}): StationCommand {
-  return (state) => {
-    if (state.buildings.some((existing) => existing.buildingType === building.buildingType)) {
-      throw new StationBuildError('building_type_already_exists')
+function buildCommand(order: BuildOrder): StationCommand {
+  return (state, at) => {
+    const result = buildStationBuilding(state, at, order)
+    if (!result.ok) {
+      throw new StationBuildError(result.refusal.code)
     }
-    if (state.buildings.some((existing) => existing.slotIndex === building.slotIndex)) {
-      throw new StationBuildError('slot_occupied')
-    }
-
-    const added: StationBuildingState = { ...building, level: 1, upgrade: null, job: null }
-    return {
-      ...state,
-      buildings: [...state.buildings, added].sort((a, b) => a.slotIndex - b.slotIndex),
-    }
+    return result.state
   }
 }
 
 /**
  * The upgrade command under the current temporary rules (`docs/architecture.md`, section 4.4):
  * the building belongs to the station and has no running upgrade, and its upgrade starts at the
- * settle instant and finishes `BUILDING_UPGRADE_DURATION_MS` later. An upgrade that finished by
- * the settle instant has completed in step 3, so the building may be upgraded again at once.
+ * settle instant and finishes `BUILDING_UPGRADE_DURATION_MS` later. A building under construction
+ * keeps its construction in the same timer, so it is refused with `building_already_upgrading`
+ * until it reaches level 1. The upgrade charges no cost and ignores the construction queue. An
+ * upgrade that finished by the settle instant has completed in step 3, so the building may be
+ * upgraded again at once.
  * Roadmap item `P2-04` replaces it with the construction rules of the domain.
  *
  * @param buildingId Building to upgrade.
@@ -454,16 +461,22 @@ function upgradeCommand(buildingId: string): StationCommand {
 }
 
 /**
- * Builds a building on the player's station (`POST /v1/station/buildings`): settles the station
- * and applies `buildCommand` in one transaction.
+ * Starts the construction of a building on the player's station (`POST /v1/station/buildings`):
+ * settles the station and applies `buildCommand` in one transaction, under the station lock, so
+ * two builds of one station run one after the other and the second sees the debit and the
+ * construction of the first. The building is added at level 0, its cost leaves the inventory, and
+ * the settle moves the station's wake row to the construction's finish, unless another change
+ * comes first.
  *
  * @param services Application services.
  * @param playerId Owner of the station.
  * @param input Building type and slot.
  * @param idempotency The idempotency key of the request, or `null` (`settleAndSnapshot`).
  * @returns The snapshot after the build, or the stored one of the key's first request.
- * @throws StationBuildError for a slot out of range, a type that cannot be built, a type the
- *   station has, a slot that is taken, or a player without a station.
+ * @throws StationBuildError for a slot out of range, a type the catalog does not have or does not
+ *   enable, a type the station has, a slot that is taken, an unmet prerequisite, a running
+ *   construction or upgrade, a station that does not hold the cost, or a player without a
+ *   station.
  */
 export async function createStationBuildingForPlayer(
   services: AppServices,
@@ -479,7 +492,8 @@ export async function createStationBuildingForPlayer(
     throw new StationBuildError('invalid_slot_index')
   }
 
-  if (!isTemporaryBuildableBuildingId(input.buildingType)) {
+  const definition = findBuildableBuilding(services, input.buildingType)
+  if (!definition) {
     throw new StationBuildError('unsupported_building_type')
   }
 
@@ -490,6 +504,7 @@ export async function createStationBuildingForPlayer(
       id: randomUUID(),
       buildingType: input.buildingType,
       slotIndex: input.slotIndex,
+      definition,
     }),
     idempotency,
   )

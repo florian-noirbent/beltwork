@@ -21,7 +21,7 @@ import { testGameCatalog } from '../test/testGameConfig.js'
 import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
-import { buildLaunchSupport } from '../test/stationFixtures.js'
+import { buildLaunchSupport, placeBuilding } from '../test/stationFixtures.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
 import type { AppServices } from '../types/api.js'
 import { processDueDomainEventById, processDueDomainEventsOnce } from './domain-events.service.js'
@@ -173,13 +173,7 @@ describe.runIf(runDbTests)('mining with the haul fixed at launch', () => {
     const station = (
       await app.inject({ method: 'GET', url: '/v1/station', headers: { cookie } })
     ).json<StationSnapshotResponse>()
-    const build = await app.inject({
-      method: 'POST',
-      url: '/v1/station/buildings',
-      headers: { cookie },
-      payload: { building_type: 'mining_docks', slot_index: 1 },
-    })
-    expect(build.statusCode).toBe(200)
+    await placeBuilding(app, cookie, 'mining_docks', 1)
     await buildLaunchSupport(app, cookie)
     const asteroidId = await insertMiningAsteroid(station.x + 300, station.y + 400, 1_000)
 

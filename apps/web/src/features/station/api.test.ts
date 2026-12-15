@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ApiContractError } from '../../api/errors'
 import {
   buildActiveMiningOperation,
+  buildBuildableBuilding,
   buildInventoryItem,
   buildMapSnapshotResponse,
   buildMapStation,
@@ -40,7 +41,9 @@ describe('station api', () => {
               slot_index: 4,
             }),
           ],
-          buildable_buildings: [{ id: 'life_support', name: 'Life Support' }],
+          buildable_buildings: [
+            buildBuildableBuilding({ id: 'life_support', name: 'Life Support' }),
+          ],
           mining_rig_capacity: 2,
           active_mining_operations: [
             buildActiveMiningOperation({ status: 'returning', return_origin_progress: 0.25 }),

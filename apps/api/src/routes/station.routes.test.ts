@@ -1,4 +1,3 @@
-import type { LightMyRequestResponse } from 'fastify'
 import { describe, expect, it } from 'vitest'
 import { pool } from '../db/client.js'
 import { processDueDomainEventsOnce } from '../services/domain-events.service.js'
@@ -8,7 +7,7 @@ import { buildTestServer, buildTestServerWithServices } from '../test/testServer
 import type { ApiErrorResponse, StationSnapshotResponse } from '@beltwork/contracts'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
-import { holdStationLock, waitUntilBlockedBy } from '../test/rowLocks.js'
+import { placeBuilding } from '../test/stationFixtures.js'
 
 /**
  * `expect.any(String)` typed as `unknown`, so it can sit inside typed expected objects without
@@ -97,351 +96,22 @@ describe('station routes', () => {
         { resource_key: 'water', amount: 100 },
       ])
       expect(stationResponse.json<StationSnapshotResponse>().buildings).toEqual([])
-      expect(stationResponse.json<StationSnapshotResponse>().buildable_buildings).toEqual([
-        { id: 'fusion_reactor', name: 'Fusion Reactor' },
-        { id: 'life_support', name: 'Life Support' },
-        { id: 'radiators', name: 'Radiators' },
-        { id: 'mining_docks', name: 'Mining Docks' },
-        { id: 'scanner_survey', name: 'Scanner and Survey' },
-        { id: 'refinery', name: 'Refinery' },
-        { id: 'assembler', name: 'Assembler' },
-        { id: 'storage', name: 'Storage' },
+      // Every enabled building of the catalog, in config order (station-build.routes.test.ts
+      // checks the cost, duration and prerequisites of each entry).
+      expect(
+        stationResponse
+          .json<StationSnapshotResponse>()
+          .buildable_buildings.map((building) => building.id),
+      ).toEqual([
+        'fusion_reactor',
+        'storage',
+        'life_support',
+        'scanner_survey',
+        'refinery',
+        'assembler',
+        'mining_docks',
+        'radiators',
       ])
-    },
-  )
-
-  it.runIf(process.env.RUN_DB_TESTS === '1')(
-    'dates a new building with the clock time',
-    async () => {
-      await clearTestDatabase()
-
-      const clock = createTestClock()
-      const app = buildTestServer({
-        checkReadiness: async () => {},
-        clock,
-      })
-
-      const startNowResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/session/start-now',
-      })
-      const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
-
-      const builtAt = new Date(TEST_CLOCK_START.getTime() + 60_000)
-      clock.set(builtAt)
-      const buildResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers: {
-          cookie: cookiePair,
-        },
-        payload: {
-          building_type: 'storage',
-          slot_index: 1,
-        },
-      })
-      expect(buildResponse.statusCode).toBe(200)
-
-      const buildingResult = await pool.query<{ created_at: Date; updated_at: Date }>(
-        'select created_at, updated_at from station_buildings',
-      )
-      expect(buildingResult.rows).toEqual([{ created_at: builtAt, updated_at: builtAt }])
-    },
-  )
-
-  it.runIf(process.env.RUN_DB_TESTS === '1')(
-    'returns 400 for out-of-range slot index payload',
-    async () => {
-      await clearTestDatabase()
-
-      const app = buildTestServer({
-        checkReadiness: async () => {},
-      })
-
-      const startNowResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/session/start-now',
-      })
-      const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
-
-      const buildResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers: {
-          cookie: cookiePair,
-        },
-        payload: {
-          building_type: 'fusion_reactor',
-          slot_index: 11,
-        },
-      })
-
-      expect(buildResponse.statusCode).toBe(400)
-      expect(buildResponse.json<ApiErrorResponse>().error).toBe('invalid_payload')
-    },
-  )
-
-  it.runIf(process.env.RUN_DB_TESTS === '1')(
-    'returns 400 for unsupported building type',
-    async () => {
-      await clearTestDatabase()
-
-      const app = buildTestServer({
-        checkReadiness: async () => {},
-      })
-
-      const startNowResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/session/start-now',
-      })
-      const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
-
-      const buildResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers: {
-          cookie: cookiePair,
-        },
-        payload: {
-          building_type: 'unknown_building',
-          slot_index: 1,
-        },
-      })
-
-      expect(buildResponse.statusCode).toBe(400)
-      expect(buildResponse.json()).toEqual({ error: 'unsupported_building_type' })
-    },
-  )
-
-  it.runIf(process.env.RUN_DB_TESTS === '1')(
-    'creates a temporary building and assigns it to selected slot',
-    async () => {
-      await clearTestDatabase()
-
-      const app = buildTestServer({
-        checkReadiness: async () => {},
-      })
-
-      const startNowResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/session/start-now',
-      })
-      const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
-
-      const buildResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers: {
-          cookie: cookiePair,
-        },
-        payload: {
-          building_type: 'fusion_reactor',
-          slot_index: 1,
-        },
-      })
-
-      expect(buildResponse.statusCode).toBe(200)
-      const payload = buildResponse.json<StationSnapshotResponse>()
-      expect(payload.id).toEqual(expect.any(String))
-      expect(payload.x).toEqual(expect.any(Number))
-      expect(payload.y).toEqual(expect.any(Number))
-      expect(payload.buildings).toEqual([
-        {
-          id: anyString,
-          building_type: 'fusion_reactor',
-          level: 1,
-          status: 'idle',
-          upgrade_finish_at: null,
-          slot_index: 1,
-          factory_job: null,
-        },
-      ])
-      expect(payload.buildable_buildings).toEqual([
-        { id: 'life_support', name: 'Life Support' },
-        { id: 'radiators', name: 'Radiators' },
-        { id: 'mining_docks', name: 'Mining Docks' },
-        { id: 'scanner_survey', name: 'Scanner and Survey' },
-        { id: 'refinery', name: 'Refinery' },
-        { id: 'assembler', name: 'Assembler' },
-        { id: 'storage', name: 'Storage' },
-      ])
-    },
-  )
-
-  it.runIf(process.env.RUN_DB_TESTS === '1')(
-    'returns 409 when placing a building into an occupied slot',
-    async () => {
-      await clearTestDatabase()
-
-      const app = buildTestServer({
-        checkReadiness: async () => {},
-      })
-
-      const startNowResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/session/start-now',
-      })
-      const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
-
-      const firstBuildResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers: {
-          cookie: cookiePair,
-        },
-        payload: {
-          building_type: 'fusion_reactor',
-          slot_index: 1,
-        },
-      })
-      expect(firstBuildResponse.statusCode).toBe(200)
-
-      const secondBuildResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers: {
-          cookie: cookiePair,
-        },
-        payload: {
-          building_type: 'life_support',
-          slot_index: 1,
-        },
-      })
-
-      expect(secondBuildResponse.statusCode).toBe(409)
-      expect(secondBuildResponse.json()).toEqual({ error: 'slot_occupied' })
-    },
-  )
-
-  it.runIf(process.env.RUN_DB_TESTS === '1')(
-    'returns 409 when building type already exists in station',
-    async () => {
-      await clearTestDatabase()
-
-      const app = buildTestServer({
-        checkReadiness: async () => {},
-      })
-
-      const startNowResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/session/start-now',
-      })
-      const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
-
-      const firstBuildResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers: {
-          cookie: cookiePair,
-        },
-        payload: {
-          building_type: 'fusion_reactor',
-          slot_index: 1,
-        },
-      })
-      expect(firstBuildResponse.statusCode).toBe(200)
-
-      const secondBuildResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers: {
-          cookie: cookiePair,
-        },
-        payload: {
-          building_type: 'fusion_reactor',
-          slot_index: 2,
-        },
-      })
-
-      expect(secondBuildResponse.statusCode).toBe(409)
-      expect(secondBuildResponse.json()).toEqual({ error: 'building_type_already_exists' })
-    },
-  )
-
-  it.runIf(process.env.RUN_DB_TESTS === '1')(
-    'keeps layout and building rows consistent under concurrent same-slot builds',
-    async () => {
-      await clearTestDatabase()
-
-      const app = buildTestServer({
-        checkReadiness: async () => {},
-      })
-
-      const startNowResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/session/start-now',
-      })
-      const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
-
-      const stationResponse = await app.inject({
-        method: 'GET',
-        url: '/v1/station',
-        headers: {
-          cookie: cookiePair,
-        },
-      })
-      expect(stationResponse.statusCode).toBe(200)
-      const stationId = stationResponse.json<StationSnapshotResponse>().id
-
-      // Both builds wait for a transaction that holds the station lock, then run one after the
-      // other: the second sees the slot taken.
-      const holder = await holdStationLock(stationId)
-      let buildOnePromise: Promise<LightMyRequestResponse>
-      let buildTwoPromise: Promise<LightMyRequestResponse>
-      try {
-        buildOnePromise = app.inject({
-          method: 'POST',
-          url: '/v1/station/buildings',
-          headers: {
-            cookie: cookiePair,
-          },
-          payload: {
-            building_type: 'fusion_reactor',
-            slot_index: 1,
-          },
-        })
-
-        buildTwoPromise = app.inject({
-          method: 'POST',
-          url: '/v1/station/buildings',
-          headers: {
-            cookie: cookiePair,
-          },
-          payload: {
-            building_type: 'life_support',
-            slot_index: 1,
-          },
-        })
-
-        await waitUntilBlockedBy(holder.pid, 2)
-      } finally {
-        await holder.commit()
-      }
-
-      const [buildOneResponse, buildTwoResponse] = await Promise.all([
-        buildOnePromise,
-        buildTwoPromise,
-      ])
-      const responses = [buildOneResponse, buildTwoResponse]
-      const successResponses = responses.filter((response) => response.statusCode === 200)
-      const conflictResponses = responses.filter((response) => response.statusCode === 409)
-
-      expect(successResponses).toHaveLength(1)
-      expect(conflictResponses).toHaveLength(1)
-      expect(conflictResponses[0]?.json()).toEqual({ error: 'slot_occupied' })
-
-      const finalSnapshotResponse = await app.inject({
-        method: 'GET',
-        url: '/v1/station',
-        headers: {
-          cookie: cookiePair,
-        },
-      })
-
-      expect(finalSnapshotResponse.statusCode).toBe(200)
-      const finalSnapshot = finalSnapshotResponse.json<StationSnapshotResponse>()
-      expect(finalSnapshot.buildings).toHaveLength(1)
-      expect(finalSnapshot.buildings[0]).toMatchObject({ slot_index: 1 })
     },
   )
 
@@ -460,20 +130,7 @@ describe('station routes', () => {
       })
       const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
 
-      const buildResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers: {
-          cookie: cookiePair,
-        },
-        payload: {
-          building_type: 'storage',
-          slot_index: 2,
-        },
-      })
-
-      expect(buildResponse.statusCode).toBe(200)
-      const buildingId = buildResponse.json<StationSnapshotResponse>().buildings[0].id
+      const buildingId = await placeBuilding(app, cookiePair, 'storage', 2)
 
       const upgradeResponse = await app.inject({
         method: 'PATCH',
@@ -533,20 +190,7 @@ describe('station routes', () => {
       })
       const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
 
-      const buildResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers: {
-          cookie: cookiePair,
-        },
-        payload: {
-          building_type: 'storage',
-          slot_index: 2,
-        },
-      })
-
-      expect(buildResponse.statusCode).toBe(200)
-      const buildingId = buildResponse.json<StationSnapshotResponse>().buildings[0].id
+      const buildingId = await placeBuilding(app, cookiePair, 'storage', 2)
 
       const firstUpgradeResponse = await app.inject({
         method: 'PATCH',
@@ -598,20 +242,7 @@ describe('station routes', () => {
       })
       const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
 
-      const buildResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers: {
-          cookie: cookiePair,
-        },
-        payload: {
-          building_type: 'storage',
-          slot_index: 2,
-        },
-      })
-
-      expect(buildResponse.statusCode).toBe(200)
-      const buildingId = buildResponse.json<StationSnapshotResponse>().buildings[0].id
+      const buildingId = await placeBuilding(app, cookiePair, 'storage', 2)
 
       const upgradeResponse = await app.inject({
         method: 'PATCH',
@@ -784,20 +415,7 @@ describe('station routes', () => {
       })
       const playerOneCookie = getSessionCookiePair(playerOneStart.headers['set-cookie'])
 
-      const buildResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers: {
-          cookie: playerOneCookie,
-        },
-        payload: {
-          building_type: 'storage',
-          slot_index: 3,
-        },
-      })
-
-      expect(buildResponse.statusCode).toBe(200)
-      const playerOneBuildingId = buildResponse.json<StationSnapshotResponse>().buildings[0].id
+      const playerOneBuildingId = await placeBuilding(app, playerOneCookie, 'storage', 3)
 
       const playerTwoStart = await app.inject({
         method: 'POST',

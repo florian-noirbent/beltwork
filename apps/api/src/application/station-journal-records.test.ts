@@ -10,6 +10,49 @@ function record(entry: StationJournalEntry) {
   return toStationJournalRecord(entry, testGameCatalog)
 }
 
+describe('toStationJournalRecord for buildings', () => {
+  it('records a completed construction with its own event type', () => {
+    expect(
+      toStationJournalRecord(
+        {
+          kind: 'building_construction_completed',
+          occurredAt: AT,
+          buildingId: 'b-1',
+          buildingType: 'life_support',
+        },
+        testGameCatalog,
+      ),
+    ).toEqual({
+      eventType: 'station.building.construction.completed.v1',
+      importance: 'important',
+      description: 'Life Support construction completed!',
+      occurredAt: AT,
+      metadata: { building_type: 'life_support', level: 1 },
+    })
+  })
+
+  it('records a completed upgrade with the level reached', () => {
+    expect(
+      toStationJournalRecord(
+        {
+          kind: 'building_upgrade_completed',
+          occurredAt: AT,
+          buildingId: 'b-1',
+          buildingType: 'storage',
+          level: 2,
+        },
+        testGameCatalog,
+      ),
+    ).toEqual({
+      eventType: 'station.building.upgrade.finalize.v1',
+      importance: 'important',
+      description: 'Storage upgraded to level 2!',
+      occurredAt: AT,
+      metadata: { building_type: 'storage', level: 2 },
+    })
+  })
+})
+
 describe('toStationJournalRecord for trade trips', () => {
   it('writes an arrival with the credits that reached the wallet', () => {
     expect(record({ kind: 'trade_trip_arrived', ...TRIP, releasedCredits: 22_909 })).toEqual({

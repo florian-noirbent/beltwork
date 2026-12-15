@@ -9,7 +9,7 @@ import { processDueDomainEventsOnce } from '../services/domain-events.service.js
 import { STATION_WAKE_EVENT_TYPE } from '../application/ports/station-wake-schedule.js'
 import type { AppServices } from '../types/api.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
-import { buildReactor, buildStorage } from '../test/stationFixtures.js'
+import { buildReactor, buildStorage, insertBuilding } from '../test/stationFixtures.js'
 import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { testGameConfig } from '../test/testGameConfig.js'
@@ -47,34 +47,19 @@ async function startPilot(app: FastifyInstance): Promise<Pilot> {
   return { cookie, stationId: station.json<StationSnapshotResponse>().id }
 }
 
-/** Builds a building at level 1 and returns its id. */
-async function build(
-  app: FastifyInstance,
-  pilot: Pilot,
-  buildingType: string,
-  slotIndex: number,
-): Promise<string> {
-  const response = await app.inject({
-    method: 'POST',
-    url: '/v1/station/buildings',
-    headers: { cookie: pilot.cookie },
-    payload: { building_type: buildingType, slot_index: slotIndex },
-  })
-  expect(response.statusCode, response.body).toBe(200)
-  const id = response
-    .json<StationSnapshotResponse>()
-    .buildings.find((building) => building.building_type === buildingType)?.id
-  if (!id) {
-    throw new Error(`no ${buildingType} in the snapshot`)
-  }
-  return id
+/**
+ * Places a built building at level 1 and returns its id. It skips the build command, which
+ * charges a cost and takes construction time (`routes/station-build.routes.test.ts`).
+ */
+async function place(pilot: Pilot, buildingType: string, slotIndex: number): Promise<string> {
+  return insertBuilding(pilot.stationId, buildingType, slotIndex)
 }
 
 /** A pilot with storage and a refinery at level 1, holding the starting kit (50 metals). */
 async function refineryPilot(app: FastifyInstance): Promise<Pilot & { refineryId: string }> {
   const pilot = await startPilot(app)
   await buildStorage(app, pilot.cookie)
-  return { ...pilot, refineryId: await build(app, pilot, 'refinery', REFINERY_SLOT) }
+  return { ...pilot, refineryId: await place(pilot, 'refinery', REFINERY_SLOT) }
 }
 
 function startProduction(
@@ -294,7 +279,7 @@ describe('production routes', () => {
       await clearTestDatabase()
       const { app, clock } = buildApp()
       const pilot = await refineryPilot(app)
-      const assemblerId = await build(app, pilot, 'assembler', ASSEMBLER_SLOT)
+      const assemblerId = await place(pilot, 'assembler', ASSEMBLER_SLOT)
       // Only enough water for one of the two jobs. The refinery reaches level 2 for coolant cells.
       await setAmount(pilot, 'water', 14)
       await setAmount(pilot, 'polymer_parts', 6)
@@ -334,7 +319,7 @@ describe('production routes', () => {
       await clearTestDatabase()
       const { app, services, clock } = buildApp()
       const pilot = await refineryPilot(app)
-      const assemblerId = await build(app, pilot, 'assembler', ASSEMBLER_SLOT)
+      const assemblerId = await place(pilot, 'assembler', ASSEMBLER_SLOT)
       // Carbon for 250 refinery cycles (about 4.3 hours), feeding a batch of 60 coolant packs.
       await setAmount(pilot, 'carbon_materials', 2_500)
       await setAmount(pilot, 'water', 1_000)
@@ -434,7 +419,7 @@ describe('production routes', () => {
       await clearTestDatabase()
       const { app, services, clock } = buildApp()
       const pilot = await refineryPilot(app)
-      await build(app, pilot, 'mining_docks', 1)
+      await place(pilot, 'mining_docks', 1)
       // A station without a generator launches no rig (ADR-0007, section 10).
       await buildReactor(app, pilot.cookie, 4)
       const station = await readStation(app, pilot)

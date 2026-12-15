@@ -9,7 +9,7 @@ import { testGameConfig } from '../test/testGameConfig.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
 import { processDueDomainEventsOnce } from './domain-events.service.js'
-import { buildLaunchSupport } from '../test/stationFixtures.js'
+import { buildLaunchSupport, placeBuilding } from '../test/stationFixtures.js'
 
 /**
  * The times the mining commands write (roadmap items `P5-01` and `P5-08`): a launch dates its
@@ -37,14 +37,8 @@ describe('mining command times', () => {
       const station = (
         await app.inject({ method: 'GET', url: '/v1/station', headers })
       ).json<StationSnapshotResponse>()
-      const buildResponse = await app.inject({
-        method: 'POST',
-        url: '/v1/station/buildings',
-        headers,
-        payload: { building_type: 'mining_docks', slot_index: 1 },
-      })
+      await placeBuilding(app, cookiePair, 'mining_docks', 1)
       await buildLaunchSupport(app, cookiePair)
-      expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
         .insert(asteroid)

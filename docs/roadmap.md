@@ -1383,6 +1383,34 @@ sink, it needs only the kernel, and `buildings.json` already carries the numbers
   errors (`insufficient_resources`, `prerequisite_not_met`, `construction_queue_full`). The
   buildable list comes from the catalog (`enabled` flag) and replaces `temporaryBuildableBuildings`.
   Each buildable entry in the snapshot carries cost, duration and unmet prerequisites.
+- **As built:** `buildStationBuilding` (`packages/domain/src/station/commands/build.ts`) refuses,
+  in this order, an existing type (`building_type_already_exists`), an occupied slot
+  (`slot_occupied`), the first blocker of `constructionBlockers` (`prerequisite_not_met`, then
+  `construction_queue_full`) and a station that does not hold the cost (`insufficient_resources`,
+  with the missing units, through `resourceShortfall`). On success it takes the cost of level 1
+  from the inventory and adds the building at level 0 with its construction, which finishes
+  `constructionDurationMs(definition, 1)` later. A `max_level_reached` blocker cannot occur for
+  level 1 with a valid config, so the command throws `invalid_level` for it. The service keeps
+  `invalid_slot_index` and `unsupported_building_type`, which now means a building that is not in
+  the catalog or not `enabled`, and throws each refusal as a `StationBuildError`. The three new
+  codes answer `409`. The upgrade route is unchanged until `P2-04`: it still ignores cost and
+  queue, and refuses a building under construction with `building_already_upgrading`. The column
+  `upgrade_started_at` and the aggregate field `upgrade` keep their names and hold the
+  construction timer too; renaming them would take a second migration and touch every reader of
+  the timer for no change in behaviour (`docs/database.md` says so). A finished construction
+  writes its own journal entry: the domain kind `building_construction_completed` and the event
+  type `station.building.construction.completed.v1` ("Life Support construction completed!"),
+  which the journal filter and the web client's labels know. Each buildable entry carries `cost`
+  (`{ resource_key, amount }` lines in config order), `duration_sec` and `unmet_prerequisites`
+  (`{ building_type, level, current_level }`); the list holds the enabled buildings of the
+  catalog in config order. Route tests are in `routes/station-build.routes.test.ts`. API tests of
+  other features no longer build through the route: `test/stationFixtures.ts` places a built
+  building with `placeBuilding` or `insertBuilding`, and sets amounts with
+  `setStationInventory`; `buildStorage`, `buildReactor` and `buildLaunchSupport` (from `P4-03`)
+  place built storage and a built reactor the same way, and the production route tests place
+  their refinery and assembler. Until `P2-07` gives new stations a starter kit that affords more,
+  the starting resources pay for life support only, so a new player cannot reach storage, a
+  reactor, mining docks or a refinery, and launches no rig.
 - **Files:** `packages/domain/src/station/commands/build.ts`, `routes/station.routes.ts`,
   `station.service.ts`, contracts.
 - **Acceptance:** Route tests for each error and the success path, including completion after the

@@ -195,9 +195,9 @@ export const buildingDefinitionSchema = z.strictObject({
   description: textSchema,
   max_level: positiveIntSchema,
   unlock_prereqs: buildingUnlockPrereqsSchema,
-  /** Cost of level 1. Not charged yet. */
+  /** Cost of level 1, which the build command takes. Upgrades are charged from `P2-04`. */
   base_build_cost: resourceQuantityMapSchema,
-  /** Duration of level 1 construction. Not applied yet. */
+  /** Duration of level 1 construction. Upgrades use it from `P2-04`. */
   base_build_time_sec: positiveNumberSchema,
   upgrade_curve: upgradeCurveSchema,
   power_rules: powerRulesSchema,

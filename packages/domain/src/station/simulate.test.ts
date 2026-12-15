@@ -119,7 +119,7 @@ describe('simulateStation', () => {
     expect(
       journal.map((entry) => [
         entry.occurredAt,
-        entry.kind === 'building_upgrade_completed' ? entry.buildingId : entry.kind,
+        'buildingId' in entry ? entry.buildingId : entry.kind,
       ]),
     ).toEqual([
       [5_000, 'b-refinery'],
@@ -385,11 +385,10 @@ describe('upgradeCompletionTerm', () => {
     expect(state.buildings).toEqual([docks, { ...refinery, level: 1, upgrade: null }])
     expect(journal).toEqual([
       {
-        kind: 'building_upgrade_completed',
+        kind: 'building_construction_completed',
         occurredAt: FINISH,
         buildingId: 'b-refinery',
         buildingType: 'refinery',
-        level: 1,
       },
     ])
   })

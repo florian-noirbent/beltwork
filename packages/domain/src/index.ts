@@ -118,6 +118,14 @@ export {
   type StorageRules,
 } from './station/storage.js'
 export {
+  buildStationBuilding,
+  resourceShortfall,
+  type BuildOrder,
+  type BuildRefusal,
+  type BuildResult,
+  type BuildingConstruction,
+} from './station/commands/build.js'
+export {
   buildingDrawW,
   buildingGenerationW,
   essentialDemandWithNewRigW,
@@ -142,6 +150,7 @@ export {
   type ConsumptionRules,
 } from './station/water.js'
 export type {
+  BuildingConstructionCompletedEntry,
   BuildingUpgradeCompletedEntry,
   StationJournalEntry,
   TradeTripArrivedEntry,

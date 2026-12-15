@@ -12,6 +12,9 @@ import type { StationJournalRecord } from './ports/station-journal.js'
  * Turns a journal entry of the station simulation into the row the player reads: its journal
  * event type, importance, text in the catalog's names, and metadata.
  *
+ * A completed construction has the journal event type `station.building.construction.completed.v1`
+ * and the metadata of an upgrade to level 1.
+ *
  * A trade trip writes `station.trade.trip.arrived.v1` when its freighter reaches the hub, with the
  * credits moved from transit to the wallet, and `station.trade.trip.returned.v1` when it is home,
  * with the goods that entered the inventory. The arrival is `info` and is written also when the
@@ -40,6 +43,14 @@ export function toStationJournalRecord(
   catalog: GameCatalog,
 ): StationJournalRecord {
   switch (entry.kind) {
+    case 'building_construction_completed':
+      return {
+        eventType: 'station.building.construction.completed.v1',
+        importance: 'important',
+        description: `${resolveBuildingDisplayName(catalog, entry.buildingType)} construction completed!`,
+        occurredAt: entry.occurredAt,
+        metadata: { building_type: entry.buildingType, level: 1 },
+      }
     case 'building_upgrade_completed':
       return {
         eventType: 'station.building.upgrade.finalize.v1',
