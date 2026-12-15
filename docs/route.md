@@ -204,8 +204,10 @@ coordinates separated by commas, in the order `min_x,min_y,max_x,max_y`, such as
 `GET /v1/map?bbox=0,0,2500,2500`. With it, `stations` and `asteroids` hold only the entries whose
 position lies inside the box, bounds included. Without it, they hold the whole world.
 `world_bounds` is always the whole world. The route answers `400 invalid_payload` when `bbox` does
-not have four values, when a value is not an integer, when a minimum is above its maximum, or when
-the parameter is given more than once.
+not have four values, when a value is not a 32-bit signed integer (the range of the `x` and `y`
+columns), when a minimum is above its maximum, or when the parameter is given more than once. The
+box filters every station alike: the reader's own station is in `stations` only when it lies
+inside the box. Its position is always in `GET /v1/station`.
 
 The route reads the map with one query for the stations, joined to their owners' names, and one
 query for the asteroids, joined to the reader's own scans (`getMapSnapshot` in

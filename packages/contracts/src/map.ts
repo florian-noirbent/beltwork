@@ -20,7 +20,10 @@ export const worldBoundsSchema = z.strictObject({
 
 export type WorldBounds = z.infer<typeof worldBoundsSchema>
 
-/** One integer map coordinate written in a query string, such as `-120`. */
+/**
+ * One integer map coordinate written in a query string, such as `-120`. It must fit a 32-bit
+ * signed integer (`coordinateSchema`).
+ */
 const coordinateTokenSchema = z
   .string()
   .regex(/^-?\d+$/, 'Expected an integer coordinate')
