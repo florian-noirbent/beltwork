@@ -55,12 +55,14 @@ export {
 } from './construction/prerequisites.js'
 export {
   CONSTRUCTION_QUEUE_SLOTS,
+  BUILDING_STATUSES,
   constructionJobCount,
   isConstructionQueueFull,
   type BuildingStatus,
 } from './construction/queue.js'
 export {
   assertStationState,
+  findBuiltStationBuilding,
   findStationBuilding,
   stationBuildingLevels,
   stationBuildingStatus,
