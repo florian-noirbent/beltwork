@@ -238,7 +238,8 @@ npm run db:migrate
 ```
 
 Bring a migrated database to a playable state (today: generate the asteroid belt up to its
-target and create the ledger's treasury, which pays each new player's starting credits). Players
+target, create the ledger's treasury, which pays each new player's starting credits, and schedule
+the hourly event that deletes old idempotency keys). Players
 cannot be created before it has run. Idempotent: it only creates what is missing, so it is safe
 to run again.
 

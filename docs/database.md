@@ -8,8 +8,9 @@ This document describes the current PostgreSQL schema implemented in
 - `npm run db:migrate` applies the pending migrations (Drizzle's migrator, which records them in
   `drizzle.__drizzle_migrations`).
 - A migrated database is empty. `npm run world:bootstrap` makes it playable: today it fills
-  `asteroid` up to `target_non_depleted_asteroids` non-depleted rows and creates the `treasury`
-  row of `accounts`, which pays every new player's starting grant. It only adds what is missing, so
+  `asteroid` up to `target_non_depleted_asteroids` non-depleted rows, creates the `treasury`
+  row of `accounts`, which pays every new player's starting grant, and creates the row of the
+  world-scoped event that deletes old `idempotency_keys`. It only adds what is missing, so
   it is safe to run again; each run replaces the asteroids depleted since the last. Before it has
   run, creating a player fails.
 - `npm run db:reset` drops the `public` and `drizzle` schemas, applies every migration and runs
@@ -40,6 +41,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0009_event_scheduler_hardening.sql` | Creates `domain_event_scope_type` (`station`, `world`) and adds the scope and retry columns of `domain_events` (section `domain_events`). Existing rows take their scope from `station_id`. Replaces the `(due_at, processed_at)` index with the pending-attempt index.                                                                                                                                                                                          |
 | `0010_integer_quantities.sql`        | Turns `station_inventory.amount` into a `bigint` of whole units (ADR-0004) and adds `consumption_remainder` and the two checks of section `station_inventory`. Existing amounts are truncated to whole units and lowered to `9007199254740991` if above it; every remainder starts at 0. No wipe is needed.                                                                                                                                                      |
 | `0011_wallet_ledger.sql`             | Creates `account_kind`, `ledger_entry_kind`, `accounts` and `ledger_entries` ([ADR-0008](adr/0008-currency-and-ledger.md)), with the triggers `ledger_entries_append_only` and `ledger_entries_balanced_transaction` and their functions. Existing players get no wallet (roadmap section 3.8): the wallet routes answer `404 wallet_not_found` for them. No wipe is needed; a database that should give every player a wallet is reset with `npm run db:reset`. |
+| `0012_idempotency_keys.sql`          | Creates `idempotency_keys` (section `idempotency_keys`). No wipe is needed. The cleanup event is created by the next `npm run world:bootstrap`; until then no key is deleted.                                                                                                                                                                                                                                                                                    |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -58,8 +60,8 @@ three:
   still part of the money supply, and the ledger refuses any movement on an account without an
   owner.
 
-Deleting a player therefore deletes their station, sessions, identities, scans and journal
-entries, and everything that belongs to the station, and keeps their accounts. Logout deletes a
+Deleting a player therefore deletes their station, sessions, identities, scans, journal entries
+and idempotency keys, and everything that belongs to the station, and keeps their accounts. Logout deletes a
 guest player that has no email and no password this way, in a transaction that takes the station
 lock first (see "Row locks").
 
@@ -85,11 +87,14 @@ clause.
   waits for the station lock. `FOR UPDATE` would make it wait.
 - **What it covers.** The station lock covers the rows the station owns: `station_buildings`,
   `station_inventory`, its `mining_operations`, its `domain_events`, its
-  `player_journal_entries`, and its player's `wallet` and `transit` rows of `accounts`. Commands
+  `player_journal_entries`, its player's `wallet` and `transit` rows of `accounts`, and its
+  player's `idempotency_keys`. Commands
   and event handlers change these rows only while they hold the station lock. The exceptions are
   the creation of a station, which inserts its starting rows and opens its player's accounts
-  without the lock, and the deletion of a player, which removes everything by cascade. The database does not enforce the rule for inserts; the code and the
-  concurrency tests do.
+  without the lock, the deletion of a player, which removes everything by cascade, and the cleanup
+  of old idempotency keys, a world-scoped event that deletes keys no command writes any more
+  (section `idempotency_keys`). The database does not enforce the rule for inserts; the code and
+  the concurrency tests do.
 - **Lock order.** A transaction takes its locks in this order and never goes back up the list:
   the station row (at most one), that station's `domain_events` rows (`claimDomainEventRow`),
   `mining_operations` rows (`lockMiningOperationRow`), then `asteroid` rows (`lockAsteroidRow`),
@@ -432,22 +437,22 @@ Key constraints:
   `scope_id`; a `world` row has neither
 - Check `domain_events_attempts_non_negative_chk`: `attempts >= 0`
 
-| Column            | Type                      | Description                                                                                                                                    |
-| ----------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`              | `uuid`                    | Event id.                                                                                                                                      |
-| `station_id`      | `uuid \| null`            | Station of a station-scoped event, `null` for a world-scoped one. Deletes the event with its station.                                          |
-| `scope_type`      | `domain_event_scope_type` | `station` or `world`: which lock the processor takes before it claims the row.                                                                 |
-| `scope_id`        | `uuid \| null`            | Id of the row the scope names: the station id, or `null` for the world scope.                                                                  |
-| `event_type`      | `text`                    | Versioned event type, such as `station.mining.rig.arrived.v1`.                                                                                 |
-| `payload_json`    | `jsonb`                   | Event payload. Default `{}`.                                                                                                                   |
-| `idempotency_key` | `text`                    | Unique key: `station.wake.v1:<station id>` for a wake row, otherwise built from the change, the target row id and the start time of its phase. |
-| `due_at`          | `timestamptz`             | Time at which the event applies. Every attempt runs with it as its effective time.                                                             |
-| `processed_at`    | `timestamptz \| null`     | Never set yet. The processor only runs rows where it is `null`, and the wake upsert resets it.                                                 |
-| `attempts`        | `integer`                 | Failed attempts so far. Default `0`.                                                                                                           |
-| `last_error`      | `text \| null`            | Message of the last failure, cut to 2000 characters.                                                                                           |
-| `next_attempt_at` | `timestamptz \| null`     | Time of the next attempt after a failure. `null` means at `due_at`.                                                                            |
-| `failed_at`       | `timestamptz \| null`     | Time at which the event was parked after its last allowed attempt failed.                                                                      |
-| `created_at`      | `timestamptz`             | Creation timestamp.                                                                                                                            |
+| Column            | Type                      | Description                                                                                                                                                                                                           |
+| ----------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`              | `uuid`                    | Event id.                                                                                                                                                                                                             |
+| `station_id`      | `uuid \| null`            | Station of a station-scoped event, `null` for a world-scoped one. Deletes the event with its station.                                                                                                                 |
+| `scope_type`      | `domain_event_scope_type` | `station` or `world`: which lock the processor takes before it claims the row.                                                                                                                                        |
+| `scope_id`        | `uuid \| null`            | Id of the row the scope names: the station id, or `null` for the world scope.                                                                                                                                         |
+| `event_type`      | `text`                    | Versioned event type, such as `station.mining.rig.arrived.v1`.                                                                                                                                                        |
+| `payload_json`    | `jsonb`                   | Event payload. Default `{}`.                                                                                                                                                                                          |
+| `idempotency_key` | `text`                    | Unique key: `station.wake.v1:<station id>` for a wake row, the event type for the one row of `world.idempotency_keys.cleanup.v1`, otherwise built from the change, the target row id and the start time of its phase. |
+| `due_at`          | `timestamptz`             | Time at which the event applies. Every attempt runs with it as its effective time.                                                                                                                                    |
+| `processed_at`    | `timestamptz \| null`     | Never set yet. The processor only runs rows where it is `null`, and the wake upsert resets it.                                                                                                                        |
+| `attempts`        | `integer`                 | Failed attempts so far. Default `0`.                                                                                                                                                                                  |
+| `last_error`      | `text \| null`            | Message of the last failure, cut to 2000 characters.                                                                                                                                                                  |
+| `next_attempt_at` | `timestamptz \| null`     | Time of the next attempt after a failure. `null` means at `due_at`.                                                                                                                                                   |
+| `failed_at`       | `timestamptz \| null`     | Time at which the event was parked after its last allowed attempt failed.                                                                                                                                             |
+| `created_at`      | `timestamptz`             | Creation timestamp.                                                                                                                                                                                                   |
 
 Current runtime behavior:
 
@@ -466,8 +471,11 @@ Current runtime behavior:
   arrival and the rig return of a recall, and the mining handlers insert the end of mining and the
   other rig returns. Rows of `station.building.upgrade.finalize.v1`, which the upgrade command
   inserted before the wake row existed, are still handled until none is left; nothing inserts
-  them any more. All of these are station-scoped. No world-scoped event type exists yet; the
-  processor supports them for the items that add one.
+  them any more. All of these are station-scoped.
+- The one world-scoped row is `world.idempotency_keys.cleanup.v1`, whose `idempotency_key` is its
+  event type. The world bootstrap inserts it with `ON CONFLICT DO NOTHING`, due at once. Its
+  handler deletes the old `idempotency_keys` and moves the row one hour after its `due_at`
+  (section `idempotency_keys`). Its payload is `{}`.
 - A row is pending while `processed_at` and `failed_at` are both `null`. A pending row is
   processed once its next attempt (`next_attempt_at`, or `due_at` before any failure) is at or
   before the clock time.
@@ -616,3 +624,41 @@ Key constraints:
 | `expires_at`    | `timestamptz`         | Creation time plus 30 days. An expired session is not accepted.            |
 | `revoked_at`    | `timestamptz \| null` | Logout time. A revoked session is not accepted.                            |
 | `last_seen_at`  | `timestamptz \| null` | Time of the last request that resolved this session.                       |
+
+### `idempotency_keys`
+
+Purpose: the response of each idempotent command a player sent with an `Idempotency-Key` header
+(`docs/route.md`, section 1.9), so that a repeated request gets the same response and the command
+runs once. Added by migration `0012_idempotency_keys.sql`.
+
+Key constraints:
+
+- Primary key: `(player_id, key)`, named `idempotency_keys_pkey`
+- Foreign key: `player_id -> players.id`
+- Index `idempotency_keys_created_at_idx` on `created_at`, for the cleanup
+- Check `idempotency_keys_key_length_chk`: `key` has 1 to 255 characters
+
+| Column          | Type          | Description                                                                                                                                        |
+| --------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `player_id`     | `uuid`        | Player who sent the key.                                                                                                                           |
+| `key`           | `text`        | The `Idempotency-Key` header, as sent.                                                                                                             |
+| `route`         | `text`        | Route of the command, `"<METHOD> <path pattern>"`, such as `POST /v1/mining/operations`.                                                           |
+| `request_hash`  | `text`        | SHA-256 (hex) of the route and of the parsed path parameters, query and body. A request with the same key and another hash is refused.             |
+| `response_body` | `json`        | The `200` body sent for the command. `json`, not `jsonb`, so that the text keeps its key order and a replay sends the same bytes.                  |
+| `created_at`    | `timestamptz` | Effective time of the command (the clock time of the request), not the database's `now()`. The cleanup compares it with the `due_at` of its event. |
+
+Current runtime behavior:
+
+- A command reads the key and, when it is unused, writes the row in its own transaction, after it
+  has taken the station lock of the player's station (`DrizzleIdempotencyKeys`,
+  `apps/api/src/infra/idempotency-keys.ts`). The row therefore exists exactly when the command
+  committed: a refused command rolls it back with everything else. The station lock covers the
+  player's keys (section "Row locks"), so the insert never meets a conflict; were that rule broken,
+  the primary key would refuse the second row.
+- No status is stored: only a command that succeeded writes a row, and success is always `200`.
+- The world-scoped event `world.idempotency_keys.cleanup.v1` deletes the rows whose `created_at`
+  is more than `IDEMPOTENCY_KEY_RETENTION_HOURS` (24 by default) before its `due_at`, then moves its
+  own row one hour later. It holds no station lock. The rows it deletes are locked by no command:
+  a command only reads a key without a lock and inserts a key it found unused, so the delete waits
+  for nobody, and a command that reads a key while it is deleted either replays it or finds it
+  gone.

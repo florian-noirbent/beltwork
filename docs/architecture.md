@@ -247,12 +247,15 @@ each status code it sends. `docs/route.md` names the contract and schemas of eve
      The type of `registerContractRoute` only accepts this option on a contract that declares
      that response. The handler gets the session as `input.auth`, typed and never `null`.
   2. Input: `parseRouteInputs` (`http/validation.ts`) parses the inputs the contract declares, in
-     the order `params`, `query`, `body`. Any failure throws `ApiError('invalid_payload')`
-     (`400`) whose `details` are the Zod issues of every invalid input, in that order. Inputs the
-     contract does not declare are not read.
+     the order `params`, `query`, `body`, and on a contract marked `idempotent`,
+     `readIdempotencyKey` (`http/idempotency.ts`) then reads the `Idempotency-Key` header
+     (section 4.16). Any failure throws `ApiError('invalid_payload')` (`400`) whose `details` are
+     the Zod issues of every invalid input, in that order. Inputs the contract does not declare
+     are not read.
 - Handlers: `ContractRouteHandler<Route, Auth>` receives `(request, reply, input)`, where `input`
-  holds the parsed `params`, `query` and `body` (`RouteInputs<Route>`) and the session as
-  `auth`. Its return type is the `200` body of the contract or a reply already sent:
+  holds the parsed `params`, `query` and `body` (`RouteInputs<Route>`), the session as
+  `auth`, and, on an `idempotent` route, the request's key as `idempotency` (an
+  `IdempotentRequest`, or `null` without the header; `undefined` on other routes). Its return type is the `200` body of the contract or a reply already sent:
   `reply.code(503).send(body)` only compiles with a body of the 503 schema, and returning an error
   body without its status does not compile (`http/contract-route.test.ts` holds
   `@ts-expect-error` cases for both). Handlers send errors by throwing an `ApiError`, not with
@@ -466,6 +469,8 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   (`true` or `false`, in any case; anything else is refused) turns the API's own domain event
   agent on or off. Not set, it is `true` in development and `false` in test and production.
   `DOMAIN_EVENTS_POLL_INTERVAL_MS` (default 10000) is the agent's poll interval, wherever it runs.
+  `IDEMPOTENCY_KEY_RETENTION_HOURS` (a whole number of hours, default 24) is how long the response
+  of an idempotent command is kept for its key (section 4.16).
   `METRICS_TOKEN` is the bearer token of `GET /metrics`, and `WORKER_METRICS_PORT` (1 to 65535,
   unset by default) turns on the worker's metrics server (section 4.14).
 - Production refusals (`NODE_ENV=production`): the default `SESSION_COOKIE_SECRET` (it is public),
@@ -511,7 +516,7 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
 - World bootstrap: `bootstrapWorld` (`services/world-bootstrap.service.ts`) runs each step that
   makes the world playable. Each step creates only what is missing and never changes player data,
   so running it twice leaves the same world as running it once (`world-bootstrap.service.test.ts`).
-  It has two steps. The first, `topUpAsteroidBelt` (`services/asteroid-belt.service.ts`), tops the
+  It has three steps. The first, `topUpAsteroidBelt` (`services/asteroid-belt.service.ts`), tops the
   non-depleted asteroids up to `target_non_depleted_asteroids` of `gameconfig/map.json`, with the
   pure placement of `map/asteroid-spawn.ts`, which keeps every new asteroid at least
   `min_hub_distance` from the hubs. It runs in one transaction holding a PostgreSQL advisory
@@ -521,8 +526,11 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
   (`services/system-accounts.service.ts`), creates the ledger's treasury when it is missing
   (section 4.15); the unique index `accounts_treasury_unique_idx` keeps the world at one even when
   two runs overlap. A new player's starting grant is paid from the treasury, so a database where
-  the bootstrap has not run cannot create players. Both steps take the database, and the belt the
-  catalog too (`Pick<AppServices, 'db' | 'catalog'>`).
+  the bootstrap has not run cannot create players. The third,
+  `ensureIdempotencyKeysCleanupScheduled` (`services/idempotency-keys-cleanup.service.ts`),
+  inserts the row of the world-scoped event that deletes old idempotency keys (section 4.16) when it
+  is missing; its fixed `idempotency_key` keeps the world at one. Every step takes the database,
+  and the belt the catalog too (`Pick<AppServices, 'db' | 'catalog'>`).
 - Reset: `resetDatabaseSchema` (`db/reset.ts`) drops the `public` and `drizzle` schemas and
   applies every migration again. Its guard, `assertDatabaseResetAllowed`, always refuses
   `NODE_ENV=production`, and refuses a database host other than `localhost`, `127.0.0.1` or `::1`
@@ -643,9 +651,10 @@ no station lock and must never take one (ADR-0003, section 5): `withStationLock`
 transaction that claimed a world-scoped event, and the throw counts as a failed attempt. Inserts
 take their scope columns from `stationEventScope(stationId)` or `WORLD_EVENT_SCOPE`
 (`services/domain-events/event-scope.ts`).
-Today every event type is station-scoped. The weekly contract opening (`P6-16`), the belt top-up
-(`P5-04`) and the cleanup of idempotency keys (`P1-10`) will be the first world-scoped ones. A row
-whose handler has the other scope is logged and deleted.
+The cleanup of idempotency keys, `world.idempotency_keys.cleanup.v1` (section 4.16), is the one
+world-scoped event type today; the weekly contract opening (`P6-16`) and the belt top-up (`P5-04`)
+will follow. Every other event type is station-scoped. A row whose handler has the other scope is
+logged and deleted.
 
 **Claiming an event.** The processor reads the event's scope and `station_id` without a lock: they
 never change. For a station-scoped event it opens the transaction, takes the station lock with
@@ -1219,6 +1228,55 @@ supply is the opening supply plus the faucets minus the sinks (`infra/ledger.pro
 checks it, with the other invariants, over random sequences of posts on a real database). The
 API's metrics read it from the first entry to now on each scrape (section 4.14).
 
+### 4.16 Idempotent Commands
+
+Roadmap item `P1-10`, for the rule of the roadmap's section 3.7: a command a player may need to
+send again takes an idempotency key. `docs/route.md`, section 1.9, describes the behaviour seen
+over HTTP, and `docs/database.md` the table `idempotency_keys`.
+
+| Layer       | Where                                                                                                        | What                                                                                                                                                            |
+| ----------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Contracts   | `packages/contracts/src/idempotency.ts`, `route.ts`, `errors.ts`                                             | `idempotent: true` on a route contract, `IDEMPOTENCY_KEY_HEADER`, `idempotencyKeySchema`, and `422 idempotency_key_reused` (`idempotencyKeyReusedErrorSchema`). |
+| HTTP        | `http/idempotency.ts`, `http/contract-route.ts`                                                              | Reads and checks the header, computes the request fingerprint (`idempotentRequestHash`), and gives the handler an `IdempotentRequest` as `input.idempotency`.   |
+| Application | `application/idempotent-command.ts`                                                                          | `settleStationOfPlayerIdempotently`: the settle of a player's station with the key read and stored in its transaction; `IdempotencyKeyReusedError`.             |
+| Port        | `application/ports/idempotency-keys.ts`                                                                      | `IdempotencyKeys` (`find`, `save`, `deleteCreatedBefore`).                                                                                                      |
+| Adapter     | `infra/idempotency-keys.ts`                                                                                  | `DrizzleIdempotencyKeys`, over `idempotency_keys`, as `services.idempotencyKeys`.                                                                               |
+| Cleanup     | `services/idempotency-keys-cleanup.service.ts`, `domain-events/handlers/idempotency-keys-cleanup.handler.ts` | The bootstrap step that schedules `world.idempotency_keys.cleanup.v1`, and its world-scoped handler.                                                            |
+
+**A command with a key.** A route whose contract is `idempotent` passes `input.idempotency` to its
+service, which calls `settleStationOfPlayerIdempotently` instead of `settleStationOfPlayer`
+(`idempotentSettleDeps`, `services/station-settlement.ts`). Without a key it is
+`settleStationOfPlayer`. With one, in one transaction, it finds the player's station, takes the
+station lock, and reads the key. A key stored with the same request fingerprint answers with the
+stored body and runs nothing: no settle, no command. A key stored with another fingerprint throws
+`IdempotencyKeyReusedError` (`422`). An unused key runs the settle and `andThen`, and stores the
+body that `andThen` returned under the key before the commit. The second `lockStation` of the settle
+waits for nothing. The four station and mining commands use it today; a later command route does
+from its first version.
+
+**Concurrency.** The keys of a player are covered by the station lock ([ADR-0003](adr/0003-station-settlement.md),
+section 5, "Idempotency keys"): the read and the insert both run under it, so two requests with
+one key run one after the other, and the second replays the first. The key rows take no lock of
+their own. A refused command rolls back its key with everything else, so only successes are stored
+and no status column is needed.
+
+**Replay.** The body is stored in a `json` column, which keeps its text, and is checked against the
+route's `200` schema before it is sent again, unchanged, so a replay sends the same bytes as the
+first response. A stored body that no longer matches the schema (a contract changed within the
+retention) answers `500`.
+
+**Fingerprint.** `idempotentRequestHash` is the SHA-256 of `canonicalJson` (object keys sorted) of
+the method and path pattern and the parsed `params`, `query` and `body`. The parsed inputs are
+used, not the raw body, so a field the schema drops or a different key order does not make another
+request.
+
+**Cleanup.** `world.idempotency_keys.cleanup.v1` has one row, inserted by the world bootstrap.
+Its handler deletes the keys created more than `IDEMPOTENCY_KEY_RETENTION_HOURS` (24 by default,
+`env-schema.ts`) before its `due_at`, and moves its row one hour (`IDEMPOTENCY_KEYS_CLEANUP_INTERVAL_MS`)
+after its `due_at`, with its processing columns reset. It reads no clock (section 4.10): after a
+worker outage the missed runs follow one another on the next polls. It holds no station lock and
+waits for no command, since no command locks or writes an old key.
+
 ## 5. Persistence and Data Ownership
 
 Current ownership summary:
@@ -1234,6 +1292,7 @@ Current ownership summary:
 - Sessions and Google identities: `sessions`, `player_identities`
 - Credits: `accounts` (one balance per wallet, transit or system account) and `ledger_entries`
   (the append-only postings that make up each balance)
+- Responses of idempotent commands: `idempotency_keys` (one row per player and key, section 4.16)
 
 Event processing ownership:
 
@@ -1359,6 +1418,12 @@ save only pure code runs, which is what the repository's `save` relies on.
 `beltwork_station_settle_duration_seconds` (section 4.14), which records every settle by trigger
 and result. `application/settle-station.test.ts` tests the use case against in-memory ports, and
 `services/settle-station.test.ts` against Postgres through the routes and the processor.
+
+The station and mining commands do not call `settleStationOfPlayer` directly but
+`settleStationOfPlayerIdempotently` (`application/idempotent-command.ts`, section 4.16), which is
+`settleStationOfPlayer` for a request without an `Idempotency-Key`. With a key it takes the
+station lock itself, reads the key before the settle, and stores the response after `andThen`, in
+the same transaction.
 
 ## 7. Future Work (Not Implemented Yet)
 

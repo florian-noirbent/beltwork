@@ -1273,8 +1273,32 @@ taken before the station lock would be the reverse of the order in which the exi
   deleted by a world-scoped event (enabled by `P1-04`). Apply it first to
   `POST /v1/mining/operations`. Later command routes (build, production, trade trips) use it
   from their first PR.
-- **Files:** `db/schema.ts`, migration, new `apps/api/src/http/idempotency.plugin.ts`,
-  `routes/mining.routes.ts`, contracts (error code), `docs/route.md`, `docs/database.md`.
+- **As built:** the header is optional, and it is applied to all four commands that exist
+  (build, upgrade, mining launch and recall), since each already runs inside the settle of
+  `P1-07b`. A contract marks such a route `idempotent: true`, and the contract then declares
+  `422 idempotency_key_reused` (`routes.test.ts` checks both ways). The header is read by
+  `registerContractRoute` beside the other inputs, after the session, instead of a Fastify plugin,
+  so a missing session still answers `401` first and an invalid key is one more issue of
+  `400 invalid_payload`; `http/idempotency.ts` reads it and computes the request fingerprint, the
+  SHA-256 of the canonical JSON of the route and the parsed inputs. The use case is
+  `settleStationOfPlayerIdempotently` (`application/idempotent-command.ts`) over the new port
+  `IdempotencyKeys` (adapter `infra/idempotency-keys.ts`): it takes the station lock, reads the
+  key, replays or refuses before any settle, and otherwise stores the response after the command in
+  the same transaction. The keys of a player are covered by the station lock, so they take no
+  place in the lock order of ADR-0003, which is amended to say so. The table has no status column:
+  a refused command rolls back its row, so only `200` responses are stored. The body is a `json`
+  column, so a replay sends the same bytes. The cleanup event is `world.idempotency_keys.cleanup.v1`,
+  the first world-scoped event type: the world bootstrap creates its one row, and it runs hourly
+  and deletes keys older than `IDEMPOTENCY_KEY_RETENTION_HOURS` (24 by default). The web client
+  (`contractClient.ts`) sends a new key with each idempotent command and sends it again with the
+  same key after a network failure or a `502`, `503` or `504`. Migration `0012_idempotency_keys`.
+- **Files:** `db/schema.ts`, migration, `http/idempotency.ts`, `http/contract-route.ts`,
+  `application/idempotent-command.ts`, `application/ports/idempotency-keys.ts`,
+  `infra/idempotency-keys.ts`, `services/idempotency-keys-cleanup.service.ts`, the cleanup handler,
+  `world-bootstrap.service.ts`, `env-schema.ts`, the station and mining routes and services,
+  contracts (`idempotency.ts`, route flag, error code), `apps/web/src/api/contractClient.ts`,
+  `docs/route.md`, `docs/database.md`, `docs/architecture.md` (section 4.16),
+  `docs/web_architecture.md`, ADR-0003.
 - **Acceptance:** Route tests: a replayed launch creates one operation and returns the same body;
   two concurrent requests with one key create one operation; a reused key with another body is
   refused; cleanup removes old rows only.

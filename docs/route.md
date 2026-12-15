@@ -17,10 +17,11 @@ Every route handles a request in the same order:
    1.2). Over budget, it answers `429 rate_limited`, before the session or any input is read.
 2. A route that returns `401 unauthorized` checks the session cookie next. Without a valid
    session it answers `401 unauthorized`, even when the inputs are also invalid.
-3. The inputs the contract declares are validated in the order path parameters, query, body.
-   When any is invalid the route answers `400 invalid_payload`, and `details` lists the issues of
-   every invalid input, in that order. With a single invalid input, `details` holds exactly the Zod
-   issues of that input. Inputs a route does not declare are ignored.
+3. The inputs the contract declares are validated in the order path parameters, query, body,
+   then, on an idempotent command (section 1.9), the `Idempotency-Key` header. When any is invalid
+   the route answers `400 invalid_payload`, and `details` lists the issues of every invalid input,
+   in that order. With a single invalid input, `details` holds exactly the Zod issues of that
+   input. Inputs a route does not declare are ignored.
 4. The handler runs and answers `200`, or one of the other statuses its contract declares. The
    only status below `400` other than `200` is the `304` of a conditional `GET` (section 1.7).
 
@@ -99,13 +100,15 @@ single detail `{ "message": "email and password must be provided together" }`.
 ## 1.3 Station
 
 Contracts: `apiRoutes.station` (`packages/contracts/src/station.ts`). Every route returns
-`401 unauthorized` without a session. Every `200` body is `stationSnapshotResponseSchema`.
+`401 unauthorized` without a session. Every `200` body is `stationSnapshotResponseSchema`. The two
+commands, `createBuilding` and `upgradeBuilding`, are idempotent: they take an optional
+`Idempotency-Key` header and also return `422 idempotency_key_reused` (section 1.9).
 
-| Method  | Path                                | Contract          | Purpose                                              | Input schemas                                                                    | Errors                                                                                                                                                 |
-| ------- | ----------------------------------- | ----------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET`   | `/v1/station`                       | `getStation`      | Settle the station and return its snapshot.          | none                                                                             | `404 station_not_found`                                                                                                                                |
-| `POST`  | `/v1/station/buildings`             | `createBuilding`  | Build in an empty slot (free and instant for now).   | body `createStationBuildingRequestSchema`                                        | `400 invalid_payload \| unsupported_building_type \| invalid_slot_index`, `404 station_not_found`, `409 slot_occupied \| building_type_already_exists` |
-| `PATCH` | `/v1/station/buildings/:buildingId` | `upgradeBuilding` | Start an upgrade (free, completes after 60 seconds). | params `stationBuildingParamsSchema`, body `upgradeStationBuildingRequestSchema` | `400 invalid_payload`, `404 station_not_found \| building_not_found`, `409 building_already_upgrading`                                                 |
+| Method  | Path                                | Contract          | Purpose                                              | Input schemas                                                                    | Errors                                                                                                                                                                               |
+| ------- | ----------------------------------- | ----------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET`   | `/v1/station`                       | `getStation`      | Settle the station and return its snapshot.          | none                                                                             | `404 station_not_found`                                                                                                                                                              |
+| `POST`  | `/v1/station/buildings`             | `createBuilding`  | Build in an empty slot (free and instant for now).   | body `createStationBuildingRequestSchema`                                        | `400 invalid_payload \| unsupported_building_type \| invalid_slot_index`, `404 station_not_found`, `409 slot_occupied \| building_type_already_exists`, `422 idempotency_key_reused` |
+| `PATCH` | `/v1/station/buildings/:buildingId` | `upgradeBuilding` | Start an upgrade (free, completes after 60 seconds). | params `stationBuildingParamsSchema`, body `upgradeStationBuildingRequestSchema` | `400 invalid_payload`, `404 station_not_found \| building_not_found`, `409 building_already_upgrading`, `422 idempotency_key_reused`                                                 |
 
 Every route of this section settles the station before it answers (ADR-0003): in one transaction
 it locks the station, brings it to the clock time, applies the command if there is one, saves the
@@ -289,12 +292,14 @@ asteroid template (left out when the template is no longer in the config).
 ## 1.5 Mining
 
 Contracts: `apiRoutes.mining` (`packages/contracts/src/mining.ts`). Both routes return
-`401 unauthorized` without a session, and answer with `stationSnapshotResponseSchema`.
+`401 unauthorized` without a session, and answer with `stationSnapshotResponseSchema`. Both are
+idempotent: they take an optional `Idempotency-Key` header and also return
+`422 idempotency_key_reused` (section 1.9).
 
-| Method  | Path                                 | Contract          | Purpose                                    | Input schemas                                                                   | Errors                                                                                                                      |
-| ------- | ------------------------------------ | ----------------- | ------------------------------------------ | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `POST`  | `/v1/mining/operations`              | `startOperation`  | Send a mining rig to an asteroid.          | body `startMiningOperationRequestSchema`                                        | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found`, `409 no_available_mining_rig`                         |
-| `PATCH` | `/v1/mining/operations/:operationId` | `recallOperation` | Recall a rig that is flying out or mining. | params `miningOperationParamsSchema`, body `recallMiningOperationRequestSchema` | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found \| operation_not_found`, `409 operation_not_recallable` |
+| Method  | Path                                 | Contract          | Purpose                                    | Input schemas                                                                   | Errors                                                                                                                                                    |
+| ------- | ------------------------------------ | ----------------- | ------------------------------------------ | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST`  | `/v1/mining/operations`              | `startOperation`  | Send a mining rig to an asteroid.          | body `startMiningOperationRequestSchema`                                        | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found`, `409 no_available_mining_rig`, `422 idempotency_key_reused`                         |
+| `PATCH` | `/v1/mining/operations/:operationId` | `recallOperation` | Recall a rig that is flying out or mining. | params `miningOperationParamsSchema`, body `recallMiningOperationRequestSchema` | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found \| operation_not_found`, `409 operation_not_recallable`, `422 idempotency_key_reused` |
 
 `POST /v1/mining/operations` takes `{ "asteroid_id": "<uuid>" }`. `PATCH
 /v1/mining/operations/:operationId` takes `{ "action": "recall" }`. On recall,
@@ -410,6 +415,46 @@ is not shown.
 Both routes answer `404 wallet_not_found` for a player who has no wallet: a player created before
 migration `0011_wallet_ledger` (roadmap section 3.8). Every player created since has one.
 
+## 1.9 Idempotent Commands
+
+A command a client may need to send again, because it does not know whether the first request ran
+(the connection dropped, a proxy answered `504`), is marked `idempotent: true` in its contract.
+Today these are `POST /v1/station/buildings`, `PATCH /v1/station/buildings/:buildingId`,
+`POST /v1/mining/operations` and `PATCH /v1/mining/operations/:operationId`. Each later command
+route is idempotent from its first version (roadmap, section 3.7).
+
+Such a route reads the optional `Idempotency-Key` header (`IDEMPOTENCY_KEY_HEADER`,
+`packages/contracts/src/idempotency.ts`): 1 to 255 visible ASCII characters, with no space
+(`idempotencyKeySchema`). The client chooses a new key for each command it means to run once, and
+sends the same key only to repeat that command. An invalid key answers `400 invalid_payload`, with
+the path `["headers", "idempotency-key"]` in `details`. Without the header the command runs as on
+any other route. Other routes ignore the header.
+
+A key belongs to the player of the session. The API identifies the request a key was sent with by
+a fingerprint: the SHA-256 of the method, the path pattern, and the path parameters, query and body
+as the contract parsed them, in a canonical JSON with sorted keys
+(`apps/api/src/http/idempotency.ts`). In the transaction of the command, after it has taken the
+station lock (ADR-0003):
+
+- A key the player has not used runs the command. When it succeeds, its `200` body is stored under
+  the key in the same transaction (`idempotency_keys`, `docs/database.md`).
+- A key stored with the same fingerprint answers `200` with the stored body, byte for byte, and
+  runs nothing: the station is neither settled nor changed, so the body shows the station as it was
+  after the first request.
+- A key stored with another fingerprint (another route, other path parameters or another body)
+  answers `422 idempotency_key_reused` and runs nothing.
+
+Two requests with one key that arrive together wait for each other on the station lock, and the
+second finds the key of the first. A command that answers an error stores nothing, because its
+transaction rolls back: the key stays unused, and a request that repeats it runs the command
+again. The API keeps a key for `IDEMPOTENCY_KEY_RETENTION_HOURS` (24 by default) after its command
+ran; the hourly cleanup event deletes it after that time (`docs/architecture.md`, section 4.16), so
+a key may be honoured for up to an hour longer. A key sent again after it was deleted runs the
+command again.
+
+The web client sends a new key with each command and repeats the request with the same key after
+a network failure or a `502`, `503` or `504` (`docs/web_architecture.md`, section 7.4).
+
 ## 2. Frontend Route Contract (Implemented)
 
 | Path         | Auth Required | Purpose                                               |
@@ -484,6 +529,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `building_already_upgrading`   | `409`  | The building is already upgrading                                                   |
 | `no_available_mining_rig`      | `409`  | The station has no free mining rig                                                  |
 | `operation_not_recallable`     | `409`  | The mining operation is already returning                                           |
+| `idempotency_key_reused`       | `422`  | The player used the `Idempotency-Key` for another request (section 1.9)             |
 | `payload_too_large`            | `413`  | The body is larger than Fastify's body limit (1 MiB)                                |
 | `unsupported_media_type`       | `415`  | The body's content type has no parser (the API reads JSON and plain text)           |
 | `rate_limited`                 | `429`  | The client used its budget on the rate-limited routes (section 1.2)                 |
