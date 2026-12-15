@@ -110,12 +110,14 @@ factory does in ADR-0006.
 
 ### 3. Integer figures
 
-Every figure of a building is computed at its level from config and rounded once, half up, to a
-whole number:
+Every figure is computed from config once and stored as a whole number:
 
-- power in watts (W), from the kW values of config;
-- heat in thousandths of a heat unit per second (mhps), from the `hps` values of config;
-- volume in cubic centimetres (cm3), from the m3 values of config (section 8).
+- power in watts (W), from the kW values of config, computed at the building's level and rounded
+  half up;
+- heat in thousandths of a heat unit per second (mhps), from the `hps` values of config, computed
+  at the building's level and rounded half up;
+- volume in cubic centimetres (cm3), from the m3 values of config. A resource's volume must already
+  be a whole number of cm3, and the capacity is rounded down (section 8).
 
 Sums and factors are then integer arithmetic, so two settles of the same state always agree, and
 the factors are whole thousandths that the UI shows as they are.
@@ -234,7 +236,7 @@ never owed.
 The reactor and life support burn from the same water, so they run dry at the same instant, and
 while life support is built a dry station's factories run at the floor whatever the reactor
 baseline. The baseline therefore matters for the power gauge and for the mining launch check of
-section 10, and that check is what makes it guarantee a recovery.
+section 10, and that check is what makes it guarantee that power never prevents a recovery.
 
 ### 7. The station efficiency factor
 
@@ -312,8 +314,11 @@ above `W_max`, and the instant is the first millisecond at which `floor(F' / 1 0
 fits_at = t0 + floor((F - (W_max + 1) * 1 000 000) / B) + 1
 ```
 
-With several consumed resources, the earliest of their instants is used, and it is computed again
-from the state at that instant if the station is still over capacity. Today only water is consumed.
+Today only water is consumed, so this formula is the whole computation. With several consumed
+resources the formula for one resource is not enough, because they bring the use down together: use
+falls each time one of them loses a whole unit, and the fits instant is the first of those instants
+at which the use is at most the capacity. The item that adds a second consumed resource implements
+that search.
 
 ### 9. Instants and order
 
@@ -338,7 +343,8 @@ below the **essential demand** that it would have with the new rig away. The ess
 the demand of section 4 without the factories: the draw of every building that is not a factory,
 with the rig dock active, and, from `P5-07`, the draw of every rig away including the new one.
 
-Config guarantees that a dry station can always launch one rig: `P4-03` adds a cross-file check
+Config guarantees that power never keeps a dry station from launching one rig (the storage check of
+section 8 still applies): `P4-03` adds a cross-file check
 that `dry_power_kw` is at least the largest essential demand that one rig away can cause, which is
 the sum of `idle_kw` of every non-factory building except the rig dock, plus the rig dock's active
 draw at its maximum level, plus (from `P5-07`) one rig's draw at that level. With the current config
@@ -411,7 +417,8 @@ The storage numbers: `inventory_capacity_m3` and `base_volume_m3` are used (`P4-
 only capacity metric. `base_mass_kg` stays descriptive.
 
 Further config checks: `P4-03` checks that every `consumes_per_sec` rate is a whole number of
-thousandths, that each generator consumes something and has `dry_power_kw`, and the baseline bound
+thousandths, that each generator consumes something and has `dry_power_kw`, that its generation
+stat at level 1 is at least `dry_power_kw` (water never lowers the output), and the baseline bound
 of section 10. `P4-02` checks that every volume is a whole number of cm3. `P4-04` checks that the
 floor is a whole number of thousandths above 0 and at most 1.
 
@@ -466,7 +473,9 @@ Generation is 120 000 W and dissipation 3 600 mhps.
 A seventh row shows a power deficit, which the current config reaches only at high factory levels
 against a small reactor. Row g has the reactor at level 1, the radiators and the mining docks at
 level 10 with a rig away, a refinery at level 10 running Coolant Cell Filling (18 kW, 1.9 hps) and
-an assembler at level 10 running Station Part Assembly (28 kW, 2.4 hps):
+an assembler at level 10 running Station Part Assembly (28 kW, 2.4 hps). Life support is at level
+10, as the gate of `P4-05` requires for these factories, and storage and the scanner are at level 1.
+An idle figure does not depend on the level:
 
 - Draw: the refinery `round(18 000 * 1.12^9) = 49 915` W, the assembler
   `round(28 000 * 1.12^9) = 77 646` W, the docks `round(18 000 * 1.11^9) = 46 045` W, and the idle
@@ -532,7 +541,17 @@ capacity, and the refinery's Metal Plating job is blocked with `storage_full`.
 - **The state must know which rigs are away.** The rig dock's state depends on the station's
   mining operations. Until `P5-09` moves mining into `simulateStation`, a rig's launch and return
   are a command and an event handler, and each runs the start pass as ADR-0006 requires. `P4-03`
-  must load whether a rig is away into the station state that `simulateStation` reads.
+  must load whether a rig is away into the station state that `simulateStation` reads. Until
+  `P5-09`, a settle that runs after a rig's return is due and before its handler has run still sees
+  the rig away, so a cycle that starts in between reads the docks as active. This is the limit of
+  the mining handlers that do not go through `settleStation` yet (ADR-0003), and it ends with
+  `P5-09`. The split-invariance
+  tests of `P4-03` and `P4-04` therefore hold the rigs fixed inside an interval.
+- **A dry station over capacity recovers through its inventory, not through a rig.** The storage
+  check refuses a launch whatever the power, and a dry station burns nothing, so no fits instant
+  comes. The player gets back within capacity by spending what the station holds: a construction
+  or an upgrade (the storage upgrade also raises the capacity), and from Phase 6 a sale at a hub.
+  This follows from D7 as it stands.
 - **The remainder is in millionths.** `P1-09` adds `consumption_remainder` in millionths of a unit,
   not thousandths. The roadmap item is changed with this record.
 - **Config changes in three steps.** `P4-02`, `P4-03` and `P4-04` delete the keys marked in section
@@ -547,8 +566,10 @@ capacity, and the refinery's Metal Plating job is blocked with `storage_full`.
   the factor of its own next cycle. This is the steady state: the factor is what the station can
   carry with everything that runs.
 - **Water is a shared input.** Two blueprints take water as an input. A factory that takes the last
-  units makes the station dry at that instant, and the factor of every cycle that starts at that
-  instant is the floor. This is the player's choice, and the slowdown reason names it.
+  whole units leaves only the remainder as fuel. The station is dry at that instant when the
+  remainder is zero, and the factor of every cycle that starts at that instant is then the floor.
+  Otherwise it is dry once the remainder is burned, at most 12.5 seconds later at today's rates.
+  This is the player's choice, and the slowdown reason names it.
 - **Known gaps.** Power and heat do not slow rigs or constructions, and a deficit does not change
   how much heat a factory makes (no feedback). Both can come later on the same kernel, as D6 notes.
 

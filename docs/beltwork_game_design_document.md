@@ -120,7 +120,7 @@ Each building has a level that can be upgraded individually. There is no station
 
 Constructing a building and upgrading it cost resources and time, and both grow with the level. Credits are never a building cost. A station runs one construction job at a time, whether it constructs a new building or upgrades a built one (decision D4).
 
-- Fusion reactor - produce power for all other buildings - consume water at a constant rate - level up: more power. Without water it still supplies a smaller baseline that always covers the buildings other than the factories with one rig out, so a station whose owner was away can always send a rig for water (decision D17)
+- Fusion reactor - produce power for all other buildings - consume water at a constant rate - level up: more power. Without water it still supplies a smaller baseline that always covers the buildings other than the factories with one rig out, so a lack of power never keeps a station whose owner was away from sending a rig for water (decision D17)
 
 - Storage - station inventory - level up: more space. Above capacity, nothing is lost: deliveries still arrive, but factories wait and no rig can be launched until the station is back within capacity (decision D7)
 
@@ -163,7 +163,7 @@ These four limits decide what a station can run at full speed. They never destro
 - Every building draws power and makes heat. A building that works draws and heats more: a factory while it runs a cycle (how much depends on the blueprint), the mining docks while a rig is out, and the reactor while it has water.
 - The reactor generates power and the radiators remove heat. When the station needs more power than it generates, or makes more heat than it removes, its factories run slower in proportion to the shortfall, down to a floor, so a factory always finishes its cycle. The larger of the two shortfalls sets the speed.
 - The speed of a cycle is fixed when it starts. A change of power or heat applies from the next cycle.
-- The reactor and life support burn water all the time. Without water the station keeps a baseline of power and its factories run at the floor, until water arrives again. A rig can always be sent to fetch it.
+- The reactor and life support burn water all the time. Without water the station keeps a baseline of power and its factories run at the floor, until water arrives again. Power never keeps the station from sending a rig to fetch it.
 - Storage capacity is a volume. When the station holds more than its capacity, nothing is lost, but factories wait and no new rig can leave. As soon as the station is back within capacity, the factories start again by themselves, even when it is the burning of water that brought it back.
 - The station screen shows power generation against demand, heat against cooling, water, and storage use against capacity, and a slow factory names its reason: low power, too hot, or no water.
 
