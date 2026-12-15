@@ -1,12 +1,7 @@
+import type { JournalDateRange, JournalEventType, JournalImportance } from '@beltwork/contracts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { fetchJournalEvents } from '../features/journal/api'
-import type {
-  JournalDateRange,
-  JournalEventRow,
-  JournalEventType,
-  JournalFilters,
-  JournalImportance,
-} from '../types/app'
+import type { JournalEventRow, JournalFilters } from '../types/app'
 
 const journalPageClassName =
   'relative overflow-hidden rounded-[28px] border border-slate-300/20 bg-[linear-gradient(160deg,rgba(5,10,18,0.96),rgba(13,22,30,0.9))] shadow-[0_24px_80px_rgba(0,0,0,0.42)] backdrop-blur-md'

@@ -1,3 +1,4 @@
+import type { AuthProfile } from '@beltwork/contracts'
 import { type SubmitEvent, useEffect, useState } from 'react'
 import {
   bootstrapSession,
@@ -7,7 +8,6 @@ import {
   signInWithEmailPassword,
   signInWithGoogle,
   startNowAsGuest as startNowAsGuestApi,
-  type AuthProfile,
 } from '../features/auth/api'
 import type { Profile, SettingsForm } from '../types/app'
 
@@ -47,6 +47,16 @@ export function useSessionProfileState() {
   useEffect(() => {
     let isMounted = true
 
+    function showSignedOut() {
+      setHasSession(false)
+      setProfile(getDefaultGuestProfile())
+      setSettingsForm({
+        displayName: '',
+        email: '',
+        password: '',
+      })
+    }
+
     async function loadSession() {
       try {
         const response = await bootstrapSession()
@@ -55,13 +65,7 @@ export function useSessionProfileState() {
         }
 
         if (!response.authenticated) {
-          setHasSession(false)
-          setProfile(getDefaultGuestProfile())
-          setSettingsForm({
-            displayName: '',
-            email: '',
-            password: '',
-          })
+          showSignedOut()
           return
         }
 
@@ -73,6 +77,12 @@ export function useSessionProfileState() {
           email: nextProfile.email,
           password: '',
         })
+      } catch {
+        // The session could not be resolved (network failure, or a body that breaks the
+        // contract): show the sign-in page, from which the player can start again.
+        if (isMounted) {
+          showSignedOut()
+        }
       } finally {
         if (isMounted) {
           setIsBootstrapping(false)

@@ -29,8 +29,9 @@ The reasons behind the main design choices are recorded as Architecture Decision
   cross-file reference checks and the loader for `gameconfig/*.json`. Used by the API. It may
   import only `zod` and Node built-ins (enforced by ESLint) and holds no game rules.
 - `packages/contracts` (`@beltwork/contracts`): Zod schemas and inferred types for every HTTP
-  request, response and error body, and one contract per route (`apiRoutes`). Used by the API; the
-  web client will use it too (roadmap item `P0-09b`). It may import only `zod` (enforced by
+  request, response and error body, and one contract per route (`apiRoutes`). Used by the API, which
+  validates requests and types responses with them, and by the web client, which parses every
+  response with them. It may import only `zod` (enforced by
   ESLint) and holds no logic beyond wire decoding: the transforms and refinements a schema needs
   to turn raw JSON, path or query values into typed values (such as the comma-separated journal
   filters).

@@ -1,0 +1,259 @@
+import {
+  apiErrorResponseSchema,
+  requestErrorResponses,
+  type RouteContract,
+  type RouteSuccessResponse,
+} from '@beltwork/contracts'
+import type { z } from 'zod'
+import { ApiContractError, ApiRequestError } from './errors'
+
+/**
+ * HTTP client of the web app, driven by the route contracts of `@beltwork/contracts`.
+ *
+ * `callRoute(route, inputs)` sends the request a contract describes and checks the response
+ * against the same contract, so the web app never trusts a body it has not parsed:
+ *
+ * - `200`: the body is parsed with the contract's `200` schema and returned, typed by it.
+ * - Another status the contract declares, or one of `requestErrorResponses` (the errors any
+ *   request can get): the body is parsed with the route's schema for that status, or else with
+ *   the request-level one, and the call throws an `ApiRequestError` that carries the status and
+ *   the envelope's error code.
+ * - A `5xx` status no contract declares (a proxy's `502`, a gateway timeout): the API did not
+ *   answer, so the call throws an `ApiRequestError` with no code.
+ * - Any other case (a body that fails its schema, a body that is not JSON, any other undeclared
+ *   status): the call throws an `ApiContractError` with the issues found. The response is not
+ *   used. The error is also written to the console, because callers show their usual failure
+ *   state for it and a disagreement on the wire format would otherwise leave no trace.
+ *
+ * A network failure rejects with the error of `fetch`, unchanged.
+ */
+
+/**
+ * One request input of a route call: required with the schema's input type when the contract
+ * declares that input, otherwise absent.
+ */
+type RouteCallInput<
+  Route extends RouteContract,
+  Input extends 'params' | 'query' | 'body',
+> = Route extends { readonly [Key in Input]: infer Schema extends z.ZodType }
+  ? { [Key in Input]: z.input<Schema> }
+  : { [Key in Input]?: never }
+
+/**
+ * Inputs of a route call: the path parameters, query string and body the contract declares, typed
+ * by the input side of their schemas (what the API accepts before its own parsing).
+ */
+export type RouteCallInputs<Route extends RouteContract> = RouteCallInput<Route, 'params'> &
+  RouteCallInput<Route, 'query'> &
+  RouteCallInput<Route, 'body'>
+
+/** The inputs argument of `callRoute`: optional only for a route that declares no input. */
+type RouteCallArguments<Route extends RouteContract> =
+  Record<string, never> extends RouteCallInputs<Route>
+    ? [inputs?: RouteCallInputs<Route>]
+    : [inputs: RouteCallInputs<Route>]
+
+/**
+ * Base URL of the API, from `VITE_API_URL` at build time.
+ *
+ * @returns The configured URL, or the local API when it is not set.
+ */
+export function apiBaseUrl(): string {
+  return import.meta.env.VITE_API_URL ?? 'http://localhost:3000'
+}
+
+/**
+ * Calls a route of the API and returns its parsed `200` body.
+ *
+ * @param route The route contract, for example `apiRoutes.station.getStation`.
+ * @param inputs The path parameters, query string and body the contract declares.
+ * @returns The `200` body, parsed with the contract's schema.
+ * @throws ApiRequestError When the API answers with an error the contracts declare, or with an
+ *   undeclared `5xx`.
+ * @throws ApiContractError When the response does not match the contract.
+ */
+export async function callRoute<Route extends RouteContract>(
+  route: Route,
+  ...[inputs]: RouteCallArguments<Route>
+): Promise<RouteSuccessResponse<Route>> {
+  const { params, query, body } = (inputs ?? {}) as {
+    params?: Readonly<Record<string, string>>
+    query?: Readonly<Record<string, string | undefined>>
+    body?: unknown
+  }
+
+  const headers = new Headers()
+  if (typeof body !== 'undefined') {
+    headers.set('content-type', 'application/json')
+  }
+
+  const response = await fetch(
+    `${apiBaseUrl()}${buildPath(route.path, params)}${buildQuery(query)}`,
+    {
+      method: route.method,
+      credentials: 'include',
+      headers,
+      body: typeof body === 'undefined' ? undefined : JSON.stringify(body),
+    },
+  )
+
+  try {
+    return await readResponse(route, response)
+  } catch (error) {
+    if (error instanceof ApiContractError) {
+      console.error(error)
+    }
+
+    throw error
+  }
+}
+
+/**
+ * Checks a response against the route contract.
+ *
+ * @param route The contract of the route that was called.
+ * @param response The response of the API.
+ * @returns The parsed `200` body.
+ * @throws ApiRequestError For a declared error status, or an undeclared `5xx`.
+ * @throws ApiContractError For a response that breaks the contract.
+ */
+async function readResponse<Route extends RouteContract>(
+  route: Route,
+  response: Response,
+): Promise<RouteSuccessResponse<Route>> {
+  const { status } = response
+  const schemas = declaredResponseSchemas(route, status)
+  if (schemas.length === 0) {
+    if (status >= 500) {
+      throw new ApiRequestError(route, status, null)
+    }
+
+    throw new ApiContractError(route, status, [
+      customIssue(`status ${status} is not declared by the route contract`),
+    ])
+  }
+
+  const json = await readJson(response)
+  if (!json.ok) {
+    throw new ApiContractError(route, status, [customIssue('the body is not JSON')])
+  }
+
+  const parsed = parseWithFirstMatch(schemas, json.value)
+  if (!parsed.success) {
+    throw new ApiContractError(route, status, parsed.issues)
+  }
+
+  if (status !== 200) {
+    const envelope = apiErrorResponseSchema.safeParse(parsed.data)
+    throw new ApiRequestError(route, status, envelope.success ? envelope.data.error : null)
+  }
+
+  // A `200` has no request-level schema, so the data was parsed by the route's own `200` schema
+  // and has the type that schema infers.
+  return parsed.data as RouteSuccessResponse<Route>
+}
+
+/**
+ * Lists the schemas a body sent with a status may match: the route's own, then, for an error
+ * status, the one of `requestErrorResponses` (errors any request can get, such as a `404
+ * not_found` on a route that also declares its own `404`). A `2xx` other than `200` has none,
+ * since every route answers success with `200`.
+ *
+ * @param route The contract of the route that was called.
+ * @param status The HTTP status of the response.
+ * @returns The schemas, in the order they are tried; empty when the status is not declared.
+ */
+function declaredResponseSchemas(route: RouteContract, status: number): z.ZodType[] {
+  const requestErrorSchema =
+    status >= 400
+      ? (requestErrorResponses as Partial<Record<number, z.ZodType>>)[status]
+      : undefined
+
+  return [route.responses[status], requestErrorSchema].filter(
+    (schema): schema is z.ZodType => typeof schema !== 'undefined',
+  )
+}
+
+/**
+ * Parses a value with the first schema it matches.
+ *
+ * @param schemas The schemas to try, in order. At least one.
+ * @param value The value to parse.
+ * @returns The parsed data, or the issues of the first schema when none matches.
+ */
+function parseWithFirstMatch(
+  schemas: readonly z.ZodType[],
+  value: unknown,
+): { success: true; data: unknown } | { success: false; issues: z.core.$ZodIssue[] } {
+  let firstIssues: z.core.$ZodIssue[] | undefined
+  for (const schema of schemas) {
+    const result = schema.safeParse(value)
+    if (result.success) {
+      return { success: true, data: result.data }
+    }
+
+    firstIssues ??= result.error.issues
+  }
+
+  return { success: false, issues: firstIssues ?? [] }
+}
+
+/**
+ * Reads a response body as JSON.
+ *
+ * @param response The response to read.
+ * @returns The parsed value, or `ok: false` when the body is empty or not JSON.
+ */
+async function readJson(response: Response): Promise<{ ok: true; value: unknown } | { ok: false }> {
+  const text = await response.text()
+  try {
+    return { ok: true, value: JSON.parse(text) as unknown }
+  } catch {
+    return { ok: false }
+  }
+}
+
+/**
+ * Builds the issue of a response that could not be checked against its schema.
+ *
+ * @param message What is wrong with the response.
+ * @returns A custom Zod issue about the whole body.
+ */
+function customIssue(message: string): z.core.$ZodIssue {
+  return { code: 'custom', path: [], message, input: undefined }
+}
+
+/**
+ * Fills the parameters of a contract path (`/v1/asteroids/:id/scan`) with encoded values.
+ *
+ * @param path The contract path, in the Fastify syntax.
+ * @param params The value of each parameter.
+ * @returns The path to request.
+ */
+function buildPath(path: string, params: Readonly<Record<string, string>> = {}): string {
+  return path.replace(/:([A-Za-z0-9_]+)/g, (_match, name: string) => {
+    const value = params[name]
+    if (typeof value === 'undefined') {
+      throw new Error(`Missing path parameter "${name}" for ${path}`)
+    }
+
+    return encodeURIComponent(value)
+  })
+}
+
+/**
+ * Builds the query string of a request, leaving out parameters that are `undefined`.
+ *
+ * @param query The value of each parameter.
+ * @returns `?` followed by the encoded parameters, or an empty string when there are none.
+ */
+function buildQuery(query: Readonly<Record<string, string | undefined>> = {}): string {
+  const searchParams = new URLSearchParams()
+  for (const [name, value] of Object.entries(query)) {
+    if (typeof value !== 'undefined') {
+      searchParams.set(name, value)
+    }
+  }
+
+  return searchParams.size > 0 ? `?${searchParams.toString()}` : ''
+}

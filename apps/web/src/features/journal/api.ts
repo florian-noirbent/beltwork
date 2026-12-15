@@ -1,82 +1,38 @@
-import type {
-  JournalEventsPage,
-  JournalEventType,
-  JournalFilters,
-  JournalImportance,
-} from '../../types/app'
+import { apiRoutes } from '@beltwork/contracts'
+import { callRoute } from '../../api/contractClient'
+import type { JournalEventsPage, JournalFilters } from '../../types/app'
+import { toJournalEventsPage } from './journalMapping'
 
-type JournalEventsResponse = {
-  events: Array<{
-    id: string
-    event_type: string
-    importance: 'info' | 'important' | 'warning'
-    description: string
-    occurred_at: string
-  }>
-  next_cursor: string | null
+/**
+ * Joins the values of a list filter into the comma-separated form of the query string.
+ *
+ * @param values The selected values.
+ * @returns The joined values, or `undefined` to leave the parameter out when none is selected.
+ */
+function serializeJournalCsvValues(values: readonly string[]): string | undefined {
+  return values.length > 0 ? values.join(',') : undefined
 }
 
-function apiBaseUrl(): string {
-  return import.meta.env.VITE_API_URL ?? 'http://localhost:3000'
-}
-
-async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  const headers = new Headers(init.headers)
-  if (typeof init.body !== 'undefined' && !headers.has('content-type')) {
-    headers.set('content-type', 'application/json')
-  }
-
-  return fetch(`${apiBaseUrl()}${path}`, {
-    ...init,
-    credentials: 'include',
-    headers,
-  })
-}
-
-function serializeJournalCsvValues(
-  values: JournalImportance[] | JournalEventType[],
-): string | null {
-  return values.length > 0 ? values.join(',') : null
-}
-
+/**
+ * Loads one page of the player's journal, newest first. The response is parsed with the route
+ * contract (see `api/contractClient.ts` for the errors this throws).
+ *
+ * @param filters The date range and list filters. `all` and empty lists send no parameter.
+ * @param cursor The `nextCursor` of the previous page, if any.
+ * @returns The page of journal rows.
+ */
 export async function fetchJournalEvents(
   filters: JournalFilters,
   cursor?: string | null,
 ): Promise<JournalEventsPage> {
-  const params = new URLSearchParams()
-  if (filters.dateRange !== 'all') {
-    params.set('date_range', filters.dateRange)
-  }
+  const payload = await callRoute(apiRoutes.journal.listEvents, {
+    query: {
+      date_range: filters.dateRange !== 'all' ? filters.dateRange : undefined,
+      importance: serializeJournalCsvValues(filters.importance),
+      event_type: serializeJournalCsvValues(filters.eventTypes),
+      cursor: cursor || undefined,
+    },
+  })
 
-  const importance = serializeJournalCsvValues(filters.importance)
-  if (importance) {
-    params.set('importance', importance)
-  }
-
-  const eventTypes = serializeJournalCsvValues(filters.eventTypes)
-  if (eventTypes) {
-    params.set('event_type', eventTypes)
-  }
-
-  if (cursor) {
-    params.set('cursor', cursor)
-  }
-
-  const path = params.size > 0 ? `/v1/journal/events?${params.toString()}` : '/v1/journal/events'
-  const response = await apiFetch(path, { method: 'GET' })
-  if (!response.ok) {
-    throw new Error('failed_to_fetch_journal_events')
-  }
-
-  const payload = (await response.json()) as JournalEventsResponse
-  return {
-    events: payload.events.map((event) => ({
-      id: event.id,
-      eventType: event.event_type,
-      importance: event.importance,
-      description: event.description,
-      occurredAt: event.occurred_at,
-    })),
-    nextCursor: payload.next_cursor,
-  }
+  return toJournalEventsPage(payload)
 }

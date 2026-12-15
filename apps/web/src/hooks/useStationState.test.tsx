@@ -8,6 +8,12 @@ import {
   startMiningOperation,
   upgradeStationBuilding,
 } from '../features/station/api'
+import { toMapSnapshot, toStationSnapshot } from '../features/station/snapshotMapping'
+import {
+  buildMapSnapshotResponse,
+  buildStationBuilding,
+  buildStationSnapshotResponse,
+} from '../test/fixtures/apiResponses'
 import { useStationState } from './useStationState'
 
 vi.mock('../features/station/api', () => ({
@@ -28,92 +34,31 @@ describe('useStationState', () => {
     const now = new Date('2026-03-11T18:30:00.000Z')
     vi.setSystemTime(now)
 
-    vi.mocked(fetchMapSnapshot).mockResolvedValue({
-      worldBounds: { minX: 0, maxX: 10000, minY: 0, maxY: 10000 },
-      stations: [],
-      asteroids: [],
-    })
+    vi.mocked(fetchMapSnapshot).mockResolvedValue(toMapSnapshot(buildMapSnapshotResponse()))
 
+    const upgradingStorage = buildStationBuilding({
+      building_type: 'storage',
+      status: 'upgrading',
+      upgrade_finish_at: new Date(now.getTime() + 1_000).toISOString(),
+      slot_index: 2,
+    })
     vi.mocked(fetchStationSnapshot)
-      .mockResolvedValueOnce({
-        id: 'station-1',
-        x: 100,
-        y: 200,
-        inventory: [],
-        buildings: [
-          {
-            id: 'building-1',
-            type: 'storage',
-            level: 1,
-            status: 'upgrading',
-            upgradeFinishAt: new Date(now.getTime() + 1_000).toISOString(),
-            slotIndex: 2,
-          },
-        ],
-        buildableBuildings: [],
-        miningRigCapacity: 1,
-        activeMiningOperations: [],
-      })
-      .mockResolvedValueOnce({
-        id: 'station-1',
-        x: 100,
-        y: 200,
-        inventory: [],
-        buildings: [
-          {
-            id: 'building-1',
-            type: 'storage',
-            level: 2,
-            status: 'idle',
-            upgradeFinishAt: null,
-            slotIndex: 2,
-          },
-        ],
-        buildableBuildings: [],
-        miningRigCapacity: 1,
-        activeMiningOperations: [],
-      })
+      .mockResolvedValueOnce(
+        toStationSnapshot(buildStationSnapshotResponse({ buildings: [upgradingStorage] })),
+      )
+      .mockResolvedValueOnce(
+        toStationSnapshot(
+          buildStationSnapshotResponse({
+            buildings: [{ ...upgradingStorage, level: 2, status: 'idle', upgrade_finish_at: null }],
+          }),
+        ),
+      )
 
-    vi.mocked(createStationBuilding).mockResolvedValue({
-      id: 'station-1',
-      x: 100,
-      y: 200,
-      inventory: [],
-      buildings: [],
-      buildableBuildings: [],
-      miningRigCapacity: 1,
-      activeMiningOperations: [],
-    })
-    vi.mocked(upgradeStationBuilding).mockResolvedValue({
-      id: 'station-1',
-      x: 100,
-      y: 200,
-      inventory: [],
-      buildings: [],
-      buildableBuildings: [],
-      miningRigCapacity: 1,
-      activeMiningOperations: [],
-    })
-    vi.mocked(startMiningOperation).mockResolvedValue({
-      id: 'station-1',
-      x: 100,
-      y: 200,
-      inventory: [],
-      buildings: [],
-      buildableBuildings: [],
-      miningRigCapacity: 1,
-      activeMiningOperations: [],
-    })
-    vi.mocked(recallMiningOperation).mockResolvedValue({
-      id: 'station-1',
-      x: 100,
-      y: 200,
-      inventory: [],
-      buildings: [],
-      buildableBuildings: [],
-      miningRigCapacity: 1,
-      activeMiningOperations: [],
-    })
+    const emptyStation = toStationSnapshot(buildStationSnapshotResponse())
+    vi.mocked(createStationBuilding).mockResolvedValue(emptyStation)
+    vi.mocked(upgradeStationBuilding).mockResolvedValue(emptyStation)
+    vi.mocked(startMiningOperation).mockResolvedValue(emptyStation)
+    vi.mocked(recallMiningOperation).mockResolvedValue(emptyStation)
 
     const { result } = renderHook(() => useStationState())
 
