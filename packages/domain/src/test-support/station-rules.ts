@@ -2,9 +2,11 @@ import type { FactoryBlueprint, StationRules } from '../station/rules.js'
 
 /**
  * Station rules for tests: copies of the factory values of `gameconfig/` at the date of ADR-0006,
- * the ones its worked examples use. The domain may not load the config, so the tests keep these
- * copies; `apps/api/src/game-config-factory.test.ts` checks the worked examples against the real
- * config through `stationRulesFromCatalog`.
+ * the ones its worked examples use, and of the storage values at the date of ADR-0007 (unit
+ * volumes in cm3, and the capacity of storage, 60 m3 plus 40 m3 per level). The domain may not
+ * load the config, so the tests keep these copies; `apps/api/src/game-config-factory.test.ts` and
+ * `apps/api/src/game-config-storage.test.ts` check the worked examples against the real config
+ * through `stationRulesFromCatalog`.
  */
 const blueprints: readonly FactoryBlueprint[] = [
   {
@@ -69,4 +71,21 @@ export const testStationRules: StationRules = {
       },
     ],
   ]),
+  storage: {
+    volumesCm3: new Map([
+      ['water', 1000],
+      ['metals', 800],
+      ['conductors', 700],
+      ['carbon_materials', 1200],
+      ['metal_plates', 1000],
+      ['wire_spools', 1000],
+      ['polymer_parts', 1200],
+      ['coolant_cells', 1500],
+      ['rig_kits', 3000],
+      ['station_parts', 4000],
+    ]),
+    capacityScaling: new Map([
+      ['storage', { stat: 'inventory_capacity_m3', base: 60, per_level_add: 40 }],
+    ]),
+  },
 }

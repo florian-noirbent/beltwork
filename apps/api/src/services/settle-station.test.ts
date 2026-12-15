@@ -129,7 +129,8 @@ async function aggregateRows(stationId: string) {
     `select 'station' as kind, id::text as key, xmin::text, last_simulated_at::text as value
        from stations where id = $1
      union all
-     select 'building', id::text, xmin::text, level || ':' || coalesce(upgrade_started_at::text, '')
+     select 'building', id::text, xmin::text,
+            level || ':' || status || ':' || coalesce(upgrade_started_at::text, '') || ':' || coalesce(finish_at::text, '')
        from station_buildings where station_id = $1
      union all
      select 'inventory', resource_key, xmin::text, amount::text
@@ -383,10 +384,11 @@ describe('settle on request', () => {
     const upgradeStartedAt = new Date(T0)
     const finishAt = new Date(T0 + BUILDING_UPGRADE_DURATION_MS)
     // The rows the upgrade command wrote before the settle sequence existed.
-    await pool.query('update station_buildings set upgrade_started_at = $2 where id = $1', [
-      storageId,
-      upgradeStartedAt,
-    ])
+    await pool.query(
+      `update station_buildings set status = 'upgrading', upgrade_started_at = $2, finish_at = $3
+       where id = $1`,
+      [storageId, upgradeStartedAt, finishAt],
+    )
     const inserted = await pool.query<{ id: string }>(
       `insert into domain_events (scope_type, scope_id, station_id, event_type, payload_json, idempotency_key, due_at)
          values ('station', $1, $1, $2, $3::jsonb, $4, $5) returning id`,
@@ -425,10 +427,11 @@ describe('settle on request', () => {
       const game = await startGame()
       const storageId = await build(game, 'storage', 1)
       const finishAt = new Date(T0 + BUILDING_UPGRADE_DURATION_MS)
-      await pool.query('update station_buildings set upgrade_started_at = $2 where id = $1', [
-        storageId,
-        new Date(T0),
-      ])
+      await pool.query(
+        `update station_buildings set status = 'upgrading', upgrade_started_at = $2, finish_at = $3
+         where id = $1`,
+        [storageId, new Date(T0), finishAt],
+      )
       const inserted = await pool.query<{ id: string }>(
         `insert into domain_events (scope_type, scope_id, station_id, event_type, payload_json, idempotency_key, due_at)
          values ('station', $1, $1, $2, $3::jsonb, 'old-finalize', $4) returning id`,

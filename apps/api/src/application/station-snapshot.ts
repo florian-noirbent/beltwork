@@ -4,7 +4,7 @@ import type {
   StationSnapshotResponse,
 } from '@beltwork/contracts'
 import {
-  findStationBuilding,
+  findBuiltStationBuilding,
   miningRigCapacityForLevel,
   stationBuildingStatus,
   type StationState,
@@ -45,9 +45,10 @@ function compareCodeUnits(a: string, b: string): number {
 /**
  * Builds the HTTP station snapshot (`GET /v1/station` and the command responses) from the station
  * aggregate. Inventory lines are sorted by resource key in code unit order, and buildings keep the
- * ascending slot order of the aggregate. A building is `upgrading` with its `upgrade_finish_at`
- * while its upgrade runs, and `idle` with `null` otherwise. The rig capacity is the mining docks'
- * rig slots at their level, and 0 without docks.
+ * ascending slot order of the aggregate. A building is `constructing` (at level 0) or `upgrading`
+ * with its `upgrade_finish_at` while its construction or upgrade runs, and `idle` with `null`
+ * otherwise. The rig capacity is the mining docks' rig slots at their level, and 0 without built
+ * docks.
  *
  * @param state The station.
  * @param context The values the snapshot shows that are not part of the aggregate.
@@ -58,7 +59,7 @@ export function toStationSnapshot(
   state: StationState,
   context: StationSnapshotContext,
 ): StationSnapshotResponse {
-  const miningDocks = findStationBuilding(state, MINING_DOCKS_BUILDING_ID)
+  const miningDocks = findBuiltStationBuilding(state, MINING_DOCKS_BUILDING_ID)
   const builtTypes = new Set(state.buildings.map((building) => building.buildingType))
 
   return {

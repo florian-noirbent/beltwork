@@ -1,5 +1,6 @@
 import type {
   AccountKind,
+  BuildingStatus,
   FactoryBlockedReason,
   FactoryJobStatus,
   LedgerEntryKind,
@@ -78,6 +79,17 @@ export const hubTradeKindEnum = pgEnum('hub_trade_kind', [
 ] as const satisfies readonly (TradeSide | 'retune')[])
 
 /**
+ * What a station building is doing: the values of `BUILDING_STATUSES` of `@beltwork/domain`, in
+ * its order, written out like `account_kind`; `station.repository.test.ts` checks that the lists
+ * are equal.
+ */
+export const buildingStatusEnum = pgEnum('building_status', [
+  'constructing',
+  'idle',
+  'upgrading',
+] as const satisfies readonly BuildingStatus[])
+
+/**
  * Player accounts and profile credentials.
  */
 export const players = pgTable(
@@ -133,8 +145,13 @@ export const stationBuildings = pgTable(
       .notNull(),
     slotIndex: integer('slot_index').notNull(),
     buildingType: text('building_type').notNull(),
+    /** Built level: 0 while the building is under construction, at least 1 once it is built. */
     level: integer('level').default(1).notNull(),
+    status: buildingStatusEnum('status').default('idle').notNull(),
+    /** Instant the running construction or upgrade was ordered, `null` while `idle`. */
     upgradeStartedAt: timestamp('upgrade_started_at', { withTimezone: true }),
+    /** Instant the running construction or upgrade reaches the next level, `null` while `idle`. */
+    finishAt: timestamp('finish_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -147,6 +164,14 @@ export const stationBuildings = pgTable(
     check(
       'station_buildings_slot_index_range_chk',
       sql`${table.slotIndex} >= 1 and ${table.slotIndex} <= 10`,
+    ),
+    check(
+      'station_buildings_level_status_chk',
+      sql`${table.level} >= 0 and (${table.level} = 0) = (${table.status} = 'constructing')`,
+    ),
+    check(
+      'station_buildings_timer_status_chk',
+      sql`(${table.status} = 'idle' and ${table.upgradeStartedAt} is null and ${table.finishAt} is null) or (${table.status} <> 'idle' and ${table.upgradeStartedAt} is not null and ${table.finishAt} is not null and ${table.finishAt} > ${table.upgradeStartedAt})`,
     ),
   ],
 )

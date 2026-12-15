@@ -1,7 +1,9 @@
+import { apiRoutes } from '@beltwork/contracts'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { StationContext } from '../../../features/station/stationContext'
 import { buildStationContextValue } from '../../../test/fixtures/stationContext'
+import { ApiRequestError } from '../../../api/errors'
 import { AsteroidPanel } from './AsteroidPanel'
 import { CatalogTestProvider } from '../../../test/fixtures/CatalogTestProvider'
 
@@ -76,6 +78,54 @@ describe('AsteroidPanel', () => {
 
     expect(await screen.findByText('Mining rig deployed toward target ast-3.')).toBeInTheDocument()
     expect(state.deployMiningRigToAsteroid).toHaveBeenCalledWith('ast-3')
+  })
+
+  it('names the cause when a launch is refused with storage_full', async () => {
+    const state = buildState()
+    vi.mocked(state.deployMiningRigToAsteroid).mockRejectedValueOnce(
+      new ApiRequestError(apiRoutes.mining.startOperation, 409, 'storage_full'),
+    )
+
+    render(
+      <StationContext.Provider value={state}>
+        <CatalogTestProvider>
+          <AsteroidPanel
+            asteroid={{ id: 'ast-7', x: 10, y: 20, isScanned: false }}
+            context={{ onClose: vi.fn() }}
+          />
+        </CatalogTestProvider>
+      </StationContext.Provider>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Deploy mining rig' }))
+
+    expect(
+      await screen.findByText(/^Storage is over capacity\. Build or upgrade storage/),
+    ).toBeInTheDocument()
+  })
+
+  it('shows a general failure when a launch fails for another reason', async () => {
+    const state = buildState()
+    vi.mocked(state.deployMiningRigToAsteroid).mockRejectedValueOnce(
+      new ApiRequestError(apiRoutes.mining.startOperation, 409, 'no_available_mining_rig'),
+    )
+
+    render(
+      <StationContext.Provider value={state}>
+        <CatalogTestProvider>
+          <AsteroidPanel
+            asteroid={{ id: 'ast-8', x: 10, y: 20, isScanned: false }}
+            context={{ onClose: vi.fn() }}
+          />
+        </CatalogTestProvider>
+      </StationContext.Provider>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Deploy mining rig' }))
+
+    expect(
+      await screen.findByText('Mining rig deployment failed for target ast-8.'),
+    ).toBeInTheDocument()
   })
 
   it('renders mining rig activity only for the selected asteroid', () => {

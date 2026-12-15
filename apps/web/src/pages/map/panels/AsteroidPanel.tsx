@@ -1,10 +1,18 @@
 import { useState } from 'react'
+import { apiErrorCodeOf } from '../../../api/errors'
 import { MiningOperationCard } from '../../../components/mining/MiningOperationCard'
 import { useCatalog } from '../../../features/catalog/useCatalog'
 import { scanAsteroid } from '../../../features/station/api'
 import { useStation } from '../../../features/station/useStation'
 import type { MapAsteroid, MapPanelContext } from '../../../types/app'
 import { formatCoordinates } from './panelUtils'
+
+/**
+ * Shown when the API refuses a launch with `409 storage_full`: the station is over its storage
+ * capacity (ADR-0007, section 8), which is also the case of a station without a storage building.
+ */
+const STORAGE_FULL_MESSAGE =
+  'Storage is over capacity. Build or upgrade storage, or use up resources, before you launch a rig.'
 
 type AsteroidPanelProps = {
   asteroid: MapAsteroid
@@ -48,8 +56,12 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
     try {
       await deployMiningRigToAsteroid(asteroid.id)
       setActionMessage(`Mining rig deployed toward target ${asteroid.id}.`)
-    } catch {
-      setActionMessage(`Mining rig deployment failed for target ${asteroid.id}.`)
+    } catch (error) {
+      setActionMessage(
+        apiErrorCodeOf(error) === 'storage_full'
+          ? STORAGE_FULL_MESSAGE
+          : `Mining rig deployment failed for target ${asteroid.id}.`,
+      )
     }
   }
 

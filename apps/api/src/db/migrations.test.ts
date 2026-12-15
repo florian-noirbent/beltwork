@@ -83,7 +83,7 @@ describe.runIf(runDbTests)('migrations over existing rows', () => {
       )
 
       // The converted rows load as whole quantities.
-      const repository = new DrizzleStationRepository({ upgradeDurationMs: 60_000 })
+      const repository = new DrizzleStationRepository()
       const station = await db.transaction((tx) => repository.load(tx, STATION_ID))
       expect(station?.inventory.get('metals')).toBe(12)
       expect(station?.inventory.get('platinum')).toBe(Number.MAX_SAFE_INTEGER)
@@ -137,9 +137,82 @@ describe.runIf(runDbTests)('migrations over existing rows', () => {
       expect(counts.rows).toEqual([{ hubs: '0', commodities: '0', trades: '0' }])
     })
   })
-  describe('0014_factory_job_persistence', () => {
-    it('deletes the rows of the old shape, which no code wrote (roadmap section 3.8)', async () => {
+  describe('0014_building_lifecycle', () => {
+    const IDLE_ID = '00000000-0000-4000-8000-00000000c001'
+    const UPGRADING_ID = '00000000-0000-4000-8000-00000000c002'
+    const OVERDUE_ID = '00000000-0000-4000-8000-00000000c003'
+    const LAST_SIMULATED_AT = Date.parse('2026-03-11T18:00:00.000Z')
+    /** An upgrade that runs past the station's simulated time. */
+    const UPGRADING_STARTED_AT = LAST_SIMULATED_AT - 20_000
+    /** An upgrade whose 60 seconds ended before the station's simulated time. */
+    const OVERDUE_STARTED_AT = LAST_SIMULATED_AT - 90_000
+
+    it('makes a row without an upgrade idle and one with an upgrade upgrading, finishing 60 seconds after its start', async () => {
       await migrateOverSeededRows('0013_idempotency_keys', async () => {
+        await pool.query(`insert into players (id, display_name) values ($1, 'Pilot')`, [PLAYER_ID])
+        await pool.query(
+          `insert into stations (id, player_id, x, y, last_simulated_at) values ($1, $2, 0, 0, $3)`,
+          [STATION_ID, PLAYER_ID, new Date(LAST_SIMULATED_AT)],
+        )
+        await pool.query(
+          `insert into station_buildings (id, station_id, slot_index, building_type, level, upgrade_started_at) values
+             ($1, $4, 1, 'mining_docks', 3, null),
+             ($2, $4, 2, 'storage', 1, $5),
+             ($3, $4, 3, 'refinery', 2, $6)`,
+          [
+            IDLE_ID,
+            UPGRADING_ID,
+            OVERDUE_ID,
+            STATION_ID,
+            new Date(UPGRADING_STARTED_AT),
+            new Date(OVERDUE_STARTED_AT),
+          ],
+        )
+      })
+
+      const rows = await pool.query<{
+        id: string
+        level: number
+        status: string
+        upgrade_started_at: Date | null
+        finish_at: Date | null
+      }>(
+        `select id, level, status::text, upgrade_started_at, finish_at from station_buildings
+         where station_id = $1 order by slot_index`,
+        [STATION_ID],
+      )
+      expect(rows.rows).toEqual([
+        { id: IDLE_ID, level: 3, status: 'idle', upgrade_started_at: null, finish_at: null },
+        {
+          id: UPGRADING_ID,
+          level: 1,
+          status: 'upgrading',
+          upgrade_started_at: new Date(UPGRADING_STARTED_AT),
+          finish_at: new Date(UPGRADING_STARTED_AT + 60_000),
+        },
+        {
+          id: OVERDUE_ID,
+          level: 2,
+          status: 'upgrading',
+          upgrade_started_at: new Date(OVERDUE_STARTED_AT),
+          finish_at: new Date(OVERDUE_STARTED_AT + 60_000),
+        },
+      ])
+
+      // The migrated rows load with their stored finish; the next settle completes the overdue one.
+      const repository = new DrizzleStationRepository()
+      const station = await db.transaction((tx) => repository.load(tx, STATION_ID))
+      expect(station?.buildings.map((building) => building.upgrade)).toEqual([
+        null,
+        { startedAt: UPGRADING_STARTED_AT, finishAt: UPGRADING_STARTED_AT + 60_000 },
+        { startedAt: OVERDUE_STARTED_AT, finishAt: OVERDUE_STARTED_AT + 60_000 },
+      ])
+    })
+  })
+
+  describe('0015_factory_job_persistence', () => {
+    it('deletes the rows of the old shape, which no code wrote (roadmap section 3.8)', async () => {
+      await migrateOverSeededRows('0014_building_lifecycle', async () => {
         await pool.query(`insert into players (id, display_name) values ($1, 'Pilot')`, [PLAYER_ID])
         await pool.query(`insert into stations (id, player_id, x, y) values ($1, $2, 0, 0)`, [
           STATION_ID,

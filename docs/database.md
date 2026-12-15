@@ -46,7 +46,8 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0011_wallet_ledger.sql`             | Creates `account_kind`, `ledger_entry_kind`, `accounts` and `ledger_entries` ([ADR-0008](adr/0008-currency-and-ledger.md)), with the triggers `ledger_entries_append_only` and `ledger_entries_balanced_transaction` and their functions. Existing players get no wallet (roadmap section 3.8): the wallet routes answer `404 wallet_not_found` for them. No wipe is needed; a database that should give every player a wallet is reset with `npm run db:reset`.                                                |
 | `0012_hub_state.sql`                 | Creates `hub_trade_kind`, `hubs`, `hub_commodities` and `hub_trades` ([ADR-0009](adr/0009-hub-markets.md)), and adds `accounts.hub_id` with the index `accounts_hub_kind_unique_idx` and the check `accounts_hub_account_has_hub_chk`. Existing accounts are a treasury and player accounts, which keep `hub_id` null. No wipe is needed: the next run of the world bootstrap creates the hubs.                                                                                                                 |
 | `0013_idempotency_keys.sql`          | Creates `idempotency_keys` (section `idempotency_keys`). No wipe is needed. The cleanup event is created by the next `npm run world:bootstrap`; until then no key is deleted.                                                                                                                                                                                                                                                                                                                                   |
-| `0014_factory_job_persistence.sql`   | Creates `factory_job_status` and `factory_blocked_reason`, and reshapes `factory_jobs` for [ADR-0006](adr/0006-factory-jobs.md) (section `factory_jobs`): adds the job columns and their checks, makes `factory_building_id` and `blueprint_key` required, allows one job per building, and drops `selected_at`, `due_at`, `completed_at`, `idempotency_key` and their indexes. It first deletes every existing row: no code ever wrote the table, and a row of the old shape has no status. No wipe is needed. |
+| `0014_building_lifecycle.sql`        | Creates `building_status` and adds `station_buildings.status` and `finish_at` with the checks `station_buildings_level_status_chk` and `station_buildings_timer_status_chk` (section `station_buildings`). Existing rows are filled from `upgrade_started_at`: a row without one is `idle`, and a row with one is `upgrading` and finishes 60 seconds after it, the fixed duration every upgrade had until then. No wipe is needed.                                                                             |
+| `0015_factory_job_persistence.sql`   | Creates `factory_job_status` and `factory_blocked_reason`, and reshapes `factory_jobs` for [ADR-0006](adr/0006-factory-jobs.md) (section `factory_jobs`): adds the job columns and their checks, makes `factory_building_id` and `blueprint_key` required, allows one job per building, and drops `selected_at`, `due_at`, `completed_at`, `idempotency_key` and their indexes. It first deletes every existing row: no code ever wrote the table, and a row of the old shape has no status. No wipe is needed. |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -189,6 +190,17 @@ The kind of a `hub_trades` row ([ADR-0009](adr/0009-hub-markets.md), sections 2 
 - `purchase`: a player bought from the hub (`P6-05`)
 - `retune`: the world bootstrap stored new parameters of the commodity, and left its stock as it was
 
+### `building_status`
+
+What a station building is doing (`station_buildings.status`), the values of `BUILDING_STATUSES`
+in `@beltwork/domain`; `apps/api/src/infra/station.repository.test.ts` checks that they match.
+
+- `constructing`: ordered and not built yet, at level 0, until its `finish_at` (roadmap item
+  `P2-03` adds the command that constructs; until then the build command adds a building at
+  level 1 at once)
+- `idle`: built, with no running construction or upgrade
+- `upgrading`: built, with an upgrade to the next level running until its `finish_at`
+
 ### `factory_job_status`
 
 The status of a stored factory job ([ADR-0006](adr/0006-factory-jobs.md), section 5): the
@@ -204,7 +216,7 @@ instant of the simulation. `apps/api/src/infra/station.repository.test.ts` check
 Why a factory job cannot start its next cycle (ADR-0006, section 5), the values of
 `FACTORY_BLOCKED_REASONS` in `@beltwork/domain`, which the same test checks.
 
-- `storage_full`: the station's storage is over capacity (not written until roadmap item `P4-02`)
+- `storage_full`: the station's storage is over capacity (ADR-0007, section 8)
 - `missing_inputs`: the inventory lacks at least one input of one cycle
 
 ### `journal_importance`
@@ -288,15 +300,19 @@ moves it also sets `updated_at` to the same instant.
 
 Purpose: buildings attached to a station.
 
-Status inference:
+Lifecycle: a building is `constructing` at level 0 from its build order until it reaches level 1,
+then `idle`, and `upgrading` from each upgrade order until it reaches the next level. While it
+constructs or upgrades, `upgrade_started_at` holds the order's instant and `finish_at` the instant
+the building reaches its next level; both are `null` while it is `idle`. The upgrade command sets
+`finish_at` 60 seconds after the start (`BUILDING_UPGRADE_DURATION_MS`) until roadmap item `P2-04`
+takes the duration from the config; the repository stores whatever finish the station aggregate
+holds. No command constructs a building until `P2-03`.
 
-- `upgrade_started_at IS NULL` -> `idle`
-- `upgrade_started_at IS NOT NULL` -> `upgrading`
-
-An upgrade finishes `BUILDING_UPGRADE_DURATION_MS` (60 seconds) after `upgrade_started_at`. The
-row keeps `upgrade_started_at` past that instant until the next settle of the station completes
-the upgrade: it raises `level` and clears `upgrade_started_at`. Every read settles first, so no
-response shows such a row as `upgrading`.
+The row keeps its timer past `finish_at` until the next settle of the station completes the
+construction or upgrade: it raises `level` by 1, clears both instants and sets `status` to `idle`.
+Every read settles first, so no response shows such a row as `constructing` or `upgrading`. The
+station repository writes `status` from the aggregate (`stationBuildingStatus` of
+`@beltwork/domain`) and refuses to load a row whose `status` does not match its level and timer.
 
 Key constraints:
 
@@ -305,17 +321,23 @@ Key constraints:
 - Unique slot per station: `(station_id, slot_index)`
 - Unique type per station: `(station_id, building_type)`
 - Slot range check: `slot_index BETWEEN 1 AND 10`
+- Check `station_buildings_level_status_chk`: `level >= 0`, and `level = 0` exactly when
+  `status = 'constructing'`
+- Check `station_buildings_timer_status_chk`: an `idle` row has neither `upgrade_started_at` nor
+  `finish_at`; any other row has both, with `finish_at` after `upgrade_started_at`
 
-| Column               | Type                  | Description                    |
-| -------------------- | --------------------- | ------------------------------ |
-| `id`                 | `uuid`                | Building row id.               |
-| `station_id`         | `uuid`                | Owning station id.             |
-| `slot_index`         | `integer`             | Occupied station slot (1..10). |
-| `building_type`      | `text`                | Building type key.             |
-| `level`              | `integer`             | Building level.                |
-| `upgrade_started_at` | `timestamptz \| null` | Upgrade start timestamp.       |
-| `created_at`         | `timestamptz`         | Creation timestamp.            |
-| `updated_at`         | `timestamptz`         | Last update timestamp.         |
+| Column               | Type                  | Description                                                    |
+| -------------------- | --------------------- | -------------------------------------------------------------- |
+| `id`                 | `uuid`                | Building row id.                                               |
+| `station_id`         | `uuid`                | Owning station id.                                             |
+| `slot_index`         | `integer`             | Occupied station slot (1..10).                                 |
+| `building_type`      | `text`                | Building type key.                                             |
+| `level`              | `integer`             | Built level, 0 while `constructing` (default 1).               |
+| `status`             | `building_status`     | `constructing`, `idle` or `upgrading` (default `idle`).        |
+| `upgrade_started_at` | `timestamptz \| null` | Start of the running construction or upgrade.                  |
+| `finish_at`          | `timestamptz \| null` | Instant the running construction or upgrade reaches its level. |
+| `created_at`         | `timestamptz`         | Creation timestamp.                                            |
+| `updated_at`         | `timestamptz`         | Last update timestamp.                                         |
 
 ### `station_inventory`
 

@@ -10,6 +10,7 @@ import {
 } from './factory.js'
 import type { FactoryBlueprint, FactoryBuildingRules, RecipeLine, StationRules } from './rules.js'
 import type { StationBuildingState, StationState } from './state.js'
+import { exceedsCapacity, storageCapacityCm3, unitVolumeCm3, type StorageRules } from './storage.js'
 
 /** A recipe line with its resource replaced by the resource's index on the floor. */
 interface FloorLine {
@@ -50,6 +51,11 @@ interface FloorJob {
  *
  * The inventory is held as an array of amounts indexed by resource, and each job's recipe lines
  * point into it, so a run of thousands of cycles does no map lookup and builds no state per cycle.
+ * The floor also knows the storage capacity of the station and the volume of each resource, so the
+ * start pass checks the capacity on the amounts it holds (ADR-0007, section 8). The capacity
+ * depends only on building levels, which no factory step changes, so it is computed once when the
+ * floor opens.
+ *
  * Nothing outside the factory terms holds a floor, so its mutability never leaks: a rule still
  * returns a new `StationState` and never changes one in place.
  */
@@ -60,18 +66,32 @@ export class FactoryFloor {
   private readonly indexByKey = new Map<string, number>()
   /** Amount of each resource. A resource the station has no row for holds 0. */
   private readonly amounts: number[] = []
+  /** Volume of one unit of each resource, in whole cm3. */
+  private readonly volumesCm3: number[] = []
+  /** Storage capacity of the station, in whole cm3. */
+  private readonly capacityCm3: number
+  /**
+   * Storage use of the amounts in cm3, kept up to date by every change of an amount so that a check
+   * costs one comparison. It is `null` once a sum or a change leaves the safe integer range, where
+   * it could no longer be exact; every check then sums the amounts again (`exceedsCapacity`).
+   */
+  private useCm3: number | null = 0
   /** Whether the station has a row for each resource. */
   private readonly present: boolean[] = []
   /** Resources without a row that the floor added, in the order it added them. */
   private readonly added: number[] = []
   private inventoryChanged = false
+  private readonly storage: StorageRules
 
   private constructor(
     private readonly state: StationState,
     rules: StationRules,
   ) {
+    this.storage = rules.storage
+    this.capacityCm3 = storageCapacityCm3(state.buildings, rules.storage)
     for (const [resourceKey, amount] of state.inventory) {
-      this.indexOf(resourceKey, amount, true)
+      const resource = this.indexOf(resourceKey, amount, true)
+      this.trackUse(amount * (this.volumesCm3[resource] ?? 0))
     }
     for (const building of state.buildings) {
       if (building.job !== null) {
@@ -139,18 +159,26 @@ export class FactoryFloor {
 
   /**
    * Step 3 of an instant, the start pass: every job that is `pending` or `blocked` tries to start a
-   * cycle at `at`, in ascending slot order. A start takes all inputs of one cycle at once, so an
-   * earlier building can leave too little for a later one. A job that cannot start is `blocked`
-   * with its reason.
+   * cycle at `at`, in ascending slot order. A job does not start while the station is over
+   * capacity (`storage_full`) or lacks an input (`missing_inputs`). A start takes all inputs of one
+   * cycle at once, so an earlier building can leave too little for a later one. A job that cannot
+   * start is `blocked` with its reason.
+   *
+   * ADR-0007 checks the capacity at each job's turn. The floor checks it once, at the first job
+   * that tries to start, which gives the same answer: a start only takes units, so it never brings
+   * a station over capacity, and no job starts while the station is over capacity, so nothing
+   * changes the use before a later turn.
    *
    * @param at The instant being applied.
    */
   startPass(at: number): void {
+    let overCapacity: boolean | null = null
     for (const job of this.jobs) {
       if (job.status !== 'pending' && job.status !== 'blocked') {
         continue
       }
-      const reason = factoryStartBlocker(job.inputs, this.held)
+      overCapacity ??= this.isOverCapacity()
+      const reason = factoryStartBlocker(job.inputs, this.held, overCapacity)
       if (reason === null) {
         for (const input of job.inputs) {
           this.add(input.resource, -input.amount)
@@ -218,6 +246,7 @@ export class FactoryFloor {
     this.indexByKey.set(resourceKey, index)
     this.resourceKeys.push(resourceKey)
     this.amounts.push(amount)
+    this.volumesCm3.push(unitVolumeCm3(resourceKey, this.storage))
     this.present.push(present)
     return index
   }
@@ -258,11 +287,28 @@ export class FactoryFloor {
       return
     }
     this.amounts[resource] = (this.amounts[resource] ?? 0) + amount
+    this.trackUse(amount * (this.volumesCm3[resource] ?? 0))
     if (this.present[resource] !== true) {
       this.present[resource] = true
       this.added.push(resource)
     }
     this.inventoryChanged = true
+  }
+
+  /** Adds a change of the storage use, or stops tracking the use when it would be inexact. */
+  private trackUse(changeCm3: number): void {
+    if (this.useCm3 === null) {
+      return
+    }
+    const next = this.useCm3 + changeCm3
+    this.useCm3 = Number.isSafeInteger(changeCm3) && Number.isSafeInteger(next) ? next : null
+  }
+
+  /** Whether the amounts need more room than the capacity (ADR-0007, section 8). */
+  private isOverCapacity(): boolean {
+    return this.useCm3 === null
+      ? exceedsCapacity(this.amounts, this.volumesCm3, this.capacityCm3)
+      : this.useCm3 > this.capacityCm3
   }
 
   private inventory(): Map<string, Quantity> {

@@ -55,12 +55,14 @@ export {
 } from './construction/prerequisites.js'
 export {
   CONSTRUCTION_QUEUE_SLOTS,
+  BUILDING_STATUSES,
   constructionJobCount,
   isConstructionQueueFull,
   type BuildingStatus,
 } from './construction/queue.js'
 export {
   assertStationState,
+  findBuiltStationBuilding,
   findStationBuilding,
   stationBuildingLevels,
   stationBuildingStatus,
@@ -94,6 +96,14 @@ export {
   type StationRules,
   type StationRulesCatalog,
 } from './station/rules.js'
+export {
+  CUBIC_CENTIMETRES_PER_CUBIC_METRE,
+  cubicMetresToWholeCm3,
+  isStationOverCapacity,
+  storageCapacityCm3,
+  storageUseCm3,
+  type StorageRules,
+} from './station/storage.js'
 export type { BuildingUpgradeCompletedEntry, StationJournalEntry } from './station/journal.js'
 export type { StationSimulation } from './station/term.js'
 export { nextChangeAt } from './station/next-change.js'

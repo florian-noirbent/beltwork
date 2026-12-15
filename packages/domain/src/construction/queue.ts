@@ -1,9 +1,15 @@
 /**
+ * Every status a building of a station can have, in the order of its lifecycle. The database
+ * stores them as the enum `building_status`, whose values a test checks against this list.
+ */
+export const BUILDING_STATUSES = ['constructing', 'idle', 'upgrading'] as const
+
+/**
  * What a building of a station is doing, as the construction rules see it: `constructing` from
  * the build order until level 1 is reached, `upgrading` from the upgrade order until the next
  * level is reached, and `idle` otherwise.
  */
-export type BuildingStatus = 'idle' | 'constructing' | 'upgrading'
+export type BuildingStatus = (typeof BUILDING_STATUSES)[number]
 
 /**
  * Construction jobs a station can run at once (decision D4, ADR-0005): one, as in OGame, so the

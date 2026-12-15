@@ -1,5 +1,5 @@
 {
-  "id": "fac13eda-c6cf-49f2-b954-d7b69323187c",
+  "id": "c782332e-a1a7-4e2a-b891-dd00b58d8585",
   "prevId": "9682c10a-0c0f-4d67-9c08-f784a8b83f19",
   "version": "7",
   "dialect": "postgresql",
@@ -482,43 +482,24 @@
           "name": "factory_building_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "blueprint_key": {
           "name": "blueprint_key",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "factory_job_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "blocked_reason": {
-          "name": "blocked_reason",
-          "type": "factory_blocked_reason",
-          "typeSchema": "public",
-          "primaryKey": false,
           "notNull": false
         },
-        "cycle_started_at": {
-          "name": "cycle_started_at",
+        "selected_at": {
+          "name": "selected_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": "now()"
         },
-        "cycle_duration_ms": {
-          "name": "cycle_duration_ms",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cycle_output_permille": {
-          "name": "cycle_output_permille",
-          "type": "integer",
+        "due_at": {
+          "name": "due_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -535,12 +516,17 @@
           "primaryKey": false,
           "notNull": false
         },
-        "output_remainder": {
-          "name": "output_remainder",
-          "type": "jsonb",
+        "completed_at": {
+          "name": "completed_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
+          "notNull": false
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -558,32 +544,69 @@
         }
       },
       "indexes": {
-        "factory_jobs_building_unique_idx": {
-          "name": "factory_jobs_building_unique_idx",
-          "columns": [
-            {
-              "expression": "factory_building_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "factory_jobs_station_id_idx": {
-          "name": "factory_jobs_station_id_idx",
+        "factory_jobs_station_completed_idx": {
+          "name": "factory_jobs_station_completed_idx",
           "columns": [
             {
               "expression": "station_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
+            },
+            {
+              "expression": "completed_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "factory_jobs_completed_at_idx": {
+          "name": "factory_jobs_completed_at_idx",
+          "columns": [
+            {
+              "expression": "completed_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "factory_jobs_due_at_idx": {
+          "name": "factory_jobs_due_at_idx",
+          "columns": [
+            {
+              "expression": "due_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "factory_jobs_idempotency_key_unique_idx": {
+          "name": "factory_jobs_idempotency_key_unique_idx",
+          "columns": [
+            {
+              "expression": "idempotency_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"factory_jobs\".\"idempotency_key\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -628,22 +651,6 @@
         "factory_jobs_target_cycles_valid_chk": {
           "name": "factory_jobs_target_cycles_valid_chk",
           "value": "\"factory_jobs\".\"target_cycles\" is null or \"factory_jobs\".\"target_cycles\" > 0"
-        },
-        "factory_jobs_cycle_chk": {
-          "name": "factory_jobs_cycle_chk",
-          "value": "(\"factory_jobs\".\"status\" = 'running') = (\"factory_jobs\".\"cycle_started_at\" is not null)\n        and (\"factory_jobs\".\"status\" = 'running') = (\"factory_jobs\".\"cycle_duration_ms\" is not null)\n        and (\"factory_jobs\".\"status\" = 'running') = (\"factory_jobs\".\"cycle_output_permille\" is not null)\n        and (\"factory_jobs\".\"cycle_duration_ms\" is null or \"factory_jobs\".\"cycle_duration_ms\" > 0)\n        and (\"factory_jobs\".\"cycle_output_permille\" is null or \"factory_jobs\".\"cycle_output_permille\" >= 0)"
-        },
-        "factory_jobs_blocked_reason_chk": {
-          "name": "factory_jobs_blocked_reason_chk",
-          "value": "(\"factory_jobs\".\"status\" = 'blocked') = (\"factory_jobs\".\"blocked_reason\" is not null)"
-        },
-        "factory_jobs_target_chk": {
-          "name": "factory_jobs_target_chk",
-          "value": "case \"factory_jobs\".\"status\"\n        when 'completed' then \"factory_jobs\".\"target_cycles\" is not null\n          and \"factory_jobs\".\"cycles_completed\" = \"factory_jobs\".\"target_cycles\"\n        else \"factory_jobs\".\"target_cycles\" is null or \"factory_jobs\".\"cycles_completed\" < \"factory_jobs\".\"target_cycles\"\n      end"
-        },
-        "factory_jobs_output_remainder_chk": {
-          "name": "factory_jobs_output_remainder_chk",
-          "value": "jsonb_typeof(\"factory_jobs\".\"output_remainder\") = 'object'\n        and not jsonb_path_exists(\"factory_jobs\".\"output_remainder\",\n          '$.* ? (@.type() != \"number\" || @ < 0 || @ > 999 || @ != @.floor())')"
         }
       },
       "isRLSEnabled": false
@@ -2131,8 +2138,22 @@
           "notNull": true,
           "default": 1
         },
+        "status": {
+          "name": "status",
+          "type": "building_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'idle'"
+        },
         "upgrade_started_at": {
           "name": "upgrade_started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "finish_at": {
+          "name": "finish_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -2218,6 +2239,14 @@
         "station_buildings_slot_index_range_chk": {
           "name": "station_buildings_slot_index_range_chk",
           "value": "\"station_buildings\".\"slot_index\" >= 1 and \"station_buildings\".\"slot_index\" <= 10"
+        },
+        "station_buildings_level_status_chk": {
+          "name": "station_buildings_level_status_chk",
+          "value": "\"station_buildings\".\"level\" >= 0 and (\"station_buildings\".\"level\" = 0) = (\"station_buildings\".\"status\" = 'constructing')"
+        },
+        "station_buildings_timer_status_chk": {
+          "name": "station_buildings_timer_status_chk",
+          "value": "(\"station_buildings\".\"status\" = 'idle' and \"station_buildings\".\"upgrade_started_at\" is null and \"station_buildings\".\"finish_at\" is null) or (\"station_buildings\".\"status\" <> 'idle' and \"station_buildings\".\"upgrade_started_at\" is not null and \"station_buildings\".\"finish_at\" is not null and \"station_buildings\".\"finish_at\" > \"station_buildings\".\"upgrade_started_at\")"
         }
       },
       "isRLSEnabled": false
@@ -2470,29 +2499,21 @@
         "google"
       ]
     },
+    "public.building_status": {
+      "name": "building_status",
+      "schema": "public",
+      "values": [
+        "constructing",
+        "idle",
+        "upgrading"
+      ]
+    },
     "public.domain_event_scope_type": {
       "name": "domain_event_scope_type",
       "schema": "public",
       "values": [
         "station",
         "world"
-      ]
-    },
-    "public.factory_blocked_reason": {
-      "name": "factory_blocked_reason",
-      "schema": "public",
-      "values": [
-        "storage_full",
-        "missing_inputs"
-      ]
-    },
-    "public.factory_job_status": {
-      "name": "factory_job_status",
-      "schema": "public",
-      "values": [
-        "running",
-        "blocked",
-        "completed"
       ]
     },
     "public.hub_trade_kind": {

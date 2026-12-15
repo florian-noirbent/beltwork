@@ -6,11 +6,12 @@ import { isQuantity, type Quantity } from '../quantity.js'
 import { assertFactoryJob, type FactoryJob } from './factory.js'
 
 /**
- * An upgrade in progress. The building reaches the next level at `finishAt`. Instants are whole
- * milliseconds since the Unix epoch, and `startedAt < finishAt`.
+ * A construction or an upgrade in progress: the building reaches the next level at `finishAt`, its
+ * level 1 when it is under construction (at level 0). Instants are whole milliseconds since the
+ * Unix epoch, and `startedAt < finishAt`.
  */
 export interface BuildingUpgrade {
-  /** Instant the upgrade was ordered. */
+  /** Instant the construction or the upgrade was ordered. */
   readonly startedAt: number
   /** Instant the building reaches its next level. */
   readonly finishAt: number
@@ -24,13 +25,19 @@ export interface StationBuildingState {
   readonly buildingType: string
   /** Slot the building stands in, a whole number of at least 1. One building per slot. */
   readonly slotIndex: number
-  /** Built level, a whole number of at least 1. An upgrade does not raise it until it finishes. */
+  /**
+   * Built level, a whole number: 0 while the building is under construction, at least 1 once it is
+   * built. A construction or an upgrade does not raise it until it finishes.
+   */
   readonly level: number
-  /** The running upgrade, or `null` when the building is idle. */
+  /**
+   * The running construction (at level 0) or upgrade (from level 1), or `null` when the building is
+   * idle. A building at level 0 always has one.
+   */
   readonly upgrade: BuildingUpgrade | null
   /**
-   * The building's factory job (ADR-0006), or `null`. Only a building that runs blueprints has one,
-   * and at most one. An upgrade does not stop it: its cycles use the level at their start.
+   * The building's factory job (ADR-0006), or `null`. Only a built building that runs blueprints
+   * has one, and at most one. An upgrade does not stop it: its cycles use the level at their start.
    */
   readonly job: FactoryJob | null
 }
@@ -74,21 +81,25 @@ export interface StationState {
 }
 
 /**
- * What a building is doing, as the construction rules see it. A building of the aggregate is
- * never `constructing` yet: construction is instant until roadmap item `P2-03` gives it a time.
+ * What a building is doing, as the construction rules see it. No command constructs a building
+ * yet: the build command adds it at level 1 at once until roadmap item `P2-03` gives construction
+ * a time, but a stored building can already be under construction.
  *
  * @param building A building of a station.
- * @returns `upgrading` while an upgrade runs, `idle` otherwise.
+ * @returns `constructing` while it is at level 0, `upgrading` while an upgrade runs, `idle`
+ *   otherwise.
  */
-export function stationBuildingStatus(
-  building: StationBuildingState,
-): Extract<BuildingStatus, 'idle' | 'upgrading'> {
-  return building.upgrade === null ? 'idle' : 'upgrading'
+export function stationBuildingStatus(building: StationBuildingState): BuildingStatus {
+  if (building.upgrade === null) {
+    return 'idle'
+  }
+  return building.level === 0 ? 'constructing' : 'upgrading'
 }
 
 /**
  * Built level of each building of a station, in the form the construction rules read
- * (`constructionBlockers`, `unmetPrerequisites`).
+ * (`constructionBlockers`, `unmetPrerequisites`). A building under construction has level 0, so it
+ * meets no prerequisite yet.
  *
  * @param state A station.
  * @returns The level of each building, by building type.
@@ -111,6 +122,23 @@ export function findStationBuilding(
   return state.buildings.find((building) => building.buildingType === buildingType)
 }
 
+/**
+ * Finds the building of a type on a station, once it is built: a building under construction
+ * gives none of its stats yet.
+ *
+ * @param state A station.
+ * @param buildingType Building id in `buildings.json`.
+ * @returns The building at level 1 or more, or `undefined` when the station has none of this type
+ *   or it is under construction.
+ */
+export function findBuiltStationBuilding(
+  state: StationState,
+  buildingType: string,
+): StationBuildingState | undefined {
+  const building = findStationBuilding(state, buildingType)
+  return building !== undefined && building.level >= 1 ? building : undefined
+}
+
 function invalidState(message: string): DomainError<'invalid_station_state'> {
   return new DomainError('invalid_station_state', message)
 }
@@ -127,10 +155,16 @@ function assertBuilding(building: StationBuildingState): void {
       `building ${building.id} has slot ${building.slotIndex}, not a whole number of at least 1`,
     )
   }
-  if (!Number.isInteger(building.level) || building.level < 1) {
+  if (!Number.isInteger(building.level) || building.level < 0) {
     throw invalidState(
-      `building ${building.id} has level ${building.level}, not a whole number of at least 1`,
+      `building ${building.id} has level ${building.level}, not a whole number of at least 0`,
     )
+  }
+  if (building.level === 0 && building.upgrade === null) {
+    throw invalidState(`building ${building.id} has level 0 but is not under construction`)
+  }
+  if (building.level === 0 && building.job !== null) {
+    throw invalidState(`building ${building.id} is under construction and cannot run a factory job`)
   }
   if (building.upgrade !== null) {
     assertInstant(building.upgrade.startedAt, `upgrade start of building ${building.id}`)
@@ -152,7 +186,8 @@ function assertBuilding(building: StationBuildingState): void {
  * The invariants: `lastSimulatedAt` and the upgrade instants are whole milliseconds; every
  * upgrade finishes after it starts; buildings are in strictly ascending slot order (so no two
  * share a slot), have distinct ids and distinct types, sit in a slot of at least 1 and have a
- * whole level of at least 1; every inventory amount is a `Quantity`, a whole number of at least
+ * whole level of at least 0; a building at level 0 is under construction (it has a running
+ * construction) and has no factory job; every inventory amount is a `Quantity`, a whole number of at least
  * zero within the safe integer range; every factory job meets the invariants of
  * `assertFactoryJob` (whole counts, a batch target not passed, remainders from 0 to 999, a running
  * cycle of whole milliseconds, a known blocked reason, and no `pending` job).

@@ -77,6 +77,8 @@ export type MiningLaunchRefusal =
   | { readonly code: 'no_available_mining_rig' }
   /** The asteroid does not exist or is depleted. */
   | { readonly code: 'asteroid_not_found' }
+  /** The station is over capacity (ADR-0007, section 8). */
+  | { readonly code: 'storage_full' }
 
 /** A launch, or why it is refused. */
 export type MiningLaunchResult =
@@ -108,6 +110,8 @@ export interface MiningLaunchInput {
   readonly asteroid: MiningLaunchTarget | null
   /** Units the player's last scan of the asteroid saw, or `null` without a scan. */
   readonly estimatedAsteroidRemainingUnits: number | null
+  /** Whether the station is over capacity at the launch (`isStationOverCapacity`). */
+  readonly stationOverCapacity: boolean
 }
 
 /** Why a recall is refused. */
@@ -199,7 +203,9 @@ function transition(
  * asteroid after the one-way flight time.
  *
  * The checks, in this order: the station has a rig slot and fewer active operations than slots
- * (`no_available_mining_rig`), and the asteroid exists and is not depleted (`asteroid_not_found`).
+ * (`no_available_mining_rig`), the asteroid exists and is not depleted (`asteroid_not_found`), and
+ * the station is not over capacity (`storage_full`, ADR-0007, section 8). A rig that is already
+ * out is never stopped by the capacity: its cargo arrives in full.
  *
  * @param input The launch.
  * @returns The new operation in phase `flying_to_destination`, or the refusal.
@@ -210,6 +216,9 @@ export function launchMiningOperation(input: MiningLaunchInput): MiningLaunchRes
   }
   if (input.asteroid === null || input.asteroid.isDepleted) {
     return { ok: false, refusal: { code: 'asteroid_not_found' } }
+  }
+  if (input.stationOverCapacity) {
+    return { ok: false, refusal: { code: 'storage_full' } }
   }
 
   const travelMs = miningTravelMs({
