@@ -1540,7 +1540,22 @@ cycles in memory in time order, so no database event exists per cycle.
   building of the aggregate (`P3-02` left it loading `null` and refusing to save a job), and every
   loaded state goes through `removeUnrunnableFactoryJobs` before it is simulated (ADR-0006, Known
   gaps), so the repository or the settle use case needs the `StationRules`.
-- **Files:** `db/schema.ts`, migration, `infra/station.repository.ts`.
+- **As built:** migration `0015_factory_job_persistence` deletes the old rows (no code ever wrote
+  them), adds the enums `factory_job_status` (`running`, `blocked`, `completed`; a `pending` job is
+  never stored) and `factory_blocked_reason`, keeps the names `factory_building_id` and
+  `blueprint_key`, and drops `selected_at`, `due_at`, `completed_at` and `idempotency_key`, since
+  commands keep their keys in `idempotency_keys` (`P1-10`). `output_remainder` is a `jsonb` object
+  from resource key to thousandths, the `outputRemainders` map of the domain. Checks tie the cycle
+  columns to `running`, `blocked_reason` to `blocked` and the target to `completed`, and keep every
+  remainder a whole number from 0 to 999. The mapping between a job and its columns is
+  `infra/factory-job-rows.ts`. A job keeps its row while its building has one: a change of the
+  job, or a new job that replaces it, updates the row. The settle use case, not the repository,
+  calls `removeUnrunnableFactoryJobs`, since it is a game rule and the use case already holds the
+  `StationRules`; it simulates the cleaned state and saves against the state as loaded, so the
+  row of a removed job is deleted. The repository refuses to load a job row whose building is not
+  one of the station's.
+- **Files:** `db/schema.ts`, migration, `infra/station.repository.ts`,
+  `infra/factory-job-rows.ts`, `application/settle-station.ts`.
 - **Acceptance:** Repository round-trip tests. `docs/database.md` lists every column.
 - **Depends on:** P3-02. **Lane:** B.
 

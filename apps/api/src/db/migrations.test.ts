@@ -137,7 +137,6 @@ describe.runIf(runDbTests)('migrations over existing rows', () => {
       expect(counts.rows).toEqual([{ hubs: '0', commodities: '0', trades: '0' }])
     })
   })
-
   describe('0014_building_lifecycle', () => {
     const IDLE_ID = '00000000-0000-4000-8000-00000000c001'
     const UPGRADING_ID = '00000000-0000-4000-8000-00000000c002'
@@ -208,6 +207,28 @@ describe.runIf(runDbTests)('migrations over existing rows', () => {
         { startedAt: UPGRADING_STARTED_AT, finishAt: UPGRADING_STARTED_AT + 60_000 },
         { startedAt: OVERDUE_STARTED_AT, finishAt: OVERDUE_STARTED_AT + 60_000 },
       ])
+    })
+  })
+
+  describe('0015_factory_job_persistence', () => {
+    it('deletes the rows of the old shape, which no code wrote (roadmap section 3.8)', async () => {
+      await migrateOverSeededRows('0014_building_lifecycle', async () => {
+        await pool.query(`insert into players (id, display_name) values ($1, 'Pilot')`, [PLAYER_ID])
+        await pool.query(`insert into stations (id, player_id, x, y) values ($1, $2, 0, 0)`, [
+          STATION_ID,
+          PLAYER_ID,
+        ])
+        await pool.query(
+          `insert into factory_jobs (station_id, factory_building_id, blueprint_key) values ($1, null, null)`,
+          [STATION_ID],
+        )
+      })
+
+      const counts = await pool.query<{ jobs: string; stations: string }>(
+        `select (select count(*) from factory_jobs)::text as jobs,
+                (select count(*) from stations)::text as stations`,
+      )
+      expect(counts.rows).toEqual([{ jobs: '0', stations: '1' }])
     })
   })
 })

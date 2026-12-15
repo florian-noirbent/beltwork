@@ -79,7 +79,8 @@ fraction beside the amount, so nothing is lost and splitting an interval changes
   and the station aggregate does not carry it: the repository leaves it untouched on update and
   new rows take the default of zero. `P4-03` adds it to `StationState`.
 - **Refinery efficiency** keeps one remainder per job in thousandths, as ADR-0006, section 3,
-  decides. Roadmap item `P3-03` adds its column to `factory_jobs`.
+  decides. Roadmap item `P3-03` stores it in `factory_jobs.output_remainder`, one value per output
+  line.
 
 ### 3. Existing data: wipe before release, preserve after (D16)
 
@@ -115,7 +116,7 @@ the roadmap allows it) and a value above the largest safe integer is lowered to 
 - `invalid_quantity` is a new domain code, mapped to `500 internal_error` like the other input
   checks of the domain (`errors/domain-error.ts`).
 - `P4-03` adds the consumption remainder to `StationState` and to the repository, and calls
-  `consumeContinuously`. `P3-03` adds the output remainder of a factory job.
+  `consumeContinuously`. `P3-03` stores the output remainder of a factory job.
 - An amount above `Number.MAX_SAFE_INTEGER` cannot be stored. No game value comes near it, and the
   check refuses it at the database rather than letting it round.
 

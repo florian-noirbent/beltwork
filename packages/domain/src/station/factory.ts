@@ -296,8 +296,9 @@ function isRunnable(building: StationBuildingState, job: FactoryJob, rules: Stat
  * Removes every job that the game config cannot run any more: its blueprint was removed from
  * `blueprints.json`, or now runs in another building type (ADR-0006, Known gaps). The inputs of a
  * running cycle of such a job are lost, because the job does not store them and the recipe is
- * gone. The station repository calls it on every state it loads (roadmap item `P3-03`), so the
- * simulation never meets such a job.
+ * gone. The settle use case of the API (`apps/api/src/application/settle-station.ts`) calls it on
+ * every state it loads before it simulates the state (roadmap item `P3-03`), so the simulation
+ * never meets such a job.
  *
  * @param state A station.
  * @param rules The station rules of the current config.
