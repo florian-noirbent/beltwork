@@ -1044,7 +1044,8 @@ constraints and the market to it.
   replays a run of cycle ends on one `FactoryFloor`, which holds the inventory as an array indexed
   by resource, burns water between two cycle ends and applies the station factor at each start
   (`applyStationFactor`). The floor sums the loads of the factor once and skips the factor while
-  it is full speed with every job at work and the generators supplied. 30 days of a refinery
+  it would be full speed with each job's building at its larger load and the generators are
+  supplied. 30 days of a refinery
   feeding an assembler that takes water, with a reactor and life support burning it and radiators
   that keep the factor at full speed, settle in about 15 ms at level 1 and 35 ms at level 10
   (`station/simulate.bench.ts`, `npm run bench -w @beltwork/domain`; before `P4-03`, without the

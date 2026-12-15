@@ -1906,8 +1906,8 @@ is what creates trade.
   the factor after the command, also a cycle that the settle before it started at the same
   instant. The fast path applies the same step on its floor (`FactoryFloor.applyStationFactor`):
   the floor sums the loads once, a job's building idle or active and each generator supplied or
-  dry, and skips the factor while it is full speed with every job active and every generator
-  supplied, so the benchmark station (now with radiators at level 10, which keep it at full speed)
+  dry, and skips the factor while it would be full speed with each job's building at its larger
+  load and every generator is supplied, so the benchmark station (now with radiators at level 10, which keep it at full speed)
   settles 30 days in about 15 ms at level 1 and 35 ms at level 10, as before. The dry life
   support branch of `P4-05` goes into `stationEfficiency` and the floor's `stationPermille`. In
   config, `station_constraints` gains `heat_dissipation_stat` and `efficiency_floor` (0.25; the
