@@ -380,6 +380,36 @@ describe('hubsConfigSchema', () => {
     }
   })
 
+  it('keeps every commodity of the first values bought by its hub', () => {
+    const { hubs } = hubsConfigSchema.parse(realFile('hubs'))
+    for (const hub of hubs) {
+      for (const commodity of hub.commodities) {
+        expect(commodity.hub_buys ?? true, `${hub.id} ${commodity.resource_id}`).toBe(true)
+      }
+    }
+  })
+
+  it('accepts hub_buys true or false, and treats an absent hub_buys as true', () => {
+    for (const hubBuys of [true, false]) {
+      const file = realFile('hubs')
+      setAt(file, commodityPath(0, 'hub_buys'), hubBuys)
+      const parsed = hubsConfigSchema.parse(file)
+      expect(parsed.hubs[0]?.commodities[0]?.hub_buys).toBe(hubBuys)
+    }
+    const parsed = hubsConfigSchema.parse(realFile('hubs'))
+    const commodity = parsed.hubs[0]?.commodities[0]
+    expect(commodity?.hub_buys).toBeUndefined()
+    expect(commodity && resolveHubCommodityPricing(parsed.defaults, commodity).hub_buys).toBe(true)
+  })
+
+  it('rejects a hub_buys that is not a boolean', () => {
+    const file = realFile('hubs')
+    setAt(file, commodityPath(0, 'hub_buys'), 'no')
+    expect(issuesOf(hubsConfigSchema, file)).toEqual([
+      'hubs[0].commodities[0].hub_buys: Invalid input: expected boolean, received string',
+    ])
+  })
+
   it('rejects duplicate hub ids and a commodity listed twice in one hub', () => {
     const file = realFile('hubs')
     setAt(file, ['hubs', 1, 'id'], getAt(file, ['hubs', 0, 'id']))
@@ -544,13 +574,22 @@ describe('resolveHubCommodityPricing', () => {
       base_price: 100,
       elasticity: 1,
       spread: 0.1,
+      hub_buys: true,
     })
   })
 
-  it('prefers the values of the commodity, zero included', () => {
+  it('prefers the values of the commodity, zero and false included', () => {
     expect(
-      resolveHubCommodityPricing(defaults, { ...stocks, elasticity: 0.5, spread: 0 }),
-    ).toMatchObject({ elasticity: 0.5, spread: 0 })
+      resolveHubCommodityPricing(defaults, {
+        ...stocks,
+        elasticity: 0.5,
+        spread: 0,
+        hub_buys: false,
+      }),
+    ).toMatchObject({ elasticity: 0.5, spread: 0, hub_buys: false })
+    expect(resolveHubCommodityPricing(defaults, { ...stocks, hub_buys: true })).toMatchObject({
+      hub_buys: true,
+    })
   })
 })
 
@@ -564,6 +603,7 @@ describe('wholeMaxStockCost', () => {
       base_price: 100,
       elasticity: 1,
       spread: 0.1,
+      hub_buys: true,
     }
     expect(wholeMaxStockCost(pricing)).toBeCloseTo(1.05 * 2_350_402.3872876, 4)
     expect(wholeMaxStockCost({ ...pricing, spread: 0 })).toBeCloseTo(2_350_402.3872876, 4)
@@ -576,6 +616,7 @@ describe('wholeMaxStockCost', () => {
       base_price: 200,
       elasticity: 1e-20,
       spread: 0,
+      hub_buys: true,
     }
     expect(wholeMaxStockCost(pricing)).toBeCloseTo(600_000, 6)
   })
@@ -587,6 +628,7 @@ describe('wholeMaxStockCost', () => {
       base_price: 1,
       elasticity: 1_000,
       spread: 0,
+      hub_buys: true,
     })
     expect(cost).toBe(Infinity)
     expect(cost < MAX_WHOLE_STOCK_COST_CREDITS).toBe(false)

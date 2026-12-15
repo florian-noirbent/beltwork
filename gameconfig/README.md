@@ -185,6 +185,13 @@ from them. No trade reads the file yet: the hub state (`P6-12`) is the first ite
   - `elasticity` (k, optional): above zero. How fast the price moves with the stock.
   - `spread` (optional): at least 0 and below 2. The gap between ask and bid as a fraction of the
     spot price.
+  - `hub_buys` (optional, default true): whether the hub buys the commodity. False makes it a good
+    that the hub sells and never buys (ADR-0009, section 1, amendment of 2026-12-15): the largest
+    quantity the hub can still buy is zero, and a sale line of it is refused with
+    `commodity_not_traded`. Purchases and prices are unchanged. A resource that no recipe makes and
+    no asteroid holds, listed only with `hub_buys` false, is a good that only hubs sell, and its
+    stock only falls from its seed. Whether any such goods exist is decided by the balancing pass
+    (`P7-12`); the first values keep every commodity bought.
 
 The spot price is `P0 * exp(k * (1 - S / S0))`, so the price rises as the stock falls and falls as
 it rises, and a trade is priced over the stock change it causes (ADR-0009, section 2). The schema
