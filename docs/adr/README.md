@@ -59,9 +59,10 @@ Fixing a typo, a broken link or a factual error about the code is allowed in pla
 | [0003](0003-station-settlement.md)         | Station settlement and locking                          | Accepted | D2                                    |
 | [0005](0005-construction-rules.md)         | Construction rules, one queue slot and no station level | Accepted | D5, D4                                |
 | [0006](0006-factory-jobs.md)               | Factory job model                                       | Accepted | none                                  |
+| [0007](0007-station-constraints.md)        | Power, heat, water and storage model                    | Accepted | D6, D7, D17, D34                      |
 | [0008](0008-currency-and-ledger.md)        | Currency and double-entry ledger                        | Accepted | D8                                    |
 | [0009](0009-hub-markets.md)                | Hub markets                                             | Accepted | D9, D10, D11, D13, D19, D20, D21, D22 |
 | [0011](0011-delivery-contracts.md)         | Delivery contracts and the Aldrin Cycler                | Accepted | D23 to D32                            |
 
-The numbers 0004 and 0007 are reserved by the roadmap for records that are not written yet (`P1-09`
-and `P4-01`). No record has the number 0010.
+The number 0004 is reserved by the roadmap for a record that is not written yet (`P1-09`). No
+record has the number 0010.

@@ -51,13 +51,16 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
 
 ### `resources.json`: item and resource catalog
 
-- `inventory_model`: capacity metric names. Descriptive.
+- `inventory_model`: capacity metric names. Descriptive. Under
+  [ADR-0007](../docs/adr/0007-station-constraints.md) volume is the only capacity metric, and
+  roadmap item `P4-02` deletes this block.
 - `resources[]`: `id`, `name`, `icon`, `icon_visual_description`, `tags` (`raw`, `component`,
   `advanced_component`), `base_mass_kg`, `base_volume_m3`, `base_value_credits` (reference value
   of one unit, in whole credits, at least 100 so that the cheapest unit is worth about 100 credits
   and the rounding of the price of a trade line, at most one credit, is at most one percent of the
-  reference value of one unit; hub base prices and contract rewards will be set around it). Used by: journal text (`name`). The rest is
-  descriptive.
+  reference value of one unit; hub base prices and contract rewards will be set around it). Used
+  by: journal text (`name`). The rest is descriptive. `base_volume_m3` becomes the storage use of a
+  unit in `P4-02` (see "Power, heat, water and storage" below).
 - `icon_master_prompt`, `icon_output_background`: icon generation (see below).
 
 ### `buildings.json`: station building definitions and scaling
@@ -77,9 +80,10 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
     free and instant, and an upgrade is free and takes a fixed 60 seconds set in the API code,
     until roadmap items `P2-03` and `P2-04`;
   - energy and heat: `power_rules`, `heat_rules` (negative values generate power or remove heat).
-    Descriptive;
-  - `operational_rules`: optional `consumes_per_sec` (upkeep, descriptive) and `rig` (mining rig
-    cargo and speeds, used by mining);
+    Descriptive. Which of these keys the Phase 4 rules read, and which are deleted, is listed in
+    "Power, heat, water and storage" below;
+  - `operational_rules`: optional `consumes_per_sec` (upkeep, descriptive until `P4-03`) and `rig`
+    (mining rig cargo and speeds, used by mining);
   - `level_scaling[]`: one stat per entry, `stat`, `base`, optional `semantics`, and one growth
     form: `per_level_multiplier`, `per_level_add`, or `per_level_add_every_n_levels` with
     `add_value`. The stepped form counts discrete things, so its `base` is a whole number of zero
@@ -97,7 +101,8 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
 - `blueprints[]`: `id`, `name`, `icon`, `icon_visual_description`, `description`, `building_id`,
   `mode` (`continuous` or `batch`), `inputs[]` and `outputs[]` (`resource_id`, whole `amount`),
   `base_duration_sec`, `base_power_kw`, `base_heat_hps`, `unlock_prereqs.building_level_min`.
-  Descriptive: production is not built yet.
+  Descriptive: production is not built yet. `base_power_kw` and `base_heat_hps` are the single
+  source of a factory's active draw and heat (see "Power, heat, water and storage" below).
 - `global_rules`: blueprint mode behaviour, `speed_scaling_stat`, `duration_formula`. Descriptive.
 - The production rules are in [ADR-0006](../docs/adr/0006-factory-jobs.md). Under that record the
   player chooses continuous or batch mode for any blueprint when starting a job, so the blueprint
@@ -144,6 +149,32 @@ state in the database.
 - `game_assets[]` / `page_assets[]`: `id`, `output_path` (repository-relative `.png`), `size`
   (`<width>x<height>`), `output_background`, `master_prompt`, `asset_visual_description`. Used by:
   `scripts/generate-assets.mjs` only. The game does not read these files.
+
+## Power, heat, water and storage
+
+No code reads these values yet. [ADR-0007](../docs/adr/0007-station-constraints.md) fixes the rules
+that roadmap items `P4-02` to `P4-05` implement, and names one source for every number. Its section
+11 lists every power and heat key of `buildings.json` with what happens to it.
+
+| Number                                   | Single source                                                                                                                                            | Read from        |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| Power generation with water              | reactor `level_scaling` stat `power_generation_kw`                                                                                                       | `P4-03`          |
+| Power generation without water           | reactor `operational_rules.dry_power_kw` (added by `P4-03`)                                                                                              | `P4-03`          |
+| Idle draw and idle heat                  | `power_rules.idle_kw` and `heat_rules.idle_hps` of every building                                                                                        | `P4-03`, `P4-04` |
+| Active draw and heat of a factory        | blueprint `base_power_kw` and `base_heat_hps`, times the factory's `active_kw_scale_per_level` and `active_hps_scale_per_level` to the power `level - 1` | `P4-03`, `P4-04` |
+| Active draw and heat of the mining docks | its `power_rules.active_kw` and `heat_rules.active_hps`, scaled the same way                                                                             | `P4-03`, `P4-04` |
+| Heat of the reactor while it has water   | its `heat_rules.active_hps`, scaled the same way                                                                                                         | `P4-04`          |
+| Heat dissipation                         | radiators `level_scaling` stat `heat_dissipation_hps`                                                                                                    | `P4-04`          |
+| Efficiency floor                         | `station_constraints.efficiency_floor` (added by `P4-04`)                                                                                                | `P4-04`          |
+| Water burn                               | `operational_rules.consumes_per_sec` of the reactor and life support                                                                                     | `P4-03`, `P4-05` |
+| Storage capacity                         | storage `level_scaling` stat `inventory_capacity_m3`                                                                                                     | `P4-02`          |
+| Storage use of a unit                    | resource `base_volume_m3`                                                                                                                                | `P4-02`          |
+
+The active keys that this table does not name are deleted: the reactor's `power_rules.active_kw`
+and its scale, the factories' own `active_kw` and `active_hps`, and every active key of storage,
+life support, scanner and radiators. The radiators' negative idle heat becomes 0, because their
+dissipation is the stat. `station_constraints` is a new block of `buildings.json` that names the
+stats the rules read, as `rig_slot_stat` and `speed_scaling_stat` do.
 
 ## Notes
 
