@@ -1464,6 +1464,24 @@ level + 1)` later. It reads the definitions of every building of the catalog, so
 - **Scope:** `EmptySlotPanel` and `BuildingPanelShell` show cost per resource with owned amounts,
   duration, unmet prerequisites, next-level effect, countdown and cancel. The canvas shows a
   distinct state for buildings under construction.
+- **As built:** the web view models carry the snapshot's construction data: each buildable entry
+  its `cost`, `durationSec` and `unmetPrerequisites`, each building its `nextLevel`
+  (`snapshotMapping.ts`, `types/app.ts`). `pages/station/panels/construction/` holds the pure
+  helpers (`constructionOrder.ts`: cost lines with owned amounts, the blockers of one level in the
+  order the API checks them, the progress of a running job, duration format) and the components:
+  the shared `CostList`, `ConstructionRequirements`, `BuildableBuildingCard` (one per buildable
+  entry in `EmptySlotPanel`), `ConstructionProgress` (progress bar and countdown, ticked by the new
+  `useNowMs` hook) and `BuildingConstructionSection`, which `BuildingPanelShell` shows in place of
+  its old upgrade button. A build or upgrade button is enabled only when no prerequisite is
+  unmet, no construction job runs (D4) and the station holds the cost. A refusal (`409`) shows the
+  sentence of its code (`constructionErrors.ts`) and reloads the station snapshot, since it
+  carries only the code. The canvas draws a building under construction faded inside a dashed
+  amber outline with an amber progress bar. `CatalogIcon` (`components/catalog/`) replaces a
+  missing icon by its family's fallback. The due-event refresh of `useStationState` also waits for
+  constructions, and its known defect is fixed: a past finish time that a reload already ran for
+  is retried after one second instead of at once (`dueEventRefreshDelayMs`). The cancel button is
+  not built: the cancel command of `P2-05` was built in parallel, so the button follows once that
+  route has landed.
 - **Files:** `apps/web/src/pages/station/panels/*`, `render/stationScene.ts`,
   `hooks/useStationState.ts`, a shared `CostList` component.
 - **Acceptance:** Component tests for affordable, unaffordable, blocked and in-progress states.
