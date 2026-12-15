@@ -31,7 +31,13 @@ const HUB: HubConfig = {
 
 const OTHER_HUB: HubConfig = { ...HUB, id: 'tranquility_relay', name: 'Tranquility Relay', x: 0 }
 
-const HUBS: HubsConfig = { defaults: { elasticity: 1, spread: 0.1 }, hubs: [HUB, OTHER_HUB] }
+const HUBS: HubsConfig = {
+  defaults: { elasticity: 1, spread: 0.1 },
+  min_commission_rate: 0,
+  freighter_slot_stat: 'max_active_freighters',
+  commission_rate_stat: 'commission_rate',
+  hubs: [HUB, OTHER_HUB],
+}
 
 function commodity(overrides: Partial<StoredHubCommodity> = {}): StoredHubCommodity {
   return { hubId: HUB.id, resourceId: 'water', stock: 12_000, parameters: PARAMETERS, ...overrides }

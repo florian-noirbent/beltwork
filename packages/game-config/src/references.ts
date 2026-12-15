@@ -681,6 +681,186 @@ export const launchBaselineCoversEssentialDemand: ReferenceRule = {
   },
 }
 
+/**
+ * The name the ledger gives the currency (ADR-0008). Credits are for trading only and never a
+ * building cost (decision D8, decided by the owner on 2026-12-14), so no resource may take this id
+ * and no building cost may name it.
+ */
+export const CREDITS_ID = 'credits'
+
+export const buildingCostsHoldNoCredits: ReferenceRule = {
+  name: 'building-costs-hold-no-credits',
+  description:
+    'No resource is named credits and no building cost names credits: buildings and upgrades cost resources and time, never credits (D8).',
+  check(config) {
+    const message = `credits are for trading only and never a building cost (decision D8, ADR-0008)`
+    const resourceIssues = config.resources.resources.flatMap((resource, index) =>
+      resource.id === CREDITS_ID
+        ? [{ file: FILE.resources, path: ['resources', index, 'id'], message }]
+        : [],
+    )
+    // Every level costs the resources of level 1 (upgrade_curve scales the amounts only), so the
+    // base cost is the only place a level cost can name credits.
+    const costIssues = config.buildings.buildings.flatMap((building, index) =>
+      Object.hasOwn(building.base_build_cost, CREDITS_ID)
+        ? [
+            {
+              file: FILE.buildings,
+              path: ['buildings', index, 'base_build_cost', CREDITS_ID],
+              message,
+            },
+          ]
+        : [],
+    )
+    return [...resourceIssues, ...costIssues]
+  },
+}
+
+/**
+ * The index of the Trade Dock in `buildings.json`: the building with `operational_rules.freighter`.
+ *
+ * @param config A schema-valid config.
+ * @returns The indexes of every building that has a freighter. A valid config has exactly one.
+ */
+function freighterBuildingIndexes(config: GameConfig): number[] {
+  return config.buildings.buildings.flatMap((building, index) =>
+    building.operational_rules?.freighter === undefined ? [] : [index],
+  )
+}
+
+export const tradeDockDefined: ReferenceRule = {
+  name: 'trade-dock-defined',
+  description:
+    'Exactly one building has operational_rules.freighter: the Trade Dock, which a station needs to trade (ADR-0009, section 7).',
+  check(config) {
+    const [first, ...others] = freighterBuildingIndexes(config)
+    if (first === undefined) {
+      return [
+        {
+          file: FILE.buildings,
+          path: ['buildings'],
+          message:
+            'no building has operational_rules.freighter, so no station could trade (ADR-0009, section 7)',
+        },
+      ]
+    }
+    const firstId = config.buildings.buildings[first]?.id ?? ''
+    return others.map((index) => ({
+      file: FILE.buildings,
+      path: ['buildings', index, 'operational_rules', 'freighter'],
+      message: `has a freighter, as "${firstId}" has: the Trade Dock must be one building`,
+    }))
+  },
+}
+
+export const tradeDockScalesItsStats: ReferenceRule = {
+  name: 'trade-dock-scales-its-stats',
+  description:
+    'The Trade Dock, and no other building, scales the stats that hubs.json names: freighter_slot_stat in the stepped form with at least one freighter at level 1, and commission_rate_stat with a rate in [0, 1) at every level that never rises with the level.',
+  check(config) {
+    const { freighter_slot_stat: slotStat, commission_rate_stat: commissionStat } = config.hubs
+    if (slotStat === commissionStat) {
+      // One stat cannot be both, and checking it as either would only repeat this issue.
+      return [
+        {
+          file: FILE.hubs,
+          path: ['commission_rate_stat'],
+          message: `names the same stat as freighter_slot_stat ("${slotStat}")`,
+        },
+      ]
+    }
+    const issues: GameConfigIssue[] = []
+    const dockIndexes = new Set(freighterBuildingIndexes(config))
+    config.buildings.buildings.forEach((building, index) => {
+      const path = ['buildings', index, 'level_scaling']
+      const slots = building.level_scaling.find((scaling) => scaling.stat === slotStat)
+      const commission = building.level_scaling.find((scaling) => scaling.stat === commissionStat)
+      if (!dockIndexes.has(index)) {
+        for (const stat of [slots, commission]) {
+          if (stat !== undefined) {
+            issues.push({
+              file: FILE.buildings,
+              path,
+              message: `scales "${stat.stat}", a Trade Dock stat of hubs.json, but has no freighter`,
+            })
+          }
+        }
+        return
+      }
+      if (slots === undefined || !('per_level_add_every_n_levels' in slots)) {
+        issues.push({
+          file: FILE.buildings,
+          path,
+          message: `needs "${slotStat}" (hubs.json freighter_slot_stat) in the stepped form, since it counts freighters`,
+        })
+      } else if (slots.base < 1) {
+        issues.push({
+          file: FILE.buildings,
+          path,
+          message: `"${slotStat}" is ${String(slots.base)} at level 1, so a station with a Trade Dock would have no freighter`,
+        })
+      }
+      issues.push(...commissionRateIssues(commission, commissionStat, building.max_level, path))
+    })
+    return issues
+  },
+}
+
+/**
+ * Checks the commission stat of the Trade Dock: a rate in `[0, 1)` at every level, never rising
+ * with the level. Each form of `level_scaling` is monotonic in the level, so the check reads the
+ * growth field and the two end levels and evaluates no other level.
+ */
+function commissionRateIssues(
+  commission: GameConfig['buildings']['buildings'][number]['level_scaling'][number] | undefined,
+  commissionStat: string,
+  maxLevel: number,
+  path: PropertyKey[],
+): GameConfigIssue[] {
+  if (commission === undefined) {
+    return [
+      {
+        file: FILE.buildings,
+        path,
+        message: `needs "${commissionStat}" (hubs.json commission_rate_stat), the commission rate on sales`,
+      },
+    ]
+  }
+  let lowest: number
+  if ('per_level_multiplier' in commission) {
+    if (commission.per_level_multiplier > 1) {
+      return [risingCommission(commissionStat, path)]
+    }
+    lowest = commission.base * commission.per_level_multiplier ** (maxLevel - 1)
+  } else if ('per_level_add' in commission) {
+    if (commission.per_level_add > 0) {
+      return [risingCommission(commissionStat, path)]
+    }
+    lowest = commission.base + commission.per_level_add * (maxLevel - 1)
+  } else {
+    // A stepped stat adds a whole number of at least 1, so it rises.
+    return [risingCommission(commissionStat, path)]
+  }
+  if (!(commission.base >= 0 && commission.base < 1 && lowest >= 0)) {
+    return [
+      {
+        file: FILE.buildings,
+        path,
+        message: `"${commissionStat}" runs from ${String(commission.base)} at level 1 to ${String(lowest)} at level ${String(maxLevel)}, outside [0, 1)`,
+      },
+    ]
+  }
+  return []
+}
+
+function risingCommission(commissionStat: string, path: PropertyKey[]): GameConfigIssue {
+  return {
+    file: FILE.buildings,
+    path,
+    message: `"${commissionStat}" rises with the level, and a higher Trade Dock level must never raise the commission (ADR-0009, section 7)`,
+  }
+}
+
 export const hubCommodityResourcesExist: ReferenceRule = {
   name: 'hub-commodity-resources-exist',
   description: 'Every commodity of a hub in hubs.json names a resource.',
@@ -855,6 +1035,9 @@ export const REFERENCE_RULES: readonly ReferenceRule[] = [
   buildingHeatKeysMatchRole,
   generatorsConsumeAboveBaseline,
   launchBaselineCoversEssentialDemand,
+  buildingCostsHoldNoCredits,
+  tradeDockDefined,
+  tradeDockScalesItsStats,
   hubCommodityResourcesExist,
   hubPositionsInsideWorld,
   hubDistanceLeavesRoom,

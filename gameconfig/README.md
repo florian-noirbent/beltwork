@@ -65,7 +65,7 @@ Validation runs in two steps:
      is at least the largest essential demand that one rig away can cause (ADR-0007, section 10):
      the idle draw of every building that is not a factory or a rig dock, plus the active draw of
      each rig dock at its `max_level` (at level 1 when its scale per level is below 1). With the
-     current config that is 61 045 W against 80 000 W. While the check is false, the bound is not
+     current config that is 64 045 W against 80 000 W. While the check is false, the bound is not
      checked;
    - `rare_profile_ids` name asteroid templates;
    - hub commodities name resources, and every hub lies inside the world bounds of `map.json`;

@@ -119,6 +119,9 @@ describe('hub pricing on parameters at the edges of the hubs.json schema', () =>
               const defaults = { elasticity, spread }
               const result = hubsConfigSchema.safeParse({
                 defaults,
+                min_commission_rate: 0,
+                freighter_slot_stat: 'max_active_freighters',
+                commission_rate_stat: 'commission_rate',
                 hubs: [
                   {
                     id: 'hub',
