@@ -522,8 +522,9 @@ export const generatorsConsumeAboveBaseline: ReferenceRule = {
 /**
  * The largest essential demand that one rig away can cause, in whole watts (ADR-0007, section 10):
  * the idle draw of every building that is neither a factory nor a rig dock, plus the active draw of
- * every rig dock at its maximum level. Each building's draw is rounded to whole watts on its own,
- * as the domain rounds it.
+ * every rig dock at the level at which it draws most: its maximum level, or level 1 when its scale
+ * per level is below 1. Each building's draw is rounded to whole watts on its own, as the domain
+ * rounds it.
  *
  * @param config A schema-valid config.
  * @returns Whole watts.
@@ -537,7 +538,8 @@ export function largestEssentialDemandWatts(config: GameConfig): number {
     }
     const { idle_kw, active_kw, active_kw_scale_per_level } = building.power_rules
     if (buildingRoles.includes('rig_dock')) {
-      const scale = (active_kw_scale_per_level ?? 1) ** (building.max_level - 1)
+      // The draw is monotonic in the level, so it is largest at level 1 or at the maximum level.
+      const scale = Math.max(1, (active_kw_scale_per_level ?? 1) ** (building.max_level - 1))
       return sum + wholeWatts((active_kw ?? 0) * scale)
     }
     return sum + wholeWatts(idle_kw)
@@ -562,7 +564,7 @@ export const launchBaselineCoversEssentialDemand: ReferenceRule = {
         {
           file: FILE.buildings,
           path: ['buildings', index, 'operational_rules', 'dry_power_kw'],
-          message: `is ${String(wholeWatts(baseline))} W, below the ${String(demand)} W that the buildings other than the factories draw with a rig away and the rig docks at their max_level, while station_constraints.launch_power_check is true (ADR-0007, section 10)`,
+          message: `is ${String(wholeWatts(baseline))} W, below the ${String(demand)} W that the buildings other than the factories draw with a rig away and each rig dock at the level of its largest draw, while station_constraints.launch_power_check is true (ADR-0007, section 10)`,
         },
       ]
     })

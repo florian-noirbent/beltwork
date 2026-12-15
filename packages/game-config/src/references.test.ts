@@ -346,13 +346,24 @@ describe(launchBaselineCoversEssentialDemand.name, () => {
     expect(largestEssentialDemandWatts(readRealConfig())).toBe(15_000 + 46_045)
   })
 
+  it('counts a rig dock whose draw falls with the level at level 1, where it draws most', () => {
+    const config = readRealConfig()
+    const docks = config.buildings.buildings.findIndex((building) => building.id === 'mining_docks')
+    setAt(
+      config,
+      ['buildings', 'buildings', docks, 'power_rules', 'active_kw_scale_per_level'],
+      0.9,
+    )
+    expect(largestEssentialDemandWatts(config)).toBe(15_000 + 18_000)
+  })
+
   it('reports a baseline below the essential demand, and accepts one equal to it', () => {
     expect(
       issuesAfter(launchBaselineCoversEssentialDemand, (config) =>
         setAt(config, ['buildings', 'buildings', 0, 'operational_rules', 'dry_power_kw'], 61.044),
       ),
     ).toEqual([
-      'buildings.json at buildings[0].operational_rules.dry_power_kw: is 61044 W, below the 61045 W that the buildings other than the factories draw with a rig away and the rig docks at their max_level, while station_constraints.launch_power_check is true (ADR-0007, section 10)',
+      'buildings.json at buildings[0].operational_rules.dry_power_kw: is 61044 W, below the 61045 W that the buildings other than the factories draw with a rig away and each rig dock at the level of its largest draw, while station_constraints.launch_power_check is true (ADR-0007, section 10)',
     ])
     expect(
       issuesAfter(launchBaselineCoversEssentialDemand, (config) =>
