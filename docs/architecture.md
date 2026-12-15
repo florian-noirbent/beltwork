@@ -365,7 +365,8 @@ may write:
    `status` (`constructing` at level 0, `upgrading` or `idle`), `upgrade_started_at` and
    `upgrade_finish_at` from their running construction or upgrade, `factory_job` from their job
    (`toFactoryJobSnapshot`: the blueprint, `running`, `blocked` with its reason or `completed`, the
-   batch target and the completed cycles, and the start and finish of the cycle in progress) and
+   batch target and the completed cycles, the start and finish of the cycle in progress, and a
+   `slowdown_reason` that stays `null` until roadmap item `P4-06`) and
    `next_level` (`toNextLevel`: the level after the current one with the cost, duration and unmet
    prerequisites of reaching it, read from the definitions of every building of the catalog, and
    `null` at the building's `max_level` or for a type the catalog does not have), `mining_rig_capacity`
@@ -524,8 +525,9 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   module level. Small pure projections, such as `mapRules` (`map/config.ts`), turn catalog data
   into the shapes services use.
 - Clients: `GET /v1/catalog` (`routes/catalog.routes.ts`) serves the part of the catalog that
-  clients display: resources, building types and blueprints, built by `toCatalogResponse`
-  (`services/catalog.service.ts`). It is a projection, not a copy of the files: costs, power,
+  clients display: resources, building types and blueprints, and `max_batch_cycles`, the largest
+  batch of a production order, which the factory panel bounds its input with. `toCatalogResponse`
+  (`services/catalog.service.ts`) builds it. It is a projection, not a copy of the files: costs, power,
   heat, level scaling and the image generator prompts stay on the server, and the blueprint
   `mode` is left out because ADR-0006 removes it. The body and its strong entity tag (the
   SHA-256 of the body, `http/entity-tag.ts`) are computed once when the route is registered,

@@ -86,6 +86,7 @@ const stationSnapshot: StationSnapshotResponse = {
         cycles_completed: 2,
         cycle_started_at: '2026-12-13T10:00:00.000Z',
         cycle_finish_at: '2026-12-13T10:00:47.832Z',
+        slowdown_reason: null,
       },
       next_level: null,
     },
@@ -365,6 +366,26 @@ describe('response schemas', () => {
     expect(withBuilding({ status: 'demolishing' })).toBe(false)
   })
 
+  it('accepts a factory job slowdown reason of ADR-0007 or none', () => {
+    const [, factoryBuilding] = stationSnapshot.buildings
+    const withSlowdownReason = (slowdownReason: unknown) =>
+      stationSnapshotResponseSchema.safeParse({
+        ...stationSnapshot,
+        buildings: [
+          {
+            ...factoryBuilding,
+            factory_job: { ...factoryBuilding?.factory_job, slowdown_reason: slowdownReason },
+          },
+        ],
+      }).success
+    expect(withSlowdownReason(null)).toBe(true)
+    expect(withSlowdownReason('low_power')).toBe(true)
+    expect(withSlowdownReason('too_hot')).toBe(true)
+    expect(withSlowdownReason('no_water')).toBe(true)
+    expect(withSlowdownReason('storage_full')).toBe(false)
+    expect(withSlowdownReason(undefined)).toBe(false)
+  })
+
   it('accepts a buildable building with whole costs, a positive duration and levels', () => {
     const [buildable] = stationSnapshot.buildable_buildings
     const withBuildable = (changes: Record<string, unknown>) =>
@@ -513,6 +534,7 @@ describe('catalog schemas', () => {
         base_duration_sec: 30,
       },
     ],
+    max_batch_cycles: 1000,
   }
 
   it('accepts a full catalog', () => {
@@ -534,6 +556,15 @@ describe('catalog schemas', () => {
     expect(
       catalogBlueprintLineSchema.safeParse({ resource_id: 'metals', amount: 1.5 }).success,
     ).toBe(false)
+  })
+
+  it('requires a positive whole max_batch_cycles', () => {
+    const withMaxBatchCycles = (value: unknown) =>
+      catalogResponseSchema.safeParse({ ...catalog, max_batch_cycles: value }).success
+    expect(withMaxBatchCycles(1)).toBe(true)
+    expect(withMaxBatchCycles(0)).toBe(false)
+    expect(withMaxBatchCycles(2.5)).toBe(false)
+    expect(withMaxBatchCycles(undefined)).toBe(false)
   })
 
   it('accepts only an absent body for 304', () => {

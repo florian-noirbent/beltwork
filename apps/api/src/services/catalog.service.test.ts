@@ -64,4 +64,8 @@ describe('toCatalogResponse', () => {
       expect(blueprint).not.toHaveProperty('mode')
     }
   })
+
+  it('gives the largest batch of a production order from global_rules.max_batch_cycles', () => {
+    expect(response.max_batch_cycles).toBe(config.blueprints.global_rules.max_batch_cycles)
+  })
 })

@@ -80,11 +80,15 @@ export type CatalogBlueprint = z.infer<typeof catalogBlueprintSchema>
  * `GET /v1/catalog` body: the resources, building types and blueprints of the validated game
  * config, in the order of their config files. Every id a blueprint names is listed in the same
  * response, because the API validates the cross-file references at boot.
+ *
+ * `max_batch_cycles` is `global_rules.max_batch_cycles` of `gameconfig/blueprints.json`: the
+ * largest `batch_count` that `PUT /v1/station/buildings/:buildingId/production` accepts.
  */
 export const catalogResponseSchema = z.strictObject({
   resources: z.array(catalogResourceSchema),
   buildings: z.array(catalogBuildingSchema),
   blueprints: z.array(catalogBlueprintSchema),
+  max_batch_cycles: z.int().positive(),
 })
 
 export type CatalogResponse = z.infer<typeof catalogResponseSchema>
@@ -94,7 +98,7 @@ export const catalogRoutes = {
     method: 'GET',
     path: '/v1/catalog',
     summary:
-      'Game catalog: resources, building types and blueprints, with an ETag. Answers 304 when If-None-Match holds the current tag.',
+      'Game catalog: resources, building types, blueprints and the largest batch, with an ETag. Answers 304 when If-None-Match holds the current tag.',
     responses: {
       200: catalogResponseSchema,
       304: notModifiedResponseSchema,

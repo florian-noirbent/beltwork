@@ -9,7 +9,8 @@ import type { GameCatalog } from '@beltwork/game-config'
 
 /**
  * The catalog read model behind `GET /v1/catalog`: the part of the validated game config that
- * clients display (names, icons, descriptions, recipes), in the shape of `catalogResponseSchema`.
+ * clients display (names, icons, descriptions, recipes) or check before sending a command (the
+ * largest batch of a production order), in the shape of `catalogResponseSchema`.
  *
  * It is a projection, not a copy of the config files. Fields that only the server uses (costs and
  * their curves, power, heat, level scaling, prompts for the image generator) are left out. A
@@ -65,12 +66,14 @@ function toCatalogBlueprint(blueprint: CatalogBlueprintSource): CatalogBlueprint
  * build the body once and serve it for the life of the process.
  *
  * @param catalog Validated game catalog, loaded at boot.
- * @returns Resources, building types and blueprints, in the order of their config files.
+ * @returns Resources, building types and blueprints, in the order of their config files, and the
+ *   largest batch a production order may ask for (`global_rules.max_batch_cycles`).
  */
 export function toCatalogResponse(catalog: GameCatalog): CatalogResponse {
   return {
     resources: catalog.config.resources.resources.map(toCatalogResource),
     buildings: catalog.config.buildings.buildings.map(toCatalogBuilding),
     blueprints: catalog.config.blueprints.blueprints.map(toCatalogBlueprint),
+    max_batch_cycles: catalog.config.blueprints.global_rules.max_batch_cycles,
   }
 }

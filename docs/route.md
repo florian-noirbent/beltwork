@@ -247,7 +247,8 @@ second sees the first's running upgrade and debit.
         "target_cycles": null,
         "cycles_completed": 4,
         "cycle_started_at": "2026-01-01T00:03:11.328Z",
-        "cycle_finish_at": "2026-01-01T00:03:59.160Z"
+        "cycle_finish_at": "2026-01-01T00:03:59.160Z",
+        "slowdown_reason": null
       },
       "next_level": null
     }
@@ -308,7 +309,11 @@ Notes:
   the job stays until it is replaced or stopped). `blocked_reason` is set only while `blocked`, and
   `cycle_started_at` and `cycle_finish_at` only while `running`. `target_cycles` is the number of
   cycles of a batch job, `null` for a continuous one, and `cycles_completed` counts the cycles
-  that ended. Section 1.3a starts and stops a job.
+  that ended. `slowdown_reason` names why the station runs its cycles below full speed
+  (`low_power`, `too_hot` or `no_water`, chosen as section 7 of
+  [ADR-0007](adr/0007-station-constraints.md) says); it is always `null` until roadmap item
+  `P4-06` fills it, although the station factor of `P4-04` already slows the cycles. Section 1.3a
+  starts and stops a job.
 - `buildable_buildings` lists the buildings of `gameconfig/buildings.json` whose `enabled` flag is
   set and that the station does not have yet, in config order. Each entry carries what its
   construction takes: `cost` (the resources of level 1, `{ resource_key, amount }`, in the order
@@ -563,15 +568,15 @@ roadmap item `P4-07` summarises them.
 
 Contracts: `apiRoutes.catalog` (`packages/contracts/src/catalog.ts`).
 
-| Method | Path          | Contract     | Purpose                                                    | 200 body                | Other responses                                  |
-| ------ | ------------- | ------------ | ---------------------------------------------------------- | ----------------------- | ------------------------------------------------ |
-| `GET`  | `/v1/catalog` | `getCatalog` | Resources, building types and blueprints of the game data. | `catalogResponseSchema` | `304` with no body (`notModifiedResponseSchema`) |
+| Method | Path          | Contract     | Purpose                                                                           | 200 body                | Other responses                                  |
+| ------ | ------------- | ------------ | --------------------------------------------------------------------------------- | ----------------------- | ------------------------------------------------ |
+| `GET`  | `/v1/catalog` | `getCatalog` | Resources, building types and blueprints of the game data, and the largest batch. | `catalogResponseSchema` | `304` with no body (`notModifiedResponseSchema`) |
 
 The route needs no session: the catalog is the same for every player. It is built from the game
 config that the API validated at boot, and it does not change while the process runs. It is not
 rate-limited: the body is built once at boot, so a request reads nothing from the database.
 
-The body has three lists, each in the order of its config file:
+The body has three lists, each in the order of its config file, and one number:
 
 - `resources` (`catalogResourceSchema`): `id`, `name`, `icon` and `tags` (`raw`, `component`,
   `advanced_component`).
@@ -581,6 +586,9 @@ The body has three lists, each in the order of its config file:
   (the building type that runs it), `min_building_level`, `inputs` and `outputs` (lines of
   `resource_id` and a whole `amount` per cycle) and `base_duration_sec` (one cycle before the
   building's speed is applied, ADR-0006).
+- `max_batch_cycles`: `global_rules.max_batch_cycles` of `gameconfig/blueprints.json`, the largest
+  `batch_count` that `PUT /v1/station/buildings/:buildingId/production` accepts (section 1.3a), so
+  a client bounds its batch input without repeating the config value.
 
 `icon` is the asset id of the generated image, such as `res_metals`; the web client serves it from
 `/assets/icons/<family folder>/<icon>.png`. The response is a projection of the config: costs,

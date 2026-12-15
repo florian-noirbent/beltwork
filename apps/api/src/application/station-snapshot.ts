@@ -183,6 +183,8 @@ function toFactoryJobSnapshot(job: FactoryJob): StationFactoryJob {
     cycles_completed: job.cyclesCompleted,
     cycle_started_at: cycle ? new Date(cycle.startedAt).toISOString() : null,
     cycle_finish_at: cycle ? new Date(cycle.startedAt + cycle.durationMs).toISOString() : null,
+    // Filled by roadmap item P4-06, which names the reason of ADR-0007, section 7.
+    slowdown_reason: null,
   }
 }
 
