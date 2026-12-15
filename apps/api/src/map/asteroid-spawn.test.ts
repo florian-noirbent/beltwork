@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isFarEnoughFromPoints } from './placement.js'
+import { isFarEnoughFromPoints } from '@beltwork/domain'
 import { buildAsteroidSpawnBatch, selectWeightedTemplate } from './asteroid-spawn.js'
 
 function sequenceRandom(values: number[]): () => number {

@@ -9,45 +9,85 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 const repoRoot = import.meta.dirname
 
 /**
- * Config block for a workspace package under `packages/`: type-aware rules, no `console`, and an
+ * Config blocks for a workspace package under `packages/`: type-aware rules, no `console`, and an
  * import allow-list that enforces the layering of roadmap section 3.1. Relative imports, and
- * `vitest` in tests and the Vitest config, are always allowed.
+ * `vitest`, are always allowed.
  *
  * @param {object} options
  * @param {string} options.name Directory name under `packages/`.
- * @param {string} options.allowedImports Regex alternatives of the allowed module specifiers.
+ * @param {string} [options.allowedImports] Regex alternatives of the allowed module specifiers.
+ * @param {string} [options.typeOnlyImports] Regex alternatives of the module specifiers the package
+ *   may import types from, with `import type`, and nothing else.
+ * @param {string} [options.testImports] Regex alternatives of the module specifiers that test
+ *   files (`*.test.ts`) may import as well.
  * @param {string} options.importRule Message shown when another module is imported.
  * @param {Record<string, boolean | 'readonly' | 'writable' | 'off'>} options.globals Globals of the package runtime.
+ * @returns {import('eslint').Linter.Config[]} The package block, and the block of its tests when
+ *   `testImports` is given.
  */
-function packageConfig({ name, allowedImports, importRule, globals: packageGlobals }) {
-  return {
-    name: `beltwork/${name}`,
-    files: [`packages/${name}/**/*.ts`],
-    extends: [js.configs.recommended, tseslint.configs.recommendedTypeChecked],
-    languageOptions: {
-      ecmaVersion: 'latest',
-      sourceType: 'module',
-      globals: packageGlobals,
-      parserOptions: {
-        project: `./packages/${name}/tsconfig.json`,
-        tsconfigRootDir: repoRoot,
-      },
-    },
-    rules: {
-      'no-console': 'error',
-      'no-restricted-imports': [
-        'error',
+function packageConfig({
+  name,
+  allowedImports,
+  typeOnlyImports,
+  testImports,
+  importRule,
+  globals: packageGlobals,
+}) {
+  const importRestriction = (allowed) => [
+    'error',
+    {
+      patterns: [
         {
-          patterns: [
-            {
-              regex: `^(?!${allowedImports}|\\.{1,2}/|vitest(/config)?$)`,
-              message: importRule,
-            },
-          ],
+          regex: `^(?!${[allowed, typeOnlyImports, '\\.{1,2}/', 'vitest(/config)?$'].filter(Boolean).join('|')})`,
+          message: importRule,
         },
+        ...(typeOnlyImports
+          ? [
+              {
+                regex: `^(${typeOnlyImports})`,
+                allowTypeImports: true,
+                message: `${importRule} Use import type: only types may come from this module.`,
+              },
+            ]
+          : []),
       ],
     },
+  ]
+
+  const blocks = [
+    {
+      name: `beltwork/${name}`,
+      files: [`packages/${name}/**/*.ts`],
+      extends: [js.configs.recommended, tseslint.configs.recommendedTypeChecked],
+      languageOptions: {
+        ecmaVersion: 'latest',
+        sourceType: 'module',
+        globals: packageGlobals,
+        parserOptions: {
+          project: `./packages/${name}/tsconfig.json`,
+          tsconfigRootDir: repoRoot,
+        },
+      },
+      rules: {
+        'no-console': 'error',
+        // The typescript-eslint version of the rule, for `allowTypeImports`.
+        'no-restricted-imports': 'off',
+        '@typescript-eslint/no-restricted-imports': importRestriction(allowedImports),
+      },
+    },
+  ]
+  if (testImports) {
+    blocks.push({
+      name: `beltwork/${name}-tests`,
+      files: [`packages/${name}/**/*.test.ts`],
+      rules: {
+        '@typescript-eslint/no-restricted-imports': importRestriction(
+          [allowedImports, testImports].filter(Boolean).join('|'),
+        ),
+      },
+    })
   }
+  return blocks
 }
 
 const clockMessage = 'Read the current time from services.clock.now() (see apps/api/src/clock.ts).'
@@ -57,17 +97,28 @@ const sqlClockMessage =
 const sqlClockText = '/now\\s*\\(|current_(timestamp|date|time)|localtime/i'
 
 /**
- * `no-restricted-syntax` entries of the clock rule: every way of reading the wall clock through
- * the global `Date`, and the database clock in `sql` template text. `new Date(ms)` and
- * `new Date(iso)` stay allowed for date arithmetic and parsing.
+ * `no-restricted-syntax` entries that forbid reading the wall clock through the global `Date`.
+ * `new Date(ms)` and `new Date(iso)` stay allowed for date arithmetic and parsing.
+ *
+ * @param {string} message Message shown on a match.
+ */
+function wallClockSyntaxRestrictions(message) {
+  return [
+    { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message },
+    // `Date()` without `new` returns the current time as a string.
+    { selector: "CallExpression[callee.name='Date']", message },
+    // `Date.now`, called or not (`const read = Date.now` reads it later).
+    { selector: "MemberExpression[object.name='Date'][property.name='now']", message },
+    { selector: "MemberExpression[object.name='Date'][property.value='now']", message },
+  ]
+}
+
+/**
+ * `no-restricted-syntax` entries of the API clock rule: every way of reading the wall clock
+ * through the global `Date`, and the database clock in `sql` template text.
  */
 const clockSyntaxRestrictions = [
-  { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: clockMessage },
-  // `Date()` without `new` returns the current time as a string.
-  { selector: "CallExpression[callee.name='Date']", message: clockMessage },
-  // `Date.now`, called or not (`const read = Date.now` reads it later).
-  { selector: "MemberExpression[object.name='Date'][property.name='now']", message: clockMessage },
-  { selector: "MemberExpression[object.name='Date'][property.value='now']", message: clockMessage },
+  ...wallClockSyntaxRestrictions(clockMessage),
   {
     selector: `TaggedTemplateExpression[tag.name='sql'] TemplateElement[value.raw=${sqlClockText}]`,
     message: sqlClockMessage,
@@ -83,6 +134,57 @@ const clockPropertyRestrictions = [
   { object: 'globalThis', property: 'Date', message: clockMessage },
   { object: 'performance', property: 'now', message: clockMessage },
 ]
+
+const domainTimeMessage =
+  'The domain takes the time as a parameter: it never reads the clock (see docs/architecture.md, Domain Package).'
+const domainRandomMessage =
+  'The domain takes randomness as a parameter (a Random01 source): it never reads a random source of its own.'
+
+const domainGlobalMessage =
+  'The domain is pure: it uses no Node or browser global (no I/O, timers, process or DOM). Pass what it needs as a parameter.'
+const domainDynamicImportMessage =
+  'The domain loads no module at run time: import() would get around its import allow-list.'
+
+/**
+ * Names the domain may not read as globals: every Node and browser global that is not part of
+ * the language itself. `Date`, `Math` and the other language globals stay, and the rules below
+ * forbid their impure parts.
+ */
+const domainRestrictedGlobals = Object.keys({ ...globals.node, ...globals.browser }).filter(
+  (name) => !(name in globals.es2022),
+)
+
+/**
+ * Restrictions of the domain package beyond its static imports: no Node or browser global, also
+ * through `globalThis`, no `import()`, no wall clock and no random source of its own.
+ *
+ * The compiler does not guard this in `npm run typecheck`: the package's `tsconfig.json` asks for
+ * no ambient types, but it covers the tests and the Vitest config, and the Vitest types bring
+ * `@types/node` in. Only the build (`tsconfig.build.json`, without tests) compiles with no Node
+ * and no DOM types.
+ */
+const domainPurityRules = {
+  'no-restricted-globals': [
+    'error',
+    {
+      globals: domainRestrictedGlobals.map((name) => ({ name, message: domainGlobalMessage })),
+      checkGlobalObject: true,
+    },
+  ],
+  'no-restricted-syntax': [
+    'error',
+    ...wallClockSyntaxRestrictions(domainTimeMessage),
+    { selector: 'ImportExpression', message: domainDynamicImportMessage },
+  ],
+  'no-restricted-properties': [
+    'error',
+    { object: 'globalThis', property: 'Date', message: domainTimeMessage },
+    { object: 'performance', property: 'now', message: domainTimeMessage },
+    { object: 'Math', property: 'random', message: domainRandomMessage },
+    { object: 'crypto', property: 'getRandomValues', message: domainRandomMessage },
+    { object: 'crypto', property: 'randomUUID', message: domainRandomMessage },
+  ],
+}
 
 const handlerClockMessage =
   'Event handlers use effectiveAt (the event due_at), not the clock: see docs/architecture.md 4.10.'
@@ -110,6 +212,9 @@ const handlerClockRestrictions = [
  * - `packages/game-config`: config schemas and loader, with type-aware rules.
  * - `packages/contracts`: HTTP schemas shared by the API and the web client, with type-aware
  *   rules. It runs in both, so it gets no Node or browser globals.
+ * - `packages/domain`: pure game rules, with type-aware rules. It imports only types from
+ *   `@beltwork/game-config` (and `fast-check` in tests), may not read a Node or browser global, and never
+ *   reads the clock or a random source of its own.
  */
 export default defineConfig([
   globalIgnores(['**/node_modules/', '**/dist/', '**/coverage/', 'apps/api/drizzle/']),
@@ -211,4 +316,20 @@ export default defineConfig([
     importRule: '@beltwork/contracts may import only zod and its own files.',
     globals: {},
   }),
+
+  packageConfig({
+    name: 'domain',
+    typeOnlyImports: '@beltwork/game-config$',
+    testImports: 'fast-check$',
+    importRule:
+      '@beltwork/domain may import only types from @beltwork/game-config, fast-check in tests, and its own files.',
+    globals: {},
+  }),
+
+  {
+    // Roadmap section 3.1: the domain contains no I/O, no clock and no randomness without a seed.
+    name: 'beltwork/domain-purity',
+    files: ['packages/domain/**/*.ts'],
+    rules: domainPurityRules,
+  },
 ])

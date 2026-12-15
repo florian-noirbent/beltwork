@@ -235,9 +235,10 @@ each status code it sends. `docs/route.md` names the contract and schemas of eve
   carry answers `500` too. `docs/route.md` section 3 lists the table and the responses that are
   not the envelope.
 - Error layering: `ApiError` belongs to the HTTP edge: its codes are the contract's, and it knows
-  its status. Services throw it until roadmap item `P1-02`, which adds a pure domain error
-  (`{ code: string }`, with no status and no HTTP) in `packages/domain`. The API maps its codes to
-  `ApiError` codes at the HTTP edge; a domain code with no mapping answers `500 internal_error`.
+  its status. Services still throw it. The rules of `packages/domain` throw `DomainError`, a pure
+  error with a `code`, no status and no HTTP (section 4.11). `registerContractRoute` maps its code
+  to an `ApiError` code at the HTTP edge; a domain code with no mapping answers
+  `500 internal_error`.
 - Logging: the logger's `err` serializer (`utils/log-serializers.ts`) is pino's, except that the
   parameters of a failed Drizzle query (`DrizzleQueryError`, in its message, stack and `params`,
   also as the `cause` of the logged error) are replaced with `params: [redacted]`: they can hold a
@@ -510,6 +511,59 @@ Limits, each closed by a later roadmap item:
 unit test is the exception: it drives the agent's real timers with Vitest's fake timers, which
 also move the system clock. `services/domain-events/effective-time.test.ts` holds the acceptance
 tests for late events.
+
+### 4.11 Domain Package
+
+`packages/domain` (`@beltwork/domain`) holds the pure game rules. It was created by roadmap item
+`P1-02` with the first rules extracted from the API services. Later items add the station
+simulation (`simulateStation` and `nextChangeAt`, `P1-07a`), construction, production and the
+market to it. [ADR-0002](adr/0002-package-boundaries.md) sets its place in the layering.
+
+| Module                           | Contents                                                                                                                                                                                           |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/geometry/point.ts`          | `Point` and `distanceUnits`, the one distance of the game (the API had three copies).                                                                                                              |
+| `src/map/placement.ts`           | Random placement in the world bounds under minimum-distance rules: `findConstrainedPoint`, `findPointWithFallback`, `isFarEnoughFromPoints`, `randomIntInRange`.                                   |
+| `src/mining/durations.ts`        | `travelDurationMs`, `miningDurationMs` (both rounded up to the millisecond) and `minedQuantityByElapsedMs` (whole units, rounded down, and the whole target once the mining duration has elapsed). |
+| `src/mining/cargo.ts`            | `allocateResourceBreakdown`: splits a haul into whole units per resource by the asteroid composition, with the largest remainder method.                                                           |
+| `src/mining/rig-capacity.ts`     | `miningRigCapacityForLevel`: rig slots of the mining docks at a level.                                                                                                                             |
+| `src/buildings/level-scaling.ts` | `evaluateStat`: value of a `level_scaling` entry of `buildings.json` at a level, for all three growth forms, and `findLevelScaling`, which finds the entry of a stat.                              |
+| `src/errors.ts`                  | `DomainError`, the error a rule throws when it refuses its input, with a stable `code` from `DOMAIN_ERROR_CODES` and nothing about HTTP.                                                           |
+
+- Purity: the package reads no file, network, database, clock or random source. Time and
+  randomness are parameters: durations are numbers of milliseconds, and placement takes a
+  `random01` source, which the API passes as `Math.random` and tests pass as a fixed sequence or
+  as a `fast-check` arbitrary. Two mechanisms enforce this. The ESLint blocks `beltwork/domain`
+  and `beltwork/domain-purity` (`eslint.config.mjs`) allow no import but relative files, `vitest`,
+  `fast-check` in tests and types from `@beltwork/game-config` (`import type` only), and they
+  forbid `import()`, every Node and browser global (`process`, `setTimeout`, `fetch`, `document`
+  and the like, also through `globalThis`), `Date.now()`, `new Date()` without arguments,
+  `Date()` and `Math.random`. The build is the second mechanism: `tsconfig.build.json` compiles
+  the sources without the tests and with no ambient types (`types: []`, `lib: ["ES2022"]`), so a
+  Node or browser global does not compile. `npm run typecheck` does not catch one, because it
+  also covers the tests, and the Vitest types load the Node types.
+- Config: rules take the config values they need as arguments, typed with the
+  `@beltwork/game-config` types (a `LevelScaling` entry, for example). The API reads them from the
+  catalog at boot (`miningDockRigConfig` keeps the docks' rig slot `level_scaling` entry for
+  `miningRigCapacityForLevel`).
+- Errors: `DomainError` has no status. `registerContractRoute` turns one into the `ApiError` its
+  code maps to in `DOMAIN_ERROR_API_CODES` (`apps/api/src/errors/domain-error.ts`). That table is
+  typed over every `DomainErrorCode`, so a new domain code does not compile until the API decides
+  how to answer it. A code mapped to `null` (today the only code, `invalid_level`, a level that is
+  not a whole number of at least 1) stays a `DomainError`, which the error handler logs and answers
+  `500 internal_error`.
+- Tests: Vitest, next to each module, with property tests in `fast-check` for the invariants: the
+  cargo allocation always sums to the hauled quantity, durations never decrease when the distance
+  or the quantity grows, mined units never decrease with time and reach the target at the end of
+  the mining duration, rig slots and stats with non-negative growth never decrease with level, and
+  placement returns points inside the bounds that meet every rule. The tests need no database,
+  and CI runs them in the "Web and package tests" job.
+- Consumers: the API imports the package for station spawning, the station snapshot, the mining
+  commands and the mining event handlers. The web client does not import it yet.
+- Build: like the other packages, it exports its TypeScript sources under the `@beltwork/source`
+  condition and its compiled `dist/` otherwise (section 4.6). Its only dependency is
+  `@beltwork/game-config`, for types, so `npm run build` builds `game-config` before `domain`,
+  and `domain` before the API. The compiled JavaScript imports nothing from `game-config`. The
+  API Docker image copies the package `dist/`.
 
 ## 5. Persistence and Data Ownership
 

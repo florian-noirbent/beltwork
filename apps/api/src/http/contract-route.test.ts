@@ -4,6 +4,7 @@ import {
   unauthorizedErrorSchema,
   type RouteContract,
 } from '@beltwork/contracts'
+import { DomainError } from '@beltwork/domain'
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { z } from 'zod'
@@ -160,6 +161,30 @@ describe('registerContractRoute', () => {
     })
     expect(declared.statusCode).toBe(401)
     expect(declared.json()).toEqual({ error: 'unauthorized' })
+  })
+
+  it('answers 500 internal_error, and logs it, when a handler throws a DomainError that maps to no ApiError', async () => {
+    const logLines: Array<Record<string, unknown>> = []
+    const app = Fastify({
+      logger: {
+        level: 'error',
+        stream: { write: (line: string) => logLines.push(JSON.parse(line) as never) },
+      },
+    })
+    app.setErrorHandler(sendErrorResponse)
+    registerContractRoute(app, pingRoute, () => {
+      throw new DomainError('invalid_level', 'level must be a whole number of at least 1, got 0')
+    })
+
+    const response = await app.inject({ method: 'POST', url: '/ping' })
+    expect(response.statusCode).toBe(500)
+    expect(response.json()).toEqual({ error: 'internal_error' })
+    expect(logLines).toMatchObject([
+      {
+        msg: 'unexpected error while handling the request',
+        err: { type: 'DomainError', code: 'invalid_level' },
+      },
+    ])
   })
 
   it('answers 500 internal_error when a route without a 400 response gets invalid inputs', async () => {

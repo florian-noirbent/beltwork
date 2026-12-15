@@ -6,8 +6,6 @@ import {
   asteroidCompositionForTemplate,
   MINING_DOCKS_BUILDING_ID,
   miningDockRigConfig,
-  miningRigCapacityForLevel,
-  type MiningDockRigConfig,
 } from './mining-config.service.js'
 
 type MutableBuildings = {
@@ -34,9 +32,7 @@ describe('miningDockRigConfig', () => {
       cargoUnits: docks.operational_rules.rig.cargo_units,
       moveSpeedUnitsPerMin: docks.operational_rules.rig.move_speed_units_per_min,
       miningSpeedUnitsPerMin: docks.operational_rules.rig.mining_speed_units_per_min,
-      maxActiveRigsBase: slotScaling.base,
-      maxActiveRigsAddEveryNLevels: slotScaling.per_level_add_every_n_levels,
-      maxActiveRigsAddValue: slotScaling.add_value,
+      rigSlotScaling: slotScaling,
     })
   })
 
@@ -56,28 +52,6 @@ describe('miningDockRigConfig', () => {
     expect(() => miningDockRigConfig(catalog)).toThrow(
       `buildings.json at buildings[${docksIndex}].level_scaling: building "${MINING_DOCKS_BUILDING_ID}" must scale "${rigSlotStat}"`,
     )
-  })
-})
-
-describe('miningRigCapacityForLevel', () => {
-  const config: MiningDockRigConfig = {
-    cargoUnits: 10,
-    moveSpeedUnitsPerMin: 1,
-    miningSpeedUnitsPerMin: 1,
-    maxActiveRigsBase: 2,
-    maxActiveRigsAddEveryNLevels: 3,
-    maxActiveRigsAddValue: 2,
-  }
-
-  it('adds add_value rigs once every n levels above level 1', () => {
-    expect([1, 2, 3, 4, 5, 6, 7].map((level) => miningRigCapacityForLevel(level, config))).toEqual([
-      2, 2, 2, 4, 4, 4, 6,
-    ])
-  })
-
-  it('treats levels below 1 as level 1 and rounds fractional levels down', () => {
-    expect(miningRigCapacityForLevel(0, config)).toBe(2)
-    expect(miningRigCapacityForLevel(4.9, config)).toBe(4)
   })
 })
 
