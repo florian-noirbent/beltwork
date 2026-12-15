@@ -173,6 +173,87 @@ describe('map routes', () => {
     },
   )
 
+  it.runIf(process.env.RUN_DB_TESTS === '1')(
+    'returns only the stations and asteroids inside the bounding box',
+    async () => {
+      await clearTestDatabase()
+
+      const app = buildTestServer({
+        checkReadiness: async () => {},
+      })
+
+      const startNowResponse = await app.inject({
+        method: 'POST',
+        url: '/v1/session/start-now',
+      })
+      const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
+
+      const [otherPlayer] = await db
+        .insert(players)
+        .values({ displayName: 'Edge Pilot', authType: 'guest' })
+        .returning({ id: players.id })
+      await db.insert(stations).values({ playerId: otherPlayer.id, x: -50, y: 75 })
+
+      const asteroidValues = [
+        { x: -50, y: 75, seed: 'corner' },
+        { x: 0, y: 0, seed: 'inside' },
+        { x: 51, y: 0, seed: 'outside-x' },
+        { x: 0, y: -1, seed: 'outside-y' },
+      ]
+      await db.insert(asteroid).values(
+        asteroidValues.map((value) => ({
+          ...value,
+          templateId: 'metal_rich',
+          remainingUnits: 100,
+          isDepleted: false,
+        })),
+      )
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/v1/map?bbox=-50,0,50,75',
+        headers: { cookie: cookiePair },
+      })
+
+      expect(response.statusCode).toBe(200)
+      const body = response.json<MapSnapshotResponse>()
+      expect(body.stations.map((station) => station.name)).toEqual(['Edge Pilot'])
+      expect(body.asteroids.map(({ x, y }) => ({ x, y }))).toEqual(
+        expect.arrayContaining([
+          { x: -50, y: 75 },
+          { x: 0, y: 0 },
+        ]),
+      )
+      expect(body.asteroids).toHaveLength(2)
+      expect(body.world_bounds).toEqual({ min_x: 0, max_x: 10000, min_y: 0, max_y: 10000 })
+    },
+  )
+
+  it.runIf(process.env.RUN_DB_TESTS === '1')('rejects an invalid bounding box', async () => {
+    await clearTestDatabase()
+
+    const app = buildTestServer({
+      checkReadiness: async () => {},
+    })
+
+    const startNowResponse = await app.inject({
+      method: 'POST',
+      url: '/v1/session/start-now',
+    })
+    const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
+
+    for (const query of ['bbox=10,0,0,10', 'bbox=0,0,10', 'bbox=0,0,1,1&bbox=0,0,2,2']) {
+      const response = await app.inject({
+        method: 'GET',
+        url: `/v1/map?${query}`,
+        headers: { cookie: cookiePair },
+      })
+
+      expect(response.statusCode).toBe(400)
+      expect(response.json()).toMatchObject({ error: 'invalid_payload' })
+    }
+  })
+
   it('requires authentication for asteroid scan', async () => {
     const app = buildTestServer({
       checkReadiness: async () => {},

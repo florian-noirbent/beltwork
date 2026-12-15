@@ -699,6 +699,26 @@ describe('route contracts', () => {
         await app.inject({ method: 'GET', url: routes.getMap.path, headers: { cookie } }),
       )
       expect(map.asteroids.map((row) => row.is_scanned).sort()).toEqual([false, true])
+
+      const boxedMap = expectContractResponse(
+        routes.getMap,
+        200,
+        await app.inject({
+          method: 'GET',
+          url: `${routes.getMap.path}?bbox=0,0,200,200`,
+          headers: { cookie },
+        }),
+      )
+      expect(boxedMap.asteroids.map((row) => row.id)).toEqual([scannedId])
+      expectContractResponse(
+        routes.getMap,
+        400,
+        await app.inject({
+          method: 'GET',
+          url: `${routes.getMap.path}?bbox=200,0,0,200`,
+          headers: { cookie },
+        }),
+      )
     })
 
     it('mining routes', async () => {
