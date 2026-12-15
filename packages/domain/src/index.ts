@@ -1,10 +1,11 @@
 /**
  * Pure game rules of Beltwork. Nothing here reads a file, the network, the database, the clock or
- * a random source of its own: every input, including time and randomness, is a parameter. ESLint
- * enforces this (`beltwork/domain` in `eslint.config.mjs`).
+ * a random source of its own: every input, including time and randomness, is a parameter. A rule
+ * that needs randomness takes a source, or a seed for `seededRandom01`, which is a pure function of
+ * it. ESLint enforces this (`beltwork/domain` in `eslint.config.mjs`).
  */
 export { DOMAIN_ERROR_CODES, DomainError, isDomainError, type DomainErrorCode } from './errors.js'
-export { distanceUnits, type Point } from './geometry/point.js'
+export { distanceUnits, portableDistanceUnits, type Point } from './geometry/point.js'
 export {
   findConstrainedPoint,
   findPointWithFallback,
@@ -73,9 +74,62 @@ export {
   type HubState,
   type QuotedTradeLine,
   type StockLimitBreach,
-  type TradeLine,
-  type TradeSide,
   type TripQuote,
   type TripQuoteResult,
   type TripRefusal,
 } from './hub/trip.js'
+export {
+  isDeliveryLine,
+  type DeliveryLine,
+  type TradeLine,
+  type TradeSide,
+  type TripLine,
+} from './trip/lines.js'
+export { seededRandom01 } from './random/seeded.js'
+export { WEEK_MS, weekOf, type ContractWeek } from './contract/week.js'
+export {
+  CYCLER_DIRECTIONS,
+  closestApproach,
+  cyclerPath,
+  cyclerPathFromRandom,
+  cyclerPosition,
+  cyclerVelocity,
+  lastDeliveryInstant,
+  meetCycler,
+  type CyclerDirection,
+  type CyclerMeeting,
+  type CyclerMeetingResult,
+  type CyclerOutOfReach,
+  type CyclerPath,
+  type DrawnCyclerPath,
+} from './contract/cycler.js'
+export {
+  activePlayerDays,
+  contractBudget,
+  contractDemand,
+  contractPriceRange,
+  nextReward,
+  sizeContract,
+  targetFillMs,
+  type ContractControllerParameters,
+  type ContractPriceRange,
+  type ContractTerms,
+  type PredecessorContract,
+} from './contract/controller.js'
+export {
+  deliveryAllowed,
+  quoteDeliveryTrip,
+  type ContractState,
+  type DeliveryFreighter,
+  type DeliveryTripQuote,
+  type DeliveryTripQuoteResult,
+  type DeliveryTripRefusal,
+  type DeliveryWeek,
+  type DemandLimitBreach,
+  type QuotedDeliveryLine,
+} from './contract/delivery.js'
+export {
+  rankContributions,
+  type ContractContribution,
+  type RankedContribution,
+} from './contract/leaderboard.js'
