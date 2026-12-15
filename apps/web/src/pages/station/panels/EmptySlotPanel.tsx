@@ -1,11 +1,14 @@
 import type { StationPanelProps } from './types'
-import { getBuildingIconPath, iconFallbackPaths } from '../../../features/station/iconPaths'
+import { useCatalog } from '../../../features/catalog/useCatalog'
+import { iconFallbackPaths } from '../../../features/station/iconPaths'
 
 type EmptySlotPanelData = {
   slotIndex: number
 }
 
 export function EmptySlotPanel({ data, context }: StationPanelProps<EmptySlotPanelData>) {
+  const { buildings } = useCatalog()
+
   return (
     <div className="grid gap-3">
       <h3 className="text-lg text-sky-100">Empty slot #{data.slotIndex}</h3>
@@ -27,7 +30,7 @@ export function EmptySlotPanel({ data, context }: StationPanelProps<EmptySlotPan
             >
               <span className="flex min-w-0 items-center gap-2">
                 <img
-                  src={getBuildingIconPath(building.id)}
+                  src={buildings.iconPath(building.id)}
                   alt={`${building.name} icon`}
                   className="h-8 w-8 shrink-0 rounded-sm border border-slate-500/40 bg-slate-900/60 object-cover"
                   onError={(event) => {

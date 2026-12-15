@@ -1,8 +1,11 @@
 import type { ReactNode } from 'react'
 import type { BuildingPanelData, StationPanelContext } from './types'
 
+/**
+ * Frame shared by every building panel: the building's name (from the catalog), slot, level and
+ * status, the panel's own content, and the upgrade action.
+ */
 type BuildingPanelShellProps = {
-  title: string
   placeholder: string
   data: Omit<BuildingPanelData, 'buildingType'>
   context: StationPanelContext
@@ -11,7 +14,6 @@ type BuildingPanelShellProps = {
 }
 
 export function BuildingPanelShell({
-  title,
   placeholder,
   data,
   context,
@@ -23,7 +25,7 @@ export function BuildingPanelShell({
 
   return (
     <div className="grid gap-3">
-      <h3 className="text-lg text-sky-100">{title}</h3>
+      <h3 className="text-lg text-sky-100">{data.buildingName}</h3>
       <div className="rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-200">
         <p className="m-0">Slot: {data.slotIndex}</p>
         <p className="m-0">Level: {data.level}</p>

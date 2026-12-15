@@ -25,10 +25,10 @@ const emptySlotRenderer: StationEntityRenderer<EmptySlotRendererData> = {
 
 const buildingSlotRenderer: StationEntityRenderer<BuildingSlotRendererData> = {
   kind: 'building_slot',
-  getLabel: (data) => `${data.buildingType} (L${data.level})`,
+  getLabel: (data) => `${data.buildingName} (L${data.level})`,
   getTooltip: (data) => (
     <>
-      <p className="m-0 font-semibold text-sky-100">{data.buildingType}</p>
+      <p className="m-0 font-semibold text-sky-100">{data.buildingName}</p>
       <p className="m-0">Slot #{data.slotIndex}</p>
       <p className="m-0">Level {data.level}</p>
     </>
@@ -39,6 +39,7 @@ const buildingSlotRenderer: StationEntityRenderer<BuildingSlotRendererData> = {
       data: {
         buildingId: data.buildingId,
         buildingType: data.buildingType,
+        buildingName: data.buildingName,
         slotIndex: data.slotIndex,
         level: data.level,
         status: data.status,

@@ -7,7 +7,6 @@ export function MiningDocksPanel({ data, context }: BuildingPanelProps) {
 
   return (
     <BuildingPanelShell
-      title="Mining Docks"
       placeholder={`Active rigs: ${activeCount}/${context.miningRigCapacity}`}
       data={data}
       context={context}

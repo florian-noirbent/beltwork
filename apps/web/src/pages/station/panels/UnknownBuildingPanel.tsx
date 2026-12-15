@@ -4,7 +4,6 @@ import { BuildingPanelShell } from './BuildingPanelShell'
 export function UnknownBuildingPanel({ data, context }: BuildingPanelProps) {
   return (
     <BuildingPanelShell
-      title="Building"
       placeholder="No specialized panel is available yet."
       data={data}
       context={context}

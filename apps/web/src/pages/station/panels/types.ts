@@ -16,7 +16,14 @@ export type StationSlotEntity =
       kind: 'building_slot'
       slot: StationSlotLayout
       building: BuildingRow
+      presentation: BuildingPresentation
     }
+
+/** How a building type is shown, from the catalog: its display name and its icon. */
+export type BuildingPresentation = {
+  name: string
+  iconPath: string
+}
 
 export type StationSlotEntityRef = {
   slotIndex: number
@@ -47,6 +54,8 @@ export type StationPanelProps<TData> = {
 export type BuildingPanelData = {
   buildingId: string
   buildingType: string
+  /** Display name of the building type, from the catalog. */
+  buildingName: string
   slotIndex: number
   level: number
   status: BuildingRow['status']

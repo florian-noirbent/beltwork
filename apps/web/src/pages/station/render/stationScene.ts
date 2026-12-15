@@ -1,10 +1,10 @@
 import type { StationSlotEntity } from '../panels/types'
 import { withStationEntityRenderer } from '../panels/entityRenderers'
 import { stationImageSize, type StationImageSize } from '../slotLayout'
-import { getBuildingIconPath } from '../../../features/station/iconPaths'
 import { loadImage } from '../../render/loadImage'
+import { getIconPath } from '../../../features/station/iconPaths'
 
-const EMPTY_PLATFORM_PATH = '/assets/icons/buildings/empty_platform.png'
+const EMPTY_PLATFORM_PATH = getIconPath('building', 'empty_platform')
 const BUILDING_HIT_CENTER_OFFSET_Y_FACTOR = 0.3
 const BUILDING_UPGRADE_DURATION_MS = 60_000
 
@@ -172,7 +172,7 @@ function drawSlotOverlay(
   const isHovered = hoveredSlotIndex === slot.slotIndex
   const slotImage =
     entity.kind === 'building_slot'
-      ? loadImage(getBuildingIconPath(entity.building.type), imageCache, onImageReady)
+      ? loadImage(entity.presentation.iconPath, imageCache, onImageReady)
       : loadImage(EMPTY_PLATFORM_PATH, imageCache, onImageReady)
   const baseOverlayRect = resolveOverlayRect(slotX, slotY, slotWidth, slotHeight, slotImage)
   const overlayRect =

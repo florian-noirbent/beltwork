@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { MiningOperationCard } from '../../../components/mining/MiningOperationCard'
+import { useCatalog } from '../../../features/catalog/useCatalog'
 import { scanAsteroid } from '../../../features/station/api'
 import { useStation } from '../../../features/station/useStation'
 import type { MapAsteroid, MapPanelContext } from '../../../types/app'
@@ -14,6 +15,7 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
   const isScanned = asteroid.isScanned
   const label = isScanned ? (asteroid.name ?? 'Unknown Asteroid') : 'Unknown Asteroid'
   const [actionMessage, setActionMessage] = useState<string | null>(null)
+  const { resources } = useCatalog()
   const {
     activeMiningOperations,
     deployMiningRigToAsteroid,
@@ -85,7 +87,7 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
       {isScanned ? (
         <div className="rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-200">
           <p className="mb-2 font-semibold text-sky-100">Resources</p>
-          {renderComposition(asteroid.composition)}
+          {renderComposition(asteroid.composition, resources.name)}
         </div>
       ) : null}
 
@@ -151,15 +153,16 @@ function formatTimestamp(value: string | undefined) {
   return parsed.toLocaleString()
 }
 
-function formatResourceLabel(resourceKey: string) {
-  return resourceKey
-    .split('_')
-    .filter((part) => part.length > 0)
-    .map((part) => part[0].toUpperCase() + part.slice(1))
-    .join(' ')
-}
-
-function renderComposition(composition: Record<string, number> | undefined) {
+/**
+ * Lists the resources of an asteroid, richest first.
+ *
+ * @param composition Share of each resource, from 0 to 1, by resource id.
+ * @param resourceName Display name of a resource id, from the catalog.
+ */
+function renderComposition(
+  composition: Record<string, number> | undefined,
+  resourceName: (resourceId: string) => string,
+) {
   if (!composition) {
     return <p className="text-slate-300">Unavailable</p>
   }
@@ -175,7 +178,7 @@ function renderComposition(composition: Record<string, number> | undefined) {
         .sort((a, b) => b[1] - a[1])
         .map(([resourceKey, ratio]) => (
           <li key={resourceKey} className="flex items-center justify-between gap-2">
-            <span>{formatResourceLabel(resourceKey)}</span>
+            <span>{resourceName(resourceKey)}</span>
             <span>{(ratio * 100).toFixed(0)}%</span>
           </li>
         ))}

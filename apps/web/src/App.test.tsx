@@ -5,6 +5,7 @@ import { beforeEach, vi } from 'vitest'
 import App from './App'
 import {
   buildAuthenticatedSession,
+  buildCatalogResponse,
   captureContractErrorLog,
   buildInventoryItem,
   buildJournalEvent,
@@ -41,6 +42,7 @@ describe('Login page', () => {
   let sessionExists = false
   let journalCallCount = 0
   let bootstrapBody: unknown = null
+  let catalogFailuresLeft = 0
 
   const returnedEvent = buildJournalEvent({
     id: fixtureId(501),
@@ -106,6 +108,15 @@ describe('Login page', () => {
       )
     }
 
+    if (pathname.endsWith('/v1/catalog') && method === 'GET') {
+      if (catalogFailuresLeft > 0) {
+        catalogFailuresLeft -= 1
+        return requestErrorResponse(500, { error: 'internal_error' })
+      }
+
+      return routeResponse(apiRoutes.catalog.getCatalog, 200, buildCatalogResponse())
+    }
+
     if (pathname.endsWith('/v1/station') && method === 'GET') {
       return routeResponse(
         apiRoutes.station.getStation,
@@ -158,6 +169,7 @@ describe('Login page', () => {
     sessionExists = false
     journalCallCount = 0
     bootstrapBody = null
+    catalogFailuresLeft = 0
 
     vi.spyOn(window, 'fetch').mockImplementation(async (input, init) =>
       answer(new URL(String(input)).pathname, init?.method),
@@ -209,7 +221,8 @@ describe('Login page', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: /^station$/i })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/station')
-    expect(screen.getByLabelText(/station page canvas/i)).toBeInTheDocument()
+    // The page renders once the catalog has loaded, after the shell.
+    expect(await screen.findByLabelText(/station page canvas/i)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /^station$/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /journal/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /map/i })).toBeInTheDocument()
@@ -247,6 +260,20 @@ describe('Login page', () => {
     expect(
       await screen.findByText(/mining rig returned with metals x12, water x3!/i),
     ).toBeInTheDocument()
+  })
+
+  it('shows a retry when the catalog fails to load, then the page once it loads', async () => {
+    sessionExists = true
+    catalogFailuresLeft = 1
+    renderAppAt('/account')
+
+    expect(await screen.findByText('The game catalog could not be loaded.')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /account settings/i })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByRole('heading', { name: /account settings/i })).toBeInTheDocument()
+    expect(screen.queryByText('The game catalog could not be loaded.')).not.toBeInTheDocument()
   })
 
   it('renders account at /account when authenticated', async () => {

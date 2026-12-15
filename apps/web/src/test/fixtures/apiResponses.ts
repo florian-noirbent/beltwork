@@ -2,6 +2,7 @@ import {
   activeMiningOperationSchema,
   authenticatedSessionResponseSchema,
   authProfileSchema,
+  catalogResponseSchema,
   journalEventSchema,
   journalEventsResponseSchema,
   mapSnapshotResponseSchema,
@@ -156,6 +157,76 @@ export const buildMapSnapshotResponse = fixtureBuilder(mapSnapshotResponseSchema
   world_bounds: { min_x: 0, max_x: 10000, min_y: 0, max_y: 10000 },
   stations: [],
   asteroids: [],
+})
+
+/**
+ * A small game catalog: four raw resources and one component, five building types and one
+ * blueprint. Some names differ on purpose from the id written in title case (`water` is "Water
+ * Ice", `scanner_survey` is "Survey Array"), so a test can tell a catalog name from a formatted id.
+ */
+export const buildCatalogResponse = fixtureBuilder(catalogResponseSchema, {
+  resources: [
+    { id: 'water', name: 'Water Ice', icon: 'res_water', tags: ['raw'] },
+    { id: 'metals', name: 'Metals', icon: 'res_metals', tags: ['raw'] },
+    { id: 'conductors', name: 'Conductors', icon: 'res_conductors', tags: ['raw'] },
+    { id: 'carbon_materials', name: 'Carbon Materials', icon: 'res_carbon', tags: ['raw'] },
+    { id: 'metal_plates', name: 'Metal Plates', icon: 'cmp_metal_plates', tags: ['component'] },
+  ],
+  buildings: [
+    {
+      id: 'fusion_reactor',
+      name: 'Fusion Reactor',
+      icon: 'bld_fusion_reactor',
+      description: 'Generates power.',
+      max_level: 10,
+      enabled: true,
+    },
+    {
+      id: 'life_support',
+      name: 'Life Support',
+      icon: 'bld_life_support',
+      description: 'Keeps the crew alive.',
+      max_level: 10,
+      enabled: true,
+    },
+    {
+      id: 'storage',
+      name: 'Storage',
+      icon: 'bld_storage',
+      description: 'Holds resources.',
+      max_level: 10,
+      enabled: true,
+    },
+    {
+      id: 'scanner_survey',
+      name: 'Survey Array',
+      icon: 'bld_scanner_survey',
+      description: 'Scans asteroids.',
+      max_level: 10,
+      enabled: true,
+    },
+    {
+      id: 'refinery',
+      name: 'Refinery',
+      icon: 'bld_refinery',
+      description: 'Turns raw resources into components.',
+      max_level: 10,
+      enabled: true,
+    },
+  ],
+  blueprints: [
+    {
+      id: 'refine_metal_plates',
+      name: 'Metal Plating',
+      icon: 'bp_refine_metal_plates',
+      description: 'Presses metals into plates.',
+      building_id: 'refinery',
+      min_building_level: 1,
+      inputs: [{ resource_id: 'metals', amount: 4 }],
+      outputs: [{ resource_id: 'metal_plates', amount: 1 }],
+      base_duration_sec: 30,
+    },
+  ],
 })
 
 /** A routine journal entry. */

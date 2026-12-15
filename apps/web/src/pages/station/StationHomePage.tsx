@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useCatalog } from '../../features/catalog/useCatalog'
 import { useStation } from '../../features/station/useStation'
 import { withStationEntityRenderer } from './panels/entityRenderers'
 import { StationPanel } from './panels/StationPanel'
@@ -77,6 +78,7 @@ export function StationHomePage() {
     inventoryError,
     isStationActionPending,
   } = useStation()
+  const catalog = useCatalog()
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map())
@@ -124,9 +126,13 @@ export function StationHomePage() {
         kind: 'building_slot',
         slot,
         building,
+        presentation: {
+          name: catalog.buildings.name(building.type),
+          iconPath: catalog.buildings.iconPath(building.type),
+        },
       }
     })
-  }, [buildings])
+  }, [buildings, catalog])
 
   const selectedEntity = useMemo(() => {
     if (selectedSlotIndex === null) {
