@@ -96,6 +96,15 @@ describe('stationStatus', () => {
     ])
   })
 
+  it('caps a use beyond the safe integer range, which stays over capacity', () => {
+    const hoard = station(core, { metals: Number.MAX_SAFE_INTEGER })
+    expect(stationStatus(hoard, rules).storage).toEqual({
+      useCm3: Number.MAX_SAFE_INTEGER,
+      capacityCm3: 60_000_000,
+      overCapacity: true,
+    })
+  })
+
   it('shows a station that burns nothing with no burned resource', () => {
     expect(stationStatus(station([storageBuilding(1)], { water: 10 }), rules).burned).toEqual([])
   })

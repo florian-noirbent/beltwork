@@ -68,6 +68,8 @@ const stationSnapshot: StationSnapshotResponse = {
         cost: [{ resource_key: 'metals', amount: 136 }],
         duration_sec: 315,
         unmet_prerequisites: [],
+        effects: [{ kind: 'power_generation_w', current: 120_000, next: 153_600 }],
+        life_support_gate: null,
       },
     },
     {
@@ -118,6 +120,23 @@ const stationSnapshot: StationSnapshotResponse = {
       mining_rate_units_per_min: 75.21,
     },
   ],
+  status: {
+    power: { generation_w: 120_000, demand_w: 49_000, factor_permille: 1000 },
+    heat: { production_mhps: 6_500, dissipation_mhps: 3_600, factor_permille: 553 },
+    storage: { used_cm3: 80_000, capacity_cm3: 60_000_000, over_capacity: false },
+    burned_resources: [
+      {
+        resource_key: 'water',
+        rate_millionths_per_ms: 80,
+        dry: false,
+        dry_at: '2026-12-13T10:20:50.000Z',
+      },
+    ],
+    life_support_dry: false,
+    efficiency_permille: 553,
+    slowdown_reason: 'too_hot',
+    allowed_factory_level: 3,
+  },
 }
 
 describe('startProductionRequestSchema', () => {
@@ -384,6 +403,60 @@ describe('response schemas', () => {
     expect(withSlowdownReason('no_water')).toBe(true)
     expect(withSlowdownReason('storage_full')).toBe(false)
     expect(withSlowdownReason(undefined)).toBe(false)
+  })
+
+  it('accepts next level effects of the four kinds and a life support gate', () => {
+    const [building] = stationSnapshot.buildings
+    const withNextLevel = (changes: Record<string, unknown>) =>
+      stationSnapshotResponseSchema.safeParse({
+        ...stationSnapshot,
+        buildings: [{ ...building, next_level: { ...building?.next_level, ...changes } }],
+      }).success
+    expect(
+      withNextLevel({
+        effects: [
+          { kind: 'heat_dissipation_mhps', current: 0, next: 3_600 },
+          { kind: 'storage_capacity_cm3', current: 60_000_000, next: 100_000_000 },
+          { kind: 'factory_level_gate', current: 3, next: 4 },
+        ],
+      }),
+    ).toBe(true)
+    expect(withNextLevel({ effects: [], life_support_gate: { allowed_level: 0 } })).toBe(true)
+    expect(withNextLevel({ effects: [{ kind: 'mining_rate', current: 1, next: 2 }] })).toBe(false)
+    expect(
+      withNextLevel({ effects: [{ kind: 'factory_level_gate', current: 1.5, next: 2 }] }),
+    ).toBe(false)
+    expect(withNextLevel({ life_support_gate: { allowed_level: -1 } })).toBe(false)
+    expect(withNextLevel({ life_support_gate: undefined })).toBe(false)
+  })
+
+  it('accepts a status with whole figures and factors from the floor to 1000', () => {
+    const withStatus = (changes: Record<string, unknown>) =>
+      stationSnapshotResponseSchema.safeParse({
+        ...stationSnapshot,
+        status: { ...stationSnapshot.status, ...changes },
+      }).success
+    expect(
+      withStatus({ life_support_dry: true, efficiency_permille: 250, slowdown_reason: 'no_water' }),
+    ).toBe(true)
+    expect(withStatus({ burned_resources: [], slowdown_reason: null })).toBe(true)
+    expect(
+      withStatus({
+        burned_resources: [
+          { resource_key: 'water', rate_millionths_per_ms: 80, dry: true, dry_at: null },
+        ],
+      }),
+    ).toBe(true)
+    expect(withStatus({ efficiency_permille: 0 })).toBe(false)
+    expect(withStatus({ efficiency_permille: 1001 })).toBe(false)
+    expect(withStatus({ power: { generation_w: 1.5, demand_w: 0, factor_permille: 1000 } })).toBe(
+      false,
+    )
+    expect(
+      withStatus({ heat: { production_mhps: 1, dissipation_mhps: 0, factor_permille: -1 } }),
+    ).toBe(false)
+    expect(withStatus({ slowdown_reason: 'storage_full' })).toBe(false)
+    expect(withStatus({ allowed_factory_level: undefined })).toBe(false)
   })
 
   it('accepts a buildable building with whole costs, a positive duration and levels', () => {

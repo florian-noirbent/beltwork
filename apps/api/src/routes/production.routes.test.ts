@@ -192,7 +192,9 @@ describe('production routes', () => {
 
       expect(response.statusCode, response.body).toBe(200)
       const snapshot = response.json<StationSnapshotResponse>()
-      // Level 1: a speed of 1, so the cycle lasts the blueprint's 60 seconds at full speed.
+      // Level 1 at the floor (METAL_PLATING_MS). Without a reactor the station generates
+      // nothing, and power covers no more of its demand than its missing radiators cover of its
+      // heat, so the reason is low_power (ADR-0007, section 7).
       expect(jobOf(snapshot, pilot.refineryId)).toEqual({
         blueprint_id: 'refine_metal_plates',
         status: 'running',
@@ -201,7 +203,7 @@ describe('production routes', () => {
         cycles_completed: 0,
         cycle_started_at: TEST_CLOCK_START.toISOString(),
         cycle_finish_at: new Date(START_MS + METAL_PLATING_MS).toISOString(),
-        slowdown_reason: null,
+        slowdown_reason: 'low_power',
       })
       expect(amountOf(snapshot, 'metals')).toBe(40)
       expect(await readStation(app, pilot)).toEqual(snapshot)
@@ -231,7 +233,8 @@ describe('production routes', () => {
         cycles_completed: 0,
         cycle_started_at: null,
         cycle_finish_at: null,
-        slowdown_reason: null,
+        // A blocked job names the reason of the factor its next cycle will start at.
+        slowdown_reason: 'low_power',
       })
     },
   )

@@ -15,7 +15,11 @@ import { buildTestServer } from '../test/testServer.js'
  * `factory_job` of each building, `null` in this fixture, and roadmap item `P2-04` added the
  * `upgrade_started_at` and the `next_level` of each building. Roadmap item `P5-02` added the
  * docks' mining rate of the station and the mining rate of each operation, and roadmap item
- * `P6-07` added the Trade Dock to the buildable list. The rest of the body is as recorded.
+ * `P6-07` added the Trade Dock to the buildable list. Roadmap item `P4-06` added the `effects` and
+ * the `life_support_gate` of each next level and the station's `status`: the fixture has no
+ * reactor, no radiators and no life support, so it runs at the floor for lack of power, and its
+ * metals put it over capacity with a use beyond the safe integer range, which the status caps. The
+ * rest of the body is as recorded.
  * `<station-id>` stands for the id of the station that the guest start creates.
  */
 const EXPECTED_BODY = [
@@ -24,11 +28,11 @@ const EXPECTED_BODY = [
   '{"resource_key":"metals","amount":9007199254740991},{"resource_key":"water","amount":40}],',
   '"buildings":[',
   '{"id":"00000000-0000-4000-8000-000000000101","building_type":"mining_docks","level":3,"status":"idle","upgrade_started_at":null,"upgrade_finish_at":null,"slot_index":1,"factory_job":null,',
-  '"next_level":{"level":4,"cost":[{"resource_key":"metals","amount":349},{"resource_key":"conductors","amount":82},{"resource_key":"carbon_materials","amount":123}],"duration_sec":644,"unmet_prerequisites":[{"building_type":"scanner_survey","level":1,"current_level":0}]}},',
+  '"next_level":{"level":4,"cost":[{"resource_key":"metals","amount":349},{"resource_key":"conductors","amount":82},{"resource_key":"carbon_materials","amount":123}],"duration_sec":644,"unmet_prerequisites":[{"building_type":"scanner_survey","level":1,"current_level":0}],"effects":[],"life_support_gate":null}},',
   '{"id":"00000000-0000-4000-8000-000000000102","building_type":"refinery","level":2,"status":"upgrading","upgrade_started_at":"2026-03-11T18:00:30.000Z","upgrade_finish_at":"2026-03-11T18:01:30.000Z","slot_index":4,"factory_job":null,',
-  '"next_level":{"level":3,"cost":[{"resource_key":"metals","amount":175},{"resource_key":"conductors","amount":63},{"resource_key":"carbon_materials","amount":50}],"duration_sec":404,"unmet_prerequisites":[{"building_type":"life_support","level":1,"current_level":0}]}},',
+  '"next_level":{"level":3,"cost":[{"resource_key":"metals","amount":175},{"resource_key":"conductors","amount":63},{"resource_key":"carbon_materials","amount":50}],"duration_sec":404,"unmet_prerequisites":[{"building_type":"life_support","level":1,"current_level":0}],"effects":[],"life_support_gate":{"allowed_level":0}}},',
   '{"id":"00000000-0000-4000-8000-000000000103","building_type":"storage","level":1,"status":"idle","upgrade_started_at":null,"upgrade_finish_at":null,"slot_index":10,"factory_job":null,',
-  '"next_level":{"level":2,"cost":[{"resource_key":"metals","amount":78},{"resource_key":"carbon_materials","amount":39}],"duration_sec":168,"unmet_prerequisites":[]}}],',
+  '"next_level":{"level":2,"cost":[{"resource_key":"metals","amount":78},{"resource_key":"carbon_materials","amount":39}],"duration_sec":168,"unmet_prerequisites":[],"effects":[{"kind":"storage_capacity_cm3","current":60000000,"next":100000000}],"life_support_gate":null}}],',
   '"mining_rig_capacity":2,',
   '"docks_mining_rate_units_per_min":71.286,',
   '"active_mining_operations":[',
@@ -43,7 +47,12 @@ const EXPECTED_BODY = [
   '{"id":"assembler","name":"Assembler","cost":[{"resource_key":"metals","amount":90},{"resource_key":"conductors","amount":45},{"resource_key":"carbon_materials","amount":30}],"duration_sec":260,"unmet_prerequisites":[{"building_type":"life_support","level":2,"current_level":0}]},',
   '{"id":"radiators","name":"Radiators","cost":[{"resource_key":"metals","amount":55},{"resource_key":"water","amount":40}],"duration_sec":130,"unmet_prerequisites":[]},',
   '{"id":"trade_dock","name":"Trade Dock","cost":[{"resource_key":"metals","amount":70},{"resource_key":"conductors","amount":10},{"resource_key":"carbon_materials","amount":30}],"duration_sec":150,"unmet_prerequisites":[]}',
-  ']}',
+  '],',
+  '"status":{"power":{"generation_w":0,"demand_w":29178,"factor_permille":0},',
+  '"heat":{"production_mhps":2899,"dissipation_mhps":0,"factor_permille":0},',
+  '"storage":{"used_cm3":9007199254740991,"capacity_cm3":60000000,"over_capacity":true},',
+  '"burned_resources":[],"life_support_dry":false,"efficiency_permille":250,"slowdown_reason":"low_power","allowed_factory_level":0}',
+  '}',
 ].join('')
 
 /**

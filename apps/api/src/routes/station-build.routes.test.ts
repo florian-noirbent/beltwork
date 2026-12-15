@@ -138,6 +138,9 @@ describe('POST /v1/station/buildings', () => {
             ],
             duration_sec: 140,
             unmet_prerequisites: [],
+            // Under construction it allows no factory level yet; level 1 allows level 1.
+            effects: [{ kind: 'factory_level_gate', current: 0, next: 1 }],
+            life_support_gate: null,
           },
         },
       ])

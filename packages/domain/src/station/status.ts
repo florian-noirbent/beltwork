@@ -20,8 +20,9 @@ import { burnedResources, type BurnedResource } from './water.js'
 /** Storage use against capacity (ADR-0007, section 8). */
 export interface StorageStatus {
   /**
-   * The use of the inventory in whole cm3 (`storageUseCm3`), exact while it stays below 2^53 cm3;
-   * `overCapacity` is exact for any use.
+   * The use of the inventory in whole cm3 (`storageUseCm3`), at most `Number.MAX_SAFE_INTEGER`: a
+   * larger use, which a sum of numbers would not give exactly, is that bound. `overCapacity` is
+   * exact for any use.
    */
   readonly useCm3: number
   /** The capacity in whole cm3 (`storageCapacityCm3`), 0 without built storage. */
@@ -72,7 +73,8 @@ export function stationStatus(station: StationState, rules: StationRules): Stati
     efficiency,
     slowdownReason: stationSlowdownReason(efficiency),
     storage: {
-      useCm3: storageUseCm3(station.inventory, rules.storage),
+      // A sum that stays below 2^53 is exact, since every term is whole and at least 0.
+      useCm3: Math.min(storageUseCm3(station.inventory, rules.storage), Number.MAX_SAFE_INTEGER),
       capacityCm3: storageCapacityCm3(station.buildings, rules.storage),
       overCapacity: isStationOverCapacity(station, rules),
     },

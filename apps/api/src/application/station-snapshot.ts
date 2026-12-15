@@ -5,19 +5,26 @@ import type {
   StationBuilding,
   StationFactoryJob,
   StationSnapshotResponse,
+  StationStatus as StationStatusResponse,
 } from '@beltwork/contracts'
 import {
+  buildingLevelEffects,
   constructionCost,
   constructionDurationMs,
+  factoryLevelGate,
   miningRateUnitsPerMin,
   stationBuildingLevels,
   stationBuildingStatus,
+  stationStatus,
   unmetPrerequisites,
   type BuildingConstruction,
   type BuildingLevels,
   type FactoryJob,
+  type SlowdownReason,
   type StationBuildingState,
+  type StationRules,
   type StationState,
+  type StationStatus,
 } from '@beltwork/domain'
 import { miningDocksCapacity, type MiningDockRigConfig } from '../services/mining-config.service.js'
 
@@ -53,6 +60,11 @@ export type StationSnapshotContext = {
    * which the aggregate does not hold.
    */
   activeMiningOperations: readonly ActiveMiningOperation[]
+  /**
+   * The rules of the station simulation, for the status figures, the effects of each next level,
+   * the life support gate and the slowdown reason of the factory jobs.
+   */
+  stationRules: StationRules
 }
 
 /**
@@ -112,37 +124,49 @@ function toBuildableBuilding(
 
 /**
  * The level after a placed building's current one, with what reaching it takes
- * ({@link toConstructionLevel}).
+ * ({@link toConstructionLevel}), the constraint stats it changes (`buildingLevelEffects`) and, for
+ * a factory whose next level is above the level that life support allows (`factoryLevelGate`),
+ * that gate.
  *
  * @param building A building of the station.
  * @param definition Its type's definition, or `undefined` when the catalog no longer has it.
  * @param levels Built levels of the station's buildings.
+ * @param rules The station rules.
  * @returns The next level, or `null` at the building's `max_level` or without a definition.
  */
 function toNextLevel(
   building: StationBuildingState,
   definition: BuildingConstruction | undefined,
   levels: BuildingLevels,
+  rules: StationRules,
 ): BuildingNextLevel | null {
   const level = building.level + 1
   if (definition === undefined || level > definition.max_level) {
     return null
   }
-  return { level, ...toConstructionLevel(definition, level, levels) }
+  const gate = factoryLevelGate(building.buildingType, levels, rules)
+  return {
+    level,
+    ...toConstructionLevel(definition, level, levels),
+    effects: buildingLevelEffects(building.buildingType, building.level, level, rules),
+    life_support_gate: gate !== undefined && level > gate ? { allowed_level: gate } : null,
+  }
 }
 
 /**
  * The snapshot form of a placed building.
  *
  * @param building A building of the station.
- * @param context The snapshot context, for the building definitions.
+ * @param context The snapshot context, for the building definitions and the station rules.
  * @param levels Built levels of the station's buildings.
+ * @param slowdownReason The station's slowdown reason, which its factory job carries.
  * @returns The building entry of the snapshot.
  */
 function toStationBuilding(
   building: StationBuildingState,
   context: StationSnapshotContext,
   levels: BuildingLevels,
+  slowdownReason: SlowdownReason | null,
 ): StationBuilding {
   const { upgrade } = building
   return {
@@ -153,24 +177,31 @@ function toStationBuilding(
     upgrade_started_at: upgrade ? new Date(upgrade.startedAt).toISOString() : null,
     upgrade_finish_at: upgrade ? new Date(upgrade.finishAt).toISOString() : null,
     slot_index: building.slotIndex,
-    factory_job: building.job === null ? null : toFactoryJobSnapshot(building.job),
+    factory_job: building.job === null ? null : toFactoryJobSnapshot(building.job, slowdownReason),
     next_level: toNextLevel(
       building,
       context.buildingDefinitions.get(building.buildingType),
       levels,
+      context.stationRules,
     ),
   }
 }
 
 /**
  * The snapshot form of a stored factory job. A stored state never holds a `pending` job
- * (`assertStationState`), so meeting one here is a bug.
+ * (`assertStationState`), so meeting one here is a bug. A `running` or `blocked` job carries the
+ * station's slowdown reason, the reason of the factor its next cycle starts at; a `completed` job
+ * starts no cycle and carries none.
  *
  * @param job A job of a saved station.
+ * @param slowdownReason The station's slowdown reason (`stationSlowdownReason`).
  * @returns The job in snapshot form.
  * @throws Error for a `pending` job.
  */
-function toFactoryJobSnapshot(job: FactoryJob): StationFactoryJob {
+function toFactoryJobSnapshot(
+  job: FactoryJob,
+  slowdownReason: SlowdownReason | null,
+): StationFactoryJob {
   if (job.status === 'pending') {
     throw new Error('a saved station holds a factory job that has not been through the start pass')
   }
@@ -183,8 +214,44 @@ function toFactoryJobSnapshot(job: FactoryJob): StationFactoryJob {
     cycles_completed: job.cyclesCompleted,
     cycle_started_at: cycle ? new Date(cycle.startedAt).toISOString() : null,
     cycle_finish_at: cycle ? new Date(cycle.startedAt + cycle.durationMs).toISOString() : null,
-    // Filled by roadmap item P4-06, which names the reason of ADR-0007, section 7.
-    slowdown_reason: null,
+    slowdown_reason: job.status === 'completed' ? null : slowdownReason,
+  }
+}
+
+/**
+ * The snapshot form of the station status (`stationStatus`).
+ *
+ * @param status The status of the settled station.
+ * @returns The `status` of the snapshot.
+ */
+function toStationStatus(status: StationStatus): StationStatusResponse {
+  const { efficiency } = status
+  return {
+    power: {
+      generation_w: efficiency.power.generationW,
+      demand_w: efficiency.power.demandW,
+      factor_permille: efficiency.powerPermille,
+    },
+    heat: {
+      production_mhps: efficiency.heat.productionMhps,
+      dissipation_mhps: efficiency.heat.dissipationMhps,
+      factor_permille: efficiency.heatPermille,
+    },
+    storage: {
+      used_cm3: status.storage.useCm3,
+      capacity_cm3: status.storage.capacityCm3,
+      over_capacity: status.storage.overCapacity,
+    },
+    burned_resources: status.burned.map((resource) => ({
+      resource_key: resource.resourceKey,
+      rate_millionths_per_ms: resource.millionthsPerMs,
+      dry: resource.dry,
+      dry_at: resource.dryAt === null ? null : new Date(resource.dryAt).toISOString(),
+    })),
+    life_support_dry: efficiency.lifeSupportDry,
+    efficiency_permille: efficiency.stationPermille,
+    slowdown_reason: status.slowdownReason,
+    allowed_factory_level: status.allowedFactoryLevel,
   }
 }
 
@@ -200,8 +267,10 @@ function toFactoryJobSnapshot(job: FactoryJob): StationFactoryJob {
  * at their level, the rate of a launch before the asteroid's yield multiplier, and `null` without
  * built docks. Each buildable building carries the cost, duration and unmet prerequisites of its
  * construction. Whether the station holds a cost and whether its construction queue is free are
- * read from the
- * inventory and the building statuses of the same snapshot.
+ * read from the inventory and the building statuses of the same snapshot. A next level also
+ * carries the constraint stats it changes and, for a factory, the life support gate that refuses
+ * it. The `status` holds the constraint figures of ADR-0007 at the station's instant
+ * (`stationStatus`), and every factory job that is not completed carries its slowdown reason.
  *
  * @param state The station.
  * @param context The values the snapshot shows that are not part of the aggregate.
@@ -215,6 +284,7 @@ export function toStationSnapshot(
   const miningDocks = miningDocksCapacity(state, context.miningDockRig)
   const builtTypes = new Set(state.buildings.map((building) => building.buildingType))
   const levels = stationBuildingLevels(state)
+  const status = stationStatus(state, context.stationRules)
 
   return {
     id: state.id,
@@ -223,7 +293,9 @@ export function toStationSnapshot(
     inventory: [...state.inventory]
       .sort(([a], [b]) => compareCodeUnits(a, b))
       .map(([resourceKey, amount]) => ({ resource_key: resourceKey, amount })),
-    buildings: state.buildings.map((building) => toStationBuilding(building, context, levels)),
+    buildings: state.buildings.map((building) =>
+      toStationBuilding(building, context, levels, status.slowdownReason),
+    ),
     mining_rig_capacity: miningDocks?.rigSlots ?? 0,
     docks_mining_rate_units_per_min: miningDocks
       ? miningRateUnitsPerMin({
@@ -236,5 +308,6 @@ export function toStationSnapshot(
     buildable_buildings: context.buildableBuildings
       .filter((building) => !builtTypes.has(building.id))
       .map((building) => toBuildableBuilding(building, levels)),
+    status: toStationStatus(status),
   }
 }
