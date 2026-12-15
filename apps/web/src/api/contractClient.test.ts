@@ -206,6 +206,20 @@ describe('callRoute', () => {
       expect((error as ApiContractError).issues[0]?.message).toBe('the body is not JSON')
     })
 
+    it('throws ApiContractError for a 304, which has no body, on a route that declares it', async () => {
+      const errorLog = captureContractErrorLog()
+      answerWith(new Response(null, { status: 304 }))
+
+      const error = await rejectionOf(() => callRoute(apiRoutes.catalog.getCatalog))
+
+      expect(error).toBeInstanceOf(ApiContractError)
+      expect(error).toMatchObject({ status: 304 })
+      expect((error as ApiContractError).issues[0]?.message).toBe(
+        '304 Not Modified has no body: callRoute sends no conditional request',
+      )
+      expect(errorLog).toHaveBeenCalledExactlyOnceWith(error)
+    })
+
     it('throws ApiContractError for a status below 500 that the contract does not declare', async () => {
       captureContractErrorLog()
       answerWith(unvalidatedJsonResponse(409, { error: 'slot_occupied' }))
