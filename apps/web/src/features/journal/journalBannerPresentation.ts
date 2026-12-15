@@ -45,5 +45,12 @@ export function journalNotificationCategoryLabel(eventType: string): string {
     return 'Return'
   }
 
+  if (
+    eventType === 'station.trade.trip.arrived.v1' ||
+    eventType === 'station.trade.trip.returned.v1'
+  ) {
+    return 'Trade'
+  }
+
   return 'Archive'
 }

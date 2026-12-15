@@ -43,6 +43,9 @@ function station(
     lastSimulatedAt,
     buildings: [...buildings, storageBuilding(STORAGE_SLOT)],
     inventory: quantityMap(Object.entries(inventory)),
+    tradeTrips: [],
+    walletCredits: 0,
+    transitCredits: 0,
     consumptionRemainders: new Map(),
   }
 }

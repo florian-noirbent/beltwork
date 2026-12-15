@@ -9,10 +9,20 @@ describe('journalNotificationCategoryLabel', () => {
       'Upgrade',
       'Mining',
       'Return',
+      'Trade',
+      'Trade',
     ])
   })
 
-  it('files an unknown event type in the archive', () => {
-    expect(journalNotificationCategoryLabel('station.unknown.v1')).toBe('Archive')
+  it.each([
+    ['station.building.construction.completed.v1', 'Construction'],
+    ['station.building.upgrade.finalize.v1', 'Upgrade'],
+    ['station.mining.rig.arrived.v1', 'Mining'],
+    ['station.mining.rig.returned.v1', 'Return'],
+    ['station.trade.trip.arrived.v1', 'Trade'],
+    ['station.trade.trip.returned.v1', 'Trade'],
+    ['station.unknown.v1', 'Archive'],
+  ])('labels %s as %s', (eventType, label) => {
+    expect(journalNotificationCategoryLabel(eventType)).toBe(label)
   })
 })

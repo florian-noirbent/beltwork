@@ -3420,6 +3420,29 @@ owner confirmed (D32, point 4).
   repository saves the transit release through the `Ledger` port with the effective time of the
   step. This item delivers the tables, the repository functions and the settle steps. `P6-05`
   writes the rows.
+- **As built:** migration `0018_trade_trips` (renumbered from `0017` when `P5-09` took that number). `trade_trips.phase` is the enum `trade_trip_phase`
+  (`outbound`, `returning`, `completed`), a check keeps the two legs of one duration, and
+  `trade_trip_lines` has the enum `trade_side` and the key `(trip_id, resource_id)`. The domain
+  type is `TradeTrip` in `hub/trip.ts`, with `tradeTripTransitCredits` (what a trip leaves in
+  transit), `tradeTripCargoHome` and `tradeTripNextChangeAt`. `StationState` gains `tradeTrips`
+  (the trips that were not completed when it was loaded), `walletCredits` and `transitCredits`,
+  and `assertStationState` checks that the transit balance covers the `outbound` trips. The term is
+  `tradeTripTerm` (`station/terms/trade-trip.ts`), in step `arrivals` after the mining phase end
+  term of `P5-09` and before the start pass, so a job waiting for bought goods starts at the
+  return; water a trip brings home moves the dry and fits instants of the water burn of `P4-03`. An arrival writes its journal entry (`info`)
+  also when the trip released nothing, and a return writes an `important` one, like the return of a
+  mining rig. A completed trip stays in the state until it is saved, and is not
+  loaded again. `DrizzleStationRepository` takes the `Ledger` port in its constructor
+  (`createStationPorts` builds both), reads the balances through it (zero for a player without
+  accounts), and posts one `transit_release` transaction per arrived trip. Its save refuses a trip
+  that it did not load, so `P6-05` extends it to insert its trip rows (or writes them after the
+  save) and posts the commit's own transaction. The journal registry of `P3-07` does not exist yet:
+  the event types `station.trade.trip.arrived.v1` and `station.trade.trip.returned.v1` join
+  `JOURNAL_EVENT_TYPES` in the contracts and the journal page's filters. Tests insert trips with
+  `test/tradeTripFixtures.ts`, which also posts the commit's ledger transaction;
+  `services/trade-trip-settle.test.ts` holds the acceptance tests with the API, and
+  `station/simulate.property.test.ts` the split invariance with a trip and an upgrade, and with a
+  trip that brings water home to a station that burns it.
 - **Files:** `db/schema.ts`, migration, station repository, `packages/domain/src/station/**`,
   `packages/domain/src/hub/trip.ts`, journal registry.
 - **Acceptance:** Tests with rows inserted by the test: the proceeds are in the wallet on the

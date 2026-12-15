@@ -473,7 +473,8 @@ Query parameters, all optional and each given at most once:
 - `importance`: comma-separated list of `info`, `important`, `warning`.
 - `event_type`: comma-separated list of `station.building.construction.completed.v1`,
   `station.building.upgrade.finalize.v1`, `station.mining.rig.arrived.v1`,
-  `station.mining.rig.returned.v1`.
+  `station.mining.rig.returned.v1`, `station.trade.trip.arrived.v1`,
+  `station.trade.trip.returned.v1`.
 - `cursor`: the `next_cursor` of a previous page. A cursor that cannot be decoded answers
   `400 invalid_payload` with the detail `{ "code": "custom", "path": ["cursor"], "message": "Invalid journal cursor" }`.
 
@@ -537,8 +538,9 @@ what a commit has credited and the arrival of its trip has not released yet (the
 account). Both are at least zero. A new player starts with the `starting_credits` of
 `gameconfig/new-station.json` in the wallet and nothing in transit. The route settles the station
 first, as `GET /v1/station` does (section 1.3), and reads the balances in the same transaction.
-Nothing in the settle moves credits yet; the release of credits in transit at the arrival of a
-trip joins it with roadmap item `P6-13`.
+The settle moves the credits a trade trip left in transit to the wallet at the trip's arrival,
+with a `transit_release` entry dated then, so the first read after the arrival shows them in the
+wallet, whether or not the wake event ran first.
 
 `GET /v1/wallet/entries` takes one optional query parameter, `cursor`: the `next_cursor` of a
 previous page, given at most once. A cursor that cannot be decoded answers `400 invalid_payload`

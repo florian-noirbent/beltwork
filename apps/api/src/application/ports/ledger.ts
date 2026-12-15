@@ -17,8 +17,9 @@ import type {
 /** One ledger transaction to post: its movements, all dated at one instant. */
 export interface LedgerTransaction {
   /**
-   * `effectiveAt` of the command or settle that writes it (ADR-0003, section 2), stored on every
-   * entry.
+   * `effectiveAt` of the command that writes it (ADR-0003, section 2), or, for a change that a
+   * settle applies, the instant of that change (the `arriveAt` of a trip for its
+   * `transit_release`). Stored on every entry.
    */
   readonly effectiveAt: Date
   readonly movements: readonly LedgerMovement[]

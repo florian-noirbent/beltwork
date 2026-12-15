@@ -29,9 +29,10 @@ export function earliestChangeAt(
 /**
  * The earliest instant at which a station changes by itself, without a command: the minimum over
  * every term of `STATION_TERMS` (the finish of a running upgrade, the end of a running factory
- * cycle, the instant a burned resource runs dry, and the instant burning brings an over-capacity
- * station to capacity). The settle sequence keeps the station's one wake event due at this instant,
- * and deletes it when there is none (ADR-0003, section 3).
+ * cycle, the arrival or the return of a trade trip, the instant a burned resource runs dry, and the
+ * instant burning brings an over-capacity station to capacity). The settle sequence keeps the
+ * station's one wake event due at this instant, and deletes it when there is none (ADR-0003,
+ * section 3).
  *
  * Every cycle end counts, so a station with a running factory has a wake event at each of its
  * cycle ends. The wake may be due later than the next change when the changes before it are seen

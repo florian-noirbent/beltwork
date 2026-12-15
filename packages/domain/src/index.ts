@@ -64,6 +64,7 @@ export {
   assertStationState,
   findBuiltStationBuilding,
   findStationBuilding,
+  isTradeTripActive,
   replaceMiningOperation,
   stationBuildingLevels,
   stationBuildingStatus,
@@ -152,6 +153,8 @@ export type {
   BuildingConstructionCompletedEntry,
   BuildingUpgradeCompletedEntry,
   StationJournalEntry,
+  TradeTripArrivedEntry,
+  TradeTripReturnedEntry,
 } from './station/journal.js'
 export type { StationSimulation } from './station/term.js'
 export { nextChangeAt } from './station/next-change.js'
@@ -223,10 +226,17 @@ export {
 export {
   quoteTrip,
   saleCommission,
+  TRADE_TRIP_PHASES,
+  tradeTripCargoHome,
+  tradeTripNextChangeAt,
+  tradeTripTransitCredits,
   type HubCommodityState,
   type HubState,
   type QuotedTradeLine,
   type StockLimitBreach,
+  type TradeTrip,
+  type TradeTripLine,
+  type TradeTripPhase,
   type TripQuote,
   type TripQuoteResult,
   type TripRefusal,

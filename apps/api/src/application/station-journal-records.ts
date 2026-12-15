@@ -1,6 +1,10 @@
 import type { StationJournalEntry } from '@beltwork/domain'
 import type { GameCatalog } from '@beltwork/game-config'
-import { resolveBuildingDisplayName } from './catalog-names.js'
+import {
+  formatJournalResourceList,
+  resolveBuildingDisplayName,
+  resolveHubDisplayName,
+} from './catalog-names.js'
 import { toMiningJournalRecord } from './mining-journal-records.js'
 import type { StationJournalRecord } from './ports/station-journal.js'
 
@@ -10,6 +14,12 @@ import type { StationJournalRecord } from './ports/station-journal.js'
  *
  * A completed construction has the journal event type `station.building.construction.completed.v1`
  * and the metadata of an upgrade to level 1.
+ *
+ * A trade trip writes `station.trade.trip.arrived.v1` when its freighter reaches the hub, with the
+ * credits moved from transit to the wallet, and `station.trade.trip.returned.v1` when it is home,
+ * with the goods that entered the inventory. The arrival is `info` and is written also when the
+ * trip left nothing in transit, so every step of a trip is in the journal; the return is
+ * `important`, like the return of a mining rig. A hub that left the config is named by its id.
  *
  * A completed upgrade keeps the journal event type `station.building.upgrade.finalize.v1`, the
  * value of the journal filter and of the entries written before the settle sequence existed,
@@ -49,6 +59,44 @@ export function toStationJournalRecord(
         occurredAt: entry.occurredAt,
         metadata: { building_type: entry.buildingType, level: entry.level },
       }
+    case 'trade_trip_arrived': {
+      const hub = resolveHubDisplayName(catalog, entry.hubId)
+      return {
+        eventType: 'station.trade.trip.arrived.v1',
+        importance: 'info',
+        description:
+          entry.releasedCredits > 0
+            ? `Freighter reached ${hub}: ${entry.releasedCredits} credits moved to the wallet.`
+            : `Freighter reached ${hub}.`,
+        occurredAt: entry.occurredAt,
+        metadata: {
+          trip_id: entry.tripId,
+          hub_id: entry.hubId,
+          released_credits: entry.releasedCredits,
+        },
+      }
+    }
+    case 'trade_trip_returned': {
+      const hub = resolveHubDisplayName(catalog, entry.hubId)
+      const goods = formatJournalResourceList(catalog, entry.cargo)
+      return {
+        eventType: 'station.trade.trip.returned.v1',
+        importance: 'important',
+        description:
+          goods === ''
+            ? `Freighter returned from ${hub}.`
+            : `Freighter returned from ${hub} with ${goods}.`,
+        occurredAt: entry.occurredAt,
+        metadata: {
+          trip_id: entry.tripId,
+          hub_id: entry.hubId,
+          resources: [...entry.cargo].map(([resourceKey, amount]) => ({
+            resource_key: resourceKey,
+            amount,
+          })),
+        },
+      }
+    }
     case 'mining_rig_arrived':
     case 'mining_rig_returned':
       return toMiningJournalRecord(entry, catalog)

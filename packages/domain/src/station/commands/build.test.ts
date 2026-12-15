@@ -48,6 +48,9 @@ const station: StationState = {
   ]),
   consumptionRemainders: new Map(),
   miningOperations: [],
+  tradeTrips: [],
+  walletCredits: 0,
+  transitCredits: 0,
 }
 
 const reactorOrder = {

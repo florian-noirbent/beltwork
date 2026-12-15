@@ -15,6 +15,8 @@ export const JOURNAL_EVENT_TYPES = [
   'station.building.upgrade.finalize.v1',
   'station.mining.rig.arrived.v1',
   'station.mining.rig.returned.v1',
+  'station.trade.trip.arrived.v1',
+  'station.trade.trip.returned.v1',
 ] as const
 
 export const journalDateRangeSchema = z.enum(JOURNAL_DATE_RANGES)

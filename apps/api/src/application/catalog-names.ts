@@ -23,6 +23,17 @@ export function resolveResourceDisplayName(catalog: GameCatalog, resourceKey: st
 }
 
 /**
+ * Display name of a hub for journal text.
+ *
+ * @param catalog Game catalog.
+ * @param hubId Hub id stored on a trade trip.
+ * @returns The configured name, or the id itself for a hub that is not in the config any more.
+ */
+export function resolveHubDisplayName(catalog: GameCatalog, hubId: string): string {
+  return catalog.hubsById.get(hubId)?.name ?? hubId
+}
+
+/**
  * Formats resource amounts as `Name xAmount` segments, sorted by name, skipping empty amounts.
  *
  * @param catalog Game catalog, for display names.
@@ -31,7 +42,7 @@ export function resolveResourceDisplayName(catalog: GameCatalog, resourceKey: st
  */
 export function formatJournalResourceList(
   catalog: GameCatalog,
-  resources: Iterable<[string, number]>,
+  resources: Iterable<readonly [string, number]>,
 ): string {
   const segments = [...resources]
     .filter(([, amount]) => amount > 0)

@@ -31,10 +31,10 @@ function earliestCycleEnd(state: StationState): number | null {
  * instant. Between two cycle ends it burns what the station consumes (`FactoryFloor.burnTo`), the
  * continuous part of the water term (`skipAheadAdvances`), so the state it returns is the state at
  * the last cycle end it applied. It stops before any instant of another term: the upgrade
- * completions and the mining phase ends, whose instants do not depend on factories, are before
- * `before` already, the start pass runs at every cycle end it applies, and the dry and fits
- * instants of the water term, which factory inputs and outputs move, it computes again after each
- * cycle end (`FactoryFloor.nextConsumptionChangeAt`).
+ * completions, the mining phase ends and the trade trip arrivals and returns, whose instants do not
+ * depend on factories, are before `before` already, the start pass runs at every cycle end it
+ * applies, and the dry and fits instants of the water term, which factory inputs and outputs move,
+ * it computes again after each cycle end (`FactoryFloor.nextConsumptionChangeAt`).
  */
 export const factoryCycleEndTerm: StationTerm = {
   name: 'factory_cycle_end',

@@ -127,6 +127,13 @@
       "when": 1797356418178,
       "tag": "0017_mining_settle",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797362013474,
+      "tag": "0018_trade_trips",
+      "breakpoints": true
     }
   ]
 }

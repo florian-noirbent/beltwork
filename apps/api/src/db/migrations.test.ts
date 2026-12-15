@@ -83,7 +83,7 @@ describe.runIf(runDbTests)('migrations over existing rows', () => {
       )
 
       // The converted rows load as whole quantities.
-      const repository = new DrizzleStationRepository()
+      const repository = new DrizzleStationRepository(new DrizzleLedger())
       const station = await db.transaction((tx) => repository.load(tx, STATION_ID))
       expect(station?.inventory.get('metals')).toBe(12)
       expect(station?.inventory.get('platinum')).toBe(Number.MAX_SAFE_INTEGER)
@@ -200,7 +200,7 @@ describe.runIf(runDbTests)('migrations over existing rows', () => {
       ])
 
       // The migrated rows load with their stored finish; the next settle completes the overdue one.
-      const repository = new DrizzleStationRepository()
+      const repository = new DrizzleStationRepository(new DrizzleLedger())
       const station = await db.transaction((tx) => repository.load(tx, STATION_ID))
       expect(station?.buildings.map((building) => building.upgrade)).toEqual([
         null,

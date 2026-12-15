@@ -58,8 +58,9 @@ export type AppLogger = Pick<FastifyBaseLogger, 'debug' | 'info' | 'warn' | 'err
  * writes the player's journal and `stationWakeSchedule` the station's wake row. They are
  * stateless, so one instance of each serves every request (`createStationPorts`). `ledger` reads
  * and writes the accounts and entries of the double-entry ledger inside a transaction of `db`; it
- * is stateless too. `idempotencyKeys` stores the responses of the idempotent commands (roadmap
- * item `P1-10`), also stateless.
+ * is stateless too, and `createStationPorts` builds it with the station repository, which posts
+ * the transit releases of trade trips through it. `idempotencyKeys` stores the responses of the
+ * idempotent commands (roadmap item `P1-10`), also stateless.
  */
 export type AppServices = ApiGameConfig & {
   db: Database
