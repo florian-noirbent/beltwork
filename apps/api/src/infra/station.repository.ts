@@ -261,6 +261,7 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
         completedAt: miningOperations.completedAt,
         cargoCapacity: miningOperations.cargoCapacity,
         travelMs: miningOperations.travelMs,
+        miningRateUnitsPerMin: miningOperations.miningRateUnitsPerMin,
         quantity: miningOperations.quantity,
         quantityTarget: miningOperations.quantityTarget,
         returnReason: miningOperations.returnReason,
@@ -778,6 +779,7 @@ function sameLaunch(before: MiningOperation, after: MiningOperation): boolean {
     before.startedAt === after.startedAt &&
     before.cargoCapacity === after.cargoCapacity &&
     before.travelMs === after.travelMs &&
+    before.miningRateUnitsPerMin === after.miningRateUnitsPerMin &&
     before.estimatedAsteroidRemainingUnits === after.estimatedAsteroidRemainingUnits &&
     before.asteroidRemainingUnitsAtLaunch === after.asteroidRemainingUnitsAtLaunch
   )

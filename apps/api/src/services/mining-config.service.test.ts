@@ -1,11 +1,14 @@
+import type { StationState } from '@beltwork/domain'
 import { parseGameCatalog, type RawGameConfig } from '@beltwork/game-config'
 import { defaultGameConfigDir, readGameConfigFiles } from '@beltwork/game-config/loader'
 import { describe, expect, it } from 'vitest'
 import { testGameCatalog } from '../test/testGameConfig.js'
 import {
   asteroidCompositionForTemplate,
+  asteroidYieldMultiplierForTemplate,
   MINING_DOCKS_BUILDING_ID,
   miningDockRigConfig,
+  miningDocksCapacity,
 } from './mining-config.service.js'
 
 type MutableBuildings = {
@@ -20,12 +23,19 @@ async function rawConfigWithBuildings(edit: (file: MutableBuildings) => void) {
 }
 
 describe('miningDockRigConfig', () => {
-  it('reads the mining docks rig and rig slot scaling from the catalog', () => {
+  it('reads the mining docks rig, rig slot scaling and mining rate scaling from the catalog', () => {
     const docks = testGameCatalog.buildingsById.get(MINING_DOCKS_BUILDING_ID)
-    const rigSlotStat = testGameCatalog.config.asteroids.mining_rules.rig_slot_stat
+    const { rig_slot_stat: rigSlotStat, mining_rate_stat: miningRateStat } =
+      testGameCatalog.config.asteroids.mining_rules
     const slotScaling = docks?.level_scaling.find((scaling) => scaling.stat === rigSlotStat)
-    if (!docks?.operational_rules?.rig || !slotScaling || !('add_value' in slotScaling)) {
-      throw new Error('the repository config must define the mining docks rig and rig slots')
+    const rateScaling = docks?.level_scaling.find((scaling) => scaling.stat === miningRateStat)
+    if (
+      !docks?.operational_rules?.rig ||
+      !slotScaling ||
+      !('add_value' in slotScaling) ||
+      !rateScaling
+    ) {
+      throw new Error('the repository config must define the mining docks rig, slots and rate')
     }
 
     expect(miningDockRigConfig(testGameCatalog)).toEqual({
@@ -33,6 +43,7 @@ describe('miningDockRigConfig', () => {
       moveSpeedUnitsPerMin: docks.operational_rules.rig.move_speed_units_per_min,
       miningSpeedUnitsPerMin: docks.operational_rules.rig.mining_speed_units_per_min,
       rigSlotScaling: slotScaling,
+      miningRateScaling: rateScaling,
     })
   })
 
@@ -44,14 +55,87 @@ describe('miningDockRigConfig', () => {
         docksIndex = file.buildings.findIndex(
           (building) => building.id === MINING_DOCKS_BUILDING_ID,
         )
-        file.buildings[docksIndex].level_scaling = [
-          { stat: rigSlotStat, base: 1, per_level_add: 1 },
-        ]
+        file.buildings[docksIndex].level_scaling = file.buildings[docksIndex].level_scaling.map(
+          (scaling) =>
+            scaling.stat === rigSlotStat
+              ? { stat: rigSlotStat, base: 1, per_level_add: 1 }
+              : scaling,
+        )
       }),
     )
     expect(() => miningDockRigConfig(catalog)).toThrow(
       `buildings.json at buildings[${docksIndex}].level_scaling: building "${MINING_DOCKS_BUILDING_ID}" must scale "${rigSlotStat}"`,
     )
+  })
+
+  it('fails with a config error when the docks do not scale the mining rate stat', async () => {
+    const miningRateStat = testGameCatalog.config.asteroids.mining_rules.mining_rate_stat
+    let docksIndex = -1
+    const catalog = parseGameCatalog(
+      await rawConfigWithBuildings((file) => {
+        docksIndex = file.buildings.findIndex(
+          (building) => building.id === MINING_DOCKS_BUILDING_ID,
+        )
+        const docks = file.buildings[docksIndex]
+        const rateScaling = docks.level_scaling.find((scaling) => scaling.stat === miningRateStat)
+        docks.level_scaling = docks.level_scaling.filter((scaling) => scaling !== rateScaling)
+        // Another building keeps the stat, so the config passes its own reference checks.
+        const radiators = file.buildings.find((building) => building.id === 'radiators')
+        radiators?.level_scaling.push(rateScaling ?? {})
+      }),
+    )
+    expect(() => miningDockRigConfig(catalog)).toThrow(
+      `buildings.json at buildings[${docksIndex}].level_scaling: building "${MINING_DOCKS_BUILDING_ID}" must scale "${miningRateStat}"`,
+    )
+  })
+})
+
+describe('miningDocksCapacity', () => {
+  const rigConfig = miningDockRigConfig(testGameCatalog)
+  const station = (buildings: StationState['buildings']): StationState => ({
+    id: 'station-1',
+    playerId: 'player-1',
+    position: { x: 0, y: 0 },
+    lastSimulatedAt: 0,
+    buildings,
+    inventory: new Map(),
+    tradeTrips: [],
+    walletCredits: 0,
+    transitCredits: 0,
+    consumptionRemainders: new Map(),
+    miningOperations: [],
+  })
+  const docks = (
+    level: number,
+    upgrade: { startedAt: number; finishAt: number } | null = null,
+  ) => ({
+    id: 'docks',
+    buildingType: MINING_DOCKS_BUILDING_ID,
+    slotIndex: 1,
+    level,
+    upgrade,
+    job: null,
+  })
+
+  it('gives the rig slots and rate multiplier of the built docks at their level', () => {
+    expect(miningDocksCapacity(station([docks(3)]), rigConfig)).toEqual({
+      rigSlots: 2,
+      rateMultiplier: 1.09 ** 2,
+    })
+  })
+
+  it('gives nothing without docks or while they are under construction', () => {
+    expect(miningDocksCapacity(station([]), rigConfig)).toBeNull()
+    expect(
+      miningDocksCapacity(station([docks(0, { startedAt: 0, finishAt: 1 })]), rigConfig),
+    ).toBeNull()
+  })
+})
+
+describe('asteroidYieldMultiplierForTemplate', () => {
+  it('returns the template yield multiplier, or null for an unknown template', () => {
+    expect(asteroidYieldMultiplierForTemplate(testGameCatalog, 'metal_rich')).toBe(1.15)
+    expect(asteroidYieldMultiplierForTemplate(testGameCatalog, 'unknown')).toBeNull()
   })
 })
 

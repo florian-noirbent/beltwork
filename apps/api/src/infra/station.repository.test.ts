@@ -580,6 +580,7 @@ describe('DrizzleStationRepository', () => {
         completedAt: null,
         cargoCapacity: 600,
         travelMs: 60_000,
+        miningRateUnitsPerMin: 75.21,
         quantity: 0,
         quantityTarget: 300,
         returnReason: null,
@@ -610,10 +611,11 @@ describe('DrizzleStationRepository', () => {
         for (const operation of [flying, mining]) {
           await pool.query(
             `insert into mining_operations (id, station_id, asteroid_id, status, started_at,
-               phase_started_at, phase_finish_at, due_at, cargo_capacity, travel_ms, quantity,
-               quantity_target, estimated_asteroid_remaining_units,
-               asteroid_remaining_units_at_launch, created_at, updated_at)
-             values ($1, $2, $3, $4, $5, $6, $7, $7, $8, $9, $10, $11, $12, $13, $5, $5)`,
+               phase_started_at, phase_finish_at, due_at, cargo_capacity, travel_ms,
+               mining_rate_units_per_min, quantity, quantity_target,
+               estimated_asteroid_remaining_units, asteroid_remaining_units_at_launch,
+               created_at, updated_at)
+             values ($1, $2, $3, $4, $5, $6, $7, $7, $8, $9, $10, $11, $12, $13, $14, $5, $5)`,
             [
               operation.id,
               STATION_ID,
@@ -624,6 +626,7 @@ describe('DrizzleStationRepository', () => {
               new Date(operation.phaseFinishAt ?? 0),
               operation.cargoCapacity,
               operation.travelMs,
+              operation.miningRateUnitsPerMin,
               operation.quantity,
               operation.quantityTarget,
               operation.estimatedAsteroidRemainingUnits,
@@ -633,9 +636,9 @@ describe('DrizzleStationRepository', () => {
         }
         await pool.query(
           `insert into mining_operations (id, station_id, asteroid_id, status, started_at,
-             phase_started_at, phase_finish_at, completed_at, cargo_capacity, travel_ms, quantity,
-             quantity_target, return_reason)
-           values ($1, $2, $3, 'returning', $4, $4, $4, $4, 600, 0, 0, 0, 'cargo_full')`,
+             phase_started_at, phase_finish_at, completed_at, cargo_capacity, travel_ms,
+             mining_rate_units_per_min, quantity, quantity_target, return_reason)
+           values ($1, $2, $3, 'returning', $4, $4, $4, $4, 600, 0, 60, 0, 0, 'cargo_full')`,
           [DONE_ID, STATION_ID, ASTEROID_ID, new Date(SPAWNED_AT)],
         )
       }

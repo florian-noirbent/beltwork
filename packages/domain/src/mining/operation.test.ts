@@ -18,6 +18,7 @@ const operation: MiningOperation = {
   completedAt: null,
   cargoCapacity: 100,
   travelMs: 50_000,
+  miningRateUnitsPerMin: 60,
   quantity: 0,
   quantityTarget: 100,
   returnReason: null,
@@ -63,6 +64,9 @@ describe('assertMiningOperation', () => {
     ['a negative estimate', { estimatedAsteroidRemainingUnits: -3 }],
     ['a fractional units at launch', { asteroidRemainingUnitsAtLaunch: 0.1 }],
     ['a negative flight time', { travelMs: -1 }],
+    ['a mining rate of zero', { miningRateUnitsPerMin: 0 }],
+    ['a mining rate that is not a number', { miningRateUnitsPerMin: Number.NaN }],
+    ['an infinite mining rate', { miningRateUnitsPerMin: Number.POSITIVE_INFINITY }],
     ['units mined above the target', { quantity: 101 }],
     ['a completed operation that is not returning', { completedAt: 200_000 }],
     [

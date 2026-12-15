@@ -35,11 +35,13 @@ const launchInput: MiningLaunchInput = {
   at: LAUNCH,
   rig,
   rigSlots: 2,
+  docksRateMultiplier: 1,
   activeOperations: 1,
   stationPosition: route.stationPosition,
   asteroid: {
     id: 'asteroid-1',
     templateId: 'metal_rich',
+    yieldMultiplier: 1,
     position: route.asteroidPosition,
     remainingUnits: 1_000,
     isDepleted: false,
@@ -67,7 +69,7 @@ function launched(asteroidRemainingUnits = 1_000): MiningOperation {
 
 /** The same operation, arrived at `ARRIVAL` and mining. */
 function mining(asteroidRemainingUnits = 1_000): MiningOperation {
-  return arriveAtAsteroid(launched(asteroidRemainingUnits), ARRIVAL, rig).operation
+  return arriveAtAsteroid(launched(asteroidRemainingUnits), ARRIVAL).operation
 }
 
 describe('miningTravelMs', () => {
@@ -92,6 +94,7 @@ describe('launchMiningOperation', () => {
           completedAt: null,
           cargoCapacity: 100,
           travelMs: TRAVEL_MS,
+          miningRateUnitsPerMin: 60,
           quantity: 0,
           quantityTarget: 100,
           returnReason: null,
@@ -179,6 +182,24 @@ describe('launchMiningOperation', () => {
     ).toEqual({ ok: false, refusal: { code: 'asteroid_exhausted' } })
   })
 
+  it('fixes the mining rate from the rig speed, the docks multiplier and the yield multiplier', () => {
+    const result = launchMiningOperation({
+      ...launchInput,
+      docksRateMultiplier: 1.09,
+      asteroid: { ...launchInput.asteroid!, yieldMultiplier: 1.15 },
+    })
+    expect(result.ok && result.transition.operation.miningRateUnitsPerMin).toBe(75.21)
+    // The haul is the reservation, whatever the rate.
+    expect(result.ok && result.transition.asteroidChange?.units).toBe(100)
+
+    const retired = launchMiningOperation({
+      ...launchInput,
+      docksRateMultiplier: 1.09,
+      asteroid: { ...launchInput.asteroid!, yieldMultiplier: null },
+    })
+    expect(retired.ok && retired.transition.operation.miningRateUnitsPerMin).toBe(65.4)
+  })
+
   it('refuses with insufficient_power after every other check', () => {
     const underpowered = { ...launchInput, launchUnderpowered: true }
     expect(launchMiningOperation(underpowered)).toEqual({
@@ -205,12 +226,7 @@ describe('launchMiningOperation', () => {
 describe('arriveAtAsteroid', () => {
   it('starts mining the reserved haul for the mining duration, reading nothing else', () => {
     const operation = launched(30)
-    const {
-      operation: next,
-      journal,
-      asteroidChange,
-      cargo,
-    } = arriveAtAsteroid(operation, ARRIVAL, rig)
+    const { operation: next, journal, asteroidChange, cargo } = arriveAtAsteroid(operation, ARRIVAL)
 
     // 30 units at 60 per minute: 30 seconds.
     expect(next).toEqual({
@@ -238,7 +254,7 @@ describe('arriveAtAsteroid', () => {
       quantityTarget: 0,
       asteroidRemainingUnitsAtLaunch: null,
     }
-    const result = arriveAtAsteroid(legacy, ARRIVAL, rig)
+    const result = arriveAtAsteroid(legacy, ARRIVAL)
 
     expect(result.operation).toEqual({
       ...legacy,
@@ -253,7 +269,7 @@ describe('arriveAtAsteroid', () => {
   })
 
   it('refuses an operation that is not flying out', () => {
-    expectDomainError(() => arriveAtAsteroid(mining(), ARRIVAL, rig), 'invalid_mining_operation')
+    expectDomainError(() => arriveAtAsteroid(mining(), ARRIVAL), 'invalid_mining_operation')
   })
 })
 
@@ -356,7 +372,7 @@ describe('returnHome', () => {
 describe('recallMiningOperation', () => {
   // The asteroid as the launch of `launched()` left it.
   const recall = (operation: MiningOperation, at: number, asteroidRemainingUnits = 900) =>
-    recallMiningOperation(operation, rig, {
+    recallMiningOperation(operation, {
       at,
       asteroidRemainingUnits,
       instantRecallWindowMs: WINDOW_MS,
@@ -433,6 +449,15 @@ describe('recallMiningOperation', () => {
       },
       asteroidChange: { kind: 'release', units: 70, remainingUnits: 970 },
     })
+  })
+
+  it('counts the units mined at the rate the launch fixed, not at the rig speed', () => {
+    // 120 units per minute: 100 units in 50 seconds, so 61 units after 30.5 seconds.
+    const fast = arriveAtAsteroid({ ...launched(), miningRateUnitsPerMin: 120 }, ARRIVAL).operation
+    expect(fast.phaseFinishAt).toBe(ARRIVAL + 50_000)
+    const result = recall(fast, ARRIVAL + 30_500)
+    expect(result.ok && result.transition.operation.quantity).toBe(61)
+    expect(result.ok && result.transition.asteroidChange?.units).toBe(39)
   })
 
   it('releases the whole haul before a whole unit is mined, and nothing once all is mined', () => {

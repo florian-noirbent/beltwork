@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { quantityMap } from '../test-support/quantity-map.js'
-import type { MiningOperation } from './operation.js'
+import type { MiningOperation, MiningRig } from './operation.js'
 import { endDueMiningPhases, type MiningRules } from './phase-ends.js'
 import { launchMiningOperation } from './transitions.js'
 
+const rig: MiningRig = { cargoUnits: 100, moveSpeedUnitsPerMin: 60, miningSpeedUnitsPerMin: 60 }
 const rules: MiningRules = {
-  rig: { cargoUnits: 100, moveSpeedUnitsPerMin: 60, miningSpeedUnitsPerMin: 60 },
   compositions: new Map([['metal_rich', { iron_ore: 0.7, water_ice: 0.3 }]]),
 }
 const LAUNCH = 1_000_000
@@ -18,13 +18,15 @@ function launched(templateId = 'metal_rich', remainingUnits = 1_000): MiningOper
   const launch = launchMiningOperation({
     id: 'op-1',
     at: LAUNCH,
-    rig: rules.rig,
+    rig,
     rigSlots: 1,
+    docksRateMultiplier: 1,
     activeOperations: 0,
     stationPosition: { x: 0, y: 0 },
     asteroid: {
       id: 'asteroid-1',
       templateId,
+      yieldMultiplier: 1,
       position: { x: 30, y: 40 },
       remainingUnits,
       isDepleted: false,

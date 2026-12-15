@@ -1,6 +1,5 @@
 import type { DeepReadonly, GameCatalog, LevelScaling } from '@beltwork/game-config'
 import { findLevelScaling } from '../buildings/level-scaling.js'
-import type { MiningRig } from '../mining/operation.js'
 import type { MiningRules } from '../mining/phase-ends.js'
 import type { BuildingPowerRole, BuildingPowerRules, PowerRules } from './power.js'
 import { cubicMetresToWholeCm3, type StorageRules } from './storage.js'
@@ -69,7 +68,7 @@ export interface StationRules {
    * `global_rules.max_batch_cycles` of `blueprints.json`.
    */
   readonly maxBatchCycles: number
-  /** The rig and the asteroid compositions that the phases of a mining operation read. */
+  /** The asteroid compositions that the phases of a mining operation read. */
   readonly mining: MiningRules
 }
 
@@ -93,30 +92,26 @@ export type StationRulesCatalog = {
  * the power values of every building with its role (`BuildingPowerRole`): a factory runs a
  * blueprint, a rig dock has `operational_rules.rig`, and a generator scales the stat that
  * `station_constraints.power_generation_stat` names (config gives a building at most one role, the
- * reference rule `building-power-keys-match-role`); and the rig it is given with the composition
- * of every asteroid template of `asteroids.json`.
+ * reference rule `building-power-keys-match-role`); and the composition of every asteroid template
+ * of `asteroids.json`.
  *
- * The rig is a parameter, not read here: the API reads the rig of the mining docks once at boot,
- * with the check that refuses a config without one (`miningDockRigConfig`), and passes it on.
+ * Since roadmap item `P5-02` the phases of a mining operation read its rig's mining rate from the
+ * operation, which the launch fixed, so the rules hold no rig.
  *
  * @example
  * // At API boot, next to the catalog:
- * const stationRules = stationRulesFromCatalog(catalog, miningDockRigConfig(catalog))
+ * const stationRules = stationRulesFromCatalog(catalog)
  * // stationRules.factoryBuildings.get('refinery')?.speed.stat === 'production_speed_multiplier'
  * // stationRules.storage.volumesCm3.get('metals') === 800
  * // stationRules.consumption.get('fusion_reactor') // [{ resourceKey: 'water', millionthsPerMs: 50 }]
  *
  * @param catalog The validated catalog (`loadGameCatalog`), or any value with its `config`.
- * @param miningRig The rig of the mining docks.
  * @returns The station rules.
  * @throws Error when a building that runs a blueprint does not scale the speed stat, or a building
  * lacks a power key of its role. The config checks `blueprint-buildings-scale-speed` and
  * `building-power-keys-match-role` refuse such a config at boot, so this is a bug.
  */
-export function stationRulesFromCatalog(
-  catalog: StationRulesCatalog,
-  miningRig: MiningRig,
-): StationRules {
+export function stationRulesFromCatalog(catalog: StationRulesCatalog): StationRules {
   const { blueprints, global_rules: globalRules } = catalog.config.blueprints
   const buildingsById = new Map(
     catalog.config.buildings.buildings.map((building) => [building.id, building]),
@@ -162,11 +157,6 @@ export function stationRulesFromCatalog(
     power: powerRulesFromCatalog(catalog, new Set(factoryBuildings.keys())),
     maxBatchCycles: globalRules.max_batch_cycles,
     mining: {
-      rig: {
-        cargoUnits: miningRig.cargoUnits,
-        moveSpeedUnitsPerMin: miningRig.moveSpeedUnitsPerMin,
-        miningSpeedUnitsPerMin: miningRig.miningSpeedUnitsPerMin,
-      },
       compositions: new Map(
         catalog.config.asteroids.asteroid_templates.map((template) => [
           template.id,

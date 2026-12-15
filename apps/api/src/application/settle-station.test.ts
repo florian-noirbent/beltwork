@@ -480,13 +480,15 @@ describe('settleStation', () => {
       const launch = launchMiningOperation({
         id: 'op-1',
         at: T0,
-        rig: testGameConfig.stationRules.mining.rig,
+        rig: testGameConfig.miningDockRig,
         rigSlots: 1,
+        docksRateMultiplier: 1,
         activeOperations: 0,
         stationPosition: idle.position,
         asteroid: {
           id: 'asteroid-1',
           templateId: 'common_chondrite',
+          yieldMultiplier: 1,
           position: { x: 300, y: 0 },
           remainingUnits: 10_000,
           isDepleted: false,

@@ -85,6 +85,7 @@ const stationSnapshot: StationSnapshotResponse = {
     },
   ],
   mining_rig_capacity: 1,
+  docks_mining_rate_units_per_min: 65.4,
   active_mining_operations: [
     {
       id: '2b3c4d5e-6f7a-4b2c-9d3e-4f5a6b7c8d9e',
@@ -98,6 +99,7 @@ const stationSnapshot: StationSnapshotResponse = {
       cargo_capacity: 600,
       estimated_asteroid_remaining_units: null,
       asteroid_remaining_units_at_launch: 900,
+      mining_rate_units_per_min: 75.21,
     },
   ],
 }
@@ -335,6 +337,20 @@ describe('response schemas', () => {
       }),
     ).toBe(false)
     expect(withBuildable({ cost: undefined })).toBe(false)
+  })
+
+  it('accepts positive mining rates, and no docks rate without docks', () => {
+    const [operation] = stationSnapshot.active_mining_operations
+    const withRates = (docksRate: unknown, operationRate: unknown) =>
+      stationSnapshotResponseSchema.safeParse({
+        ...stationSnapshot,
+        docks_mining_rate_units_per_min: docksRate,
+        active_mining_operations: [{ ...operation, mining_rate_units_per_min: operationRate }],
+      }).success
+    expect(withRates(null, 60)).toBe(true)
+    expect(withRates(0, 60)).toBe(false)
+    expect(withRates(65.4, 0)).toBe(false)
+    expect(withRates(65.4, null)).toBe(false)
   })
 
   it('rejects keys the contract does not declare', () => {

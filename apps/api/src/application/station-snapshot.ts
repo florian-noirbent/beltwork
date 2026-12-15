@@ -7,8 +7,7 @@ import type {
 import {
   constructionCost,
   constructionDurationMs,
-  findBuiltStationBuilding,
-  miningRigCapacityForLevel,
+  miningRateUnitsPerMin,
   stationBuildingLevels,
   stationBuildingStatus,
   unmetPrerequisites,
@@ -17,10 +16,7 @@ import {
   type FactoryJob,
   type StationState,
 } from '@beltwork/domain'
-import {
-  MINING_DOCKS_BUILDING_ID,
-  type MiningDockRigConfig,
-} from '../services/mining-config.service.js'
+import { miningDocksCapacity, type MiningDockRigConfig } from '../services/mining-config.service.js'
 
 /** A building type players may build, as the snapshot shows it: its name and its construction. */
 export type BuildableBuildingDefinition = BuildingConstruction & {
@@ -37,8 +33,11 @@ export type StationSnapshotContext = {
    * the snapshot lists them. The snapshot leaves out the types the station already has.
    */
   buildableBuildings: readonly BuildableBuildingDefinition[]
-  /** Rig settings of the mining docks, for the rig capacity. */
-  miningDockRig: Pick<MiningDockRigConfig, 'rigSlotScaling'>
+  /** Rig settings of the mining docks, for the rig capacity and the docks' mining rate. */
+  miningDockRig: Pick<
+    MiningDockRigConfig,
+    'rigSlotScaling' | 'miningRateScaling' | 'miningSpeedUnitsPerMin'
+  >
   /**
    * The station's mining operations that have not completed, in the order the snapshot lists
    * them. They are part of the aggregate since roadmap item `P5-09`; the snapshot takes them as
@@ -119,7 +118,9 @@ function toFactoryJobSnapshot(job: FactoryJob): StationFactoryJob {
  * ascending slot order of the aggregate. A building is `constructing` (at level 0) or `upgrading`
  * with its `upgrade_finish_at` while its construction or upgrade runs, and `idle` with `null`
  * otherwise. A factory building shows its job, with the cycle in progress while it runs. The rig
- * capacity is the mining docks' rig slots at their level, and 0 without built docks. Each
+ * capacity is the mining docks' rig slots at their level, and 0 without built docks; the docks'
+ * mining rate is the rig's speed times the docks' rate multiplier at their level, the rate of a
+ * launch before the asteroid's yield multiplier, and `null` without built docks. Each
  * buildable building carries the cost, duration and unmet prerequisites of its construction;
  * whether the station holds the cost and whether its construction queue is free are read from the
  * inventory and the building statuses of the same snapshot.
@@ -133,7 +134,7 @@ export function toStationSnapshot(
   state: StationState,
   context: StationSnapshotContext,
 ): StationSnapshotResponse {
-  const miningDocks = findBuiltStationBuilding(state, MINING_DOCKS_BUILDING_ID)
+  const miningDocks = miningDocksCapacity(state, context.miningDockRig)
   const builtTypes = new Set(state.buildings.map((building) => building.buildingType))
   const levels = stationBuildingLevels(state)
 
@@ -155,9 +156,14 @@ export function toStationSnapshot(
       slot_index: building.slotIndex,
       factory_job: building.job === null ? null : toFactoryJobSnapshot(building.job),
     })),
-    mining_rig_capacity: miningDocks
-      ? miningRigCapacityForLevel(miningDocks.level, context.miningDockRig.rigSlotScaling)
-      : 0,
+    mining_rig_capacity: miningDocks?.rigSlots ?? 0,
+    docks_mining_rate_units_per_min: miningDocks
+      ? miningRateUnitsPerMin({
+          rigSpeedUnitsPerMin: context.miningDockRig.miningSpeedUnitsPerMin,
+          docksRateMultiplier: miningDocks.rateMultiplier,
+          yieldMultiplier: 1,
+        })
+      : null,
     active_mining_operations: [...context.activeMiningOperations],
     buildable_buildings: context.buildableBuildings
       .filter((building) => !builtTypes.has(building.id))

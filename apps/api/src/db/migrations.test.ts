@@ -439,4 +439,49 @@ describe.runIf(runDbTests)('migrations over existing rows', () => {
       expect(events.rows[0]?.count).toBe(returnEvents.length)
     })
   })
+
+  describe('0019_mining_rate', () => {
+    const ASTEROID_ID = '00000000-0000-4000-8000-00000000c002'
+
+    it('gives existing operations the rate the code applied before, 60 units per minute, and drops the unused columns (roadmap section 3.8)', async () => {
+      await migrateOverSeededRows('0018_trade_trips', async () => {
+        await pool.query(`insert into players (id, display_name) values ($1, 'Pilot')`, [PLAYER_ID])
+        await pool.query(`insert into stations (id, player_id, x, y) values ($1, $2, 0, 0)`, [
+          STATION_ID,
+          PLAYER_ID,
+        ])
+        await pool.query(
+          `insert into asteroid (id, template_id, x, y, remaining_units, seed)
+           values ($1, 'metal_rich', 10, 10, 700, 'a')`,
+          [ASTEROID_ID],
+        )
+        await pool.query(
+          `insert into mining_operations (id, station_id, asteroid_id, status, cargo_capacity,
+             quantity, quantity_target, rig_power, distance_multiplier)
+           values ('00000000-0000-4000-8000-00000000f001', $1, $2, 'mining', 600, 0, 300, 1, 1),
+                  ('00000000-0000-4000-8000-00000000f002', $1, $2, 'flying_to_destination', 600,
+                   0, 600, 1, 1)`,
+          [STATION_ID, ASTEROID_ID],
+        )
+      })
+
+      const rows = await pool.query<{ id: string; mining_rate_units_per_min: number }>(
+        `select right(id::text, 4) as id, mining_rate_units_per_min
+         from mining_operations order by id`,
+      )
+      expect(rows.rows).toEqual([
+        { id: 'f001', mining_rate_units_per_min: 60 },
+        { id: 'f002', mining_rate_units_per_min: 60 },
+      ])
+      const columns = await pool.query<{ column_name: string; column_default: string | null }>(
+        `select column_name, column_default from information_schema.columns
+         where table_name = 'mining_operations'
+           and column_name in ('rig_power', 'distance_multiplier', 'mining_rate_units_per_min')`,
+      )
+      // The default only filled the existing rows: a launch always writes the rate.
+      expect(columns.rows).toEqual([
+        { column_name: 'mining_rate_units_per_min', column_default: null },
+      ])
+    })
+  })
 })

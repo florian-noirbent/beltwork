@@ -12,10 +12,7 @@ export type ApiGameConfig = {
   catalog: GameCatalog
   /** Rig speeds, cargo and slot scaling of the mining docks. */
   miningDockRig: MiningDockRigConfig
-  /**
-   * The game config that the station simulation reads (`stationRulesFromCatalog`), with the rig of
-   * `miningDockRig`.
-   */
+  /** The game config that the station simulation reads (`stationRulesFromCatalog`). */
   stationRules: StationRules
 }
 
@@ -40,6 +37,6 @@ export async function loadApiGameConfig(
   return {
     catalog,
     miningDockRig,
-    stationRules: stationRulesFromCatalog(catalog, miningDockRig),
+    stationRules: stationRulesFromCatalog(catalog),
   }
 }

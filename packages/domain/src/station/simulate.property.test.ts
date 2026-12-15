@@ -17,7 +17,7 @@ import {
 } from '../test-support/factory-jobs.js'
 import { quantityMap } from '../test-support/quantity-map.js'
 import { REPLAY_TERMS } from '../test-support/replay-terms.js'
-import { testStationRules } from '../test-support/station-rules.js'
+import { testMiningRig, testStationRules } from '../test-support/station-rules.js'
 import {
   FACTORY_BLOCKED_REASONS,
   factoryCycleParameters,
@@ -222,7 +222,7 @@ const waterRemainderArbitrary = fc.oneof(fc.constant(0), fc.integer({ min: 1, ma
  * hours to come. Its asteroid's template is one of the test rules, or one that the config no
  * longer has, whose cargo is lost at the return. The phase durations follow the transitions: the
  * outbound and return flights take at most the one-way flight time, and mining takes the time to
- * mine the reserved haul at the rig's speed.
+ * mine the reserved haul at the operation's mining rate, which any launch may have fixed.
  */
 function miningOperationArbitrary(id: string): fc.Arbitrary<MiningOperation> {
   return fc
@@ -230,36 +230,47 @@ function miningOperationArbitrary(id: string): fc.Arbitrary<MiningOperation> {
       phase: fc.constantFrom('flying_to_destination', 'mining', 'returning'),
       templateId: fc.constantFrom('common_chondrite', 'icy_rare', 'retired_template'),
       travelMs: fc.integer({ min: 0, max: 2 * HOUR_MS }),
-      haul: fc.integer({ min: 0, max: rules.mining.rig.cargoUnits }),
+      haul: fc.integer({ min: 0, max: testMiningRig.cargoUnits }),
+      miningRateUnitsPerMin: fc.double({ min: 1, max: 200, noNaN: true }),
       finishOffset: fc.integer({ min: -3 * HOUR_MS, max: 3 * HOUR_MS }),
       leftAtLaunch: fc.option(fc.integer({ min: 0, max: 2 }), { nil: null }),
       returnReason: fc.option(fc.constantFrom(...MINING_RETURN_REASONS), { nil: null }),
     })
-    .map(({ phase, templateId, travelMs, haul, finishOffset, leftAtLaunch, returnReason }) => {
-      const durationMs =
-        phase === 'mining'
-          ? miningDurationMs(haul, rules.mining.rig.miningSpeedUnitsPerMin)
-          : travelMs
-      const phaseFinishAt = START + finishOffset
-      const phaseStartedAt = phaseFinishAt - durationMs
-      return {
-        id,
-        asteroidId: `asteroid-${id}`,
-        asteroidTemplateId: templateId,
+    .map(
+      ({
         phase,
-        startedAt: phaseStartedAt - (phase === 'flying_to_destination' ? 0 : travelMs),
-        phaseStartedAt,
-        phaseFinishAt,
-        completedAt: null,
-        cargoCapacity: rules.mining.rig.cargoUnits,
+        templateId,
         travelMs,
-        quantity: phase === 'returning' ? haul : 0,
-        quantityTarget: haul,
-        returnReason: phase === 'returning' ? returnReason : null,
-        estimatedAsteroidRemainingUnits: null,
-        asteroidRemainingUnitsAtLaunch: leftAtLaunch,
-      }
-    })
+        haul,
+        miningRateUnitsPerMin,
+        finishOffset,
+        leftAtLaunch,
+        returnReason,
+      }) => {
+        const durationMs =
+          phase === 'mining' ? miningDurationMs(haul, miningRateUnitsPerMin) : travelMs
+        const phaseFinishAt = START + finishOffset
+        const phaseStartedAt = phaseFinishAt - durationMs
+        return {
+          id,
+          asteroidId: `asteroid-${id}`,
+          asteroidTemplateId: templateId,
+          phase,
+          startedAt: phaseStartedAt - (phase === 'flying_to_destination' ? 0 : travelMs),
+          phaseStartedAt,
+          phaseFinishAt,
+          completedAt: null,
+          cargoCapacity: testMiningRig.cargoUnits,
+          travelMs,
+          miningRateUnitsPerMin,
+          quantity: phase === 'returning' ? haul : 0,
+          quantityTarget: haul,
+          returnReason: phase === 'returning' ? returnReason : null,
+          estimatedAsteroidRemainingUnits: null,
+          asteroidRemainingUnitsAtLaunch: leftAtLaunch,
+        }
+      },
+    )
 }
 
 /** Up to three active operations of a station, in launch order. */

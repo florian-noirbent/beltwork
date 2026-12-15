@@ -39,7 +39,7 @@ describe('loadApiGameConfig', () => {
     const { catalog, miningDockRig, stationRules } = await loadApiGameConfig()
     expect(catalog.buildingsById.has(MINING_DOCKS_BUILDING_ID)).toBe(true)
     expect(miningDockRig).toEqual(miningDockRigConfig(catalog))
-    expect(stationRules).toEqual(stationRulesFromCatalog(catalog, miningDockRig))
+    expect(stationRules).toEqual(stationRulesFromCatalog(catalog))
   })
 
   it('rejects a config that fails validation, listing the issue', async () => {
