@@ -64,6 +64,7 @@ export {
   assertStationState,
   findBuiltStationBuilding,
   findStationBuilding,
+  isTradeTripActive,
   stationBuildingLevels,
   stationBuildingStatus,
   type BuildingUpgrade,
@@ -104,7 +105,12 @@ export {
   storageUseCm3,
   type StorageRules,
 } from './station/storage.js'
-export type { BuildingUpgradeCompletedEntry, StationJournalEntry } from './station/journal.js'
+export type {
+  BuildingUpgradeCompletedEntry,
+  StationJournalEntry,
+  TradeTripArrivedEntry,
+  TradeTripReturnedEntry,
+} from './station/journal.js'
 export type { StationSimulation } from './station/term.js'
 export { nextChangeAt } from './station/next-change.js'
 export { runStartPass, simulateStation } from './station/simulate.js'
@@ -174,10 +180,17 @@ export {
 export {
   quoteTrip,
   saleCommission,
+  TRADE_TRIP_PHASES,
+  tradeTripCargoHome,
+  tradeTripNextChangeAt,
+  tradeTripTransitCredits,
   type HubCommodityState,
   type HubState,
   type QuotedTradeLine,
   type StockLimitBreach,
+  type TradeTrip,
+  type TradeTripLine,
+  type TradeTripPhase,
   type TripQuote,
   type TripQuoteResult,
   type TripRefusal,

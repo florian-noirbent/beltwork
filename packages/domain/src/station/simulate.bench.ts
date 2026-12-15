@@ -78,6 +78,9 @@ function chainedStation(level: number): StationState {
       ['polymer_parts', 6],
       ['water', 1_000_000],
     ]),
+    tradeTrips: [],
+    walletCredits: 0,
+    transitCredits: 0,
   }
   return runStartPass(placed, rules).state
 }

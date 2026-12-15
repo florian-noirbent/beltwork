@@ -2,7 +2,22 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { HubCommodityParameters } from './parameters.js'
 import { quotePurchase, quoteSale, spotPrice } from './pricing.js'
-import { quoteTrip, saleCommission, type HubState, type TradeLine, type TripQuote } from './trip.js'
+import {
+  EXAMPLE_TRIP_LINES,
+  EXAMPLE_TRIP_TRANSIT_CREDITS,
+  tradeTrip,
+} from '../test-support/trade-trips.js'
+import {
+  quoteTrip,
+  saleCommission,
+  tradeTripCargoHome,
+  tradeTripNextChangeAt,
+  tradeTripTransitCredits,
+  type HubState,
+  type TradeLine,
+  type TradeTripLine,
+  type TripQuote,
+} from './trip.js'
 
 const EXAMPLE: HubCommodityParameters = {
   targetStock: 10_000,
@@ -16,6 +31,8 @@ const HUB: HubState = new Map([
   ['iron_ore', { parameters: EXAMPLE, stock: 10_000 }],
   ['water_ice', { parameters: { ...EXAMPLE, basePrice: 250, maxStock: 12_000 }, stock: 11_500 }],
 ])
+
+const [SALE, PURCHASE] = EXAMPLE_TRIP_LINES as [TradeTripLine, TradeTripLine]
 
 function quoteOf(result: ReturnType<typeof quoteTrip>): TripQuote {
   if (!result.ok) {
@@ -295,5 +312,38 @@ describe('saleCommission', () => {
         },
       ),
     )
+  })
+})
+
+describe('tradeTripTransitCredits', () => {
+  it('leaves the net proceeds minus the purchases in transit, as in ADR-0009, section 10', () => {
+    expect(tradeTripTransitCredits(EXAMPLE_TRIP_LINES)).toBe(EXAMPLE_TRIP_TRANSIT_CREDITS)
+  })
+
+  it('leaves the net proceeds of a trip that only sells', () => {
+    expect(tradeTripTransitCredits([SALE])).toBe(46_332 - 2_317)
+  })
+
+  it('leaves nothing when the purchases cost as much as the net proceeds or more', () => {
+    expect(tradeTripTransitCredits([PURCHASE])).toBe(0)
+    expect(tradeTripTransitCredits([SALE, { ...PURCHASE, totalCredits: 44_015 }])).toBe(0)
+    expect(tradeTripTransitCredits([SALE, { ...PURCHASE, totalCredits: 90_000 }])).toBe(0)
+  })
+})
+
+describe('tradeTripCargoHome', () => {
+  it('brings home the quantity of every purchase line and nothing that was sold', () => {
+    expect(tradeTripCargoHome(EXAMPLE_TRIP_LINES)).toEqual(new Map([['water', 200]]))
+    expect(tradeTripCargoHome([SALE])).toEqual(new Map())
+  })
+})
+
+describe('tradeTripNextChangeAt', () => {
+  const trip = tradeTrip({ id: 'trip-1', launchedAt: 1_000, legMs: 900 })
+
+  it('is the arrival while outbound, the return while returning, and none once completed', () => {
+    expect(tradeTripNextChangeAt(trip)).toBe(1_900)
+    expect(tradeTripNextChangeAt({ ...trip, phase: 'returning' })).toBe(2_800)
+    expect(tradeTripNextChangeAt({ ...trip, phase: 'completed' })).toBeNull()
   })
 })

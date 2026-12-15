@@ -178,9 +178,12 @@ export function simulateStationWithTerms(
  * up to and including `to`, in time order, each at its own instant, and returns the state at `to`
  * with the journal entries of those changes. The terms complete upgrades (a building whose upgrade
  * finishes at or before `to` gains a level, and the journal entry carries the upgrade's `finishAt`,
- * however late the station is settled) and run factory cycles (ADR-0006): a cycle that ends adds
+ * however late the station is settled), run factory cycles (ADR-0006): a cycle that ends adds
  * its outputs, and the start pass then starts the next cycle of every job that can start one, or
- * blocks it. Factory changes write no journal entry yet (roadmap item `P3-07`).
+ * blocks it, and apply the two steps of each trade trip (ADR-0009, section 5): at its `arriveAt`
+ * the proceeds it left in transit move to the wallet, and at its `returnAt` the goods it bought
+ * enter the inventory, each with a journal entry dated at that instant. Factory changes write no
+ * journal entry yet (roadmap item `P3-07`).
  *
  * At one instant the terms run in the steps of `STATION_INSTANT_STEPS` (ADR-0006, section 6).
  * Between two instants only the continuous part of the terms runs, if any. A run of factory cycle

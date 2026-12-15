@@ -1,6 +1,7 @@
 import type { StationTerm } from './term.js'
 import { factoryCycleEndTerm } from './terms/factory-cycle-end.js'
 import { factoryStartPassTerm } from './terms/factory-start-pass.js'
+import { tradeTripTerm } from './terms/trade-trip.js'
 import { upgradeCompletionTerm } from './terms/upgrade-completion.js'
 
 /**
@@ -12,5 +13,6 @@ import { upgradeCompletionTerm } from './terms/upgrade-completion.js'
 export const STATION_TERMS: readonly StationTerm[] = [
   upgradeCompletionTerm,
   factoryCycleEndTerm,
+  tradeTripTerm,
   factoryStartPassTerm,
 ]
