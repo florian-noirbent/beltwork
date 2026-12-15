@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import {
+  bigint,
   boolean,
   check,
   index,
@@ -102,7 +103,13 @@ export const stationBuildings = pgTable(
 )
 
 /**
- * Material inventory balances stored per station.
+ * Largest amount an inventory row may hold: `Number.MAX_SAFE_INTEGER`, so that the API reads every
+ * `bigint` amount as an exact JavaScript number (ADR-0004).
+ */
+export const MAX_INVENTORY_AMOUNT = Number.MAX_SAFE_INTEGER
+
+/**
+ * Material inventory balances stored per station, in whole units (D3, ADR-0004).
  */
 export const stationInventory = pgTable(
   'station_inventory',
@@ -112,7 +119,12 @@ export const stationInventory = pgTable(
       .references(() => stations.id, { onDelete: 'cascade' })
       .notNull(),
     resourceKey: text('resource_key').notNull(),
-    amount: numeric('amount', { precision: 20, scale: 4 }).default('0').notNull(),
+    amount: bigint('amount', { mode: 'number' }).default(0).notNull(),
+    /**
+     * Part of a unit that has already left `amount` and is not consumed yet, in millionths of a
+     * unit, from 0 to 999 999 (ADR-0007, section 6). Zero until roadmap item `P4-03` burns water.
+     */
+    consumptionRemainder: integer('consumption_remainder').default(0).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -122,6 +134,14 @@ export const stationInventory = pgTable(
       table.resourceKey,
     ),
     check('station_inventory_amount_non_negative_chk', sql`${table.amount} >= 0`),
+    check(
+      'station_inventory_amount_safe_integer_chk',
+      sql`${table.amount} <= ${sql.raw(String(MAX_INVENTORY_AMOUNT))}`,
+    ),
+    check(
+      'station_inventory_consumption_remainder_range_chk',
+      sql`${table.consumptionRemainder} >= 0 and ${table.consumptionRemainder} < 1000000`,
+    ),
   ],
 )
 

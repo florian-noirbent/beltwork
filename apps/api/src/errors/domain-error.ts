@@ -31,6 +31,11 @@ export type DomainErrorApiCodes = Readonly<Record<DomainErrorCode, DomainMappedA
  *   contract, and the delivery use case (`P6-18`) refuses one resource twice before it quotes.
  * - `invalid_station_state`: the station aggregate is read from the database and changed only by
  *   domain rules, so a broken invariant is a bug.
+ * - `invalid_quantity`: amounts come from the database, whose `bigint` columns hold only whole
+ *   numbers checked to be at least zero and safe integers, and the rules check that units are there
+ *   before they take them.
+ * - `invalid_simulation_interval`: the settle sequence simulates a station from its stored
+ *   `lastSimulatedAt` to an instant that is never earlier (ADR-0003, section 2).
  * - `no_valid_position`: the required placement rules come from the validated config, whose
  *   `hub-distance-leaves-room` check leaves at least half of the world's positions open to placement.
  */
@@ -41,6 +46,8 @@ export const DOMAIN_ERROR_API_CODES: DomainErrorApiCodes = {
   invalid_trade_input: null,
   invalid_contract_input: null,
   invalid_station_state: null,
+  invalid_quantity: null,
+  invalid_simulation_interval: null,
   no_valid_position: null,
 }
 

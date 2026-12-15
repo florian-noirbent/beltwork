@@ -31,9 +31,9 @@ documents that match the code matter as much as features.
   and its haul is split into resources by the asteroid's composition. Asteroids deplete, and the
   world bootstrap replaces the depleted ones when it runs.
 - **Inventory and journal.** The station keeps an inventory, seeded from the starting kit in
-  `gameconfig/new-station.json`. Amounts are stored as `numeric(20,4)` today, and the roadmap
-  makes every stored amount a whole number (D3, `P1-09`). A journal page lists the station's events, and
-  banners announce completions.
+  `gameconfig/new-station.json`. Every amount is a whole number of units (D3,
+  [ADR-0004](docs/adr/0004-quantities-and-data-policy.md)). A journal page lists the station's
+  events, and banners announce completions.
 
 Not built yet: factories and production, power, heat, water and storage limits, credits, trading
 hubs, delivery contracts and the Aldrin Cycler. The roadmap plans each of them.
@@ -85,8 +85,9 @@ hubs, delivery contracts and the Aldrin Cycler. The roadmap plans each of them.
 - `packages/contracts`: Zod schemas and types for every HTTP request, response and error body.
 - `packages/domain`: pure game rules, with no I/O, clock or random source of their own. It holds
   the construction rules of Phase 2 (cost, duration, prerequisites and queue, not yet called by a
-  route), and the hub pricing and the delivery contract rules of Phase 6 (not called yet either).
-  The station simulation joins it in Phase 1 (`P1-07a`).
+  route), the hub pricing and the delivery contract rules of Phase 6 (not called yet either), and
+  the station simulation (`simulateStation` and `nextChangeAt`, `P1-07a`), which the settle use
+  case of `P1-07b` will call.
 
 There is no `packages/db`: only the API uses the database (ADR-0002). The target layering and its
 import rules are in section 3.1 of the roadmap.

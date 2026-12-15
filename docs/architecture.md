@@ -734,38 +734,61 @@ The rig speeds and cargo come from `operational_rules.rig` of the `mining_docks`
 
 `packages/domain` (`@beltwork/domain`) holds the pure game rules. It was created by roadmap item
 `P1-02` with the first rules extracted from the API services, `P1-06` added the station
-aggregate, `P2-01` the construction rules, `P6-11` the hub pricing and `P6-15` the delivery
-contracts and the Aldrin Cycler. Later items
-add the station simulation (`simulateStation` and `nextChangeAt`, `P1-07a`), production and the
-market to it. [ADR-0002](adr/0002-package-boundaries.md) sets its place in the layering.
+aggregate, `P1-07a` the station simulation (`simulateStation` and `nextChangeAt`), `P1-09` the
+quantity type, `P2-01` the construction rules, `P6-11` the hub pricing and `P6-15` the delivery
+contracts and the Aldrin Cycler. Later items add production and the market to it.
+[ADR-0002](adr/0002-package-boundaries.md) sets its place in the layering.
 
-| Module                              | Contents                                                                                                                                                                                                                              |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/geometry/point.ts`             | `Point` and `distanceUnits`, the one distance of the game (the API had three copies), and `portableDistanceUnits`, the same distance as a plain square root, which every engine rounds alike (the cycler maths uses it).              |
-| `src/random/seeded.ts`              | `seededRandom01`: a seeded random source (FNV-1a of the seed, then Mulberry32), the same on every platform. The cycler's path draws from it.                                                                                          |
-| `src/trip/lines.ts`                 | The lines of a freighter trip: `TradeLine` (`sale`, `purchase`), `DeliveryLine` (`deliver`), their union `TripLine` and `isDeliveryLine`.                                                                                             |
-| `src/map/placement.ts`              | Random placement in the world bounds under minimum-distance rules: `findConstrainedPoint`, `findPointWithFallback` (its fallback keeps only the required rules), `isFarEnoughFromPoints`, `randomIntInRange`.                         |
-| `src/map/spawn-rules.ts`            | `stationSpawnRules` and `asteroidSpawnRules`: the distances a new station or asteroid keeps from hubs, stations and asteroids. A station's hub distance is required, so the fallback keeps it.                                        |
-| `src/mining/durations.ts`           | `travelDurationMs`, `miningDurationMs` (both rounded up to the millisecond) and `minedQuantityByElapsedMs` (whole units, rounded down, and the whole target once the mining duration has elapsed).                                    |
-| `src/mining/cargo.ts`               | `allocateResourceBreakdown`: splits a haul into whole units per resource by the asteroid composition, with the largest remainder method.                                                                                              |
-| `src/mining/rig-capacity.ts`        | `miningRigCapacityForLevel`: rig slots of the mining docks at a level.                                                                                                                                                                |
-| `src/buildings/level.ts`            | `assertBuildingLevel`: the one check that a building level is a whole number of at least 1, shared by the rules that read a level.                                                                                                    |
-| `src/buildings/level-scaling.ts`    | `evaluateStat`: value of a `level_scaling` entry of `buildings.json` at a level, for all three growth forms, and `findLevelScaling`, which finds the entry of a stat.                                                                 |
-| `src/construction/level-cost.ts`    | `constructionCost` and `constructionDurationMs`: cost (whole units per resource) and duration (whole seconds, in milliseconds) of a level, `base * multiplier ^ (level - 1)` rounded up ([ADR-0005](adr/0005-construction-rules.md)). |
-| `src/construction/prerequisites.ts` | `parsePrerequisite` (`"life_support:1"`), `isPrerequisiteMet` and `unmetPrerequisites`, against the built levels of a station.                                                                                                        |
-| `src/construction/queue.ts`         | `CONSTRUCTION_QUEUE_SLOTS` (one job per station, decision D4), `constructionJobCount` and `isConstructionQueueFull`.                                                                                                                  |
-| `src/station/state.ts`              | `StationState`, the station aggregate (section 4.13), with `stationBuildingStatus`, `stationBuildingLevels`, `findStationBuilding` and `assertStationState`, which checks its invariants.                                             |
-| `src/construction/blockers.ts`      | `constructionBlockers`: every reason a level may not start (`max_level_reached`, `prerequisite_not_met`, `construction_queue_full`). The build and upgrade commands of Phase 2 will call it.                                          |
-| `src/hub/parameters.ts`             | `HubCommodityParameters`, the pricing parameters of one commodity at one hub, and the checks of parameters, stocks and trade quantities.                                                                                              |
-| `src/hub/pricing.ts`                | Hub prices (roadmap section 12, point 2): spot, bid, ask, price range, tradable quantities, the curve integral, `quoteSale` and `quotePurchase`. See below.                                                                           |
-| `src/hub/trip.ts`                   | `quoteTrip`: prices every line of a trip against one hub, with the commission on sales, the totals and the new stocks, or a typed refusal.                                                                                            |
-| `src/contract/week.ts`              | `WEEK_MS` and `weekOf`: the contract week, the ISO week in UTC, `[opensAt, closesAt)`.                                                                                                                                                |
-| `src/contract/cycler.ts`            | The Aldrin Cycler (ADR-0011, sections 2 and 7): `cyclerPath`, `cyclerPosition`, `meetCycler`, `lastDeliveryInstant` and `closestApproach`. See below.                                                                                 |
-| `src/contract/controller.ts`        | The weekly controller (ADR-0011, section 5): `contractPriceRange`, `activePlayerDays`, `contractBudget`, `nextReward`, `contractDemand` and `sizeContract`, which runs the four for a new contract.                                   |
-| `src/contract/delivery.ts`          | `quoteDeliveryTrip`: the rewards, the new progress and the trip times of a delivery trip, or a typed refusal; and `deliveryAllowed`, the Trade Dock gate.                                                                             |
-| `src/contract/leaderboard.ts`       | `rankContributions`: the participation leaderboard of a contract, a total order.                                                                                                                                                      |
-| `src/errors.ts`                     | `DomainError`, the error a rule throws when it refuses its input, with a stable `code` from `DOMAIN_ERROR_CODES` and nothing about HTTP.                                                                                              |
+| Module                              | Contents                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/quantity.ts`                   | `Quantity`, a whole number of units from 0 to `Number.MAX_SAFE_INTEGER` as a branded `number` ([ADR-0004](adr/0004-quantities-and-data-policy.md)), with `toQuantity`, `isQuantity`, `addQuantities` and `subtractQuantities`; and `consumeContinuously`, which burns an amount and its consumption remainder in millionths at a constant rate (ADR-0007, section 6), exactly and the same however the interval is split. |
+| `src/geometry/point.ts`             | `Point` and `distanceUnits`, the one distance of the game (the API had three copies), and `portableDistanceUnits`, the same distance as a plain square root, which every engine rounds alike (the cycler maths uses it).                                                                                                                                                                                                  |
+| `src/random/seeded.ts`              | `seededRandom01`: a seeded random source (FNV-1a of the seed, then Mulberry32), the same on every platform. The cycler's path draws from it.                                                                                                                                                                                                                                                                              |
+| `src/trip/lines.ts`                 | The lines of a freighter trip: `TradeLine` (`sale`, `purchase`), `DeliveryLine` (`deliver`), their union `TripLine` and `isDeliveryLine`.                                                                                                                                                                                                                                                                                 |
+| `src/map/placement.ts`              | Random placement in the world bounds under minimum-distance rules: `findConstrainedPoint`, `findPointWithFallback` (its fallback keeps only the required rules), `isFarEnoughFromPoints`, `randomIntInRange`.                                                                                                                                                                                                             |
+| `src/map/spawn-rules.ts`            | `stationSpawnRules` and `asteroidSpawnRules`: the distances a new station or asteroid keeps from hubs, stations and asteroids. A station's hub distance is required, so the fallback keeps it.                                                                                                                                                                                                                            |
+| `src/mining/durations.ts`           | `travelDurationMs`, `miningDurationMs` (both rounded up to the millisecond) and `minedQuantityByElapsedMs` (whole units, rounded down, and the whole target once the mining duration has elapsed).                                                                                                                                                                                                                        |
+| `src/mining/cargo.ts`               | `allocateResourceBreakdown`: splits a haul into whole units per resource by the asteroid composition, with the largest remainder method.                                                                                                                                                                                                                                                                                  |
+| `src/mining/rig-capacity.ts`        | `miningRigCapacityForLevel`: rig slots of the mining docks at a level.                                                                                                                                                                                                                                                                                                                                                    |
+| `src/buildings/level.ts`            | `assertBuildingLevel`: the one check that a building level is a whole number of at least 1, shared by the rules that read a level.                                                                                                                                                                                                                                                                                        |
+| `src/buildings/level-scaling.ts`    | `evaluateStat`: value of a `level_scaling` entry of `buildings.json` at a level, for all three growth forms, and `findLevelScaling`, which finds the entry of a stat.                                                                                                                                                                                                                                                     |
+| `src/construction/level-cost.ts`    | `constructionCost` and `constructionDurationMs`: cost (whole units per resource) and duration (whole seconds, in milliseconds) of a level, `base * multiplier ^ (level - 1)` rounded up ([ADR-0005](adr/0005-construction-rules.md)).                                                                                                                                                                                     |
+| `src/construction/prerequisites.ts` | `parsePrerequisite` (`"life_support:1"`), `isPrerequisiteMet` and `unmetPrerequisites`, against the built levels of a station.                                                                                                                                                                                                                                                                                            |
+| `src/construction/queue.ts`         | `CONSTRUCTION_QUEUE_SLOTS` (one job per station, decision D4), `constructionJobCount` and `isConstructionQueueFull`.                                                                                                                                                                                                                                                                                                      |
+| `src/station/state.ts`              | `StationState`, the station aggregate (section 4.13), with `stationBuildingStatus`, `stationBuildingLevels`, `findStationBuilding` and `assertStationState`, which checks its invariants.                                                                                                                                                                                                                                 |
+| `src/station/simulate.ts`           | `simulateStation(state, from, to)`: step 3 of the settle sequence (section 6). It brings a station to an instant and returns the new state with its journal entries. See below.                                                                                                                                                                                                                                           |
+| `src/station/next-change.ts`        | `nextChangeAt(state)`: the earliest instant at which the station changes without a command, or `null`. The wake event of section 6 is due then.                                                                                                                                                                                                                                                                           |
+| `src/station/term.ts`               | `StationTerm`, one rule of the simulation, and `STATION_INSTANT_STEPS`, the order of the steps at one instant (ADR-0006, section 6).                                                                                                                                                                                                                                                                                      |
+| `src/station/station-terms.ts`      | `STATION_TERMS`, the list of terms that `simulateStation` and `nextChangeAt` run. A new rule is a module in `src/station/terms/` and one entry here.                                                                                                                                                                                                                                                                      |
+| `src/station/terms/*.ts`            | The terms. Today one: `upgradeCompletionTerm` (`upgrade-completion.ts`), which completes an upgrade at its `finishAt`.                                                                                                                                                                                                                                                                                                    |
+| `src/station/journal.ts`            | `StationJournalEntry`, what the simulation reports for the player's journal: today `building_upgrade_completed`, dated at the upgrade's finish.                                                                                                                                                                                                                                                                           |
+| `src/construction/blockers.ts`      | `constructionBlockers`: every reason a level may not start (`max_level_reached`, `prerequisite_not_met`, `construction_queue_full`). The build and upgrade commands of Phase 2 will call it.                                                                                                                                                                                                                              |
+| `src/hub/parameters.ts`             | `HubCommodityParameters`, the pricing parameters of one commodity at one hub, and the checks of parameters, stocks and trade quantities.                                                                                                                                                                                                                                                                                  |
+| `src/hub/pricing.ts`                | Hub prices (roadmap section 12, point 2): spot, bid, ask, price range, tradable quantities, the curve integral, `quoteSale` and `quotePurchase`. See below.                                                                                                                                                                                                                                                               |
+| `src/hub/trip.ts`                   | `quoteTrip`: prices every line of a trip against one hub, with the commission on sales, the totals and the new stocks, or a typed refusal.                                                                                                                                                                                                                                                                                |
+| `src/contract/week.ts`              | `WEEK_MS` and `weekOf`: the contract week, the ISO week in UTC, `[opensAt, closesAt)`.                                                                                                                                                                                                                                                                                                                                    |
+| `src/contract/cycler.ts`            | The Aldrin Cycler (ADR-0011, sections 2 and 7): `cyclerPath`, `cyclerPosition`, `meetCycler`, `lastDeliveryInstant` and `closestApproach`. See below.                                                                                                                                                                                                                                                                     |
+| `src/contract/controller.ts`        | The weekly controller (ADR-0011, section 5): `contractPriceRange`, `activePlayerDays`, `contractBudget`, `nextReward`, `contractDemand` and `sizeContract`, which runs the four for a new contract.                                                                                                                                                                                                                       |
+| `src/contract/delivery.ts`          | `quoteDeliveryTrip`: the rewards, the new progress and the trip times of a delivery trip, or a typed refusal; and `deliveryAllowed`, the Trade Dock gate.                                                                                                                                                                                                                                                                 |
+| `src/contract/leaderboard.ts`       | `rankContributions`: the participation leaderboard of a contract, a total order.                                                                                                                                                                                                                                                                                                                                          |
+| `src/errors.ts`                     | `DomainError`, the error a rule throws when it refuses its input, with a stable `code` from `DOMAIN_ERROR_CODES` and nothing about HTTP.                                                                                                                                                                                                                                                                                  |
 
+- Station simulation (`P1-07a`): `simulateStation(state, from, to)` requires `from` to be the
+  state's `lastSimulatedAt` and `to` to be a whole millisecond not before it, and otherwise throws
+  `invalid_simulation_interval`. It repeatedly takes the earliest instant that any term of
+  `STATION_TERMS` reports (`StationTerm.nextChangeAt`), stops when there is none up to `to`, and
+  otherwise runs the continuous part of the terms (`advance`, which no term has yet) up to that
+  instant and then every term's `applyAt` there, in the steps of `STATION_INSTANT_STEPS`
+  (`level_changes`, `arrivals`, `start_pass`, `station_factor`) and in list order within a step.
+  A change due at `to` is applied. The result is the state at `to`, with `lastSimulatedAt` set to
+  `to`, and the journal entries in the order the changes were applied, each dated at its own
+  instant. A term that still reports an instant it has just applied would loop forever, so the
+  simulation throws a plain `Error` naming it. A change that a stored state holds overdue (an
+  upgrade that finished at or before `lastSimulatedAt`, possible for rows written before the settle
+  sequence) is applied at its own instant without moving `lastSimulatedAt` back, and `nextChangeAt`
+  returns that past instant until it is applied. The journal entries are domain values
+  (`StationJournalEntry`); turning them into `player_journal_entries` rows, with the catalog's
+  display names, is the job of the settle use case (`P1-07b`).
 - Hub pricing (`P6-11`): `spotPrice`, `bidPrice` and `askPrice` give the prices at a stock,
   `priceRange` the bid at the maximum stock and the ask at a stock of zero, and
   `tradableQuantities` the largest sale (`max(0, maxStock - stock)`) and the largest purchase (the
@@ -833,18 +856,22 @@ market to it. [ADR-0002](adr/0002-package-boundaries.md) sets its place in the l
   `invalid_trade_input` (a trade quantity, a price limit or a commission rate out of range, no
   line, or one commodity twice in a trip), `invalid_contract_input` (an instant, a week, the
   map bounds, a margin, a freighter speed, a controller value, a predecessor, a budget, a delivery
-  line or contract state out of range, or one contract or resource twice in a delivery trip) and
-  `invalid_station_state` (a station aggregate that breaks an invariant of `assertStationState`)
-  and `no_valid_position` (no position keeps the hub distance, which the config check
-  `hub-distance-leaves-room` makes practically impossible).
+  line or contract state out of range, or one contract or resource twice in a delivery trip),
+  `invalid_station_state` (a station aggregate that breaks an invariant of `assertStationState`),
+  `invalid_quantity` (an amount that is not a whole number from 0 to the largest safe integer, a
+  subtraction below zero, or a consumption remainder, rate or duration out of range),
+  `invalid_simulation_interval` (a simulation that does not start at the station's
+  `lastSimulatedAt` or ends before it) and `no_valid_position` (no position keeps the hub
+  distance, which the config check `hub-distance-leaves-room` makes practically impossible).
 - Tests: Vitest, next to each module, with property tests in `fast-check` for the invariants: the
   cargo allocation always sums to the hauled quantity, durations never decrease when the distance
   or the quantity grows, mined units never decrease with time and reach the target at the end of
   the mining duration, rig slots and stats with non-negative growth never decrease with level,
   placement returns points inside the bounds that meet every rule, every station and asteroid
-  lands at least `min_hub_distance` from every hub (a station even in the fallback),
-  construction costs and
-  durations never decrease with level, and a met prerequisite stays met after an upgrade. The hub
+  lands at least `min_hub_distance` from every hub (a station even in the fallback), construction
+  costs and durations never decrease with level, a met prerequisite stays met after an upgrade, and
+  continuous consumption (at 0.05 per second and at any whole rate) removes the same whole units
+  and leaves the same remainder however its interval is split. The hub
   pricing tests reproduce the worked numbers of the design and check the properties that `P6-11`
   lists: the spot price falls as the stock rises and stays in the price range, the stock limits
   hold, a trade cut into parts never does better than the single trade, no sequence of trades
@@ -856,7 +883,11 @@ market to it. [ADR-0002](adr/0002-package-boundaries.md) sets its place in the l
   reach, the closest approach, the week, the budget, the reward's range, step and direction, the
   demand, the settling of the controller under a supply that grows less than in proportion to the
   reward, the consistency of progress, contributions and rewards over any deliveries, and the
-  total order of the leaderboard. The tests need no database, and CI runs them in
+  total order of the leaderboard. The station simulation tests complete an upgrade before, at and
+  after its finish and check, for random stations and random cuts of an interval, that the
+  simulation is split-invariant (also with a test term that has a continuous part), that settling
+  twice to one instant changes nothing, and that nothing changes before `nextChangeAt`. The tests
+  need no database, and CI runs them in
   the "Web and package tests" job. The domain may not load the config, so its construction tests
   use fixed copies of the building curves, and `apps/api/src/game-config-construction.test.ts`
   applies the rules to the real `gameconfig/`: the domain parses every prerequisite like the
@@ -865,7 +896,8 @@ market to it. [ADR-0002](adr/0002-package-boundaries.md) sets its place in the l
 - Consumers: the API imports the package for station spawning, the station aggregate (its
   repository and the snapshot mapper, section 4.13), the mining commands and the mining event
   handlers. Nothing calls the construction rules yet: the build and
-  upgrade commands of `P2-03` and `P2-04` will. The web client does not import the package yet.
+  upgrade commands of `P2-03` and `P2-04` will. Nothing calls `simulateStation` or `nextChangeAt`
+  yet either: the `settleStation` use case of `P1-07b` will. The web client does not import the package yet.
 - Build: like the other packages, it exports its TypeScript sources under the `@beltwork/source`
   condition and its compiled `dist/` otherwise (section 4.6). Its only dependency is
   `@beltwork/game-config`, for types, so `npm run build` builds `game-config` before `domain`,
@@ -888,11 +920,13 @@ needs.
   the settle sequence (section 6) loads and step 5 saves: the station's id, owner and position,
   `lastSimulatedAt`, its buildings in ascending slot order, each with its level and its running
   upgrade (`startedAt` and `finishAt`, the station's timers), and its inventory as a map from
-  resource key to amount. Instants are whole milliseconds since the Unix epoch. The state is
+  resource key to amount, a `Quantity` of whole units (ADR-0004). Instants are whole milliseconds since the Unix epoch. The state is
   immutable: a rule returns a new state, so the caller keeps the loaded one. Mining operations are
   not part of it until `P5-09`. `assertStationState` checks the invariants (whole instants, an
   upgrade that finishes after it starts, strictly ascending slots, distinct building ids and types,
-  slots and levels of at least 1, finite non-negative amounts) and throws `invalid_station_state`.
+  slots and levels of at least 1, amounts that are whole numbers of at least zero) and throws
+  `invalid_station_state`. The consumption remainder of each inventory row is not part of it until
+  `P4-03`.
 - **Port.** `StationRepository<TTx>` (`application/ports/station-repository.ts`) has
   `findStationIdOfPlayer(tx, playerId)`, `load(tx, stationId)` and `save(tx, loaded, next)`. Every
   method runs in the caller's transaction, and `TTx` is the adapter's transaction handle, which
@@ -900,7 +934,8 @@ needs.
   under the station lock, in the transaction that saves it.
 - **Adapter.** `DrizzleStationRepository` (`infra/station.repository.ts`) reads the `stations`,
   `station_buildings` and `station_inventory` rows and checks the result with
-  `assertStationState`. The table stores only `upgrade_started_at`, so the repository is built with
+  `assertStationState`. It reads each `bigint` amount as a number and brands it with `toQuantity`,
+  and writes amounts as numbers; it neither reads nor writes `consumption_remainder`. The table stores only `upgrade_started_at`, so the repository is built with
   the upgrade duration (`BUILDING_UPGRADE_DURATION_MS`) and derives `finishAt` from it; `save`
   refuses an upgrade it could not store. `save` writes only what differs between `loaded` and
   `next`: the station row when `lastSimulatedAt` moved, then building deletes, updates and inserts,
@@ -916,8 +951,11 @@ needs.
   `settleStation` use case of `P1-07b` loads, simulates and saves through it.
 - **Tests.** `infra/station.repository.test.ts` runs against Postgres: a round trip through
   inserts, updates and deletes, and, by comparing the `xmin` of every row before and after,
-  that a save writes exactly the rows that changed and nothing when the state is equal.
-  `application/station-snapshot.test.ts` tests the mapper without a database.
+  that a save writes exactly the rows that changed and nothing when the state is equal. It also
+  checks that the largest safe amount round-trips, that an update keeps the row's consumption
+  remainder and that the table refuses an amount or a remainder out of range.
+  `db/migrations.test.ts` seeds fractional amounts in the schema before `0010_integer_quantities`
+  and checks what the migration makes of them. `application/station-snapshot.test.ts` tests the mapper without a database.
 
 ## 5. Persistence and Data Ownership
 
@@ -951,7 +989,9 @@ Today the API does not settle a station. `GET /v1/station` returns the stored ro
 change is applied by its own deferred event (section 4.11). The station lock of step 1 and the lock
 order are already in place (`P1-05`, section 4.10): commands and event handlers take the same
 `FOR NO KEY UPDATE` row lock on `stations`. The load of step 2 and the save of step 5 exist as the
-station repository (`P1-06`, section 4.13), without the journal entries and the wake row.
+station repository (`P1-06`, section 4.13), without the journal entries and the wake row. The
+simulation of step 3 and the instant of the wake event exist in the domain as `simulateStation`
+and `nextChangeAt` (`P1-07a`, section 4.12), and nothing calls them yet.
 
 In the target design, every code path that reads or changes a station runs the same five steps in
 one database transaction:

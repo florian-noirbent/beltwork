@@ -1,5 +1,5 @@
 import type { ActiveMiningOperation } from '@beltwork/contracts'
-import { miningRigCapacityForLevel, type StationState } from '@beltwork/domain'
+import { miningRigCapacityForLevel, toQuantity, type StationState } from '@beltwork/domain'
 import { describe, expect, it } from 'vitest'
 import { testGameConfig } from '../test/testGameConfig.js'
 import { toStationSnapshot, type StationSnapshotContext } from './station-snapshot.js'
@@ -26,10 +26,10 @@ const station: StationState = {
   ],
   // Inserted out of order: the snapshot sorts by key.
   inventory: new Map([
-    ['water', 40],
-    ['metals', 1.5],
-    ['metal_plates', 0],
-    ['Zinc', 2],
+    ['water', toQuantity(40)],
+    ['metals', toQuantity(15)],
+    ['metal_plates', toQuantity(0)],
+    ['Zinc', toQuantity(2)],
   ]),
 }
 
@@ -67,7 +67,7 @@ describe('toStationSnapshot', () => {
       inventory: [
         { resource_key: 'Zinc', amount: 2 },
         { resource_key: 'metal_plates', amount: 0 },
-        { resource_key: 'metals', amount: 1.5 },
+        { resource_key: 'metals', amount: 15 },
         { resource_key: 'water', amount: 40 },
       ],
       buildings: [

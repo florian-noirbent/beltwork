@@ -22,10 +22,10 @@ export const miningOperationStatusSchema = z.enum(['flying_to_destination', 'min
 
 export type MiningOperationStatus = z.infer<typeof miningOperationStatusSchema>
 
-/** One resource held by the station. Amounts are decimals (the column is `numeric(20, 4)`). */
+/** One resource held by the station, in whole units (the column is `bigint`, ADR-0004). */
 export const stationInventoryItemSchema = z.strictObject({
   resource_key: z.string(),
-  amount: z.number(),
+  amount: countSchema,
 })
 
 export type StationInventoryItem = z.infer<typeof stationInventoryItemSchema>
