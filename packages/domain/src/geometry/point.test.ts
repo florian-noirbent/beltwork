@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { distanceUnits } from './point.js'
+import { distanceUnits, portableDistanceUnits } from './point.js'
 
 const pointArbitrary = fc.record({
   x: fc.integer({ min: -10_000, max: 10_000 }),
@@ -32,6 +32,26 @@ describe('distanceUnits', () => {
         const direct = distanceUnits(a, c)
         const viaB = distanceUnits(a, b) + distanceUnits(b, c)
         expect(direct).toBeLessThanOrEqual(viaB * (1 + 1e-12))
+      }),
+    )
+  })
+})
+
+describe('portableDistanceUnits', () => {
+  it('is the square root of the sum of the squares', () => {
+    expect(portableDistanceUnits({ x: 0, y: 0 }, { x: 3, y: 4 })).toBe(5)
+    expect(portableDistanceUnits({ x: 1.5, y: -2 }, { x: 1.5, y: -2 })).toBe(0)
+    expect(portableDistanceUnits({ x: 0, y: 0 }, { x: 1, y: 1 })).toBe(Math.sqrt(2))
+  })
+
+  it('agrees with distanceUnits to a few units in the last place and is symmetric', () => {
+    fc.assert(
+      fc.property(pointArbitrary, pointArbitrary, (from, to) => {
+        const portable = portableDistanceUnits(from, to)
+        expect(portableDistanceUnits(to, from)).toBe(portable)
+        expect(Math.abs(portable - distanceUnits(from, to))).toBeLessThanOrEqual(
+          4 * Number.EPSILON * portable,
+        )
       }),
     )
   })
