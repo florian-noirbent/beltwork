@@ -75,6 +75,16 @@ describe('quoteTrip', () => {
     )
   })
 
+  it('refuses delivery lines, which go to the cycler, before any other check', () => {
+    const delivery = { side: 'deliver', contractId: 'mars-station-parts', quantity: 1 } as const
+    const mixed = { ok: false, refusal: { code: 'trip_mixed_destination' } }
+    expect(
+      quoteTrip(HUB, [{ resourceId: 'iron_ore', side: 'sale', quantity: 1 }, delivery], 0.05),
+    ).toEqual(mixed)
+    expect(quoteTrip(HUB, [delivery], 0.05)).toEqual(mixed)
+    expect(quoteTrip(HUB, [{ ...delivery, quantity: 0 }], 2)).toEqual(mixed)
+  })
+
   it('refuses commodities the hub does not trade, before any other check', () => {
     expect(
       quoteTrip(

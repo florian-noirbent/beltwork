@@ -2,7 +2,7 @@
   "name": "@beltwork/domain",
   "version": "0.1.0",
   "private": true,
-  "description": "Pure Beltwork game rules: geometry, placement, mining maths, building stats and hub pricing, with no I/O and no clock",
+  "description": "Pure Beltwork game rules: geometry, placement, mining maths, building stats, hub pricing and delivery contracts, with no I/O and no clock",
   "license": "MIT",
   "type": "module",
   "exports": {
