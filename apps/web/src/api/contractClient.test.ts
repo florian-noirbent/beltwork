@@ -146,7 +146,12 @@ describe('callRoute', () => {
     })
 
     it('throws ApiRequestError without a code for a declared body that is not the envelope', async () => {
-      answerWith(routeResponse(apiRoutes.health.ready, 503, { status: 'not_ready' }))
+      answerWith(
+        routeResponse(apiRoutes.health.ready, 503, {
+          status: 'not_ready',
+          reason: 'database_unreachable',
+        }),
+      )
 
       const error = await rejectionOf(() => callRoute(apiRoutes.health.ready))
 

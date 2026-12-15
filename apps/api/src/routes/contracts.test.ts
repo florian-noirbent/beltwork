@@ -16,6 +16,7 @@ import { env } from '../config.js'
 import { db } from '../db/client.js'
 import { asteroid, miningOperations, playerJournalEntries, stations } from '../db/schema.js'
 import { IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS } from '../services/mining.service.js'
+import { registerErrorHandler } from '../http/error-handler.js'
 import { createTestServices } from '../test/createTestServices.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
@@ -139,8 +140,11 @@ function expectContractResponse<
   }
 
   // A response without a body (a `304`) is checked as `undefined`, which is what its schema
-  // (`notModifiedResponseSchema`) accepts.
-  const result = schema.safeParse(response.body === '' ? undefined : response.json())
+  // (`notModifiedResponseSchema`) accepts. A body that is not JSON (the text of `/metrics`) is
+  // checked as a string.
+  const isJson = String(response.headers['content-type'] ?? '').startsWith('application/json')
+  const body: unknown = response.body === '' ? undefined : isJson ? response.json() : response.body
+  const result = schema.safeParse(body)
   if (!result.success) {
     throw new Error(
       `${responseKey(route, status)} does not match its contract:\n${z.prettifyError(result.error)}\nbody: ${response.body}`,
@@ -276,6 +280,26 @@ describe('route contracts', () => {
         await failingApp.inject({ method: 'GET', url: apiRoutes.health.ready.path }),
       )
     })
+
+    it('answers the metrics as text, and 401 without the token when one is set', async () => {
+      const route = apiRoutes.health.metrics
+      const openMetrics = expectContractResponse(
+        route,
+        200,
+        await buildContractTestServer().inject({ method: 'GET', url: route.path }),
+      )
+      expect(openMetrics).toContain('# TYPE beltwork_http_requests_total counter')
+
+      const app = Fastify()
+      registerErrorHandler(app)
+      registerApiRoutes(app, createTestServices({ env: { ...env, METRICS_TOKEN: 'scrape-token' } }))
+      const refused = expectContractResponse(
+        route,
+        401,
+        await app.inject({ method: 'GET', url: route.path }),
+      )
+      expect(refused).toEqual({ error: 'unauthorized' })
+    })
   })
 
   describe('catalog', () => {
@@ -298,9 +322,15 @@ describe('route contracts', () => {
   describe('unauthenticated requests', () => {
     it('answers 401 unauthorized on every route that needs a session', async () => {
       const app = buildContractTestServer()
+      // `/metrics` answers 401 for a missing METRICS_TOKEN, not a missing session: the health
+      // tests cover it.
       const protectedRoutes = listApiRoutes().filter(({ route }) => {
         const schema: z.ZodType | undefined = route.responses[401]
-        return schema !== undefined && acceptedErrorCodes(schema).includes('unauthorized')
+        return (
+          route !== apiRoutes.health.metrics &&
+          schema !== undefined &&
+          acceptedErrorCodes(schema).includes('unauthorized')
+        )
       })
       expect(protectedRoutes.map(({ name }) => name)).toContain('station.getStation')
 

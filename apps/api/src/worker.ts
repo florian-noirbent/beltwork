@@ -2,6 +2,7 @@ import { pino } from 'pino'
 import { createAppServices } from './app-services.js'
 import { env } from './config.js'
 import { pool } from './db/client.js'
+import { startMetricsServer } from './observability/metrics-server.js'
 import { exitOnShutdownSignal, loadGameConfigOrExit } from './process-lifecycle.js'
 import { startDomainEventsAgent } from './services/domain-events-agent.service.js'
 import { logSerializers } from './utils/log-serializers.js'
@@ -12,8 +13,10 @@ import { logSerializers } from './utils/log-serializers.js'
  * once, whichever agent claims it first (`processDueDomainEventById`).
  *
  * It validates the same environment as the API (`config.ts`). An invalid game config stops it
- * before the agent starts, with every issue printed to standard error. On SIGTERM or SIGINT the
- * agent finishes the event in progress and the database pool closes before the process exits.
+ * before the agent starts, with every issue printed to standard error. When
+ * `WORKER_METRICS_PORT` is set it serves its own metrics there (`startMetricsServer`), behind
+ * `METRICS_TOKEN` like the API's. On SIGTERM or SIGINT the metrics server closes, the agent
+ * finishes the event in progress and the database pool closes before the process exits.
  */
 async function start() {
   const gameConfig = await loadGameConfigOrExit('Worker', env.GAME_CONFIG_DIR)
@@ -22,9 +25,20 @@ async function start() {
   // parameters here too.
   const logger = pino({ serializers: logSerializers })
   const services = createAppServices(gameConfig, logger)
+
+  const metricsServer =
+    env.WORKER_METRICS_PORT === undefined
+      ? null
+      : await startMetricsServer({
+          registry: services.metrics.registry,
+          port: env.WORKER_METRICS_PORT,
+          token: env.METRICS_TOKEN,
+          logger,
+        })
   const stopDomainEventsAgent = startDomainEventsAgent(services, { keepProcessAlive: true })
 
   exitOnShutdownSignal(logger, async () => {
+    await metricsServer?.close()
     await stopDomainEventsAgent()
     await pool.end()
   })

@@ -31,12 +31,3 @@ export type Database = typeof db
  * a caller's transaction take this type.
  */
 export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
-
-/**
- * Executes a minimal query to validate database connectivity.
- *
- * @returns Resolves when the query succeeds.
- */
-export async function checkDatabaseConnection() {
-  await pool.query('select 1')
-}

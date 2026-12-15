@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defaultGameConfigDir } from '@beltwork/game-config/loader'
@@ -81,6 +82,36 @@ async function waitForNoPendingEvents(timeoutMs: number) {
   }
 }
 
+/** A port no process listens on now, found by letting the system pick one and closing it. */
+async function freePort(): Promise<number> {
+  const server = createServer()
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const address = server.address()
+  await new Promise<void>((resolve) => server.close(() => resolve()))
+  if (address === null || typeof address === 'string') {
+    throw new Error('no port')
+  }
+  return address.port
+}
+
+/**
+ * Reads, from a `GET /metrics` answer, how many events of one type the process processed.
+ *
+ * @returns The value of `beltwork_domain_event_runs_total{event_type,result="processed"}`, or `0`.
+ */
+async function processedEventsReportedAt(url: string, eventType: string): Promise<number> {
+  const response = await fetch(url)
+  expect(response.status).toBe(200)
+  const line = (await response.text())
+    .split('\n')
+    .find((text) =>
+      text.startsWith(
+        `beltwork_domain_event_runs_total{event_type="${eventType}",result="processed"} `,
+      ),
+    )
+  return line === undefined ? 0 : Number(line.split(' ').at(-1))
+}
+
 describe('worker entry point', () => {
   const running: EntryPointProcess[] = []
   let gameConfigDir: string | undefined
@@ -119,7 +150,9 @@ describe('worker entry point', () => {
    * fall due after all three have started, so each agent has queued all of them and fires at the
    * same instant. Processing an upgrade event twice would show: the building would be finalized
    * again (or, since the handler checks `upgrade_started_at`, the second run would log
-   * `domain_event_upgrade_finalize_skipped`) and the journal would hold a second entry.
+   * `domain_event_upgrade_finalize_skipped`) and the journal would hold a second entry. The
+   * metrics of the three processes (the workers' metrics servers and the API's `/metrics`) add up
+   * to one processed run per event.
    */
   it.runIf(process.env.RUN_DB_TESTS === '1')(
     'runs beside a second worker and the API without processing an event twice',
@@ -129,7 +162,10 @@ describe('worker entry point', () => {
         NODE_ENV: 'test',
         DOMAIN_EVENTS_POLL_INTERVAL_MS: POLL_INTERVAL_MS,
       }
-      const workers = [startEntryPoint('src/worker.ts', env), startEntryPoint('src/worker.ts', env)]
+      const workerMetricsPorts = [await freePort(), await freePort()]
+      const workers = workerMetricsPorts.map((port) =>
+        startEntryPoint('src/worker.ts', { ...env, WORKER_METRICS_PORT: String(port) }),
+      )
       const api = startEntryPoint('src/index.ts', {
         ...env,
         RUN_WORKER_IN_PROCESS: 'true',
@@ -141,6 +177,7 @@ describe('worker entry point', () => {
         processes.map((child) => child.waitForOutput('domain_events_agent_started')),
       )
       await api.waitForOutput('Server listening')
+      await Promise.all(workers.map((worker) => worker.waitForOutput('metrics_server_listening')))
 
       const buildingIds = await seedUpgradesDueAt(STATION_COUNT, new Date(Date.now() + 2_000))
       await waitForNoPendingEvents(20_000)
@@ -164,6 +201,18 @@ describe('worker entry point', () => {
         expect(child.output()).not.toContain('domain_event_upgrade_finalize_skipped')
         expect(child.output()).not.toContain('domain_event_processing_failed')
       }
+
+      const apiPort = /Server listening at http:\/\/127\.0\.0\.1:(\d+)/.exec(api.output())?.[1]
+      const metricsUrls = [
+        ...workerMetricsPorts.map((port) => `http://127.0.0.1:${port}/metrics`),
+        `http://127.0.0.1:${apiPort}/metrics`,
+      ]
+      const processedCounts = await Promise.all(
+        metricsUrls.map((url) =>
+          processedEventsReportedAt(url, STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE),
+        ),
+      )
+      expect(processedCounts.reduce((sum, count) => sum + count, 0)).toBe(STATION_COUNT)
 
       for (const child of processes) {
         child.kill('SIGTERM')

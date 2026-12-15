@@ -10,6 +10,7 @@ import type { Clock } from '../clock.js'
 import type { Database, Tx } from '../db/client.js'
 import type { env } from '../config.js'
 import type { ApiGameConfig } from '../game-config.js'
+import type { AppMetrics } from '../observability/app-metrics.js'
 import type { DomainEventHandlerRegistry } from '../services/domain-events/types.js'
 
 export type GoogleIdentityClaims = {
@@ -55,7 +56,13 @@ export type AppServices = ApiGameConfig & {
   clock: Clock
   env: typeof env
   stationRepository: StationRepository<Tx>
+  /**
+   * Resolves when the process may receive traffic. Throws `NotReadyError` with the reason
+   * `GET /ready` reports, or any other error for `check_failed`.
+   */
   checkReadiness: () => Promise<void>
   verifyGoogleIdToken: VerifyGoogleIdToken
+  /** Metrics of this process, rendered by `GET /metrics` (and the worker's metrics server). */
+  metrics: AppMetrics
   domainEventHandlers?: DomainEventHandlerRegistry<AppServices>
 }

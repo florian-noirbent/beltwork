@@ -1,4 +1,5 @@
-import { and, asc, eq, inArray, isNull, lte, sql } from 'drizzle-orm'
+import { and, asc, count, eq, inArray, isNotNull, isNull, lte, min, sql } from 'drizzle-orm'
+import { startStopwatch } from '../clock.js'
 import type { Tx } from '../db/client.js'
 import {
   claimDomainEventRow,
@@ -6,6 +7,7 @@ import {
   type ClaimedDomainEventRow,
 } from '../db/row-locks.js'
 import { domainEvents } from '../db/schema.js'
+import type { DomainEventBacklog } from '../observability/app-metrics.js'
 import type { AppServices } from '../types/api.js'
 import {
   DEFAULT_DOMAIN_EVENT_RETRY_POLICY,
@@ -286,6 +288,10 @@ async function recordFailedAttempt(
  * event is never selected again. An error before the row is claimed (the database is unreachable,
  * for example) is not an attempt and is thrown to the caller.
  *
+ * Each call is counted in `beltwork_domain_event_runs_total` by event type and result. When the
+ * handler ran, its start lag and duration are recorded too, and a processed event is logged
+ * (`recordEventRun`).
+ *
  * @param services App services.
  * @param eventId Event to process.
  * @param options Retry policy.
@@ -296,8 +302,81 @@ export async function processDueDomainEventById(
   eventId: string,
   options: ProcessDomainEventOptions = {},
 ): Promise<ProcessDomainEventResult> {
+  const elapsedSeconds = startStopwatch()
+  const run = await attemptDomainEvent(services, eventId, options)
+  recordEventRun(services, eventId, run, elapsedSeconds())
+  return run.result
+}
+
+/** What one call of the processor did, for its metrics and its log line. */
+type EventRun = {
+  result: ProcessDomainEventResult
+  /** Type of the event, or `null` when its row was gone before it was read. */
+  eventType: string | null
+  /** Set when the row was claimed and its handler started. */
+  started: {
+    /** Seconds from the time the attempt fell due to the claim, by the services' clock. */
+    lagSeconds: number
+    /** Failed attempts recorded before this one. */
+    previousAttempts: number
+  } | null
+}
+
+/**
+ * Counts a call of the processor in the metrics. When the handler ran, it also records the
+ * duration and the start lag, and a processed event is logged as `domain_event_processed`, with
+ * its lag and duration in milliseconds. A retry or a park is logged by `recordFailedAttempt`.
+ *
+ * @param services App services.
+ * @param eventId Event processed.
+ * @param run What the call did.
+ * @param durationSeconds Time the call took.
+ */
+function recordEventRun(
+  services: AppServices,
+  eventId: string,
+  run: EventRun,
+  durationSeconds: number,
+): void {
+  const eventType = run.eventType ?? 'unknown'
+  const { metrics } = services
+  metrics.domainEventRuns.inc({ event_type: eventType, result: run.result })
+  if (!run.started) {
+    return
+  }
+
+  metrics.domainEventStartLag.observe({ event_type: eventType }, run.started.lagSeconds)
+  metrics.domainEventDuration.observe(
+    { event_type: eventType, result: run.result },
+    durationSeconds,
+  )
+  if (run.result === 'processed') {
+    services.logger.info(
+      {
+        eventId,
+        eventType,
+        previousAttempts: run.started.previousAttempts,
+        lagMs: Math.round(run.started.lagSeconds * 1000),
+        durationMs: Math.round(durationSeconds * 1000),
+      },
+      'domain_event_processed',
+    )
+  }
+}
+
+/**
+ * The work of `processDueDomainEventById`, without its metrics.
+ *
+ * @returns The result, the event type and, when the handler ran, its start lag.
+ */
+async function attemptDomainEvent(
+  services: AppServices,
+  eventId: string,
+  options: ProcessDomainEventOptions,
+): Promise<EventRun> {
   const [snapshot] = await services.db
     .select({
+      eventType: domainEvents.eventType,
       scopeType: domainEvents.scopeType,
       stationId: domainEvents.stationId,
       dueAt: domainEvents.dueAt,
@@ -310,20 +389,26 @@ export async function processDueDomainEventById(
     .where(eq(domainEvents.id, eventId))
     .limit(1)
 
-  if (!snapshot || !isPending(snapshot)) {
-    return 'superseded'
+  if (!snapshot) {
+    return { result: 'superseded', eventType: null, started: null }
+  }
+
+  const { eventType } = snapshot
+  if (!isPending(snapshot)) {
+    return { result: 'superseded', eventType, started: null }
   }
 
   if (isNotDueYet(services, snapshot)) {
-    return 'not_due'
+    return { result: 'not_due', eventType, started: null }
   }
 
   // `domain_events_scope_chk` guarantees a station for a station-scoped row and none otherwise.
   const stationId = snapshot.scopeType === 'station' ? snapshot.stationId : null
 
   let attempted: ClaimedDomainEventRow | undefined
+  let started: EventRun['started'] = null
   try {
-    return await services.db.transaction(async (tx): Promise<ProcessDomainEventResult> => {
+    const result = await services.db.transaction(async (tx): Promise<ProcessDomainEventResult> => {
       const claimed = await lockAndClaimEvent(tx, eventId, stationId)
       if (!claimed || !isPending(claimed) || isNotDueYet(services, claimed)) {
         services.logger.debug({ eventId }, 'domain_event_superseded')
@@ -331,20 +416,26 @@ export async function processDueDomainEventById(
       }
 
       attempted = claimed
+      started = {
+        lagSeconds: (services.clock.now().getTime() - attemptAtOf(claimed).getTime()) / 1000,
+        previousAttempts: claimed.attempts,
+      }
       await runClaimedEvent(services, tx, claimed, stationId)
       return 'processed'
     })
+    return { result, eventType, started }
   } catch (error) {
     if (!attempted) {
       throw error
     }
 
-    return recordFailedAttempt(services, {
+    const result = await recordFailedAttempt(services, {
       attempted,
       stationId,
       error,
       retryPolicy: options.retryPolicy ?? DEFAULT_DOMAIN_EVENT_RETRY_POLICY,
     })
+    return { result, eventType, started }
   }
 }
 
@@ -372,4 +463,37 @@ export async function processDueDomainEventsOnce(
   }
 
   return processedCount
+}
+
+/**
+ * Reads the domain event backlog for the metrics: the pending events whose next attempt is at or
+ * before the services' clock time, the age of the oldest of them, and the parked events. Every
+ * event type counts, also one without a handler, which no agent ever selects.
+ *
+ * @param services App services.
+ * @returns The backlog at the clock time.
+ */
+export async function readDomainEventBacklog(services: AppServices): Promise<DomainEventBacklog> {
+  const now = services.clock.now()
+  const [due] = await services.db
+    .select({ count: count(), oldest: min(attemptAtColumn).mapWith(domainEvents.dueAt) })
+    .from(domainEvents)
+    .where(
+      and(
+        isNull(domainEvents.processedAt),
+        isNull(domainEvents.failedAt),
+        lte(attemptAtColumn, now),
+      ),
+    )
+  const [failed] = await services.db
+    .select({ count: count() })
+    .from(domainEvents)
+    .where(isNotNull(domainEvents.failedAt))
+
+  const oldest = due?.oldest ?? null
+  return {
+    dueCount: due?.count ?? 0,
+    oldestDueAgeSeconds: oldest ? Math.max(0, (now.getTime() - oldest.getTime()) / 1000) : 0,
+    failedCount: failed?.count ?? 0,
+  }
 }
