@@ -1,13 +1,40 @@
 import { systemClock } from './clock.js'
 import { env } from './config.js'
-import { db, pool } from './db/client.js'
+import { db, pool, type Database } from './db/client.js'
 import { createDatabaseReadinessCheck } from './db/readiness.js'
+import { DrizzleStationJournal } from './infra/station-journal.js'
+import { DrizzleStationTransactions } from './infra/station-transactions.js'
+import { DrizzleStationWakeSchedule } from './infra/station-wake-schedule.js'
 import { DrizzleStationRepository } from './infra/station.repository.js'
 import { createAppMetrics } from './observability/app-metrics.js'
 import { buildGameDomainEventHandlerRegistry } from './services/domain-events/game-domain-event-registry.js'
 import { BUILDING_UPGRADE_DURATION_MS } from './services/station.service.js'
 import type { AppLogger, AppServices, BuildServerOptions } from './types/api.js'
 import { createDefaultVerifyGoogleIdToken } from './utils/google.js'
+
+/**
+ * Builds the Drizzle adapters of the station ports that the settle sequence runs on
+ * (`application/settle-station.ts`). The repository derives an upgrade's finish from
+ * `BUILDING_UPGRADE_DURATION_MS`.
+ *
+ * @param database Client whose transactions the settle opens.
+ * @returns The four station ports of `AppServices`.
+ */
+export function createStationPorts(
+  database: Database,
+): Pick<
+  AppServices,
+  'stationTransactions' | 'stationRepository' | 'stationJournal' | 'stationWakeSchedule'
+> {
+  return {
+    stationTransactions: new DrizzleStationTransactions(database),
+    stationRepository: new DrizzleStationRepository({
+      upgradeDurationMs: BUILDING_UPGRADE_DURATION_MS,
+    }),
+    stationJournal: new DrizzleStationJournal(),
+    stationWakeSchedule: new DrizzleStationWakeSchedule(),
+  }
+}
 
 /**
  * Builds the service container shared by routes and the domain event agent. The API process
@@ -27,9 +54,7 @@ export function createAppServices(options: BuildServerOptions, logger: AppLogger
     logger,
     clock: options.clock ?? systemClock,
     env,
-    stationRepository: new DrizzleStationRepository({
-      upgradeDurationMs: BUILDING_UPGRADE_DURATION_MS,
-    }),
+    ...createStationPorts(db),
     checkReadiness: options.checkReadiness ?? createDatabaseReadinessCheck(pool),
     metrics: createAppMetrics({
       pool,
