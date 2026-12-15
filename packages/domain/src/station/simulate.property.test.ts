@@ -69,9 +69,34 @@ const elapsedClock: StationTerm = {
   }),
 }
 
+/**
+ * A continuous term whose rate changes at the instants of another term: it adds the sum of the
+ * building levels per millisecond to the `level_ms` inventory, as a burn rate depends on levels.
+ */
+const levelMeter: StationTerm = {
+  name: 'level_meter',
+  step: 'arrivals',
+  nextChangeAt: () => null,
+  applyAt: (state) => ({ state, journal: [] }),
+  advance: (state, from, to) => {
+    const levels = state.buildings.reduce((sum, building) => sum + building.level, 0)
+    return {
+      ...state,
+      inventory: new Map([
+        ...state.inventory,
+        ['level_ms', (state.inventory.get('level_ms') ?? 0) + levels * (to - from)],
+      ]),
+    }
+  },
+}
+
 const TERM_SETS: readonly (readonly [string, readonly StationTerm[]])[] = [
   ['STATION_TERMS', STATION_TERMS],
   ['STATION_TERMS with a continuous term', [...STATION_TERMS, elapsedClock]],
+  [
+    'STATION_TERMS with a continuous term whose rate changes at an instant',
+    [levelMeter, ...STATION_TERMS, elapsedClock],
+  ],
 ]
 
 /** Simulates over each interval in turn, as a run of settles does. */

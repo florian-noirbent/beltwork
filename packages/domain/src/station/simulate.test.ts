@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { expectDomainError } from '../test-support/expect-domain-error.js'
-import { nextChangeAt } from './next-change.js'
+import { earliestChangeAt, nextChangeAt } from './next-change.js'
 import { simulateStation, simulateStationWithTerms } from './simulate.js'
 import type { StationBuildingState, StationState } from './state.js'
 import type { StationTerm } from './term.js'
@@ -202,6 +202,118 @@ describe('simulateStationWithTerms', () => {
     expect(state.inventory.get('seen_level')).toBe(3)
   })
 
+  /** A continuous term whose rate is the refinery's level: one unit per level and millisecond. */
+  const levelMeter: StationTerm = {
+    name: 'level_meter',
+    step: 'arrivals',
+    nextChangeAt: () => null,
+    applyAt: (state) => ({ state, journal: [] }),
+    advance: (state, from, to) => {
+      const level = state.buildings.find((building) => building.id === 'b-refinery')?.level ?? 0
+      return {
+        ...state,
+        inventory: new Map([
+          ...state.inventory,
+          ['level_ms', (state.inventory.get('level_ms') ?? 0) + level * (to - from)],
+        ]),
+      }
+    },
+  }
+
+  /** A term that writes a digit after the ones already in `trace`, at every instant or interval. */
+  function tracer(digit: number, step: StationTerm['step'], continuous: boolean): StationTerm {
+    const write = (state: StationState): StationState => ({
+      ...state,
+      inventory: new Map([
+        ...state.inventory,
+        ['trace', (state.inventory.get('trace') ?? 0) * 10 + digit],
+      ]),
+    })
+    return {
+      name: `tracer_${digit}`,
+      step,
+      nextChangeAt: () => null,
+      applyAt: (state) => ({ state: continuous ? state : write(state), journal: [] }),
+      ...(continuous ? { advance: write } : {}),
+    }
+  }
+
+  /**
+   * A term with an instant of its own, held in the `alarm_at` inventory: at that instant it
+   * records the refinery's level and clears the alarm.
+   */
+  const alarm: StationTerm = {
+    name: 'alarm',
+    step: 'arrivals',
+    nextChangeAt: (state) => state.inventory.get('alarm_at') ?? null,
+    applyAt: (state, at) => {
+      const alarmAt = state.inventory.get('alarm_at')
+      if (alarmAt === undefined || alarmAt > at) {
+        return { state, journal: [] }
+      }
+      const inventory = new Map(state.inventory)
+      inventory.delete('alarm_at')
+      inventory.set(
+        'level_at_alarm',
+        state.buildings.find((building) => building.id === 'b-refinery')?.level ?? 0,
+      )
+      return { state: { ...state, inventory }, journal: [] }
+    },
+  }
+
+  it('runs the continuous part up to an instant before the changes of that instant', () => {
+    const { state } = simulateStationWithTerms(
+      [levelMeter, upgradeCompletionTerm],
+      station,
+      500,
+      FINISH + 1_000,
+    )
+
+    // Level 2 until the upgrade finishes, level 3 for the last second.
+    expect(state.inventory.get('level_ms')).toBe(2 * (FINISH - 500) + 3 * 1_000)
+  })
+
+  it('runs the terms of one step in list order', () => {
+    const terms = [
+      tracer(1, 'arrivals', false),
+      upgradeCompletionTerm,
+      tracer(2, 'arrivals', false),
+      tracer(3, 'arrivals', false),
+    ]
+
+    const { state } = simulateStationWithTerms(terms, station, 500, FINISH)
+
+    expect(state.inventory.get('trace')).toBe(123)
+  })
+
+  it('runs the continuous parts in list order, each on the result of the one before', () => {
+    const terms = [tracer(1, 'arrivals', true), tracer(2, 'arrivals', true)]
+    const idle: StationState = { ...station, buildings: [docks] }
+
+    const { state } = simulateStationWithTerms(terms, idle, 500, 900)
+
+    expect(state.inventory.get('trace')).toBe(12)
+  })
+
+  it('applies the instants of several terms in time order', () => {
+    const withAlarm = (alarmAt: number): StationState => ({
+      ...station,
+      inventory: new Map([...station.inventory, ['alarm_at', alarmAt]]),
+    })
+    const terms = [upgradeCompletionTerm, alarm]
+    const levelAtAlarm = (alarmAt: number) =>
+      simulateStationWithTerms(terms, withAlarm(alarmAt), 500, FINISH + 1_000).state.inventory.get(
+        'level_at_alarm',
+      )
+
+    expect(levelAtAlarm(FINISH - 1)).toBe(2)
+    // At the same instant the upgrade completes first: it belongs to an earlier step.
+    expect(levelAtAlarm(FINISH)).toBe(3)
+    expect(levelAtAlarm(FINISH + 1)).toBe(3)
+    expect(earliestChangeAt(terms, withAlarm(FINISH - 1))).toBe(FINISH - 1)
+    expect(earliestChangeAt(terms, withAlarm(FINISH + 1))).toBe(FINISH)
+  })
+
   it('throws when a term reports a change it does not apply', () => {
     const stuck: StationTerm = {
       name: 'stuck',
@@ -210,5 +322,21 @@ describe('simulateStationWithTerms', () => {
       applyAt: (state) => ({ state, journal: [] }),
     }
     expect(() => simulateStationWithTerms([stuck], station, 500, 2_000)).toThrow(/stuck/)
+  })
+})
+
+describe('upgradeCompletionTerm', () => {
+  it('dates a completion at the upgrade finish when it is applied at a later instant', () => {
+    const { state, journal } = upgradeCompletionTerm.applyAt(station, FINISH + 5_000)
+
+    expect(state.buildings).toEqual([docks, upgradedRefinery])
+    expect(journal.map((entry) => entry.occurredAt)).toEqual([FINISH])
+  })
+
+  it('returns the state it was given when no upgrade is due', () => {
+    const { state, journal } = upgradeCompletionTerm.applyAt(station, FINISH - 1)
+
+    expect(state).toBe(station)
+    expect(journal).toEqual([])
   })
 })
