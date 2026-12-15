@@ -16,15 +16,31 @@ This document describes the current PostgreSQL schema implemented in
   Until the first public deployment, a change may require it (roadmap section 3.8).
 - Docker Compose runs the migration and the bootstrap as one-shot services before the API starts.
 
-## Migration Notes (Station Layout)
+## Migrations
 
-- `0004_stormy_mimic.sql` introduced `stations.building_layout` (`jsonb`) during the temporary
-  station-slot layout phase.
-- `0005_lumpy_lilandra.sql` migrated slot ownership to `station_buildings.slot_index`, enforced
-  slot constraints, and dropped `stations.building_layout`.
+The schema in `apps/api/src/db/schema.ts` is the result of these migrations, applied in order:
 
-Current source of truth: slot position is persisted on each building row via
-`station_buildings.slot_index`.
+| Migration                            | Change                                                                                                                                                                                                                      |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0000_fair_shinobi_shaw.sql`         | Creates `auth_type` (`guest`, `local`) and the tables `players`, `sessions`, `stations`, `station_buildings`, `station_inventory`, `asteroid`, `mining_operations`, `factory_jobs`, `domain_events` and `simulation_locks`. |
+| `0001_vivid_google_identity.sql`     | Adds `google` to `auth_type` and creates `player_identities`.                                                                                                                                                               |
+| `0002_adorable_sheva_callister.sql`  | Creates `scanned_asteroids`.                                                                                                                                                                                                |
+| `0003_fancy_blueprint_rename.sql`    | Renames `factory_jobs.recipe_key` to `blueprint_key`.                                                                                                                                                                       |
+| `0004_stormy_mimic.sql`              | Adds `stations.building_layout` (`jsonb`), a temporary slot layout.                                                                                                                                                         |
+| `0005_lumpy_lilandra.sql`            | Adds `station_buildings.slot_index`, fills it from `building_layout`, adds the slot index and check, and drops `stations.building_layout`.                                                                                  |
+| `0006_restful_mining_operations.sql` | Adds the mining phase columns of `mining_operations` and their checks, and replaces the open-operation index with the active-mining index (section `mining_operations`).                                                    |
+| `0007_naive_ma_gnuci.sql`            | Creates `journal_importance` and `player_journal_entries`.                                                                                                                                                                  |
+
+Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
+longer stores building placement.
+
+## Foreign Keys
+
+Every foreign key deletes the referencing rows with the referenced row (`ON DELETE CASCADE`), except
+`mining_operations.asteroid_id`, which has no `ON DELETE` action: an asteroid that any mining
+operation references, completed or not, cannot be deleted. Deleting a player therefore deletes
+their station, sessions, identities, scans and journal entries, and everything that belongs to
+the station. Logout deletes a guest player that has no email and no password this way.
 
 ## Enums
 
@@ -110,8 +126,6 @@ the settle cursor in P1-07b. A new station gets the clock time as both `spawned_
 processed late (`docs/architecture.md` section 4.10). `updated_at` follows the
 same rule when a handler writes it.
 
-Note: `stations` no longer stores building placement (`building_layout` removed in `0005`).
-
 ### `station_buildings`
 
 Purpose: buildings attached to a station.
@@ -163,7 +177,8 @@ Key constraints:
 ### `asteroid`
 
 Purpose: runtime asteroid entities in world space. Created by the world bootstrap
-(`topUpAsteroidBelt`), never by a route.
+(`topUpAsteroidBelt`), never by a route. Mining lowers `remaining_units` and sets `is_depleted`
+when it reaches zero.
 
 Key constraints:
 
@@ -186,7 +201,8 @@ Key constraints:
 
 ### `scanned_asteroids`
 
-Purpose: per-player asteroid scan snapshot.
+Purpose: per-player asteroid scan snapshot. Written by `POST /v1/asteroids/:id/scan`, and
+refreshed when the player's rig mines the asteroid (end of mining or recall while mining).
 
 Key constraints:
 
@@ -208,46 +224,115 @@ Key constraints:
 
 ### `mining_operations`
 
-Purpose: mining operation lifecycle state.
+Purpose: one trip of a mining rig, from launch to its return to the station. Created by
+`POST /v1/mining/operations` and changed by the recall route and the mining event handlers
+(`docs/architecture.md` section 4.11).
+
+Phases (`status`):
+
+- `flying_to_destination`: the rig flies to the asteroid. The launch sets it.
+- `mining`: the rig mines. Set when the rig arrives and the asteroid is free and not depleted.
+- `returning`: the rig flies home. Set by a recall, by a full cargo or a depleted asteroid at the
+  end of mining, and by an arrival at an occupied or depleted asteroid.
+
+An operation is complete when `completed_at` is set; its `status` then stays `returning`. The
+return handler sets it when the rig is home and credits the cargo to the station inventory. A
+recall within 10 seconds of launch completes the operation at once, with no return trip.
 
 Key constraints:
 
 - Primary key: `id`
-- Foreign keys: `station_id -> stations.id`, `asteroid_id -> asteroid.id`
-- Indexes: `(station_id, completed_at)`, `(completed_at)`, `(due_at)`
-- Unique open op per asteroid: unique `(asteroid_id)` where `completed_at IS NULL`
-- Unique idempotency key when present
+- Foreign keys: `station_id -> stations.id` (cascade), `asteroid_id -> asteroid.id` (no action)
+- Indexes: `(station_id, completed_at)`, `(completed_at)`, `(due_at)`, `(status, completed_at)`
+- One rig mining an asteroid at a time: unique `(asteroid_id)` where
+  `completed_at IS NULL AND status = 'mining'` (`mining_operations_active_asteroid_mining_unique_idx`).
+  Several rigs may fly to or from the same asteroid.
+- Unique `idempotency_key` when present
+- Checks: `cargo_capacity >= 0`, `quantity >= 0`, `quantity_target >= 0`,
+  `quantity <= quantity_target`
+
+| Column                                     | Type                  | Description                                                                                                |
+| ------------------------------------------ | --------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `id`                                       | `uuid`                | Operation id.                                                                                              |
+| `station_id`                               | `uuid`                | Station that sent the rig.                                                                                 |
+| `asteroid_id`                              | `uuid`                | Target asteroid.                                                                                           |
+| `status`                                   | `text`                | `flying_to_destination` (default), `mining` or `returning`. Not constrained by the database.               |
+| `started_at`                               | `timestamptz`         | Launch time.                                                                                               |
+| `phase_started_at`                         | `timestamptz`         | Start of the current phase. Also part of the payload and idempotency key of the phase's event.             |
+| `phase_finish_at`                          | `timestamptz \| null` | Planned end of the current phase. Every phase the API starts sets it.                                      |
+| `completed_at`                             | `timestamptz \| null` | Time the operation completed; `null` while it is active.                                                   |
+| `due_at`                                   | `timestamptz \| null` | Due time of the operation's pending event (the phase end); `null` once complete.                           |
+| `cargo_capacity`                           | `integer`             | Rig cargo in units, copied from the `mining_docks` rig config at launch. Default `0`.                      |
+| `quantity`                                 | `integer`             | Units mined so far. Default `0`.                                                                           |
+| `quantity_target`                          | `integer`             | Units the rig mines in this trip, `min(cargo_capacity, asteroid remaining units)` at arrival. Default `0`. |
+| `estimated_asteroid_remaining_units`       | `integer \| null`     | The player's latest scan of the asteroid at launch, if any.                                                |
+| `asteroid_remaining_units_at_mining_start` | `integer \| null`     | The asteroid's remaining units when mining started.                                                        |
+| `rig_power`                                | `integer`             | Unused: no code reads or writes it, so it keeps its default `1`.                                           |
+| `distance_multiplier`                      | `numeric(12,6)`       | Unused: no code reads or writes it, so it keeps its default `1`.                                           |
+| `idempotency_key`                          | `text \| null`        | Unused: no code writes it.                                                                                 |
+| `created_at`                               | `timestamptz`         | Creation timestamp.                                                                                        |
+| `updated_at`                               | `timestamptz`         | Last update timestamp.                                                                                     |
 
 ### `factory_jobs`
 
-Purpose: factory production job state (reserved; no API code reads or writes it yet).
+Purpose: factory production job state. Reserved: no API code reads or writes it yet.
 
 Key constraints:
 
 - Primary key: `id`
 - Foreign keys: `station_id -> stations.id`, `factory_building_id -> station_buildings.id`
 - Indexes: `(station_id, completed_at)`, `(completed_at)`, `(due_at)`
-- Unique idempotency key when present
+- Unique `idempotency_key` when present
+- Checks: `cycles_completed >= 0`, `target_cycles IS NULL OR target_cycles > 0`
+
+| Column                | Type                  | Description                                                   |
+| --------------------- | --------------------- | ------------------------------------------------------------- |
+| `id`                  | `uuid`                | Job id.                                                       |
+| `station_id`          | `uuid`                | Owning station id.                                            |
+| `factory_building_id` | `uuid \| null`        | Building that runs the job.                                   |
+| `blueprint_key`       | `text \| null`        | Blueprint key from config (named `recipe_key` before `0003`). |
+| `selected_at`         | `timestamptz`         | Time the blueprint was selected.                              |
+| `due_at`              | `timestamptz \| null` | Due time of the next cycle.                                   |
+| `cycles_completed`    | `integer`             | Completed production cycles. Default `0`.                     |
+| `target_cycles`       | `integer \| null`     | Cycles to run; `null` for no limit.                           |
+| `completed_at`        | `timestamptz \| null` | Completion time.                                              |
+| `idempotency_key`     | `text \| null`        | Idempotency key.                                              |
+| `created_at`          | `timestamptz`         | Creation timestamp.                                           |
+| `updated_at`          | `timestamptz`         | Last update timestamp.                                        |
 
 ### `domain_events`
 
-Purpose: transient internal scheduler records for deferred domain-event processing.
+Purpose: transient internal scheduler records for deferred domain-event processing. This table is
+not the player-facing journal history.
 
 Key constraints:
 
 - Primary key: `id`
 - Foreign key: `station_id -> stations.id` (nullable)
-- Index: `(due_at, processed_at)`
-- Unique idempotency key
+- Indexes: `(due_at, processed_at)`, `station_id`
+- Unique `idempotency_key`
+
+| Column            | Type                  | Description                                                                          |
+| ----------------- | --------------------- | ------------------------------------------------------------------------------------ |
+| `id`              | `uuid`                | Event id.                                                                            |
+| `station_id`      | `uuid \| null`        | Station the event applies to. An event without one is logged and deleted.            |
+| `event_type`      | `text`                | Versioned event type, such as `station.mining.rig.arrived.v1`.                       |
+| `payload_json`    | `jsonb`               | Event payload. Default `{}`.                                                         |
+| `idempotency_key` | `text`                | Unique key built from the change, the target row id and the start time of its phase. |
+| `due_at`          | `timestamptz`         | Time at which the event applies.                                                     |
+| `processed_at`    | `timestamptz \| null` | Never set: the processor only selects rows where it is `null`.                       |
+| `created_at`      | `timestamptz`         | Creation timestamp.                                                                  |
 
 Current runtime behavior:
 
-- queued rows are inserted for future execution
-- a row is processed only once its `due_at` is at or before the clock time
-- a handler runs with the row's `due_at` as its effective time, not the time it is processed, and
-  dates what it writes with it
-- rows are deleted after successful handling
-- this table is not the player-facing journal history
+- A command inserts a row for each change that happens later: an upgrade finalisation, a rig
+  arrival, the end of mining, a rig return.
+- A row is processed only once its `due_at` is at or before the clock time.
+- A handler runs with the row's `due_at` as its effective time, not the time it is processed, and
+  dates what it writes with it.
+- The handler deletes the row in the same transaction as its changes. Rows with no station, no
+  handler for their type or an invalid payload are logged and deleted too.
+- A recall within 10 seconds of launch deletes the pending arrival row.
 
 ### `player_journal_entries`
 
@@ -273,11 +358,22 @@ Key constraints:
 
 ### `simulation_locks`
 
-Purpose: optional station-level simulation locks.
+Purpose: station lease locks taken by the event processor. Before it runs a handler that asks for
+one (`requiresStationLock`: the upgrade finalisation and the rig return), the processor inserts the
+station's row, or takes over a row whose `expires_at` has passed, and deletes it after the
+handler. The lease lasts 30 seconds by default. Commands do not use it: they lock the `stations`
+row with `SELECT ... FOR UPDATE`.
 
 Key constraints:
 
 - Primary key and foreign key: `station_id -> stations.id`
+
+| Column       | Type          | Description                                   |
+| ------------ | ------------- | --------------------------------------------- |
+| `station_id` | `uuid`        | Locked station.                               |
+| `locked_by`  | `text`        | Holder id (the agent's host, process and id). |
+| `locked_at`  | `timestamptz` | Time the lease was taken.                     |
+| `expires_at` | `timestamptz` | Time after which another worker may take it.  |
 
 ### `sessions`
 
@@ -287,5 +383,15 @@ Key constraints:
 
 - Primary key: `id`
 - Foreign key: `player_id -> players.id`
-- Unique session token
+- Unique `session_token`
 - Indexes: `player_id`, `(expires_at, revoked_at)`
+
+| Column          | Type                  | Description                                                                |
+| --------------- | --------------------- | -------------------------------------------------------------------------- |
+| `id`            | `uuid`                | Session id.                                                                |
+| `player_id`     | `uuid`                | Signed-in player.                                                          |
+| `session_token` | `text`                | Random token (32 bytes, base64url) that the signed session cookie carries. |
+| `created_at`    | `timestamptz`         | Creation timestamp.                                                        |
+| `expires_at`    | `timestamptz`         | Creation time plus 30 days. An expired session is not accepted.            |
+| `revoked_at`    | `timestamptz \| null` | Logout time. A revoked session is not accepted.                            |
+| `last_seen_at`  | `timestamptz \| null` | Time of the last request that resolved this session.                       |
