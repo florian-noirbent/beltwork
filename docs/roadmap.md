@@ -1160,7 +1160,7 @@ taken before the station lock would be the reverse of the order in which the exi
   is `beltwork_station_settle_duration_seconds`, labelled by `trigger` (`read`, `command`,
   `event`) and `result` (`settled`, `rejected`, `missing`, `failed`). The tests are
   `application/settle-station.test.ts` (in-memory ports), `services/settle-station.test.ts` and
-  the two wake row cases of `services/station-lock.test.ts`. Tests that seed stations with SQL set
+  the three wake row cases of `services/station-lock.test.ts`. Tests that seed stations with SQL set
   `last_simulated_at` to the test clock's start, because a settle never moves a station back from
   the database's real time.
 - **Files:** `apps/api/src/application/settle-station.ts`, `routes/station.routes.ts`,

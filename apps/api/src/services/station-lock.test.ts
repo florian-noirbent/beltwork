@@ -571,4 +571,52 @@ describe('station lock', () => {
       expect(await selectQueuedEventTypes(station.stationId)).toEqual([])
     },
   )
+
+  it.runIf(runDbTests)(
+    'a worker that reaches the wake row while a read is between its station lock and its wake write waits for the station, and neither deadlocks',
+    async () => {
+      await clearTestDatabase()
+      const station = await seedMiningStation(0, 0)
+      const clock = newClock()
+      const services = createTestServices({ clock })
+      const wake = await upgradeDocks(services, station)
+      clock.set(wake.dueAt)
+      const workerServices = createTestServices({ clock })
+
+      // Pause the read in step 5, before it writes the wake row: it holds the station lock and
+      // has not locked the wake row yet, so the row is free for a worker that would claim it
+      // before the station lock.
+      const readAtWakeWrite = createDeferred<number>()
+      const readMayGo = createDeferred()
+      const readServices = createTestServices({
+        clock,
+        stationWakeSchedule: {
+          async schedule(tx, stationId, dueAt) {
+            readAtWakeWrite.resolve(await backendPid(tx))
+            await readMayGo.promise
+            await services.stationWakeSchedule.schedule(tx, stationId, dueAt)
+          },
+        },
+      })
+
+      const read = getStationSnapshotForPlayer(readServices, station.playerId)
+      let processing: Promise<string> | undefined
+      try {
+        const readPid = await readAtWakeWrite.promise
+        // The worker asks for the station lock first and waits there, holding nothing. Had it
+        // claimed the wake row first, the read's write of that row would now wait for the worker
+        // while the worker waits for the read: a deadlock.
+        processing = processDueDomainEventById(workerServices, wake.id)
+        await waitUntilBlockedBy(readPid)
+      } finally {
+        readMayGo.resolve()
+      }
+
+      await read
+      expect(await processing).toBe('superseded')
+      expect(await selectDocksLevel(station)).toBe(2)
+      expect(await selectUpgradeJournalTimes(station.stationId)).toEqual([wake.dueAt])
+      expect(await selectQueuedEventTypes(station.stationId)).toEqual([])
+    },
+  )
 })

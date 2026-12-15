@@ -687,7 +687,8 @@ writes the station's wake row (an event row) at its end, after the lock of an op
 asteroid that a mining command took; the station lock already covers that row, so the write
 waits for nobody. `services/station-lock.test.ts` and `db/row-locks.test.ts` hold the concurrency
 tests, among them a worker processing a station's wake row against a read of the same station, in
-both orders.
+both orders, and a worker that reaches the wake row while a read holds the station lock and has
+not written the row yet, which fails with a deadlock if the processor claims the row first.
 `processDueDomainEventsOnce(services)` processes once the events due at the clock's current time.
 Tests call it after moving the test clock; the API process does not use it.
 
