@@ -6,7 +6,12 @@ import { db, pool } from '../db/client.js'
 import { asteroid, idempotencyKeys, miningOperations } from '../db/schema.js'
 import { holdStationLock, waitUntilBlockedBy } from '../test/rowLocks.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
-import { buildLaunchSupport, placeBuilding } from '../test/stationFixtures.js'
+import {
+  buildLaunchSupport,
+  placeBuilding,
+  setStationInventory,
+  TEST_UPGRADE_FUNDS,
+} from '../test/stationFixtures.js'
 import { createTestClock, TEST_CLOCK_START } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { buildTestServer } from '../test/testServer.js'
@@ -212,8 +217,10 @@ describe.runIf(runDbTests)('Idempotency-Key on the command routes', () => {
     const lifeSupport = build
       .json<StationSnapshotResponse>()
       .buildings.find((building) => building.building_type === 'life_support')
-    // The construction finishes first: a building under construction cannot be upgraded.
+    // The construction finishes first: a building under construction cannot be upgraded. The
+    // station then gets the resources of level 2, water included.
     clock.advance(10 * 60_000)
+    await setStationInventory(pilot.stationId, { ...TEST_UPGRADE_FUNDS, water: 1_000 })
     const upgradeRequest: InjectOptions = {
       method: 'PATCH',
       url: `/v1/station/buildings/${lifeSupport?.id ?? ''}`,

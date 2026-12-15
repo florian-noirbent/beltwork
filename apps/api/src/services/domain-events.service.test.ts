@@ -27,10 +27,7 @@ import {
   registerStationDomainEventHandler,
   registerWorldDomainEventHandler,
 } from './domain-events/types.js'
-import {
-  BUILDING_UPGRADE_DURATION_MS,
-  STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE,
-} from './station.service.js'
+import { STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE } from './station.service.js'
 
 function parseValuePayload(payloadJson: unknown): { value: number } | null {
   const parsed = z.object({ value: z.number() }).safeParse(payloadJson)
@@ -281,8 +278,9 @@ describe('processDueDomainEventById', () => {
       const buildingId = '00000000-0000-0000-0000-000000000201'
       const eventId = '00000000-0000-0000-0000-000000000301'
       const upgradeStartedAt = new Date('2026-03-11T18:10:00.000Z')
-      // An event of the old type, as the upgrade command queued it: due when the upgrade finishes.
-      const upgradeFinishAt = new Date(upgradeStartedAt.getTime() + BUILDING_UPGRADE_DURATION_MS)
+      // An event of the old type, as the upgrade command queued it: due when the upgrade finishes,
+      // 60 seconds after its start, the fixed duration of every upgrade before roadmap item P2-04.
+      const upgradeFinishAt = new Date(upgradeStartedAt.getTime() + 60_000)
 
       await seedStation(stationId, playerId)
       await pool.query(

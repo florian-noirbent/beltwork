@@ -81,10 +81,13 @@ levels never go down, so a built building meets them again unless the config rai
   (`packages/domain/src/station/commands/build.ts`) answers the first blocker, then
   `insufficient_resources` when the station does not hold the cost. Level 1 is never above
   `max_level`, which the config schema keeps at 1 or more, so a `max_level_reached` blocker on a
-  build is a bug (`invalid_level`). Until `P2-04` lands, the upgrade route still upgrades for free
-  in 60 seconds, as described in architecture section 4.4.
+  build is a bug (`invalid_level`). The upgrade command of `P2-04`
+  (`packages/domain/src/station/commands/upgrade.ts`) first refuses a building that runs a job of
+  its own (`building_under_construction`, `building_already_upgrading`), then answers the first
+  blocker of the next level, `max_level_reached` included, then `insufficient_resources`.
 - The snapshot of `P2-03` shows the cost, duration and unmet prerequisites of each construction
-  from the same functions as the command, and the panels of `P2-06` can do the same.
+  from the same functions as the command, and the snapshot of `P2-04` the same for the next level
+  of each building it has (`next_level`), so the panels of `P2-06` need no rule of their own.
 - The domain may import only types from `@beltwork/game-config`, so it parses prerequisites with
   its own copy of the pattern that the config schema checks at boot. A malformed prerequisite in
   the domain is therefore a bug, and `parsePrerequisite` throws the domain code

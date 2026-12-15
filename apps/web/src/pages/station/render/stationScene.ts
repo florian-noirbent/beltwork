@@ -6,7 +6,6 @@ import { getIconPath } from '../../../features/station/iconPaths'
 
 const EMPTY_PLATFORM_PATH = getIconPath('building', 'empty_platform')
 const BUILDING_HIT_CENTER_OFFSET_Y_FACTOR = 0.3
-const BUILDING_UPGRADE_DURATION_MS = 60_000
 
 export type StationCameraState = {
   scale: number
@@ -258,17 +257,19 @@ function drawUpgradeProgressBar(
   overlayRect: { x: number; y: number; width: number; height: number },
   nowMs: number,
 ) {
-  if (entity.building.status !== 'upgrading' || !entity.building.upgradeFinishAt) {
+  const { status, upgradeStartedAt, upgradeFinishAt } = entity.building
+  if (status !== 'upgrading' || !upgradeStartedAt || !upgradeFinishAt) {
     return
   }
 
-  const finishAtMs = Date.parse(entity.building.upgradeFinishAt)
-  if (!Number.isFinite(finishAtMs)) {
+  const startedAtMs = Date.parse(upgradeStartedAt)
+  const finishAtMs = Date.parse(upgradeFinishAt)
+  const durationMs = finishAtMs - startedAtMs
+  if (!Number.isFinite(durationMs) || durationMs <= 0) {
     return
   }
 
-  const startedAtMs = finishAtMs - BUILDING_UPGRADE_DURATION_MS
-  const progress = Math.max(0, Math.min(1, (nowMs - startedAtMs) / BUILDING_UPGRADE_DURATION_MS))
+  const progress = Math.max(0, Math.min(1, (nowMs - startedAtMs) / durationMs))
   const barHorizontalPadding = Math.max(4, overlayRect.width * 0.1)
   const barHeight = Math.max(4, overlayRect.height * 0.06)
   const barWidth = Math.max(10, overlayRect.width - barHorizontalPadding * 2)

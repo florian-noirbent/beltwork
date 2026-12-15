@@ -441,7 +441,8 @@ Core responsibilities:
 - Camera through `useCanvasCamera`: starts centred at the scale where the station image covers
   the canvas, with clamped pan/zoom over it
 - Redraws the canvas every 250 ms while a building upgrades, so its progress bar advances; each
-  draw computes the progress for the time of that draw
+  draw computes the progress for the time of that draw, between the building's `upgradeStartedAt`
+  and `upgradeFinishAt`
 - Slot hover/select hit detection
 - Build, upgrade and mining recall action dispatch (the mining docks panel lists the active
   operations)
