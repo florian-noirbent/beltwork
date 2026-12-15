@@ -3,9 +3,23 @@ import { withStationEntityRenderer } from '../panels/entityRenderers'
 import { stationImageSize, type StationImageSize } from '../slotLayout'
 import { loadImage } from '../../render/loadImage'
 import { getIconPath } from '../../../features/station/iconPaths'
+import { constructionJobProgress } from '../panels/construction/constructionOrder'
 
 const EMPTY_PLATFORM_PATH = getIconPath('building', 'empty_platform')
 const BUILDING_HIT_CENTER_OFFSET_Y_FACTOR = 0.3
+
+/**
+ * How a building under construction (level 0) is drawn, so it reads apart from a built one: its
+ * icon faded and desaturated inside a dashed amber outline, with an amber progress bar.
+ */
+const UNDER_CONSTRUCTION_STYLE = {
+  iconAlpha: 0.45,
+  iconFilter: 'grayscale(0.8)',
+  outlineColor: 'rgba(252, 211, 77, 0.9)',
+  outlineDash: [8, 6],
+  progressColor: 'rgba(252, 211, 77, 0.95)',
+} as const
+const UPGRADE_PROGRESS_COLOR = 'rgba(56, 189, 248, 0.95)'
 
 export type StationCameraState = {
   scale: number
@@ -183,6 +197,8 @@ function drawSlotOverlay(
     Math.min(28, Math.min(overlayRect.width, overlayRect.height) * 0.14),
   )
   const isHighlighted = isSelected || isHovered
+  const isUnderConstruction =
+    entity.kind === 'building_slot' && entity.building.status === 'constructing'
 
   if (slotImage && slotImage.complete && slotImage.naturalWidth > 0) {
     context.save()
@@ -202,6 +218,10 @@ function drawSlotOverlay(
         : 'brightness(1.14) saturate(1.1)'
       context.shadowColor = isSelected ? 'rgba(56, 189, 248, 0.42)' : 'rgba(56, 189, 248, 0.3)'
       context.shadowBlur = isSelected ? 16 : 10
+    }
+    if (isUnderConstruction) {
+      context.globalAlpha = UNDER_CONSTRUCTION_STYLE.iconAlpha
+      context.filter = UNDER_CONSTRUCTION_STYLE.iconFilter
     }
 
     context.drawImage(
@@ -246,30 +266,52 @@ function drawSlotOverlay(
     context.fill()
   }
 
+  if (isUnderConstruction) {
+    drawUnderConstructionOutline(context, overlayRect, overlayRadius)
+  }
+
   if (entity.kind === 'building_slot') {
-    drawUpgradeProgressBar(context, entity, overlayRect, nowMs)
+    drawConstructionProgressBar(context, entity, overlayRect, nowMs)
   }
 }
 
-function drawUpgradeProgressBar(
+function drawUnderConstructionOutline(
+  context: CanvasRenderingContext2D,
+  overlayRect: { x: number; y: number; width: number; height: number },
+  overlayRadius: number,
+) {
+  context.save()
+  context.strokeStyle = UNDER_CONSTRUCTION_STYLE.outlineColor
+  context.lineWidth = 2
+  context.setLineDash([...UNDER_CONSTRUCTION_STYLE.outlineDash])
+  context.beginPath()
+  context.roundRect(
+    overlayRect.x,
+    overlayRect.y,
+    overlayRect.width,
+    overlayRect.height,
+    overlayRadius,
+  )
+  context.stroke()
+  context.restore()
+}
+
+/**
+ * Draws the progress of a building's running construction or upgrade at `nowMs`: amber for a
+ * construction, blue for an upgrade. An idle building gets no bar.
+ */
+function drawConstructionProgressBar(
   context: CanvasRenderingContext2D,
   entity: Extract<StationSlotEntity, { kind: 'building_slot' }>,
   overlayRect: { x: number; y: number; width: number; height: number },
   nowMs: number,
 ) {
-  const { status, upgradeStartedAt, upgradeFinishAt } = entity.building
-  if (status !== 'upgrading' || !upgradeStartedAt || !upgradeFinishAt) {
+  const jobProgress = constructionJobProgress(entity.building, nowMs)
+  if (!jobProgress) {
     return
   }
 
-  const startedAtMs = Date.parse(upgradeStartedAt)
-  const finishAtMs = Date.parse(upgradeFinishAt)
-  const durationMs = finishAtMs - startedAtMs
-  if (!Number.isFinite(durationMs) || durationMs <= 0) {
-    return
-  }
-
-  const progress = Math.max(0, Math.min(1, (nowMs - startedAtMs) / durationMs))
+  const { progress } = jobProgress
   const barHorizontalPadding = Math.max(4, overlayRect.width * 0.1)
   const barHeight = Math.max(4, overlayRect.height * 0.06)
   const barWidth = Math.max(10, overlayRect.width - barHorizontalPadding * 2)
@@ -279,7 +321,10 @@ function drawUpgradeProgressBar(
   context.fillStyle = 'rgba(15, 23, 42, 0.85)'
   context.fillRect(barX, barY, barWidth, barHeight)
 
-  context.fillStyle = 'rgba(56, 189, 248, 0.95)'
+  context.fillStyle =
+    entity.building.status === 'constructing'
+      ? UNDER_CONSTRUCTION_STYLE.progressColor
+      : UPGRADE_PROGRESS_COLOR
   context.fillRect(barX, barY, barWidth * progress, barHeight)
 }
 

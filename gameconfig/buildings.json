@@ -335,6 +335,54 @@
       ],
       "icon_visual_description": "fold-out radiator fins with cool blue thermal gradient and vent detail.",
       "enabled": true
+    },
+    {
+      "id": "trade_dock",
+      "name": "Trade Dock",
+      "icon": "bld_trade_dock",
+      "description": "Sends freighters to the trading hubs and sets the commission on sales.",
+      "max_level": 10,
+      "unlock_prereqs": {
+        "buildings_required": ["storage:1"]
+      },
+      "base_build_cost": {
+        "metals": 70,
+        "conductors": 10,
+        "carbon_materials": 30
+      },
+      "base_build_time_sec": 150,
+      "upgrade_curve": {
+        "cost_multiplier_per_level": 1.6,
+        "time_multiplier_per_level": 1.45
+      },
+      "power_rules": {
+        "idle_kw": 3
+      },
+      "heat_rules": {
+        "idle_hps": 0.2
+      },
+      "operational_rules": {
+        "freighter": {
+          "cargo_units": 500,
+          "move_speed_units_per_min": 300
+        }
+      },
+      "level_scaling": [
+        {
+          "stat": "max_active_freighters",
+          "base": 1,
+          "per_level_add_every_n_levels": 2,
+          "add_value": 1
+        },
+        {
+          "stat": "commission_rate",
+          "base": 0.06,
+          "per_level_add": -0.004,
+          "semantics": "fraction_of_sale_proceeds"
+        }
+      ],
+      "icon_visual_description": "freight docking ring with a boxy cargo freighter in its clamps and stacked containers, clear mechanical silhouette.",
+      "enabled": true
     }
   ],
   "icon_master_prompt": "cozy hard sci-fi building icon, stylized 2D digital painting, clean silhouette, soft ambient lighting, centered composition, high readability at small size, space station interior/exterior background context, warm and friendly orbital industry mood",

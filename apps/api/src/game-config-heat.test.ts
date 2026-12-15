@@ -136,6 +136,7 @@ describe('heat rules and the station factor on the repository config', () => {
       ['refinery', 'blueprint'],
       ['scanner_survey', null],
       ['storage', null],
+      ['trade_dock', null],
     ])
   })
 

@@ -1,0 +1,148 @@
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { CatalogTestProvider } from '../../../test/fixtures/CatalogTestProvider'
+import {
+  buildBuildableBuildingRow,
+  buildBuildingRow,
+  buildStationPanelContext,
+} from '../../../test/fixtures/stationRows'
+import { EmptySlotPanel } from './EmptySlotPanel'
+import type { StationPanelContext } from './types'
+
+const reactor = buildBuildableBuildingRow({
+  id: 'fusion_reactor',
+  name: 'Fusion Reactor',
+  cost: [
+    { resource_key: 'metals', amount: 80 },
+    { resource_key: 'conductors', amount: 30 },
+  ],
+  duration_sec: 180,
+})
+const refinery = buildBuildableBuildingRow({
+  id: 'refinery',
+  name: 'Refinery',
+  cost: [{ resource_key: 'metals', amount: 70 }],
+  duration_sec: 240,
+  unmet_prerequisites: [{ building_type: 'life_support', level: 1, current_level: 0 }],
+})
+
+function renderPanel(context: StationPanelContext) {
+  return render(
+    <CatalogTestProvider>
+      <EmptySlotPanel data={{ slotIndex: 3 }} context={context} />
+    </CatalogTestProvider>,
+  )
+}
+
+function card(name: string) {
+  return within(screen.getByRole('listitem', { name }))
+}
+
+describe('EmptySlotPanel', () => {
+  it('shows each buildable building with its cost, owned amounts and duration', () => {
+    renderPanel(
+      buildStationPanelContext({
+        buildableBuildings: [reactor, refinery],
+        inventory: [
+          { resourceKey: 'metals', amount: 120 },
+          { resourceKey: 'conductors', amount: 30 },
+        ],
+      }),
+    )
+
+    expect(screen.getByAltText('Fusion Reactor icon')).toHaveAttribute(
+      'src',
+      '/assets/icons/buildings/bld_fusion_reactor.png',
+    )
+    expect(card('Fusion Reactor').getByText('Metals').closest('li')).toHaveTextContent('120 / 80')
+    expect(card('Fusion Reactor').getByText('Conductors').closest('li')).toHaveTextContent(
+      '30 / 30',
+    )
+    expect(card('Fusion Reactor').getByText('3m 00s')).toBeInTheDocument()
+    expect(card('Refinery').getByText('4m 00s')).toBeInTheDocument()
+  })
+
+  it('builds an affordable building in the slot', () => {
+    const onBuildBuilding = vi.fn(async () => {})
+    renderPanel(
+      buildStationPanelContext({
+        buildableBuildings: [reactor],
+        inventory: [
+          { resourceKey: 'metals', amount: 80 },
+          { resourceKey: 'conductors', amount: 30 },
+        ],
+        onBuildBuilding,
+      }),
+    )
+
+    const button = screen.getByRole('button', { name: 'Build Fusion Reactor' })
+    expect(button).toBeEnabled()
+    fireEvent.click(button)
+    expect(onBuildBuilding).toHaveBeenCalledWith(3, 'fusion_reactor')
+  })
+
+  it('disables an unaffordable building and says how much is missing', () => {
+    renderPanel(
+      buildStationPanelContext({
+        buildableBuildings: [reactor],
+        inventory: [{ resourceKey: 'metals', amount: 50 }],
+      }),
+    )
+
+    expect(card('Fusion Reactor').getByText('Metals').closest('li')).toHaveTextContent(
+      '50 / 80 (30 missing)',
+    )
+    expect(card('Fusion Reactor').getByText('Not enough resources.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Build Fusion Reactor' })).toBeDisabled()
+  })
+
+  it('disables a building whose prerequisites are not met and names them', () => {
+    renderPanel(
+      buildStationPanelContext({
+        buildableBuildings: [refinery],
+        inventory: [{ resourceKey: 'metals', amount: 500 }],
+      }),
+    )
+
+    expect(card('Refinery').getByRole('list', { name: 'Unmet prerequisites' })).toHaveTextContent(
+      'Life Support level 1 (current: 0)',
+    )
+    expect(screen.getByRole('button', { name: 'Build Refinery' })).toBeDisabled()
+  })
+
+  it('disables every building while a construction is in progress', () => {
+    const constructing = buildBuildingRow({
+      building_type: 'storage',
+      level: 0,
+      status: 'constructing',
+      upgrade_started_at: '2026-03-12T17:00:00.000Z',
+      upgrade_finish_at: '2026-03-12T17:02:00.000Z',
+    })
+    renderPanel(
+      buildStationPanelContext({
+        buildableBuildings: [reactor],
+        buildings: [constructing],
+        inventory: [
+          { resourceKey: 'metals', amount: 500 },
+          { resourceKey: 'conductors', amount: 500 },
+        ],
+      }),
+    )
+
+    expect(
+      card('Fusion Reactor').getByText('Construction queue busy: Storage is under construction.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Build Fusion Reactor' })).toBeDisabled()
+  })
+
+  it('shows the error of the last action', () => {
+    renderPanel(
+      buildStationPanelContext({
+        buildableBuildings: [reactor],
+        actionError: 'The station does not hold the cost any more.',
+      }),
+    )
+
+    expect(screen.getByText('The station does not hold the cost any more.')).toBeInTheDocument()
+  })
+})

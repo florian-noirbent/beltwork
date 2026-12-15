@@ -14,7 +14,7 @@ import {
   buildStationBuilding,
   buildStationSnapshotResponse,
 } from '../test/fixtures/apiResponses'
-import { useStationState } from './useStationState'
+import { dueEventRefreshDelayMs, useStationState } from './useStationState'
 
 vi.mock('../features/station/api', () => ({
   createStationBuilding: vi.fn(),
@@ -25,9 +25,36 @@ vi.mock('../features/station/api', () => ({
   upgradeStationBuilding: vi.fn(),
 }))
 
+/** Lets the mocked snapshot promises resolve and React apply their state. */
+async function flushPromises() {
+  await act(async () => {
+    await Promise.resolve()
+    await Promise.resolve()
+  })
+}
+
+describe('dueEventRefreshDelayMs', () => {
+  it('waits until a finish time ahead', () => {
+    expect(dueEventRefreshDelayMs(5_000, 2_000, null)).toBe(3_000)
+    expect(dueEventRefreshDelayMs(5_000, 2_000, 1_000)).toBe(3_000)
+  })
+
+  it('reloads at once for a past finish time no reload ran for yet', () => {
+    expect(dueEventRefreshDelayMs(1_000, 2_000, null)).toBe(0)
+    expect(dueEventRefreshDelayMs(1_500, 2_000, 1_000)).toBe(0)
+  })
+
+  it('waits the retry delay for a past finish time a reload already ran for', () => {
+    expect(dueEventRefreshDelayMs(1_000, 2_000, 1_000)).toBe(1_000)
+    expect(dueEventRefreshDelayMs(900, 2_000, 1_000)).toBe(1_000)
+  })
+})
+
 describe('useStationState', () => {
   beforeEach(() => {
     vi.useFakeTimers()
+    vi.mocked(fetchStationSnapshot).mockReset()
+    vi.mocked(fetchMapSnapshot).mockReset()
   })
 
   it('refreshes station snapshot at upgrade finish time', async () => {
@@ -79,5 +106,95 @@ describe('useStationState', () => {
 
     expect(result.current.buildings[0]?.status).toBe('idle')
     expect(vi.mocked(fetchStationSnapshot)).toHaveBeenCalledTimes(2)
+  })
+
+  it('refreshes station snapshot at construction finish time', async () => {
+    const now = new Date('2026-03-11T18:30:00.000Z')
+    vi.setSystemTime(now)
+    vi.mocked(fetchMapSnapshot).mockResolvedValue(toMapSnapshot(buildMapSnapshotResponse()))
+
+    const constructingStorage = buildStationBuilding({
+      building_type: 'storage',
+      level: 0,
+      status: 'constructing',
+      upgrade_started_at: new Date(now.getTime() - 1_000).toISOString(),
+      upgrade_finish_at: new Date(now.getTime() + 2_000).toISOString(),
+    })
+    vi.mocked(fetchStationSnapshot)
+      .mockResolvedValueOnce(
+        toStationSnapshot(buildStationSnapshotResponse({ buildings: [constructingStorage] })),
+      )
+      .mockResolvedValueOnce(
+        toStationSnapshot(
+          buildStationSnapshotResponse({
+            buildings: [
+              {
+                ...constructingStorage,
+                level: 1,
+                status: 'idle',
+                upgrade_started_at: null,
+                upgrade_finish_at: null,
+              },
+            ],
+          }),
+        ),
+      )
+
+    const { result } = renderHook(() => useStationState())
+    await flushPromises()
+    expect(result.current.buildings[0]?.status).toBe('constructing')
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000)
+    })
+    await flushPromises()
+
+    expect(result.current.buildings[0]?.status).toBe('idle')
+    expect(vi.mocked(fetchStationSnapshot)).toHaveBeenCalledTimes(2)
+  })
+
+  it('reloads once a second, not back to back, while the snapshot keeps a past finish time', async () => {
+    const now = new Date('2026-03-11T18:30:00.000Z')
+    vi.setSystemTime(now)
+    vi.mocked(fetchMapSnapshot).mockResolvedValue(toMapSnapshot(buildMapSnapshotResponse()))
+
+    // The API has not applied the upgrade yet: every snapshot still holds its past finish.
+    const overdueUpgrade = buildStationBuilding({
+      status: 'upgrading',
+      upgrade_started_at: new Date(now.getTime() - 60_000).toISOString(),
+      upgrade_finish_at: new Date(now.getTime() - 1_000).toISOString(),
+    })
+    vi.mocked(fetchStationSnapshot).mockImplementation(async () =>
+      toStationSnapshot(buildStationSnapshotResponse({ buildings: [overdueUpgrade] })),
+    )
+
+    renderHook(() => useStationState())
+    await flushPromises()
+    expect(vi.mocked(fetchStationSnapshot)).toHaveBeenCalledTimes(1)
+
+    // The first due-event reload runs at once for the past finish time.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    await flushPromises()
+    expect(vi.mocked(fetchStationSnapshot)).toHaveBeenCalledTimes(2)
+
+    // Its snapshot holds the same finish time: the next reload waits a second.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(999)
+    })
+    expect(vi.mocked(fetchStationSnapshot)).toHaveBeenCalledTimes(2)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    await flushPromises()
+    expect(vi.mocked(fetchStationSnapshot)).toHaveBeenCalledTimes(3)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000)
+    })
+    await flushPromises()
+    expect(vi.mocked(fetchStationSnapshot)).toHaveBeenCalledTimes(6)
   })
 })
