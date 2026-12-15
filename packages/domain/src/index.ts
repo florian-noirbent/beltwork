@@ -47,7 +47,11 @@ export {
   type ConstructionCurve,
   type ResourceQuantities,
 } from './construction/level-cost.js'
-export { allowedFactoryLevel, type FactoryGateScaling } from './construction/factory-gate.js'
+export {
+  allowedFactoryLevel,
+  buildingFactoryGate,
+  type FactoryGateScaling,
+} from './construction/factory-gate.js'
 export {
   isPrerequisiteMet,
   parsePrerequisite,
@@ -176,6 +180,7 @@ export {
 } from './station/efficiency.js'
 export { coveragePermille, PERMILLE } from './station/permille.js'
 export {
+  factoryLevelGate,
   isBuiltLifeSupport,
   isLifeSupportDry,
   type LifeSupportRules,

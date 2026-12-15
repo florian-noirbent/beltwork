@@ -1,11 +1,11 @@
 import { constructionBlockers, type ConstructionBlocker } from '../../construction/blockers.js'
-import { allowedFactoryLevel } from '../../construction/factory-gate.js'
 import {
   constructionCost,
   constructionDurationMs,
   type ResourceQuantities,
 } from '../../construction/level-cost.js'
 import { DomainError } from '../../errors.js'
+import { factoryLevelGate } from '../life-support.js'
 import type { StationRules } from '../rules.js'
 import {
   stationBuildingLevels,
@@ -127,12 +127,11 @@ export function upgradeStationBuilding(
   }
   const level = building.level + 1
   const levels = stationBuildingLevels(state)
+  const gate = factoryLevelGate(building.buildingType, levels, rules)
   const [blocker] = constructionBlockers(definition, level, {
     levels,
     statuses: state.buildings.map(stationBuildingStatus),
-    ...(rules.factoryBuildings.has(building.buildingType)
-      ? { factoryLevelGate: allowedFactoryLevel(levels, rules.lifeSupport.gateScaling) }
-      : {}),
+    ...(gate === undefined ? {} : { factoryLevelGate: gate }),
   })
   if (blocker !== undefined) {
     return { ok: false, refusal: blocker }

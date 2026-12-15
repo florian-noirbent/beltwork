@@ -1,4 +1,6 @@
-import type { FactoryGateScaling } from '../construction/factory-gate.js'
+import { allowedFactoryLevel, type FactoryGateScaling } from '../construction/factory-gate.js'
+import type { BuildingLevels } from '../construction/prerequisites.js'
+import type { StationRules } from './rules.js'
 import type { StationBuildingState } from './state.js'
 import { isBuildingSupplied, type ConsumptionRules, type FuelHolder } from './water.js'
 
@@ -17,6 +19,32 @@ import { isBuildingSupplied, type ConsumptionRules, type FuelHolder } from './wa
 export interface LifeSupportRules {
   /** The gate stat of each building type that scales it: every life support building type. */
   readonly gateScaling: FactoryGateScaling
+}
+
+/**
+ * The life support gate of a building type on a station: the highest level that the gate allows a
+ * factory (`allowedFactoryLevel`) when the type is a factory, and `undefined` for any other type,
+ * which the gate never caps. The upgrade command checks a factory's next level against it, and the
+ * station snapshot shows it on a factory's next level.
+ *
+ * @example
+ * // Life support at level 3, whose gate is 1 plus 1 per level.
+ * factoryLevelGate('refinery', new Map([['life_support', 3]]), rules) // 3
+ * factoryLevelGate('storage', new Map([['life_support', 3]]), rules) // undefined
+ *
+ * @param buildingType The building's type.
+ * @param levels Built level of each building of the station, by building type.
+ * @param rules The factory building types and the life support rules.
+ * @returns A whole number of at least 0 for a factory, `undefined` otherwise.
+ */
+export function factoryLevelGate(
+  buildingType: string,
+  levels: BuildingLevels,
+  rules: Pick<StationRules, 'factoryBuildings' | 'lifeSupport'>,
+): number | undefined {
+  return rules.factoryBuildings.has(buildingType)
+    ? allowedFactoryLevel(levels, rules.lifeSupport.gateScaling)
+    : undefined
 }
 
 /**

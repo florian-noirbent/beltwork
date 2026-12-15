@@ -9,7 +9,7 @@ import { quantityMap } from '../test-support/quantity-map.js'
 import { REPLAY_TERMS } from '../test-support/replay-terms.js'
 import { testStationRules as rules } from '../test-support/station-rules.js'
 import type { FactoryJob } from './factory.js'
-import { isBuiltLifeSupport, isLifeSupportDry } from './life-support.js'
+import { factoryLevelGate, isBuiltLifeSupport, isLifeSupportDry } from './life-support.js'
 import type { StationRules } from './rules.js'
 import { runStartPass, simulateStation, simulateStationWithTerms } from './simulate.js'
 import type { StationBuildingState, StationState } from './state.js'
@@ -37,6 +37,20 @@ function station(
 }
 
 const lifeSupport = stationBuilding('life_support', 3)
+
+describe('factoryLevelGate', () => {
+  it('is the level that life support allows, for a factory type only', () => {
+    const levels = new Map([['life_support', 3]])
+    expect(factoryLevelGate('refinery', levels, rules)).toBe(3)
+    expect(factoryLevelGate('assembler', levels, rules)).toBe(3)
+    expect(factoryLevelGate('storage', levels, rules)).toBe(undefined)
+    expect(factoryLevelGate('life_support', levels, rules)).toBe(undefined)
+  })
+
+  it('is 0 for a factory of a station without built life support', () => {
+    expect(factoryLevelGate('refinery', new Map([['storage', 2]]), rules)).toBe(0)
+  })
+})
 
 describe('isBuiltLifeSupport', () => {
   it('is true for built life support only', () => {
