@@ -8,8 +8,6 @@ import { and, desc, eq, gte, inArray, lt, or } from 'drizzle-orm'
 import type { Tx } from '../db/client.js'
 import { playerJournalEntries, stations } from '../db/schema.js'
 import type { AppServices } from '../types/api.js'
-// The formatter lives with the other catalog names of journal text, where the settle can use it.
-export { formatJournalResourceList } from '../application/catalog-names.js'
 
 export const PLAYER_JOURNAL_PAGE_SIZE = 20
 export type JournalEventsCursor = {

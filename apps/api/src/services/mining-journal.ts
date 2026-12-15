@@ -1,7 +1,7 @@
 import type { MiningArrivalOutcome, MiningJournalEntry, MiningReturnReason } from '@beltwork/domain'
 import type { GameCatalog } from '@beltwork/game-config'
+import { formatJournalResourceList } from '../application/catalog-names.js'
 import type { StationJournalRecord } from '../application/ports/station-journal.js'
-import { formatJournalResourceList } from './journal.service.js'
 
 const ARRIVAL_JOURNAL: Readonly<
   Record<MiningArrivalOutcome, Pick<StationJournalRecord, 'importance' | 'description'>>
