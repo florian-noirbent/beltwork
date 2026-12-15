@@ -1,4 +1,9 @@
-import { TRADE_TRIP_PHASES, type StationState, type TradeTripLine } from '@beltwork/domain'
+import {
+  TRADE_TRIP_PHASES,
+  type StationState,
+  type TradeTrip,
+  type TradeTripLine,
+} from '@beltwork/domain'
 import { sql } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { openPlayerWallet } from '../application/wallet.js'
@@ -104,6 +109,19 @@ function arrived(state: StationState): StationState {
     tradeTrips: state.tradeTrips.map((trip) => ({ ...trip, phase: 'returning' })),
     walletCredits: state.walletCredits + RELEASED,
     transitCredits: state.transitCredits - RELEASED,
+  }
+}
+
+/** A trip that a commit at `at` adds: outbound, with the lines of ADR-0009, section 10. */
+function committedTrip(at: number): TradeTrip {
+  return {
+    id: '00000000-0000-4000-8000-00000000d201',
+    hubId: '',
+    phase: 'outbound',
+    launchedAt: at,
+    arriveAt: at + LEG_MS,
+    returnAt: at + 2 * LEG_MS,
+    lines: LINES,
   }
 }
 
@@ -243,7 +261,7 @@ describe('DrizzleStationRepository with trade trips', () => {
   })
 
   it.runIf(runDbTests)(
-    'refuses a save that adds, drops or changes a trip, moves a phase back or moves credits without a release',
+    'refuses a save that adds a trip outside a commit, drops or changes a trip, moves a phase back or moves credits without a release',
     async () => {
       const { hubId } = await seed()
       await insertTrip(hubId)
@@ -263,7 +281,18 @@ describe('DrizzleStationRepository with trade trips', () => {
               })),
             ],
           }),
-          /trip commit inserts/,
+          /added only by its commit/,
+        ],
+        [
+          'a committed trip without its credits',
+          (loaded) => ({
+            ...loaded,
+            tradeTrips: [
+              ...loaded.tradeTrips,
+              { ...committedTrip(loaded.lastSimulatedAt), lines: LINES.slice(1) },
+            ],
+          }),
+          /do not match/,
         ],
         ['a dropped trip', (loaded) => ({ ...loaded, tradeTrips: [] }), /never recalled/],
         [
@@ -299,6 +328,69 @@ describe('DrizzleStationRepository with trade trips', () => {
       expect(await releaseEntries()).toHaveLength(2)
     },
   )
+
+  it.runIf(runDbTests)(
+    'inserts a trip that a commit added, and posts its ledger transaction dated at the launch',
+    async () => {
+      const { hubId } = await seed()
+      const at = T0 + 1_000
+      const trip = { ...committedTrip(at), hubId }
+
+      await saveChange((loaded) => ({
+        ...loaded,
+        lastSimulatedAt: at,
+        tradeTrips: [trip],
+        transitCredits: loaded.transitCredits + RELEASED,
+      }))
+
+      expect((await loadStation())?.tradeTrips).toEqual([trip])
+      const commit = await pool.query<{ amount: string; kind: string; account: string }>(
+        `select e.amount::text, e.kind, a.kind as account from ledger_entries e
+         join accounts a on a.id = e.account_id
+         where e.effective_at = $1 order by e.id`,
+        [new Date(at)],
+      )
+      expect(commit.rows).toEqual([
+        { amount: '-46332', kind: 'hub_sale', account: 'hub' },
+        { amount: '46332', kind: 'hub_sale', account: 'transit' },
+        { amount: '-2317', kind: 'commission', account: 'transit' },
+        { amount: '2317', kind: 'commission', account: 'hub' },
+        { amount: '-21106', kind: 'hub_purchase', account: 'transit' },
+        { amount: '21106', kind: 'hub_purchase', account: 'hub' },
+      ])
+      const state = await loadStation()
+      expect(state?.walletCredits).toBe(STARTING_CREDITS)
+      expect(state?.transitCredits).toBe(RELEASED)
+    },
+  )
+
+  it.runIf(runDbTests)('posts a release before a commit that spends it, in one save', async () => {
+    const { hubId } = await seed()
+    await insertTrip(hubId)
+    const at = T0 + LEG_MS
+    // A purchase of 30 000 credits: the wallet holds 10 000 until the first trip releases 22 909.
+    const purchase: TradeTripLine = {
+      resourceId: 'water',
+      side: 'purchase',
+      quantity: 100,
+      totalCredits: 30_000,
+      commissionCredits: 0,
+    }
+    const trip = { ...committedTrip(at), hubId, lines: [purchase] }
+
+    await saveChange((loaded) => {
+      const settled = arrived(loaded)
+      return {
+        ...settled,
+        tradeTrips: [...settled.tradeTrips, trip],
+        walletCredits: settled.walletCredits - 30_000,
+      }
+    })
+
+    const state = await loadStation()
+    expect(state?.walletCredits).toBe(STARTING_CREDITS + RELEASED - 30_000)
+    expect(state?.tradeTrips.map((loaded) => loaded.phase)).toEqual(['returning', 'outbound'])
+  })
 
   it.runIf(runDbTests)('refuses rows that break the checks of the trip tables', async () => {
     const { hubId } = await seed()

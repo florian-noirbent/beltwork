@@ -1,19 +1,15 @@
-import {
-  tradeTripTransitCredits,
-  type LedgerMovement,
-  type TradeTripLine,
-  type TradeTripPhase,
-} from '@beltwork/domain'
+import { tradeTripTransitCredits, type TradeTripLine, type TradeTripPhase } from '@beltwork/domain'
 import { and, eq } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
 import { db } from '../db/client.js'
 import { withStationLock } from '../db/row-locks.js'
 import { accounts, hubs, tradeTripLines, tradeTrips } from '../db/schema.js'
 import { DrizzleLedger } from '../infra/ledger.js'
+import { tradeTripCommitMovements } from '../infra/trade-trip-rows.js'
 
 const ledger = new DrizzleLedger()
 
-/** A trade trip to insert, as the trip commit of roadmap item `P6-05` will write it. */
+/** A trade trip to insert, as the trip commit of roadmap item `P6-05` writes it. */
 export type TestTradeTrip = {
   readonly stationId: string
   /** Owner of the station, whose accounts the commit's ledger transaction moves. */
@@ -32,40 +28,6 @@ export type TestTradeTrip = {
 }
 
 /**
- * The movements of the ledger transaction of a trip commit (ADR-0009, section 6), in its order and
- * only for the lines the trip has: `hub_sale` of the gross proceeds from the hub to transit,
- * `commission` from transit to the hub, then the purchase cost, from transit as far as the net
- * proceeds cover it and from the wallet for the rest.
- *
- * @param lines The trip's lines.
- * @param ids The hub account and the player's two accounts.
- * @returns The movements, each of at least one credit.
- */
-export function tradeTripCommitMovements(
-  lines: readonly TradeTripLine[],
-  ids: { readonly hub: string; readonly wallet: string; readonly transit: string },
-): LedgerMovement[] {
-  const sum = (side: TradeTripLine['side'], value: (line: TradeTripLine) => number) =>
-    lines.filter((line) => line.side === side).reduce((total, line) => total + value(line), 0)
-  const gross = sum('sale', (line) => line.totalCredits)
-  const commission = sum('sale', (line) => line.commissionCredits)
-  const purchase = sum('purchase', (line) => line.totalCredits)
-  const fromTransit = Math.min(gross - commission, purchase)
-  const movements: LedgerMovement[] = [
-    { kind: 'hub_sale', fromAccountId: ids.hub, toAccountId: ids.transit, amount: gross },
-    { kind: 'commission', fromAccountId: ids.transit, toAccountId: ids.hub, amount: commission },
-    { kind: 'hub_purchase', fromAccountId: ids.transit, toAccountId: ids.hub, amount: fromTransit },
-    {
-      kind: 'hub_purchase',
-      fromAccountId: ids.wallet,
-      toAccountId: ids.hub,
-      amount: purchase - fromTransit,
-    },
-  ]
-  return movements.filter((movement) => movement.amount > 0)
-}
-
-/**
  * Creates a hub row with its `hub` account and no commodity, for tests that need a trip
  * destination without the hub config.
  *
@@ -80,8 +42,8 @@ export async function insertTestHub(): Promise<string> {
 
 /**
  * Inserts a committed trade trip and posts its commit's ledger transaction, under the station
- * lock, in the way the trip commit of roadmap item `P6-05` will: it stands in for that commit in
- * tests. A trip that is past `outbound` also gets the `transit_release` of its arrival. It moves
+ * lock, in the way the trip commit of roadmap item `P6-05` does: it stands in for that commit in
+ * tests that need a trip in a given phase without the hub. A trip that is past `outbound` also gets the `transit_release` of its arrival. It moves
  * no goods and no hub stock, and it does not move the station's wake row, so the station sees the
  * trip from its next settle on.
  *

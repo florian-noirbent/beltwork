@@ -76,6 +76,20 @@ describe.runIf(runDbTests)('DrizzleLedger', () => {
     ).toBeNull()
   })
 
+  it('finds the account of a hub, and none for a hub without one', async () => {
+    await clearTestDatabase()
+    const accountId = await insertSystemAccount('hub')
+    const [row] = await db
+      .select({ hubId: accounts.hubId })
+      .from(accounts)
+      .where(eq(accounts.id, accountId))
+
+    expect(await db.transaction((tx) => ledger.findHubAccountId(tx, row?.hubId ?? ''))).toBe(
+      accountId,
+    )
+    expect(await db.transaction((tx) => ledger.findHubAccountId(tx, 'no_such_hub'))).toBeNull()
+  })
+
   it('posts two entries per movement, sharing a transaction id, and updates both balances', async () => {
     await clearTestDatabase()
     const playerId = await insertPlayer()
