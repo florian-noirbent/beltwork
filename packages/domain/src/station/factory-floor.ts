@@ -51,6 +51,12 @@ interface FloorJob {
    * once.
    */
   cycleParameters: Omit<FactoryCycle, 'startedAt'> | null
+  /**
+   * The last station factor below full speed that fixed a cycle of the job, and the duration it
+   * gave, or `null` before the first one. A station has few distinct factors, so most starts read
+   * the duration here.
+   */
+  slowed: { readonly permille: number; readonly durationMs: number } | null
   changed: boolean
 }
 
@@ -94,6 +100,9 @@ interface FloorLoads {
    */
   readonly fullWhileSupplied: boolean
 }
+
+/** The bits of a whole number that a `number` holds exactly. */
+const MAX_LOAD_STATE_BITS = 52
 
 /** A resource that the station burns, as the floor holds it: its index and its rate. */
 interface FloorBurn {
@@ -170,6 +179,8 @@ export class FactoryFloor {
   private readonly burned: boolean[] = []
   /** The loads of the station factor, computed the first time a factor is needed. */
   private loads: FloorLoads | null = null
+  /** The factor that `stationPermille` computed last, with the states it holds for. */
+  private lastPermille: { states: number; permille: number } | null = null
 
   private constructor(
     private readonly state: StationState,
@@ -327,19 +338,59 @@ export class FactoryFloor {
       if (permille === FULL_STATION_PERMILLE) {
         return
       }
-      job.cycleDurationMs = factoryCycleDurationMs(
-        job.blueprint.baseDurationSec,
-        evaluateStat(job.buildingRules.speed, job.building.level),
-        permille,
-      )
+      if (job.slowed?.permille !== permille) {
+        job.slowed = {
+          permille,
+          durationMs: factoryCycleDurationMs(
+            job.blueprint.baseDurationSec,
+            evaluateStat(job.buildingRules.speed, job.building.level),
+            permille,
+          ),
+        }
+      }
+      job.cycleDurationMs = job.slowed.durationMs
       job.cycleEnd = at + job.cycleDurationMs
       job.changed = true
     }
   }
 
-  /** The station efficiency factor of the floor's jobs and amounts, in whole thousandths. */
+  /**
+   * The station efficiency factor of the floor's jobs and amounts, in whole thousandths. On the
+   * floor the factor depends only on which jobs run a cycle and which generators are supplied, so
+   * the floor keeps the factor of the last such combination: in a long run most starts meet the
+   * combination of the start before.
+   */
   private stationPermille(): number {
     const loads = (this.loads ??= this.computeLoads())
+    const states = this.loadStates(loads)
+    if (states !== null && this.lastPermille?.states === states) {
+      return this.lastPermille.permille
+    }
+    const permille = this.permilleOf(loads)
+    this.lastPermille = states === null ? null : { states, permille }
+    return permille
+  }
+
+  /**
+   * Which jobs run a cycle and which generators are supplied, one bit each, or `null` for a
+   * station with more of them than a whole number holds exactly.
+   */
+  private loadStates(loads: FloorLoads): number | null {
+    if (this.jobs.length + loads.generators.length > MAX_LOAD_STATE_BITS) {
+      return null
+    }
+    let states = 0
+    for (const job of this.jobs) {
+      states = states * 2 + (job.status === 'running' ? 1 : 0)
+    }
+    for (const generator of loads.generators) {
+      states = states * 2 + (this.isSupplied(generator) ? 1 : 0)
+    }
+    return states
+  }
+
+  /** The factor from the loads, with each job's building and each generator in its state. */
+  private permilleOf(loads: FloorLoads): number {
     let { drawW, heatMhps, generationW } = loads.fixed
     for (let index = 0; index < this.jobs.length; index += 1) {
       const jobLoads = loads.jobs[index]
@@ -597,6 +648,7 @@ export class FactoryFloor {
       cyclesCompleted: job.cyclesCompleted,
       remainders: blueprint.outputs.map((line) => job.outputRemainders.get(line.resourceKey) ?? 0),
       cycleParameters: null,
+      slowed: null,
       changed: false,
     }
   }

@@ -450,4 +450,34 @@ describe('the station factor in the simulation', () => {
       simulateStationWithTerms(REPLAY_TERMS, started, START, end, rules),
     )
   })
+  it('follows the factor on the fast path when a batch ends and the other factory speeds up', () => {
+    // Both running, the factor is below full speed; alone, the refinery makes less heat. The fast
+    // path must not keep the factor or the duration of the starts before the batch ended.
+    const placed = station(
+      [
+        stationBuilding('fusion_reactor', 1),
+        storageBuilding(2),
+        stationBuilding('radiators', 6, 2),
+        factoryBuilding('refinery', 7, 1, pendingJob('refine_metal_plates')),
+        factoryBuilding(
+          'assembler',
+          8,
+          1,
+          pendingJob('assemble_emergency_coolant_pack', { targetCycles: 5 }),
+        ),
+      ],
+      { water: 600, metals: 2_000, polymer_parts: 1_200 },
+    )
+    const started = runStartPass(placed, rules).state
+    const together = cycleMsOf(started, 'b-refinery')
+    const end = START + 3_600_000
+
+    const settled = simulateStation(started, START, end, rules)
+
+    expect(settled).toEqual(simulateStationWithTerms(REPLAY_TERMS, started, START, end, rules))
+    expect(
+      settled.state.buildings.find((building) => building.id === 'b-assembler')?.job,
+    ).toMatchObject({ status: 'completed' })
+    expect(cycleMsOf(settled.state, 'b-refinery')).toBeLessThan(together)
+  })
 })

@@ -1908,7 +1908,11 @@ is what creates trade.
   the floor sums the loads once, a job's building idle or active and each generator supplied or
   dry, and skips the factor while it would be full speed with each job's building at its larger
   load and every generator is supplied, so the benchmark station (now with radiators at level 10, which keep it at full speed)
-  settles 30 days in about 15 ms at level 1 and 35 ms at level 10, as before. The dry life
+  settles 30 days in about 15 ms at level 1 and 35 ms at level 10, as before. Below full speed the
+  floor keeps the factor of the last combination of running jobs and supplied generators, and each
+  job the duration of its last factor; the benchmark also settles the station at level 10 with
+  radiators at level 7, a factor of 937 at every start and the most expensive case, in about
+  40 ms. The dry life
   support branch of `P4-05` goes into `stationEfficiency` and the floor's `stationPermille`. In
   config, `station_constraints` gains `heat_dissipation_stat` and `efficiency_floor` (0.25; the
   schema refuses a floor that is not a whole number of thousandths in (0, 1]), every heat value is

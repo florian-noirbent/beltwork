@@ -1045,9 +1045,11 @@ constraints and the market to it.
   by resource, burns water between two cycle ends and applies the station factor at each start
   (`applyStationFactor`). The floor sums the loads of the factor once and skips the factor while
   it would be full speed with each job's building at its larger load and the generators are
-  supplied. 30 days of a refinery
+  supplied. Below full speed it keeps the factor of the last combination of running jobs and
+  supplied generators, and each job the duration of its last factor. 30 days of a refinery
   feeding an assembler that takes water, with a reactor and life support burning it and radiators
-  that keep the factor at full speed, settle in about 15 ms at level 1 and 35 ms at level 10
+  that keep the factor at full speed, settle in about 15 ms at level 1 and 35 ms at level 10, and
+  in about 40 ms at level 10 with radiators at level 7, which hold the factor at 937
   (`station/simulate.bench.ts`, `npm run bench -w @beltwork/domain`; before `P4-03`, without the
   burn, about 7 ms and 18 ms). Factory
   changes write no journal entry until `P3-07`, and `nextChangeAt` reports every cycle end until
