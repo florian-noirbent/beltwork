@@ -361,6 +361,11 @@ step, and otherwise it overshoots by less than it missed, as long as the supply 
 proportion to the reward. That is the expected case: what a station can assemble in a week is bounded
 by its factories and its mining, whatever the reward. If the supply reacts more strongly, the reward
 can swing around the interval, and the step bound keeps the swing within a factor of 1.25 per week.
+Rewards and demands are whole numbers, so the interval must also hold a whole reward and a whole
+demand. `P6-15` found that it may hold neither when the target band is much narrower than 15 percent
+of the week or when a contract asks for only a few units, and that the reward then swings as well.
+`P6-14` therefore keeps `target_fill_permille` at 900 or below and makes the smallest budget buy at
+least `ceil(1000 / (1000 - target_fill_permille))` units at `p_max`, 7 with the first values.
 
 Both the budget and `S(p)` grow with the number of players, so the interval does not move when the
 world grows, as long as the new players deliver like the old ones. At first they do not: a new
@@ -472,10 +477,12 @@ never arrives earlier, so each station has one last instant at which a delivery 
 the week's end less the flight to the exit point,
 `closes_at - travelDurationMs(distance(B, S), freighter speed)`, moved back by the millisecond or two
 that the rounding takes. `lastDeliveryInstant` starts from that value, steps back until
-`meetCycler` accepts, and then forward while the next millisecond is still accepted, which the
-rounding can also allow. The refusal carries that instant and `closes_at`, and the read route gives
-it per station, so that the page can say "deliver before". With the current map and a freighter of
-300 units per minute it lies at most about 47 minutes before the end of the week.
+`meetCycler` accepts, and then forward while the next millisecond is still accepted. In exact
+arithmetic the start is never too early, so the forward step is a guard against the rounding of the
+start: with it the result is the last accepted instant by construction. The refusal carries that
+instant and `closes_at`, and the read route gives it per station, so that the page can say "deliver
+before". With the current map and a freighter of 300 units per minute it lies at most about 47
+minutes before the end of the week.
 
 | When        | Delivery trip                                                                                                                                                                                                                   |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

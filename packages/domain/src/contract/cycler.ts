@@ -249,8 +249,10 @@ export function meetCycler(
  * cycler before `closesAt` (ADR-0011, section 7, "Reach"). A later commit never meets it earlier,
  * so every commit up to this instant is accepted and every later one is refused. It starts from
  * `closesAt - travelDurationMs(distance(exit, station))`, the departure that reaches the exit point
- * at `closesAt`, steps back while `meetCycler` refuses, and then forward while the next millisecond
- * is still accepted, which the rounding to whole milliseconds can take one or two steps.
+ * at `closesAt`, and steps back while `meetCycler` refuses, which the rounding to whole
+ * milliseconds makes one or two steps. It then steps forward while the next millisecond is still
+ * accepted: in exact arithmetic the start is never too early, so this is a guard against the
+ * rounding of the start, and with it the result is the last accepted instant by construction.
  *
  * @param path The week's path.
  * @param week The week the path belongs to.

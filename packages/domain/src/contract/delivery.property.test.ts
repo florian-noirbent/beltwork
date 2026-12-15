@@ -54,7 +54,7 @@ function quoteOf(result: DeliveryTripQuoteResult): DeliveryTripQuote {
   return result.quote
 }
 
-/** The writes of a commit, as `P6-17` makes them: the progress of each contract. */
+/** The writes of a commit, as `P6-18` makes them: the progress of each contract. */
 function applied(
   contracts: ReadonlyMap<string, ContractState>,
   quote: DeliveryTripQuote,

@@ -2841,10 +2841,15 @@ owner confirmed (D32, point 4).
 - **Acceptance:** Schema and cross-reference tests: every `hub_id` exists in `hubs.json` and appears
   once; every `resource_id` exists and carries the tag `advanced_component`; a hub lists a resource
   at most once; all numbers are whole and, but for the margin, positive;
-  `min_price_permille <= max_price_permille`; `0 < target_fill_permille <= 1000`;
-  `max_step_permille > 1000`; every
-  `seed_price_credits` lies in the price range of its template; every `base_budget_credits` is at
-  least the highest price of its template, so that a contract always asks for at least one unit;
+  `min_price_permille <= max_price_permille`; `500 <= target_fill_permille <= 900`: the lower
+  bound is the owner's "most of the week" (D27), and the upper keeps the target band at least a
+  tenth of the week wide, so that a whole reward lies on target (`P6-15` found that the reward
+  swings around a band that is much narrower); `max_step_permille > 1000`; every
+  `seed_price_credits` lies in the price range of its template; every
+  `base_budget_credits * min_daily_active_players` is at least
+  `ceil(1000 / (1000 - target_fill_permille))` times the highest price of its template (7 times
+  with the first values), so that the smallest contract asks for enough units for a whole demand
+  to lie in the target band (`P6-15` found that the reward swings when a contract asks for fewer);
   `min_trade_dock_level` is a level the Trade Dock has; `0 <= cycler.edge_margin_permille < 500`;
   `cycler.seed` is not empty. A test checks the freighter against the cycler: the freighter speed of
   every Trade Dock level is greater than the highest speed a cycler can have on the configured map,
@@ -2900,11 +2905,15 @@ owner confirmed (D32, point 4).
   line the reward, the progress before and after and whether the line fills the contract. A
   refusal is a returned value. Input that the API should never pass throws a `DomainError` with
   the new code `invalid_contract_input`, mapped to `null` (`500`) in `DOMAIN_ERROR_API_CODES`; one
-  resource twice in a delivery trip is such input, so the commit route of `P6-17` must refuse it
-  before it quotes. The settling property holds for a target of at most 90 percent of the week:
-  a target band much narrower than the first value of 15 percent can fall between two whole
-  rewards (98.6 percent with rewards near 60 credits does), and the reward then swings around it.
-  `P6-14` should bound `target_fill_permille` accordingly.
+  resource twice in a delivery trip is such input. A request schema cannot see it, because a line
+  names a contract and not a resource, so the use case of `P6-18` refuses it before it quotes.
+  The settling property is tested for a target between 50 and 90 percent of the week and a base
+  budget that buys at least 100 units at the top of the price range. The controller settles only
+  when a whole reward and a whole demand lie in the target band. A band much narrower than the
+  first value of 15 percent can fall between two whole rewards (98.6 percent with rewards near 60
+  credits does), and so can a band of a contract of a few units between two whole demands (a
+  budget of four units at the top of the range with a target of 89 percent does). The reward then
+  swings around the band. `P6-14` therefore bounds `target_fill_permille` and the smallest budget.
 - **Files:** `packages/domain/src/contract/**` (with `cycler.ts`), `packages/domain/src/hub/**`
   (`quoteTrip`), `packages/domain/src/trip/lines.ts`, `packages/domain/src/random/seeded.ts`,
   `packages/domain/src/geometry/point.ts`, `packages/domain/src/errors.ts`,
@@ -3056,7 +3065,11 @@ owner confirmed (D32, point 4).
   the reward per line, the largest quantity each contract can still take, `arrive_at`, the meeting
   point and `return_at` for a commit now; it locks and writes nothing). `POST /v1/trade/trips`
   accepts a trip to the cycler: the destination `cycler` and delivery lines (`contract_id`,
-  `quantity`), with no trade line. The commit follows point 10 of the contract design with the
+  `quantity`), with no trade line. The request schema refuses a contract that is named twice. Two
+  lines whose contracts ask for the same resource, which is possible when both issuers have a
+  template for it, are refused with `400 invalid_payload` by the use case, for a quote and for a
+  commit, after it has read the contracts and before it calls `quoteDeliveryTrip`, which throws
+  for such input (`P6-15`). The commit follows point 10 of the contract design with the
   checks and writes of point 6: in one transaction it computes the meeting from the week's path and
   the commit time, takes the cycler lock, lowers the inventory, raises `committed_units` and the
   contribution, writes `filled_at` when the contract becomes full, posts the reward to transit and
@@ -3075,8 +3088,11 @@ owner confirmed (D32, point 4).
   a commit whose freighter would meet the cycler after `closes_at` is refused with
   `cycler_out_of_reach` and the caller's last instant, changes no row, and a commit at that last
   instant is accepted; a request with a sale line and a delivery line is refused with
-  `trip_mixed_destination`. Tests for the shared demand: a second player sees the progress as soon
-  as the first has committed, long before the freighter meets the cycler; two players commit for the
+  `trip_mixed_destination`; a request with two lines for contracts of the same resource (two
+  issuers with a template for one resource, inserted by the test) is refused with
+  `invalid_payload` and changes no row. Tests for the shared demand: a second player sees the
+  progress as soon as the first has committed, long before the freighter meets the cycler; two
+  players commit for the
   last units at the same instant, one succeeds and the other gets `contract_demand_limit` with the
   quantity left, and no row of the refused trip is written; one player delivers the whole demand in
   several trips and no limit stops them; the commit that fills the contract writes `filled_at` once,
