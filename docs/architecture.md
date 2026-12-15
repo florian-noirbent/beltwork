@@ -603,13 +603,15 @@ The rig speeds and cargo come from `operational_rules.rig` of the `mining_docks`
 
 `packages/domain` (`@beltwork/domain`) holds the pure game rules. It was created by roadmap item
 `P1-02` with the first rules extracted from the API services, `P2-01` added the construction
-rules and `P6-11` the hub pricing. Later items add the station simulation (`simulateStation` and `nextChangeAt`, `P1-07a`),
-production and the market to it. [ADR-0002](adr/0002-package-boundaries.md) sets its place in
-the layering.
+rules, `P6-11` the hub pricing and `P6-15` the delivery contracts and the Aldrin Cycler. Later items
+add the station simulation (`simulateStation` and `nextChangeAt`, `P1-07a`), production and the
+market to it. [ADR-0002](adr/0002-package-boundaries.md) sets its place in the layering.
 
 | Module                              | Contents                                                                                                                                                                                                                              |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/geometry/point.ts`             | `Point` and `distanceUnits`, the one distance of the game (the API had three copies).                                                                                                                                                 |
+| `src/geometry/point.ts`             | `Point` and `distanceUnits`, the one distance of the game (the API had three copies), and `portableDistanceUnits`, the same distance as a plain square root, which every engine rounds alike (the cycler maths uses it).              |
+| `src/random/seeded.ts`              | `seededRandom01`: a seeded random source (FNV-1a of the seed, then Mulberry32), the same on every platform. The cycler's path draws from it.                                                                                          |
+| `src/trip/lines.ts`                 | The lines of a freighter trip: `TradeLine` (`sale`, `purchase`), `DeliveryLine` (`deliver`), their union `TripLine` and `isDeliveryLine`.                                                                                             |
 | `src/map/placement.ts`              | Random placement in the world bounds under minimum-distance rules: `findConstrainedPoint`, `findPointWithFallback`, `isFarEnoughFromPoints`, `randomIntInRange`.                                                                      |
 | `src/mining/durations.ts`           | `travelDurationMs`, `miningDurationMs` (both rounded up to the millisecond) and `minedQuantityByElapsedMs` (whole units, rounded down, and the whole target once the mining duration has elapsed).                                    |
 | `src/mining/cargo.ts`               | `allocateResourceBreakdown`: splits a haul into whole units per resource by the asteroid composition, with the largest remainder method.                                                                                              |
@@ -623,6 +625,11 @@ the layering.
 | `src/hub/parameters.ts`             | `HubCommodityParameters`, the pricing parameters of one commodity at one hub, and the checks of parameters, stocks and trade quantities.                                                                                              |
 | `src/hub/pricing.ts`                | Hub prices (roadmap section 12, point 2): spot, bid, ask, price range, tradable quantities, the curve integral, `quoteSale` and `quotePurchase`. See below.                                                                           |
 | `src/hub/trip.ts`                   | `quoteTrip`: prices every line of a trip against one hub, with the commission on sales, the totals and the new stocks, or a typed refusal.                                                                                            |
+| `src/contract/week.ts`              | `WEEK_MS` and `weekOf`: the contract week, the ISO week in UTC, `[opensAt, closesAt)`.                                                                                                                                                |
+| `src/contract/cycler.ts`            | The Aldrin Cycler (ADR-0011, sections 2 and 7): `cyclerPath`, `cyclerPosition`, `meetCycler`, `lastDeliveryInstant` and `closestApproach`. See below.                                                                                 |
+| `src/contract/controller.ts`        | The weekly controller (ADR-0011, section 5): `contractPriceRange`, `activePlayerDays`, `contractBudget`, `nextReward`, `contractDemand` and `sizeContract`, which runs the four for a new contract.                                   |
+| `src/contract/delivery.ts`          | `quoteDeliveryTrip`: the rewards, the new progress and the trip times of a delivery trip, or a typed refusal; and `deliveryAllowed`, the Trade Dock gate.                                                                             |
+| `src/contract/leaderboard.ts`       | `rankContributions`: the participation leaderboard of a contract, a total order.                                                                                                                                                      |
 | `src/errors.ts`                     | `DomainError`, the error a rule throws when it refuses its input, with a stable `code` from `DOMAIN_ERROR_CODES` and nothing about HTTP.                                                                                              |
 
 - Hub pricing (`P6-11`): `spotPrice`, `bidPrice` and `askPrice` give the prices at a stock,
@@ -641,6 +648,30 @@ the layering.
   with the fresh quote when a line is worse than its `limitTotalCredits`). Stocks, quantities and
   credits are whole numbers, parameters are arguments and no function takes a time. A refusal is a
   returned value, not an error. Nothing outside the package calls these functions yet.
+- Delivery contracts (`P6-15`, [ADR-0011](adr/0011-delivery-contracts.md)): instants are whole
+  milliseconds since the Unix epoch, and `weekOf` gives the week that contains one. `cyclerPath`
+  draws a week's path from `seededRandom01("<cycler.seed>:<opensAt>")` in the order of the ADR
+  (direction, entry fraction, exit fraction), and `cyclerPathFromRandom` draws it from any source.
+  `cyclerPosition` is `entry + u * (t - opensAt)`, kept between the entry and the exit point.
+  `meetCycler` solves `a * tau^2 - 2 * b * tau - d = 0` for the earliest meeting, as
+  `(b + sqrt(b^2 + a * d)) / a`, or as the equal `d / (sqrt(b^2 + a * d) - b)` when `b < 0`, which
+  loses no digits to cancellation. It rounds the flight up to a whole millisecond, meets the cycler
+  at `p(arriveAt)`, times the return with `travelDurationMs`, and refuses with
+  `cycler_out_of_reach` and the station's `lastDeliveryInstant` when `arriveAt >= closesAt`.
+  `lastDeliveryInstant` starts from the departure that reaches the exit point at `closesAt`, steps
+  back while the trip is refused and forward while the next millisecond is still accepted, and is
+  `null` when no commit of the week is early enough. `closestApproach` projects the station on the
+  path. The controller works in whole credits, with exact integer `floor` and `ceil`: the budget,
+  the reward from the predecessor's result within the step bound and the price range, and the
+  demand as the budget divided by the reward. `quoteDeliveryTrip` checks in the order
+  `trip_mixed_destination`, `contract_closed` (outside the week, or the next week exists),
+  `cycler_out_of_reach`, `contract_not_found` and `contract_demand_limit` (every line over its
+  demand, with the largest quantity that fits), and returns the reward of each line
+  (`quantity * rewardPerUnit`, no commission), the progress before and after, whether the line
+  fills the contract, and the meeting. `quoteTrip` refuses any delivery line with
+  `trip_mixed_destination`. The station checks (Trade Dock level, free freighter, cargo,
+  inventory) stay with the caller; `deliveryAllowed` is the first. Nothing outside the package
+  calls these functions yet.
 - Purity: the package reads no file, network, database, clock or random source. Time and
   randomness are parameters: durations are numbers of milliseconds, and placement takes a
   `random01` source, which the API passes as `Math.random` and tests pass as a fixed sequence or
@@ -664,9 +695,11 @@ the layering.
   answers `500 internal_error`. Today every code maps to `null`, because each one means that the
   API passed an input it should never have passed: `invalid_level` (a level that is not a whole
   number of at least 1), `invalid_prerequisite` (a building prerequisite that is not of the form
-  `<building_id>:<level>`), `invalid_hub_parameters` (hub parameters or a hub stock out of range)
-  and `invalid_trade_input` (a trade quantity, a price limit or a commission rate out of range, no
-  line, or one commodity twice in a trip).
+  `<building_id>:<level>`), `invalid_hub_parameters` (hub parameters or a hub stock out of range),
+  `invalid_trade_input` (a trade quantity, a price limit or a commission rate out of range, no
+  line, or one commodity twice in a trip) and `invalid_contract_input` (an instant, a week, the
+  map bounds, a margin, a freighter speed, a controller value, a predecessor, a budget, a delivery
+  line or contract state out of range, or one contract or resource twice in a delivery trip).
 - Tests: Vitest, next to each module, with property tests in `fast-check` for the invariants: the
   cargo allocation always sums to the hauled quantity, durations never decrease when the distance
   or the quantity grows, mined units never decrease with time and reach the target at the end of
@@ -677,7 +710,14 @@ the layering.
   lists: the spot price falls as the stock rises and stays in the price range, the stock limits
   hold, a trade cut into parts never does better than the single trade, no sequence of trades
   gains more than the base price times the net units delivered, and all players together never
-  gain more from one hub commodity than its bound. The tests need no database, and CI runs them in
+  gain more from one hub commodity than its bound. The contract tests reproduce the worked
+  examples of ADR-0011 (Ada's trip, Ben's refusal, Bea and Cal, the four weeks of one template)
+  and the two simulated worlds of the roadmap, meet the cycler from three stations worked out by
+  hand, and check the properties that `P6-15` lists: the path, the position, the meeting, the
+  reach, the closest approach, the week, the budget, the reward's range, step and direction, the
+  demand, the settling of the controller under a supply that grows less than in proportion to the
+  reward, the consistency of progress, contributions and rewards over any deliveries, and the
+  total order of the leaderboard. The tests need no database, and CI runs them in
   the "Web and package tests" job. The domain may not load the config, so its construction tests
   use fixed copies of the building curves, and `apps/api/src/game-config-construction.test.ts`
   applies the rules to the real `gameconfig/`: the domain parses every prerequisite like the
