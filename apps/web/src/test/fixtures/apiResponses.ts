@@ -2,6 +2,7 @@ import {
   activeMiningOperationSchema,
   authenticatedSessionResponseSchema,
   authProfileSchema,
+  buildableBuildingSchema,
   catalogResponseSchema,
   journalEventSchema,
   journalEventsResponseSchema,
@@ -93,6 +94,15 @@ export const buildStationBuilding = fixtureBuilder(stationBuildingSchema, {
   status: 'idle',
   upgrade_finish_at: null,
   slot_index: 1,
+})
+
+/** A building the station can build at once: no unmet prerequisite. */
+export const buildBuildableBuilding = fixtureBuilder(buildableBuildingSchema, {
+  id: 'fusion_reactor',
+  name: 'Fusion Reactor',
+  cost: [{ resource_key: 'metals', amount: 80 }],
+  duration_sec: 180,
+  unmet_prerequisites: [],
 })
 
 /** A rig flying to its asteroid. */

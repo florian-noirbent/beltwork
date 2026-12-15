@@ -29,6 +29,10 @@ export function journalBannerTheme(importance: JournalImportance): {
 }
 
 export function journalNotificationCategoryLabel(eventType: string): string {
+  if (eventType === 'station.building.construction.completed.v1') {
+    return 'Construction'
+  }
+
   if (eventType === 'station.building.upgrade.finalize.v1') {
     return 'Upgrade'
   }

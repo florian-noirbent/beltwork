@@ -5,6 +5,7 @@ import { beforeEach, vi } from 'vitest'
 import App from './App'
 import {
   buildAuthenticatedSession,
+  buildBuildableBuilding,
   buildCatalogResponse,
   captureContractErrorLog,
   buildInventoryItem,
@@ -124,8 +125,8 @@ describe('Login page', () => {
         buildStationSnapshotResponse({
           inventory: stationInventory,
           buildable_buildings: [
-            { id: 'fusion_reactor', name: 'Fusion Reactor' },
-            { id: 'life_support', name: 'Life Support' },
+            buildBuildableBuilding({ id: 'fusion_reactor', name: 'Fusion Reactor' }),
+            buildBuildableBuilding({ id: 'life_support', name: 'Life Support' }),
           ],
         }),
       )
@@ -157,7 +158,9 @@ describe('Login page', () => {
         buildStationSnapshotResponse({
           inventory: stationInventory,
           buildings: [buildStationBuilding({ building_type: 'fusion_reactor', slot_index: 1 })],
-          buildable_buildings: [{ id: 'life_support', name: 'Life Support' }],
+          buildable_buildings: [
+            buildBuildableBuilding({ id: 'life_support', name: 'Life Support' }),
+          ],
         }),
       )
     }
