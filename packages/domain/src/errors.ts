@@ -6,8 +6,21 @@
  * - `invalid_level`: a building level that is not a whole number of at least 1 was given to a
  *   rule that reads a level (`evaluateStat`). Levels come from the database, so this is a bug,
  *   not a player error.
+ * - `invalid_hub_parameters`: the pricing parameters of a hub commodity are out of range (a target
+ *   stock or a maximum stock that is not a whole number of at least 1, a base price or an
+ *   elasticity that is not a finite number above zero, a spread outside `[0, 2)`), or a stock is
+ *   not a whole number of at least zero. Parameters come from the validated config and stocks from
+ *   the database, so this is a bug.
+ * - `invalid_trade_input`: a trade line or a quote was given a quantity that is not a whole number
+ *   of at least 1, a price limit that is not a whole number of at least zero, a commission rate
+ *   outside `[0, 1)`, or the same commodity twice in one trip. The request contract rules these
+ *   out, so this is a bug too.
  */
-export const DOMAIN_ERROR_CODES = ['invalid_level'] as const
+export const DOMAIN_ERROR_CODES = [
+  'invalid_level',
+  'invalid_hub_parameters',
+  'invalid_trade_input',
+] as const
 
 /** A code from `DOMAIN_ERROR_CODES`. */
 export type DomainErrorCode = (typeof DOMAIN_ERROR_CODES)[number]

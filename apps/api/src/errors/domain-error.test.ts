@@ -17,7 +17,10 @@ describe('apiErrorFromDomainError', () => {
   })
 
   it('builds the ApiError of a mapped code', () => {
-    const table: DomainErrorApiCodes = { invalid_level: 'building_not_found' }
+    const table: DomainErrorApiCodes = {
+      ...DOMAIN_ERROR_API_CODES,
+      invalid_level: 'building_not_found',
+    }
     const apiError = apiErrorFromDomainError(new DomainError('invalid_level'), table)
     expect(apiError).toBeInstanceOf(ApiError)
     expect(apiError?.code).toBe('building_not_found')
