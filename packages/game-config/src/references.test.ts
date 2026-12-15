@@ -11,6 +11,7 @@ import {
   buildingPowerKeysMatchRole,
   buildingPowerRoles,
   buildingPrerequisitesAcyclic,
+  buildingCostsHoldNoCredits,
   buildingPrerequisitesExist,
   buildingResourcesExist,
   checkReferences,
@@ -27,6 +28,8 @@ import {
   startupBuildingsExist,
   startupResourcesExist,
   statReferencesExist,
+  tradeDockDefined,
+  tradeDockScalesItsStats,
   type ReferenceRule,
 } from './references.js'
 import { deleteAt, getAt, readRealConfig, setAt } from './test-support/fixtures.js'
@@ -41,7 +44,7 @@ function issuesAfter(rule: ReferenceRule, mutate: (config: GameConfig) => void):
 const KNOWN_RESOURCES =
   'carbon_materials, conductors, coolant_cells, metal_plates, metals, polymer_parts, rig_kits, station_parts, water, wire_spools'
 const KNOWN_BUILDINGS =
-  'assembler, fusion_reactor, life_support, mining_docks, radiators, refinery, scanner_survey, storage'
+  'assembler, fusion_reactor, life_support, mining_docks, radiators, refinery, scanner_survey, storage, trade_dock'
 
 describe('REFERENCE_RULES', () => {
   it('finds no issue in the real config', () => {
@@ -330,6 +333,7 @@ describe(buildingPowerRoles.name, () => {
       ['assembler', ['factory']],
       ['mining_docks', ['rig_dock']],
       ['radiators', []],
+      ['trade_dock', []],
     ])
   })
 })
@@ -447,8 +451,8 @@ describe(generatorsConsumeAboveBaseline.name, () => {
 
 describe(launchBaselineCoversEssentialDemand.name, () => {
   it('computes the essential demand of ADR-0007, section 10, from the real config', () => {
-    // 2 + 6 + 4 + 3 + 0 kW of idle draw, and the docks at level 10: round(18 000 * 1.11^9) W.
-    expect(largestEssentialDemandWatts(readRealConfig())).toBe(15_000 + 46_045)
+    // 2 + 6 + 4 + 3 + 3 + 0 kW of idle draw, and the docks at level 10: round(18 000 * 1.11^9) W.
+    expect(largestEssentialDemandWatts(readRealConfig())).toBe(18_000 + 46_045)
   })
 
   it('counts a rig dock whose draw falls with the level at level 1, where it draws most', () => {
@@ -459,20 +463,20 @@ describe(launchBaselineCoversEssentialDemand.name, () => {
       ['buildings', 'buildings', docks, 'power_rules', 'active_kw_scale_per_level'],
       0.9,
     )
-    expect(largestEssentialDemandWatts(config)).toBe(15_000 + 18_000)
+    expect(largestEssentialDemandWatts(config)).toBe(18_000 + 18_000)
   })
 
   it('reports a baseline below the essential demand, and accepts one equal to it', () => {
     expect(
       issuesAfter(launchBaselineCoversEssentialDemand, (config) =>
-        setAt(config, ['buildings', 'buildings', 0, 'operational_rules', 'dry_power_kw'], 61.044),
+        setAt(config, ['buildings', 'buildings', 0, 'operational_rules', 'dry_power_kw'], 64.044),
       ),
     ).toEqual([
-      'buildings.json at buildings[0].operational_rules.dry_power_kw: is 61044 W, below the 61045 W that the buildings other than the factories draw with a rig away and each rig dock at the level of its largest draw, while station_constraints.launch_power_check is true (ADR-0007, section 10)',
+      'buildings.json at buildings[0].operational_rules.dry_power_kw: is 64044 W, below the 64045 W that the buildings other than the factories draw with a rig away and each rig dock at the level of its largest draw, while station_constraints.launch_power_check is true (ADR-0007, section 10)',
     ])
     expect(
       issuesAfter(launchBaselineCoversEssentialDemand, (config) =>
-        setAt(config, ['buildings', 'buildings', 0, 'operational_rules', 'dry_power_kw'], 61.045),
+        setAt(config, ['buildings', 'buildings', 0, 'operational_rules', 'dry_power_kw'], 64.045),
       ),
     ).toEqual([])
   })
@@ -496,6 +500,172 @@ describe(blueprintBuildingsScaleSpeed.name, () => {
       ),
     ).toEqual([
       'buildings.json at buildings[5].level_scaling: runs blueprints but has no "production_speed_multiplier" stat (blueprints.json global_rules.speed_scaling_stat)',
+    ])
+  })
+})
+
+/** Index of the Trade Dock in the real `buildings.json`. */
+function tradeDockIndex(config: GameConfig): number {
+  return config.buildings.buildings.findIndex((building) => building.id === 'trade_dock')
+}
+
+describe(buildingCostsHoldNoCredits.name, () => {
+  it('reports a building cost that names credits', () => {
+    expect(
+      issuesAfter(buildingCostsHoldNoCredits, (config) =>
+        setAt(
+          config,
+          ['buildings', 'buildings', tradeDockIndex(config), 'base_build_cost', 'credits'],
+          500,
+        ),
+      ),
+    ).toEqual([
+      'buildings.json at buildings[8].base_build_cost.credits: credits are for trading only and never a building cost (decision D8, ADR-0008)',
+    ])
+  })
+
+  it('reports a resource named credits, which a cost could then name', () => {
+    expect(
+      issuesAfter(buildingCostsHoldNoCredits, (config) =>
+        setAt(config, ['resources', 'resources', 0, 'id'], 'credits'),
+      ),
+    ).toEqual([
+      'resources.json at resources[0].id: credits are for trading only and never a building cost (decision D8, ADR-0008)',
+    ])
+  })
+})
+
+describe(tradeDockDefined.name, () => {
+  it('finds the Trade Dock of the real config', () => {
+    const config = readRealConfig()
+    expect(
+      config.buildings.buildings[tradeDockIndex(config)]?.operational_rules?.freighter,
+    ).toEqual({ cargo_units: 500, move_speed_units_per_min: 300 })
+  })
+
+  it('reports a config without a building that has a freighter', () => {
+    expect(
+      issuesAfter(tradeDockDefined, (config) =>
+        deleteAt(config, ['buildings', 'buildings', tradeDockIndex(config), 'operational_rules']),
+      ),
+    ).toEqual([
+      'buildings.json at buildings: no building has operational_rules.freighter, so no station could trade (ADR-0009, section 7)',
+    ])
+  })
+
+  it('reports every building with a freighter after the first', () => {
+    expect(
+      issuesAfter(tradeDockDefined, (config) =>
+        setAt(config, ['buildings', 'buildings', 1, 'operational_rules'], {
+          freighter: { cargo_units: 10, move_speed_units_per_min: 10 },
+        }),
+      ),
+    ).toEqual([
+      'buildings.json at buildings[8].operational_rules.freighter: has a freighter, as "storage" has: the Trade Dock must be one building',
+    ])
+  })
+})
+
+describe(tradeDockScalesItsStats.name, () => {
+  /** Path of the Trade Dock's `level_scaling` entry at `index`. */
+  const dockScaling = (config: GameConfig, index: number): PropertyKey[] => [
+    'buildings',
+    'buildings',
+    tradeDockIndex(config),
+    'level_scaling',
+    index,
+  ]
+
+  it('reports two stat names that are the same', () => {
+    expect(
+      issuesAfter(tradeDockScalesItsStats, (config) =>
+        setAt(config, ['hubs', 'commission_rate_stat'], 'max_active_freighters'),
+      ),
+    ).toEqual([
+      'hubs.json at commission_rate_stat: names the same stat as freighter_slot_stat ("max_active_freighters")',
+    ])
+  })
+
+  it('reports a Trade Dock that lacks a stat, or a freighter stat that is not stepped', () => {
+    expect(
+      issuesAfter(tradeDockScalesItsStats, (config) => {
+        setAt(config, ['hubs', 'commission_rate_stat'], 'fee_rate')
+        setAt(config, dockScaling(config, 0), {
+          stat: 'max_active_freighters',
+          base: 1,
+          per_level_add: 1,
+        })
+      }),
+    ).toEqual([
+      'buildings.json at buildings[8].level_scaling: needs "max_active_freighters" (hubs.json freighter_slot_stat) in the stepped form, since it counts freighters',
+      'buildings.json at buildings[8].level_scaling: needs "fee_rate" (hubs.json commission_rate_stat), the commission rate on sales',
+    ])
+  })
+
+  it('reports a Trade Dock with no freighter at level 1', () => {
+    expect(
+      issuesAfter(tradeDockScalesItsStats, (config) =>
+        setAt(config, [...dockScaling(config, 0), 'base'], 0),
+      ),
+    ).toEqual([
+      'buildings.json at buildings[8].level_scaling: "max_active_freighters" is 0 at level 1, so a station with a Trade Dock would have no freighter',
+    ])
+  })
+
+  it.each([
+    ['a multiplier above 1', { stat: 'commission_rate', base: 0.05, per_level_multiplier: 1.01 }],
+    ['a positive addition', { stat: 'commission_rate', base: 0.05, per_level_add: 0.001 }],
+    [
+      'the stepped form',
+      { stat: 'commission_rate', base: 0, per_level_add_every_n_levels: 2, add_value: 1 },
+    ],
+  ])('reports a commission that rises with the level: %s', (_label, scaling) => {
+    expect(
+      issuesAfter(tradeDockScalesItsStats, (config) =>
+        setAt(config, dockScaling(config, 1), scaling),
+      ),
+    ).toEqual([
+      'buildings.json at buildings[8].level_scaling: "commission_rate" rises with the level, and a higher Trade Dock level must never raise the commission (ADR-0009, section 7)',
+    ])
+  })
+
+  it.each([
+    [{ stat: 'commission_rate', base: 1, per_level_multiplier: 0.9 }, '1 at level 1 to'],
+    [{ stat: 'commission_rate', base: -0.01, per_level_add: 0 }, '-0.01 at level 1 to -0.01'],
+    [{ stat: 'commission_rate', base: 0.05, per_level_add: -0.01 }, '0.05 at level 1 to'],
+  ])('reports a commission outside [0, 1) at some level: %o', (scaling, range) => {
+    const issues = issuesAfter(tradeDockScalesItsStats, (config) =>
+      setAt(config, dockScaling(config, 1), scaling),
+    )
+    expect(issues).toHaveLength(1)
+    expect(issues[0]).toContain(`"commission_rate" runs from ${range}`)
+    expect(issues[0]).toContain('outside [0, 1)')
+  })
+
+  it('accepts a commission that stays flat at zero, or falls to exactly zero at max_level', () => {
+    for (const scaling of [
+      { stat: 'commission_rate', base: 0, per_level_multiplier: 1 },
+      { stat: 'commission_rate', base: 0.09, per_level_add: -0.01 },
+    ]) {
+      expect(
+        issuesAfter(tradeDockScalesItsStats, (config) =>
+          setAt(config, dockScaling(config, 1), scaling),
+        ),
+      ).toEqual([])
+    }
+  })
+
+  it('reports a building without a freighter that scales a Trade Dock stat', () => {
+    expect(
+      issuesAfter(tradeDockScalesItsStats, (config) =>
+        setAt(config, ['buildings', 'buildings', 1, 'level_scaling', 1], {
+          stat: 'commission_rate',
+          base: 0.1,
+          per_level_add: 0,
+        }),
+      ),
+    ).toEqual([
+      'buildings.json at buildings[1].level_scaling: scales "commission_rate", a Trade Dock stat of hubs.json, but has no freighter',
     ])
   })
 })

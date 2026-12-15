@@ -1974,7 +1974,8 @@ is what creates trade.
   37 ms at level 10. In config, `power_rules.active_kw` and its scale remain only on the docks,
   the factories keep only the scale, and the reference rules `building-power-keys-match-role`,
   `generators-consume-above-baseline` and `launch-baseline-covers-essential-demand` check the
-  roles, the baseline at most the level 1 generation, and the 61 045 W bound. The repository
+  roles, the baseline at most the level 1 generation, and the 61 045 W bound (64 045 W since the
+  Trade Dock of `P6-07`). The repository
   loads and saves each row's `consumption_remainder`. The launch refusal
   `insufficient_power` (`409`) comes after `storage_full`. A station without a reactor generates
   nothing, so until the starter station of `P2-07` a new player had to build a reactor before the
@@ -3590,6 +3591,24 @@ owner confirmed (D32, point 4).
   freighter stats for a level and the commission rate of a sale, the larger of the level's
   `commission_rate` and `min_commission_rate`. Update the first-hour scenario of `P2-07`
   so that a new player can afford level 1 in the first session.
+- **As built:** `trade_dock` requires storage level 1, costs 70 metals, 10 conductors and 30
+  carbon materials and 150 seconds at level 1, draws 3 kW idle and has a freighter of 500 cargo
+  units at 300 units per minute. Its working stats are one freighter, plus one every two levels,
+  and a commission of 0.06 at level 1 that falls by 0.004 a level, to 0.024 at level 10.
+  `hubs.json` also names the two stats (`freighter_slot_stat`, `commission_rate_stat`), the way
+  `asteroids.json` names `rig_slot_stat`, so no building id is written in code. Three reference
+  rules check the config at boot: `trade-dock-defined` (exactly one building has a freighter),
+  `trade-dock-scales-its-stats` (the dock, and no other building, scales both stats; at least one
+  freighter at level 1; a rate in `[0, 1)` at every level that never rises) and
+  `building-costs-hold-no-credits` (D8, with the id `CREDITS_ID`). The domain functions are in
+  `hub/trade-dock.ts`: `tradeDockRulesFromCatalog`, `stationTradeDockLevel`,
+  `maxActiveFreighters`, `saleCommissionRate` and `tradeDockLevelStats`. The scenario takes a list
+  of targets and builds the Trade Dock after the refinery, within 25 minutes; it also shows that a
+  dock three times as expensive misses that budget. The dock's idle draw raises the bound of the
+  launch power check to 64 045 W (ADR-0007, section 10). `TradeDockPanel` is a stub until `P7-05`.
+  The icon entry (`bld_trade_dock` and its visual description) is in `buildings.json`, but its
+  image is not generated: until `npm run assets:generate` runs with an image provider, the station
+  canvas draws a plain tile for the dock and the build list shows the fallback building icon.
 - **Files:** `gameconfig/buildings.json`, `gameconfig/hubs.json`, `packages/game-config`,
   `packages/domain/src/hub/**`, a `TradeDockPanel` stub, building icon entry, scenario test.
 - **Acceptance:** Schema tests, among them `min_commission_rate` outside `[0, 1)` refused. Table

@@ -144,7 +144,7 @@ Constructing a building and upgrading it cost resources and time, and both grow 
 
 - Trade Dock - sends freighters to the trading hubs and to the Aldrin Cycler - level up: more freighters, lower commission (down to a floor), and from a set level deliveries to planetary contracts (section 7.4)
 
-  > **D22, open.** A station needs a Trade Dock to trade, and the dock provides the freighters and sets the commission ([ADR-0009](adr/0009-hub-markets.md)). The alternative is no building and one freighter for every station.
+  > **D22, built by `P6-07`.** A station needs a Trade Dock to trade, and the dock provides the freighters and sets the commission ([ADR-0009](adr/0009-hub-markets.md), section 7). `buildings.json` gives its freighter (cargo and speed), and at each level the number of freighters that can fly at once and the commission rate on sales, which never rises with the level. The commission of a sale is never below `min_commission_rate` of `hubs.json` (section 7.3). Like every building, it costs resources and time, never credits. It is not part of the starting station, and its first level is cheap enough to build in the first session, after the refinery. The choice is a recommended default that the owner has not confirmed; the alternative is no building and one freighter for every station.
 
 - Radiators - remove the station's heat - level up: more cooling. When the station makes more heat than they remove, the factories slow down. Nothing stops (decision D6)
 

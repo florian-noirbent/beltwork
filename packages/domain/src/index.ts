@@ -279,6 +279,17 @@ export {
   type TripRefusal,
 } from './hub/trip.js'
 export {
+  maxActiveFreighters,
+  saleCommissionRate,
+  stationTradeDockLevel,
+  tradeDockLevelStats,
+  tradeDockRulesFromCatalog,
+  type Freighter,
+  type TradeDockLevelStats,
+  type TradeDockRules,
+  type TradeDockRulesCatalog,
+} from './hub/trade-dock.js'
+export {
   isDeliveryLine,
   type DeliveryLine,
   type TradeLine,
