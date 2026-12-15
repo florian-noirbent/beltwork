@@ -1,7 +1,10 @@
 import { type ReactNode, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuthSession } from '../../features/auth/useAuthSession'
-import { journalBannerTheme } from '../../features/journal/journalBannerPresentation'
+import {
+  journalBannerTagline,
+  journalBannerTheme,
+} from '../../features/journal/journalBannerPresentation'
 import { journalEventTypeLabel } from '../../features/journal/journalEventTypes'
 import { useJournalNotifications } from '../../features/journal/useJournalNotifications'
 import { useStation } from '../../features/station/useStation'
@@ -147,7 +150,7 @@ export function StationLayout({ children }: StationLayoutProps) {
                       {journalEventTypeLabel(notification.eventType)}
                     </span>
                     <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-slate-400">
-                      Completion registered
+                      {journalBannerTagline(notification.importance)}
                     </span>
                   </div>
                   <p className="mt-2 text-sm leading-6 text-slate-100">

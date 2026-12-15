@@ -223,7 +223,8 @@ Files:
 - `JournalNotificationsProvider.tsx`: detects new journal events after each shell refresh and
   queues banners that dismiss themselves
 - `useJournalNotifications.ts`: context access hook
-- `journalBannerPresentation.ts`: banner theme per importance
+- `journalBannerPresentation.ts`: banner theme and tagline per importance (`Needs attention` for a
+  warning, `Completion registered` otherwise)
 - `journalEventTypes.ts`: the label of an event type and the journal page's `event_type` filter
   options, both read from the journal event type registry of `@beltwork/contracts`
   (`JOURNAL_EVENT_TYPE_REGISTRY`); an entry of a type the registry does not know is labelled
