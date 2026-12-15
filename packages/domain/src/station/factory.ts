@@ -1,16 +1,18 @@
 import { evaluateStat } from '../buildings/level-scaling.js'
 import { DomainError } from '../errors.js'
 import type { FactoryBlueprint, FactoryBuildingRules, StationRules } from './rules.js'
+import { PERMILLE } from './permille.js'
 import type { StationBuildingState, StationState } from './state.js'
 
 /** Thousandths in one unit: the scale of the output efficiency and of the remainders. */
 export const PERMILLE_PER_UNIT = 1000
 
 /**
- * The station efficiency factor of ADR-0007 that a cycle uses until Phase 4 computes it: full
- * speed. Roadmap item `P4-04` adds the term of step `station_factor` that fixes it.
+ * The station efficiency factor of full speed, in whole thousandths (ADR-0007, section 7). The start
+ * pass gives a cycle that it starts the duration at this factor, and step `station_factor` of the
+ * same instant (`terms/station-factor.ts`) then fixes the duration at the station's factor.
  */
-export const FULL_STATION_FACTOR = 1
+export const FULL_STATION_PERMILLE = PERMILLE
 
 /**
  * Why a job cannot start its next cycle (ADR-0006, section 5). When both hold, the reason is
@@ -94,24 +96,32 @@ export type FactoryJob =
 /** A status of a factory job. */
 export type FactoryJobStatus = FactoryJob['status']
 
+/** Milliseconds in one second, times the thousandths of the station factor. */
+const MS_PER_SEC_PER_PERMILLE = 1000 * PERMILLE
+
 /**
- * Duration of a cycle (ADR-0006, section 2): `ceil(base_duration_sec * 1000 / (speed * factor))`
- * milliseconds. Rounding up never makes a cycle shorter than the formula.
+ * Duration of a cycle (ADR-0006, section 2, with the factor of ADR-0007, section 7):
+ * `ceil(base_duration_sec * 1000 * 1000 / (speed * station_permille))` milliseconds. Rounding up
+ * never makes a cycle shorter than the formula.
  *
  * @example
- * factoryCycleDurationMs(60, 1.12 ** 2, 1) // 47_832, a refinery at level 3
+ * factoryCycleDurationMs(60, 1.12 ** 2, 1000) // 47_832, a refinery at level 3 at full speed
+ * factoryCycleDurationMs(60, 1, 720) // 83_334, row a of example 1 of ADR-0007
  *
  * @param baseDurationSec The blueprint's `base_duration_sec`, above zero.
  * @param speed The building's speed stat at the cycle's level, above zero.
- * @param stationFactor The station efficiency factor, above zero.
+ * @param stationPermille The station efficiency factor in whole thousandths, above zero.
  * @returns Whole milliseconds, at least 1.
  */
 export function factoryCycleDurationMs(
   baseDurationSec: number,
   speed: number,
-  stationFactor: number,
+  stationPermille: number,
 ): number {
-  return Math.max(1, Math.ceil((baseDurationSec * 1000) / (speed * stationFactor)))
+  return Math.max(
+    1,
+    Math.ceil((baseDurationSec * MS_PER_SEC_PER_PERMILLE) / (speed * stationPermille)),
+  )
 }
 
 /**
@@ -129,24 +139,30 @@ export function factoryOutputPermille(efficiency: number): number {
 }
 
 /**
- * The duration and output efficiency of a cycle of a blueprint in a building at a level, with the
- * station efficiency factor of {@link FULL_STATION_FACTOR}.
+ * The duration and output efficiency of a cycle of a blueprint in a building at a level, at a
+ * station efficiency factor.
+ *
+ * @example
+ * factoryCycleParameters(metalPlating, refinery, 3, FULL_STATION_PERMILLE)
+ * // { durationMs: 47_832, outputPermille: 1040 }
  *
  * @param blueprint The blueprint.
  * @param building The stats of the building type that runs it.
  * @param level The building's level at the cycle start.
+ * @param stationPermille The station efficiency factor at the cycle start, in whole thousandths.
  * @returns The fields of a cycle, without its start.
  */
 export function factoryCycleParameters(
   blueprint: FactoryBlueprint,
   building: FactoryBuildingRules,
   level: number,
+  stationPermille: number,
 ): Omit<FactoryCycle, 'startedAt'> {
   return {
     durationMs: factoryCycleDurationMs(
       blueprint.baseDurationSec,
       evaluateStat(building.speed, level),
-      FULL_STATION_FACTOR,
+      stationPermille,
     ),
     outputPermille: factoryOutputPermille(
       building.efficiency === null ? 1 : evaluateStat(building.efficiency, level),

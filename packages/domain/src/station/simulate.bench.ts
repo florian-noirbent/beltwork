@@ -17,7 +17,10 @@ import type { StationState } from './state.js'
  * gives its storage building a capacity of 10 000 m3: every start checks the capacity (ADR-0007,
  * section 8), and the check never blocks. A reactor and life support burn water the whole time
  * (ADR-0007, section 6), and the assembler takes water as an input, so the fast path burns between
- * every two cycle ends and looks for the dry instant after each of them.
+ * every two cycle ends and looks for the dry instant after each of them. Every start reads the
+ * station efficiency factor (ADR-0007, section 7). Radiators at level 10 dissipate the heat of both
+ * factories at level 10 and the reactor covers their draw, so the factor stays at full speed and
+ * the bench runs the most cycles that the factories can run.
  */
 const START = Date.UTC(2027, 0, 1)
 const THIRTY_DAYS_MS = 30 * 24 * 3_600_000
@@ -88,6 +91,14 @@ function chainedStation(level: number): StationState {
         buildingType: 'storage',
         slotIndex: 6,
         level: 1,
+        upgrade: null,
+        job: null,
+      },
+      {
+        id: 'b-radiators',
+        buildingType: 'radiators',
+        slotIndex: 7,
+        level: 10,
         upgrade: null,
         job: null,
       },

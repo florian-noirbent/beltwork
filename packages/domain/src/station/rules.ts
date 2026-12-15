@@ -2,6 +2,8 @@ import type { DeepReadonly, GameCatalog, LevelScaling } from '@beltwork/game-con
 import { findLevelScaling } from '../buildings/level-scaling.js'
 import type { MiningRig } from '../mining/operation.js'
 import type { MiningRules } from '../mining/phase-ends.js'
+import { efficiencyFloorPermille } from './efficiency.js'
+import type { BuildingActiveHeat, BuildingHeatRules, HeatRules } from './heat.js'
 import type { BuildingPowerRole, BuildingPowerRules, PowerRules } from './power.js'
 import { cubicMetresToWholeCm3, type StorageRules } from './storage.js'
 import {
@@ -37,6 +39,12 @@ export interface FactoryBlueprint {
    * section 4). The building's `power_rules.active_kw_scale_per_level` scales it with the level.
    */
   readonly basePowerKw: number
+  /**
+   * Heat of the building while it runs a cycle of this blueprint, at level 1, in heat units per
+   * second (ADR-0007, section 5). The building's `heat_rules.active_hps_scale_per_level` scales it
+   * with the level.
+   */
+  readonly baseHeatHps: number
 }
 
 /** The level stats of a building type that runs blueprints (ADR-0006, sections 2 and 3). */
@@ -64,6 +72,13 @@ export interface StationRules {
   readonly consumption: ConsumptionRules
   /** Draw and generation of each building type, and the launch check (ADR-0007, sections 4, 10). */
   readonly power: PowerRules
+  /** Heat of each building type and the dissipation stat (ADR-0007, section 5). */
+  readonly heat: HeatRules
+  /**
+   * The efficiency floor in whole thousandths, from `station_constraints.efficiency_floor`
+   * (ADR-0007, section 7): no cycle runs slower than this share of its full speed.
+   */
+  readonly efficiencyFloorPermille: number
   /**
    * Largest number of cycles of a batch job that a start may order (ADR-0006, section 4), from
    * `global_rules.max_batch_cycles` of `blueprints.json`.
@@ -93,8 +108,11 @@ export type StationRulesCatalog = {
  * the power values of every building with its role (`BuildingPowerRole`): a factory runs a
  * blueprint, a rig dock has `operational_rules.rig`, and a generator scales the stat that
  * `station_constraints.power_generation_stat` names (config gives a building at most one role, the
- * reference rule `building-power-keys-match-role`); and the rig it is given with the composition
- * of every asteroid template of `asteroids.json`.
+ * reference rule `building-power-keys-match-role`); the heat values of every building for the
+ * same role (`building-heat-keys-match-role`), the `level_scaling` entry of every building that
+ * scales the stat that `station_constraints.heat_dissipation_stat` names, and
+ * `station_constraints.efficiency_floor` in whole thousandths; and the rig it is given with the
+ * composition of every asteroid template of `asteroids.json`.
  *
  * The rig is a parameter, not read here: the API reads the rig of the mining docks once at boot,
  * with the check that refuses a config without one (`miningDockRigConfig`), and passes it on.
@@ -110,8 +128,9 @@ export type StationRulesCatalog = {
  * @param miningRig The rig of the mining docks.
  * @returns The station rules.
  * @throws Error when a building that runs a blueprint does not scale the speed stat, or a building
- * lacks a power key of its role. The config checks `blueprint-buildings-scale-speed` and
- * `building-power-keys-match-role` refuse such a config at boot, so this is a bug.
+ * lacks a power or heat key of its role. The config checks `blueprint-buildings-scale-speed`,
+ * `building-power-keys-match-role` and `building-heat-keys-match-role` refuse such a config at
+ * boot, so this is a bug.
  */
 export function stationRulesFromCatalog(
   catalog: StationRulesCatalog,
@@ -141,6 +160,7 @@ export function stationRulesFromCatalog(
     })
   }
 
+  const roles = buildingRoleKinds(catalog, new Set(factoryBuildings.keys()))
   return {
     blueprints: new Map(
       blueprints.map((blueprint): [string, FactoryBlueprint] => [
@@ -153,13 +173,18 @@ export function stationRulesFromCatalog(
           baseDurationSec: blueprint.base_duration_sec,
           minBuildingLevel: blueprint.unlock_prereqs.building_level_min,
           basePowerKw: blueprint.base_power_kw,
+          baseHeatHps: blueprint.base_heat_hps,
         },
       ]),
     ),
     factoryBuildings,
     storage: storageRulesFromCatalog(catalog),
     consumption: consumptionRulesFromCatalog(catalog),
-    power: powerRulesFromCatalog(catalog, new Set(factoryBuildings.keys())),
+    power: powerRulesFromCatalog(catalog, roles),
+    heat: heatRulesFromCatalog(catalog, roles),
+    efficiencyFloorPermille: efficiencyFloorPermille(
+      catalog.config.buildings.station_constraints.efficiency_floor,
+    ),
     maxBatchCycles: globalRules.max_batch_cycles,
     mining: {
       rig: {
@@ -194,45 +219,134 @@ function consumptionRulesFromCatalog(catalog: StationRulesCatalog): ConsumptionR
   return consumption
 }
 
+/** The role of a building type (ADR-0007, section 2), which decides its power and its heat. */
+type BuildingRoleKind = BuildingPowerRole['kind']
+
+/**
+ * The role of every building type of the catalog, by building type: a factory runs a blueprint, a
+ * rig dock has `operational_rules.rig`, and a generator scales the stat that
+ * `station_constraints.power_generation_stat` names. Config gives a building at most one role
+ * (`building-power-keys-match-role`), and this reads the first in that order.
+ */
+function buildingRoleKinds(
+  catalog: StationRulesCatalog,
+  factoryTypes: ReadonlySet<string>,
+): ReadonlyMap<string, BuildingRoleKind> {
+  const generationStat = catalog.config.buildings.station_constraints.power_generation_stat
+  return new Map(
+    catalog.config.buildings.buildings.map((building): [string, BuildingRoleKind] => {
+      if (factoryTypes.has(building.id)) {
+        return [building.id, 'factory']
+      }
+      if (building.operational_rules?.rig !== undefined) {
+        return [building.id, 'rig_dock']
+      }
+      if (findLevelScaling(building.level_scaling, generationStat) !== undefined) {
+        return [building.id, 'generator']
+      }
+      return [building.id, 'passive']
+    }),
+  )
+}
+
+/** The error for a building that lacks a config key of its role. */
+function missingRoleKey(buildingId: string, key: string): Error {
+  return new Error(`building ${buildingId} has no ${key}, which its role needs`)
+}
+
 /** The power rules of the catalog: the values of each building type with its role. */
 function powerRulesFromCatalog(
   catalog: StationRulesCatalog,
-  factoryTypes: ReadonlySet<string>,
+  roles: ReadonlyMap<string, BuildingRoleKind>,
 ): PowerRules {
   const constraints = catalog.config.buildings.station_constraints
   const buildings = new Map<string, BuildingPowerRules>()
   for (const building of catalog.config.buildings.buildings) {
     const { idle_kw, active_kw, active_kw_scale_per_level } = building.power_rules
-    const missing = (key: string): Error =>
-      new Error(`building ${building.id} has no ${key}, which its power role needs`)
-    const generation = findLevelScaling(building.level_scaling, constraints.power_generation_stat)
+    const missing = (key: string): Error => missingRoleKey(building.id, key)
     let role: BuildingPowerRole
-    if (factoryTypes.has(building.id)) {
-      if (active_kw_scale_per_level === undefined) {
-        throw missing('power_rules.active_kw_scale_per_level')
+    switch (roles.get(building.id) ?? 'passive') {
+      case 'factory':
+        if (active_kw_scale_per_level === undefined) {
+          throw missing('power_rules.active_kw_scale_per_level')
+        }
+        role = { kind: 'factory', activeScalePerLevel: active_kw_scale_per_level }
+        break
+      case 'rig_dock':
+        if (active_kw === undefined || active_kw_scale_per_level === undefined) {
+          throw missing('power_rules.active_kw or active_kw_scale_per_level')
+        }
+        role = {
+          kind: 'rig_dock',
+          activeKw: active_kw,
+          activeScalePerLevel: active_kw_scale_per_level,
+        }
+        break
+      case 'generator': {
+        const generation = findLevelScaling(
+          building.level_scaling,
+          constraints.power_generation_stat,
+        )
+        const dryKw = building.operational_rules?.dry_power_kw
+        if (generation === undefined || dryKw === undefined) {
+          throw missing('operational_rules.dry_power_kw')
+        }
+        role = { kind: 'generator', generation, dryKw }
+        break
       }
-      role = { kind: 'factory', activeScalePerLevel: active_kw_scale_per_level }
-    } else if (building.operational_rules?.rig !== undefined) {
-      if (active_kw === undefined || active_kw_scale_per_level === undefined) {
-        throw missing('power_rules.active_kw or active_kw_scale_per_level')
-      }
-      role = {
-        kind: 'rig_dock',
-        activeKw: active_kw,
-        activeScalePerLevel: active_kw_scale_per_level,
-      }
-    } else if (generation !== undefined) {
-      const dryKw = building.operational_rules?.dry_power_kw
-      if (dryKw === undefined) {
-        throw missing('operational_rules.dry_power_kw')
-      }
-      role = { kind: 'generator', generation, dryKw }
-    } else {
-      role = { kind: 'passive' }
+      case 'passive':
+        role = { kind: 'passive' }
+        break
     }
     buildings.set(building.id, { idleKw: idle_kw, role })
   }
   return { buildings, launchPowerCheck: constraints.launch_power_check }
+}
+
+/**
+ * The heat rules of the catalog: the values of each building type for its role, and the
+ * dissipation stat of each building type that scales it.
+ */
+function heatRulesFromCatalog(
+  catalog: StationRulesCatalog,
+  roles: ReadonlyMap<string, BuildingRoleKind>,
+): HeatRules {
+  const dissipationStat = catalog.config.buildings.station_constraints.heat_dissipation_stat
+  const buildings = new Map<string, BuildingHeatRules>()
+  const dissipationScaling = new Map<string, DeepReadonly<LevelScaling>>()
+  for (const building of catalog.config.buildings.buildings) {
+    const { idle_hps, active_hps, active_hps_scale_per_level } = building.heat_rules
+    const missing = (key: string): Error => missingRoleKey(building.id, key)
+    let active: BuildingActiveHeat | null
+    switch (roles.get(building.id) ?? 'passive') {
+      case 'factory':
+        if (active_hps_scale_per_level === undefined) {
+          throw missing('heat_rules.active_hps_scale_per_level')
+        }
+        active = { source: 'blueprint', scalePerLevel: active_hps_scale_per_level }
+        break
+      case 'rig_dock':
+      case 'generator':
+        if (active_hps === undefined || active_hps_scale_per_level === undefined) {
+          throw missing('heat_rules.active_hps or active_hps_scale_per_level')
+        }
+        active = {
+          source: 'building',
+          activeHps: active_hps,
+          scalePerLevel: active_hps_scale_per_level,
+        }
+        break
+      case 'passive':
+        active = null
+        break
+    }
+    buildings.set(building.id, { idleHps: idle_hps, active })
+    const dissipation = findLevelScaling(building.level_scaling, dissipationStat)
+    if (dissipation !== undefined) {
+      dissipationScaling.set(building.id, dissipation)
+    }
+  }
+  return { buildings, dissipationScaling }
 }
 
 /**

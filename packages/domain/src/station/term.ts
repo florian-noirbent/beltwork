@@ -96,8 +96,8 @@ export interface StationTerm {
    * working copy.
    *
    * The simulation does not stop at the instants it skips, so the method applies there what every
-   * other term would change as well. The factory fast path runs the start pass itself, and a term
-   * that changes only at the instants it reports changes nothing there. Between the instants, the
+   * other term would change as well. The factory fast path runs the start pass and the station
+   * factor itself, and a term that changes only at the instants it reports changes nothing there. Between the instants, the
    * method applies the continuous part of the terms that `skipAheadAdvances` names, and the
    * simulation runs the continuous part of every other term over the skipped span in one piece,
    * after the skip, so no such other rate may depend on what the skipped instants change.

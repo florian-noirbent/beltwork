@@ -5,11 +5,13 @@ import type { FactoryBlueprint, StationRules } from '../station/rules.js'
  * the ones its worked examples use, of the storage, water and power values at the date of
  * ADR-0007 (unit volumes in cm3, the capacity of storage, 60 m3 plus 40 m3 per level, the water
  * burn of the reactor and life support, and the draw and generation of every building, with the
- * working baseline of 80 kW and the launch check on), and of the mining rig and two asteroid
+ * working baseline of 80 kW and the launch check on, and the heat of every building with the
+ * radiators' dissipation and the working floor of 0.25), and of the mining rig and two asteroid
  * compositions at the date of roadmap item `P5-09`. The domain may not load the config, so the
  * tests keep these copies; `apps/api/src/game-config-factory.test.ts`,
- * `apps/api/src/game-config-storage.test.ts` and `apps/api/src/game-config-power.test.ts` check the
- * worked examples against the real config through `stationRulesFromCatalog`.
+ * `apps/api/src/game-config-storage.test.ts`, `apps/api/src/game-config-power.test.ts` and
+ * `apps/api/src/game-config-heat.test.ts` check the worked examples against the real config through
+ * `stationRulesFromCatalog`.
  */
 const blueprints: readonly FactoryBlueprint[] = [
   {
@@ -20,6 +22,7 @@ const blueprints: readonly FactoryBlueprint[] = [
     baseDurationSec: 60,
     minBuildingLevel: 1,
     basePowerKw: 16,
+    baseHeatHps: 1.6,
   },
   {
     id: 'refine_polymer_parts',
@@ -29,6 +32,7 @@ const blueprints: readonly FactoryBlueprint[] = [
     baseDurationSec: 62,
     minBuildingLevel: 1,
     basePowerKw: 15,
+    baseHeatHps: 1.3,
   },
   {
     id: 'refine_coolant_cells',
@@ -41,6 +45,7 @@ const blueprints: readonly FactoryBlueprint[] = [
     baseDurationSec: 90,
     minBuildingLevel: 2,
     basePowerKw: 18,
+    baseHeatHps: 1.9,
   },
   {
     id: 'assemble_emergency_coolant_pack',
@@ -53,6 +58,7 @@ const blueprints: readonly FactoryBlueprint[] = [
     baseDurationSec: 95,
     minBuildingLevel: 1,
     basePowerKw: 20,
+    baseHeatHps: 1.8,
   },
   {
     id: 'assemble_station_parts',
@@ -66,6 +72,7 @@ const blueprints: readonly FactoryBlueprint[] = [
     baseDurationSec: 180,
     minBuildingLevel: 2,
     basePowerKw: 28,
+    baseHeatHps: 2.4,
   },
 ]
 
@@ -139,6 +146,28 @@ export const testStationRules: StationRules = {
     ]),
     launchPowerCheck: true,
   },
+  heat: {
+    buildings: new Map([
+      [
+        'fusion_reactor',
+        { idleHps: 0.8, active: { source: 'building', activeHps: 2.2, scalePerLevel: 1.12 } },
+      ],
+      ['storage', { idleHps: 0.1, active: null }],
+      ['life_support', { idleHps: 0.4, active: null }],
+      ['scanner_survey', { idleHps: 0.3, active: null }],
+      ['refinery', { idleHps: 0.5, active: { source: 'blueprint', scalePerLevel: 1.1 } }],
+      ['assembler', { idleHps: 0.6, active: { source: 'blueprint', scalePerLevel: 1.11 } }],
+      [
+        'mining_docks',
+        { idleHps: 0.4, active: { source: 'building', activeHps: 1.9, scalePerLevel: 1.1 } },
+      ],
+      ['radiators', { idleHps: 0, active: null }],
+    ]),
+    dissipationScaling: new Map([
+      ['radiators', { stat: 'heat_dissipation_hps', base: 3.6, per_level_multiplier: 1.18 }],
+    ]),
+  },
+  efficiencyFloorPermille: 250,
   mining: {
     rig: { cargoUnits: 600, moveSpeedUnitsPerMin: 300, miningSpeedUnitsPerMin: 60 },
     compositions: new Map([
@@ -146,4 +175,16 @@ export const testStationRules: StationRules = {
       ['icy_rare', { water: 0.65, conductors: 0.15, metals: 0.1, carbon_materials: 0.1 }],
     ]),
   },
+}
+
+/**
+ * {@link testStationRules} with an efficiency floor of 1, so that every cycle runs at full speed
+ * whatever the station's power and heat (ADR-0007, section 7). The tests of the factory mechanics
+ * of ADR-0006 use it, since its worked examples come before the station factor and their stations
+ * have no radiators, and so do the storage and water tests, whose cycles take the durations of
+ * ADR-0006.
+ */
+export const fullSpeedStationRules: StationRules = {
+  ...testStationRules,
+  efficiencyFloorPermille: 1000,
 }

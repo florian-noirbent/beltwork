@@ -25,9 +25,16 @@ import { buildTestServerWithServices } from '../test/testServer.js'
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
 const HOUR_MS = 3_600_000
+const DAY_MS = 24 * HOUR_MS
 const START_MS = TEST_CLOCK_START.getTime()
 const REFINERY_SLOT = 3
 const ASSEMBLER_SLOT = 4
+/**
+ * A cycle of Metal Plating at refinery level 1. The stations built here have no reactor and no
+ * radiators, so they run their cycles at the efficiency floor of 0.25 (ADR-0007, section 7, row e
+ * of example 1): four times the blueprint's 60 seconds.
+ */
+const METAL_PLATING_MS = 4 * 60_000
 const unknownUuid = '00000000-0000-4000-8000-0000000000ff'
 
 type Pilot = { cookie: string; stationId: string }
@@ -141,7 +148,7 @@ describe('production routes', () => {
 
       expect(response.statusCode, response.body).toBe(200)
       const snapshot = response.json<StationSnapshotResponse>()
-      // Level 1: a speed of 1, so the cycle lasts the blueprint's 60 seconds.
+      // Level 1: a speed of 1, so the cycle lasts the blueprint's 60 seconds at full speed.
       expect(jobOf(snapshot, pilot.refineryId)).toEqual({
         blueprint_id: 'refine_metal_plates',
         status: 'running',
@@ -149,7 +156,7 @@ describe('production routes', () => {
         target_cycles: null,
         cycles_completed: 0,
         cycle_started_at: TEST_CLOCK_START.toISOString(),
-        cycle_finish_at: new Date(START_MS + 60_000).toISOString(),
+        cycle_finish_at: new Date(START_MS + METAL_PLATING_MS).toISOString(),
       })
       expect(amountOf(snapshot, 'metals')).toBe(40)
       expect(await readStation(app, pilot)).toEqual(snapshot)
@@ -230,7 +237,7 @@ describe('production routes', () => {
         blueprint_id: 'refine_metal_plates',
         mode: 'continuous',
       })
-      clock.advance(90_000)
+      clock.advance(1.5 * METAL_PLATING_MS)
 
       const response = await stopProduction(app, pilot, pilot.refineryId)
 
@@ -261,7 +268,7 @@ describe('production routes', () => {
       mode: 'batch',
       batch_count: 2,
     })
-    clock.advance(2 * 60_000)
+    clock.advance(2 * METAL_PLATING_MS)
     expect(jobOf(await readStation(app, pilot), pilot.refineryId)?.status).toBe('completed')
 
     const response = await stopProduction(app, pilot, pilot.refineryId)
@@ -314,13 +321,14 @@ describe('production routes', () => {
   )
 
   it.runIf(runDbTests)(
-    'settles 8 hours offline to the domain result, with the worker stopped',
+    'settles a day offline to the domain result, with the worker stopped',
     async () => {
       await clearTestDatabase()
       const { app, services, clock } = buildApp()
       const pilot = await refineryPilot(app)
       const assemblerId = await place(pilot, 'assembler', ASSEMBLER_SLOT)
-      // Carbon for 250 refinery cycles (about 4.3 hours), feeding a batch of 60 coolant packs.
+      // Carbon for 250 refinery cycles (about 17 hours at the floor), feeding a batch of 60 coolant
+      // packs.
       await setAmount(pilot, 'carbon_materials', 2_500)
       await setAmount(pilot, 'water', 1_000)
       await startProduction(app, pilot, pilot.refineryId, {
@@ -339,12 +347,12 @@ describe('production routes', () => {
       const expected = simulateStation(
         started,
         started.lastSimulatedAt,
-        started.lastSimulatedAt + 8 * HOUR_MS,
+        started.lastSimulatedAt + DAY_MS,
         testGameConfig.stationRules,
       ).state
 
       // No event is processed: the read settles the station on its own.
-      clock.advance(8 * HOUR_MS)
+      clock.advance(DAY_MS)
       const snapshot = await readStation(app, pilot)
 
       expect(new Map(snapshot.inventory.map((line) => [line.resource_key, line.amount]))).toEqual(
@@ -363,7 +371,7 @@ describe('production routes', () => {
       expect(amountOf(snapshot, 'polymer_parts')).toBe(250 * 7 - 60 * 6)
       expect(await loadStation(services, pilot.stationId)).toEqual({
         ...expected,
-        lastSimulatedAt: START_MS + 8 * HOUR_MS,
+        lastSimulatedAt: START_MS + DAY_MS,
       })
     },
   )
@@ -389,7 +397,7 @@ describe('production routes', () => {
             eq(domainEvents.eventType, STATION_WAKE_EVENT_TYPE),
           ),
         )
-      expect(wakes).toEqual([{ dueAt: new Date(START_MS + 60_000) }])
+      expect(wakes).toEqual([{ dueAt: new Date(START_MS + METAL_PLATING_MS) }])
     },
   )
 

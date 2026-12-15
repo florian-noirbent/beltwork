@@ -348,6 +348,11 @@ describe('settleStation', () => {
       throw new Error('refine_metal_plates has no input or no output line')
     }
     const DURATION_MS = 60_000
+    /**
+     * A cycle that starts on these stations, which have no reactor and no radiators, runs at the
+     * efficiency floor of 0.25 (ADR-0007, section 7, row e of example 1): four times as long.
+     */
+    const FLOOR_DURATION_MS = 4 * DURATION_MS
 
     /**
      * A station whose refinery in slot 3 has a job running a cycle from `T0`, with an idle storage
@@ -445,11 +450,11 @@ describe('settleStation', () => {
       expect(settled?.state.buildings[1]?.job).toMatchObject({
         status: 'running',
         targetCycles: 1,
-        cycle: { startedAt: T0 + 1_000, durationMs: DURATION_MS },
+        cycle: { startedAt: T0 + 1_000, durationMs: FLOOR_DURATION_MS },
       })
       expect(settled?.state.inventory.get(input.resourceKey)).toBe(0)
       expect(store.station).toBe(settled?.state)
-      expect(settled?.nextChangeAt).toBe(T0 + 1_000 + DURATION_MS)
+      expect(settled?.nextChangeAt).toBe(T0 + 1_000 + FLOOR_DURATION_MS)
     })
 
     it('starts a blocked job at the instant a returning rig brings its inputs home', async () => {

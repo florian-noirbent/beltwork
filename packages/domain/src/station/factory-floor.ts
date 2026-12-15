@@ -1,15 +1,22 @@
 import { consumeCheckedStock, MILLIONTHS_PER_UNIT, toQuantity, type Quantity } from '../quantity.js'
+import { evaluateStat } from '../buildings/level-scaling.js'
+import { stationFactorPermille } from './efficiency.js'
 import {
   cycleOutput,
+  factoryCycleDurationMs,
   factoryCycleParameters,
   factoryJobRules,
   factoryStartBlocker,
+  FULL_STATION_PERMILLE,
   type FactoryBlockedReason,
   type FactoryCycle,
   type FactoryJob,
 } from './factory.js'
+import { buildingDissipationMhps, buildingHeatMhps } from './heat.js'
+import { coveragePermille } from './permille.js'
+import { buildingDrawW, buildingGenerationW, isBuildingActive } from './power.js'
 import type { FactoryBlueprint, FactoryBuildingRules, RecipeLine, StationRules } from './rules.js'
-import type { StationBuildingState, StationState } from './state.js'
+import { stationRigsAway, type StationBuildingState, type StationState } from './state.js'
 import { exceedsCapacity, storageCapacityCm3, unitVolumeCm3, type StorageRules } from './storage.js'
 import { burnRates, consumptionChangeAfterMs, dryAfterMs, type BurningStock } from './water.js'
 
@@ -39,9 +46,53 @@ interface FloorJob {
   cyclesCompleted: number
   /** Remainder of each output line, in the order of `blueprint.outputs`. */
   readonly remainders: number[]
-  /** Duration and output efficiency of a cycle at the building's level, computed once. */
+  /**
+   * Duration at full speed and output efficiency of a cycle at the building's level, computed
+   * once.
+   */
   cycleParameters: Omit<FactoryCycle, 'startedAt'> | null
   changed: boolean
+}
+
+/** What one building draws, produces in heat and generates in one of its states. */
+interface FloorLoad {
+  /** Draw in whole watts. */
+  readonly drawW: number
+  /** Heat produced in whole mhps. */
+  readonly heatMhps: number
+  /** Generation in whole watts. */
+  readonly generationW: number
+}
+
+/** A built generator: the resources it consumes, by index, and its load in each state. */
+interface FloorGenerator {
+  readonly resources: readonly number[]
+  readonly supplied: FloorLoad
+  readonly dry: FloorLoad
+}
+
+/**
+ * The loads of a station that decide its efficiency factor (ADR-0007, sections 4 and 5), split by
+ * what can change on the floor: a job's building is active while its cycle runs, and a generator
+ * while what it consumes is not dry. The state of every other building depends only on levels and
+ * on the rigs away, which no factory step changes.
+ */
+interface FloorLoads {
+  /** The sum of the loads of every building that is neither a job's building nor a generator. */
+  readonly fixed: FloorLoad
+  /** Dissipation of the station in whole mhps. */
+  readonly dissipationMhps: number
+  /** The idle and the active load of each job's building, in the order of the floor's jobs. */
+  readonly jobs: readonly { readonly idle: FloorLoad; readonly active: FloorLoad }[]
+  /** Every built generator. */
+  readonly generators: readonly FloorGenerator[]
+  /**
+   * Whether the factor is full speed whenever every generator is supplied: with each job's building
+   * in the state that draws the most and produces the most heat, and each generator supplied, power
+   * and heat are still covered. The factor only rises when draw or heat falls or generation rises,
+   * so while the generators are supplied the floor then needs no factor at all.
+   */
+  readonly fullWhileSupplied: boolean
 }
 
 /** A resource that the station burns, as the floor holds it: its index and its rate. */
@@ -70,6 +121,11 @@ interface FloorBurn {
  * start pass checks the capacity on the amounts it holds (ADR-0007, section 8). The capacity
  * depends only on building levels, which no factory step changes, so it is computed once when the
  * floor opens.
+ *
+ * For the fast path the floor also applies the station factor of a start (`applyStationFactor`,
+ * ADR-0007, section 7). The loads it reads depend on levels and on the rigs away, which no factory
+ * step changes, except for the state of each job's building and the supply of each generator, so
+ * it computes them once, the first time it needs a factor, and then only sums them.
  *
  * Nothing outside the factory terms holds a floor, so its mutability never leaks: a rule still
  * returns a new `StationState` and never changes one in place.
@@ -112,10 +168,12 @@ export class FactoryFloor {
   private consumptionChange: number | null | undefined = undefined
   /** Whether each resource index is burned. */
   private readonly burned: boolean[] = []
+  /** The loads of the station factor, computed the first time a factor is needed. */
+  private loads: FloorLoads | null = null
 
   private constructor(
     private readonly state: StationState,
-    rules: StationRules,
+    private readonly rules: StationRules,
   ) {
     this.storage = rules.storage
     this.at = state.lastSimulatedAt
@@ -224,6 +282,7 @@ export class FactoryFloor {
           job.blueprint,
           job.buildingRules,
           job.building.level,
+          FULL_STATION_PERMILLE,
         )
         job.cycleStartedAt = at
         job.cycleDurationMs = job.cycleParameters.durationMs
@@ -237,6 +296,141 @@ export class FactoryFloor {
         job.blockedReason = reason
         job.changed = true
       }
+    }
+  }
+
+  /**
+   * Step 4 of an instant, the station factor (ADR-0007, section 7): every cycle that the start pass
+   * started at `at` at full speed takes the duration at the station efficiency factor of the
+   * floor after the start pass. It is the step of the station factor term
+   * (`terms/station-factor.ts`) on the floor, for the fast path, and gives the factor that
+   * `stationEfficiency` gives on the state: the floor counts the same loads, with each job's
+   * building active while its cycle runs and each generator supplied while what it consumes is not
+   * dry.
+   *
+   * The fast path calls it right after `startPass(at)`, so every cycle that started at `at` has
+   * the duration at full speed, and nothing is left to do when the factor is full.
+   *
+   * @param at The instant being applied.
+   */
+  applyStationFactor(at: number): void {
+    this.loads ??= this.computeLoads()
+    if (this.loads.fullWhileSupplied && this.loads.generators.every(this.isSupplied)) {
+      return
+    }
+    let permille: number | null = null
+    for (const job of this.jobs) {
+      if (job.status !== 'running' || job.cycleStartedAt !== at) {
+        continue
+      }
+      permille ??= this.stationPermille()
+      if (permille === FULL_STATION_PERMILLE) {
+        return
+      }
+      job.cycleDurationMs = factoryCycleDurationMs(
+        job.blueprint.baseDurationSec,
+        evaluateStat(job.buildingRules.speed, job.building.level),
+        permille,
+      )
+      job.cycleEnd = at + job.cycleDurationMs
+      job.changed = true
+    }
+  }
+
+  /** The station efficiency factor of the floor's jobs and amounts, in whole thousandths. */
+  private stationPermille(): number {
+    const loads = (this.loads ??= this.computeLoads())
+    let { drawW, heatMhps, generationW } = loads.fixed
+    for (let index = 0; index < this.jobs.length; index += 1) {
+      const jobLoads = loads.jobs[index]
+      const load = this.jobs[index]?.status === 'running' ? jobLoads?.active : jobLoads?.idle
+      drawW += load?.drawW ?? 0
+      heatMhps += load?.heatMhps ?? 0
+    }
+    for (const generator of loads.generators) {
+      const load = this.isSupplied(generator) ? generator.supplied : generator.dry
+      drawW += load.drawW
+      heatMhps += load.heatMhps
+      generationW += load.generationW
+    }
+    return stationFactorPermille(
+      coveragePermille(generationW, drawW),
+      coveragePermille(loads.dissipationMhps, heatMhps),
+      this.rules.efficiencyFloorPermille,
+    )
+  }
+
+  /**
+   * Whether a generator is supplied: every resource it consumes has fuel, whole units or a
+   * consumption remainder (ADR-0007, section 6).
+   */
+  private readonly isSupplied = (generator: FloorGenerator): boolean => {
+    for (const resource of generator.resources) {
+      if ((this.amounts[resource] ?? 0) === 0 && (this.remainders.get(resource) ?? 0) === 0) {
+        return false
+      }
+    }
+    return true
+  }
+
+  /** The loads of the station factor, from the buildings of the state and the floor's jobs. */
+  private computeLoads(): FloorLoads {
+    const { rules } = this
+    const loadOf = (building: StationBuildingState, active: boolean): FloorLoad => ({
+      drawW: buildingDrawW(building, rules, active),
+      heatMhps: buildingHeatMhps(building, rules, active),
+      generationW: buildingGenerationW(building, rules, active),
+    })
+    const rigsAway = stationRigsAway(this.state)
+    const fixed = { drawW: 0, heatMhps: 0, generationW: 0 }
+    let dissipationMhps = 0
+    const generators: FloorGenerator[] = []
+    for (const building of this.state.buildings) {
+      dissipationMhps += buildingDissipationMhps(building, rules)
+      if (building.job !== null) {
+        continue
+      }
+      if (
+        building.level >= 1 &&
+        rules.power.buildings.get(building.buildingType)?.role.kind === 'generator'
+      ) {
+        generators.push({
+          resources: (rules.consumption.get(building.buildingType) ?? []).map(({ resourceKey }) =>
+            this.indexOf(resourceKey),
+          ),
+          supplied: loadOf(building, true),
+          dry: loadOf(building, false),
+        })
+        continue
+      }
+      const load = loadOf(building, isBuildingActive(building, this.state, rules, rigsAway))
+      fixed.drawW += load.drawW
+      fixed.heatMhps += load.heatMhps
+      fixed.generationW += load.generationW
+    }
+    const jobs = this.jobs.map((job) => ({
+      idle: loadOf(job.building, false),
+      active: loadOf(job.building, true),
+    }))
+    const worst = { ...fixed }
+    for (const { idle, active } of jobs) {
+      worst.drawW += Math.max(idle.drawW, active.drawW)
+      worst.heatMhps += Math.max(idle.heatMhps, active.heatMhps)
+      worst.generationW += Math.min(idle.generationW, active.generationW)
+    }
+    for (const { supplied } of generators) {
+      worst.drawW += supplied.drawW
+      worst.heatMhps += supplied.heatMhps
+      worst.generationW += supplied.generationW
+    }
+    return {
+      fixed,
+      dissipationMhps,
+      jobs,
+      generators,
+      fullWhileSupplied:
+        coveragePermille(worst.generationW, worst.drawW) === FULL_STATION_PERMILLE &&
+        coveragePermille(dissipationMhps, worst.heatMhps) === FULL_STATION_PERMILLE,
     }
   }
 

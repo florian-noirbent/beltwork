@@ -26,9 +26,9 @@ function earliestCycleEnd(state: StationState): number | null {
  * until the start pass of the same instant (`factoryStartPassTerm`) starts its next cycle or
  * blocks it.
  *
- * Its fast path, `skipAhead`, replays a run of cycle ends with the start pass at each of them on one
- * working copy (`FactoryFloor`), the same code as the per-instant path without a new state per
- * instant. Between two cycle ends it burns what the station consumes (`FactoryFloor.burnTo`), the
+ * Its fast path, `skipAhead`, replays a run of cycle ends with the start pass and the station
+ * factor at each of them on one working copy (`FactoryFloor`), the same code as the per-instant
+ * path for the cycle ends and the start pass, without a new state per instant. Between two cycle ends it burns what the station consumes (`FactoryFloor.burnTo`), the
  * continuous part of the water term (`skipAheadAdvances`), so the state it returns is the state at
  * the last cycle end it applied. It stops before any instant of another term: the upgrade
  * completions, the mining phase ends and the trade trip arrivals and returns, whose instants do not
@@ -66,6 +66,7 @@ export const factoryCycleEndTerm: StationTerm = {
       floor.burnTo(at)
       floor.completeCyclesAt(at)
       floor.startPass(at)
+      floor.applyStationFactor(at)
     }
     return { state: floor.toState(), journal: [] }
   },

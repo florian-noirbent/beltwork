@@ -1,9 +1,10 @@
 import type { DeepReadonly, LevelScaling } from '@beltwork/game-config'
 import { evaluateStat } from '../buildings/level-scaling.js'
 import { factoryJobRules } from './factory.js'
+import { coveragePermille } from './permille.js'
 import type { StationRules } from './rules.js'
 import { stationRigsAway, type StationBuildingState, type StationState } from './state.js'
-import { isBuildingSupplied } from './water.js'
+import { isBuildingSupplied, type FuelHolder } from './water.js'
 
 /**
  * Power (ADR-0007, sections 2 to 4 and 10): what a station generates and what its buildings draw,
@@ -14,9 +15,6 @@ import { isBuildingSupplied } from './water.js'
 
 /** Watts in one kilowatt: config gives power in kW, the rules count whole watts. */
 export const WATTS_PER_KILOWATT = 1000
-
-/** Thousandths in one: the scale of the power factor. */
-const PERMILLE = 1000
 
 /**
  * What decides the draw and the generation of a building type (ADR-0007, section 2).
@@ -81,73 +79,136 @@ export function wholeWatts(kilowatts: number): number {
   return Math.round(kilowatts * WATTS_PER_KILOWATT)
 }
 
-/** An active value in kW scaled to a level: `kw * scalePerLevel ^ (level - 1)`. */
-function scaledToLevel(kilowatts: number, scalePerLevel: number, level: number): number {
-  return kilowatts * scalePerLevel ** (level - 1)
+/**
+ * An active value scaled to a level: `value * scalePerLevel ^ (level - 1)` (ADR-0007, sections 4
+ * and 5). The heat rules scale their active heat the same way.
+ *
+ * @param value The value at level 1, in kW or in heat units per second.
+ * @param scalePerLevel The factor per level above 1.
+ * @param level The building's level, at least 1.
+ * @returns The value at the level, not rounded.
+ */
+export function scaledToLevel(value: number, scalePerLevel: number, level: number): number {
+  return value * scalePerLevel ** (level - 1)
 }
 
 /**
- * The draw of one building of a station, in whole watts (ADR-0007, section 4). A building under
- * construction draws nothing. An active draw replaces the idle draw: a factory is active while its
- * job runs a cycle, and a rig dock while `rigsAway` is above 0. A building whose upgrade is running
+ * Whether a building is in its active state at the instant of a station's state (ADR-0007,
+ * section 2): a factory while its job runs a cycle, a rig dock while at least one of the station's
+ * rigs is away, and a generator while it is supplied with what it consumes. Any other building, a
+ * building under construction and a building of a type that the power rules do not know are idle.
+ * The state decides both the draw and the heat of a building (`heat.ts`).
+ *
+ * @example
+ * // The mining docks while a rig is away.
+ * isBuildingActive(docks, station, rules, stationRigsAway(station)) // true
+ *
+ * @param building A building of the station.
+ * @param station The station, or any value with its inventory and remainders, for the supply of a
+ *   generator.
+ * @param rules The station rules.
+ * @param rigsAway The rigs of the station that are away.
+ * @returns `true` when the building is active.
+ */
+export function isBuildingActive(
+  building: StationBuildingState,
+  station: FuelHolder,
+  rules: StationRules,
+  rigsAway: number,
+): boolean {
+  const role = rules.power.buildings.get(building.buildingType)?.role
+  if (building.level < 1 || role === undefined) {
+    return false
+  }
+  switch (role.kind) {
+    case 'factory':
+      return building.job?.status === 'running'
+    case 'rig_dock':
+      return rigsAway > 0
+    case 'generator':
+      return isBuildingSupplied(station, building.buildingType, rules.consumption)
+    case 'passive':
+      return false
+  }
+}
+
+/**
+ * The draw of one building in a state, in whole watts (ADR-0007, section 4). A building under
+ * construction draws nothing. An active draw replaces the idle draw: an active factory draws the
+ * `base_power_kw` of its job's blueprint scaled to its level, an active rig dock its scaled
+ * `active_kw`, and a generator its idle draw in both states. A building whose upgrade is running
  * draws at its current level.
  *
  * @example
- * // A refinery at level 1 running Metal Plating (16 kW).
- * buildingDrawW(refinery, rules, stationRigsAway(station)) // 16_000
+ * // A refinery at level 1 whose job runs Metal Plating (16 kW).
+ * buildingDrawW(refinery, rules, true) // 16_000
+ * buildingDrawW(refinery, rules, false) // 5_000
  *
- * @param building A building of the station.
+ * @param building A building of the station. An active factory must have a job.
  * @param rules The station rules.
- * @param rigsAway The rigs of the station that are away.
+ * @param active Whether the building is active (`isBuildingActive`).
  * @returns Whole watts.
- * @throws DomainError `invalid_station_state` when a running job's blueprint is one the rules do
- *   not run in the building (see `removeUnrunnableFactoryJobs`).
+ * @throws DomainError `invalid_station_state` when the job's blueprint is one the rules do not run
+ *   in the building (see `removeUnrunnableFactoryJobs`).
+ * @throws Error when an active factory has no job, which is a bug of the caller.
  */
 export function buildingDrawW(
   building: StationBuildingState,
   rules: StationRules,
-  rigsAway: number,
+  active: boolean,
 ): number {
   const power = rules.power.buildings.get(building.buildingType)
   if (building.level < 1 || power === undefined) {
     return 0
   }
   const { role } = power
-  if (role.kind === 'factory' && building.job?.status === 'running') {
-    const { blueprint } = factoryJobRules(building, building.job, rules)
+  if (active && role.kind === 'factory') {
+    const { blueprint } = factoryJobRules(building, activeFactoryJob(building), rules)
     return wholeWatts(
       scaledToLevel(blueprint.basePowerKw, role.activeScalePerLevel, building.level),
     )
   }
-  if (role.kind === 'rig_dock' && rigsAway > 0) {
+  if (active && role.kind === 'rig_dock') {
     return wholeWatts(scaledToLevel(role.activeKw, role.activeScalePerLevel, building.level))
   }
   return wholeWatts(power.idleKw)
 }
 
 /**
- * The generation of one building of a station, in whole watts (ADR-0007, section 4): for a built
- * generator, the generation stat at its level while it is supplied with what it consumes, and its
- * dry baseline while it is not. Any other building, and a generator under construction, generates
- * nothing.
+ * The job of a factory that is active, for the figures of its blueprint.
+ *
+ * @throws Error when the factory has no job: only a factory with a job can be active.
+ */
+export function activeFactoryJob(
+  building: StationBuildingState,
+): NonNullable<StationBuildingState['job']> {
+  if (building.job === null) {
+    throw new Error(`the factory ${building.id} has no job, so it cannot be active`)
+  }
+  return building.job
+}
+
+/**
+ * The generation of one building in a state, in whole watts (ADR-0007, section 4): for a built
+ * generator, the generation stat at its level while it is active (supplied with what it consumes),
+ * and its dry baseline while it is idle. Any other building, and a generator under construction,
+ * generates nothing.
  *
  * @param building A building of the station.
- * @param station The station, for the fuel of what the building consumes.
  * @param rules The station rules.
+ * @param active Whether the building is active (`isBuildingActive`).
  * @returns Whole watts.
  */
 export function buildingGenerationW(
   building: StationBuildingState,
-  station: StationState,
   rules: StationRules,
+  active: boolean,
 ): number {
   const role = rules.power.buildings.get(building.buildingType)?.role
   if (building.level < 1 || role?.kind !== 'generator') {
     return 0
   }
-  return isBuildingSupplied(station, building.buildingType, rules.consumption)
-    ? wholeWatts(evaluateStat(role.generation, building.level))
-    : wholeWatts(role.dryKw)
+  return active ? wholeWatts(evaluateStat(role.generation, building.level)) : wholeWatts(role.dryKw)
 }
 
 /**
@@ -167,8 +228,9 @@ export function stationPowerBalance(station: StationState, rules: StationRules):
   let generationW = 0
   let demandW = 0
   for (const building of station.buildings) {
-    generationW += buildingGenerationW(building, station, rules)
-    demandW += buildingDrawW(building, rules, rigsAway)
+    const active = isBuildingActive(building, station, rules, rigsAway)
+    generationW += buildingGenerationW(building, rules, active)
+    demandW += buildingDrawW(building, rules, active)
   }
   return { generationW, demandW }
 }
@@ -184,10 +246,7 @@ export function stationPowerBalance(station: StationState, rules: StationRules):
  * @returns A whole number from 0 to 1000.
  */
 export function powerPermille(balance: PowerBalance): number {
-  if (balance.demandW === 0) {
-    return PERMILLE
-  }
-  return Math.min(PERMILLE, Math.floor((PERMILLE * balance.generationW) / balance.demandW))
+  return coveragePermille(balance.generationW, balance.demandW)
 }
 
 /**
@@ -204,7 +263,11 @@ export function essentialDemandWithNewRigW(station: StationState, rules: Station
   let demandW = 0
   for (const building of station.buildings) {
     if (rules.power.buildings.get(building.buildingType)?.role.kind !== 'factory') {
-      demandW += buildingDrawW(building, rules, rigsAway)
+      demandW += buildingDrawW(
+        building,
+        rules,
+        isBuildingActive(building, station, rules, rigsAway),
+      )
     }
   }
   return demandW

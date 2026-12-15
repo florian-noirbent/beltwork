@@ -7,7 +7,7 @@ import {
   storageBuilding,
 } from '../test-support/factory-jobs.js'
 import { quantityMap } from '../test-support/quantity-map.js'
-import { testStationRules as rules } from '../test-support/station-rules.js'
+import { fullSpeedStationRules as rules } from '../test-support/station-rules.js'
 import type { FactoryJob } from './factory.js'
 import { startFactoryJob, stopFactoryJob, type FactoryJobOrder } from './production.js'
 import { runStartPass } from './simulate.js'
