@@ -53,7 +53,9 @@ rule adds no event type.
   job, so that nothing is lost and settling stays split-invariant.
 - D6 and D7 (closed by ADR-0007 in `P4-01`): a power or heat deficit slows factories and never stops
   them, and above storage capacity factories pause while deliveries still arrive.
-- GDD section 6.2: the refinery levels up for efficiency, the assembler for speed.
+- GDD section 6.2, before this record: the refinery levels up for efficiency, the assembler for
+  speed. The config gives the refinery both stats, and this record applies both (the GDD line is
+  updated with it).
 
 ### What is planned
 
@@ -189,7 +191,9 @@ A blocked job tries again at every later instant at which the station changes (s
 starts as soon as its cycle can start. Between two such instants the inventory does not grow, so no
 start blocked by `missing_inputs` can be missed. Storage use can fall between two instants, through
 the continuous water consumption of ADR-0007. Whether that fall creates an instant at which a job
-blocked by `storage_full` retries is left to ADR-0007.
+blocked by `storage_full` retries is left to ADR-0007. Either way the retry must happen at an
+instant that the simulation computes from the state, never at an instant that exists only because
+a settle ran then: otherwise the result would depend on when the station is settled.
 
 ### 6. Deterministic order at one instant
 
@@ -219,7 +223,12 @@ contention always resolves the same way.
 **Commands.** A command is applied at the settle instant (ADR-0003, section 2), after the
 simulation has brought the station to it. Every command that changes the inventory, a level or a
 job then runs the start pass and step 4 again at the same instant. Starting a job, stopping one or
-cancelling a construction with its refund may therefore let a blocked job start at once. As a result, a stored station state never holds a blocked job that could start.
+cancelling a construction with its refund may therefore let a blocked job start at once. As a
+result, a stored station state never holds a blocked job that could start.
+
+The same holds for an event handler that changes the inventory as step 4 of its settle instead of
+inside `simulateStation`. Until `P5-09` makes mining part of the simulation, the handler of a
+returning rig credits the cargo in that way, so it runs the start pass like a command.
 
 ### 7. Commands on a job
 
@@ -276,11 +285,11 @@ station's next change is the rig's return.
 **Example 2: two chained factories, completion before start at one instant.**
 
 The refinery (slot 3, level 2) runs Polymer Forming (`refine_polymer_parts`: 10
-`carbon_materials` in, 7 `polymer_parts` out, 62 seconds) continuously. The assembler (slot 4, level
-
-1. runs a batch of 2 cycles of Emergency Coolant Pack (`assemble_emergency_coolant_pack`: 6
-   `polymer_parts` and 10 `water` in, 5 `coolant_cells` out, 95 seconds). At 09:00:00.000 the station
-   has 20 carbon, 0 polymer and 100 water, and the player starts both jobs.
+`carbon_materials` in, 7 `polymer_parts` out, 62 seconds) continuously. The assembler is in slot 4
+at level 1 and runs a batch of 2 cycles of Emergency Coolant Pack
+(`assemble_emergency_coolant_pack`: 6 `polymer_parts` and 10 `water` in, 5 `coolant_cells` out, 95
+seconds). At 09:00:00.000 the station has 20 carbon, 0 polymer and 100 water, and the player starts
+both jobs.
 
 - Refinery: duration `ceil(62000 / 1.12) = 55 358` ms, output permille `round(1020) = 1020`, so
   `7 * 1020 = 7140` thousandths per cycle.
@@ -317,7 +326,8 @@ blocked. At 12:01:20.358 the refinery adds `floor(6 * 1020 / 1000) = 6` coolant 
   same code (`P3-02`). The property tests of `P3-02` check conservation (section 3), split
   invariance with two chained factories, and that no inventory goes negative.
 - **Cost grows with cycles.** Replaying every cycle costs time in proportion to the number of
-  cycles in the interval: 30 days of a 60-second blueprint are 43 200 cycles per factory. `P3-02`
+  cycles in the interval: 30 days of a 60-second blueprint are 43 200 cycles per factory at level
+  1, and more at a higher level. `P3-02`
   measures this with a benchmark. It may replace a run of cycles in which nothing else changes by a
   closed-form step, as long as tests show the result equals the cycle-by-cycle replay.
 - **The wake event stays rare.** A continuous job with enough inputs causes no wake per cycle.
@@ -339,11 +349,14 @@ blocked. At 12:01:20.358 the refinery adds `floor(6 * 1020 / 1000) = 6` coolant 
   must run the start pass before it saves. Forgetting it would leave a blocked job that could run,
   and the next settle would start it later than it should. `P3-02` provides the start pass as one
   domain function that commands call.
-- **Known gaps.** A remainder is dropped when its job ends (section 3). A deployment that changes a
+- **Known gaps.** A remainder is dropped when its job ends (section 3). A job too short to collect a
+  whole unit therefore gets nothing from the output efficiency: at refinery level 2 (1020 permille),
+  Metal Plating adds its first extra plate at the end of cycle 9. A deployment that changes a
   blueprint's inputs or outputs while a cycle runs gives that cycle its inputs from the old config
   and its outputs from the new one. Before the first public deployment (`P8-07`) development data
-  may be wiped instead (D16). A blueprint removed from config while a job uses it is not handled by
-  this record; `P3-02` must treat such a job as stopped and return the inputs of its running cycle.
+  may be wiped instead (D16). A blueprint removed from config while a job uses it has no rule of its
+  own: `P3-02` must remove such a job when it loads the station. The inputs of its running cycle
+  cannot be returned, because the job does not store them and the recipe is gone.
 
 ## Alternatives considered
 
@@ -368,9 +381,9 @@ blocked. At 12:01:20.358 the refinery adds `floor(6 * 1020 / 1000) = 6` coolant 
   less than one unit per job, and D3 places the remainder on the job.
 - **Floating-point remainder.** Rejected: a stored double invites rounding drift and does not fit
   D3. Thousandths in integers are exact.
-- **Production paused during the factory's own upgrade.** As in OGame, a building could stop
-  working while it upgrades. Rejected for the MVP: it would add a stop to a cozy game for no
-  decision of the player's, and the construction queue (D4) already makes upgrades a choice.
+- **Production paused during the factory's own upgrade.** A building could stop working while it
+  upgrades. Rejected for the MVP: it would add a stop to a cozy game for no decision of the
+  player's, and the construction queue (D4) already makes upgrades a choice.
 - **`queue_slots` as a queue of batch orders.** Rejected for the MVP: section 2.2 allows one active
   blueprint per factory, and a queue adds an order list, its commands and its panel for a gain that
   the player can get by coming back.
