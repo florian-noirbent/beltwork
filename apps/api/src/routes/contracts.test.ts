@@ -710,45 +710,41 @@ describe('route contracts', () => {
       if (!buildingId) {
         throw new Error('expected the built building in the snapshot')
       }
-      const upgrade = (id: string, payload: Record<string, unknown>, idempotencyKey?: string) =>
+      const update = (id: string, payload: Record<string, unknown>, idempotencyKey?: string) =>
         app.inject({
           method: 'PATCH',
-          url: fillPath(routes.upgradeBuilding, { buildingId: id }),
+          url: fillPath(routes.updateBuilding, { buildingId: id }),
           headers: { cookie, ...idempotencyHeader(idempotencyKey) },
           payload,
         })
       const upgradeRefusal = async (id: string) =>
-        expectContractResponse(
-          routes.upgradeBuilding,
-          409,
-          await upgrade(id, { action: 'upgrade' }),
-        )
+        expectContractResponse(routes.updateBuilding, 409, await update(id, { action: 'upgrade' }))
       expect(await upgradeRefusal(buildingId)).toEqual({ error: 'building_under_construction' })
       // The construction finishes before the upgrades below.
       clock.advance(10 * 60_000)
       expectContractResponse(
-        routes.upgradeBuilding,
+        routes.updateBuilding,
         400,
-        await upgrade(buildingId, { action: 'downgrade' }),
+        await update(buildingId, { action: 'downgrade' }),
       )
       expectContractResponse(
-        routes.upgradeBuilding,
+        routes.updateBuilding,
         404,
-        await upgrade(unknownUuid, { action: 'upgrade' }),
+        await update(unknownUuid, { action: 'upgrade' }),
       )
       // What the build left does not pay for level 2 of life support.
       expect(
         expectContractResponse(
-          routes.upgradeBuilding,
+          routes.updateBuilding,
           409,
-          await upgrade(buildingId, { action: 'upgrade' }),
+          await update(buildingId, { action: 'upgrade' }),
         ),
       ).toEqual({ error: 'insufficient_resources' })
       await setStationInventory(built.id, { ...TEST_UPGRADE_FUNDS, water: 1_000 })
       const upgrading = expectContractResponse(
-        routes.upgradeBuilding,
+        routes.updateBuilding,
         200,
-        await upgrade(buildingId, { action: 'upgrade' }),
+        await update(buildingId, { action: 'upgrade' }),
       )
       expect(upgrading.buildings[0]?.status).toBe('upgrading')
       expect(await upgradeRefusal(buildingId)).toEqual({ error: 'building_already_upgrading' })
@@ -763,11 +759,24 @@ describe('route contracts', () => {
       expect(await upgradeRefusal(refineryId)).toEqual({ error: 'life_support_level_too_low' })
       expect(await upgradeRefusal(assemblerId)).toEqual({ error: 'prerequisite_not_met' })
       expect(await upgradeRefusal(storageId)).toEqual({ error: 'construction_queue_full' })
+      expect(
+        expectContractResponse(
+          routes.updateBuilding,
+          409,
+          await update(storageId, { action: 'cancel' }),
+        ),
+      ).toEqual({ error: 'construction_not_running' })
+      const cancelled = expectContractResponse(
+        routes.updateBuilding,
+        200,
+        await update(buildingId, { action: 'cancel' }),
+      )
+      expect(cancelled.buildings.find(({ id }) => id === buildingId)?.status).toBe('idle')
       // The key of the build, sent with another route.
       expectContractResponse(
-        routes.upgradeBuilding,
+        routes.updateBuilding,
         422,
-        await upgrade(buildingId, { action: 'upgrade' }, 'build-key'),
+        await update(buildingId, { action: 'upgrade' }, 'build-key'),
       )
 
       // A player whose station is gone.
@@ -783,9 +792,9 @@ describe('route contracts', () => {
         await build({ building_type: 'storage', slot_index: 2 }),
       )
       expectContractResponse(
-        routes.upgradeBuilding,
+        routes.updateBuilding,
         404,
-        await upgrade(buildingId, { action: 'upgrade' }),
+        await update(buildingId, { action: 'upgrade' }),
       )
     })
 

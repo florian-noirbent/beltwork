@@ -68,10 +68,10 @@ describe('callRoute', () => {
 
     it('fills encoded path parameters and sends the body as JSON', async () => {
       const fetchSpy = answerWith(
-        routeResponse(apiRoutes.station.upgradeBuilding, 200, buildStationSnapshotResponse()),
+        routeResponse(apiRoutes.station.updateBuilding, 200, buildStationSnapshotResponse()),
       )
 
-      await callRoute(apiRoutes.station.upgradeBuilding, {
+      await callRoute(apiRoutes.station.updateBuilding, {
         params: { buildingId: 'a/b c' },
         body: { action: 'upgrade' },
       })
@@ -149,9 +149,9 @@ describe('callRoute', () => {
         callRoute(apiRoutes.mining.startOperation, { body: {} }),
         // @ts-expect-error `getStation` declares no path parameter.
         callRoute(apiRoutes.station.getStation, { params: { id: 'x' } }),
-        callRoute(apiRoutes.station.upgradeBuilding, {
+        callRoute(apiRoutes.station.updateBuilding, {
           params: { buildingId: 'x' },
-          // @ts-expect-error The action of an upgrade is the literal `upgrade`.
+          // @ts-expect-error The action is `upgrade` or `cancel`.
           body: { action: 'recall' },
         }),
         // @ts-expect-error `getStation` is not idempotent, so it takes no key.

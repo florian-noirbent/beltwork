@@ -7,6 +7,7 @@ import {
 import { randomUUID } from 'node:crypto'
 import {
   buildStationBuilding,
+  cancelStationConstruction,
   distanceUnits,
   findPointWithFallback,
   stationSpawnRules,
@@ -65,6 +66,7 @@ export class StationBuildError extends ApiError<
   | 'building_already_upgrading'
   | 'max_level_reached'
   | 'life_support_level_too_low'
+  | 'construction_not_running'
 > {}
 
 type CreateStationBuildingInput = {
@@ -72,7 +74,8 @@ type CreateStationBuildingInput = {
   slotIndex: number
 }
 
-type UpgradeStationBuildingInput = {
+/** The building an upgrade or a cancel acts on. */
+type StationBuildingInput = {
   buildingId: string
 }
 
@@ -481,6 +484,28 @@ function upgradeCommand(services: AppServices, buildingId: string): StationComma
 }
 
 /**
+ * The cancel command: `cancelStationConstruction` of the domain at the settle instant (ADR-0005),
+ * with the definitions of every building of the catalog, so the job of a building whose type is no
+ * longer `enabled` can still be cancelled. A refusal is thrown as a `StationBuildError` with its
+ * code, and the settle rolls back with it. A construction or an upgrade that finished by the
+ * settle instant has completed in the simulation step of the settle, so it is refused with
+ * `construction_not_running`.
+ *
+ * @param services Application services, for the catalog.
+ * @param buildingId Building whose construction or upgrade to cancel.
+ * @returns The command.
+ */
+function cancelCommand(services: AppServices, buildingId: string): StationCommand {
+  return (state, at) => {
+    const result = cancelStationConstruction(state, at, buildingId, services.catalog.buildingsById)
+    if (!result.ok) {
+      throw new StationBuildError(result.refusal.code)
+    }
+    return result.state
+  }
+}
+
+/**
  * Starts the construction of a building on the player's station (`POST /v1/station/buildings`):
  * settles the station and applies `buildCommand` in one transaction, under the station lock, so
  * two builds of one station run one after the other and the second sees the debit and the
@@ -555,7 +580,7 @@ export async function createStationBuildingForPlayer(
 export async function upgradeStationBuildingForPlayer(
   services: AppServices,
   playerId: string,
-  input: UpgradeStationBuildingInput,
+  input: StationBuildingInput,
   idempotency: IdempotentRequest<StationSnapshotResponse> | null = null,
 ): Promise<StationSnapshotResponse> {
   if (!uuidLikePattern.test(input.buildingId)) {
@@ -566,6 +591,46 @@ export async function upgradeStationBuildingForPlayer(
     services,
     playerId,
     upgradeCommand(services, input.buildingId),
+    idempotency,
+  )
+  if (!snapshot) {
+    throw new StationBuildError('station_not_found')
+  }
+  return snapshot
+}
+
+/**
+ * Cancels the running construction or upgrade of a building of the player's station
+ * (`PATCH /v1/station/buildings/:buildingId` with `{ "action": "cancel" }`): settles the station
+ * and applies `cancelCommand` in one transaction, under the station lock. The cost the job took
+ * goes back to the inventory; a cancelled construction removes the building and frees its slot,
+ * and a cancelled upgrade leaves the building at its level. The settle then runs the factory start
+ * pass, which the refund may unblock, and moves the station's wake row to its next change, or
+ * deletes it when there is none.
+ *
+ * @param services Application services.
+ * @param playerId Owner of the station.
+ * @param input Building whose job to cancel.
+ * @param idempotency The idempotency key of the request, or `null` (`settleAndSnapshot`).
+ * @returns The snapshot after the cancel, or the stored one of the key's first request.
+ * @throws StationBuildError for a building that is not the station's, one that runs no
+ *   construction or upgrade (also when it finished before the request), or a player without a
+ *   station.
+ */
+export async function cancelStationConstructionForPlayer(
+  services: AppServices,
+  playerId: string,
+  input: StationBuildingInput,
+  idempotency: IdempotentRequest<StationSnapshotResponse> | null = null,
+): Promise<StationSnapshotResponse> {
+  if (!uuidLikePattern.test(input.buildingId)) {
+    throw new StationBuildError('building_not_found')
+  }
+
+  const snapshot = await settleAndSnapshot(
+    services,
+    playerId,
+    cancelCommand(services, input.buildingId),
     idempotency,
   )
   if (!snapshot) {

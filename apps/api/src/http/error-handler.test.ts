@@ -55,6 +55,7 @@ const EXPECTED_STATUS: ReadonlyArray<readonly [ApiErrorCode, number]> = [
   ['prerequisite_not_met', 409],
   ['construction_queue_full', 409],
   ['insufficient_resources', 409],
+  ['construction_not_running', 409],
   ['blueprint_not_runnable_in_building', 409],
   ['building_under_construction', 409],
   ['building_level_too_low', 409],

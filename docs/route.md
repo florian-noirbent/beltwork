@@ -102,14 +102,14 @@ single detail `{ "message": "email and password must be provided together" }`.
 
 Contracts: `apiRoutes.station` (`packages/contracts/src/station.ts`). Every route returns
 `401 unauthorized` without a session. Every `200` body is `stationSnapshotResponseSchema`. The two
-commands, `createBuilding` and `upgradeBuilding`, are idempotent: they take an optional
+commands, `createBuilding` and `updateBuilding`, are idempotent: they take an optional
 `Idempotency-Key` header and also return `422 idempotency_key_reused` (section 1.10).
 
-| Method  | Path                                | Contract          | Purpose                                                  | Input schemas                                                                    | Errors                                                                                                                                                                                                                                                                                              |
-| ------- | ----------------------------------- | ----------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`   | `/v1/station`                       | `getStation`      | Settle the station and return its snapshot.              | none                                                                             | `404 station_not_found`                                                                                                                                                                                                                                                                             |
-| `POST`  | `/v1/station/buildings`             | `createBuilding`  | Start a construction in an empty slot.                   | body `createStationBuildingRequestSchema`                                        | `400 invalid_payload \| unsupported_building_type \| invalid_slot_index`, `404 station_not_found`, `409 slot_occupied \| building_type_already_exists \| prerequisite_not_met \| construction_queue_full \| insufficient_resources`, `422 idempotency_key_reused`                                   |
-| `PATCH` | `/v1/station/buildings/:buildingId` | `upgradeBuilding` | Start the upgrade of a built building to its next level. | params `stationBuildingParamsSchema`, body `upgradeStationBuildingRequestSchema` | `400 invalid_payload`, `404 station_not_found \| building_not_found`, `409 building_under_construction \| building_already_upgrading \| max_level_reached \| prerequisite_not_met \| life_support_level_too_low \| construction_queue_full \| insufficient_resources`, `422 idempotency_key_reused` |
+| Method  | Path                                | Contract         | Purpose                                                                              | Input schemas                                                                   | Errors                                                                                                                                                                                                                                                                                                                          |
+| ------- | ----------------------------------- | ---------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`   | `/v1/station`                       | `getStation`     | Settle the station and return its snapshot.                                          | none                                                                            | `404 station_not_found`                                                                                                                                                                                                                                                                                                         |
+| `POST`  | `/v1/station/buildings`             | `createBuilding` | Start a construction in an empty slot.                                               | body `createStationBuildingRequestSchema`                                       | `400 invalid_payload \| unsupported_building_type \| invalid_slot_index`, `404 station_not_found`, `409 slot_occupied \| building_type_already_exists \| prerequisite_not_met \| construction_queue_full \| insufficient_resources`, `422 idempotency_key_reused`                                                               |
+| `PATCH` | `/v1/station/buildings/:buildingId` | `updateBuilding` | Upgrade a building to its next level, or cancel its running construction or upgrade. | params `stationBuildingParamsSchema`, body `updateStationBuildingRequestSchema` | `400 invalid_payload`, `404 station_not_found \| building_not_found`, `409 building_under_construction \| building_already_upgrading \| max_level_reached \| prerequisite_not_met \| life_support_level_too_low \| construction_queue_full \| insufficient_resources \| construction_not_running`, `422 idempotency_key_reused` |
 
 Every route of this section settles the station before it answers (ADR-0003): in one transaction
 it locks the station, brings it to the clock time, applies the command if there is one, saves the
@@ -159,7 +159,8 @@ the second sees the first's construction and debit: they cannot both spend the s
 
 ### Station Upgrade Request
 
-`PATCH /v1/station/buildings/:buildingId` (`upgradeStationBuildingRequestSchema`). A
+`PATCH /v1/station/buildings/:buildingId` with the body `upgradeStationBuildingRequestSchema`, one
+of the two actions of `updateStationBuildingRequestSchema` (the other is the cancel below). A
 `buildingId` that is not a UUID answers `404 building_not_found`.
 
 ```json
@@ -198,6 +199,39 @@ instant raises the level by one and writes a journal entry of type
 `station.building.upgrade.finalize.v1`, dated at the finish. Credits are never part of the cost
 (decision D8). Two upgrades of one station run one after the other under the station lock, so the
 second sees the first's running upgrade and debit.
+
+### Station Cancel Request
+
+`PATCH /v1/station/buildings/:buildingId` with the body `cancelStationBuildingRequestSchema`. A
+`buildingId` that is not a UUID answers `404 building_not_found`.
+
+```json
+{
+  "action": "cancel"
+}
+```
+
+The cancel stops the building's running construction or upgrade and gives its full cost back
+(ADR-0005). The checks run in this order, in the settle, at the clock time, by the command
+(`cancelStationConstruction` in `packages/domain/src/station/commands/cancel.ts`):
+
+1. the station has a building with this id, or `404 building_not_found`;
+2. the building runs a construction or an upgrade, or `409 construction_not_running`. A job that
+   finished before the request has completed in the settle, so cancelling it also answers `409`
+   and refunds nothing.
+
+On success the cost of the level the job would have reached is added back to the inventory in
+full, whatever the station's storage use (ADR-0007, section 8). The refund is computed from
+`gameconfig/buildings.json` with the same rule as the debit, so it equals the debit unless the
+config changed the cost of that level between the two requests. A cancelled construction removes
+the building: its slot is free, its type may be built again, and its row is deleted. A cancelled
+upgrade leaves the building at its level, idle, with its factory job if it has one. Either way the
+construction queue (decision D4) is free again, the settle runs the factory start pass, which the
+refund may unblock (ADR-0006, section 6), and the station's wake event moves to its next change,
+or is deleted when there is none. A building whose type is no longer `enabled` can still be
+cancelled. Two cancels of one station run one after the other under the station lock, so only the
+first refunds: the second answers `404 building_not_found` for a cancelled construction and
+`409 construction_not_running` for a cancelled upgrade.
 
 ### Station Snapshot Response Shape
 
@@ -807,6 +841,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `life_support_level_too_low`         | `409`  | The factory's next level is above the level that the station's life support allows      |
 | `construction_queue_full`            | `409`  | A construction or an upgrade already runs on the station                                |
 | `insufficient_resources`             | `409`  | The station does not hold the cost of the construction or the upgrade                   |
+| `construction_not_running`           | `409`  | The building runs no construction or upgrade to cancel                                  |
 | `blueprint_not_runnable_in_building` | `409`  | The blueprint runs in another building type                                             |
 | `building_under_construction`        | `409`  | The building is under construction, so it can neither run a factory job nor be upgraded |
 | `building_level_too_low`             | `409`  | The building's level is below the blueprint's `building_level_min`                      |

@@ -320,14 +320,14 @@ describe('ContractRouteHandler types', () => {
   })
 
   it('types the inputs of a handler from its contract', () => {
-    const handler: ContractRouteHandler<typeof apiRoutes.station.upgradeBuilding> = (
+    const handler: ContractRouteHandler<typeof apiRoutes.station.updateBuilding> = (
       _request,
       reply,
       { params, query, body, auth, idempotency },
     ) => {
       expectTypeOf(params).toEqualTypeOf<{ buildingId: string }>()
       expectTypeOf(query).toEqualTypeOf<undefined>()
-      expectTypeOf(body).toEqualTypeOf<{ action: 'upgrade' }>()
+      expectTypeOf(body).toEqualTypeOf<{ action: 'upgrade' } | { action: 'cancel' }>()
       expectTypeOf(auth).toEqualTypeOf<undefined>()
       expectTypeOf(idempotency).toEqualTypeOf<IdempotentRequest<StationSnapshotResponse> | null>()
       return reply.code(404).send({ error: 'building_not_found' })
