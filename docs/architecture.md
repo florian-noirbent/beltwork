@@ -17,10 +17,10 @@ The reasons behind the main design choices are recorded as Architecture Decision
 
 - No websocket/push updates.
 - API is authoritative; frontend refreshes by query/mutation responses.
-- Building construction takes the cost and the time of level 1 from the config and needs the
-  building's prerequisites and a free construction queue (section 4.4). A building upgrade is still
-  free and takes 60 seconds, with no level cap and no queue, until roadmap item `P2-04`. The first
-  settle of the station at or after the finish of either completes it (section 6).
+- Building construction and upgrade take the cost and the time of the level they reach from the
+  config, and need the building's prerequisites and a free construction queue; an upgrade also
+  stops at the building's `max_level` (section 4.4). The first settle of the station at or after
+  the finish of either completes it (section 6).
 - Factory production has an API but no screen yet. The domain runs factory cycles in the station
   simulation (section 4.12), the station repository stores each building's job in `factory_jobs`
   (section 4.13), and the production routes start and stop a job (section 4.4a), but the web
@@ -130,7 +130,8 @@ Implemented building panel coverage:
 
 Panel actions:
 
-- `Upgrade` on building panels (free, takes 60 seconds; the canvas draws its progress).
+- `Upgrade` on building panels (takes the cost and the time of the next level; the canvas draws
+  its progress from the start and the finish). The panels do not show the cost yet (`P2-06`).
 - `Go to Map` on scanner/mining docks panels.
 - Mining docks panel lists the active mining operations, with their live progress and a recall
   action, and shows the used and total rigs.
@@ -336,7 +337,8 @@ each status code it sends. `docs/route.md` names the contract and schemas of eve
 
 - root `id`, `x`, `y`
 - `inventory[]`
-- `buildings[]` with `slot_index` and `factory_job`
+- `buildings[]` with `slot_index`, the start and finish of a running construction or upgrade,
+  `factory_job` and `next_level`
 - `buildable_buildings[]`
 - `mining_rig_capacity`
 - `active_mining_operations[]`
@@ -358,10 +360,13 @@ may write:
    which step 1 settles, so this read sees each operation in the phase it has at the clock time.
 3. `toStationSnapshot` (`application/station-snapshot.ts`) maps the settled aggregate to the contract:
    inventory lines sorted by resource key in code unit order, buildings in slot order with
-   `status` (`constructing` at level 0, `upgrading` or `idle`) and `upgrade_finish_at` from their
-   running construction or upgrade and `factory_job` from their job (`toFactoryJobSnapshot`: the
-   blueprint, `running`, `blocked` with its reason or `completed`, the batch target and the
-   completed cycles, and the start and finish of the cycle in progress), `mining_rig_capacity`
+   `status` (`constructing` at level 0, `upgrading` or `idle`), `upgrade_started_at` and
+   `upgrade_finish_at` from their running construction or upgrade, `factory_job` from their job
+   (`toFactoryJobSnapshot`: the blueprint, `running`, `blocked` with its reason or `completed`, the
+   batch target and the completed cycles, and the start and finish of the cycle in progress) and
+   `next_level` (`toNextLevel`: the level after the current one with the cost, duration and unmet
+   prerequisites of reaching it, read from the definitions of every building of the catalog, and
+   `null` at the building's `max_level` or for a type the catalog does not have), `mining_rig_capacity`
    from the level of the mining docks (0 without docks or while they are under construction), and
    the buildable buildings the station does not have yet: the enabled buildings of the catalog, in
    config order, each with the cost, duration and unmet prerequisites of its construction
@@ -394,39 +399,47 @@ Build (`POST /v1/station/buildings`), the construction rules of ADR-0005:
 - the first settle at or after the finish raises it to level 1, sets `status` to `idle` and writes
   a `station.building.construction.completed.v1` journal entry dated at the finish
 
-Upgrade (`PATCH /v1/station/buildings/:buildingId` with `{ action: 'upgrade' }`):
+Upgrade (`PATCH /v1/station/buildings/:buildingId` with `{ action: 'upgrade' }`), the same
+construction rules for the level after the building's current one:
 
-- building must belong to current player station
-- building must not be upgrading already (`409 building_already_upgrading`)
-- the upgrade starts at the settle instant and finishes 60 seconds later
-  (`BUILDING_UPGRADE_DURATION_MS`, `services/station.service.ts`); the snapshot shows the building
-  as `upgrading` with its `upgrade_finish_at`, and the station's wake row is due at the earliest
+- the building must belong to the player's station (`404 building_not_found`); a disabled type
+  may still be upgraded, since `enabled` only governs new buildings
+- the building must run no job of its own: one under construction is refused with
+  `409 building_under_construction`, one upgrading with `409 building_already_upgrading`
+- the next level must not be above the building's `max_level` (`409 max_level_reached`)
+- every prerequisite must be met, as for a build (`409 prerequisite_not_met`); levels never go
+  down, so this fails only when the config raised a prerequisite after the building was built
+- no construction or upgrade of another building may run on the station (decision D4,
+  `409 construction_queue_full`)
+- the inventory must hold the cost of the next level (`409 insufficient_resources`), never credits
+- the cost leaves the inventory at once, and the upgrade starts at the settle instant in the
+  building's one timer and finishes the time of the next level later
+  (`base * multiplier ^ (level - 1)`, rounded up, as for a build); the building keeps its level,
+  and every stat of it, until then; the snapshot shows it as `upgrading` with its
+  `upgrade_started_at` and `upgrade_finish_at`, and the station's wake row is due at the earliest
   running finish (section 6)
 - the first settle at or after the finish (a read, a command or the wake event) raises the level
   by 1, clears `upgrade_started_at` and `finish_at`, sets `status` back to `idle` and writes a
-  journal entry dated at the finish; an upgrade
-  that finished before the request is complete when the command checks the building, so it may be
-  upgraded again at once
-- free, no level cap, and the construction queue is not checked: these temporary upgrade rules last
-  until roadmap item `P2-04`
-- a building under construction is refused with `409 building_already_upgrading`: its construction
-  holds the timer an upgrade would use
+  `station.building.upgrade.finalize.v1` journal entry dated at the finish; a construction or an
+  upgrade that finished before the request is complete when the command checks the building, so
+  it may be upgraded again at once
 
 Both are commands of the settle sequence (`buildCommand` and `upgradeCommand`, pure functions of
-the settled `StationState`): they check the rules above against the settled state and return the
-new state, which the settle saves. The build command runs `buildStationBuilding` of the domain
-(`packages/domain/src/station/commands/build.ts`), which returns the new state or the first
-refusal; the service throws the refusal as a `StationBuildError` with its code. A rule that fails
-throws its `StationBuildError`, and the transaction rolls back with the settle. The new building's
-id is a UUID chosen by the service. Roadmap item `P2-04` replaces the temporary upgrade rules with
-the construction rules of the domain.
+the settled `StationState`): each runs a command of the domain against the settled state,
+`buildStationBuilding` (`packages/domain/src/station/commands/build.ts`) or
+`upgradeStationBuilding` (`packages/domain/src/station/commands/upgrade.ts`), which returns the
+new state or the first refusal in the order of the lists above. The settle saves the new state;
+the service throws a refusal as a `StationBuildError` with its code, and the transaction rolls
+back with the settle. Both commands share `resourceShortfall` and `debitCost`
+(`packages/domain/src/station/commands/cost.ts`). The new building's id is a UUID chosen by the
+service.
 
 Concurrency safety:
 
 - both requests run in one transaction that first takes the station lock (step 1 of the settle),
   so two builds or two upgrades of one station run one after the other: the second sees the slot
   taken, the construction queue full, the inventory after the first debit, or the building already
-  upgrading. Two builds can therefore never spend the same resources.
+  upgrading. Two builds or upgrades can therefore never spend the same resources.
 
 ### 4.4a Production Commands
 
@@ -951,8 +964,10 @@ constraints and the market to it.
 | `src/station/factory-floor.ts`      | `FactoryFloor`, the mutable working copy of a station's jobs and inventory, with its storage capacity, the storage use of its amounts and the burn of its consumed resources, on which both factory terms and the fast path run the steps of an instant.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `src/station/terms/*.ts`            | The terms: `waterConsumptionTerm` (`water-consumption.ts`), which burns water continuously and reports the dry and fits instants; `upgradeCompletionTerm` (`upgrade-completion.ts`), which completes a construction or an upgrade at its `finishAt`; `factoryCycleEndTerm` (`factory-cycle-end.ts`), which adds the outputs of a cycle at its end and has the fast path; `miningPhaseEndTerm` (`mining-phase-end.ts`), which ends the phases of the mining operations and adds the cargo of a rig that comes home, in the same step as the cycle ends; `tradeTripTerm` (`trade-trip.ts`), which releases a trade trip's proceeds at its `arriveAt` and delivers its goods at its `returnAt` (`P6-13`), in the same step after the mining term; `factoryStartPassTerm` (`factory-start-pass.ts`), which starts or blocks factory jobs in slot order. |
 | `src/station/journal.ts`            | `StationJournalEntry`, what the simulation reports for the player's journal: `building_construction_completed` and `building_upgrade_completed`, each dated at its finish, the mining entries of `MiningJournalEntry`, dated at their phase end, and `trade_trip_arrived` and `trade_trip_returned`, dated at a trip's `arriveAt` and `returnAt`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `src/station/commands/build.ts`     | `buildStationBuilding`, the build command (ADR-0005): it adds a building at level 0 with its construction and takes the cost of level 1, or returns the first refusal (`building_type_already_exists`, `slot_occupied`, `prerequisite_not_met`, `construction_queue_full`, `insufficient_resources`); `resourceShortfall`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `src/construction/blockers.ts`      | `constructionBlockers`: every reason a level may not start (`max_level_reached`, `prerequisite_not_met`, `construction_queue_full`). The build command calls it, and the upgrade command of `P2-04` will.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `src/station/commands/build.ts`     | `buildStationBuilding`, the build command (ADR-0005): it adds a building at level 0 with its construction and takes the cost of level 1, or returns the first refusal (`building_type_already_exists`, `slot_occupied`, `prerequisite_not_met`, `construction_queue_full`, `insufficient_resources`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `src/station/commands/upgrade.ts`   | `upgradeStationBuilding`, the upgrade command (ADR-0005): it starts the upgrade of a built building to its next level and takes the cost of that level, or returns the first refusal (`building_not_found`, `building_under_construction`, `building_already_upgrading`, `max_level_reached`, `prerequisite_not_met`, `construction_queue_full`, `insufficient_resources`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `src/station/commands/cost.ts`      | `resourceShortfall` (the units an inventory lacks to pay a cost) and `debitCost` (takes a cost it can pay), shared by the build and upgrade commands.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `src/construction/blockers.ts`      | `constructionBlockers`: every reason a level may not start (`max_level_reached`, `prerequisite_not_met`, `construction_queue_full`). The build and upgrade commands call it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `src/hub/parameters.ts`             | `HubCommodityParameters`, the pricing parameters of one commodity at one hub, and the checks of parameters, stocks and trade quantities.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `src/hub/pricing.ts`                | Hub prices (roadmap section 12, point 2): spot, bid, ask, price range, tradable quantities, the curve integral, `quoteSale` and `quotePurchase`. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `src/hub/trip.ts`                   | `quoteTrip`: prices every line of a trip against one hub, with the commission on sales, the totals and the new stocks, or a typed refusal; and the committed trip (`P6-13`): `TradeTrip` with its `TradeTripLine`s and its phase (`TRADE_TRIP_PHASES`: `outbound`, `returning`, `completed`), `tradeTripTransitCredits` (what the trip leaves in transit: the net proceeds minus the purchases, at least zero), `tradeTripCargoHome` (the goods of its purchase lines) and `tradeTripNextChangeAt`.                                                                                                                                                                                                                                                                                                                                                 |
@@ -1197,9 +1212,9 @@ constraints and the market to it.
   checks worked example 1 of ADR-0006 with it.
 - Consumers: the API imports the package for station spawning, the station aggregate (its
   repository and the snapshot mapper, section 4.13), the production commands (section 4.4a), the
-  mining commands and the ledger (section 4.15). The build command calls `buildStationBuilding`
-  (`src/station/commands/build.ts`) and the snapshot mapper the construction rules; the upgrade
-  command of `P2-04` will call them too. The `settleStation` use case
+  mining commands and the ledger (section 4.15). The build and upgrade commands call `buildStationBuilding` and
+  `upgradeStationBuilding` (`src/station/commands/`), and the snapshot mapper the construction
+  rules. The `settleStation` use case
   (`apps/api/src/application/settle-station.ts`, section 6) calls `simulateStation` and
   `nextChangeAt` with the `StationRules` that `stationRulesFromCatalog` builds once at boot
   (`AppServices.stationRules`), and `runStartPass` after every command. The web client does not import the package yet.
@@ -1780,6 +1795,3 @@ the same transaction.
 
 - Factory panels in the web client (`P3-06`): the production routes exist (section 4.4a), but no
   screen calls them yet.
-- Upgrade costs, level caps, configured upgrade durations and the construction queue for
-  upgrades, replacing the free, fixed 60-second upgrade (`P2-04`). The build command already
-  applies cost, time, prerequisites and queue (section 4.4).

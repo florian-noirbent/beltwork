@@ -1422,6 +1422,28 @@ sink, it needs only the kernel, and `buildings.json` already carries the numbers
 
 - **Scope:** Same treatment for `PATCH /v1/station/buildings/:buildingId`. Remove
   `BUILDING_UPGRADE_DURATION_MS`. Add `max_level_reached`.
+- **As built:** `upgradeStationBuilding` (`packages/domain/src/station/commands/upgrade.ts`)
+  refuses, in this order, a building the station does not have (`building_not_found`), a building
+  that runs a job of its own (`building_under_construction` at level 0, the code the production
+  commands already used, and `building_already_upgrading` above, which no longer covers a
+  construction), the first blocker of `constructionBlockers` for the next level
+  (`max_level_reached`, new, then `prerequisite_not_met`, then `construction_queue_full`) and a
+  station that does not hold the cost of the next level (`insufficient_resources`). On success it
+  takes that cost and starts the upgrade, which finishes `constructionDurationMs(definition,
+level + 1)` later. It reads the definitions of every building of the catalog, so a type that is
+  no longer `enabled` can still be upgraded; a building whose type has no definition throws
+  `invalid_station_state` (`500`). `resourceShortfall` and the debit (`debitCost`) moved from the
+  build command to `station/commands/cost.ts`, shared by both commands. The API constant
+  `BUILDING_UPGRADE_DURATION_MS` and the web client's copy of it are gone: each building of the
+  snapshot carries `upgrade_started_at` beside `upgrade_finish_at`, from which the canvas draws the
+  progress, and `next_level` (the level after `level` with its `cost`, `duration_sec` and
+  `unmet_prerequisites`, the fields of a buildable entry; `null` at `max_level`), which the panels
+  of `P2-06` can show. The route tests are in `routes/station-upgrade.routes.test.ts`; tests of
+  other features that upgrade give the station `TEST_UPGRADE_FUNDS` and read durations with
+  `testConstruction` (`test/stationFixtures.ts`), and the settle tests that need a second timed
+  change while an upgrade runs store it directly, since the queue refuses a second upgrade.
+  `docs/architecture.md` sections 4.3 (snapshot) and 4.4 (build and upgrade rules) were rewritten
+  without the word "temporary".
 - **Files:** `packages/domain/src/station/commands/upgrade.ts`, `station.service.ts`, routes.
 - **Acceptance:** Route tests for cost, duration by level, cap and queue. `docs/route.md` and
   `docs/architecture.md` section 4.3 rewritten without the word "temporary".
