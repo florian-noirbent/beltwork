@@ -1,0 +1,58 @@
+import { apiRoutes } from '@beltwork/contracts'
+import { describe, expect, it, vi } from 'vitest'
+import { ApiContractError, ApiRequestError } from '../../api/errors'
+import {
+  buildAuthenticatedSession,
+  requestErrorResponse,
+  routeResponse,
+  unvalidatedJsonResponse,
+} from '../../test/fixtures/apiResponses'
+import { bootstrapSession, linkGoogleAccount, logoutSession } from './api'
+
+describe('auth api', () => {
+  it('returns the parsed session of the bootstrap route', async () => {
+    const session = buildAuthenticatedSession({ auth_type: 'local', email: 'pilot@example.com' })
+    vi.spyOn(window, 'fetch').mockResolvedValue(
+      routeResponse(apiRoutes.auth.sessionBootstrap, 200, session),
+    )
+
+    await expect(bootstrapSession()).resolves.toEqual(session)
+  })
+
+  it('treats an error status of the bootstrap route as signed out', async () => {
+    vi.spyOn(window, 'fetch').mockResolvedValue(
+      requestErrorResponse(500, { error: 'internal_error' }),
+    )
+
+    await expect(bootstrapSession()).resolves.toEqual({ authenticated: false })
+  })
+
+  it('throws ApiContractError when the bootstrap body breaks the contract', async () => {
+    vi.spyOn(window, 'fetch').mockResolvedValue(
+      unvalidatedJsonResponse(200, { authenticated: true, profile: { id: 'p-1' } }),
+    )
+
+    await expect(bootstrapSession()).rejects.toBeInstanceOf(ApiContractError)
+  })
+
+  it('ignores an error status on logout but not a body that breaks the contract', async () => {
+    vi.spyOn(window, 'fetch').mockResolvedValueOnce(
+      requestErrorResponse(500, { error: 'internal_error' }),
+    )
+    await expect(logoutSession()).resolves.toBeUndefined()
+
+    vi.spyOn(window, 'fetch').mockResolvedValueOnce(unvalidatedJsonResponse(200, { ok: false }))
+    await expect(logoutSession()).rejects.toBeInstanceOf(ApiContractError)
+  })
+
+  it('throws the error code of a rejected Google link', async () => {
+    vi.spyOn(window, 'fetch').mockResolvedValue(
+      routeResponse(apiRoutes.auth.googleLink, 409, { error: 'google_identity_in_use' }),
+    )
+
+    const result = linkGoogleAccount('id-token')
+
+    await expect(result).rejects.toBeInstanceOf(ApiRequestError)
+    await expect(result).rejects.toMatchObject({ code: 'google_identity_in_use' })
+  })
+})

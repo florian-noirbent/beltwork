@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { apiErrorCodeOf } from '../api/errors'
 import { GoogleSignInButton } from '../features/auth/GoogleSignInButton'
 import { useAuthSession } from '../features/auth/useAuthSession'
 import {
@@ -27,7 +28,7 @@ export function AccountPage() {
         await linkCurrentAccountWithGoogle(idToken)
         setGoogleMessage('Google account linked successfully.')
       } catch (error) {
-        if (error instanceof Error && error.message === 'google_identity_in_use') {
+        if (apiErrorCodeOf(error) === 'google_identity_in_use') {
           setGoogleMessage('This Google account is already linked to another profile.')
           return
         }
