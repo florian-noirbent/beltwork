@@ -1172,6 +1172,28 @@ taken before the station lock would be the reverse of the order in which the exi
   processor claimed (`P1-04`). `station.wake.v1` replaces `station.building.upgrade.finalize.v1`.
   Mining phases are not part of `simulateStation` yet. They keep their own events until `P5-09`,
   which is safe while the worker runs and is the known gap against criterion 23 until then.
+- **As built:** `settleStation(deps, tx, request)` runs the five steps in a caller's transaction
+  and `settleStationOfPlayer` opens the transaction, settles, and runs a continuation in it before
+  the commit. The use case reaches the database through four ports: the new `StationTransactions`
+  (a transaction and `withStationLock`), the repository of `P1-06`, the new `StationJournal` and
+  the new `StationWakeSchedule`, with Drizzle adapters in `apps/api/src/infra` built by
+  `createStationPorts`. A command is a pure `StationCommand` applied at the settle instant; build
+  and upgrade are such commands and still throw their `StationBuildError` (`P2-03` and `P2-04`
+  move their rules into the domain). The mining commands and handlers are not commands of the
+  settle yet: they settle first (handlers through `settleBeforeHandling`) and then write their
+  mining rows directly in the same transaction, which no `nextChangeAt` term reads, so a refused
+  launch or recall still rolls the settle back. The routes did not change: the services they call
+  settle. The wake upsert skips the update when the row is already pending at the same `due_at`
+  with no failure, so a read that does not move the wake writes no event row. The old finalize
+  handler settles and deletes its row; its journal entries keep the journal event type
+  `station.building.upgrade.finalize.v1`, which the journal filter and the web client use.
+  `touchStationSimulationTime` is removed, since every handler settles first. The settle metric
+  is `beltwork_station_settle_duration_seconds`, labelled by `trigger` (`read`, `command`,
+  `event`) and `result` (`settled`, `rejected`, `missing`, `failed`). The tests are
+  `application/settle-station.test.ts` (in-memory ports), `services/settle-station.test.ts` and
+  the three wake row cases of `services/station-lock.test.ts`. Tests that seed stations with SQL set
+  `last_simulated_at` to the test clock's start, because a settle never moves a station back from
+  the database's real time.
 - **Files:** `apps/api/src/application/settle-station.ts`, `routes/station.routes.ts`,
   `routes/mining.routes.ts`, handlers, registry.
 - **Acceptance:** Integration test with the worker stopped: an upgrade is complete on the first

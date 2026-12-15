@@ -1,6 +1,9 @@
 import { MetricsRegistry, type CollectorErrorListener } from './metrics-registry.js'
 
-/** Upper bounds, in seconds, of the duration histograms (HTTP requests, event handlers). */
+/**
+ * Upper bounds, in seconds, of the duration histograms (HTTP requests, event handlers, station
+ * settles).
+ */
 export const DURATION_BUCKETS_SECONDS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]
 
 /** Upper bounds, in seconds, of the event start lag histogram: from 100 ms to one hour. */
@@ -64,6 +67,12 @@ export function createAppMetrics(options: AppMetricsOptions = {}) {
       'Delay between the time an event attempt fell due and the time this process claimed it, by event type.',
       ['event_type'],
       LAG_BUCKETS_SECONDS,
+    ),
+    stationSettleDuration: registry.histogram(
+      'beltwork_station_settle_duration_seconds',
+      'Time to settle a station, from the request of the station lock to the end of the save, by trigger (read, command or event) and result (settled, rejected, missing or failed).',
+      ['trigger', 'result'],
+      DURATION_BUCKETS_SECONDS,
     ),
     dbPoolClientErrors: registry.counter(
       'beltwork_db_pool_client_errors_total',
