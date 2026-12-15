@@ -7,6 +7,7 @@ import type { StationTerm } from './term.js'
 import { upgradeCompletionTerm } from './terms/upgrade-completion.js'
 import { toQuantity } from '../quantity.js'
 import { quantityMap } from '../test-support/quantity-map.js'
+import { testStationRules } from '../test-support/station-rules.js'
 
 const FINISH = 61_000
 
@@ -16,6 +17,7 @@ const docks: StationBuildingState = {
   slotIndex: 1,
   level: 3,
   upgrade: null,
+  job: null,
 }
 
 const refinery: StationBuildingState = {
@@ -24,6 +26,7 @@ const refinery: StationBuildingState = {
   slotIndex: 4,
   level: 2,
   upgrade: { startedAt: 1_000, finishAt: FINISH },
+  job: null,
 }
 
 const station: StationState = {
@@ -39,7 +42,7 @@ const upgradedRefinery: StationBuildingState = { ...refinery, level: 3, upgrade:
 
 describe('simulateStation', () => {
   it('leaves an upgrade running when the interval ends before its finish', () => {
-    const { state, journal } = simulateStation(station, 500, FINISH - 1)
+    const { state, journal } = simulateStation(station, 500, FINISH - 1, testStationRules)
 
     expect(state).toEqual({ ...station, lastSimulatedAt: FINISH - 1 })
     expect(state.buildings).toBe(station.buildings)
@@ -48,7 +51,7 @@ describe('simulateStation', () => {
   })
 
   it('completes an upgrade when the interval ends at its finish', () => {
-    const { state, journal } = simulateStation(station, 500, FINISH)
+    const { state, journal } = simulateStation(station, 500, FINISH, testStationRules)
 
     expect(state).toEqual({
       ...station,
@@ -67,7 +70,7 @@ describe('simulateStation', () => {
   })
 
   it('completes an upgrade after its finish and dates the entry at the finish', () => {
-    const { state, journal } = simulateStation(station, 500, FINISH + 3_600_000)
+    const { state, journal } = simulateStation(station, 500, FINISH + 3_600_000, testStationRules)
 
     expect(state.lastSimulatedAt).toBe(FINISH + 3_600_000)
     expect(state.buildings).toEqual([docks, upgradedRefinery])
@@ -80,7 +83,7 @@ describe('simulateStation', () => {
       buildings: station.buildings.map((building) => ({ ...building })),
       inventory: new Map(station.inventory),
     }
-    simulateStation(station, 500, FINISH)
+    simulateStation(station, 500, FINISH, testStationRules)
     expect(station).toEqual(copy)
   })
 
@@ -96,11 +99,12 @@ describe('simulateStation', () => {
           slotIndex: 6,
           level: 1,
           upgrade: { startedAt: 0, finishAt: 5_000 },
+          job: null,
         },
       ],
     }
 
-    const { state, journal } = simulateStation(several, 500, 10_000)
+    const { state, journal } = simulateStation(several, 500, 10_000, testStationRules)
 
     expect(state.buildings.map((building) => [building.level, building.upgrade])).toEqual([
       [4, null],
@@ -117,7 +121,7 @@ describe('simulateStation', () => {
   it('applies an overdue upgrade at its own finish without moving the station back', () => {
     const overdue: StationState = { ...station, lastSimulatedAt: FINISH + 10 }
 
-    const { state, journal } = simulateStation(overdue, FINISH + 10, FINISH + 10)
+    const { state, journal } = simulateStation(overdue, FINISH + 10, FINISH + 10, testStationRules)
 
     expect(state.lastSimulatedAt).toBe(FINISH + 10)
     expect(state.buildings).toEqual([docks, upgradedRefinery])
@@ -125,7 +129,7 @@ describe('simulateStation', () => {
   })
 
   it('changes nothing for an empty interval when nothing is due', () => {
-    const { state, journal } = simulateStation(station, 500, 500)
+    const { state, journal } = simulateStation(station, 500, 500, testStationRules)
     expect(state).toBe(station)
     expect(journal).toEqual([])
   })
@@ -137,24 +141,32 @@ describe('simulateStation', () => {
     ['an unsafe end', 500, Number.MAX_SAFE_INTEGER + 1],
     ['a NaN end', 500, Number.NaN],
   ])('refuses %s with invalid_simulation_interval', (_name, from, to) => {
-    expectDomainError(() => simulateStation(station, from, to), 'invalid_simulation_interval')
+    expectDomainError(
+      () => simulateStation(station, from, to, testStationRules),
+      'invalid_simulation_interval',
+    )
   })
 })
 
 describe('nextChangeAt', () => {
   it('is the earliest upgrade finish', () => {
-    expect(nextChangeAt(station)).toBe(FINISH)
+    expect(nextChangeAt(station, testStationRules)).toBe(FINISH)
     expect(
-      nextChangeAt({
-        ...station,
-        buildings: [{ ...docks, upgrade: { startedAt: 0, finishAt: 7_000 } }, refinery],
-      }),
+      nextChangeAt(
+        {
+          ...station,
+          buildings: [{ ...docks, upgrade: { startedAt: 0, finishAt: 7_000 } }, refinery],
+        },
+        testStationRules,
+      ),
     ).toBe(7_000)
   })
 
   it('is null when nothing changes without a command', () => {
-    expect(nextChangeAt({ ...station, buildings: [docks] })).toBeNull()
-    expect(nextChangeAt(simulateStation(station, 500, FINISH).state)).toBeNull()
+    expect(nextChangeAt({ ...station, buildings: [docks] }, testStationRules)).toBeNull()
+    expect(
+      nextChangeAt(simulateStation(station, 500, FINISH, testStationRules).state, testStationRules),
+    ).toBeNull()
   })
 })
 
@@ -198,7 +210,13 @@ describe('simulateStationWithTerms', () => {
     // The witness is listed first but runs in a later step than the upgrade.
     const terms = [levelWitness, elapsedClock, upgradeCompletionTerm]
 
-    const { state } = simulateStationWithTerms(terms, station, 500, FINISH + 1_000)
+    const { state } = simulateStationWithTerms(
+      terms,
+      station,
+      500,
+      FINISH + 1_000,
+      testStationRules,
+    )
 
     expect(state.inventory.get('clock')).toBe(FINISH + 1_000 - 500)
     expect(state.inventory.get('seen_level')).toBe(3)
@@ -269,6 +287,7 @@ describe('simulateStationWithTerms', () => {
       station,
       500,
       FINISH + 1_000,
+      testStationRules,
     )
 
     // Level 2 until the upgrade finishes, level 3 for the last second.
@@ -283,7 +302,7 @@ describe('simulateStationWithTerms', () => {
       tracer(3, 'arrivals', false),
     ]
 
-    const { state } = simulateStationWithTerms(terms, station, 500, FINISH)
+    const { state } = simulateStationWithTerms(terms, station, 500, FINISH, testStationRules)
 
     expect(state.inventory.get('trace')).toBe(123)
   })
@@ -292,7 +311,7 @@ describe('simulateStationWithTerms', () => {
     const terms = [tracer(1, 'arrivals', true), tracer(2, 'arrivals', true)]
     const idle: StationState = { ...station, buildings: [docks] }
 
-    const { state } = simulateStationWithTerms(terms, idle, 500, 900)
+    const { state } = simulateStationWithTerms(terms, idle, 500, 900, testStationRules)
 
     expect(state.inventory.get('trace')).toBe(12)
   })
@@ -304,16 +323,20 @@ describe('simulateStationWithTerms', () => {
     })
     const terms = [upgradeCompletionTerm, alarm]
     const levelAtAlarm = (alarmAt: number) =>
-      simulateStationWithTerms(terms, withAlarm(alarmAt), 500, FINISH + 1_000).state.inventory.get(
-        'level_at_alarm',
-      )
+      simulateStationWithTerms(
+        terms,
+        withAlarm(alarmAt),
+        500,
+        FINISH + 1_000,
+        testStationRules,
+      ).state.inventory.get('level_at_alarm')
 
     expect(levelAtAlarm(FINISH - 1)).toBe(2)
     // At the same instant the upgrade completes first: it belongs to an earlier step.
     expect(levelAtAlarm(FINISH)).toBe(3)
     expect(levelAtAlarm(FINISH + 1)).toBe(3)
-    expect(earliestChangeAt(terms, withAlarm(FINISH - 1))).toBe(FINISH - 1)
-    expect(earliestChangeAt(terms, withAlarm(FINISH + 1))).toBe(FINISH)
+    expect(earliestChangeAt(terms, withAlarm(FINISH - 1), testStationRules)).toBe(FINISH - 1)
+    expect(earliestChangeAt(terms, withAlarm(FINISH + 1), testStationRules)).toBe(FINISH)
   })
 
   it('throws when a term reports a change it does not apply', () => {
@@ -323,20 +346,26 @@ describe('simulateStationWithTerms', () => {
       nextChangeAt: () => 1_000,
       applyAt: (state) => ({ state, journal: [] }),
     }
-    expect(() => simulateStationWithTerms([stuck], station, 500, 2_000)).toThrow(/stuck/)
+    expect(() => simulateStationWithTerms([stuck], station, 500, 2_000, testStationRules)).toThrow(
+      /stuck/,
+    )
   })
 })
 
 describe('upgradeCompletionTerm', () => {
   it('dates a completion at the upgrade finish when it is applied at a later instant', () => {
-    const { state, journal } = upgradeCompletionTerm.applyAt(station, FINISH + 5_000)
+    const { state, journal } = upgradeCompletionTerm.applyAt(
+      station,
+      FINISH + 5_000,
+      testStationRules,
+    )
 
     expect(state.buildings).toEqual([docks, upgradedRefinery])
     expect(journal.map((entry) => entry.occurredAt)).toEqual([FINISH])
   })
 
   it('returns the state it was given when no upgrade is due', () => {
-    const { state, journal } = upgradeCompletionTerm.applyAt(station, FINISH - 1)
+    const { state, journal } = upgradeCompletionTerm.applyAt(station, FINISH - 1, testStationRules)
 
     expect(state).toBe(station)
     expect(journal).toEqual([])

@@ -1,0 +1,72 @@
+import type { FactoryBlueprint, StationRules } from '../station/rules.js'
+
+/**
+ * Station rules for tests: copies of the factory values of `gameconfig/` at the date of ADR-0006,
+ * the ones its worked examples use. The domain may not load the config, so the tests keep these
+ * copies; `apps/api/src/game-config-factory.test.ts` checks the worked examples against the real
+ * config through `stationRulesFromCatalog`.
+ */
+const blueprints: readonly FactoryBlueprint[] = [
+  {
+    id: 'refine_metal_plates',
+    buildingType: 'refinery',
+    inputs: [{ resourceKey: 'metals', amount: 10 }],
+    outputs: [{ resourceKey: 'metal_plates', amount: 6 }],
+    baseDurationSec: 60,
+    minBuildingLevel: 1,
+  },
+  {
+    id: 'refine_polymer_parts',
+    buildingType: 'refinery',
+    inputs: [{ resourceKey: 'carbon_materials', amount: 10 }],
+    outputs: [{ resourceKey: 'polymer_parts', amount: 7 }],
+    baseDurationSec: 62,
+    minBuildingLevel: 1,
+  },
+  {
+    id: 'refine_coolant_cells',
+    buildingType: 'refinery',
+    inputs: [
+      { resourceKey: 'water', amount: 14 },
+      { resourceKey: 'metals', amount: 4 },
+    ],
+    outputs: [{ resourceKey: 'coolant_cells', amount: 6 }],
+    baseDurationSec: 90,
+    minBuildingLevel: 2,
+  },
+  {
+    id: 'assemble_emergency_coolant_pack',
+    buildingType: 'assembler',
+    inputs: [
+      { resourceKey: 'polymer_parts', amount: 6 },
+      { resourceKey: 'water', amount: 10 },
+    ],
+    outputs: [{ resourceKey: 'coolant_cells', amount: 5 }],
+    baseDurationSec: 95,
+    minBuildingLevel: 1,
+  },
+]
+
+export const testStationRules: StationRules = {
+  blueprints: new Map(blueprints.map((blueprint) => [blueprint.id, blueprint])),
+  factoryBuildings: new Map([
+    [
+      'refinery',
+      {
+        speed: { stat: 'production_speed_multiplier', base: 1, per_level_multiplier: 1.12 },
+        efficiency: {
+          stat: 'blueprint_efficiency_multiplier',
+          base: 1,
+          per_level_multiplier: 1.02,
+        },
+      },
+    ],
+    [
+      'assembler',
+      {
+        speed: { stat: 'production_speed_multiplier', base: 1, per_level_multiplier: 1.1 },
+        efficiency: null,
+      },
+    ],
+  ]),
+}

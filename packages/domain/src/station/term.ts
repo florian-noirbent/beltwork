@@ -1,4 +1,5 @@
 import type { StationJournalEntry } from './journal.js'
+import type { StationRules } from './rules.js'
 import type { StationState } from './state.js'
 
 /**
@@ -36,11 +37,13 @@ export interface StationSimulation {
  * this interface and one entry in that list.
  *
  * A term reads and returns a whole `StationState`, and never changes one in place. It never moves
- * `lastSimulatedAt`: the simulation does. A term receives nothing but the state: no game config
- * reaches it yet (roadmap item `P3-02` adds it with the first rule that reads config).
+ * `lastSimulatedAt`: the simulation does. Besides the state, every method receives the
+ * `StationRules`, the game config of the simulation, which the caller passes to `simulateStation`
+ * like the time. A term is a constant: it is not built from the config.
  *
- * Every term must keep the simulation split-invariant: its changes may depend only on the state and
- * on the instants it reports itself, never on the instants at which a settle happens to stop.
+ * Every term must keep the simulation split-invariant: its changes may depend only on the state, the
+ * rules and the instants it reports itself, never on the instants at which a settle happens to
+ * stop.
  */
 export interface StationTerm {
   /** Name for error messages, in snake case. */
@@ -54,9 +57,10 @@ export interface StationTerm {
    * it at that instant.
    *
    * @param state The station.
+   * @param rules The station rules.
    * @returns An instant in whole milliseconds since the epoch, or `null`.
    */
-  nextChangeAt(state: StationState): number | null
+  nextChangeAt(state: StationState, rules: StationRules): number | null
   /**
    * Applies every change of this term that is due at or before `at`. The simulation calls it at
    * every instant that any term reports, in the term's step, so it must return the state unchanged
@@ -65,9 +69,10 @@ export interface StationTerm {
    *
    * @param state The station, with every change due before `at` already applied.
    * @param at The instant being applied.
+   * @param rules The station rules.
    * @returns The new state and the journal entries of the changes, dated at their own instant.
    */
-  applyAt(state: StationState, at: number): StationSimulation
+  applyAt(state: StationState, at: number, rules: StationRules): StationSimulation
   /**
    * Optional continuous part of the term, such as a resource consumed at a rate (ADR-0007,
    * section 6). The simulation calls it for each interval `(from, to]` in which no term reports an
@@ -77,7 +82,30 @@ export interface StationTerm {
    * @param state The station at `from`.
    * @param from Start of the interval. It equals `state.lastSimulatedAt`.
    * @param to End of the interval, later than `from`.
+   * @param rules The station rules.
    * @returns The state at `to`. The term leaves `lastSimulatedAt` as it is: the simulation sets it.
    */
-  advance?(state: StationState, from: number, to: number): StationState
+  advance?(state: StationState, from: number, to: number, rules: StationRules): StationState
+  /**
+   * Optional fast path (ADR-0006, Consequences: cost grows with cycles). The simulation calls it
+   * when this term reports the earliest instant and every other term reports none before `before`.
+   * It must return exactly what the simulation would reach by applying, one instant after the
+   * other, every instant of this term before `before`: at each of them, every step of every term.
+   * It may do so in any way that gives that result, such as a tight loop over a working copy.
+   *
+   * The simulation does not stop at the instants it skips, so the method applies there what every
+   * other term would change as well. The factory fast path runs the start pass itself, and a term
+   * that changes only at the instants it reports changes nothing there. Two more conditions must
+   * hold. No other term may report an earlier instant because of what the skipped instants change,
+   * since the simulation reads the other terms' instants before the skip. And no continuous rate
+   * may depend on it, since the simulation runs the other terms' `advance` over the skipped span in
+   * one piece. The property tests compare the simulation with and without this method.
+   *
+   * @param state The station.
+   * @param before The first instant not to apply. It is later than the term's `nextChangeAt`.
+   * @param rules The station rules.
+   * @returns The state with every instant of this term before `before` applied, its
+   * `lastSimulatedAt` unchanged, and the journal entries of those instants in order.
+   */
+  skipAhead?(state: StationState, before: number, rules: StationRules): StationSimulation
 }

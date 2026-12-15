@@ -69,10 +69,35 @@ export {
   type StationInventory,
   type StationState,
 } from './station/state.js'
+export {
+  cycleOutput,
+  FACTORY_BLOCKED_REASONS,
+  factoryCycleDurationMs,
+  factoryOutputPermille,
+  FULL_STATION_FACTOR,
+  PERMILLE_PER_UNIT,
+  removeUnrunnableFactoryJobs,
+  type BlockedFactoryJob,
+  type CompletedFactoryJob,
+  type FactoryBlockedReason,
+  type FactoryCycle,
+  type FactoryJob,
+  type FactoryJobStatus,
+  type PendingFactoryJob,
+  type RunningFactoryJob,
+} from './station/factory.js'
+export {
+  stationRulesFromCatalog,
+  type FactoryBlueprint,
+  type FactoryBuildingRules,
+  type RecipeLine,
+  type StationRules,
+  type StationRulesCatalog,
+} from './station/rules.js'
 export type { BuildingUpgradeCompletedEntry, StationJournalEntry } from './station/journal.js'
 export type { StationSimulation } from './station/term.js'
 export { nextChangeAt } from './station/next-change.js'
-export { simulateStation } from './station/simulate.js'
+export { runStartPass, simulateStation } from './station/simulate.js'
 export { allocateResourceBreakdown } from './mining/cargo.js'
 export { minedQuantityByElapsedMs, miningDurationMs, travelDurationMs } from './mining/durations.js'
 export { miningRigCapacityForLevel } from './mining/rig-capacity.js'

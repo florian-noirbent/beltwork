@@ -1,15 +1,18 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import { quantityMap } from '../test-support/quantity-map.js'
+import { REPLAY_TERMS } from '../test-support/replay-terms.js'
+import { testStationRules as rules } from '../test-support/station-rules.js'
+import { factoryCycleParameters, type FactoryCycle, type FactoryJob } from './factory.js'
 import { nextChangeAt } from './next-change.js'
 import { simulateStation, simulateStationWithTerms } from './simulate.js'
 import { assertStationState, type StationBuildingState, type StationState } from './state.js'
 import { STATION_TERMS } from './station-terms.js'
 import type { StationSimulation, StationTerm } from './term.js'
-import { quantityMap } from '../test-support/quantity-map.js'
 
 const START = Date.UTC(2027, 0, 1)
 const HOUR_MS = 3_600_000
-const BUILDING_TYPES = ['mining_docks', 'refinery', 'storage', 'assembler', 'life_support']
+const RESOURCES = ['metals', 'carbon_materials', 'polymer_parts', 'water', 'coolant_cells']
 
 /** An upgrade that may finish before the station's `lastSimulatedAt` (overdue) or after it. */
 const upgradeArbitrary = fc
@@ -22,35 +25,101 @@ const upgradeArbitrary = fc
     finishAt: START + startOffset + duration,
   }))
 
+/** A cycle that started before the station's `lastSimulatedAt` and may already be overdue. */
+const cycleArbitrary: fc.Arbitrary<FactoryCycle> = fc.record({
+  startedAt: fc.integer({ min: START - 2 * HOUR_MS, max: START }),
+  durationMs: fc.integer({ min: 1_000, max: 2 * HOUR_MS }),
+  outputPermille: fc.integer({ min: 900, max: 1_200 }),
+})
+
+/** A stored job of one of the blueprints of a building type, in any stored status. */
+function jobArbitrary(blueprintIds: readonly string[]): fc.Arbitrary<FactoryJob> {
+  return fc
+    .record({
+      blueprintId: fc.constantFrom(...blueprintIds),
+      targetCycles: fc.option(fc.integer({ min: 1, max: 30 }), { nil: null }),
+      done: fc.integer({ min: 0, max: 30 }),
+      remainder: fc.integer({ min: 0, max: 999 }),
+      status: fc.constantFrom('running', 'blocked', 'completed'),
+      cycle: cycleArbitrary,
+    })
+    .map(({ blueprintId, targetCycles, done, remainder, status, cycle }): FactoryJob => {
+      const output = rules.blueprints.get(blueprintId)?.outputs[0]?.resourceKey ?? 'none'
+      const fields = {
+        blueprintId,
+        targetCycles,
+        outputRemainders: remainder === 0 ? new Map() : new Map([[output, remainder]]),
+      }
+      if (status === 'completed' && targetCycles !== null) {
+        return { ...fields, status, cyclesCompleted: targetCycles }
+      }
+      const cyclesCompleted = targetCycles === null ? done : done % targetCycles
+      return status === 'running'
+        ? { ...fields, status: 'running', cyclesCompleted, cycle }
+        : { ...fields, status: 'blocked', cyclesCompleted, blockedReason: 'missing_inputs' }
+    })
+}
+
+const BLUEPRINTS_BY_TYPE: Record<string, readonly string[]> = {
+  refinery: ['refine_metal_plates', 'refine_polymer_parts', 'refine_coolant_cells'],
+  assembler: ['assemble_emergency_coolant_pack'],
+}
+
+/**
+ * Stations with docks, storage and the two factories in any subset, the factories in either slot
+ * order, each building with or without an upgrade and each factory with or without a job.
+ */
 const buildingsArbitrary: fc.Arbitrary<StationBuildingState[]> = fc
-  .subarray(BUILDING_TYPES.map((type, index) => ({ type, slotIndex: index + 1 })))
-  .chain((placed) =>
-    fc.tuple(
-      ...placed.map(({ type, slotIndex }) =>
+  .record({
+    factoriesSwapped: fc.boolean(),
+    placed: fc.subarray(['mining_docks', 'refinery', 'assembler', 'storage']),
+  })
+  .chain(({ factoriesSwapped, placed }) => {
+    const slotOf: Record<string, number> = {
+      mining_docks: 1,
+      refinery: factoriesSwapped ? 4 : 3,
+      assembler: factoriesSwapped ? 3 : 4,
+      storage: 6,
+    }
+    const types = [...placed].sort((left, right) => (slotOf[left] ?? 0) - (slotOf[right] ?? 0))
+    return fc.tuple(
+      ...types.map((type) =>
         fc.record({
           id: fc.constant(`b-${type}`),
           buildingType: fc.constant(type),
-          slotIndex: fc.constant(slotIndex),
-          level: fc.integer({ min: 1, max: 20 }),
+          slotIndex: fc.constant(slotOf[type] ?? 0),
+          level: fc.integer({ min: 1, max: 10 }),
           upgrade: fc.option(upgradeArbitrary, { nil: null }),
+          job:
+            BLUEPRINTS_BY_TYPE[type] === undefined
+              ? fc.constant(null)
+              : fc.option(jobArbitrary(BLUEPRINTS_BY_TYPE[type]), { nil: null }),
         }),
       ),
-    ),
-  )
+    )
+  })
   .map((buildings) => [...buildings])
 
+const inventoryArbitrary = fc
+  .tuple(...RESOURCES.map(() => fc.option(fc.integer({ min: 0, max: 3_000 }), { nil: null })))
+  .map((amounts) =>
+    quantityMap(
+      RESOURCES.flatMap((resource, index) => {
+        const amount = amounts[index]
+        return amount === null || amount === undefined ? [] : [[resource, amount] as const]
+      }),
+    ),
+  )
+
 const stationArbitrary: fc.Arbitrary<StationState> = fc
-  .record({
-    buildings: buildingsArbitrary,
-    metals: fc.integer({ min: 0, max: 1_000 }),
-  })
-  .map(({ buildings, metals }) => ({
+  .record({ buildings: buildingsArbitrary, inventory: inventoryArbitrary })
+  .map(({ buildings, inventory }) => ({
     id: 'station-1',
     playerId: 'player-1',
     position: { x: 0, y: 0 },
     lastSimulatedAt: START,
     buildings,
-    inventory: quantityMap([['metals', metals]]),
+    inventory,
   }))
 
 const stepArbitrary = fc.integer({ min: 0, max: 4 * HOUR_MS })
@@ -93,6 +162,7 @@ const levelMeter: StationTerm = {
 
 const TERM_SETS: readonly (readonly [string, readonly StationTerm[]])[] = [
   ['STATION_TERMS', STATION_TERMS],
+  ['STATION_TERMS without the fast path', REPLAY_TERMS],
   ['STATION_TERMS with a continuous term', [...STATION_TERMS, elapsedClock]],
   [
     'STATION_TERMS with a continuous term whose rate changes at an instant',
@@ -109,11 +179,17 @@ function simulateInSteps(
   let current = state
   const journal: StationSimulation['journal'][number][] = []
   for (const to of instants) {
-    const result = simulateStationWithTerms(terms, current, current.lastSimulatedAt, to)
+    const result = simulateStationWithTerms(terms, current, current.lastSimulatedAt, to, rules)
     current = result.state
     journal.push(...result.journal)
   }
   return { state: current, journal }
+}
+
+/** Cycles that a job started in an interval, from its state before and after. */
+function cyclesStarted(before: FactoryJob, after: FactoryJob): number {
+  const running = (job: FactoryJob) => (job.status === 'running' ? 1 : 0)
+  return after.cyclesCompleted - before.cyclesCompleted + running(after) - running(before)
 }
 
 describe('simulateStation properties', () => {
@@ -129,7 +205,7 @@ describe('simulateStation properties', () => {
           )
           const end = instants.at(-1) ?? station.lastSimulatedAt
 
-          const once = simulateStationWithTerms(terms, station, station.lastSimulatedAt, end)
+          const once = simulateStationWithTerms(terms, station, station.lastSimulatedAt, end, rules)
           const inSteps = simulateInSteps(terms, station, instants)
 
           expect(inSteps.state).toEqual(once.state)
@@ -145,9 +221,15 @@ describe('simulateStation properties', () => {
       fc.assert(
         fc.property(stationArbitrary, stepArbitrary, (station, step) => {
           const to = station.lastSimulatedAt + step
-          const settled = simulateStationWithTerms(terms, station, station.lastSimulatedAt, to)
+          const settled = simulateStationWithTerms(
+            terms,
+            station,
+            station.lastSimulatedAt,
+            to,
+            rules,
+          )
 
-          const again = simulateStationWithTerms(terms, settled.state, to, to)
+          const again = simulateStationWithTerms(terms, settled.state, to, to, rules)
 
           expect(again.state).toBe(settled.state)
           expect(again.journal).toEqual([])
@@ -156,15 +238,35 @@ describe('simulateStation properties', () => {
     },
   )
 
-  it('returns a valid state, settled to the end, with no change due by then', () => {
+  it('gives the same result with the fast path as with the cycle-by-cycle replay', () => {
     fc.assert(
       fc.property(stationArbitrary, stepArbitrary, (station, step) => {
         const to = station.lastSimulatedAt + step
-        const { state, journal } = simulateStation(station, station.lastSimulatedAt, to)
 
+        const fast = simulateStation(station, station.lastSimulatedAt, to, rules)
+        const replay = simulateStationWithTerms(
+          REPLAY_TERMS,
+          station,
+          station.lastSimulatedAt,
+          to,
+          rules,
+        )
+
+        expect(fast).toEqual(replay)
+      }),
+    )
+  })
+
+  it('returns a valid state with no negative amount, settled to the end, with no change due', () => {
+    fc.assert(
+      fc.property(stationArbitrary, stepArbitrary, (station, step) => {
+        const to = station.lastSimulatedAt + step
+        const { state, journal } = simulateStation(station, station.lastSimulatedAt, to, rules)
+
+        // assertStationState refuses an amount below zero, and any job waiting for the start pass.
         expect(() => assertStationState(state)).not.toThrow()
         expect(state.lastSimulatedAt).toBe(to)
-        const next = nextChangeAt(state)
+        const next = nextChangeAt(state, rules)
         expect(next === null || next > to).toBe(true)
         expect(journal.every((entry) => entry.occurredAt <= to)).toBe(true)
         expect(journal.map((entry) => entry.occurredAt)).toEqual(
@@ -186,24 +288,24 @@ describe('simulateStation properties', () => {
             station,
             station.lastSimulatedAt,
             station.lastSimulatedAt + step,
+            rules,
           ).state
           const from = settled.lastSimulatedAt
-          const next = nextChangeAt(settled)
+          const next = nextChangeAt(settled, rules)
           const horizon = next === null ? from + 4 * HOUR_MS : next - 1
           const to = from + Math.floor((horizon - from) * fraction)
 
-          const before = simulateStation(settled, from, to)
+          const before = simulateStation(settled, from, to, rules)
 
           expect(before.state).toEqual({ ...settled, lastSimulatedAt: to })
           expect(before.state.buildings).toBe(settled.buildings)
           expect(before.state.inventory).toBe(settled.inventory)
           expect(before.journal).toEqual([])
-          expect(nextChangeAt(before.state)).toBe(next)
+          expect(nextChangeAt(before.state, rules)).toBe(next)
 
           if (next !== null) {
-            const at = simulateStation(settled, from, next)
-            expect(at.journal.length).toBeGreaterThan(0)
-            expect(at.state.buildings).not.toEqual(settled.buildings)
+            const at = simulateStation(settled, from, next, rules)
+            expect(at.state).not.toEqual({ ...settled, lastSimulatedAt: next })
           }
         },
       ),
@@ -214,7 +316,7 @@ describe('simulateStation properties', () => {
     fc.assert(
       fc.property(stationArbitrary, stepArbitrary, (station, step) => {
         const to = station.lastSimulatedAt + step
-        const { state, journal } = simulateStation(station, station.lastSimulatedAt, to)
+        const { state, journal } = simulateStation(station, station.lastSimulatedAt, to, rules)
 
         const completed = station.buildings.filter(
           (building) => building.upgrade !== null && building.upgrade.finishAt <= to,
@@ -222,13 +324,128 @@ describe('simulateStation properties', () => {
         expect(journal.map((entry) => entry.buildingId).sort()).toEqual(
           completed.map((building) => building.id).sort(),
         )
-        const expected = station.buildings.map((building) =>
-          completed.includes(building)
-            ? { ...building, level: building.level + 1, upgrade: null }
-            : building,
+        const levels = (buildings: readonly StationBuildingState[]) =>
+          buildings.map(({ id, level, upgrade }) => ({ id, level, upgrade }))
+        expect(levels(state.buildings)).toEqual(
+          levels(
+            station.buildings.map((building) =>
+              completed.includes(building)
+                ? { ...building, level: building.level + 1, upgrade: null }
+                : building,
+            ),
+          ),
         )
-        expect(state.buildings).toEqual(expected)
       }),
+    )
+  })
+
+  it('conserves inputs and outputs: every unit comes from a cycle, with the remainders', () => {
+    // No upgrade, so every cycle a job starts has the output efficiency of the building's level.
+    const steadyStation = stationArbitrary.map((station) => ({
+      ...station,
+      buildings: station.buildings.map((building) => ({ ...building, upgrade: null })),
+    }))
+    fc.assert(
+      fc.property(steadyStation, stepArbitrary, (station, step) => {
+        const to = station.lastSimulatedAt + step
+        const { state } = simulateStation(station, station.lastSimulatedAt, to, rules)
+
+        const change = new Map<string, number>()
+        const book = (resourceKey: string, units: number) =>
+          change.set(resourceKey, (change.get(resourceKey) ?? 0) + units)
+
+        station.buildings.forEach((building, index) => {
+          const before = building.job
+          const after = state.buildings[index]?.job
+          if (before === null || after === null || after === undefined) {
+            expect(after ?? null).toBe(before)
+            return
+          }
+          const blueprint = rules.blueprints.get(before.blueprintId)
+          const buildingRules = rules.factoryBuildings.get(building.buildingType)
+          if (blueprint === undefined || buildingRules === undefined) {
+            throw new Error('the arbitrary made a job that the rules cannot run')
+          }
+          const levelPermille = factoryCycleParameters(
+            blueprint,
+            buildingRules,
+            building.level,
+          ).outputPermille
+          const completed = after.cyclesCompleted - before.cyclesCompleted
+          expect(completed).toBeGreaterThanOrEqual(0)
+          // The stored cycle keeps its own efficiency; every later cycle has the level's.
+          const permilleSum =
+            completed === 0
+              ? 0
+              : (before.status === 'running' ? before.cycle.outputPermille : levelPermille) +
+                (completed - 1) * levelPermille
+
+          for (const input of blueprint.inputs) {
+            book(input.resourceKey, -input.amount * cyclesStarted(before, after))
+          }
+          for (const output of blueprint.outputs) {
+            const thousandths =
+              output.amount * permilleSum +
+              (before.outputRemainders.get(output.resourceKey) ?? 0) -
+              (after.outputRemainders.get(output.resourceKey) ?? 0)
+            expect(thousandths % 1000).toBe(0)
+            book(output.resourceKey, thousandths / 1000)
+          }
+        })
+
+        for (const resource of RESOURCES) {
+          expect(
+            (state.inventory.get(resource) ?? 0) - (station.inventory.get(resource) ?? 0),
+            resource,
+          ).toBe(change.get(resource) ?? 0)
+        }
+      }),
+    )
+  })
+
+  it('produces floor(n * amount * permille / 1000) units over n cycles of a new job', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 10 }),
+        fc.integer({ min: 0, max: 2_000 }),
+        stepArbitrary,
+        (level, metals, step) => {
+          const placed: StationState = {
+            id: 'station-1',
+            playerId: 'player-1',
+            position: { x: 0, y: 0 },
+            lastSimulatedAt: START,
+            buildings: [
+              {
+                id: 'b-refinery',
+                buildingType: 'refinery',
+                slotIndex: 3,
+                level,
+                upgrade: null,
+                job: {
+                  status: 'pending',
+                  blueprintId: 'refine_metal_plates',
+                  targetCycles: null,
+                  cyclesCompleted: 0,
+                  outputRemainders: new Map(),
+                },
+              },
+            ],
+            inventory: quantityMap([['metals', metals]]),
+          }
+          const { state } = simulateStation(placed, START, START + step, rules)
+          const job = state.buildings[0]?.job
+          const permille = Math.round(1000 * 1.02 ** (level - 1))
+          const n = job?.cyclesCompleted ?? 0
+
+          expect(state.inventory.get('metal_plates') ?? 0).toBe(
+            Math.floor((n * 6 * permille) / 1000),
+          )
+          expect(state.inventory.get('metals')).toBe(
+            metals - 10 * (n + (job?.status === 'running' ? 1 : 0)),
+          )
+        },
+      ),
     )
   })
 })

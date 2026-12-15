@@ -43,6 +43,7 @@ function buildingFromRow(
     level: row.level,
     upgrade:
       startedAt === undefined ? null : { startedAt, finishAt: startedAt + upgradeDurationMs },
+    job: null,
   }
 }
 
@@ -80,6 +81,9 @@ function buildingChanged(before: StationBuildingState, after: StationBuildingSta
  * `Number.MAX_SAFE_INTEGER` (ADR-0004), so every amount round-trips exactly. The repository does
  * not read or write the row's `consumption_remainder`: a new row takes its default of zero, and an
  * update leaves it as it is. Roadmap item `P4-03` adds it to the aggregate.
+ *
+ * Factory jobs are not stored yet: every building loads without a job, and `save` refuses a state
+ * that holds one. Roadmap item `P3-03` reshapes `factory_jobs` and stores them.
  */
 export class DrizzleStationRepository implements StationRepository<Tx> {
   private readonly upgradeDurationMs: number
@@ -193,6 +197,11 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
       )
     }
     for (const building of next.buildings) {
+      if (building.job !== null) {
+        throw new Error(
+          `cannot store the factory job of building ${building.id}: factory jobs are stored from roadmap item P3-03`,
+        )
+      }
       if (
         building.upgrade !== null &&
         building.upgrade.finishAt !== building.upgrade.startedAt + this.upgradeDurationMs
