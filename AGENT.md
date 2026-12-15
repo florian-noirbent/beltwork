@@ -1,118 +1,134 @@
 # AGENT.md
 
+This is the entry point for anyone, human or agent, who works on the code. It says what Beltwork
+is, what is built today, and the rules the code follows. The other documents hold the detail and
+are listed at the end.
+
 ## Project Mission
 
-Build **Beltwork** as a browser-based, cozy automation game to learn React, TypeScript, and Node.js.
+Beltwork is a browser-based, cozy automation and trading game set in the asteroid belt. Each
+player runs a station, sends mining rigs to shared asteroids, processes what they bring back, and
+trades with NPC hubs. It is also a portfolio project: code quality (SOLID, DRY, tests) and
+documents that match the code matter as much as features.
 
-Iteration 1 goals:
+- Game design: [`docs/beltwork_game_design_document.md`](docs/beltwork_game_design_document.md).
+- Plan from the current proof of concept to the MVP, with the open design decisions:
+  [`docs/roadmap.md`](docs/roadmap.md). Its section 2 defines the MVP.
 
-- Pure web UI (`HTML/CSS`, no canvas)
-- No websocket/push updates (state refreshes on page load/manual refresh)
-- Event-driven backend (no global game tick loop)
-- Offline progress via catch-up on request
-- Frictionless start: one-click guest start from login page
+## What Is Built Today
 
-## Product Scope (Iteration 1)
+- **Start and identity.** A `Start now` button on the login page creates a guest player, their
+  station and a session in one click. A guest can later add an email and password or link a
+  Google account, and can rename themselves, without losing progress. Sign-in works with email
+  and password or with Google.
+- **Station.** The station screen is a canvas scene with building slots. A player can place one
+  building of each type in a free slot and upgrade it. Building is free and instant. An upgrade is
+  free and takes a fixed 60 seconds, then completes through a domain event. Building costs, build
+  times and prerequisites from the config are not applied yet (roadmap Phase 2).
+- **Map and mining.** The shared map is a canvas scene of the belt, with every station and
+  asteroid. A player can scan an asteroid, send mining rigs from the mining docks (the docks level
+  sets how many rigs can be out at once), and recall a rig. A rig flies out, mines, flies back,
+  and its haul is split into resources by the asteroid's composition. Asteroids deplete, and the
+  world bootstrap replaces the depleted ones when it runs.
+- **Inventory and journal.** The station keeps an inventory, seeded from the starting kit in
+  `gameconfig/new-station.json`. Amounts are stored as `numeric(20,4)` today, and the roadmap
+  makes every stored amount a whole number (D3, `P1-09`). A journal page lists the station's events, and
+  banners announce completions.
 
-Implement only:
+Not built yet: factories and production, power, heat, water and storage limits, credits, trading
+hubs, delivery contracts and the Aldrin Cycler. The roadmap plans each of them.
 
-- Station main UI
-- Create and upgrade buildings
-- Basic asteroid mining
-- Station inventory list
-- Continuous production selection in factories
+## Identity and Authentication
 
-Out of scope:
-
-- Market and multiplayer economy
-- Combat or fail states
-- Real-time notifications
-
-## Identity and Authentication (Iteration 1)
-
-- Login page includes a `Start now` button for guest creation.
-- Missing/invalid cookie does not auto-create a new game.
-- Server sets a cookie with `player_id` (signed, `HttpOnly`, `Secure`, `SameSite=Lax`).
-- Player gets an auto-generated display name (example: `Calm Prospector 0421`).
-- Game settings allow:
-  - set email
-  - set password
-  - rename display name
-- Upgrading from guest to account must not reset progress.
+- The login page has a `Start now` button that creates a guest.
+- A request without a valid session cookie never creates a game: the client lands on the login
+  page.
+- The server sets a signed session cookie (`HttpOnly`, `SameSite=Lax`, and `Secure` in
+  production). It holds a random session token, and the `sessions` table maps the token to the
+  player. The server never trusts a player id sent by the client.
+- A guest gets a generated display name (for example `Calm Prospector 0421`).
+- The account settings let a player set an email and a password, link a Google account, and
+  rename the display name. Upgrading a guest to an account keeps all progress.
 
 ## Architecture Constraints
 
-- Backend executes logic only:
-  - On HTTP requests
-  - On explicit domain events (e.g. building completed, mining completed)
-- Resource/production state is derived by catch-up from timestamps when user reconnects or refreshes.
-- Never rely on per-second loops or in-memory ticking simulation.
+- No global game tick and no per-second loop on the server (roadmap decision D1, ADR-0001). The
+  backend does work only on an HTTP request or when a scheduled domain event is due (for example
+  an upgrade or a mining trip that completes).
+- Domain events are rows of the `domain_events` table. Today a background agent inside the API
+  process polls for due events every 10 seconds and applies them. The roadmap moves this to
+  settlement on request, where every read and command first brings the station up to the current
+  time (`P1-07a`, `P1-07b`), and to a separate worker process (`P1-08`).
+- API code reads the current time only from `services.clock.now()` (`apps/api/src/clock.ts`). A
+  lint rule forbids `Date.now()`, `new Date()` without arguments and the database clock.
+- The server never pushes state: updates reach the browser when a page loads, after a command,
+  and when the web client refreshes at a known completion time. There is no WebSocket and no
+  server push.
 
-## Recommended Stack
+## Stack
 
-- Frontend: React + TypeScript + Vite + Tailwind
-- Backend: Node.js + TypeScript + Fastify
-- Database: PostgreSQL
-- ORM: Drizzle ORM (or Prisma if preferred for DX)
-- Validation: Zod
-- Jobs/events (v1): PostgreSQL-backed event table + lightweight worker process
-- Redis: optional; defer until you need queue throughput, caching, or distributed locks
-- NestJS: optional; not required for v1. Prefer Fastify for lower ceremony while learning core patterns.
+- Frontend: React, TypeScript, Vite, React Router, Tailwind CSS. The station and the map are
+  drawn on `<canvas>`, and panels and forms are HTML.
+- Backend: Node.js, TypeScript, Fastify.
+- Database: PostgreSQL, with Drizzle ORM and Drizzle migrations.
+- Validation: Zod, for the game config, the environment and every HTTP request and response.
+- Tests: Vitest (with Testing Library in the web client).
+- Node.js 26, pinned in `.nvmrc`.
+
+## Module Boundaries
+
+- `apps/web`: React client. It renders API state and sends player actions; it does not decide
+  game outcomes.
+- `apps/api`: HTTP API and domain event processing. It owns the database schema and the
+  migrations, and it is the only part that talks to the database.
+- `packages/game-config`: schemas, typed catalog and loader for `gameconfig/*.json`.
+- `packages/contracts`: Zod schemas and types for every HTTP request, response and error body.
+- `packages/domain`: pure game rules, with no I/O, clock or random source of their own. The
+  station simulation joins it in Phase 1 (`P1-07a`).
+
+There is no `packages/db`: only the API uses the database (ADR-0002). The target layering and its
+import rules are in section 3.1 of the roadmap.
 
 ## Engineering Rules
 
-- Keep domain logic deterministic and server-authoritative.
-- Store event timestamps in UTC and always compute with server time.
-- Make catch-up/idempotent logic safe to run repeatedly.
-- Prefer append-only event records for traceability.
-- Never trust client-provided `player_id`; read identity from server-validated cookie/session.
-- Keep UI simple and legible (lists/cards/forms first, no heavy animation dependency).
-- Add tests for economy math and catch-up functions before UI refinements.
-- Put world setup (asteroid belt, later system accounts) in the idempotent world bootstrap
+- Keep game logic deterministic and server-authoritative.
+- Store timestamps in UTC and compute with the server clock.
+- Make event handling idempotent: applying the same event twice changes nothing.
+- Prefer append-only records for what happened (domain events, journal entries), for
+  traceability.
+- No game number lives in code: it belongs in `gameconfig/`, with a schema entry and a line in
+  `gameconfig/README.md`. The config files are the reference for every content value.
+- Add tests for every behaviour, and test the economy maths and the time-based rules first.
+- Put world setup (the asteroid belt, later the system accounts) in the idempotent world bootstrap
   (`npm run world:bootstrap`, `apps/api/src/services/world-bootstrap.service.ts`), not in routes
   or migrations.
-
-## Initial Module Boundaries
-
-- `apps/web`: React UI
-- `apps/api`: HTTP API + event processing (also owns the database schema and migrations)
-- `packages/game-config`: schemas, typed catalog and loader for `gameconfig/*.json`
-- `packages/contracts`: Zod schemas and types for every HTTP request, response and error body
-- `packages/domain`: pure game rules, with no I/O, clock or random source of their own
-
-## Definition of Done (v1)
-
-- First visit can start instantly via login page `Start now` button.
-- Missing cookie lands on login/start screen (no automatic new game creation).
-- Player can create station and view inventory.
-- Player can queue building construction/upgrade and see completion after refresh.
-- Player can assign mining to asteroid and receive resources after elapsed time.
-- Player can set factory blueprint and receive produced components after elapsed time.
-- Player can add email/password and rename in settings without losing station progress.
-- All above works after being offline and returning later.
-
-## Non-Goals for v1
-
-- Perfect balancing
-- Real-time multiplayer
-- Advanced visuals
-- Market simulation
+- Section 3 of the roadmap lists the standards every pull request follows. `npm run check` must
+  pass, and the API tests must pass against PostgreSQL (root `README.md`, "Test database").
 
 ## Documentation
 
-Keep these files updated when scope changes:
+Keep these files true to the code. A change that makes one of them stale updates it in the same
+pull request:
 
-- `docs/beltwork_game_design_document.md`
-- `docs/architecture.md`
-- `docs/route.md`
-- `docs/database.md`
-- `docs/style-guide.md`
-- `AGENT.md`
+- `README.md`: setup, commands, CI and Docker.
+- `docs/beltwork_game_design_document.md`: the game design.
+- `docs/roadmap.md`: the plan, the design decisions and the status of the work.
+- `docs/architecture.md`: the API architecture.
+- `docs/web_architecture.md`: the web client architecture.
+- `docs/route.md`: every HTTP route.
+- `docs/database.md`: every table and index.
+- `docs/style-guide.md`: lint and formatting rules.
+- `gameconfig/README.md`: the game config files.
+- `apps/web/README.md`: the web client workspace.
+- `AGENT.md`: this file.
 
 Significant design decisions are recorded as ADRs, see [`docs/adr/README.md`](docs/adr/README.md).
 
 ## Git LFS Asset Policy
 
 - Git LFS is used for game asset binaries.
-- Tracked extensions: `*.png`, `*.jpg`, `*.jpeg`, `*.webp`, `*.gif`, `*.psd`, `*.aseprite`, `*.wav`, `*.mp3`, `*.ogg`, `*.flac`, `*.mp4`, `*.webm`, `*.glb`, `*.gltf`, `*.fbx`, `*.obj`, `*.blend`, `*.ttf`, `*.otf`, `*.zip`, `*.7z`.
-- Policy: future commits only; no history rewrite/migration in this repo unless explicitly requested later.
+- Tracked extensions: `*.png`, `*.jpg`, `*.jpeg`, `*.webp`, `*.gif`, `*.psd`, `*.aseprite`,
+  `*.wav`, `*.mp3`, `*.ogg`, `*.flac`, `*.mp4`, `*.webm`, `*.glb`, `*.gltf`, `*.fbx`, `*.obj`,
+  `*.blend`, `*.ttf`, `*.otf`, `*.zip`, `*.7z`.
+- Policy: future commits only; no history rewrite or migration in this repository unless
+  explicitly requested later.

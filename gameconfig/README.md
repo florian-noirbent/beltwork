@@ -1,12 +1,17 @@
 # Beltwork Game Config
 
-This folder contains rough balancing data for Beltwork.
+This folder holds the content data of Beltwork: resources, buildings, blueprints, asteroids, the
+map, the starting kit of a station, and the prompts of the generated images.
 
 Purpose:
 
-- centralize content definitions
-- make balancing tunable without rewriting logic
-- serve as a reference baseline for iteration
+- centralize content definitions;
+- make balancing tunable without rewriting logic;
+- be the reference for every content value. There is no separate content document (roadmap
+  decision D33).
+
+The values are working numbers. A balancing pass decides their first real iteration, and a second
+review checks it against published game design resources (roadmap items `P7-12` and `P7-13`).
 
 ## Validation
 
@@ -59,7 +64,8 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
   - identity: `id`, `name`, `icon`, `icon_visual_description`, `description`, `enabled`;
   - construction: `max_level`, `unlock_prereqs` (`station_level_min`, `buildings_required` as
     `"<building_id>:<level>"`), `base_build_cost` (resource id to whole units),
-    `base_build_time_sec`, `upgrade_curve`. Descriptive: build and upgrade are free and instant;
+    `base_build_time_sec`, `upgrade_curve`. Descriptive: building is free and instant, and an
+    upgrade is free and takes a fixed 60 seconds set in the API code;
   - energy and heat: `power_rules`, `heat_rules` (negative values generate power or remove heat).
     Descriptive;
   - `operational_rules`: optional `consumes_per_sec` (upkeep, descriptive) and `rig` (mining rig
@@ -140,7 +146,7 @@ Each asset family config also defines:
 The batch generator reads these fields directly from each config file.
 
 ```bash
-npm run assets:generate -- -- --dry-run
+npm run assets:generate -- --dry-run
 ```
 
 Default provider: `comfyui`.
@@ -156,7 +162,7 @@ Generate with OpenAI provider:
 
 ```powershell
 $env:OPENAI_API_KEY="your_key_here"
-npm run assets:generate -- -- --provider openai
+npm run assets:generate -- --provider openai
 ```
 
 Defaults:
@@ -170,12 +176,12 @@ Defaults:
 Useful options:
 
 ```bash
-npm run assets:generate -- -- --only res_water,bld_refinery
-npm run assets:generate -- -- --limit 5
-npm run assets:generate -- -- --size 1536x1536
-npm run assets:generate -- -- --out-dir gameconfig/generated/icons
-npm run assets:generate -- -- --rebuild-all
-npm run assets:generate -- -- --provider openai --model gpt-image-1 --background transparent
+npm run assets:generate -- --only res_water,bld_refinery
+npm run assets:generate -- --limit 5
+npm run assets:generate -- --size 1536x1536
+npm run assets:generate -- --out-dir gameconfig/generated/icons
+npm run assets:generate -- --rebuild-all
+npm run assets:generate -- --provider openai --model gpt-image-1 --background transparent
 ```
 
 ## Generation record
@@ -189,5 +195,5 @@ Last full icon batch was generated with:
 Command used:
 
 ```bash
-npm run assets:generate -- -- --provider comfyui --comfy-url http://192.168.1.224:8188 --comfy-checkpoint zavychromaxl_v80.safetensors
+npm run assets:generate -- --provider comfyui --comfy-url http://192.168.1.224:8188 --comfy-checkpoint zavychromaxl_v80.safetensors
 ```

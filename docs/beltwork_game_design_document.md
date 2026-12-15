@@ -2,6 +2,11 @@
 
 ## A Cozy Automation & Trade Game in the Asteroid Belt
 
+This document describes the game as designed, not the code as it stands. [`AGENT.md`](../AGENT.md) says what is built today, and the [roadmap](roadmap.md) plans the rest. Where a design decision of the roadmap (section 4, "Design Decisions") changes a statement of this document, a note under the statement names the decision by its id:
+
+- **decided** means the owner has settled it. The note gives the rule that replaces the statement and the roadmap item that rewrites the text.
+- **open** means the roadmap proceeds with a recommended default that the owner has not confirmed. The statement follows that default and changes if the owner decides otherwise.
+
 ---
 
 ## 1. High Concept
@@ -40,6 +45,8 @@ There is no combat, no punishment, and nothing to lose — only opportunities to
 - No real-time requirements
 - NPCs fill the market (Mars and Moon) when players are scarce
 
+> **D9 and D10, decided on 2026-12-14.** There is no market between players. Every trade is between one player and an NPC trading hub on the map, and Mars and the Moon run the hubs (section 7.2). Players affect each other through hub prices and shared contracts. `P6-01` rewords these two lines.
+
 ---
 
 ## 3. Setting & Fiction
@@ -58,6 +65,8 @@ Your station is remote, fragile, and self-sustaining — one small node in a lar
 4. Assemble components
 5. Decide: reinvest or sell on the open market
 
+> **D9 and D23, decided on 2026-12-14.** There is no open market. Goods are sold at a trading hub (section 7.2) or delivered to a planetary contract (section 7.4). `P6-01` rewords this step.
+
 Players return to reports, stockpiles, market changes, and new opportunities.
 
 ---
@@ -73,6 +82,8 @@ Mining rigs:
 - Operate continuously while deployed
 - Convert asteroid mass into usable resources
 - Accumulate heat and wear over time
+
+> **D15, decided on 2026-12-13.** What a rig brings back is fixed when it launches: the rig reserves its haul on the asteroid when it leaves, and a recall returns the part not yet mined. Several rigs may work one asteroid, until its unreserved units reach zero, so a player competes with a rival's launch and not with its arrival. `P5-08` updates this section.
 
 Advanced rigs unlock better efficiency, reduced waste, and improved autonomy.
 
@@ -91,9 +102,11 @@ Asteroids **properties** that influence mining output:
 - Distance
 - Size
 
-## 7. Station
+---
 
-### 7.1 Station Role
+## 6. Station
+
+### 6.1 Station Role
 
 The station is the main screen of the game for the player. For the MVP it is represented as:
 
@@ -101,86 +114,119 @@ The station is the main screen of the game for the player. For the MVP it is rep
 - an inventory (materials and components)
 - state (energy, heat, crew mood)
 
-### 7.3 Station buildings
+Crew mood has no rules yet and is not part of the MVP (roadmap section 15).
 
-each property is a level that can be upgraded individually, capped by the station level itself
+### 6.2 Station Buildings
+
+Each building has a level that can be upgraded individually, capped by the station level itself.
+
+> **D5, decided on 2026-12-13.** There is no station level. A building's level is capped by its own `max_level`, by the levels of the buildings it requires and by the life support gate. `P2-01` removes the station level from this sentence and from the config.
 
 - Fusion reactor - produce energy for all other buildings - consume water
+
+  > **D17, decided on 2026-12-13.** A reactor without water still supplies a baseline output that covers the idle draw, the mining docks and one rig, so a station whose owner was away can always recover. Water buys the output above the baseline. `P4-01` records the rule and updates this line.
 
 - Storage - station inventory - level up: more space
 
 - Life support - enable factories upgrade - consume water
 
-- scanner and survey  - list asteroids, probe for composition - level up: rare asteroid
+  > **D17, decided on 2026-12-13.** Life support without water holds the factories at their efficiency floor and stops nothing. `P4-01` records the rule and updates this line.
 
-- Reffinery (factory) - convert materials into components - Level up: efficiency - consume energy
+- Scanner and survey - list asteroids, probe for composition - level up: rare asteroid
 
-- Assembler (factory) - convert component into advanced components - level up: speed - consume energy
+  > **D18, decided on 2026-12-13.** The belt is one shared map, not a discovery list per player, so the scanner level raises the scan range instead of the chance of rare asteroids. `P5-03` updates this line.
 
-- Mining Docks - send mining operation - Level up: Increase the max mining rig and mining efficiency - consume energy for each active rig
+- Refinery (factory) - convert materials into components - Level up: efficiency - consume energy
+
+- Assembler (factory) - convert component into advanced components - level up: speed - consume energy
+
+- Mining Docks - send mining operation - Level up: Increase the max mining rig and mining efficiency - consume energy for each active rig
 
 - Trade Dock - sends freighters to the trading hubs - level up: more freighters, lower commission (down to a floor)
 
-- radiators - reduce the station heat overtime, when the station overheat the factories stop
+  > **D22, open.** A station needs a Trade Dock to trade, and the dock provides the freighters and sets the commission. The alternative is no building and one freighter for every station.
+
+- Radiators - reduce the station heat over time, when the station overheats the factories stop
+
+  > **D6, decided on 2026-12-13.** A power or heat deficit slows the factories in proportion to the shortfall (`min(1, supply / demand)`) and never stops or destroys anything. `P4-01` records the model and updates this line.
 
 ---
 
-## 9. Market & Economy
+## 7. Market & Economy
 
-### 9.1 Resource Flow
+### 7.1 Resource Flow
 
 1. Asteroids are a renewable source of raw materials.
 2. Players refine and assemble raw materials into advanced items.
-3. Players spend advanced items to upgrade their station, or deliver them to planetary contracts (9.4).
+3. Players spend advanced items to upgrade their station, or deliver them to planetary contracts (7.4).
 
 Credits are for trading only. Buildings cost resources, never credits.
 
-### 9.2 Trading Hubs
+### 7.2 Trading Hubs
 
 Trading hubs are NPC trading posts on the map, run by Mars or the Moon. Each hub lists the commodities it trades, with its own prices and stock.
 
 - A station trades with a hub by sending a freighter from its Trade Dock. The price is fixed when the freighter leaves, and a trip cannot be recalled.
+
+  > **D19, open.** The price is fixed when the freighter leaves (the commit), not when it arrives. The price shown before the commit is an estimate, and the commit is refused if its price is worse than the limit the player accepted. That a trip cannot be recalled is decided (D20).
+
 - Hub volumes are consistent: stock does not drift over time. It changes only when players trade.
 - A hub stops buying a commodity when its stock reaches `max_stock`, and stops selling it when its stock reaches 0.
 - A player can buy at one hub and sell at another, in two separate trips. No special tuning applies to this.
 - Guests can trade.
 - The hubs virtually do not add or remove items from the game. They move goods between players over time.
 
-### 9.3 Currency Faucets and Sinks
+### 7.3 Currency Faucets and Sinks
 
 Credits enter the game through a small starting grant, sales to hubs and planetary contracts. Because hub stock does not drift, sales to a hub can only pay out a bounded total, so planetary contracts are the ongoing faucet.
 
 Credits leave the game through:
 
 - the bid/ask spread and the sales commission at hubs. The Trade Dock lowers the commission, but never below a floor of a few percent;
+
+  > **D22, open.** The roadmap lowers the commission with the Trade Dock level and lists a floor under the commission as possible and not planned (roadmap section 15, "Further credit sinks"). The floor is a question for the owner: it stays in this document until the owner settles it.
+
 - a few hub-exclusive goods, made by Mars or the Moon, that upper upgrades need and players cannot produce. Players buy them with credits at the hubs.
+
+  > **D8, decided on 2026-12-14.** The roadmap names the spread and the commission as the only sinks of credits and plans no hub-exclusive goods (roadmap section 12, "Delivery contracts design", point 9). This sink is a question for the owner: it stays in this document until the owner settles it.
 
 The spread alone is not enough: it scales with trade volume, not with income, so a self-sufficient player barely pays it.
 
 **Measurement.** Every ledger entry kind is tagged as a faucet, a sink or a transfer. The game tracks money supply per active player, faucet and sink totals by kind, and money velocity. The starting target is sinks at 80 to 100% of faucets over a trailing 7 days.
 
-### 9.4 Planetary Contracts (Mars and Moon)
+> **D8, decided on 2026-12-14.** Credits are for trading and are not a building cost, so the money supply grows with the contract rewards by design. The roadmap measures these figures and sets no target for the ratio of sinks to faucets (roadmap section 12, "Delivery contracts design", point 9). `P6-01` updates this paragraph.
+
+### 7.4 Planetary Contracts (Mars and Moon)
 
 Mars and the Moon post delivery contracts for advanced materials, delivered to the Aldrin Cycler. A contract is both the main item sink (delivered goods leave the game) and the main money faucet. Contracts are late game: new players focus on station upgrades first.
 
 - **Aldrin Cycler.** Contract deliveries go to the Aldrin Cycler, a ship that crosses the map once a week on a random straight trajectory from one side to the opposite side. There is one cycler per week, shared by the Mars and Moon contracts. Freighters fly to intercept it, so the trip length changes over the week and favours different stations at different times. A trip that cannot reach the cycler before it leaves the map is refused. A trip goes either to a hub or to the cycler, never both.
+
+  > **D26 and D31, open in part.** The owner decided the cycler and its random straight path between opposite sides. Three rules of this paragraph are recommended defaults that the owner has not confirmed (roadmap section 4, contract questions 4 to 6): one cycler per week for both issuers, the refusal of a trip that cannot reach the cycler in time, and a trip that goes to a hub or to the cycler but not to both.
+
 - **Weekly.** Each contract is requested weekly, with a large demand sized to take most of the week to complete.
 - **Shared.** A contract is public to all players. Anyone can contribute until the demand is reached.
 - **Reserved at commit.** A delivery counts against the remaining demand when the freighter leaves, the same way hub stock moves at commit. A delivery larger than what is left is trimmed or refused, so no cargo arrives at a full contract.
+
+  > **D26, open.** Counting a delivery at the commit is the recommended default. The alternative counts it on arrival, where several freighters can aim at the last units and all but one arrive at a filled contract.
+
 - **Self-balancing.** Each contract is tuned from the previous identical contract. The reward per unit carries over from week to week, and the amount is what the week's budget buys at that reward (`amount = weekly budget / reward per unit`), so the credits a contract can issue in a week are known when it opens.
   - a contract filled in the last 15% of the week is on target and repeats unchanged;
   - a contract filled earlier lowers the reward, and so raises the amount, in proportion to how early it was filled;
   - a partial contract raises the reward, and so lowers the amount, to match what players delivered;
-  - each weekly step changes the reward by at most a factor of 1.25, up or down;
+  - each weekly step changes the reward by at most a factor of 1.25, up or down (**D27, open**: the bound of 1.25 is a recommended default; the 15% band and the range of 0.5× to 2× are decided);
   - the reward always stays between 0.5× and 2× the base value.
 - **Scaled by players.** `weekly budget = base value × daily active users`, counted from the days each player connected. Guests are not counted.
+
+  > **D27 and D32, open in part.** That the daily active users multiply the base value, and that they are counted from each player's last connection date, are decided. Three points are recommended defaults: that the players multiply a budget in credits and not the reward per unit (the roadmap's reading of "base value"), that guests are not counted, and that any authenticated request counts as a connection (roadmap section 4, contract questions 2 and 3).
+
 - **Leaderboard.** Each contract shows a participation leaderboard. For the MVP the leaderboard is all there is. After the MVP, top contributors earn perks.
 
-### 9.5 Selling vs Keeping
+### 7.5 Selling vs Keeping
 
 Selling provides currency, reputation, and market influence. Keeping resources enables station upgrades, specialization, and autonomy. There is no single optimal choice.
 
-### 9.6 Long-Term Purpose (Post-MVP)
+### 7.6 Long-Term Purpose (Post-MVP)
 
 Beyond station upgrades, resources gain purpose without combat, in this order of priority:
 
@@ -194,23 +240,25 @@ Outposts, player-to-player contracts and prestige resets are possible later, but
 
 ---
 
-## 10. Multiplayer Design
+## 8. Multiplayer Design
 
-### 10.1 No Direct PvP
+### 8.1 No Direct PvP
 
 - No combat
 - No sabotage
 - No loss caused by other players
 
-### 10.2 Indirect Interaction
+### 8.2 Indirect Interaction
 
 Players interact through shared markets, competing supply chains, infrastructure demand, market fluctuations, and leaderboards.
 
+> **D9 and D25, decided on 2026-12-14.** There is no market between players. Players affect each other through the prices of the trading hubs (section 7.2) and through the shared contracts and their leaderboards (section 7.4). `P6-01` rewords this sentence.
+
 ---
 
-## 11. Progression
+## 9. Progression
 
-### 11.1 Parallel Tracks
+### 9.1 Parallel Tracks
 
 **Station Capability** – scale, throughput, autonomy
 
@@ -222,7 +270,7 @@ Stations feel unique over time.
 
 ---
 
-## 12. Tone & Visual Style
+## 10. Tone & Visual Style
 
 - Cartoon proportions
 - Soft colors
@@ -233,13 +281,13 @@ Despite realistic constraints and hard-SF inspired systems, the game should feel
 
 ---
 
-## 13. Player Experience Goals
+## 11. Player Experience Goals
 
 The player should feel calm, clever, and curious about long-term outcomes. A typical session lasts 5–15 minutes.
 
 ---
 
-## 14. What Beltwork Is Not
+## 12. What Beltwork Is Not
 
 - Not a combat game
 - Not a clicker
@@ -247,6 +295,6 @@ The player should feel calm, clever, and curious about long-term outcomes. A typ
 
 ---
 
-## 15. One-Sentence Pitch
+## 13. One-Sentence Pitch
 
 Beltwork is a cozy, idle-friendly space station game where you manage asteroid resources, and shape a shared economy at your own pace.

@@ -11,11 +11,10 @@ Write an ADR when a change:
 
 - picks between options that are hard to reverse later (data model, simulation model, locking,
   package layout, transport);
-- records one of the design decisions (`D1` to `D18`) listed in section 4 of the
-  [roadmap](../roadmap.md). On 2026-12-13 the owner accepted the recommended defaults of the five
-  rows that change the game design document (D5, D6, D15, D17 and D18). The other rows proceed
-  with the recommended default. Each decision still gets its ADR before the first roadmap item
-  that depends on it;
+- records one of the design decisions listed in section 4 of the [roadmap](../roadmap.md)
+  (`D1`, `D2` and so on). That section says for each decision whether the owner has decided it or
+  whether the roadmap proceeds with a recommended default. Either way, the decision gets its ADR
+  before the first roadmap item that depends on it;
 - sets a rule that later pull requests must follow.
 
 Routine changes, bug fixes and refactors that keep the existing design do not need one.
