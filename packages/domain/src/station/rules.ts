@@ -1,5 +1,7 @@
 import type { DeepReadonly, GameCatalog, LevelScaling } from '@beltwork/game-config'
 import { findLevelScaling } from '../buildings/level-scaling.js'
+import type { MiningRig } from '../mining/operation.js'
+import type { MiningRules } from '../mining/phase-ends.js'
 import { cubicMetresToWholeCm3, type StorageRules } from './storage.js'
 
 /** One input or output line of a blueprint: a whole number of units of one resource. */
@@ -47,11 +49,16 @@ export interface StationRules {
   readonly factoryBuildings: ReadonlyMap<string, FactoryBuildingRules>
   /** Unit volumes and storage capacity (ADR-0007, section 8). */
   readonly storage: StorageRules
+  /** The rig and the asteroid compositions that the phases of a mining operation read. */
+  readonly mining: MiningRules
 }
 
 /** The part of the catalog that {@link stationRulesFromCatalog} reads. */
 export type StationRulesCatalog = {
-  readonly config: Pick<GameCatalog['config'], 'blueprints' | 'buildings' | 'resources'>
+  readonly config: Pick<
+    GameCatalog['config'],
+    'asteroids' | 'blueprints' | 'buildings' | 'resources'
+  >
 }
 
 /**
@@ -60,20 +67,28 @@ export type StationRulesCatalog = {
  * `global_rules.speed_scaling_stat` and `global_rules.efficiency_scaling_stat` name; the
  * `base_volume_m3` of every resource of `resources.json` in whole cubic centimetres, and the
  * `level_scaling` entry of every building that scales the stat that
- * `station_constraints.storage_capacity_stat` of `buildings.json` names.
+ * `station_constraints.storage_capacity_stat` of `buildings.json` names; and the rig it is given
+ * with the composition of every asteroid template of `asteroids.json`.
+ *
+ * The rig is a parameter, not read here: the API reads the rig of the mining docks once at boot,
+ * with the check that refuses a config without one (`miningDockRigConfig`), and passes it on.
  *
  * @example
  * // At API boot, next to the catalog:
- * const stationRules = stationRulesFromCatalog(catalog)
+ * const stationRules = stationRulesFromCatalog(catalog, miningDockRigConfig(catalog))
  * // stationRules.factoryBuildings.get('refinery')?.speed.stat === 'production_speed_multiplier'
  * // stationRules.storage.volumesCm3.get('metals') === 800
  *
  * @param catalog The validated catalog (`loadGameCatalog`), or any value with its `config`.
+ * @param miningRig The rig of the mining docks.
  * @returns The station rules.
  * @throws Error when a building that runs a blueprint does not scale the speed stat. The config
  * check `blueprint-buildings-scale-speed` refuses such a config at boot, so this is a bug.
  */
-export function stationRulesFromCatalog(catalog: StationRulesCatalog): StationRules {
+export function stationRulesFromCatalog(
+  catalog: StationRulesCatalog,
+  miningRig: MiningRig,
+): StationRules {
   const { blueprints, global_rules: globalRules } = catalog.config.blueprints
   const buildingsById = new Map(
     catalog.config.buildings.buildings.map((building) => [building.id, building]),
@@ -114,6 +129,19 @@ export function stationRulesFromCatalog(catalog: StationRulesCatalog): StationRu
     ),
     factoryBuildings,
     storage: storageRulesFromCatalog(catalog),
+    mining: {
+      rig: {
+        cargoUnits: miningRig.cargoUnits,
+        moveSpeedUnitsPerMin: miningRig.moveSpeedUnitsPerMin,
+        miningSpeedUnitsPerMin: miningRig.miningSpeedUnitsPerMin,
+      },
+      compositions: new Map(
+        catalog.config.asteroids.asteroid_templates.map((template) => [
+          template.id,
+          template.composition,
+        ]),
+      ),
+    },
   }
 }
 

@@ -2,6 +2,7 @@ import type { BuildingLevels } from '../construction/prerequisites.js'
 import type { BuildingStatus } from '../construction/queue.js'
 import { DomainError } from '../errors.js'
 import type { Point } from '../geometry/point.js'
+import { assertMiningOperation, type MiningOperation } from '../mining/operation.js'
 import { isQuantity, type Quantity } from '../quantity.js'
 import { assertFactoryJob, type FactoryJob } from './factory.js'
 
@@ -54,10 +55,8 @@ export type StationInventory = ReadonlyMap<string, Quantity>
 /**
  * The station aggregate (ADR-0003): every station-owned value that the settle sequence loads,
  * simulates, changes by a command and saves, in one immutable value. The station's timers are the
- * upgrades of its buildings and the cycles of its factory jobs.
- *
- * Mining operations are station-owned rows as well, but they are not part of the aggregate yet:
- * their deferred events change them until mining joins the simulation (roadmap item `P5-09`).
+ * upgrades of its buildings, the cycles of its factory jobs and the phases of its mining
+ * operations.
  *
  * A rule never changes a state in place. It returns a new one, so the caller still holds the state
  * it loaded and the repository can save only what differs between the two.
@@ -78,6 +77,57 @@ export interface StationState {
   readonly buildings: readonly StationBuildingState[]
   /** Resources held by the station. */
   readonly inventory: StationInventory
+  /**
+   * The station's mining operations that were active when it was loaded, and those a command
+   * launched since, in ascending order of launch instant and then of id. An operation that
+   * completes in the simulation or by a recall stays here, with its `completedAt`, until the state
+   * is saved; the next load leaves it out. The asteroid rows are not part of the aggregate: only
+   * the launch and the recall change them, as commands (ADR-0010).
+   */
+  readonly miningOperations: readonly MiningOperation[]
+}
+
+/**
+ * The station with a newly launched operation, in its place in launch order.
+ *
+ * @param state A station.
+ * @param operation The new operation. Its id must not be one of the station's.
+ * @returns The new state.
+ */
+export function withMiningOperation(state: StationState, operation: MiningOperation): StationState {
+  const miningOperations = [...state.miningOperations, operation].sort(compareMiningOperations)
+  return { ...state, miningOperations }
+}
+
+/**
+ * The station with one of its operations replaced by a later state of it.
+ *
+ * @param state A station.
+ * @param operation The operation, with the id of one of the station's.
+ * @returns The new state.
+ * @throws DomainError `invalid_station_state` when the station has no operation with that id.
+ */
+export function replaceMiningOperation(
+  state: StationState,
+  operation: MiningOperation,
+): StationState {
+  if (!state.miningOperations.some((existing) => existing.id === operation.id)) {
+    throw invalidState(`the station has no mining operation ${operation.id}`)
+  }
+  return {
+    ...state,
+    miningOperations: state.miningOperations.map((existing) =>
+      existing.id === operation.id ? operation : existing,
+    ),
+  }
+}
+
+/** Launch order: launch instant, then id. */
+function compareMiningOperations(left: MiningOperation, right: MiningOperation): number {
+  if (left.startedAt !== right.startedAt) {
+    return left.startedAt - right.startedAt
+  }
+  return left.id < right.id ? -1 : left.id > right.id ? 1 : 0
 }
 
 /**
@@ -190,10 +240,13 @@ function assertBuilding(building: StationBuildingState): void {
  * construction) and has no factory job; every inventory amount is a `Quantity`, a whole number of at least
  * zero within the safe integer range; every factory job meets the invariants of
  * `assertFactoryJob` (whole counts, a batch target not passed, remainders from 0 to 999, a running
- * cycle of whole milliseconds, a known blocked reason, and no `pending` job).
+ * cycle of whole milliseconds, a known blocked reason, and no `pending` job); every mining
+ * operation meets the invariants of `assertMiningOperation`, and the operations have distinct ids
+ * and are in ascending launch order (launch instant, then id).
  *
  * @param state The state to check.
- * @throws DomainError `invalid_station_state` naming the first invariant that does not hold.
+ * @throws DomainError `invalid_station_state` naming the first invariant that does not hold, or
+ *   `invalid_mining_operation` for an operation that breaks one of its own.
  */
 export function assertStationState(state: StationState): void {
   assertInstant(state.lastSimulatedAt, 'lastSimulatedAt')
@@ -225,5 +278,16 @@ export function assertStationState(state: StationState): void {
         `inventory amount of ${resourceKey} must be a whole number of at least 0, got ${String(amount)}`,
       )
     }
+  }
+
+  let previous: MiningOperation | null = null
+  for (const operation of state.miningOperations) {
+    assertMiningOperation(operation)
+    if (previous !== null && compareMiningOperations(previous, operation) >= 0) {
+      throw invalidState(
+        `mining operations must be in ascending launch order with distinct ids, ${operation.id} follows ${previous.id}`,
+      )
+    }
+    previous = operation
   }
 }

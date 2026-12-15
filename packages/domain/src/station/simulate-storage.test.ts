@@ -36,6 +36,7 @@ function station(
     id: 'station-1',
     playerId: 'player-1',
     position: { x: 0, y: 0 },
+    miningOperations: [],
     lastSimulatedAt,
     buildings,
     inventory: quantityMap(Object.entries(inventory)),
