@@ -741,8 +741,24 @@ The registry (`services/domain-events/game-domain-event-registry.ts`) holds five
 per event type, in `services/domain-events/handlers/`. Every one settles its station at the
 event's `due_at` first (section 6). The wake handler and the old upgrade handler do nothing else;
 the mining handlers are wrapped by `settleBeforeHandling`
-(`services/domain-events/settle-before-handling.ts`) and then change their mining rows with direct
-writes, since mining is not part of the station simulation until roadmap item `P5-09`:
+(`services/domain-events/settle-before-handling.ts`) and then change their mining rows in the same
+transaction, since mining is not part of the station simulation until roadmap item `P5-09`. Each
+mining handler loads, calls the domain and saves (roadmap item `P5-01`):
+
+1. Load: `loadMiningPhaseEventSubject` (`game-domain-event-utils.ts`) locks the operation, loads it
+   as a `MiningOperation` of the domain with its station, and drops the event when the operation
+   is gone or no longer in the phase and phase start the payload names. The arrival and completion
+   handlers then lock and read the asteroid (`loadMiningAsteroid`), and the arrival handler asks
+   whether another rig is mining it (`isAsteroidBeingMined`).
+2. Call: the pure transition of `packages/domain/src/mining/transitions.ts` (`arriveAtAsteroid`,
+   `completeMining` or `returnHome`, section 4.12) decides the new operation, the units taken from
+   the asteroid, the return reason, the cargo and the journal entries.
+3. Save: `applyMiningTransition` (`services/mining.service.ts`) writes the rows through
+   `saveMiningTransition` (`infra/mining-operations.ts`): the operation row, the asteroid and the
+   player's scan when units were taken, the cargo into the inventory, and the event that ends the
+   new phase (or, when the operation completed, the deletion of the event of the phase it left).
+   It then appends the journal entries, mapped by `toMiningJournalRecord`
+   (`services/mining-journal.ts`), through the `StationJournal` port.
 
 | Event type                             | Inserted by                                            | Handler does                                                                                                                                                                                                              | Journal entry                                                              |
 | -------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
@@ -761,7 +777,9 @@ event of a recall has none. A handler whose row has moved to another phase
 since, or has completed, deletes the event and changes nothing, so an event made stale by a
 recall does no harm.
 
-Mining flow (`services/mining.service.ts`, contract in `docs/route.md` section 1.5):
+Mining flow (`services/mining.service.ts`, contract in `docs/route.md` section 1.5). The two
+commands follow the same load, call and save steps with `launchMiningOperation` and
+`recallMiningOperation`, at the settle instant:
 
 1. Launch (`POST /v1/mining/operations`): the station must have a free rig (its active
    operations are fewer than `mining_rig_capacity`, which the `mining_docks` level gives) and the
@@ -793,8 +811,8 @@ The rig speeds and cargo come from `operational_rules.rig` of the `mining_docks`
 `P1-02` with the first rules extracted from the API services, `P1-06` added the station
 aggregate, `P1-07a` the station simulation (`simulateStation` and `nextChangeAt`), `P1-09` the
 quantity type, `P2-01` the construction rules, `P3-02` the factory cycles, `P6-11` the hub pricing,
-`P6-15` the delivery contracts and the Aldrin Cycler, and `P6-02` the rules of the ledger. Later
-items add the station constraints
+`P6-15` the delivery contracts and the Aldrin Cycler, `P6-02` the rules of the ledger, and `P5-01`
+the mining state machine. Later items add the station constraints
 and the market to it.
 [ADR-0002](adr/0002-package-boundaries.md) sets its place in the layering.
 
@@ -809,6 +827,9 @@ and the market to it.
 | `src/mining/durations.ts`           | `travelDurationMs`, `miningDurationMs` (both rounded up to the millisecond) and `minedQuantityByElapsedMs` (whole units, rounded down, and the whole target once the mining duration has elapsed).                                                                                                                                                                                                                        |
 | `src/mining/cargo.ts`               | `allocateResourceBreakdown`: splits a haul into whole units per resource by the asteroid composition, with the largest remainder method.                                                                                                                                                                                                                                                                                  |
 | `src/mining/rig-capacity.ts`        | `miningRigCapacityForLevel`: rig slots of the mining docks at a level.                                                                                                                                                                                                                                                                                                                                                    |
+| `src/mining/operation.ts`           | `MiningOperation`, one rig's trip as an immutable value, its phases (`MINING_PHASES`), return reasons (`MINING_RETURN_REASONS`) and `MiningRig`; `assertMiningOperation` (throws `invalid_mining_operation`), `isMiningOperationActive` and `miningPhaseEndsAt`, the instant the operation changes by itself.                                                                                                             |
+| `src/mining/transitions.ts`         | The state machine of an operation (`P5-01`): `launchMiningOperation` (refusals `no_available_mining_rig`, `asteroid_not_found`), `arriveAtAsteroid`, `completeMining`, `returnHome` and `recallMiningOperation` (refusal `operation_not_recallable`, `miningRecallRefusal`). Each returns the new operation, the units taken from the asteroid, the return reason, the cargo and the journal entries.                     |
+| `src/mining/journal.ts`             | `MiningJournalEntry`: a rig arrived (with its outcome) or came home with cargo. `P5-09` adds these kinds to `StationJournalEntry`.                                                                                                                                                                                                                                                                                        |
 | `src/buildings/level.ts`            | `assertBuildingLevel`: the one check that a building level is a whole number of at least 1, shared by the rules that read a level.                                                                                                                                                                                                                                                                                        |
 | `src/buildings/level-scaling.ts`    | `evaluateStat`: value of a `level_scaling` entry of `buildings.json` at a level, for all three growth forms, and `findLevelScaling`, which finds the entry of a stat.                                                                                                                                                                                                                                                     |
 | `src/construction/level-cost.ts`    | `constructionCost` and `constructionDurationMs`: cost (whole units per resource) and duration (whole seconds, in milliseconds) of a level, `base * multiplier ^ (level - 1)` rounded up ([ADR-0005](adr/0005-construction-rules.md)).                                                                                                                                                                                     |

@@ -1,133 +1,60 @@
-import { eq } from 'drizzle-orm'
-import { asteroid, miningOperations, stations } from '../../../db/schema.js'
-import { lockMiningOperationRow } from '../../../db/row-locks.js'
+import { completeMining } from '@beltwork/domain'
+import { loadMiningAsteroid } from '../../../infra/mining-operations.js'
 import type { AppServices } from '../../../types/api.js'
+import { applyMiningTransition } from '../../mining.service.js'
 import {
   parseMiningOperationPhasePayload,
   type MiningOperationPhasePayload,
 } from '../payload-parsers.js'
-import {
-  decrementAsteroidRemainingUnits,
-  deleteDomainEvent,
-  sameTimestamp,
-  transitionToReturningAndEnqueue,
-  upsertScannedAsteroidSnapshot,
-} from '../game-domain-event-utils.js'
+import { deleteDomainEvent, loadMiningPhaseEventSubject } from '../game-domain-event-utils.js'
 import type { DomainEventHandlerDefinition } from '../types.js'
 
+/**
+ * Handler of `station.mining.completed.v1`, the end of a rig's mining phase. It loads the
+ * operation, its station and its asteroid under the asteroid's row lock, applies `completeMining`
+ * at the event's `effectiveAt`, and saves the transition: the units taken from the asteroid and
+ * the player's scan of it, the operation flying home and its return event, with the return
+ * reason in the payload.
+ */
 export const stationMiningCompletedEventHandler: DomainEventHandlerDefinition<
   MiningOperationPhasePayload,
   AppServices
 > = {
   parsePayload: parseMiningOperationPhasePayload,
   async handle(input) {
-    await lockMiningOperationRow(input.tx, input.payload.operationId, input.stationId)
+    const logPrefix = 'domain_event_mining_completed'
+    const subject = await loadMiningPhaseEventSubject(input, 'mining', logPrefix)
+    if (!subject) {
+      return
+    }
+    const { operation, station } = subject
 
-    const [operationRow] = await input.tx
-      .select({
-        id: miningOperations.id,
-        stationId: miningOperations.stationId,
-        asteroidId: miningOperations.asteroidId,
-        status: miningOperations.status,
-        phaseStartedAt: miningOperations.phaseStartedAt,
-        completedAt: miningOperations.completedAt,
-        quantity: miningOperations.quantity,
-        quantityTarget: miningOperations.quantityTarget,
-      })
-      .from(miningOperations)
-      .where(eq(miningOperations.id, input.payload.operationId))
-      .limit(1)
-
-    if (!operationRow || operationRow.stationId !== input.stationId) {
-      input.services.logger.warn(
-        { eventId: input.eventId },
-        'domain_event_mining_completed_missing_operation',
-      )
+    // Lock order: station (taken by the processor), operation, then asteroid.
+    const asteroid = await loadMiningAsteroid(input.tx, operation.asteroidId, { lock: true })
+    if (!asteroid) {
+      input.services.logger.warn({ eventId: input.eventId }, `${logPrefix}_missing_asteroid`)
       await deleteDomainEvent(input.tx, input.eventId)
       return
     }
 
-    if (
-      operationRow.completedAt ||
-      operationRow.status !== 'mining' ||
-      !sameTimestamp(operationRow.phaseStartedAt, input.payload.phaseStartedAt)
-    ) {
-      await deleteDomainEvent(input.tx, input.eventId)
-      return
-    }
-
-    const [stationRow] = await input.tx
-      .select({
-        playerId: stations.playerId,
-        x: stations.x,
-        y: stations.y,
-      })
-      .from(stations)
-      .where(eq(stations.id, input.stationId))
-      .limit(1)
-    const [asteroidRow] = await input.tx
-      .select({
-        id: asteroid.id,
-        x: asteroid.x,
-        y: asteroid.y,
-      })
-      .from(asteroid)
-      .where(eq(asteroid.id, operationRow.asteroidId))
-      .limit(1)
-
-    if (!stationRow || !asteroidRow) {
-      input.services.logger.warn(
-        { eventId: input.eventId },
-        'domain_event_mining_completed_missing_station_or_asteroid',
-      )
-      await deleteDomainEvent(input.tx, input.eventId)
-      return
-    }
-
-    const desiredQuantity = operationRow.quantityTarget
-    const deltaQuantity = Math.max(0, desiredQuantity - operationRow.quantity)
-    const decrementResult = await decrementAsteroidRemainingUnits(
+    const transition = completeMining(
+      operation,
+      input.effectiveAt.getTime(),
+      {
+        rig: input.services.miningDockRig,
+        stationPosition: station.position,
+        asteroidPosition: asteroid.position,
+      },
+      asteroid.remainingUnits,
+    )
+    await applyMiningTransition(
+      input.services,
       input.tx,
-      operationRow.asteroidId,
-      deltaQuantity,
+      station,
+      operation,
+      transition,
       input.effectiveAt,
     )
-    const nextQuantity = operationRow.quantity + decrementResult.appliedDelta
-
-    if (decrementResult.remainingUnits !== null && decrementResult.appliedDelta > 0) {
-      await upsertScannedAsteroidSnapshot(input.tx, {
-        playerId: stationRow.playerId,
-        asteroidId: operationRow.asteroidId,
-        remainingUnits: decrementResult.remainingUnits,
-        effectiveAt: input.effectiveAt,
-      })
-    }
-
-    await input.tx
-      .update(miningOperations)
-      .set({
-        quantity: nextQuantity,
-        updatedAt: input.effectiveAt,
-      })
-      .where(eq(miningOperations.id, operationRow.id))
-
-    const returnReason =
-      decrementResult.remainingUnits !== null && decrementResult.remainingUnits <= 0
-        ? 'asteroid_depleted'
-        : 'cargo_full'
-
-    await transitionToReturningAndEnqueue(input.tx, {
-      rigConfig: input.services.miningDockRig,
-      operationId: operationRow.id,
-      stationId: input.stationId,
-      stationX: stationRow.x,
-      stationY: stationRow.y,
-      asteroidX: asteroidRow.x,
-      asteroidY: asteroidRow.y,
-      effectiveAt: input.effectiveAt,
-      returnReason,
-    })
-
     await deleteDomainEvent(input.tx, input.eventId)
   },
 }
