@@ -1,15 +1,18 @@
-import type { AccountKind, LedgerEntryKind } from '@beltwork/domain'
+import type { AccountKind, LedgerEntryKind, TradeSide } from '@beltwork/domain'
 import { sql } from 'drizzle-orm'
 import {
   bigint,
   boolean,
   check,
+  doublePrecision,
+  foreignKey,
   index,
   integer,
   jsonb,
   numeric,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -55,6 +58,17 @@ export const ledgerEntryKindEnum = pgEnum('ledger_entry_kind', [
   'commission',
   'transit_release',
 ] as const satisfies readonly LedgerEntryKind[])
+
+/**
+ * Kind of a `hub_trades` row: a player's `sale` to the hub or `purchase` from it (the `TradeSide` of
+ * `@beltwork/domain`, seen from the player), or a `retune`, a change of the commodity's parameters
+ * by the world bootstrap (ADR-0009, section 4).
+ */
+export const hubTradeKindEnum = pgEnum('hub_trade_kind', [
+  'sale',
+  'purchase',
+  'retune',
+] as const satisfies readonly (TradeSide | 'retune')[])
 
 /**
  * Player accounts and profile credentials.
@@ -449,9 +463,10 @@ const maxCreditAmount = sql.raw(String(MAX_CREDIT_AMOUNT))
 
 /**
  * Ledger accounts (ADR-0008, section 2): one row per balance. A player has a `wallet` and a
- * `transit` account, created with their station. The world bootstrap creates the `treasury`;
- * roadmap items `P6-12` and `P6-16` add the `hub` and `contract` accounts. The balance is the sum of
- * the account's `ledger_entries`, updated in the transaction that posts them (`infra/ledger.ts`).
+ * `transit` account, created with their station. The world bootstrap creates the `treasury` and one
+ * `hub` account per hub (`hub_id`); roadmap item `P6-16` adds the `contract` accounts, one per
+ * issuing hub. The balance is the sum of the account's `ledger_entries`, updated in the transaction
+ * that posts them (`infra/ledger.ts`).
  */
 export const accounts = pgTable(
   'accounts',
@@ -464,6 +479,11 @@ export const accounts = pgTable(
      * whole.
      */
     playerId: uuid('player_id').references(() => players.id, { onDelete: 'set null' }),
+    /**
+     * The hub of a `hub` account, or of a `contract` account (`P6-16`); `null` for every other kind.
+     * A hub has at most one account of each kind.
+     */
+    hubId: text('hub_id').references(() => hubs.id),
     /** Credits, a whole number. Only a system account may go below zero. */
     balance: bigint('balance', { mode: 'number' }).default(0).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -475,9 +495,16 @@ export const accounts = pgTable(
     uniqueIndex('accounts_treasury_unique_idx')
       .on(table.kind)
       .where(sql`${table.kind} = 'treasury'`),
+    uniqueIndex('accounts_hub_kind_unique_idx')
+      .on(table.hubId, table.kind)
+      .where(sql`${table.hubId} is not null`),
     check(
       'accounts_system_account_has_no_player_chk',
       sql`${table.kind} in ('wallet', 'transit') or ${table.playerId} is null`,
+    ),
+    check(
+      'accounts_hub_account_has_hub_chk',
+      sql`(${table.kind} in ('hub', 'contract')) = (${table.hubId} is not null)`,
     ),
     check(
       'accounts_balance_non_negative_chk',
@@ -522,6 +549,113 @@ export const ledgerEntries = pgTable(
     check(
       'ledger_entries_amount_chk',
       sql`${table.amount} <> 0 and ${table.amount} between -${maxCreditAmount} and ${maxCreditAmount}`,
+    ),
+  ],
+)
+
+/**
+ * Largest hub stock: `Number.MAX_SAFE_INTEGER`, so that the API reads every `bigint` stock as an
+ * exact JavaScript number (ADR-0004).
+ */
+export const MAX_HUB_STOCK = Number.MAX_SAFE_INTEGER
+
+const maxHubStock = sql.raw(String(MAX_HUB_STOCK))
+
+/**
+ * Trading hubs (ADR-0009, section 1): one row per hub of `gameconfig/hubs.json`, created by the
+ * world bootstrap and never deleted. The id is the config id. The name, the operator and the
+ * position stay in the config. The row is what the hub lock locks (`withHubLock`, step 5 of the
+ * lock order of ADR-0003) and what the hub's other rows reference.
+ */
+export const hubs = pgTable('hubs', {
+  id: text('id').primaryKey(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+})
+
+/**
+ * The state of one commodity at one hub (ADR-0009, sections 1 and 4): the stock, a whole number of
+ * units that only a committed trade changes (D21), and the parameters last applied, which the world
+ * bootstrap copies from the config. The hub lock covers these rows. A row whose commodity has left
+ * the config is kept with its stock and is not traded. When and why a row changed is in
+ * `hub_trades`.
+ */
+export const hubCommodities = pgTable(
+  'hub_commodities',
+  {
+    hubId: text('hub_id')
+      .references(() => hubs.id)
+      .notNull(),
+    resourceId: text('resource_id').notNull(),
+    /** Whole units. Seeded at `target_stock`; it may lie above `max_stock` after a retune. */
+    stock: bigint('stock', { mode: 'number' }).notNull(),
+    targetStock: bigint('target_stock', { mode: 'number' }).notNull(),
+    maxStock: bigint('max_stock', { mode: 'number' }).notNull(),
+    basePrice: bigint('base_price', { mode: 'number' }).notNull(),
+    elasticity: doublePrecision('elasticity').notNull(),
+    spread: doublePrecision('spread').notNull(),
+    hubBuys: boolean('hub_buys').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.hubId, table.resourceId] }),
+    check(
+      'hub_commodities_stock_chk',
+      sql`${table.stock} >= 0 and ${table.stock} <= ${maxHubStock}`,
+    ),
+    check(
+      'hub_commodities_parameters_chk',
+      sql`${table.targetStock} >= 1 and ${table.maxStock} >= 1 and ${table.basePrice} >= 1 and ${table.elasticity} > 0 and ${table.spread} >= 0 and ${table.spread} < 2`,
+    ),
+  ],
+)
+
+/**
+ * What happened to a hub stock, in commit order (`id`): one row per trade line (`sale` or
+ * `purchase`, written by the trip commit of roadmap item `P6-05`) and one `retune` row per change of
+ * a commodity's parameters (ADR-0009, section 4). The spot price after the row is stored, never
+ * derived later, so a change of parameters does not rewrite the past. No column names a player or
+ * a station.
+ */
+export const hubTrades = pgTable(
+  'hub_trades',
+  {
+    /** Order of insertion, which is the order of the commits that moved the stock. */
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    hubId: text('hub_id').notNull(),
+    resourceId: text('resource_id').notNull(),
+    kind: hubTradeKindEnum('kind').notNull(),
+    /** Units traded; zero for a `retune`. */
+    quantity: bigint('quantity', { mode: 'number' }).notNull(),
+    /** Proceeds of a sale or cost of a purchase, in whole credits, before commission; zero for a `retune`. */
+    totalCredits: bigint('total_credits', { mode: 'number' }).notNull(),
+    /** The stock after the row: after the trade, or the unchanged stock of a `retune`. */
+    stockAfter: bigint('stock_after', { mode: 'number' }).notNull(),
+    /** Spot price before a `retune`, under the old parameters; `null` for a trade. */
+    spotPriceBefore: doublePrecision('spot_price_before'),
+    /** Spot price at `stock_after`, under the parameters in force after the row. */
+    spotPriceAfter: doublePrecision('spot_price_after').notNull(),
+    /** Effective time of the commit or of the bootstrap run that wrote the row. */
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'hub_trades_hub_commodity_fk',
+      columns: [table.hubId, table.resourceId],
+      foreignColumns: [hubCommodities.hubId, hubCommodities.resourceId],
+    }),
+    index('hub_trades_hub_resource_occurred_idx').on(
+      table.hubId,
+      table.resourceId,
+      table.occurredAt,
+      table.id,
+    ),
+    check(
+      'hub_trades_quantity_chk',
+      sql`case when ${table.kind} = 'retune' then ${table.quantity} = 0 and ${table.totalCredits} = 0 and ${table.spotPriceBefore} is not null else ${table.quantity} >= 1 and ${table.totalCredits} >= 0 and ${table.spotPriceBefore} is null end`,
+    ),
+    check(
+      'hub_trades_amounts_chk',
+      sql`${table.quantity} <= ${maxHubStock} and ${table.totalCredits} <= ${maxCreditAmount} and ${table.stockAfter} >= 0 and ${table.stockAfter} <= ${maxHubStock}`,
     ),
   ],
 )

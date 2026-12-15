@@ -109,4 +109,32 @@ describe.runIf(runDbTests)('migrations over existing rows', () => {
       expect(counts.rows).toEqual([{ accounts: '0', entries: '0' }])
     })
   })
+
+  describe('0012_hub_state', () => {
+    it('applies over a ledger with a treasury and player accounts, and creates no hub (roadmap section 3.8)', async () => {
+      await migrateOverSeededRows('0011_wallet_ledger', async () => {
+        await pool.query(`insert into players (id, display_name) values ($1, 'Pilot')`, [PLAYER_ID])
+        await pool.query(`insert into accounts (kind) values ('treasury')`)
+        await pool.query(
+          `insert into accounts (kind, player_id) values ('wallet', $1), ('transit', $1)`,
+          [PLAYER_ID],
+        )
+      })
+
+      const accountRows = await pool.query<{ kind: string; hub_id: string | null }>(
+        `select kind::text, hub_id from accounts order by kind`,
+      )
+      expect(accountRows.rows).toEqual([
+        { kind: 'transit', hub_id: null },
+        { kind: 'treasury', hub_id: null },
+        { kind: 'wallet', hub_id: null },
+      ])
+      const counts = await pool.query<{ hubs: string; commodities: string; trades: string }>(
+        `select (select count(*) from hubs)::text as hubs,
+                (select count(*) from hub_commodities)::text as commodities,
+                (select count(*) from hub_trades)::text as trades`,
+      )
+      expect(counts.rows).toEqual([{ hubs: '0', commodities: '0', trades: '0' }])
+    })
+  })
 })

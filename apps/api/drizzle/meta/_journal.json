@@ -85,6 +85,13 @@
       "when": 1797339962654,
       "tag": "0011_wallet_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797344068330,
+      "tag": "0012_hub_state",
+      "breakpoints": true
     }
   ]
 }
