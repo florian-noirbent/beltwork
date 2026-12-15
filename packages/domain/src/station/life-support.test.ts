@@ -158,4 +158,31 @@ describe('dry life support in the simulation (D17)', () => {
     expect(isLifeSupportDry(whole.state, ownResource)).toBe(true)
     expect(refineryCycleMs(whole.state)).toBe(240_000)
   })
+
+  it('holds the floor on the fast path when the building that runs dry is a factory too', () => {
+    // Rules in which the refinery also scales the gate stat and burns conductors: a factory that
+    // is life support. The fast path must count it as the replay does.
+    const factoryGate: StationRules = {
+      ...rules,
+      lifeSupport: {
+        gateScaling: new Map([
+          ...rules.lifeSupport.gateScaling,
+          ['refinery', { stat: 'max_factory_level_gate', base: 1, per_level_add: 1 }],
+        ]),
+      },
+      consumption: new Map([
+        ...rules.consumption,
+        ['refinery', [{ resourceKey: 'conductors', millionthsPerMs: 30 }]],
+      ]),
+    }
+    const started = runStartPass(
+      placed(pendingJob('refine_metal_plates'), { water: 1_000, conductors: 3, metals: 3_000 }),
+      factoryGate,
+    ).state
+    const end = START + 2 * 3_600_000
+    const whole = simulateStation(started, START, end, factoryGate)
+    expect(whole).toEqual(simulateStationWithTerms(REPLAY_TERMS, started, START, end, factoryGate))
+    expect(isLifeSupportDry(whole.state, factoryGate)).toBe(true)
+    expect(refineryCycleMs(whole.state)).toBe(240_000)
+  })
 })

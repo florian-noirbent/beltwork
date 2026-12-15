@@ -484,11 +484,11 @@ export class FactoryFloor {
       )
     for (const building of this.state.buildings) {
       dissipationMhps += buildingDissipationMhps(building, rules)
-      if (building.job !== null) {
-        continue
-      }
       if (isBuiltLifeSupport(building, rules.lifeSupport)) {
         lifeSupport.push({ resources: consumedResources(building) })
+      }
+      if (building.job !== null) {
+        continue
       }
       if (
         building.level >= 1 &&
