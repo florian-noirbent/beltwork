@@ -36,7 +36,8 @@ export interface StationSimulation {
  * this interface and one entry in that list.
  *
  * A term reads and returns a whole `StationState`, and never changes one in place. It never moves
- * `lastSimulatedAt`: the simulation does.
+ * `lastSimulatedAt`: the simulation does. A term receives nothing but the state: no game config
+ * reaches it yet (roadmap item `P3-02` adds it with the first rule that reads config).
  *
  * Every term must keep the simulation split-invariant: its changes may depend only on the state and
  * on the instants it reports itself, never on the instants at which a settle happens to stop.

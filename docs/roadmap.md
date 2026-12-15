@@ -1113,6 +1113,11 @@ taken before the station lock would be the reverse of the order in which the exi
   `invalid_simulation_interval` is thrown, mapped to `null` (`500`). A change overdue in a stored
   state (an upgrade that finished at or before `lastSimulatedAt`) is applied at its own instant
   without moving the station back, and `nextChangeAt` then returns that past instant.
+  Two things are left to the items that first need them. A term receives the state and nothing
+  else, so no game config reaches it: `P3-02`, the first rule that reads config, decides how it
+  does, and `simulateStation` and `nextChangeAt` gain that input then. A term's `nextChangeAt` is
+  both the instant the simulation stops at and the instant of the wake event: `P3-08`, which wants
+  a wake event later than the next cycle end, has to separate the two.
 - **Files:** `packages/domain/src/station/simulate.ts`, `next-change.ts`, `term.ts`, `journal.ts`,
   `station-terms.ts`, `terms/upgrade-completion.ts`, tests (`simulate.test.ts`,
   `simulate.property.test.ts`), `packages/domain/src/errors.ts`,
@@ -1361,8 +1366,9 @@ cycles in memory in time order, so no database event exists per cycle.
   blueprint `mode` and `global_rules.continuous_blueprint_behavior` and `batch_blueprint_behavior`,
   add `global_rules.efficiency_scaling_stat` with its cross-file check, and rewrite
   `duration_formula` to the formula of the ADR.
-- **Files:** `packages/domain/src/station/factory.ts`, a factory term in `station/terms/` with its
-  entry in `station-terms.ts` (`P1-07a`), tests, `gameconfig/blueprints.json`, `packages/game-config`, `gameconfig/README.md`.
+- **Files:** `packages/domain/src/station/factory.ts`, the factory terms in `station/terms/` (one
+  per step of the instant) with their entries in `station-terms.ts`, the config input of the terms
+  in `term.ts`, `simulate.ts` and `next-change.ts` (`P1-07a`), tests, `gameconfig/blueprints.json`, `packages/game-config`, `gameconfig/README.md`.
 - **Acceptance:** Unit tests for each transition, including the cases kept from P0-12. Property
   tests: conservation of inputs and outputs, split invariance with two chained factories, and no
   negative inventory. A benchmark shows 30 simulated days settle in well under 50 ms.
@@ -1449,8 +1455,9 @@ cycles in memory in time order, so no database event exists per cycle.
   factory that will block, a factory that will unblock. A continuous job with enough inputs has no
   term per cycle. The wake event itself needs no change. Expose `next_change_at` in the snapshot,
   and make the web due-time refresh use it instead of scanning buildings and mining operations.
-- **Files:** the `nextChangeAt` of the factory term in `packages/domain/src/station/terms/`,
-  snapshot mapper, contracts,
+- **Files:** the factory terms in `packages/domain/src/station/terms/`, and `term.ts` and
+  `next-change.ts` for a wake instant apart from the instants the simulation stops at (the cycle
+  ends, see `P1-07a`), snapshot mapper, contracts,
   `apps/web/src/hooks/useStationState.ts`.
 - **Acceptance:** Domain tests for each term. Integration test: a job that will run out of inputs
   in one hour has its wake row at that time. The web hook schedules one timer.
