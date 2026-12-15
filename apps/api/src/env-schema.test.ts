@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEVELOPMENT_SESSION_COOKIE_SECRET,
   EnvConfigError,
+  MIN_PRODUCTION_METRICS_TOKEN_LENGTH,
   MIN_PRODUCTION_SESSION_COOKIE_SECRET_LENGTH,
   parseEnv,
 } from './env-schema.js'
@@ -12,6 +13,7 @@ const productionSecret = 'x'.repeat(MIN_PRODUCTION_SESSION_COOKIE_SECRET_LENGTH)
 const validProduction = {
   NODE_ENV: 'production',
   SESSION_COOKIE_SECRET: productionSecret,
+  METRICS_TOKEN: 'm'.repeat(MIN_PRODUCTION_METRICS_TOKEN_LENGTH),
   WEB_APP_URL: 'https://beltwork.example',
 }
 
@@ -84,9 +86,25 @@ describe('parseEnv', () => {
       expect(refusal({ ...validProduction, WEB_APP_URL: '' })).toMatch(/WEB_APP_URL/)
     })
 
+    it('requires a METRICS_TOKEN of at least 32 characters', () => {
+      expect(refusal({ ...validProduction, METRICS_TOKEN: undefined })).toMatch(
+        /METRICS_TOKEN: must be set in production/,
+      )
+      expect(refusal({ ...validProduction, METRICS_TOKEN: '' })).toMatch(/METRICS_TOKEN/)
+      expect(
+        refusal({
+          ...validProduction,
+          METRICS_TOKEN: 'm'.repeat(MIN_PRODUCTION_METRICS_TOKEN_LENGTH - 1),
+        }),
+      ).toMatch(
+        new RegExp(`METRICS_TOKEN: must be at least ${MIN_PRODUCTION_METRICS_TOKEN_LENGTH}`),
+      )
+    })
+
     it('lists every refusal at once', () => {
       const message = refusal({ NODE_ENV: 'production' })
       expect(message).toMatch(/SESSION_COOKIE_SECRET/)
+      expect(message).toMatch(/METRICS_TOKEN/)
       expect(message).toMatch(/WEB_APP_URL/)
     })
   })
@@ -178,6 +196,22 @@ describe('parseEnv', () => {
       expect(refusal({ DOMAIN_EVENTS_POLL_INTERVAL_MS: '0' })).toMatch(
         /DOMAIN_EVENTS_POLL_INTERVAL_MS/,
       )
+    })
+  })
+
+  describe('metrics', () => {
+    it('leaves the metrics open and the worker without a metrics server by default', () => {
+      const env = parseEnv({ NODE_ENV: 'test' })
+      expect(env.METRICS_TOKEN).toBeUndefined()
+      expect(env.WORKER_METRICS_PORT).toBeUndefined()
+      expect(parseEnv({ METRICS_TOKEN: '', WORKER_METRICS_PORT: '' }).METRICS_TOKEN).toBeUndefined()
+    })
+
+    it('reads the worker metrics port and refuses one out of range', () => {
+      expect(parseEnv({ WORKER_METRICS_PORT: '9464' }).WORKER_METRICS_PORT).toBe(9464)
+      expect(refusal({ WORKER_METRICS_PORT: '0' })).toMatch(/WORKER_METRICS_PORT/)
+      expect(refusal({ WORKER_METRICS_PORT: '70000' })).toMatch(/WORKER_METRICS_PORT/)
+      expect(refusal({ WORKER_METRICS_PORT: 'metrics' })).toMatch(/WORKER_METRICS_PORT/)
     })
   })
 })

@@ -9,6 +9,9 @@ export const DEVELOPMENT_SESSION_COOKIE_SECRET = 'dev-change-me-session-secret'
 /** Shortest `SESSION_COOKIE_SECRET` accepted in production. */
 export const MIN_PRODUCTION_SESSION_COOKIE_SECRET_LENGTH = 32
 
+/** Shortest `METRICS_TOKEN` accepted in production. */
+export const MIN_PRODUCTION_METRICS_TOKEN_LENGTH = 32
+
 /** An empty variable (`NAME=` in a `.env` file) counts as not set. */
 const emptyAsUnset = (value: unknown) => (value === '' ? undefined : value)
 
@@ -87,9 +90,9 @@ const booleanFlagSchema = z.preprocess(
  * (`src/worker.ts`) and the command-line scripts.
  *
  * Outside production every variable has a default that suits local development: the default
- * session secret, and CORS that reflects any origin. In production the process refuses to start
- * with the default (or a short) session secret, or without `WEB_APP_URL`, the only origin CORS
- * then allows.
+ * session secret, open metrics, and CORS that reflects any origin. In production the process
+ * refuses to start with the default (or a short) session secret, without a `METRICS_TOKEN` of at
+ * least 32 characters, or without `WEB_APP_URL`, the only origin CORS then allows.
  */
 const envSchema = z
   .object({
@@ -134,6 +137,19 @@ const envSchema = z
      * milliseconds. Used by the worker and by the API when it runs the agent.
      */
     DOMAIN_EVENTS_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(10_000),
+    /**
+     * Bearer token a scrape of `GET /metrics` (and of the worker's metrics server) must send.
+     * Optional outside production, where unset leaves the metrics open; required in production.
+     */
+    METRICS_TOKEN: z.preprocess(emptyAsUnset, z.string().optional()),
+    /**
+     * Port of the worker's metrics server (`GET /metrics`). Unset, the worker serves no metrics.
+     * The API ignores it: it serves `/metrics` on `PORT`.
+     */
+    WORKER_METRICS_PORT: z.preprocess(
+      emptyAsUnset,
+      z.coerce.number().int().min(1).max(65_535).optional(),
+    ),
   })
   .superRefine((values, context) => {
     if (values.NODE_ENV !== 'production') {
@@ -151,6 +167,20 @@ const envSchema = z
         code: 'custom',
         path: ['SESSION_COOKIE_SECRET'],
         message: `must be at least ${MIN_PRODUCTION_SESSION_COOKIE_SECRET_LENGTH} characters in production`,
+      })
+    }
+
+    if (values.METRICS_TOKEN === undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['METRICS_TOKEN'],
+        message: 'must be set in production: without it anyone could read the metrics',
+      })
+    } else if (values.METRICS_TOKEN.length < MIN_PRODUCTION_METRICS_TOKEN_LENGTH) {
+      context.addIssue({
+        code: 'custom',
+        path: ['METRICS_TOKEN'],
+        message: `must be at least ${MIN_PRODUCTION_METRICS_TOKEN_LENGTH} characters in production`,
       })
     }
 
