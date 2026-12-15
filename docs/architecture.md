@@ -379,7 +379,7 @@ may write:
 `routes/station-snapshot.test.ts` pins the exact bytes of `GET /v1/station` for a fixed station,
 recorded before the aggregate existed.
 
-### 4.4 Station Build and Upgrade Rules
+### 4.4 Station Build, Upgrade and Cancel Rules
 
 Build (`POST /v1/station/buildings`), the construction rules of ADR-0005:
 
@@ -428,22 +428,43 @@ construction rules for the level after the building's current one:
   upgrade that finished before the request is complete when the command checks the building, so
   it may be upgraded again at once
 
-Both are commands of the settle sequence (`buildCommand` and `upgradeCommand`, pure functions of
-the settled `StationState`): each runs a command of the domain against the settled state,
-`buildStationBuilding` (`packages/domain/src/station/commands/build.ts`) or
-`upgradeStationBuilding` (`packages/domain/src/station/commands/upgrade.ts`), which returns the
-new state or the first refusal in the order of the lists above. The settle saves the new state;
-the service throws a refusal as a `StationBuildError` with its code, and the transaction rolls
-back with the settle. Both commands share `resourceShortfall` and `debitCost`
-(`packages/domain/src/station/commands/cost.ts`). The new building's id is a UUID chosen by the
-service.
+Cancel (`PATCH /v1/station/buildings/:buildingId` with `{ action: 'cancel' }`) stops a running
+construction or upgrade with a full refund:
+
+- the building must belong to the player's station (`404 building_not_found`); a disabled type
+  may still be cancelled
+- the building must run a construction or an upgrade (`409 construction_not_running`); a job that
+  finished before the request is complete when the command checks the building, so it is refused
+  the same way and refunds nothing
+- the cost of the level the job would have reached goes back to the inventory in full, whatever
+  the storage use (ADR-0007, section 8); it is computed from the config with the same rule as the
+  debit, so it equals the debit unless the config changed that level's cost in between
+- a cancelled construction removes the building and its row, so its slot and its type are free; a
+  cancelled upgrade clears `upgrade_started_at` and `finish_at`, sets `status` back to `idle` and
+  keeps the level and the factory job
+- the construction queue is free again, the settle runs the factory start pass, which the refund
+  may unblock, and the station's wake row moves to its next change or is deleted (section 6)
+
+The three are commands of the settle sequence (`buildCommand`, `upgradeCommand` and
+`cancelCommand`, pure functions of the settled `StationState`): each runs a command of the domain
+against the settled state, `buildStationBuilding`
+(`packages/domain/src/station/commands/build.ts`), `upgradeStationBuilding`
+(`packages/domain/src/station/commands/upgrade.ts`) or `cancelStationConstruction`
+(`packages/domain/src/station/commands/cancel.ts`), which returns the new state or the first
+refusal in the order of the lists above. The settle saves the new state; the service throws a
+refusal as a `StationBuildError` with its code, and the transaction rolls back with the settle.
+The build and upgrade commands share `resourceShortfall` and `debitCost`, and the cancel command
+uses their inverse `refundCost` (`packages/domain/src/station/commands/cost.ts`). The new
+building's id is a UUID chosen by the service. The route handler of the `PATCH` picks the upgrade
+or the cancel service function from the body's `action`.
 
 Concurrency safety:
 
-- both requests run in one transaction that first takes the station lock (step 1 of the settle),
-  so two builds or two upgrades of one station run one after the other: the second sees the slot
-  taken, the construction queue full, the inventory after the first debit, or the building already
-  upgrading. Two builds or upgrades can therefore never spend the same resources.
+- every request runs in one transaction that first takes the station lock (step 1 of the settle),
+  so two builds, upgrades or cancels of one station run one after the other: the second sees the
+  slot taken, the construction queue full, the inventory after the first debit, the building
+  already upgrading, or the job already cancelled. Two builds or upgrades can therefore never spend
+  the same resources, and two cancels never refund the same job twice.
 
 ### 4.4a Production Commands
 
@@ -992,7 +1013,8 @@ constraints and the market to it.
 | `src/station/journal.ts`            | `StationJournalEntry`, what the simulation reports for the player's journal: `building_construction_completed` and `building_upgrade_completed`, each dated at its finish, the mining entries of `MiningJournalEntry`, dated at their phase end, `trade_trip_arrived` and `trade_trip_returned`, dated at a trip's `arriveAt` and `returnAt`, and the factory entries `factory_batch_finished`, dated at the end of a batch's last cycle, and `factory_blocked`, dated at the start pass that blocked a job (`P3-07`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `src/station/commands/build.ts`     | `buildStationBuilding`, the build command (ADR-0005): it adds a building at level 0 with its construction and takes the cost of level 1, or returns the first refusal (`building_type_already_exists`, `slot_occupied`, `prerequisite_not_met`, `construction_queue_full`, `insufficient_resources`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `src/station/commands/upgrade.ts`   | `upgradeStationBuilding`, the upgrade command (ADR-0005): it starts the upgrade of a built building to its next level and takes the cost of that level, or returns the first refusal (`building_not_found`, `building_under_construction`, `building_already_upgrading`, `max_level_reached`, `prerequisite_not_met`, `construction_queue_full`, `insufficient_resources`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `src/station/commands/cost.ts`      | `resourceShortfall` (the units an inventory lacks to pay a cost) and `debitCost` (takes a cost it can pay), shared by the build and upgrade commands.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `src/station/commands/cancel.ts`    | `cancelStationConstruction`, the cancel command (ADR-0005): it stops the running construction (removing the building) or upgrade of a building and gives the cost of the level it would have reached back, or returns the refusal (`building_not_found`, `construction_not_running`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `src/station/commands/cost.ts`      | `resourceShortfall` (the units an inventory lacks to pay a cost) and `debitCost` (takes a cost it can pay), shared by the build and upgrade commands, and `refundCost` (gives a cost back), used by the cancel command.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `src/construction/blockers.ts`      | `constructionBlockers`: every reason a level may not start (`max_level_reached`, `prerequisite_not_met`, `construction_queue_full`). The build and upgrade commands call it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `src/hub/parameters.ts`             | `HubCommodityParameters`, the pricing parameters of one commodity at one hub, and the checks of parameters, stocks and trade quantities.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `src/hub/pricing.ts`                | Hub prices (roadmap section 12, point 2): spot, bid, ask, price range, tradable quantities, the curve integral, `quoteSale` and `quotePurchase`. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -1280,8 +1302,8 @@ constraints and the market to it.
   checks worked example 1 of ADR-0006 with it.
 - Consumers: the API imports the package for station spawning, the station aggregate (its
   repository and the snapshot mapper, section 4.13), the production commands (section 4.4a), the
-  mining commands and the ledger (section 4.15). The build and upgrade commands call `buildStationBuilding` and
-  `upgradeStationBuilding` (`src/station/commands/`), and the snapshot mapper the construction
+  mining commands and the ledger (section 4.15). The build, upgrade and cancel commands call `buildStationBuilding`,
+  `upgradeStationBuilding` and `cancelStationConstruction` (`src/station/commands/`), and the snapshot mapper the construction
   rules. The `settleStation` use case
   (`apps/api/src/application/settle-station.ts`, section 6) calls `simulateStation` and
   `nextChangeAt` with the `StationRules` that `stationRulesFromCatalog` builds once at boot
