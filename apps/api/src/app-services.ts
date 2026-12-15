@@ -10,14 +10,12 @@ import { DrizzleStationWakeSchedule } from './infra/station-wake-schedule.js'
 import { DrizzleStationRepository } from './infra/station.repository.js'
 import { createAppMetrics } from './observability/app-metrics.js'
 import { buildGameDomainEventHandlerRegistry } from './services/domain-events/game-domain-event-registry.js'
-import { BUILDING_UPGRADE_DURATION_MS } from './services/station.service.js'
 import type { AppLogger, AppServices, BuildServerOptions } from './types/api.js'
 import { createDefaultVerifyGoogleIdToken } from './utils/google.js'
 
 /**
  * Builds the Drizzle adapters of the station ports that the settle sequence runs on
- * (`application/settle-station.ts`). The repository derives an upgrade's finish from
- * `BUILDING_UPGRADE_DURATION_MS`.
+ * (`application/settle-station.ts`).
  *
  * @param database Client whose transactions the settle opens.
  * @returns The four station ports of `AppServices`.
@@ -30,9 +28,7 @@ export function createStationPorts(
 > {
   return {
     stationTransactions: new DrizzleStationTransactions(database),
-    stationRepository: new DrizzleStationRepository({
-      upgradeDurationMs: BUILDING_UPGRADE_DURATION_MS,
-    }),
+    stationRepository: new DrizzleStationRepository(),
     stationJournal: new DrizzleStationJournal(),
     stationWakeSchedule: new DrizzleStationWakeSchedule(),
   }
