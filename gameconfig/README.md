@@ -33,15 +33,16 @@ Validation runs in two steps:
 
 1. Each file against its schema: types, ranges, required fields, unique ids, and per-file rules
    (world bounds not empty, asteroid composition sums to 1, prerequisite format, hub stock and
-   price bounds).
+   price bounds, every resource volume a whole number of cubic centimetres).
 2. Cross-file references, once every schema passes:
    - starting inventory, build costs, upkeep, blueprint inputs and outputs, and asteroid
      compositions name resources from `resources.json`;
    - building prerequisites name another building, at a level it can reach, without cycles;
    - blueprints run in a building from `buildings.json`, at a level it can reach, and that
      building has the `global_rules.speed_scaling_stat` stat;
-   - stat names in `asteroids.json` (`rig_slot_stat`, `rare_chance_stat`) and `blueprints.json`
-     (`speed_scaling_stat`, `efficiency_scaling_stat`) exist in some building `level_scaling`;
+   - stat names in `asteroids.json` (`rig_slot_stat`, `rare_chance_stat`), `blueprints.json`
+     (`speed_scaling_stat`, `efficiency_scaling_stat`) and `buildings.json`
+     (`station_constraints.storage_capacity_stat`) exist in some building `level_scaling`;
    - `rare_profile_ids` name asteroid templates;
    - hub commodities name resources, and every hub lies inside the world bounds of `map.json`;
    - the disks of radius `min_hub_distance` (`map.json`) around the hubs hold at most half of the
@@ -57,23 +58,29 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
 
 ### `resources.json`: item and resource catalog
 
-- `inventory_model`: capacity metric names. Descriptive. Under
-  [ADR-0007](../docs/adr/0007-station-constraints.md) volume is the only capacity metric, and
-  roadmap item `P4-02` deletes this block.
 - `resources[]`: `id`, `name`, `icon`, `icon_visual_description`, `tags` (`raw`, `component`,
-  `advanced_component`), `base_mass_kg`, `base_volume_m3`, `base_value_credits` (reference value
+  `advanced_component`), `base_mass_kg`, `base_volume_m3` (the room one unit takes in storage, a
+  whole number of cubic centimetres written in m3, such as `0.0007` for 700 cm3), `base_value_credits` (reference value
   of one unit, in whole credits, at least 100 so that the cheapest unit is worth about 100 credits
   and the rounding of the price of a trade line, at most one credit, is at most one percent of the
   reference value of one unit; the base prices of `hubs.json` are set around it, and contract
   rewards will be). Used by: journal text (`name`), the catalog route `GET /v1/catalog` (`id`,
-  `name`, `icon`, `tags`, which the web client shows). The rest is descriptive. `base_volume_m3`
-  becomes the storage use of a unit in `P4-02` (see "Power, heat, water and storage" below).
+  `name`, `icon`, `tags`, which the web client shows), and the storage rules of the domain
+  (`base_volume_m3`, see "Power, heat, water and storage" below). The rest is descriptive: mass is
+  not a storage constraint. Volume is the only capacity metric
+  ([ADR-0007](../docs/adr/0007-station-constraints.md), section 8), so the file has no
+  `inventory_model` block any more.
 - `icon_master_prompt`, `icon_output_background`: icon generation (see below).
 
 ### `buildings.json`: station building definitions and scaling
 
 - `defaults`: default max level and upgrade multipliers. Descriptive. The multipliers are at
   least 1.
+- `station_constraints`: the station-wide constraint rules of
+  [ADR-0007](../docs/adr/0007-station-constraints.md). Each key names a building `level_scaling`
+  stat, so no building id is written in code. `storage_capacity_stat` (`inventory_capacity_m3`)
+  names the stat that gives a station its storage capacity, in m3. Used by the storage rules of the
+  domain. Roadmap items `P4-03` and `P4-04` add the power and heat keys.
 - `buildings[]`:
   - identity: `id`, `name`, `icon`, `icon_visual_description`, `description`, `enabled`;
   - construction: `max_level`, `unlock_prereqs` (`buildings_required` as
@@ -100,7 +107,9 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
     `global_rules.speed_scaling_stat` (`production_speed_multiplier`, refinery and assembler) and
     `global_rules.efficiency_scaling_stat` (`blueprint_efficiency_multiplier`, refinery), as
     [ADR-0006](../docs/adr/0006-factory-jobs.md) specifies: speed shortens a cycle, and efficiency
-    raises its output.
+    raises its output. And by the storage rules of the domain: the stat named by
+    `station_constraints.storage_capacity_stat` (`inventory_capacity_m3`, storage) gives the
+    storage capacity.
 - Used by: journal text (`name`), mining (the `mining_docks` rig and rig slots), the catalog route
   `GET /v1/catalog` (`id`, `name`, `icon`, `description`, `max_level`, `enabled`, which the web
   client shows).
@@ -251,9 +260,18 @@ spread of 0.15.
 
 ## Power, heat, water and storage
 
-No code reads these values yet. [ADR-0007](../docs/adr/0007-station-constraints.md) fixes the rules
-that roadmap items `P4-02` to `P4-05` implement, and names one source for every number. Its section
-11 lists every power and heat key of `buildings.json` with what happens to it.
+[ADR-0007](../docs/adr/0007-station-constraints.md) fixes the rules that roadmap items `P4-02` to
+`P4-05` implement, and names one source for every number. Its section 11 lists every power and heat
+key of `buildings.json` with what happens to it. The storage numbers are read today (`P4-02`); no
+code reads the power, heat and water numbers yet.
+
+Storage works in whole cubic centimetres. The capacity is the stat that
+`station_constraints.storage_capacity_stat` names, summed over the buildings that scale it at their
+level and rounded down to whole cm3: storage holds 60 m3 at level 1 and 40 m3 more per level, and a
+station without storage holds nothing. The use is the sum of `amount * base_volume_m3` over the
+inventory. While the use is above the capacity (exactly full is not over), no factory cycle starts
+(the job is blocked with `storage_full`) and no mining rig is launched, but everything that arrives
+(a rig's cargo, the outputs of a cycle) is added in full.
 
 | Number                                   | Single source                                                                                                                                            | Read from        |
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
@@ -266,15 +284,16 @@ that roadmap items `P4-02` to `P4-05` implement, and names one source for every 
 | Heat dissipation                         | radiators `level_scaling` stat `heat_dissipation_hps`                                                                                                    | `P4-04`          |
 | Efficiency floor                         | `station_constraints.efficiency_floor` (added by `P4-04`)                                                                                                | `P4-04`          |
 | Water burn                               | `operational_rules.consumes_per_sec` of the reactor and life support                                                                                     | `P4-03`, `P4-05` |
-| Storage capacity                         | storage `level_scaling` stat `inventory_capacity_m3`                                                                                                     | `P4-02`          |
+| Storage capacity                         | the stat named by `station_constraints.storage_capacity_stat`: storage `level_scaling` stat `inventory_capacity_m3`                                      | `P4-02`          |
 | Storage use of a unit                    | resource `base_volume_m3`                                                                                                                                | `P4-02`          |
 | Power check on a mining launch (D34)     | `station_constraints.launch_power_check`, a boolean (added by `P4-03`, working value true, decided by `P7-12`)                                           | `P4-03`, `P5-07` |
 
 The active keys that this table does not name are deleted: the reactor's `power_rules.active_kw`
 and its scale, the factories' own `active_kw` and `active_hps`, and every active key of storage,
 life support, scanner and radiators. The radiators' negative idle heat becomes 0, because their
-dissipation is the stat. `station_constraints` is a new block of `buildings.json` that names the
-stats the rules read, as `rig_slot_stat` and `speed_scaling_stat` do.
+dissipation is the stat. `station_constraints` is the block of `buildings.json` that names the
+stats the rules read, as `rig_slot_stat` and `speed_scaling_stat` do; `P4-02` added it with
+`storage_capacity_stat`.
 
 ## Notes
 

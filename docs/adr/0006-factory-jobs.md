@@ -178,8 +178,7 @@ A job also stores its blueprint, its mode (`target_cycles`, empty for continuous
 **Blocked reasons.** A job is blocked at a cycle start when the cycle cannot start:
 
 - `storage_full`: the station's storage is over capacity. ADR-0007 defines capacity and use, and
-  `P4-02` implements the check. Until then capacity is unlimited and this reason never occurs.
-  Following D7, the check happens only at a cycle start. A cycle that is running always adds its
+  `P4-02` implemented the check (`factoryStartBlocker` in `packages/domain`). Following D7, the check happens only at a cycle start. A cycle that is running always adds its
   outputs, even above capacity.
 - `missing_inputs`: the inventory lacks at least one input of one cycle.
 
