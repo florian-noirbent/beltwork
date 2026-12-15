@@ -1,9 +1,10 @@
 import type {
   MapAsteroid as MapAsteroidResponse,
   MapSnapshotResponse,
+  StationFactoryJob,
   StationSnapshotResponse,
 } from '@beltwork/contracts'
-import type { MapAsteroid, MapSnapshot, StationSnapshot } from '../../types/app'
+import type { FactoryJobRow, MapAsteroid, MapSnapshot, StationSnapshot } from '../../types/app'
 
 /**
  * Maps the parsed API bodies of the station feature (types from `@beltwork/contracts`) to the
@@ -33,6 +34,7 @@ export function toStationSnapshot(payload: StationSnapshotResponse): StationSnap
       upgradeStartedAt: building.upgrade_started_at,
       upgradeFinishAt: building.upgrade_finish_at,
       slotIndex: building.slot_index,
+      factoryJob: building.factory_job === null ? null : toFactoryJobRow(building.factory_job),
     })),
     buildableBuildings: payload.buildable_buildings.map((building) => ({
       id: building.id,
@@ -54,6 +56,25 @@ export function toStationSnapshot(payload: StationSnapshotResponse): StationSnap
       asteroidRemainingUnitsAtLaunch: operation.asteroid_remaining_units_at_launch,
       miningRateUnitsPerMin: operation.mining_rate_units_per_min,
     })),
+  }
+}
+
+/**
+ * Maps the factory job of a building of the station body.
+ *
+ * @param job The `factory_job` of a building.
+ * @returns The factory job view model.
+ */
+function toFactoryJobRow(job: StationFactoryJob): FactoryJobRow {
+  return {
+    blueprintId: job.blueprint_id,
+    status: job.status,
+    blockedReason: job.blocked_reason,
+    targetCycles: job.target_cycles,
+    cyclesCompleted: job.cycles_completed,
+    cycleStartedAt: job.cycle_started_at,
+    cycleFinishAt: job.cycle_finish_at,
+    slowdownReason: job.slowdown_reason,
   }
 }
 

@@ -118,6 +118,7 @@ describe('StationHomePage', () => {
           upgradeStartedAt: null,
           upgradeFinishAt: null,
           slotIndex: 1,
+          factoryJob: null,
         },
       ],
     })
@@ -146,6 +147,7 @@ describe('StationHomePage', () => {
           upgradeStartedAt: null,
           upgradeFinishAt: null,
           slotIndex: 1,
+          factoryJob: null,
         },
       ],
     })
@@ -181,6 +183,7 @@ describe('StationHomePage', () => {
           upgradeStartedAt: null,
           upgradeFinishAt: null,
           slotIndex: 1,
+          factoryJob: null,
         },
       ],
       upgradeBuildingById,
@@ -205,6 +208,7 @@ describe('StationHomePage', () => {
           upgradeStartedAt: null,
           upgradeFinishAt: null,
           slotIndex: 1,
+          factoryJob: null,
         },
       ],
     })
@@ -291,6 +295,7 @@ describe('StationHomePage camera', () => {
       upgradeStartedAt,
       upgradeFinishAt,
       slotIndex: 1,
+      factoryJob: null,
     }
   }
 

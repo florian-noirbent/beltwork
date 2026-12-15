@@ -5,6 +5,8 @@ import {
   recallMiningOperation,
   fetchStationSnapshot,
   startMiningOperation,
+  startProduction,
+  stopProduction,
   upgradeStationBuilding,
 } from '../features/station/api'
 import type {
@@ -15,6 +17,8 @@ import type {
   MapElement,
   MapElementRef,
   MapSnapshot,
+  ProductionOrder,
+  StationSnapshot,
 } from '../types/app'
 
 const defaultWorldBounds = {
@@ -140,11 +144,15 @@ export function useStationState() {
     }
   }, [markSnapshotsRefreshed, refreshMapSnapshot, refreshStationSnapshot])
 
-  const buildBuildingInSlot = useCallback(
-    async (slotIndex: number, buildingType: string) => {
+  /**
+   * Runs a station command: marks an action pending while it runs, then applies the station
+   * snapshot it answers. A failure propagates to the caller, which shows it.
+   */
+  const runStationCommand = useCallback(
+    async (command: () => Promise<StationSnapshot>) => {
       setIsStationActionPending(true)
       try {
-        const stationSnapshot = await createStationBuilding(buildingType, slotIndex)
+        const stationSnapshot = await command()
         applyStationSnapshot(stationSnapshot)
         markSnapshotsRefreshed()
       } finally {
@@ -152,48 +160,38 @@ export function useStationState() {
       }
     },
     [applyStationSnapshot, markSnapshotsRefreshed],
+  )
+
+  const buildBuildingInSlot = useCallback(
+    (slotIndex: number, buildingType: string) =>
+      runStationCommand(() => createStationBuilding(buildingType, slotIndex)),
+    [runStationCommand],
   )
 
   const upgradeBuildingById = useCallback(
-    async (buildingId: string) => {
-      setIsStationActionPending(true)
-      try {
-        const stationSnapshot = await upgradeStationBuilding(buildingId)
-        applyStationSnapshot(stationSnapshot)
-        markSnapshotsRefreshed()
-      } finally {
-        setIsStationActionPending(false)
-      }
-    },
-    [applyStationSnapshot, markSnapshotsRefreshed],
+    (buildingId: string) => runStationCommand(() => upgradeStationBuilding(buildingId)),
+    [runStationCommand],
+  )
+
+  const startProductionInBuilding = useCallback(
+    (buildingId: string, order: ProductionOrder) =>
+      runStationCommand(() => startProduction(buildingId, order)),
+    [runStationCommand],
+  )
+
+  const stopProductionInBuilding = useCallback(
+    (buildingId: string) => runStationCommand(() => stopProduction(buildingId)),
+    [runStationCommand],
   )
 
   const deployMiningRigToAsteroid = useCallback(
-    async (asteroidId: string) => {
-      setIsStationActionPending(true)
-      try {
-        const stationSnapshot = await startMiningOperation(asteroidId)
-        applyStationSnapshot(stationSnapshot)
-        markSnapshotsRefreshed()
-      } finally {
-        setIsStationActionPending(false)
-      }
-    },
-    [applyStationSnapshot, markSnapshotsRefreshed],
+    (asteroidId: string) => runStationCommand(() => startMiningOperation(asteroidId)),
+    [runStationCommand],
   )
 
   const recallMiningOperationById = useCallback(
-    async (operationId: string) => {
-      setIsStationActionPending(true)
-      try {
-        const stationSnapshot = await recallMiningOperation(operationId)
-        applyStationSnapshot(stationSnapshot)
-        markSnapshotsRefreshed()
-      } finally {
-        setIsStationActionPending(false)
-      }
-    },
-    [applyStationSnapshot, markSnapshotsRefreshed],
+    (operationId: string) => runStationCommand(() => recallMiningOperation(operationId)),
+    [runStationCommand],
   )
 
   useEffect(() => {
@@ -206,7 +204,17 @@ export function useStationState() {
         operation.phaseFinishAt ? Date.parse(operation.phaseFinishAt) : Number.NaN,
       )
       .filter((value) => Number.isFinite(value))
-    const refreshAtTimes = [...upgradingFinishTimes, ...miningFinishTimes]
+    // The end of a running factory cycle brings its outputs and starts or blocks the next cycle.
+    const factoryCycleFinishTimes = buildings
+      .map((building) => building.factoryJob?.cycleFinishAt ?? null)
+      .filter((value) => value !== null)
+      .map((value) => Date.parse(value))
+      .filter((value) => Number.isFinite(value))
+    const refreshAtTimes = [
+      ...upgradingFinishTimes,
+      ...miningFinishTimes,
+      ...factoryCycleFinishTimes,
+    ]
 
     if (refreshAtTimes.length === 0) {
       return
@@ -270,8 +278,11 @@ export function useStationState() {
         operation.status === 'mining' ||
         operation.status === 'returning',
     )
+    const hasRunningFactoryJobs = buildings.some(
+      (building) => building.factoryJob?.status === 'running',
+    )
 
-    if (!hasLiveOperations) {
+    if (!hasLiveOperations && !hasRunningFactoryJobs) {
       return () => {
         clearTimeout(catchUp)
       }
@@ -285,7 +296,7 @@ export function useStationState() {
       clearTimeout(catchUp)
       clearInterval(timer)
     }
-  }, [activeMiningOperations])
+  }, [activeMiningOperations, buildings])
 
   useEffect(() => {
     let isMounted = true
@@ -395,6 +406,8 @@ export function useStationState() {
     refreshShellData,
     buildBuildingInSlot,
     upgradeBuildingById,
+    startProductionInBuilding,
+    stopProductionInBuilding,
     deployMiningRigToAsteroid,
     recallMiningOperationById,
   }

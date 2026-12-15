@@ -11,6 +11,7 @@ import {
   requestErrorResponses,
   scannedMapAsteroidSchema,
   stationBuildingSchema,
+  stationFactoryJobSchema,
   stationInventoryItemSchema,
   stationSnapshotResponseSchema,
   unscannedMapAsteroidSchema,
@@ -97,6 +98,18 @@ export const buildStationBuilding = fixtureBuilder(stationBuildingSchema, {
   slot_index: 1,
   factory_job: null,
   next_level: null,
+})
+
+/** A continuous Metal Plating job running its first cycle, at full speed. */
+export const buildFactoryJob = fixtureBuilder(stationFactoryJobSchema, {
+  blueprint_id: 'refine_metal_plates',
+  status: 'running',
+  blocked_reason: null,
+  target_cycles: null,
+  cycles_completed: 0,
+  cycle_started_at: '2026-03-12T17:00:00.000Z',
+  cycle_finish_at: '2026-03-12T17:01:00.000Z',
+  slowdown_reason: null,
 })
 
 /** A building the station can build at once: no unmet prerequisite. */

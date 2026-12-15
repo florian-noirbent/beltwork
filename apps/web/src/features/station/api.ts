@@ -1,10 +1,10 @@
 import { apiRoutes } from '@beltwork/contracts'
 import { callRoute } from '../../api/contractClient'
-import type { MapArea, MapSnapshot, StationSnapshot } from '../../types/app'
+import type { MapArea, MapSnapshot, ProductionOrder, StationSnapshot } from '../../types/app'
 import { toMapSnapshot, toStationSnapshot } from './snapshotMapping'
 
 /**
- * Station, mining and map calls of the web app. Each one sends the request of its route contract,
+ * Station, production, mining and map calls of the web app. Each one sends the request of its route contract,
  * parses the response with the contract's schema (see `api/contractClient.ts` for the errors they
  * throw) and maps the body to the view models of `types/app.ts`.
  */
@@ -44,6 +44,42 @@ export async function upgradeStationBuilding(buildingId: string): Promise<Statio
       params: { buildingId },
       body: { action: 'upgrade' },
     }),
+  )
+}
+
+/**
+ * Starts a factory job in a building, replacing the job it has (ADR-0006, section 7). A start is
+ * never refused for missing inputs: the job then shows as `blocked`.
+ *
+ * @param buildingId The factory building.
+ * @param order The blueprint, and the number of cycles of a batch.
+ * @returns The station after the request.
+ */
+export async function startProduction(
+  buildingId: string,
+  order: ProductionOrder,
+): Promise<StationSnapshot> {
+  return toStationSnapshot(
+    await callRoute(apiRoutes.production.startProduction, {
+      params: { buildingId },
+      body:
+        order.mode === 'batch'
+          ? { blueprint_id: order.blueprintId, mode: 'batch', batch_count: order.batchCount }
+          : { blueprint_id: order.blueprintId, mode: 'continuous' },
+    }),
+  )
+}
+
+/**
+ * Stops the job of a factory building, or clears a completed one. The inputs of a running cycle
+ * come back to the inventory.
+ *
+ * @param buildingId The factory building.
+ * @returns The station after the request.
+ */
+export async function stopProduction(buildingId: string): Promise<StationSnapshot> {
+  return toStationSnapshot(
+    await callRoute(apiRoutes.production.stopProduction, { params: { buildingId } }),
   )
 }
 
