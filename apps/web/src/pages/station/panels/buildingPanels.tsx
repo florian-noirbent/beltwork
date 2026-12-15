@@ -7,6 +7,7 @@ import { RadiatorsPanel } from './RadiatorsPanel'
 import { RefineryPanel } from './RefineryPanel'
 import { ScannerSurveyPanel } from './ScannerSurveyPanel'
 import { StoragePanel } from './StoragePanel'
+import { TradeDockPanel } from './TradeDockPanel'
 import type { BuildingPanelProps } from './types'
 import { UnknownBuildingPanel } from './UnknownBuildingPanel'
 
@@ -21,6 +22,7 @@ const buildingPanelByType: Partial<Record<string, BuildingPanelComponent>> = {
   refinery: RefineryPanel,
   assembler: AssemblerPanel,
   storage: StoragePanel,
+  trade_dock: TradeDockPanel,
 }
 
 export function renderBuildingPanel(props: BuildingPanelProps) {
