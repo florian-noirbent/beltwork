@@ -687,7 +687,10 @@ export const ledgerEntries = pgTable(
     kind: ledgerEntryKindEnum('kind').notNull(),
     /** Signed credits, never zero. */
     amount: bigint('amount', { mode: 'number' }).notNull(),
-    /** `effectiveAt` of the command or settle that wrote the entry (ADR-0003, section 2). */
+    /**
+     * `effectiveAt` of the command that wrote the entry (ADR-0003, section 2), or the instant of the
+     * change a settle applied: the trip's `arrive_at` for a `transit_release`.
+     */
     effectiveAt: timestamp('effective_at', { withTimezone: true }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },

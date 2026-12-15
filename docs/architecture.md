@@ -867,7 +867,7 @@ constraints and the market to it.
 | `src/construction/level-cost.ts`    | `constructionCost` and `constructionDurationMs`: cost (whole units per resource) and duration (whole seconds, in milliseconds) of a level, `base * multiplier ^ (level - 1)` rounded up ([ADR-0005](adr/0005-construction-rules.md)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `src/construction/prerequisites.ts` | `parsePrerequisite` (`"life_support:1"`), `isPrerequisiteMet` and `unmetPrerequisites`, against the built levels of a station.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `src/construction/queue.ts`         | `BUILDING_STATUSES` and `BuildingStatus` (`constructing`, `idle`, `upgrading`), `CONSTRUCTION_QUEUE_SLOTS` (one job per station, decision D4), `constructionJobCount` and `isConstructionQueueFull`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `src/station/state.ts`              | `StationState`, the station aggregate (section 4.13), with `stationBuildingStatus`, `stationBuildingLevels`, `findStationBuilding`, `findBuiltStationBuilding` (none while under construction) and `assertStationState`, which checks its invariants. Each building carries its factory job, or `null`.                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `src/station/state.ts`              | `StationState`, the station aggregate (section 4.13), with `stationBuildingStatus`, `stationBuildingLevels`, `findStationBuilding`, `findBuiltStationBuilding` (none while under construction), `isTradeTripActive` and `assertStationState`, which checks its invariants. Each building carries its factory job, or `null`.                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `src/station/simulate.ts`           | `simulateStation(state, from, to, rules)`: step 3 of the settle sequence (section 6). It brings a station to an instant and returns the new state with its journal entries. `runStartPass(state, rules)`: the start pass that a command runs before it saves. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `src/station/next-change.ts`        | `nextChangeAt(state, rules)`: the earliest instant at which the station changes without a command, or `null`. The wake event of section 6 is due then.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `src/station/term.ts`               | `StationTerm`, one rule of the simulation, with its optional continuous part (`advance`) and fast path (`skipAhead`), and `STATION_INSTANT_STEPS`, the order of the steps at one instant (ADR-0006, section 6).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -876,12 +876,12 @@ constraints and the market to it.
 | `src/station/storage.ts`            | The storage rules of ADR-0007, section 8 (`P4-02`): `StorageRules` (unit volumes in whole cm3 and the capacity stat of each building type that scales it), `cubicMetresToWholeCm3`, `storageCapacityCm3`, `storageUseCm3`, `exceedsCapacity` and `isStationOverCapacity`.                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `src/station/factory.ts`            | The factory job (`FactoryJob`: `pending`, `running` with its `FactoryCycle`, `blocked` with its reason, `completed`) and the rules of ADR-0006: `factoryCycleDurationMs`, `factoryOutputPermille`, `cycleOutput` (whole units and the remainder in thousandths), `factoryStartBlocker`, `assertFactoryJob` and `removeUnrunnableFactoryJobs`.                                                                                                                                                                                                                                                                                                                                                                                 |
 | `src/station/factory-floor.ts`      | `FactoryFloor`, the mutable working copy of a station's jobs and inventory, with its storage capacity and the storage use of its amounts, on which both factory terms and the fast path run the steps of an instant.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `src/station/terms/*.ts`            | The terms: `upgradeCompletionTerm` (`upgrade-completion.ts`), which completes an upgrade at its `finishAt`; `factoryCycleEndTerm` (`factory-cycle-end.ts`), which adds the outputs of a cycle at its end and has the fast path; `factoryStartPassTerm` (`factory-start-pass.ts`), which starts or blocks factory jobs in slot order.                                                                                                                                                                                                                                                                                                                                                                                          |
-| `src/station/journal.ts`            | `StationJournalEntry`, what the simulation reports for the player's journal: today `building_upgrade_completed`, dated at the upgrade's finish.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `src/station/terms/*.ts`            | The terms: `upgradeCompletionTerm` (`upgrade-completion.ts`), which completes an upgrade at its `finishAt`; `factoryCycleEndTerm` (`factory-cycle-end.ts`), which adds the outputs of a cycle at its end and has the fast path; `tradeTripTerm` (`trade-trip.ts`), which releases a trade trip's proceeds at its `arriveAt` and delivers its goods at its `returnAt` (`P6-13`); `factoryStartPassTerm` (`factory-start-pass.ts`), which starts or blocks factory jobs in slot order.                                                                                                                                                                                                                                          |
+| `src/station/journal.ts`            | `StationJournalEntry`, what the simulation reports for the player's journal: today `building_upgrade_completed`, dated at the upgrade's finish, and `trade_trip_arrived` and `trade_trip_returned`, dated at a trip's `arriveAt` and `returnAt`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `src/construction/blockers.ts`      | `constructionBlockers`: every reason a level may not start (`max_level_reached`, `prerequisite_not_met`, `construction_queue_full`). The build and upgrade commands of Phase 2 will call it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `src/hub/parameters.ts`             | `HubCommodityParameters`, the pricing parameters of one commodity at one hub, and the checks of parameters, stocks and trade quantities.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `src/hub/pricing.ts`                | Hub prices (roadmap section 12, point 2): spot, bid, ask, price range, tradable quantities, the curve integral, `quoteSale` and `quotePurchase`. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `src/hub/trip.ts`                   | `quoteTrip`: prices every line of a trip against one hub, with the commission on sales, the totals and the new stocks, or a typed refusal.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `src/hub/trip.ts`                   | `quoteTrip`: prices every line of a trip against one hub, with the commission on sales, the totals and the new stocks, or a typed refusal; and the committed trip (`P6-13`): `TradeTrip` with its `TradeTripLine`s and its phase (`TRADE_TRIP_PHASES`: `outbound`, `returning`, `completed`), `tradeTripTransitCredits` (what the trip leaves in transit: the net proceeds minus the purchases, at least zero), `tradeTripCargoHome` (the goods of its purchase lines) and `tradeTripNextChangeAt`.                                                                                                                                                                                                                           |
 | `src/contract/week.ts`              | `WEEK_MS` and `weekOf`: the contract week, the ISO week in UTC, `[opensAt, closesAt)`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `src/contract/cycler.ts`            | The Aldrin Cycler (ADR-0011, sections 2 and 7): `cyclerPath`, `cyclerPosition`, `meetCycler`, `lastDeliveryInstant` and `closestApproach`. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `src/contract/controller.ts`        | The weekly controller (ADR-0011, section 5): `contractPriceRange`, `activePlayerDays`, `contractBudget`, `nextReward`, `contractDemand` and `sizeContract`, which runs the four for a new contract.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -940,6 +940,18 @@ constraints and the market to it.
   `P3-08` lets the wake be later (ADR-0003, section 3). A job whose blueprint the config no longer
   runs in its building makes the simulation throw `invalid_station_state`; the settle use case
   removes such jobs with `removeUnrunnableFactoryJobs` after it loads a station (section 6).
+- Trade trips (`P6-13`, [ADR-0009](adr/0009-hub-markets.md), section 5): the aggregate holds the
+  station's trips that were not completed when it was loaded and its owner's two balances,
+  `walletCredits` and `transitCredits`. The trade trip term reports a trip's `arriveAt` while it is
+  `outbound` and its `returnAt` while it is `returning`. In step `arrivals` it moves what the trip
+  left in transit (`tradeTripTransitCredits`) to the wallet at `arriveAt`, and adds the goods of its
+  purchase lines to the inventory at `returnAt`, above the storage capacity too (D7), so the start
+  pass of that instant can use them. Each step moves the phase on, so it runs once, and writes a
+  journal entry dated at its own instant; the entries of one instant are in trip id order. The
+  term reads nothing of the hub: every price was fixed at commit. A completed trip stays in the
+  state in phase `completed` until the state is saved. `assertStationState` also checks the trips
+  (two legs of one duration, a phase the station has reached, whole lines) and that the transit
+  balance covers what the `outbound` trips release.
 - Hub pricing (`P6-11`): `spotPrice`, `bidPrice` and `askPrice` give the prices at a stock,
   `priceRange` the bid at the maximum stock and the ask at a stock of zero, and
   `tradableQuantities` the largest sale (`max(0, maxStock - stock)`, and zero at any stock for a
@@ -1066,7 +1078,11 @@ constraints and the market to it.
   that the fast path gives the result of the cycle-by-cycle replay, that settling twice to one
   instant changes nothing, that nothing changes before `nextChangeAt`, that no amount goes below
   zero, and that inputs and outputs are conserved: every unit comes from a cycle, with the
-  remainders. Factory tests use copies of the factory values of `gameconfig/`
+  remainders. With trade trips added to those stations, and a trip and an upgrade in one interval,
+  they check split invariance again, that settling twice changes nothing, that each step of each
+  trip runs once at its own instant, that the wallet and transit balances together do not change,
+  and that the goods a trip brings home are never reduced (`station/simulate-trade-trip.test.ts`
+  has the worked cases). Factory tests use copies of the factory values of `gameconfig/`
   (`test-support/station-rules.ts`). The ledger tests check that every entry kind has exactly one
   tag, that a kind without one or a rule against its tag does not compile (`@ts-expect-error`,
   checked by `npm run typecheck`), that only the movements of ADR-0008 are allowed, and, for
@@ -1111,14 +1127,17 @@ needs.
   `lastSimulatedAt`, its buildings in ascending slot order, each with its level, its running
   construction or upgrade (`upgrade`, with `startedAt` and `finishAt`) and its factory job with its running cycle (the station's
   timers), and its inventory as a map from
-  resource key to amount, a `Quantity` of whole units (ADR-0004). Instants are whole milliseconds since the Unix epoch. The state is
+  resource key to amount, a `Quantity` of whole units (ADR-0004), its trade trips that are not
+  completed (`P6-13`) and the balances of its owner's `wallet` and `transit` accounts. Instants are whole milliseconds since the Unix epoch. The state is
   immutable: a rule returns a new state, so the caller keeps the loaded one. Mining operations are
   not part of it until `P5-09`. `assertStationState` checks the invariants (whole instants, an
   upgrade that finishes after it starts, strictly ascending slots, distinct building ids and types,
   slots of at least 1, whole levels of at least 0, where level 0 means a building under
   construction, which has a running `upgrade` and no factory job, amounts that are whole numbers
   of at least zero, factory jobs
-  with whole counts and cycles, remainders below 1000 and no `pending` job) and throws
+  with whole counts and cycles, remainders below 1000 and no `pending` job, trade trips with two
+  legs of one duration and whole lines, balances of at least zero and a transit balance that covers
+  the `outbound` trips) and throws
   `invalid_station_state`. The consumption remainder of each inventory row is not part of it until
   `P4-03`.
 - **Port.** `StationRepository<TTx>` (`application/ports/station-repository.ts`) has
@@ -1127,8 +1146,10 @@ needs.
   application code passes along without looking inside it. A state that will be saved is loaded
   under the station lock, in the transaction that saves it.
 - **Adapter.** `DrizzleStationRepository` (`infra/station.repository.ts`) reads the `stations`,
-  `station_buildings`, `factory_jobs` and `station_inventory` rows and checks the result with
-  `assertStationState`. It reads each `bigint` amount as a number and brands it with `toQuantity`,
+  `station_buildings`, `factory_jobs` and `station_inventory` rows, the `trade_trips` that are not
+  `completed` with their `trade_trip_lines` (`infra/trade-trip-rows.ts` maps them), and the
+  player's two balances through the `Ledger` port it is built with (zero for a player who has no
+  accounts), and checks the result with `assertStationState`. It reads each `bigint` amount as a number and brands it with `toQuantity`,
   and writes amounts as numbers; it neither reads nor writes `consumption_remainder`. A
   building's `upgrade` is stored in `upgrade_started_at` and `finish_at`, and its `status`
   column is written from `stationBuildingStatus`; `load` refuses a row whose `status` is not the
@@ -1141,15 +1162,20 @@ needs.
   construction. `save` writes only what differs between `loaded` and `next`: the station row when
   `lastSimulatedAt` moved, then building deletes, updates and inserts, then job deletes, updates
   and inserts (a new job of a building updates the row of the job it replaces, and the job of a
-  deleted building goes with it by cascade), then inventory deletes, updates and inserts. Equal
-  states write nothing. A written row gets
+  deleted building goes with it by cascade), then inventory deletes, updates and inserts, then the
+  `phase` of each trade trip that moved, and last, through the `Ledger` port, one
+  `transit_release` from transit to the wallet for each trip that left `outbound` with credits in
+  transit, dated at its `arriveAt` (ADR-0009, section 6). Before it writes, it checks that the
+  balances of `next` are those of `loaded` moved by exactly these releases, and it refuses a trip
+  added (the trip commit of `P6-05` inserts its rows), dropped (no recall, D20), changed after
+  commit or moved back a phase. Equal states write nothing. A written row gets
   `next.lastSimulatedAt` as its `updated_at`: the instant the station was settled to, also for a
   change that the simulation dates earlier in the settled interval.
   `save` refuses a `next` that breaks an invariant, belongs to another station, moves the station
   or moves `lastSimulatedAt` back. It trusts `loaded`: between the load and the save nothing else
   may write the station's rows in that transaction. The composition root builds the one instance
-  with the other station ports (`createStationPorts`, `app-services.ts`), and services reach it as
-  `AppServices.stationRepository`.
+  with the other station ports and the ledger it posts through (`createStationPorts`,
+  `app-services.ts`), and services reach it as `AppServices.stationRepository`.
 - **Consumers.** The `settleStation` use case (section 6) is the one caller of `load` and `save`:
   every read, command and station-scoped handler goes through it. The mining commands and
   handlers still write their mining rows directly, after the settle has saved.
@@ -1160,7 +1186,10 @@ needs.
   remainder and that the table refuses an amount or a remainder out of range. Its factory job
   tests round-trip a job of each status, check which job rows a save writes, and check that the
   table refuses each row its checks forbid. `infra/factory-job-rows.test.ts` tests the mapping
-  without a database.
+  without a database. `infra/station.repository.trips.test.ts` loads active trips and balances,
+  saves a phase with its release dated at the arrival, checks every refusal above and the checks
+  of the trip tables, and `services/trade-trip-settle.test.ts` runs trips through the settle with
+  the worker stopped and running.
   `db/migrations.test.ts` seeds fractional amounts in the schema before `0010_integer_quantities`
   and checks what the migration makes of them, and rows of the old `factory_jobs` shape, which
   `0015_factory_job_persistence` deletes. `application/station-snapshot.test.ts` tests the mapper without a database.
@@ -1340,9 +1369,8 @@ row to insert a journal entry: a deadlock, which `services/station-lock.test.ts`
 
 **Reading.** `GET /v1/wallet` settles the player's station first, like `GET /v1/station`
 (`settleStationOfPlayer` with the trigger `read`, section 6), and reads the two balances in the
-settle's transaction, under the station lock. No term of the settle moves credits yet; when the
-release of credits in transit at the arrival of a trip joins it (`P6-13`), the wallet read answers
-the released balances with no change of its own. `GET /v1/wallet/entries` pages through the entries
+settle's transaction, under the station lock. The settle releases the credits a trade trip left in
+transit at its arrival (`P6-13`, section 4.13), so the wallet read answers the released balances. `GET /v1/wallet/entries` pages through the entries
 of both accounts, newest first, and settles nothing, like the journal route: an entry that a
 settle posts appears once the station is settled. `moneySupplyReport` reads, in one snapshot, the
 money supply before the start and before the end of an interval (the sum of the player accounts'
@@ -1399,6 +1427,12 @@ not depend on the time: it stays the same until someone trades at that hub.
 **Trades.** No route trades yet. `hubStateOf` gives `quoteTrip` the traded commodities of a hub, and
 the repository has `updateStock` and `appendTrades` for the trip commit of `P6-05`, which tests use
 in its place (`test/hubFixtures.ts`).
+
+**Trips.** A committed trade trip is a station-owned row of `trade_trips` with its
+`trade_trip_lines` (`P6-13`). The settle of the station applies its arrival and its return
+(section 4.12, "Trade trips") without reading or locking the hub. No route writes a trip yet: the
+trip commit of `P6-05` will, and tests insert trips with `test/tradeTripFixtures.ts`, which also
+posts the commit's ledger transaction.
 
 ### 4.17 Idempotent Commands
 
@@ -1464,6 +1498,7 @@ Current ownership summary:
 - Sessions and Google identities: `sessions`, `player_identities`
 - Credits: `accounts` (one balance per wallet, transit or system account) and `ledger_entries`
   (the append-only postings that make up each balance)
+- Trade trips: `trade_trips` and `trade_trip_lines`, owned by the station
 - Responses of idempotent commands: `idempotency_keys` (one row per player and key, section 4.17)
 - Hub state: `hubs` (one row per configured hub), `hub_commodities` (stock and parameters last
   applied) and `hub_trades` (what moved a stock or its price); names, operators and positions stay
@@ -1528,7 +1563,7 @@ sequenceDiagram
     S->>D: nextChangeAt(state, rules)
     D-->>S: next instant, or none
 
-    S->>DB: save changed rows, last_simulated_at = settleAt
+    S->>DB: save changed rows, last_simulated_at = settleAt,<br/>post transit releases dated at their arrival
     S->>DB: insert journal entries (occurred at their own instants)
     S->>DB: upsert the station.wake.v1 row due at the next instant, or delete it
     S->>DB: COMMIT
@@ -1572,8 +1607,11 @@ Rules that go with the sequence:
   transaction does not hold yet. Rows covered by the station lock it already holds (the station
   row and the wake row among them) may be written at any point, so the save of step 5 comes last.
 - **Station-local settling.** Step 3 reads only rows the station owns. A value that comes from the
-  shared world (for example what a rig will mine) is fixed by a command and stored on a station
-  row before the simulation uses it.
+  shared world (for example what a rig will mine, or the price of a trade) is fixed by a command and
+  stored on a station row before the simulation uses it. The player's `wallet` and `transit`
+  accounts are rows of the station too: step 5 posts the `transit_release` of an arrived trade trip
+  to them through the ledger, which locks them without waiting, since only a holder of the station
+  lock writes them.
 
 **In the code.** `settleStation(deps, tx, request)` (`apps/api/src/application/settle-station.ts`)
 runs the five steps in a caller's transaction, and `settleStationOfPlayer(deps, request, andThen)`
