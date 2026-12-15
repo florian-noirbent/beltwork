@@ -1,7 +1,8 @@
 import { allocateResourceBreakdown } from '@beltwork/domain'
-import { eq, sql } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { asteroid, miningOperations } from '../../../db/schema.js'
 import { asteroidCompositionForTemplate } from '../../mining-config.service.js'
+import { lockMiningOperationRow } from '../../../db/row-locks.js'
 import type { AppServices } from '../../../types/api.js'
 import { createPlayerJournalEntry, formatJournalResourceList } from '../../journal.service.js'
 import {
@@ -20,12 +21,9 @@ export const stationMiningRigReturnedEventHandler: DomainEventHandlerDefinition<
   MiningOperationPhasePayload,
   AppServices
 > = {
-  requiresStationLock: true,
   parsePayload: parseMiningOperationPhasePayload,
   async handle(input) {
-    await input.tx.execute(
-      sql`select id from mining_operations where id = ${input.payload.operationId} and station_id = ${input.stationId} for update`,
-    )
+    await lockMiningOperationRow(input.tx, input.payload.operationId, input.stationId)
 
     const [operationRow] = await input.tx
       .select({

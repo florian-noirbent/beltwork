@@ -10,7 +10,6 @@ export const stationBuildingUpgradeFinalizeEventHandler: DomainEventHandlerDefin
   UpgradeFinalizePayload,
   AppServices
 > = {
-  requiresStationLock: true,
   parsePayload: parseUpgradeFinalizePayload,
   async handle(input) {
     const [updatedBuilding] = await input.tx
