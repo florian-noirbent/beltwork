@@ -1,9 +1,11 @@
+import { findLevelScaling } from '@beltwork/domain'
 import {
   GAME_CONFIG_FILES,
   GameConfigError,
   type AsteroidComposition,
   type DeepReadonly,
   type GameCatalog,
+  type SteppedLevelScaling,
 } from '@beltwork/game-config'
 
 /** Building whose rig rules and level scaling drive mining. */
@@ -13,9 +15,11 @@ export type MiningDockRigConfig = {
   cargoUnits: number
   moveSpeedUnitsPerMin: number
   miningSpeedUnitsPerMin: number
-  maxActiveRigsBase: number
-  maxActiveRigsAddEveryNLevels: number
-  maxActiveRigsAddValue: number
+  /**
+   * The docks' `level_scaling` entry for the rig slot stat, in the stepped form. Read it with
+   * `miningRigCapacityForLevel` of `@beltwork/domain`.
+   */
+  rigSlotScaling: DeepReadonly<SteppedLevelScaling>
 }
 
 function miningConfigError(path: PropertyKey[], message: string): GameConfigError {
@@ -50,7 +54,7 @@ export function miningDockRigConfig(catalog: GameCatalog): MiningDockRigConfig {
   }
 
   const rigSlotStat = catalog.config.asteroids.mining_rules.rig_slot_stat
-  const slotScaling = docks.level_scaling.find((scaling) => scaling.stat === rigSlotStat)
+  const slotScaling = findLevelScaling(docks.level_scaling, rigSlotStat)
   if (!slotScaling || !('per_level_add_every_n_levels' in slotScaling)) {
     throw miningConfigError(
       ['buildings', docksIndex, 'level_scaling'],
@@ -62,9 +66,7 @@ export function miningDockRigConfig(catalog: GameCatalog): MiningDockRigConfig {
     cargoUnits: rig.cargo_units,
     moveSpeedUnitsPerMin: rig.move_speed_units_per_min,
     miningSpeedUnitsPerMin: rig.mining_speed_units_per_min,
-    maxActiveRigsBase: slotScaling.base,
-    maxActiveRigsAddEveryNLevels: slotScaling.per_level_add_every_n_levels,
-    maxActiveRigsAddValue: slotScaling.add_value,
+    rigSlotScaling: slotScaling,
   }
 }
 
@@ -80,39 +82,4 @@ export function asteroidCompositionForTemplate(
   templateId: string,
 ): DeepReadonly<AsteroidComposition> | undefined {
   return catalog.asteroidTemplatesById.get(templateId)?.composition
-}
-
-export function miningRigCapacityForLevel(level: number, config: MiningDockRigConfig): number {
-  const normalizedLevel = Math.max(1, Math.floor(level))
-  const additionalSteps = Math.floor((normalizedLevel - 1) / config.maxActiveRigsAddEveryNLevels)
-  return config.maxActiveRigsBase + additionalSteps * config.maxActiveRigsAddValue
-}
-
-export function travelDurationMs(distanceUnits: number, moveSpeedUnitsPerMin: number): number {
-  if (!Number.isFinite(distanceUnits) || distanceUnits <= 0) {
-    return 0
-  }
-
-  return Math.max(0, Math.ceil((distanceUnits / moveSpeedUnitsPerMin) * 60_000))
-}
-
-export function miningDurationMs(quantityUnits: number, miningSpeedUnitsPerMin: number): number {
-  if (!Number.isFinite(quantityUnits) || quantityUnits <= 0) {
-    return 0
-  }
-
-  return Math.max(0, Math.ceil((quantityUnits / miningSpeedUnitsPerMin) * 60_000))
-}
-
-export function minedQuantityByElapsedMs(
-  elapsedMs: number,
-  quantityTarget: number,
-  miningSpeedUnitsPerMin: number,
-): number {
-  if (quantityTarget <= 0 || elapsedMs <= 0) {
-    return 0
-  }
-
-  const mined = Math.floor((elapsedMs / 60_000) * miningSpeedUnitsPerMin)
-  return Math.max(0, Math.min(quantityTarget, mined))
 }

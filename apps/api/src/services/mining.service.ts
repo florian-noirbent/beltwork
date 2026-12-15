@@ -1,4 +1,10 @@
 import type { StationSnapshotResponse } from '@beltwork/contracts'
+import {
+  distanceUnits,
+  minedQuantityByElapsedMs,
+  miningRigCapacityForLevel,
+  travelDurationMs,
+} from '@beltwork/domain'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import {
   asteroid,
@@ -10,13 +16,7 @@ import {
 } from '../db/schema.js'
 import type { Tx } from '../db/client.js'
 import { ApiError } from '../errors/api-error.js'
-import {
-  MINING_DOCKS_BUILDING_ID,
-  minedQuantityByElapsedMs,
-  miningRigCapacityForLevel,
-  travelDurationMs,
-  type MiningDockRigConfig,
-} from './mining-config.service.js'
+import { MINING_DOCKS_BUILDING_ID, type MiningDockRigConfig } from './mining-config.service.js'
 import { getStationSnapshotForPlayer } from './station.service.js'
 import type { AppServices } from '../types/api.js'
 
@@ -44,15 +44,6 @@ type RecallMiningOperationInput = {
 
 function eventIdempotencyKey(eventType: string, operationId: string, phaseStartedAtIso: string) {
   return `${eventType}:${operationId}:${phaseStartedAtIso}`
-}
-
-function distanceUnits(
-  stationX: number,
-  stationY: number,
-  asteroidX: number,
-  asteroidY: number,
-): number {
-  return Math.hypot(asteroidX - stationX, asteroidY - stationY)
 }
 
 async function upsertScannedAsteroidSnapshot(
@@ -105,7 +96,7 @@ async function resolveMiningRigCapacity(
     return 0
   }
 
-  return miningRigCapacityForLevel(miningDockBuilding.level, rigConfig)
+  return miningRigCapacityForLevel(miningDockBuilding.level, rigConfig.rigSlotScaling)
 }
 
 export async function startMiningOperationForPlayer(
@@ -180,7 +171,7 @@ export async function startMiningOperationForPlayer(
       .limit(1)
 
     const outboundDurationMs = travelDurationMs(
-      distanceUnits(stationRow.x, stationRow.y, asteroidRow.x, asteroidRow.y),
+      distanceUnits(stationRow, asteroidRow),
       rigConfig.moveSpeedUnitsPerMin,
     )
     const phaseFinishAt = new Date(now.getTime() + outboundDurationMs)
@@ -376,7 +367,7 @@ export async function recallMiningOperationForPlayer(
     }
 
     const fullTravelDurationMs = travelDurationMs(
-      distanceUnits(stationRow.x, stationRow.y, asteroidRow.x, asteroidRow.y),
+      distanceUnits(stationRow, asteroidRow),
       rigConfig.moveSpeedUnitsPerMin,
     )
 

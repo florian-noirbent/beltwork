@@ -1,3 +1,4 @@
+import { distanceUnits, travelDurationMs } from '@beltwork/domain'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import {
   asteroid,
@@ -8,7 +9,7 @@ import {
   stations,
 } from '../../db/schema.js'
 import type { Tx } from '../../db/client.js'
-import { travelDurationMs, type MiningDockRigConfig } from '../mining-config.service.js'
+import type { MiningDockRigConfig } from '../mining-config.service.js'
 import { STATION_MINING_RIG_RETURNED_EVENT_TYPE } from '../mining.service.js'
 
 export function sameTimestamp(left: Date, right: Date): boolean {
@@ -21,15 +22,6 @@ export function miningEventIdempotencyKey(
   phaseStartedAtIso: string,
 ) {
   return `${eventType}:${operationId}:${phaseStartedAtIso}`
-}
-
-export function distanceUnits(
-  stationX: number,
-  stationY: number,
-  asteroidX: number,
-  asteroidY: number,
-): number {
-  return Math.hypot(asteroidX - stationX, asteroidY - stationY)
 }
 
 /**
@@ -80,7 +72,10 @@ export async function transitionToReturningAndEnqueue(
   const { rigConfig } = input
   const returnPhaseStartedAt = input.effectiveAt
   const returnDuration = travelDurationMs(
-    distanceUnits(input.stationX, input.stationY, input.asteroidX, input.asteroidY),
+    distanceUnits(
+      { x: input.stationX, y: input.stationY },
+      { x: input.asteroidX, y: input.asteroidY },
+    ),
     rigConfig.moveSpeedUnitsPerMin,
   )
   const returnPhaseFinishAt = new Date(returnPhaseStartedAt.getTime() + returnDuration)
@@ -198,55 +193,6 @@ export async function upsertScannedAsteroidSnapshot(
         updatedAt: sql`greatest(${scannedAsteroids.updatedAt}, ${input.effectiveAt}::timestamptz)`,
       },
     })
-}
-
-export function allocateResourceBreakdown(
-  quantity: number,
-  composition: Record<string, number>,
-): Map<string, number> {
-  if (quantity <= 0) {
-    return new Map()
-  }
-
-  const entries = Object.entries(composition).filter(([, ratio]) => ratio > 0)
-  if (entries.length === 0) {
-    return new Map()
-  }
-
-  const totalRatio = entries.reduce((accumulator, [, ratio]) => accumulator + ratio, 0)
-  if (totalRatio <= 0) {
-    return new Map()
-  }
-
-  const allocations = entries.map(([resourceKey, ratio]) => {
-    const exact = (quantity * ratio) / totalRatio
-    const base = Math.floor(exact)
-    return {
-      resourceKey,
-      base,
-      remainder: exact - base,
-    }
-  })
-
-  let unallocated = quantity - allocations.reduce((sum, item) => sum + item.base, 0)
-  allocations.sort((left, right) => {
-    if (right.remainder !== left.remainder) {
-      return right.remainder - left.remainder
-    }
-    return left.resourceKey.localeCompare(right.resourceKey)
-  })
-
-  for (const item of allocations) {
-    if (unallocated <= 0) {
-      break
-    }
-    item.base += 1
-    unallocated -= 1
-  }
-
-  return new Map(
-    allocations.filter((item) => item.base > 0).map((item) => [item.resourceKey, item.base]),
-  )
 }
 
 export async function isAsteroidOccupiedByMiningOperation(

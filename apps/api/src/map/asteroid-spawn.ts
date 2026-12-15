@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { AsteroidTemplate as CatalogAsteroidTemplate } from '@beltwork/game-config'
-import { findConstrainedPoint, type Point, type WorldBounds } from './placement.js'
+import { findConstrainedPoint, type Point, type WorldBounds } from '@beltwork/domain'
 
 /** Placement attempts per asteroid before `buildAsteroidSpawnBatch` gives up. */
 const MAX_POSITION_ATTEMPTS_PER_ASTEROID = 5_000
