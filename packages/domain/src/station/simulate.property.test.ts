@@ -111,16 +111,102 @@ const inventoryArbitrary = fc
     ),
   )
 
-const stationArbitrary: fc.Arbitrary<StationState> = fc
-  .record({ buildings: buildingsArbitrary, inventory: inventoryArbitrary })
-  .map(({ buildings, inventory }) => ({
+function stationOf(
+  buildings: readonly StationBuildingState[],
+  inventory: StationState['inventory'],
+): StationState {
+  return {
     id: 'station-1',
     playerId: 'player-1',
     position: { x: 0, y: 0 },
     lastSimulatedAt: START,
     buildings,
     inventory,
-  }))
+  }
+}
+
+/** Stations in any stored state. Few of them have two factories that run for many cycles. */
+const storedStationArbitrary: fc.Arbitrary<StationState> = fc
+  .record({ buildings: buildingsArbitrary, inventory: inventoryArbitrary })
+  .map(({ buildings, inventory }) => stationOf(buildings, inventory))
+
+/**
+ * A factory in the middle of a cycle of its level, or blocked, with a continuous job or a batch,
+ * and with or without an upgrade that finishes in the hours to come.
+ */
+function busyFactoryArbitrary(
+  buildingType: 'refinery' | 'assembler',
+  slotIndex: number,
+): fc.Arbitrary<StationBuildingState> {
+  return fc
+    .record({
+      blueprintId: fc.constantFrom(...(BLUEPRINTS_BY_TYPE[buildingType] ?? [])),
+      level: fc.integer({ min: 1, max: 10 }),
+      targetCycles: fc.option(fc.integer({ min: 1, max: 60 }), { nil: null }),
+      blocked: fc.integer({ min: 0, max: 3 }).map((pick) => pick === 0),
+      elapsed: fc.double({ min: 0, max: 1, maxExcluded: true, noNaN: true }),
+      upgradeIn: fc.option(fc.integer({ min: 1, max: 4 * HOUR_MS }), { nil: null }),
+    })
+    .map(({ blueprintId, level, targetCycles, blocked, elapsed, upgradeIn }) => {
+      const blueprint = rules.blueprints.get(blueprintId)
+      const buildingRules = rules.factoryBuildings.get(buildingType)
+      if (blueprint === undefined || buildingRules === undefined) {
+        throw new Error(`the test rules do not run ${blueprintId} in a ${buildingType}`)
+      }
+      const parameters = factoryCycleParameters(blueprint, buildingRules, level)
+      const fields = {
+        blueprintId,
+        targetCycles,
+        cyclesCompleted: 0,
+        outputRemainders: new Map<string, number>(),
+      }
+      const job: FactoryJob = blocked
+        ? { ...fields, status: 'blocked', blockedReason: 'missing_inputs' }
+        : {
+            ...fields,
+            status: 'running',
+            cycle: {
+              ...parameters,
+              startedAt: START - Math.floor(elapsed * parameters.durationMs),
+            },
+          }
+      return {
+        id: `b-${buildingType}`,
+        buildingType,
+        slotIndex,
+        level,
+        upgrade: upgradeIn === null ? null : { startedAt: START - 1, finishAt: START + upgradeIn },
+        job,
+      }
+    })
+}
+
+/**
+ * Stations whose refinery and assembler both hold a job, in either slot order, with amounts small
+ * enough for inputs to run out within the hours of a run and large enough for runs of many cycles:
+ * the cases of the fast path (cycle ends of two factories interleaved, a factory that feeds the
+ * other, a job that blocks or completes in the middle of a run, an upgrade during or after it).
+ */
+const busyStationArbitrary: fc.Arbitrary<StationState> = fc
+  .boolean()
+  .chain((factoriesSwapped) =>
+    fc.record({
+      first: busyFactoryArbitrary(factoriesSwapped ? 'assembler' : 'refinery', 3),
+      second: busyFactoryArbitrary(factoriesSwapped ? 'refinery' : 'assembler', 4),
+      amounts: fc.tuple(...RESOURCES.map(() => fc.integer({ min: 0, max: 1_500 }))),
+    }),
+  )
+  .map(({ first, second, amounts }) =>
+    stationOf(
+      [first, second],
+      quantityMap(RESOURCES.map((resource, index) => [resource, amounts[index] ?? 0] as const)),
+    ),
+  )
+
+const stationArbitrary: fc.Arbitrary<StationState> = fc.oneof(
+  storedStationArbitrary,
+  busyStationArbitrary,
+)
 
 const stepArbitrary = fc.integer({ min: 0, max: 4 * HOUR_MS })
 
@@ -384,12 +470,17 @@ describe('simulateStation properties', () => {
             book(input.resourceKey, -input.amount * cyclesStarted(before, after))
           }
           for (const output of blueprint.outputs) {
-            const thousandths =
-              output.amount * permilleSum +
-              (before.outputRemainders.get(output.resourceKey) ?? 0) -
-              (after.outputRemainders.get(output.resourceKey) ?? 0)
-            expect(thousandths % 1000).toBe(0)
-            book(output.resourceKey, thousandths / 1000)
+            const made =
+              output.amount * permilleSum + (before.outputRemainders.get(output.resourceKey) ?? 0)
+            if (after.status === 'completed' && before.status !== 'completed') {
+              // The batch ended in the interval: what is left below one unit is dropped.
+              expect(after.outputRemainders.size).toBe(0)
+              book(output.resourceKey, Math.floor(made / 1000))
+            } else {
+              const thousandths = made - (after.outputRemainders.get(output.resourceKey) ?? 0)
+              expect(thousandths % 1000).toBe(0)
+              book(output.resourceKey, thousandths / 1000)
+            }
           }
         })
 

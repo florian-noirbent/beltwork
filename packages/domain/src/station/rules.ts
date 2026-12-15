@@ -36,8 +36,8 @@ export interface FactoryBuildingRules {
 /**
  * The game config that the station simulation reads, in the shape its rules use. It is an input of
  * `simulateStation`, `nextChangeAt` and `runStartPass` like the time is: the domain never loads
- * config itself. The API builds it once at boot with {@link stationRulesFromCatalog}, and tests
- * build small ones by hand.
+ * config itself. {@link stationRulesFromCatalog} builds it from the catalog, once at API boot from
+ * roadmap item `P1-07b` on, and tests build small ones by hand.
  */
 export interface StationRules {
   /** Every blueprint, by blueprint id. */

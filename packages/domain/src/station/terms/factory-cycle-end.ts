@@ -21,8 +21,9 @@ function earliestCycleEnd(state: StationState): number | null {
 /**
  * Factory cycle end, step `arrivals` of ADR-0006, section 6: a cycle that ends adds its outputs,
  * with the remainder of each output line in thousandths, and counts as completed. A batch job that
- * reaches its target becomes `completed`; any other job is `pending` until the start pass of the
- * same instant (`factoryStartPassTerm`) starts its next cycle or blocks it.
+ * reaches its target becomes `completed` and drops its remainders; any other job is `pending`
+ * until the start pass of the same instant (`factoryStartPassTerm`) starts its next cycle or
+ * blocks it.
  *
  * Its fast path, `skipAhead`, replays a run of cycle ends with the start pass at each of them on one
  * working copy (`FactoryFloor`), the same code as the per-instant path without a new state per

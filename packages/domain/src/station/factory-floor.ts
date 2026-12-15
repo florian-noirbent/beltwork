@@ -106,7 +106,8 @@ export class FactoryFloor {
   /**
    * Step 2 of an instant for the factories: every cycle that ends at or before `at` adds its
    * outputs, with the remainder of each line, and counts as completed. A batch job that reaches its
-   * target becomes `completed`, and any other job `pending` until the start pass.
+   * target becomes `completed` and drops its remainders (ADR-0006, section 3), and any other job is
+   * `pending` until the start pass.
    *
    * @param at The instant being applied.
    */
@@ -126,10 +127,12 @@ export class FactoryFloor {
       })
       job.cyclesCompleted += 1
       job.cycleEnd = null
-      job.status =
-        job.original.targetCycles !== null && job.cyclesCompleted >= job.original.targetCycles
-          ? 'completed'
-          : 'pending'
+      if (job.original.targetCycles !== null && job.cyclesCompleted >= job.original.targetCycles) {
+        job.status = 'completed'
+        job.remainders.fill(0)
+      } else {
+        job.status = 'pending'
+      }
       job.changed = true
     }
   }

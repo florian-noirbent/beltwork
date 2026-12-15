@@ -225,7 +225,8 @@ describe('ADR-0006 worked example 3: contention at one instant', () => {
 
     const done = settle(resumed, clock(12, 1, 20, 358))
     expect(amounts(done)).toEqual({ water: 6, metals: 46, polymer_parts: 30, coolant_cells: 6 })
-    expect(jobOf(done, 'refinery')?.status).toBe('completed')
+    // The remainder of 120 thousandths is dropped with the batch (ADR-0006, section 3).
+    expect(jobOf(done, 'refinery')).toEqual(completedJob('refine_coolant_cells', 1))
     expect(jobOf(done, 'assembler')?.status).toBe('blocked')
   })
 })
@@ -379,6 +380,99 @@ describe('factory cycles in simulateStation', () => {
       () => simulateStation(state, START, START + 60_000, rules),
       'invalid_station_state',
     )
+  })
+
+  describe('the bound of the fast path', () => {
+    /** Both paths must agree, so each case checks the fast path and compares it with the replay. */
+    function settleBothWays(state: StationState, to: number): StationState {
+      const fast = simulateStation(state, state.lastSimulatedAt, to, rules)
+      expect(fast).toEqual(
+        simulateStationWithTerms(REPLAY_TERMS, state, state.lastSimulatedAt, to, rules),
+      )
+      return fast.state
+    }
+    const withUpgrade = (state: StationState, finishAt: number): StationState => ({
+      ...state,
+      buildings: state.buildings.map((building, index) =>
+        index === 0 ? { ...building, upgrade: { startedAt: START, finishAt } } : building,
+      ),
+    })
+    const running = refineryWith(runningJob('refine_metal_plates', CYCLE), 1_000)
+
+    it('leaves a cycle that ends one millisecond after the settle instant running', () => {
+      const end = settleBothWays(running, START + 119_999)
+      expect(jobOf(end, 'refinery')).toMatchObject({
+        status: 'running',
+        cyclesCompleted: 1,
+        cycle: { startedAt: START + 60_000 },
+      })
+      expect(amounts(end)).toEqual({ metals: 990, metal_plates: 6 })
+    })
+
+    it('stops at the settle instant when the next instant of another term is later', () => {
+      const end = settleBothWays(withUpgrade(running, START + 600_000), START + 150_000)
+      expect(jobOf(end, 'refinery')).toMatchObject({
+        cyclesCompleted: 2,
+        cycle: { startedAt: START + 120_000 },
+      })
+      expect(amounts(end)).toEqual({ metals: 980, metal_plates: 12 })
+    })
+
+    it('leaves a cycle end at the instant of another term to that instant, after the level change', () => {
+      // Cycle 1 ends alone at 60 s. Cycle 2 ends at 120 s, as the upgrade to level 2 finishes.
+      const end = settleBothWays(withUpgrade(running, START + 120_000), START + 120_000)
+      expect(end.buildings[0]?.level).toBe(2)
+      expect(jobOf(end, 'refinery')).toMatchObject({
+        cyclesCompleted: 2,
+        cycle: { startedAt: START + 120_000, durationMs: 53_572 },
+      })
+    })
+
+    it('ends each cycle of two factories at its own instant, and feeds the later slot at once', () => {
+      // Level 1: the refinery makes 7 polymer every 62 s, the assembler takes 6 every 95 s.
+      const chained = station(
+        [
+          factoryBuilding(
+            'refinery',
+            3,
+            1,
+            runningJob('refine_polymer_parts', {
+              startedAt: START,
+              durationMs: 62_000,
+              outputPermille: 1000,
+            }),
+          ),
+          factoryBuilding('assembler', 4, 1, blockedJob('assemble_emergency_coolant_pack')),
+        ],
+        { carbon_materials: 30, polymer_parts: 0, water: 25 },
+        START,
+      )
+      // Refinery: ends at 62, 124, 186 and 248 s, then has no carbon. Assembler: starts at 62 s
+      // with the first polymer, again at 157 s, and at 252 s has water for no third cycle.
+      const end = settleBothWays(chained, START + 3_600_000)
+      expect(jobOf(end, 'refinery')).toEqual(
+        blockedJob('refine_polymer_parts', { cyclesCompleted: 4 }),
+      )
+      expect(jobOf(end, 'assembler')).toEqual(
+        blockedJob('assemble_emergency_coolant_pack', { cyclesCompleted: 2 }),
+      )
+      expect(amounts(end)).toEqual({
+        carbon_materials: 0,
+        polymer_parts: 16,
+        water: 5,
+        coolant_cells: 10,
+      })
+
+      const midway = settleBothWays(chained, START + 157_000)
+      expect(jobOf(midway, 'refinery')).toMatchObject({
+        cyclesCompleted: 2,
+        cycle: { startedAt: START + 124_000 },
+      })
+      expect(jobOf(midway, 'assembler')).toMatchObject({
+        cyclesCompleted: 1,
+        cycle: { startedAt: START + 157_000 },
+      })
+    })
   })
 
   it('gives the same result with and without the fast path across an upgrade', () => {

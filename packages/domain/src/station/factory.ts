@@ -76,7 +76,10 @@ export interface BlockedFactoryJob extends FactoryJobFields {
   readonly blockedReason: FactoryBlockedReason
 }
 
-/** A batch job that ran all its cycles. It stays until the player replaces or clears it. */
+/**
+ * A batch job that ran all its cycles. It stays until the player replaces or clears it. The
+ * simulation drops its remainders when it completes (ADR-0006, section 3).
+ */
 export interface CompletedFactoryJob extends FactoryJobFields {
   readonly status: 'completed'
 }
