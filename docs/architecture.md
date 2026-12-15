@@ -131,7 +131,10 @@ Implemented building panel coverage:
 Panel actions:
 
 - `Upgrade` on building panels (takes the cost and the time of the next level; the canvas draws
-  its progress from the start and the finish). The panels do not show the cost yet (`P2-06`).
+  its progress from the start and the finish). The panel shows the cost with the owned amounts,
+  the duration and the unmet prerequisites of the next level, and enables the button only when
+  nothing blocks the order; while the job runs it shows a countdown instead
+  (`docs/web_architecture.md` section 11.2).
 - `Go to Map` on scanner/mining docks panels.
 - Mining docks panel lists the active mining operations, with their live progress and a recall
   action, and shows the used and total rigs.

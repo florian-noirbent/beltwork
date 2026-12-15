@@ -448,7 +448,8 @@ Core responsibilities:
   `upgradeStartedAt` and `upgradeFinishAt`. A building under construction is drawn apart from a
   built one: its icon faded and desaturated inside a dashed amber outline, with an amber progress
   bar (an upgrade has a blue one)
-- Shows why a build or an upgrade failed (section 11.2). After a refusal (`409`) it reloads the
+- Shows why a build or an upgrade failed, in an alert over the canvas and in the open panel
+  (section 11.2). After a refusal (`409`) it reloads the
   station snapshot, since the refusal carries only its code and the panel reads the details from
   the snapshot
 - Slot hover/select hit detection
@@ -579,8 +580,9 @@ cost, duration and unmet prerequisites the API computed (`docs/route.md`).
   `slot_occupied`, `building_type_already_exists`) and a generic sentence for any other failure.
   The panels show the message of the last failed action.
 
-No button cancels a running construction or upgrade yet: the cancel command is a separate
-roadmap item (`P2-05`), which adds it.
+No button cancels a running construction or upgrade yet: the cancel command is the roadmap item
+`P2-05` and its button the follow-up item `P2-08`. The panels do not show the effect of the next
+level either: the snapshot carries none until `P4-06`.
 
 ## 12. Data Flow: API to UI
 
