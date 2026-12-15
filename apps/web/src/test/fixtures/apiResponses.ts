@@ -1,0 +1,231 @@
+import {
+  activeMiningOperationSchema,
+  authenticatedSessionResponseSchema,
+  authProfileSchema,
+  journalEventSchema,
+  journalEventsResponseSchema,
+  mapSnapshotResponseSchema,
+  mapStationSchema,
+  requestErrorResponses,
+  scannedMapAsteroidSchema,
+  stationBuildingSchema,
+  stationInventoryItemSchema,
+  stationSnapshotResponseSchema,
+  unscannedMapAsteroidSchema,
+  apiRoutes,
+  type AuthProfile,
+  type JournalEventsResponse,
+  type RouteContract,
+} from '@beltwork/contracts'
+import type { z } from 'zod'
+
+/**
+ * API response fixtures for web tests, built from the schemas of `@beltwork/contracts`.
+ *
+ * Every builder fills a valid body with defaults, applies the test's overrides and parses the
+ * result with the contract schema, so a fixture that the API could not send fails the test that
+ * builds it. `routeResponse` wraps a body in the `Response` a route sends, again checked against
+ * that route's schema for the status, and `requestErrorResponse` does the same for the errors any
+ * request can get. `unvalidatedJsonResponse` skips the check: only tests of how the client
+ * rejects a body that breaks the contract use it.
+ */
+
+/**
+ * Builds a stable entity id for fixtures, since response ids must be UUID-shaped.
+ *
+ * @param index A small number that tells the fixtures of one test apart.
+ * @returns `00000000-0000-4000-8000-` followed by `index` in 12 hexadecimal digits.
+ */
+export function fixtureId(index: number): string {
+  return `00000000-0000-4000-8000-${index.toString(16).padStart(12, '0')}`
+}
+
+/**
+ * Makes a fixture builder for one schema.
+ *
+ * @param schema The contract schema of the body.
+ * @param defaults A complete, valid body.
+ * @returns A builder that merges overrides over the defaults and parses the result.
+ */
+function fixtureBuilder<Schema extends z.ZodType<object, object>>(
+  schema: Schema,
+  defaults: NoInfer<z.input<Schema>>,
+): (overrides?: Partial<z.input<Schema>>) => z.output<Schema> {
+  return (overrides = {}) => schema.parse({ ...defaults, ...overrides })
+}
+
+/** A guest profile. */
+export const buildAuthProfile = fixtureBuilder(authProfileSchema, {
+  id: fixtureId(1),
+  display_name: 'Calm Prospector 0421',
+  auth_type: 'guest',
+  email: '',
+  google_linked: false,
+  google_linked_email: '',
+})
+
+/**
+ * Builds the body of a successful sign-in, registration, link or settings request.
+ *
+ * @param profile Overrides of the default guest profile.
+ * @returns `{ authenticated: true, profile }`, parsed with its schema.
+ */
+export function buildAuthenticatedSession(profile: Partial<AuthProfile> = {}) {
+  return authenticatedSessionResponseSchema.parse({
+    authenticated: true,
+    profile: buildAuthProfile(profile),
+  })
+}
+
+/** One inventory line. */
+export const buildInventoryItem = fixtureBuilder(stationInventoryItemSchema, {
+  resource_key: 'water',
+  amount: 100,
+})
+
+/** An idle level 1 building in slot 1. */
+export const buildStationBuilding = fixtureBuilder(stationBuildingSchema, {
+  id: fixtureId(201),
+  building_type: 'fusion_reactor',
+  level: 1,
+  status: 'idle',
+  upgrade_finish_at: null,
+  slot_index: 1,
+})
+
+/** A rig flying to its asteroid. */
+export const buildActiveMiningOperation = fixtureBuilder(activeMiningOperationSchema, {
+  id: fixtureId(301),
+  asteroid_id: fixtureId(401),
+  status: 'flying_to_destination',
+  phase_started_at: '2026-03-12T17:00:00.000Z',
+  phase_finish_at: '2026-03-12T17:05:00.000Z',
+  return_origin_progress: null,
+  quantity: 0,
+  quantity_target: 100,
+  cargo_capacity: 100,
+  estimated_asteroid_remaining_units: null,
+  asteroid_remaining_units_at_mining_start: null,
+})
+
+/** A station with no building, one rig and no operation. */
+export const buildStationSnapshotResponse = fixtureBuilder(stationSnapshotResponseSchema, {
+  id: fixtureId(101),
+  x: 140,
+  y: -25,
+  inventory: [],
+  buildings: [],
+  buildable_buildings: [],
+  mining_rig_capacity: 1,
+  active_mining_operations: [],
+})
+
+/** A station on the map. */
+export const buildMapStation = fixtureBuilder(mapStationSchema, {
+  id: fixtureId(101),
+  x: 140,
+  y: -25,
+  name: 'Calm Prospector 0421',
+})
+
+/** An asteroid the player has not scanned. */
+export const buildUnscannedAsteroid = fixtureBuilder(unscannedMapAsteroidSchema, {
+  id: fixtureId(401),
+  x: 300,
+  y: 200,
+  is_scanned: false,
+})
+
+/** An asteroid the player has scanned. */
+export const buildScannedAsteroid = fixtureBuilder(scannedMapAsteroidSchema, {
+  id: fixtureId(401),
+  x: 300,
+  y: 200,
+  is_scanned: true,
+  name: 'Carbonaceous Chunk',
+  yield_multiplier: 1,
+  composition: { water: 0.5, carbon_materials: 0.5 },
+  template_id: 'carbonaceous_chunk',
+  scanned_remaining_units: 1200,
+  scanned_at: '2026-03-12T17:00:00.000Z',
+})
+
+/** A map with the default bounds and no station or asteroid. */
+export const buildMapSnapshotResponse = fixtureBuilder(mapSnapshotResponseSchema, {
+  world_bounds: { min_x: 0, max_x: 10000, min_y: 0, max_y: 10000 },
+  stations: [],
+  asteroids: [],
+})
+
+/** A routine journal entry. */
+export const buildJournalEvent = fixtureBuilder(journalEventSchema, {
+  id: fixtureId(501),
+  event_type: 'station.mining.rig.arrived.v1',
+  importance: 'info',
+  description: 'Mining rig arrived at destination',
+  occurred_at: '2026-03-12T15:45:49.000Z',
+})
+
+/** An empty last journal page. */
+export const buildJournalEventsResponse = fixtureBuilder(journalEventsResponseSchema, {
+  events: [],
+  next_cursor: null,
+})
+
+/**
+ * Builds the response a route sends with a status, after checking the body against the schema the
+ * route contract declares for that status.
+ *
+ * @param route The route contract, for example `apiRoutes.station.getStation`.
+ * @param status A status the contract declares.
+ * @param body The body, typed by the contract's schema for that status.
+ * @returns A JSON `Response`.
+ */
+export function routeResponse<
+  Route extends RouteContract,
+  Status extends keyof Route['responses'] & number,
+>(route: Route, status: Status, body: z.input<Route['responses'][Status]>): Response {
+  const schema: z.ZodType = route.responses[status]
+  return unvalidatedJsonResponse(status, schema.parse(body))
+}
+
+/**
+ * Builds the response of one journal page.
+ *
+ * @param page Overrides of the default empty last page.
+ * @returns The `200` response of `GET /v1/journal/events`.
+ */
+export function journalEventsPageResponse(page: Partial<JournalEventsResponse> = {}): Response {
+  return routeResponse(apiRoutes.journal.listEvents, 200, buildJournalEventsResponse(page))
+}
+
+/**
+ * Builds the response of an error any request can get (`requestErrorResponses`), such as a
+ * `500 internal_error`, after checking the body against its schema.
+ *
+ * @param status A status of `requestErrorResponses`.
+ * @param body The error body.
+ * @returns A JSON `Response`.
+ */
+export function requestErrorResponse<Status extends keyof typeof requestErrorResponses>(
+  status: Status,
+  body: z.input<(typeof requestErrorResponses)[Status]>,
+): Response {
+  const schema: z.ZodType = requestErrorResponses[status]
+  return unvalidatedJsonResponse(status, schema.parse(body))
+}
+
+/**
+ * Builds a JSON response without any check, for tests of how the client rejects bodies that
+ * break the contract.
+ *
+ * @param status The HTTP status.
+ * @param body Any value, sent as JSON.
+ * @returns A JSON `Response`.
+ */
+export function unvalidatedJsonResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
+}
