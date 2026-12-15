@@ -90,9 +90,10 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
     costs `base_build_cost * cost_multiplier_per_level ^ (n - 1)` per resource, rounded up to a
     whole unit, and takes `base_build_time_sec * time_multiplier_per_level ^ (n - 1)`, rounded up
     to a whole second ([ADR-0005](../docs/adr/0005-construction-rules.md)). The domain computes
-    these values (`packages/domain/src/construction/`), but no route applies them yet: building is
-    free and instant, and an upgrade is free and takes a fixed 60 seconds set in the API code,
-    until roadmap items `P2-03` and `P2-04`;
+    these values (`packages/domain/src/construction/`). The build route takes the cost and the time
+    of level 1 and checks the prerequisites; the station snapshot shows them for every building
+    the station can build. An upgrade is still free and takes a fixed 60 seconds set in the API
+    code, until roadmap item `P2-04`;
   - energy and heat: `power_rules`, `heat_rules` (negative values generate power or remove heat).
     Descriptive. Which of these keys the Phase 4 rules read, and which are deleted, is listed in
     "Power, heat, water and storage" below;
@@ -112,7 +113,8 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
     storage capacity.
 - Used by: journal text (`name`), mining (the `mining_docks` rig and rig slots), the catalog route
   `GET /v1/catalog` (`id`, `name`, `icon`, `description`, `max_level`, `enabled`, which the web
-  client shows).
+  client shows), and the build route and station snapshot (`enabled`: only an enabled building
+  can be built or is listed as buildable, with its `name` and construction values).
 - `icon_master_prompt`, `icon_output_background`: icon generation.
 
 ### `blueprints.json`: production graph

@@ -17,9 +17,10 @@ The reasons behind the main design choices are recorded as Architecture Decision
 
 - No websocket/push updates.
 - API is authoritative; frontend refreshes by query/mutation responses.
-- Building construction is free and instant. A building upgrade is free and takes 60 seconds,
-  then the first settle of the station at or after its finish completes it (sections 4.4 and 6). Neither has a cost, a prerequisite or a level
-  cap yet.
+- Building construction takes the cost and the time of level 1 from the config and needs the
+  building's prerequisites and a free construction queue (section 4.4). A building upgrade is still
+  free and takes 60 seconds, with no level cap and no queue, until roadmap item `P2-04`. The first
+  settle of the station at or after the finish of either completes it (section 6).
 - Factory production is not available to players yet. The domain runs factory cycles in the
   station simulation (section 4.12), and the station repository stores each building's job in
   `factory_jobs` (section 4.13), but no route starts a job until roadmap item `P3-04`.
@@ -352,21 +353,37 @@ may write:
    inventory lines sorted by resource key in code unit order, buildings in slot order with
    `status` (`constructing` at level 0, `upgrading` or `idle`) and `upgrade_finish_at` from their
    running construction or upgrade, `mining_rig_capacity` from the level of the mining docks (0
-   without docks or while they are under construction), and the buildable buildings the station does not have yet.
+   without docks or while they are under construction), and the buildable buildings the station does not have yet:
+   the enabled buildings of the catalog, in config order, each with the cost, duration and unmet
+   prerequisites of its construction (`constructionCost`, `constructionDurationMs` and
+   `unmetPrerequisites` of the domain).
 
 `routes/station-snapshot.test.ts` pins the exact bytes of `GET /v1/station` for a fixed station,
 recorded before the aggregate existed.
 
-### 4.4 Station Build/Upgrade Rules (Current Temporary Rules)
+### 4.4 Station Build and Upgrade Rules
 
-Build (`POST /v1/station/buildings`):
+Build (`POST /v1/station/buildings`), the construction rules of ADR-0005:
 
 - input: `{ building_type, slot_index }`
 - slot must be `1..10`
-- slot must be empty
-- only one building per type per station
-- buildable types currently restricted to 8 station building ids
-- created instantly at level 1 (free)
+- the type must be a building of the catalog whose `enabled` flag is set
+  (`400 unsupported_building_type`)
+- only one building per type per station, built or under construction
+  (`409 building_type_already_exists`)
+- slot must be empty (`409 slot_occupied`)
+- every prerequisite must be met; a building under construction counts as level 0
+  (`409 prerequisite_not_met`)
+- no construction or upgrade may run on the station (one job per station, decision D4,
+  `409 construction_queue_full`)
+- the inventory must hold the cost of level 1 (`409 insufficient_resources`); the cost holds
+  resources only, never credits (decision D8)
+- the cost leaves the inventory at once, and the building is added at level 0, `constructing`,
+  with its construction in the building's one timer (`upgrade` in the aggregate,
+  `upgrade_started_at` and `finish_at` in the row) and a finish `base_build_time_sec` after the
+  order, rounded up to a whole second
+- the first settle at or after the finish raises it to level 1, sets `status` to `idle` and writes
+  a `station.building.construction.completed.v1` journal entry dated at the finish
 
 Upgrade (`PATCH /v1/station/buildings/:buildingId` with `{ action: 'upgrade' }`):
 
@@ -381,20 +398,26 @@ Upgrade (`PATCH /v1/station/buildings/:buildingId` with `{ action: 'upgrade' }`)
   journal entry dated at the finish; an upgrade
   that finished before the request is complete when the command checks the building, so it may be
   upgraded again at once
-- free, and no level cap
+- free, no level cap, and the construction queue is not checked: these temporary upgrade rules last
+  until roadmap item `P2-04`
+- a building under construction is refused with `409 building_already_upgrading`: its construction
+  holds the timer an upgrade would use
 
 Both are commands of the settle sequence (`buildCommand` and `upgradeCommand`, pure functions of
 the settled `StationState`): they check the rules above against the settled state and return the
-new state, which the settle saves. A rule that fails throws its `StationBuildError`, and the
-transaction rolls back with the settle. The new building's id is a UUID chosen by the service.
-Roadmap items `P2-03` and `P2-04` replace these temporary rules with the construction rules of the
-domain.
+new state, which the settle saves. The build command runs `buildStationBuilding` of the domain
+(`packages/domain/src/station/commands/build.ts`), which returns the new state or the first
+refusal; the service throws the refusal as a `StationBuildError` with its code. A rule that fails
+throws its `StationBuildError`, and the transaction rolls back with the settle. The new building's
+id is a UUID chosen by the service. Roadmap item `P2-04` replaces the temporary upgrade rules with
+the construction rules of the domain.
 
 Concurrency safety:
 
 - both requests run in one transaction that first takes the station lock (step 1 of the settle),
   so two builds or two upgrades of one station run one after the other: the second sees the slot
-  taken or the building already upgrading.
+  taken, the construction queue full, the inventory after the first debit, or the building already
+  upgrading. Two builds can therefore never spend the same resources.
 
 ### 4.5 Map Contract
 
@@ -876,9 +899,10 @@ constraints and the market to it.
 | `src/station/storage.ts`            | The storage rules of ADR-0007, section 8 (`P4-02`): `StorageRules` (unit volumes in whole cm3 and the capacity stat of each building type that scales it), `cubicMetresToWholeCm3`, `storageCapacityCm3`, `storageUseCm3`, `exceedsCapacity` and `isStationOverCapacity`.                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `src/station/factory.ts`            | The factory job (`FactoryJob`: `pending`, `running` with its `FactoryCycle`, `blocked` with its reason, `completed`) and the rules of ADR-0006: `factoryCycleDurationMs`, `factoryOutputPermille`, `cycleOutput` (whole units and the remainder in thousandths), `factoryStartBlocker`, `assertFactoryJob` and `removeUnrunnableFactoryJobs`.                                                                                                                                                                                                                                                                                                                                                                                 |
 | `src/station/factory-floor.ts`      | `FactoryFloor`, the mutable working copy of a station's jobs and inventory, with its storage capacity and the storage use of its amounts, on which both factory terms and the fast path run the steps of an instant.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `src/station/terms/*.ts`            | The terms: `upgradeCompletionTerm` (`upgrade-completion.ts`), which completes an upgrade at its `finishAt`; `factoryCycleEndTerm` (`factory-cycle-end.ts`), which adds the outputs of a cycle at its end and has the fast path; `factoryStartPassTerm` (`factory-start-pass.ts`), which starts or blocks factory jobs in slot order.                                                                                                                                                                                                                                                                                                                                                                                          |
-| `src/station/journal.ts`            | `StationJournalEntry`, what the simulation reports for the player's journal: today `building_upgrade_completed`, dated at the upgrade's finish.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `src/construction/blockers.ts`      | `constructionBlockers`: every reason a level may not start (`max_level_reached`, `prerequisite_not_met`, `construction_queue_full`). The build and upgrade commands of Phase 2 will call it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `src/station/terms/*.ts`            | The terms: `upgradeCompletionTerm` (`upgrade-completion.ts`), which completes a construction or an upgrade at its `finishAt`; `factoryCycleEndTerm` (`factory-cycle-end.ts`), which adds the outputs of a cycle at its end and has the fast path; `factoryStartPassTerm` (`factory-start-pass.ts`), which starts or blocks factory jobs in slot order.                                                                                                                                                                                                                                                                                                                                                                        |
+| `src/station/journal.ts`            | `StationJournalEntry`, what the simulation reports for the player's journal: today `building_construction_completed` and `building_upgrade_completed`, each dated at its finish.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `src/station/commands/build.ts`     | `buildStationBuilding`, the build command (ADR-0005): it adds a building at level 0 with its construction and takes the cost of level 1, or returns the first refusal (`building_type_already_exists`, `slot_occupied`, `prerequisite_not_met`, `construction_queue_full`, `insufficient_resources`); `resourceShortfall`.                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `src/construction/blockers.ts`      | `constructionBlockers`: every reason a level may not start (`max_level_reached`, `prerequisite_not_met`, `construction_queue_full`). The build command calls it, and the upgrade command of `P2-04` will.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `src/hub/parameters.ts`             | `HubCommodityParameters`, the pricing parameters of one commodity at one hub, and the checks of parameters, stocks and trade quantities.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `src/hub/pricing.ts`                | Hub prices (roadmap section 12, point 2): spot, bid, ask, price range, tradable quantities, the curve integral, `quoteSale` and `quotePurchase`. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `src/hub/trip.ts`                   | `quoteTrip`: prices every line of a trip against one hub, with the commission on sales, the totals and the new stocks, or a typed refusal.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -1082,8 +1106,9 @@ constraints and the market to it.
   checks worked example 1 of ADR-0006 with it.
 - Consumers: the API imports the package for station spawning, the station aggregate (its
   repository and the snapshot mapper, section 4.13), the mining commands, the mining event
-  handlers and the ledger (section 4.15). Nothing calls the construction rules yet: the build and
-  upgrade commands of `P2-03` and `P2-04` will. The `settleStation` use case
+  handlers and the ledger (section 4.15). The build command calls `buildStationBuilding`
+  (`src/station/commands/build.ts`) and the snapshot mapper the construction rules; the upgrade
+  command of `P2-04` will call them too. The `settleStation` use case
   (`apps/api/src/application/settle-station.ts`, section 6) calls `simulateStation` and
   `nextChangeAt` with the `StationRules` that `stationRulesFromCatalog` builds once at boot
   (`AppServices.stationRules`). Nothing calls `runStartPass` yet: the production commands of

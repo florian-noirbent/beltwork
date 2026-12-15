@@ -22,9 +22,10 @@ documents that match the code matter as much as features.
   Google account, and can rename themselves, without losing progress. Sign-in works with email
   and password or with Google.
 - **Station.** The station screen is a canvas scene with building slots. A player can place one
-  building of each type in a free slot and upgrade it. Building is free and instant. An upgrade is
-  free and takes a fixed 60 seconds, then completes through a domain event. Building costs, build
-  times and prerequisites from the config are not applied yet (roadmap Phase 2).
+  building of each type in a free slot and upgrade it. Building takes the cost of level 1 from the
+  station's inventory, needs the building's prerequisites and a free construction queue (one job
+  per station), and completes after the build time of the config. An upgrade is still free and
+  takes a fixed 60 seconds (roadmap item `P2-04`). Both complete when the station is next settled.
 - **Map and mining.** The shared map is a canvas scene of the belt, with every station and
   asteroid. A player can scan an asteroid, send mining rigs from the mining docks (the docks level
   sets how many rigs can be out at once), and recall a rig. A rig flies out, mines, flies back,

@@ -197,9 +197,8 @@ The kind of a `hub_trades` row ([ADR-0009](adr/0009-hub-markets.md), sections 2 
 What a station building is doing (`station_buildings.status`), the values of `BUILDING_STATUSES`
 in `@beltwork/domain`; `apps/api/src/infra/station.repository.test.ts` checks that they match.
 
-- `constructing`: ordered and not built yet, at level 0, until its `finish_at` (roadmap item
-  `P2-03` adds the command that constructs; until then the build command adds a building at
-  level 1 at once)
+- `constructing`: ordered by the build command and not built yet, at level 0, until its
+  `finish_at`
 - `idle`: built, with no running construction or upgrade
 - `upgrading`: built, with an upgrade to the next level running until its `finish_at`
 
@@ -305,10 +304,13 @@ Purpose: buildings attached to a station.
 Lifecycle: a building is `constructing` at level 0 from its build order until it reaches level 1,
 then `idle`, and `upgrading` from each upgrade order until it reaches the next level. While it
 constructs or upgrades, `upgrade_started_at` holds the order's instant and `finish_at` the instant
-the building reaches its next level; both are `null` while it is `idle`. The upgrade command sets
-`finish_at` 60 seconds after the start (`BUILDING_UPGRADE_DURATION_MS`) until roadmap item `P2-04`
-takes the duration from the config; the repository stores whatever finish the station aggregate
-holds. No command constructs a building until `P2-03`.
+the building reaches its next level; both are `null` while it is `idle`. The build command inserts
+the row as `constructing` at level 0 with `finish_at` the construction time of level 1 after the
+start (`base_build_time_sec` of `gameconfig/buildings.json`). The upgrade command sets `finish_at`
+60 seconds after the start (`BUILDING_UPGRADE_DURATION_MS`) until roadmap item `P2-04` takes the
+duration from the config; the repository stores whatever finish the station aggregate holds. The
+columns `upgrade_started_at` and `finish_at` serve a construction as well as an upgrade: their
+names were kept when construction got a time, rather than renamed in a second migration.
 
 The row keeps its timer past `finish_at` until the next settle of the station completes the
 construction or upgrade: it raises `level` by 1, clears both instants and sets `status` to `idle`.
