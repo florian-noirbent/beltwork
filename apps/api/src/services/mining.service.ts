@@ -19,6 +19,7 @@ import { lockAsteroidRow, lockMiningOperationRow, withStationLock } from '../db/
 import { ApiError } from '../errors/api-error.js'
 import { MINING_DOCKS_BUILDING_ID, type MiningDockRigConfig } from './mining-config.service.js'
 import { getStationSnapshotForPlayer } from './station.service.js'
+import { stationEventScope } from './domain-events/event-scope.js'
 import type { AppServices } from '../types/api.js'
 
 export const STATION_MINING_RIG_ARRIVED_EVENT_TYPE = 'station.mining.rig.arrived.v1'
@@ -203,7 +204,7 @@ export async function startMiningOperationForPlayer(
 
     const phaseStartedAtIso = createdOperation.phaseStartedAt.toISOString()
     await tx.insert(domainEvents).values({
-      stationId: stationRow.id,
+      ...stationEventScope(stationRow.id),
       eventType: STATION_MINING_RIG_ARRIVED_EVENT_TYPE,
       payloadJson: {
         operation_id: createdOperation.id,
@@ -433,7 +434,7 @@ export async function recallMiningOperationForPlayer(
 
     const returnPhaseStartedAtIso = now.toISOString()
     await tx.insert(domainEvents).values({
-      stationId: stationRow.id,
+      ...stationEventScope(stationRow.id),
       eventType: STATION_MINING_RIG_RETURNED_EVENT_TYPE,
       payloadJson: {
         operation_id: operationRow.id,

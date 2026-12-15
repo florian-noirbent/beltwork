@@ -64,6 +64,13 @@
       "when": 1797328599687,
       "tag": "0008_drop_simulation_locks",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797330945364,
+      "tag": "0009_event_scheduler_hardening",
+      "breakpoints": true
     }
   ]
 }
