@@ -25,7 +25,7 @@ const EXPECTED_BODY = [
   '"active_mining_operations":[',
   '{"id":"00000000-0000-4000-8000-000000000301","asteroid_id":"00000000-0000-4000-8000-000000000201","status":"flying_to_destination","phase_started_at":"2026-03-11T17:50:00.000Z","phase_finish_at":"2026-03-11T18:05:00.000Z","return_origin_progress":null,"quantity":0,"quantity_target":0,"cargo_capacity":600,"estimated_asteroid_remaining_units":777,"asteroid_remaining_units_at_launch":null},',
   '{"id":"00000000-0000-4000-8000-000000000302","asteroid_id":"00000000-0000-4000-8000-000000000202","status":"mining","phase_started_at":"2026-03-11T17:51:00.000Z","phase_finish_at":"2026-03-11T18:10:00.000Z","return_origin_progress":null,"quantity":0,"quantity_target":500,"cargo_capacity":600,"estimated_asteroid_remaining_units":4000,"asteroid_remaining_units_at_launch":4500},',
-  '{"id":"00000000-0000-4000-8000-000000000303","asteroid_id":"00000000-0000-4000-8000-000000000203","status":"returning","phase_started_at":"2026-03-11T17:52:00.000Z","phase_finish_at":"2026-03-11T17:53:00.000Z","return_origin_progress":0.3,"quantity":0,"quantity_target":0,"cargo_capacity":600,"estimated_asteroid_remaining_units":null,"asteroid_remaining_units_at_launch":null}',
+  '{"id":"00000000-0000-4000-8000-000000000303","asteroid_id":"00000000-0000-4000-8000-000000000203","status":"returning","phase_started_at":"2026-03-11T17:59:30.000Z","phase_finish_at":"2026-03-11T18:00:30.000Z","return_origin_progress":0.3,"quantity":0,"quantity_target":0,"cargo_capacity":600,"estimated_asteroid_remaining_units":null,"asteroid_remaining_units_at_launch":null}',
   '],',
   '"buildable_buildings":[{"id":"fusion_reactor","name":"Fusion Reactor"},{"id":"life_support","name":"Life Support"},',
   '{"id":"radiators","name":"Radiators"},{"id":"scanner_survey","name":"Scanner and Survey"},',
@@ -36,7 +36,8 @@ const EXPECTED_BODY = [
  * Replaces the station that a guest start creates with a fixed fixture: position, inventory with
  * the largest safe amount and a zero amount, buildings that are idle and upgrading, and mining
  * operations in each phase, with and without a scan of their asteroid, plus a completed one that
- * the snapshot leaves out.
+ * the snapshot leaves out. Every active phase ends after the clock time, so the settle of the read
+ * changes no operation.
  *
  * @param stationId Station of the guest.
  * @param playerId Owner of the station.
@@ -75,8 +76,8 @@ async function seedSnapshotFixture(stationId: string, playerId: string): Promise
         estimated_asteroid_remaining_units, asteroid_remaining_units_at_launch)
      values
        ('00000000-0000-4000-8000-000000000303', $1, '00000000-0000-4000-8000-000000000203',
-        'returning', '2026-03-11T17:52:00.000Z', '2026-03-11T17:52:00.000Z',
-        '2026-03-11T17:53:00.000Z', null, 600, 0, 0, null, null),
+        'returning', '2026-03-11T17:52:00.000Z', '2026-03-11T17:59:30.000Z',
+        '2026-03-11T18:00:30.000Z', null, 600, 0, 0, null, null),
        ('00000000-0000-4000-8000-000000000302', $1, '00000000-0000-4000-8000-000000000202',
         'mining', '2026-03-11T17:41:00.000Z', '2026-03-11T17:51:00.000Z',
         '2026-03-11T18:10:00.000Z', null, 600, 0, 500, 4000, 4500),

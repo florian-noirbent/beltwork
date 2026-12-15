@@ -34,6 +34,7 @@ const station: StationState = {
   id: 'station-1',
   playerId: 'player-1',
   position: { x: 10, y: -20 },
+  miningOperations: [],
   lastSimulatedAt: 500,
   buildings: [docks, refinery],
   inventory: new Map([

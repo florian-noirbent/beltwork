@@ -130,8 +130,8 @@ clock port (`P1-03`), the pure domain package (`P1-02`), event retries and dead-
   depend only on its own rows and on values fixed by an earlier command. ADR-0003 states this rule,
   and decision D15 (fixing a mining haul at launch) follows from it.
 - The background worker remains necessary for time-based side effects that no request triggers,
-  but correctness no longer depends on it once settle-on-request exists. Until `P1-07b` and, for
-  mining, `P5-09` are merged, it still does.
+  but correctness no longer depends on it once settle-on-request exists. Since `P1-07b` and, for
+  mining, `P5-09`, it no longer does.
 - Tests can drive time directly with an injected clock and property tests (split invariance,
   idempotence) instead of sleeping on real time.
 - The client keeps refreshing at known due times, which matches `AGENT.md` (no push updates).

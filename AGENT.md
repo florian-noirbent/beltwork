@@ -77,8 +77,8 @@ plans each of them.
   first brings the station to its effective time in one locked transaction, with the pure
   simulation of `packages/domain`, and keeps one wake event (`station.wake.v1`) at its next change
   (`P1-07b`). Domain events are rows of the `domain_events` table, run by an agent that polls
-  every 10 seconds, in the worker process or in the API (`P1-08`). Mining keeps its own events
-  until `P5-09`.
+  every 10 seconds, in the worker process or in the API (`P1-08`). Since `P5-09` mining is part
+  of that simulation too, so a rig comes home with its cargo on any read after its return.
 - API code reads the current time only from `services.clock.now()` (`apps/api/src/clock.ts`). A
   lint rule forbids `Date.now()`, `new Date()` without arguments and the database clock.
 - The server never pushes state: updates reach the browser when a page loads, after a command,

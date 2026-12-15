@@ -39,6 +39,7 @@ const launchInput: MiningLaunchInput = {
   stationPosition: route.stationPosition,
   asteroid: {
     id: 'asteroid-1',
+    templateId: 'metal_rich',
     position: route.asteroidPosition,
     remainingUnits: 1_000,
     isDepleted: false,
@@ -82,6 +83,7 @@ describe('launchMiningOperation', () => {
         operation: {
           id: 'op-1',
           asteroidId: 'asteroid-1',
+          asteroidTemplateId: 'metal_rich',
           phase: 'flying_to_destination',
           startedAt: LAUNCH,
           phaseStartedAt: LAUNCH,
@@ -91,12 +93,12 @@ describe('launchMiningOperation', () => {
           travelMs: TRAVEL_MS,
           quantity: 0,
           quantityTarget: 100,
+          returnReason: null,
           estimatedAsteroidRemainingUnits: 640,
           asteroidRemainingUnitsAtLaunch: 900,
         },
         journal: [],
         asteroidChange: { kind: 'reserve', units: 100, remainingUnits: 900 },
-        returnReason: null,
         cargo: new Map(),
       },
     })
@@ -184,7 +186,6 @@ describe('arriveAtAsteroid', () => {
       operation: next,
       journal,
       asteroidChange,
-      returnReason,
       cargo,
     } = arriveAtAsteroid(operation, ARRIVAL, rig)
 
@@ -205,7 +206,6 @@ describe('arriveAtAsteroid', () => {
       },
     ])
     expect(asteroidChange).toBeNull()
-    expect(returnReason).toBeNull()
     expect(cargo.size).toBe(0)
   })
 
@@ -222,8 +222,8 @@ describe('arriveAtAsteroid', () => {
       phase: 'returning',
       phaseStartedAt: ARRIVAL,
       phaseFinishAt: ARRIVAL + TRAVEL_MS,
+      returnReason: 'destination_depleted',
     })
-    expect(result.returnReason).toBe('destination_depleted')
     expect(result.journal).toEqual([
       expect.objectContaining({ kind: 'mining_rig_arrived', outcome: 'depleted_destination' }),
     ])
@@ -245,9 +245,9 @@ describe('completeMining', () => {
       quantity: 100,
       phaseStartedAt: MINING_END,
       phaseFinishAt: MINING_END + TRAVEL_MS,
+      returnReason: 'cargo_full',
     })
     expect(result.asteroidChange).toBeNull()
-    expect(result.returnReason).toBe('cargo_full')
     expect(result.journal).toEqual([])
   })
 
@@ -257,12 +257,12 @@ describe('completeMining', () => {
   ])('reports a depleted asteroid when the launch reserved %s', (_label, units, quantity) => {
     const result = completeMining(mining(units), MINING_END)
     expect(result.operation.quantity).toBe(quantity)
-    expect(result.returnReason).toBe('asteroid_depleted')
+    expect(result.operation.returnReason).toBe('asteroid_depleted')
   })
 
   it('reports full cargo for an operation launched before the reservation', () => {
     const legacy = { ...mining(), asteroidRemainingUnitsAtLaunch: null }
-    expect(completeMining(legacy, MINING_END).returnReason).toBe('cargo_full')
+    expect(completeMining(legacy, MINING_END).operation.returnReason).toBe('cargo_full')
   })
 
   it('refuses an operation that is not mining', () => {
@@ -277,9 +277,9 @@ describe('returnHome', () => {
     return completeMining(mining(asteroidRemainingUnits), MINING_END).operation
   }
 
-  it('completes the operation and splits the cargo by the composition', () => {
+  it('completes the operation, splits the cargo by the composition and journals its reason', () => {
     const operation = flyingHomeWith(1_000)
-    const result = returnHome(operation, HOME, composition, 'cargo_full')
+    const result = returnHome(operation, HOME, composition)
 
     const cargo = quantityMap([
       ['iron_ore', 70],
@@ -298,7 +298,13 @@ describe('returnHome', () => {
       },
     ])
     expect(result.asteroidChange).toBeNull()
-    expect(result.returnReason).toBeNull()
+  })
+
+  it('journals no reason for a rig that was recalled', () => {
+    const recalled = { ...flyingHomeWith(1_000), returnReason: null }
+    expect(returnHome(recalled, HOME, composition).journal).toEqual([
+      expect.objectContaining({ kind: 'mining_rig_returned', returnReason: null }),
+    ])
   })
 
   it('credits nothing and writes no entry for an empty rig or a lost composition', () => {
@@ -307,7 +313,7 @@ describe('returnHome', () => {
       [empty, composition],
       [flyingHomeWith(1_000), null],
     ] as const) {
-      const result = returnHome(operation, HOME, rigComposition, null)
+      const result = returnHome(operation, HOME, rigComposition)
       expect(result.operation.completedAt).toBe(HOME)
       expect(result.cargo.size).toBe(0)
       expect(result.journal).toEqual([])
@@ -315,13 +321,10 @@ describe('returnHome', () => {
   })
 
   it('refuses an operation that is not flying home, or that is complete', () => {
+    expectDomainError(() => returnHome(mining(), HOME, composition), 'invalid_mining_operation')
+    const completed = returnHome(flyingHomeWith(1_000), HOME, composition).operation
     expectDomainError(
-      () => returnHome(mining(), HOME, composition, null),
-      'invalid_mining_operation',
-    )
-    const completed = returnHome(flyingHomeWith(1_000), HOME, composition, null).operation
-    expectDomainError(
-      () => returnHome(completed, HOME + 1, composition, null),
+      () => returnHome(completed, HOME + 1, composition),
       'invalid_mining_operation',
     )
   })
@@ -352,7 +355,6 @@ describe('recallMiningOperation', () => {
           },
           journal: [],
           asteroidChange: { kind: 'release', units: 100, remainingUnits: 1_000 },
-          returnReason: null,
           cargo: new Map(),
         },
       })
@@ -404,9 +406,9 @@ describe('recallMiningOperation', () => {
         quantityTarget: 30,
         phaseStartedAt: at,
         phaseFinishAt: at + TRAVEL_MS,
+        returnReason: null,
       },
       asteroidChange: { kind: 'release', units: 70, remainingUnits: 970 },
-      returnReason: null,
     })
   })
 

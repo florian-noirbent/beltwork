@@ -42,8 +42,14 @@ export type IdempotentSettleDeps<TTx> = SettleStationDeps<TTx> & {
   readonly idempotencyKeys: IdempotencyKeys<TTx>
 }
 
-/** A command on a player's station, with the idempotency key of its request, if any. */
-export type IdempotentSettleRequest<T> = Omit<SettleStationRequest, 'stationId'> & {
+/**
+ * A command on a player's station, with the idempotency key of its request, if any. `TTx` is the
+ * adapters' transaction, for a command preparation.
+ */
+export type IdempotentSettleRequest<T, TTx = never> = Omit<
+  SettleStationRequest<TTx>,
+  'stationId'
+> & {
   readonly playerId: string
   /** The key of the request, or `null` when the client sent none. */
   readonly idempotency: IdempotentRequest<T> | null
@@ -80,7 +86,7 @@ export type IdempotentSettleRequest<T> = Omit<SettleStationRequest, 'stationId'>
  */
 export async function settleStationOfPlayerIdempotently<TTx, T>(
   deps: IdempotentSettleDeps<TTx>,
-  request: IdempotentSettleRequest<T>,
+  request: IdempotentSettleRequest<T, TTx>,
   andThen: (tx: TTx, settled: SettledStation) => Promise<T>,
 ): Promise<T | null> {
   const { idempotency, playerId, ...settle } = request
