@@ -1733,7 +1733,10 @@ cycles in memory in time order, so no database event exists per cycle.
   and the pure functions of `factoryPanelModel.ts`. `features/station/api.ts` gains
   `startProduction` and `stopProduction`; `useStationState` gains `startProductionInBuilding` and
   `stopProductionInBuilding`, runs every station command through one helper, reloads the station at
-  the end of a running cycle, and ticks the live clock while a factory job runs. The progress bar of
+  the end of a running cycle, and ticks the live clock while a factory job runs. Two due-event
+  reloads now start at least a second apart: the reloads that followed each other with no delay
+  while a past finish time stayed in the snapshot (a browser clock ahead of the server) would
+  otherwise have come at every cycle end of a continuous job. The progress bar of
   the mining cards moved to `components/ProgressBar.tsx`, which the factory panel shares.
 - **Files:** `apps/web/src/pages/station/panels/*`, `features/station/api.ts`,
   `hooks/useStationState.ts`, contracts.
