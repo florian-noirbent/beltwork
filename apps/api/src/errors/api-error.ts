@@ -1,10 +1,10 @@
 import {
   API_ERROR_STATUS,
-  INVALID_PAYLOAD_ERROR_CODE,
   type ApiErrorCode,
   type ApiErrorDetail,
   type ApiErrorResponse,
   type ApiErrorStatus,
+  type DetailedErrorCode,
 } from '@beltwork/contracts'
 
 /**
@@ -40,17 +40,20 @@ export type ReservedErrorCode = (typeof RESERVED_ERROR_CODES)[number]
 /** A code that routes and services can throw with an `ApiError`. */
 export type ThrowableErrorCode = Exclude<ApiErrorCode, ReservedErrorCode>
 
+/** A code that routes and services throw without `details`: every code not in `DETAILED_ERROR_CODES`. */
+export type PlainErrorCode = Exclude<ThrowableErrorCode, DetailedErrorCode>
+
 /**
- * Arguments that follow the code: `details` is required for `invalid_payload`, whose contract
- * schema requires it, and not accepted for any other code, whose contract schemas have none. A
+ * Arguments that follow the code: `details` is required for a code of `DETAILED_ERROR_CODES`
+ * (`invalid_payload` and the trade refusals that say what would be accepted), whose contract
+ * schemas require it, and not accepted for any other code, whose contract schemas have none. A
  * code type that mixes both (`'invalid_payload' | 'station_not_found'`) accepts no arguments at
- * all, so the constructor cannot be called with it.
+ * all, so the constructor cannot be called with it. The shape of the details of each code is the
+ * route contract's: `registerContractRoute` answers `500` for a body its contract does not accept.
  */
-type ApiErrorDetailsArgs<Code extends ThrowableErrorCode> = [Code] extends [
-  typeof INVALID_PAYLOAD_ERROR_CODE,
-]
+type ApiErrorDetailsArgs<Code extends ThrowableErrorCode> = [Code] extends [DetailedErrorCode]
   ? [details: ApiErrorDetail[]]
-  : [Code] extends [Exclude<ThrowableErrorCode, typeof INVALID_PAYLOAD_ERROR_CODE>]
+  : [Code] extends [PlainErrorCode]
     ? []
     : never
 
@@ -73,7 +76,7 @@ export class ApiError<Code extends ThrowableErrorCode = ThrowableErrorCode> exte
   /** Status of the response: the one `API_ERROR_STATUS` gives the code. */
   readonly status: ApiErrorStatus
 
-  /** Envelope of the response: `{ error: code }`, plus `details` for `invalid_payload`. */
+  /** Envelope of the response: `{ error: code }`, plus `details` for a code that carries them. */
   readonly body: ApiErrorResponse
 
   constructor(code: Code, ...[details]: ApiErrorDetailsArgs<Code>) {

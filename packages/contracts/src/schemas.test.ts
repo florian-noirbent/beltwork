@@ -19,6 +19,14 @@ import {
 } from './common.js'
 import { apiErrorResponseSchema, apiErrorSchema } from './errors.js'
 import {
+  hubStockLimitErrorSchema,
+  priceMovedErrorSchema,
+  tradeQuoteRequestSchema,
+  tradeTripRequestSchema,
+  tradeTripSchema,
+  type TradeTripResponse,
+} from './trade.js'
+import {
   hubCommoditySchema,
   hubSchema,
   hubsResponseSchema,
@@ -662,5 +670,97 @@ describe('hub schemas', () => {
       false,
     )
     expect(hubSchema.safeParse({ ...hub, operator: 'earth' }).success).toBe(false)
+  })
+})
+
+describe('trade schemas', () => {
+  const sale = { resource_id: 'metal_plates', side: 'sale', quantity: 100 } as const
+  const purchase = { resource_id: 'water', side: 'purchase', quantity: 200 } as const
+
+  it('takes quote lines without a limit and commit lines with one', () => {
+    expect(tradeQuoteRequestSchema.parse({ lines: [sale, purchase] })).toEqual({
+      lines: [sale, purchase],
+    })
+    const commit = {
+      hub_id: 'ares_depot',
+      lines: [
+        { ...sale, limit_total_credits: 46_000 },
+        { ...purchase, limit_total_credits: 21_500 },
+      ],
+    }
+    expect(tradeTripRequestSchema.parse(commit)).toEqual(commit)
+  })
+
+  it('requires the limit on every commit line', () => {
+    expect(tradeTripRequestSchema.safeParse({ hub_id: 'ares_depot', lines: [sale] }).success).toBe(
+      false,
+    )
+    expect(
+      tradeTripRequestSchema.safeParse({
+        hub_id: 'ares_depot',
+        lines: [{ ...sale, limit_total_credits: -1 }],
+      }).success,
+    ).toBe(false)
+  })
+
+  it('refuses no line, a commodity named twice, a quantity below 1 and an unknown side', () => {
+    expect(tradeQuoteRequestSchema.safeParse({ lines: [] }).success).toBe(false)
+    const twice = tradeQuoteRequestSchema.safeParse({
+      lines: [sale, { ...sale, side: 'purchase' }],
+    })
+    expect(twice.success).toBe(false)
+    expect(twice.error?.issues[0]?.path).toEqual(['lines', 1, 'resource_id'])
+    expect(tradeQuoteRequestSchema.safeParse({ lines: [{ ...sale, quantity: 0 }] }).success).toBe(
+      false,
+    )
+    expect(tradeQuoteRequestSchema.safeParse({ lines: [{ ...sale, quantity: 1.5 }] }).success).toBe(
+      false,
+    )
+    expect(
+      tradeQuoteRequestSchema.safeParse({ lines: [{ ...sale, side: 'deliver' }] }).success,
+    ).toBe(false)
+  })
+
+  it('accepts a trip with its times and lines', () => {
+    const trip: TradeTripResponse = {
+      id: '00000000-0000-4000-8000-000000000001',
+      hub_id: 'ares_depot',
+      phase: 'outbound',
+      launched_at: '2026-12-15T10:00:00.000Z',
+      arrive_at: '2026-12-15T10:15:00.000Z',
+      return_at: '2026-12-15T10:30:00.000Z',
+      transit_credits: 22_909,
+      lines: [{ ...sale, total_credits: 46_332, commission_credits: 2_317 }],
+    }
+    expect(tradeTripSchema.parse(trip)).toEqual(trip)
+    expect(tradeTripSchema.safeParse({ ...trip, phase: 'recalled' }).success).toBe(false)
+  })
+
+  it('gives a stock limit refusal and a moved price their details, which are API error details', () => {
+    const stockLimit = {
+      error: 'hub_stock_limit',
+      details: [
+        {
+          message: 'sale of 100 water is above the stock limit',
+          path: ['lines', 1],
+          resource_id: 'water',
+          side: 'sale',
+          quantity: 100,
+          max_quantity: 40,
+        },
+      ],
+    }
+    expect(hubStockLimitErrorSchema.parse(stockLimit)).toEqual(stockLimit)
+    expect(apiErrorResponseSchema.safeParse(stockLimit).success).toBe(true)
+    expect(
+      hubStockLimitErrorSchema.safeParse({
+        ...stockLimit,
+        details: [{ ...stockLimit.details[0], max_quantity: undefined }],
+      }).success,
+    ).toBe(false)
+    expect(
+      priceMovedErrorSchema.safeParse({ error: 'price_moved', details: stockLimit.details })
+        .success,
+    ).toBe(false)
   })
 })

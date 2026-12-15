@@ -4,9 +4,11 @@ import {
   API_ERROR_CODES,
   API_ERROR_STATUS,
   apiErrorResponseSchema,
+  DETAILED_ERROR_CODES,
   listApiRoutes,
   requestErrorResponses,
   type ApiErrorCode,
+  type DetailedErrorCode,
 } from '@beltwork/contracts'
 import { DrizzleQueryError } from 'drizzle-orm'
 import Fastify, {
@@ -16,7 +18,12 @@ import Fastify, {
 } from 'fastify'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { z } from 'zod'
-import { ApiError, RESERVED_ERROR_CODES, type ThrowableErrorCode } from '../errors/api-error.js'
+import {
+  ApiError,
+  RESERVED_ERROR_CODES,
+  type PlainErrorCode,
+  type ThrowableErrorCode,
+} from '../errors/api-error.js'
 import { REDACTED_QUERY_PARAMS, logSerializers } from '../utils/log-serializers.js'
 import {
   answerClientError,
@@ -68,6 +75,15 @@ const EXPECTED_STATUS: ReadonlyArray<readonly [ApiErrorCode, number]> = [
   ['insufficient_power', 409],
   ['operation_not_recallable', 409],
   ['wallet_not_found', 404],
+  ['hub_not_found', 404],
+  ['trade_dock_required', 409],
+  ['no_free_freighter', 409],
+  ['cargo_capacity_exceeded', 409],
+  ['commodity_not_traded', 409],
+  ['insufficient_inventory', 409],
+  ['insufficient_funds', 409],
+  ['hub_stock_limit', 409],
+  ['price_moved', 409],
   ['idempotency_key_reused', 422],
   ['payload_too_large', 413],
   ['unsupported_media_type', 415],
@@ -75,6 +91,11 @@ const EXPECTED_STATUS: ReadonlyArray<readonly [ApiErrorCode, number]> = [
   ['request_header_too_large', 431],
   ['internal_error', 500],
 ]
+
+/** Whether a code is sent with `details` (`DETAILED_ERROR_CODES`). */
+function isDetailed(code: ThrowableErrorCode): code is DetailedErrorCode {
+  return (DETAILED_ERROR_CODES as readonly string[]).includes(code)
+}
 
 /** Text that only appears in the messages of errors thrown below, never in a response body. */
 const SECRET = 'secret-7f3a'
@@ -195,11 +216,12 @@ describe('toErrorResponse', () => {
     ),
   )('answers ApiError %s with status %i', (code, status) => {
     const details = [{ message: 'detail' }]
-    const error = code === 'invalid_payload' ? new ApiError(code, details) : new ApiError(code)
+    const detailed = isDetailed(code)
+    const error = detailed ? new ApiError(code, details) : new ApiError(code as PlainErrorCode)
 
     expect(toErrorResponse(error)).toEqual({
       status,
-      body: code === 'invalid_payload' ? { error: code, details } : { error: code },
+      body: detailed ? { error: code, details } : { error: code },
     })
   })
 
