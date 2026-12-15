@@ -1,10 +1,14 @@
+import { Writable } from 'node:stream'
+import { DrizzleQueryError } from 'drizzle-orm'
 import Fastify from 'fastify'
 import { describe, expect, it } from 'vitest'
 import { env } from '../config.js'
 import { NotReadyError } from '../db/readiness.js'
 import { registerErrorHandler } from '../http/error-handler.js'
+import { requestIdOptions } from '../http/request-observability.js'
 import { createTestServices } from '../test/createTestServices.js'
 import { buildTestServer, buildTestServerWithServices } from '../test/testServer.js'
+import { logSerializers } from '../utils/log-serializers.js'
 import { registerApiRoutes } from './index.js'
 
 /**
@@ -16,6 +20,33 @@ function serverWithMetricsToken(token: string) {
   registerErrorHandler(app)
   registerApiRoutes(app, createTestServices({ env: { ...env, METRICS_TOKEN: token } }))
   return app
+}
+
+/**
+ * Asks `GET /ready` of a server that logs like the API (same serializers and request ids) into
+ * memory, with a readiness check that fails.
+ *
+ * @returns The response and the `readiness_check_failed` line.
+ */
+async function readyWithFailure(failure: Error) {
+  const lines: Array<Record<string, unknown>> = []
+  const stream = new Writable({
+    write(chunk: Buffer, _encoding, done) {
+      lines.push(JSON.parse(chunk.toString()) as Record<string, unknown>)
+      done()
+    },
+  })
+  const app = Fastify({ logger: { stream, serializers: logSerializers }, ...requestIdOptions() })
+  registerErrorHandler(app)
+  registerApiRoutes(app, createTestServices({ checkReadiness: () => Promise.reject(failure) }))
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/ready',
+    headers: { 'x-request-id': 'probe-1' },
+  })
+  const line = lines.find((entry) => entry.msg === 'readiness_check_failed')
+  return { response, line, text: JSON.stringify(line) }
 }
 
 describe('observability routes', () => {
@@ -68,6 +99,34 @@ describe('observability routes', () => {
 
       expect(response.statusCode).toBe(503)
       expect(response.json()).toEqual({ status: 'not_ready', reason: 'check_failed' })
+    })
+
+    it('logs a failure as an error with the request id, without the query parameters', async () => {
+      const queryError = new DrizzleQueryError(
+        'select max(created_at) from drizzle.__drizzle_migrations where tag = $1',
+        ['secret-parameter'],
+        new Error('connection refused'),
+      )
+
+      const { response, line, text } = await readyWithFailure(
+        new NotReadyError('database_unreachable', 'the database did not answer', {
+          cause: queryError,
+        }),
+      )
+
+      expect(response.statusCode).toBe(503)
+      expect(response.body).not.toContain('connection refused')
+      expect(line).toMatchObject({ level: 50, reqId: 'probe-1', reason: 'database_unreachable' })
+      expect(text).toContain('connection refused')
+      expect(text).not.toContain('secret-parameter')
+    })
+
+    it('logs pending migrations as a warning', async () => {
+      const { line } = await readyWithFailure(
+        new NotReadyError('migrations_pending', 'the database lacks migration 0010_next'),
+      )
+
+      expect(line).toMatchObject({ level: 40, reqId: 'probe-1', reason: 'migrations_pending' })
     })
   })
 
