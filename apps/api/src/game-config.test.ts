@@ -9,7 +9,11 @@ import { loadApiGameConfig } from './game-config.js'
 import { MINING_DOCKS_BUILDING_ID, miningDockRigConfig } from './services/mining-config.service.js'
 
 type BuildingsJson = {
-  buildings: Array<{ id: string; operational_rules?: Record<string, unknown> }>
+  buildings: Array<{
+    id: string
+    power_rules: Record<string, unknown>
+    operational_rules?: Record<string, unknown>
+  }>
 }
 
 describe('loadApiGameConfig', () => {
@@ -55,7 +59,11 @@ describe('loadApiGameConfig', () => {
       docksIndex = buildings.buildings.findIndex(
         (building) => building.id === MINING_DOCKS_BUILDING_ID,
       )
-      delete buildings.buildings[docksIndex].operational_rules
+      const docks = buildings.buildings[docksIndex]
+      delete docks.operational_rules
+      // Without a rig the docks are no rig dock, so a valid config gives them no active draw.
+      delete docks.power_rules.active_kw
+      delete docks.power_rules.active_kw_scale_per_level
     })
 
     await expect(loadApiGameConfig(dir)).rejects.toThrow(

@@ -321,8 +321,9 @@ fits_at = t0 + floor((F - (W_max + 1) * 1 000 000) / B) + 1
 Today only water is consumed, so this formula is the whole computation. With several consumed
 resources the formula for one resource is not enough, because they bring the use down together: use
 falls each time one of them loses a whole unit, and the fits instant is the first of those instants
-at which the use is at most the capacity. The item that adds a second consumed resource implements
-that search.
+at which the use is at most the capacity. `P4-03` implements that search for any number of
+consumed resources (`fitsAfterMs` in `packages/domain/src/station/water.ts`), and for one resource
+it gives this formula.
 
 ### 9. Instants and order
 
@@ -357,7 +358,9 @@ that is `2 + 6 + 4 + 3 + 0 = 15` kW of idle draw (storage, life support, scanner
 reactor) plus `18 * 1.11^9 = 46.045` kW, so 61 045 W, and a baseline of at least that.
 
 Until `P5-07` the rig dock's draw does not depend on the number of rigs, so the check never refuses
-a launch, with water or without. From `P5-07` it can refuse a second rig to a dry station, or more
+a launch of a station with a built reactor, with water or without. A station without a reactor
+generates nothing, so the check refuses its launches; the starter station of D14 (`P2-07`) has a
+reactor, and until then a new player builds one before the first launch, as they build storage. From `P5-07` it can refuse a second rig to a dry station, or more
 rigs than a small reactor carries. It never stops a rig that is away.
 
 While `launch_power_check` is false, power refuses no launch and the baseline bound is not checked.

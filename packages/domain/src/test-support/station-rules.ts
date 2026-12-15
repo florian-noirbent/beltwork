@@ -2,12 +2,14 @@ import type { FactoryBlueprint, StationRules } from '../station/rules.js'
 
 /**
  * Station rules for tests: copies of the factory values of `gameconfig/` at the date of ADR-0006,
- * the ones its worked examples use, of the storage values at the date of ADR-0007 (unit
- * volumes in cm3, and the capacity of storage, 60 m3 plus 40 m3 per level), and of the mining rig
- * and two asteroid compositions at the date of roadmap item `P5-09`. The domain may not
- * load the config, so the tests keep these copies; `apps/api/src/game-config-factory.test.ts` and
- * `apps/api/src/game-config-storage.test.ts` check the worked examples against the real config
- * through `stationRulesFromCatalog`.
+ * the ones its worked examples use, of the storage, water and power values at the date of
+ * ADR-0007 (unit volumes in cm3, the capacity of storage, 60 m3 plus 40 m3 per level, the water
+ * burn of the reactor and life support, and the draw and generation of every building, with the
+ * working baseline of 80 kW and the launch check on), and of the mining rig and two asteroid
+ * compositions at the date of roadmap item `P5-09`. The domain may not load the config, so the
+ * tests keep these copies; `apps/api/src/game-config-factory.test.ts`,
+ * `apps/api/src/game-config-storage.test.ts` and `apps/api/src/game-config-power.test.ts` check the
+ * worked examples against the real config through `stationRulesFromCatalog`.
  */
 const blueprints: readonly FactoryBlueprint[] = [
   {
@@ -17,6 +19,7 @@ const blueprints: readonly FactoryBlueprint[] = [
     outputs: [{ resourceKey: 'metal_plates', amount: 6 }],
     baseDurationSec: 60,
     minBuildingLevel: 1,
+    basePowerKw: 16,
   },
   {
     id: 'refine_polymer_parts',
@@ -25,6 +28,7 @@ const blueprints: readonly FactoryBlueprint[] = [
     outputs: [{ resourceKey: 'polymer_parts', amount: 7 }],
     baseDurationSec: 62,
     minBuildingLevel: 1,
+    basePowerKw: 15,
   },
   {
     id: 'refine_coolant_cells',
@@ -36,6 +40,7 @@ const blueprints: readonly FactoryBlueprint[] = [
     outputs: [{ resourceKey: 'coolant_cells', amount: 6 }],
     baseDurationSec: 90,
     minBuildingLevel: 2,
+    basePowerKw: 18,
   },
   {
     id: 'assemble_emergency_coolant_pack',
@@ -47,6 +52,20 @@ const blueprints: readonly FactoryBlueprint[] = [
     outputs: [{ resourceKey: 'coolant_cells', amount: 5 }],
     baseDurationSec: 95,
     minBuildingLevel: 1,
+    basePowerKw: 20,
+  },
+  {
+    id: 'assemble_station_parts',
+    buildingType: 'assembler',
+    inputs: [
+      { resourceKey: 'metal_plates', amount: 10 },
+      { resourceKey: 'wire_spools', amount: 6 },
+      { resourceKey: 'coolant_cells', amount: 4 },
+    ],
+    outputs: [{ resourceKey: 'station_parts', amount: 2 }],
+    baseDurationSec: 180,
+    minBuildingLevel: 2,
+    basePowerKw: 28,
   },
 ]
 
@@ -89,6 +108,36 @@ export const testStationRules: StationRules = {
     capacityScaling: new Map([
       ['storage', { stat: 'inventory_capacity_m3', base: 60, per_level_add: 40 }],
     ]),
+  },
+  consumption: new Map([
+    ['fusion_reactor', [{ resourceKey: 'water', millionthsPerMs: 50 }]],
+    ['life_support', [{ resourceKey: 'water', millionthsPerMs: 30 }]],
+  ]),
+  power: {
+    buildings: new Map([
+      [
+        'fusion_reactor',
+        {
+          idleKw: 0,
+          role: {
+            kind: 'generator',
+            generation: { stat: 'power_generation_kw', base: 120, per_level_multiplier: 1.28 },
+            dryKw: 80,
+          },
+        },
+      ],
+      ['storage', { idleKw: 2, role: { kind: 'passive' } }],
+      ['life_support', { idleKw: 6, role: { kind: 'passive' } }],
+      ['scanner_survey', { idleKw: 4, role: { kind: 'passive' } }],
+      ['refinery', { idleKw: 5, role: { kind: 'factory', activeScalePerLevel: 1.12 } }],
+      ['assembler', { idleKw: 6, role: { kind: 'factory', activeScalePerLevel: 1.12 } }],
+      [
+        'mining_docks',
+        { idleKw: 4, role: { kind: 'rig_dock', activeKw: 18, activeScalePerLevel: 1.11 } },
+      ],
+      ['radiators', { idleKw: 3, role: { kind: 'passive' } }],
+    ]),
+    launchPowerCheck: true,
   },
   mining: {
     rig: { cargoUnits: 600, moveSpeedUnitsPerMin: 300, miningSpeedUnitsPerMin: 60 },

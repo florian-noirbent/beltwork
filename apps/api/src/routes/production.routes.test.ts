@@ -9,7 +9,7 @@ import { processDueDomainEventsOnce } from '../services/domain-events.service.js
 import { STATION_WAKE_EVENT_TYPE } from '../application/ports/station-wake-schedule.js'
 import type { AppServices } from '../types/api.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
-import { buildStorage } from '../test/stationFixtures.js'
+import { buildReactor, buildStorage } from '../test/stationFixtures.js'
 import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { testGameConfig } from '../test/testGameConfig.js'
@@ -435,6 +435,8 @@ describe('production routes', () => {
       const { app, services, clock } = buildApp()
       const pilot = await refineryPilot(app)
       await build(app, pilot, 'mining_docks', 1)
+      // A station without a generator launches no rig (ADR-0007, section 10).
+      await buildReactor(app, pilot.cookie, 4)
       const station = await readStation(app, pilot)
       const [target] = await db
         .insert(asteroid)

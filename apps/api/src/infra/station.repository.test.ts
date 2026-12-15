@@ -136,6 +136,7 @@ const seededState: StationState = {
     ['metals', toQuantity(12)],
     ['water', toQuantity(100)],
   ]),
+  consumptionRemainders: new Map(),
 }
 
 /**
@@ -453,12 +454,25 @@ describe('DrizzleStationRepository', () => {
       })
     })
 
-    it('keeps the consumption remainder of a row whose amount it updates, and inserts rows with 0', async () => {
+    it('loads the consumption remainder of each row, leaving out a remainder of zero', async () => {
       await seedStations()
       await pool.query(
         `update station_inventory set consumption_remainder = 999920 where station_id = $1 and resource_key = 'water'`,
         [STATION_ID],
       )
+
+      expect((await loadStation(STATION_ID))?.consumptionRemainders).toEqual(
+        new Map([['water', 999_920]]),
+      )
+    })
+
+    it('writes the amount and remainder of a burned row, a row whose remainder alone changed, and a new row', async () => {
+      await seedStations()
+      await pool.query(
+        `update station_inventory set consumption_remainder = 500000 where station_id = $1 and resource_key = 'metals'`,
+        [STATION_ID],
+      )
+      const before = await rowVersions()
 
       await saveChange((loaded) => ({
         ...loaded,
@@ -467,21 +481,38 @@ describe('DrizzleStationRepository', () => {
           ['water', toQuantity(99)],
           ['ice', toQuantity(4)],
         ]),
+        consumptionRemainders: new Map([
+          ['water', 999_920],
+          ['ice', 250_000],
+        ]),
       }))
 
+      expect(changedRows(before, await rowVersions())).toEqual([
+        `inventory:${STATION_ID}:ice`,
+        `inventory:${STATION_ID}:metals`,
+        `inventory:${STATION_ID}:water`,
+      ])
       const rows = await pool.query<{
         resource_key: string
         amount: string
         consumption_remainder: number
       }>(
         `select resource_key, amount, consumption_remainder from station_inventory
-         where station_id = $1 and resource_key in ('water', 'ice') order by resource_key`,
+         where station_id = $1 order by resource_key`,
         [STATION_ID],
       )
       expect(rows.rows).toEqual([
-        { resource_key: 'ice', amount: '4', consumption_remainder: 0 },
+        { resource_key: 'conductors', amount: '0', consumption_remainder: 0 },
+        { resource_key: 'ice', amount: '4', consumption_remainder: 250_000 },
+        { resource_key: 'metals', amount: '12', consumption_remainder: 0 },
         { resource_key: 'water', amount: '99', consumption_remainder: 999_920 },
       ])
+      expect((await loadStation(STATION_ID))?.consumptionRemainders).toEqual(
+        new Map([
+          ['ice', 250_000],
+          ['water', 999_920],
+        ]),
+      )
     })
 
     it('stores and loads the largest safe amount exactly', async () => {

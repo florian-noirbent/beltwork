@@ -2,7 +2,7 @@ import { allocateResourceBreakdown } from '@beltwork/domain'
 import { and, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { db, pool } from '../db/client.js'
-import { asteroid, miningOperations, scannedAsteroids } from '../db/schema.js'
+import { asteroid, miningOperations, scannedAsteroids, stations } from '../db/schema.js'
 import { formatJournalResourceList } from '../application/catalog-names.js'
 import { asteroidCompositionForTemplate } from '../services/mining-config.service.js'
 import { testGameCatalog, testGameConfig } from '../test/testGameConfig.js'
@@ -13,7 +13,8 @@ import { buildTestServer, buildTestServerWithServices } from '../test/testServer
 import type { AuthenticatedSessionResponse, StationSnapshotResponse } from '@beltwork/contracts'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
-import { buildStorage } from '../test/stationFixtures.js'
+import { buildLaunchSupport } from '../test/stationFixtures.js'
+import { STATION_WAKE_EVENT_TYPE } from '../application/ports/station-wake-schedule.js'
 
 type JournalEntryRow = {
   importance: string
@@ -40,6 +41,23 @@ async function selectWakeDueTimes(): Promise<number[]> {
     `select due_at from domain_events where event_type = 'station.wake.v1' order by due_at`,
   )
   return queryResult.rows.map((row) => row.due_at.getTime())
+}
+
+/**
+ * The instant at which the reactor of the only station runs dry: its water and consumption
+ * remainder burned at 50 millionths of a unit per millisecond from `last_simulated_at`.
+ */
+async function reactorDryAt(): Promise<number> {
+  const queryResult = await pool.query<{ last_simulated_at: Date; fuel: string }>(
+    `select s.last_simulated_at, (i.amount * 1000000 + i.consumption_remainder)::text as fuel
+       from stations s join station_inventory i on i.station_id = s.id
+      where i.resource_key = 'water'`,
+  )
+  const [row] = queryResult.rows
+  if (!row) {
+    throw new Error('the station has no water row')
+  }
+  return row.last_simulated_at.getTime() + Math.ceil(Number(row.fuel) / 50)
 }
 
 /** Counts the queued events of the three mining event types that nothing schedules any more. */
@@ -107,15 +125,21 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
-      await buildStorage(app, cookiePair)
+      await buildLaunchSupport(app, cookiePair)
       expect(buildResponse.statusCode).toBe(200)
 
+      // The asteroid sits next to the station, so the rig arrives long before the reactor burns the
+      // starting water: the arrival is the station's next change whatever the spawn position.
+      const [stationPosition] = await db
+        .select({ x: stations.x, y: stations.y })
+        .from(stations)
+        .where(eq(stations.id, stationId))
       const [targetAsteroid] = await db
         .insert(asteroid)
         .values({
           templateId: 'common_chondrite',
-          x: 50,
-          y: 80,
+          x: stationPosition.x + 30,
+          y: stationPosition.y + 40,
           remainingUnits: 900,
           seed: 'mining-seed-1',
           isDepleted: false,
@@ -274,7 +298,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
-      await buildStorage(app, cookiePair)
+      await buildLaunchSupport(app, cookiePair)
 
       const [targetAsteroid] = await db
         .insert(asteroid)
@@ -333,7 +357,7 @@ describe('mining routes', () => {
           payload: { building_type: 'mining_docks', slot_index: 1 },
         })
         expect(buildResponse.statusCode).toBe(200)
-        await buildStorage(app, cookie)
+        await buildLaunchSupport(app, cookie)
         return cookie
       }
       const launch = (cookie: string, asteroidId: string) =>
@@ -396,9 +420,12 @@ describe('mining routes', () => {
       expect(third.statusCode).toBe(200)
       expect(haul(third)).toMatchObject({ quantity_target: 150 })
 
-      // Both rigs reach the asteroid and mine: no rig turns back.
+      // Both rigs reach the asteroid and mine: no rig turns back. Events left due by earlier
+      // tests share the database, so the worker pass repeats until nothing is due.
       clock.advance(86_400_000)
-      await processDueDomainEventsOnce(services)
+      while ((await processDueDomainEventsOnce(services)) > 0) {
+        // Drain every due event.
+      }
       const arrivals = (await selectJournalEntries()).filter(
         (entry) => entry.event_type === 'station.mining.rig.arrived.v1',
       )
@@ -435,7 +462,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
-      await buildStorage(app, cookiePair)
+      await buildLaunchSupport(app, cookiePair)
 
       const stationResponse = await app.inject({
         method: 'GET',
@@ -527,7 +554,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
-      await buildStorage(app, cookiePair)
+      await buildLaunchSupport(app, cookiePair)
       expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
@@ -620,8 +647,9 @@ describe('mining routes', () => {
       // The launch reserved the cargo and the recall gave it back; the scan saw both.
       expect(scanAfterRecall?.remainingUnits).toBe(600)
 
-      // Nothing of the station changes by itself any more, so it has no wake row.
-      expect(await selectWakeDueTimes()).toEqual([])
+      // No rig of the station is out any more: its wake row is due only when the reactor has burned
+      // its water, at 50 millionths of a unit per millisecond (P4-03).
+      expect(await selectWakeDueTimes()).toEqual([await reactorDryAt()])
       expect(await countOldMiningEvents()).toBe(0)
 
       const restartResponse = await app.inject({
@@ -665,7 +693,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
-      await buildStorage(app, cookiePair)
+      await buildLaunchSupport(app, cookiePair)
       expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
@@ -796,7 +824,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
-      await buildStorage(app, cookiePair)
+      await buildLaunchSupport(app, cookiePair)
       expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
@@ -933,7 +961,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
-      await buildStorage(app, cookiePair)
+      await buildLaunchSupport(app, cookiePair)
       expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
@@ -1012,10 +1040,11 @@ describe('mining routes', () => {
         .limit(1)
       expect(scanAfterMining?.remainingUnits).toBe(0)
 
-      const eventsResult = await pool.query<{ count: number }>(
-        'select count(*)::integer as count from domain_events',
+      // Only the wake of the station is left: its reactor runs dry of water later.
+      const eventsResult = await pool.query<{ event_type: string }>(
+        'select event_type from domain_events',
       )
-      expect(eventsResult.rows[0]?.count).toBe(0)
+      expect(eventsResult.rows.map((row) => row.event_type)).toEqual([STATION_WAKE_EVENT_TYPE])
 
       const composition = asteroidCompositionForTemplate(testGameCatalog, 'common_chondrite')
       if (!composition) {
@@ -1078,7 +1107,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
-      await buildStorage(app, cookiePair)
+      await buildLaunchSupport(app, cookiePair)
       expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db
@@ -1179,7 +1208,7 @@ describe('mining routes', () => {
           slot_index: 1,
         },
       })
-      await buildStorage(app, cookiePair)
+      await buildLaunchSupport(app, cookiePair)
 
       const stationResponse = await app.inject({
         method: 'GET',

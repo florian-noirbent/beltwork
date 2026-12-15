@@ -134,7 +134,13 @@ describe.runIf(runDbTests)('mining settled on request', () => {
     trip.clock.set(new Date(TEST_CLOCK_START.getTime() + DAY))
     const outcome = await tripOutcome(trip)
 
-    expect(outcome.inventory).toEqual(fullCargo(trip.services))
+    // The reactor of the station burns the water of the cargo from the return on: 90 units last
+    // half an hour, so a day later only the other resources are left (P4-03).
+    expect(outcome.inventory).toEqual(
+      fullCargo(trip.services).map((line) =>
+        line.resource_key === 'water' ? { ...line, amount: 0 } : line,
+      ),
+    )
     expect(outcome.operation).toEqual({
       status: 'returning',
       quantity: cargoUnits,

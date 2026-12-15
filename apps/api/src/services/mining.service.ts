@@ -1,6 +1,7 @@
 import type { StationSnapshotResponse } from '@beltwork/contracts'
 import {
   findBuiltStationBuilding,
+  isLaunchUnderpowered,
   isMiningOperationActive,
   isStationOverCapacity,
   launchMiningOperation,
@@ -8,6 +9,7 @@ import {
   miningRigCapacityForLevel,
   recallMiningOperation,
   replaceMiningOperation,
+  stationRigsAway,
   withMiningOperation,
   type MiningTransition,
   type StationState,
@@ -51,6 +53,7 @@ export class MiningOperationError extends ApiError<
   | 'operation_not_recallable'
   | 'no_available_mining_rig'
   | 'storage_full'
+  | 'insufficient_power'
 > {}
 
 type StartMiningOperationInput = {
@@ -139,11 +142,12 @@ function launchCommand(services: AppServices, asteroidId: string): MiningCommand
           at,
           rig: services.miningDockRig,
           rigSlots: miningRigCapacityOf(station, services.miningDockRig),
-          activeOperations: station.miningOperations.filter(isMiningOperationActive).length,
+          activeOperations: stationRigsAway(station),
           stationPosition: station.position,
           asteroid: asteroidRow,
           estimatedAsteroidRemainingUnits: scannedUnits,
           stationOverCapacity: isStationOverCapacity(station, services.stationRules),
+          launchUnderpowered: isLaunchUnderpowered(station, services.stationRules),
         })
         if (!launch.ok) {
           throw new MiningOperationError(launch.refusal.code)
@@ -262,8 +266,10 @@ async function runMiningCommand(
  * asteroid (ADR-0010) and joins the station, whose simulation then ends its phases. Two stations
  * that launch at one asteroid at once queue on the asteroid's lock, so the second reserves from
  * what the first left. The launch is refused while the settled station is over its storage
- * capacity (ADR-0007, section 8); rigs already out are never stopped by it, and their cargo
- * arrives in full.
+ * capacity (ADR-0007, section 8), and, while the config check
+ * `station_constraints.launch_power_check` is on, when its generation is below the draw of its
+ * buildings other than the factories with the new rig away (ADR-0007, section 10). Rigs already out
+ * are never stopped by either, and their cargo arrives in full.
  *
  * @param services Application services.
  * @param playerId Owner of the station.
@@ -272,8 +278,9 @@ async function runMiningCommand(
  *   key sends no second rig: it answers with the stored snapshot of the first.
  * @returns The snapshot after the launch.
  * @throws MiningOperationError when the player has no station or no free rig, the asteroid is
- *   missing (`asteroid_not_found`), it has no unreserved unit left (`asteroid_exhausted`), or the
- *   station is over capacity (`storage_full`).
+ *   missing (`asteroid_not_found`), it has no unreserved unit left (`asteroid_exhausted`), the
+ *   station is over capacity (`storage_full`), or its power cannot carry the new rig
+ *   (`insufficient_power`).
  */
 export function startMiningOperationForPlayer(
   services: AppServices,

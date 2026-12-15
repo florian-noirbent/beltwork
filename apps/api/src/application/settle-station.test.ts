@@ -52,6 +52,7 @@ function storageStation(overrides: Partial<StationState> = {}): StationState {
       },
     ],
     inventory: new Map([['metals', toQuantity(5)]]),
+    consumptionRemainders: new Map(),
     ...overrides,
   }
 }
@@ -489,6 +490,7 @@ describe('settleStation', () => {
         },
         estimatedAsteroidRemainingUnits: null,
         stationOverCapacity: false,
+        launchUnderpowered: false,
       })
       if (!launch.ok) {
         throw new Error('launch refused')

@@ -8,7 +8,7 @@ import { asteroid, miningOperations, stationInventory } from '../db/schema.js'
 import { processDueDomainEventsOnce } from '../services/domain-events.service.js'
 import { asteroidCompositionForTemplate } from '../services/mining-config.service.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
-import { buildStorage } from '../test/stationFixtures.js'
+import { buildLaunchSupport, buildReactor, buildStorage } from '../test/stationFixtures.js'
 import { createTestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { testGameCatalog } from '../test/testGameConfig.js'
@@ -112,6 +112,7 @@ describe('storage capacity on a mining launch', () => {
       const pilot = await startPilot(app)
       const asteroidId = await insertAsteroidAt(pilot)
       await buildDocks(app, pilot)
+      await buildReactor(app, pilot.cookie)
 
       // Without storage the station has no capacity, and its starting kit is over it.
       const refused = await launch(app, pilot, asteroidId)
@@ -142,7 +143,7 @@ describe('storage capacity on a mining launch', () => {
     const pilot = await startPilot(app)
     const asteroidId = await insertAsteroidAt(pilot)
     await buildDocks(app, pilot)
-    await buildStorage(app, pilot.cookie)
+    await buildLaunchSupport(app, pilot.cookie)
 
     // Keep only metals, exactly at capacity.
     await db
@@ -169,7 +170,7 @@ describe('storage capacity on a mining launch', () => {
       const pilot = await startPilot(app)
       const asteroidId = await insertAsteroidAt(pilot)
       await buildDocks(app, pilot)
-      await buildStorage(app, pilot.cookie)
+      await buildLaunchSupport(app, pilot.cookie)
 
       const launched = await launch(app, pilot, asteroidId)
       expect(launched.statusCode).toBe(200)
@@ -196,8 +197,12 @@ describe('storage capacity on a mining launch', () => {
       expect(operation?.quantity).toBe(300)
 
       const after = await inventoryOf(app, pilot)
+      // The reactor burns 0.05 water per second over the 1 260 seconds of the trip.
+      const burned = new Map([['water', 63]])
       for (const [resourceKey, units] of cargo) {
-        expect(after.get(resourceKey), resourceKey).toBe((before.get(resourceKey) ?? 0) + units)
+        expect(after.get(resourceKey), resourceKey).toBe(
+          (before.get(resourceKey) ?? 0) + units - (burned.get(resourceKey) ?? 0),
+        )
       }
 
       // The first asteroid is depleted now, so the next launch aims at another one.

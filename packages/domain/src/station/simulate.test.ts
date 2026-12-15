@@ -37,6 +37,7 @@ const station: StationState = {
   lastSimulatedAt: 500,
   buildings: [docks, refinery],
   inventory: quantityMap([['metals', 12]]),
+  consumptionRemainders: new Map(),
 }
 
 const upgradedRefinery: StationBuildingState = { ...refinery, level: 3, upgrade: null }

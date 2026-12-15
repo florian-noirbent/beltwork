@@ -356,15 +356,15 @@ Key constraints:
   every amount as an exact JavaScript number
 - Remainder range check: `consumption_remainder >= 0 and consumption_remainder < 1000000`
 
-| Column                  | Type          | Description                                                                                                                                                                                                 |
-| ----------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                    | `uuid`        | Inventory row id.                                                                                                                                                                                           |
-| `station_id`            | `uuid`        | Owning station id.                                                                                                                                                                                          |
-| `resource_key`          | `text`        | Resource key.                                                                                                                                                                                               |
-| `amount`                | `bigint`      | Whole units held (D3, ADR-0004). Default `0`.                                                                                                                                                               |
-| `consumption_remainder` | `integer`     | Part of a unit that has already left `amount` and is not consumed yet, in millionths of a unit (ADR-0007, section 6). Default `0`. No code writes it until roadmap item `P4-03`, so it is `0` on every row. |
-| `created_at`            | `timestamptz` | Creation timestamp.                                                                                                                                                                                         |
-| `updated_at`            | `timestamptz` | Last update timestamp.                                                                                                                                                                                      |
+| Column                  | Type          | Description                                                                                                                                                                                                                                        |
+| ----------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                    | `uuid`        | Inventory row id.                                                                                                                                                                                                                                  |
+| `station_id`            | `uuid`        | Owning station id.                                                                                                                                                                                                                                 |
+| `resource_key`          | `text`        | Resource key.                                                                                                                                                                                                                                      |
+| `amount`                | `bigint`      | Whole units held (D3, ADR-0004). Default `0`.                                                                                                                                                                                                      |
+| `consumption_remainder` | `integer`     | Part of a unit that has already left `amount` and is not consumed yet, in millionths of a unit (ADR-0007, section 6). Default `0`. The station repository writes it with the amount when the reactor or life support burns the resource (`P4-03`). |
+| `created_at`            | `timestamptz` | Creation timestamp.                                                                                                                                                                                                                                |
+| `updated_at`            | `timestamptz` | Last update timestamp.                                                                                                                                                                                                                             |
 
 ### `asteroid`
 
@@ -561,7 +561,9 @@ Key constraints:
 Current runtime behavior:
 
 - Each station has at most one wake row (`station.wake.v1`), due at the next instant at which the
-  station changes without a command (today the finish of its earliest running upgrade). Every
+  station changes without a command (`nextChangeAt`: the finish of a running upgrade, the end of a
+  factory cycle, the instant its water runs dry, or the instant burning brings it back within its
+  storage capacity). Every
   settle writes it in step 5 (`DrizzleStationWakeSchedule`, `apps/api/src/infra/station-wake-schedule.ts`):
   `INSERT ... ON CONFLICT (idempotency_key) DO UPDATE` with the fixed key
   `station.wake.v1:<station id>`, which sets `due_at` and puts `processed_at`, `attempts`,

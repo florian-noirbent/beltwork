@@ -67,8 +67,10 @@ export {
   replaceMiningOperation,
   stationBuildingLevels,
   stationBuildingStatus,
+  stationRigsAway,
   withMiningOperation,
   type BuildingUpgrade,
+  type ConsumptionRemainders,
   type StationBuildingState,
   type StationInventory,
   type StationState,
@@ -114,6 +116,30 @@ export {
   storageUseCm3,
   type StorageRules,
 } from './station/storage.js'
+export {
+  buildingDrawW,
+  buildingGenerationW,
+  essentialDemandWithNewRigW,
+  isLaunchUnderpowered,
+  powerPermille,
+  stationPowerBalance,
+  wholeWatts,
+  WATTS_PER_KILOWATT,
+  type BuildingPowerRole,
+  type BuildingPowerRules,
+  type PowerBalance,
+  type PowerRules,
+} from './station/power.js'
+export {
+  burnFor,
+  burnRates,
+  consumptionRateMillionthsPerMs,
+  fuelMillionths,
+  isBuildingSupplied,
+  nextConsumptionChangeAt,
+  type ConsumptionRate,
+  type ConsumptionRules,
+} from './station/water.js'
 export type { BuildingUpgradeCompletedEntry, StationJournalEntry } from './station/journal.js'
 export type { StationSimulation } from './station/term.js'
 export { nextChangeAt } from './station/next-change.js'

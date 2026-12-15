@@ -52,11 +52,23 @@ export function factoryBuilding(
 }
 
 /**
+ * A building of a test station that runs no job, such as a reactor or the mining docks. Its id is
+ * `b-<buildingType>`.
+ */
+export function stationBuilding(
+  buildingType: string,
+  slotIndex: number,
+  level = 1,
+): StationBuildingState {
+  return { id: `b-${buildingType}`, buildingType, slotIndex, level, upgrade: null, job: null }
+}
+
+/**
  * A storage building of a test station. Its capacity under `testStationRules` is 60 m3 plus 40 m3
  * per level above 1, so level 1 holds 60 000 000 cm3.
  */
 export function storageBuilding(slotIndex: number, level = 1): StationBuildingState {
-  return { id: 'b-storage', buildingType: 'storage', slotIndex, level, upgrade: null, job: null }
+  return stationBuilding('storage', slotIndex, level)
 }
 
 /** A batch job that ran all its cycles. */

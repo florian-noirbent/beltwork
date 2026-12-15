@@ -386,19 +386,24 @@ Contracts: `apiRoutes.mining` (`packages/contracts/src/mining.ts`). Both routes 
 idempotent: they take an optional `Idempotency-Key` header and also return
 `422 idempotency_key_reused` (section 1.10).
 
-| Method  | Path                                 | Contract          | Purpose                                    | Input schemas                                                                   | Errors                                                                                                                                                                  |
-| ------- | ------------------------------------ | ----------------- | ------------------------------------------ | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST`  | `/v1/mining/operations`              | `startOperation`  | Send a mining rig to an asteroid.          | body `startMiningOperationRequestSchema`                                        | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found`, `409 no_available_mining_rig \| asteroid_exhausted \| storage_full`, `422 idempotency_key_reused` |
-| `PATCH` | `/v1/mining/operations/:operationId` | `recallOperation` | Recall a rig that is flying out or mining. | params `miningOperationParamsSchema`, body `recallMiningOperationRequestSchema` | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found \| operation_not_found`, `409 operation_not_recallable`, `422 idempotency_key_reused`               |
+| Method  | Path                                 | Contract          | Purpose                                    | Input schemas                                                                   | Errors                                                                                                                                                                                        |
+| ------- | ------------------------------------ | ----------------- | ------------------------------------------ | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST`  | `/v1/mining/operations`              | `startOperation`  | Send a mining rig to an asteroid.          | body `startMiningOperationRequestSchema`                                        | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found`, `409 no_available_mining_rig \| asteroid_exhausted \| storage_full \| insufficient_power`, `422 idempotency_key_reused` |
+| `PATCH` | `/v1/mining/operations/:operationId` | `recallOperation` | Recall a rig that is flying out or mining. | params `miningOperationParamsSchema`, body `recallMiningOperationRequestSchema` | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found \| operation_not_found`, `409 operation_not_recallable`, `422 idempotency_key_reused`                                     |
 
 `POST /v1/mining/operations` takes `{ "asteroid_id": "<uuid>" }`. A launch checks, in this order,
 that the station has a free rig (`409 no_available_mining_rig`), that the asteroid exists
 (`404 asteroid_not_found`), that it has a unit left to reserve (`409 asteroid_exhausted`), and
 that the settled station is not over its storage capacity (`409 storage_full`, ADR-0007,
 section 8): its inventory takes more room than its storage building holds, and a station without
-storage has no room at all. The asteroid checks come before the capacity, so an asteroid that can
-give no haul is reported as such whatever the station holds. A rig that is already out is never
-stopped by the capacity, and its cargo arrives in full. The launch reserves its haul on the
+storage has no room at all. Last, while `station_constraints.launch_power_check` is true in
+`buildings.json`, it checks that the settled station generates at least the power that its
+buildings other than the factories would draw with the new rig away (`409 insufficient_power`,
+ADR-0007, section 10). A reactor generates power while it has water and a lower baseline once it
+is dry, and config keeps that baseline above the draw of those buildings with one rig away, so
+today the check refuses only the launch of a station without a built reactor. The asteroid checks come before the capacity, so an asteroid that can give no haul is
+reported as such whatever the station holds. A rig that is already out is never stopped by the
+capacity or by power, and its cargo arrives in full. The launch reserves its haul on the
 asteroid, `min(rig cargo, units left)`, and the asteroid's units drop at once
 ([ADR-0010](adr/0010-mining-reservation.md)). Several rigs may work one asteroid. `PATCH /v1/mining/operations/:operationId` takes
 `{ "action": "recall" }`; the recall gives the units its rig has not mined back to the asteroid.
@@ -682,6 +687,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `no_available_mining_rig`            | `409`  | The station has no free mining rig                                                      |
 | `asteroid_exhausted`                 | `409`  | The asteroid has no unreserved unit left for a mining launch                            |
 | `storage_full`                       | `409`  | The station is over its storage capacity, so no rig can be launched                     |
+| `insufficient_power`                 | `409`  | The station generates too little power to carry the docks with a new rig away           |
 | `operation_not_recallable`           | `409`  | The mining operation is already returning                                               |
 | `idempotency_key_reused`             | `422`  | The player used the `Idempotency-Key` for another request (section 1.10)                |
 | `payload_too_large`                  | `413`  | The body is larger than Fastify's body limit (1 MiB)                                    |

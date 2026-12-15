@@ -35,6 +35,7 @@ function station(buildings: readonly StationBuildingState[]): StationState {
     lastSimulatedAt: START,
     buildings,
     inventory: quantityMap([]),
+    consumptionRemainders: new Map(),
     miningOperations: [],
   }
 }
@@ -57,6 +58,7 @@ function launchedFrom(state: StationState, id = 'op-1'): StationState {
     },
     estimatedAsteroidRemainingUnits: null,
     stationOverCapacity: false,
+    launchUnderpowered: false,
   })
   if (!launch.ok) {
     throw new Error('launch refused')

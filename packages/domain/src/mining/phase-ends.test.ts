@@ -31,6 +31,7 @@ function launched(templateId = 'metal_rich', remainingUnits = 1_000): MiningOper
     },
     estimatedAsteroidRemainingUnits: null,
     stationOverCapacity: false,
+    launchUnderpowered: false,
   })
   if (!launch.ok) {
     throw new Error('launch refused')

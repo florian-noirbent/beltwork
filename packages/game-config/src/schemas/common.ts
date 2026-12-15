@@ -55,12 +55,9 @@ export const iconFamilyShape = {
 } as const
 
 /**
- * Map from resource id to a positive amount, such as a build cost. Resource ids are checked
- * against `resources.json` by the cross-file reference rules.
+ * Map from resource id to a positive whole number of units, such as a build cost. Resource ids are
+ * checked against `resources.json` by the cross-file reference rules.
  */
-export const resourceAmountMapSchema = z.record(idSchema, positiveNumberSchema)
-
-/** Same as {@link resourceAmountMapSchema}, for whole-unit amounts. */
 export const resourceQuantityMapSchema = z.record(idSchema, positiveIntSchema)
 
 /**

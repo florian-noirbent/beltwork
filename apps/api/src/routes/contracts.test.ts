@@ -1006,6 +1006,24 @@ describe('route contracts', () => {
           payload: { building_type: 'storage', slot_index: 2 },
         }),
       )
+      // No reactor yet, so the station generates no power for the docks.
+      expect(
+        expectContractResponse(
+          routes.startOperation,
+          409,
+          await start({ asteroid_id: asteroidId }),
+        ),
+      ).toEqual({ error: 'insufficient_power' })
+      expectContractResponse(
+        apiRoutes.station.createBuilding,
+        200,
+        await app.inject({
+          method: 'POST',
+          url: apiRoutes.station.createBuilding.path,
+          headers: { cookie },
+          payload: { building_type: 'fusion_reactor', slot_index: 3 },
+        }),
+      )
       expectContractResponse(routes.startOperation, 404, await start({ asteroid_id: unknownUuid }))
       const exhaustedAsteroidId = await insertAsteroid(60, 90)
       await db

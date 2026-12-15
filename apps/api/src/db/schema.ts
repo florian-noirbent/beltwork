@@ -196,7 +196,8 @@ export const stationInventory = pgTable(
     amount: bigint('amount', { mode: 'number' }).default(0).notNull(),
     /**
      * Part of a unit that has already left `amount` and is not consumed yet, in millionths of a
-     * unit, from 0 to 999 999 (ADR-0007, section 6). Zero until roadmap item `P4-03` burns water.
+     * unit, from 0 to 999 999 (ADR-0007, section 6). The station repository writes it with the
+     * amount of a resource that the station burns, such as water.
      */
     consumptionRemainder: integer('consumption_remainder').default(0).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

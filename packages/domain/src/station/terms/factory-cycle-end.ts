@@ -2,6 +2,7 @@ import { FactoryFloor } from '../factory-floor.js'
 import type { StationRules } from '../rules.js'
 import type { StationState } from '../state.js'
 import type { StationSimulation, StationTerm } from '../term.js'
+import { waterConsumptionTerm } from './water-consumption.js'
 
 /** The earliest end of a running factory cycle, or `null` when no cycle runs. */
 function earliestCycleEnd(state: StationState): number | null {
@@ -27,13 +28,18 @@ function earliestCycleEnd(state: StationState): number | null {
  *
  * Its fast path, `skipAhead`, replays a run of cycle ends with the start pass at each of them on one
  * working copy (`FactoryFloor`), the same code as the per-instant path without a new state per
- * instant. It is valid while no other term reports an instant: today the other terms are the upgrade
- * completion and the mining phase end, whose instants do not depend on factories, and the start
- * pass, which it runs itself.
+ * instant. Between two cycle ends it burns what the station consumes (`FactoryFloor.burnTo`), the
+ * continuous part of the water term (`skipAheadAdvances`), so the state it returns is the state at
+ * the last cycle end it applied. It stops before any instant of another term: the upgrade
+ * completions and the mining phase ends, whose instants do not depend on factories, are before
+ * `before` already, the start pass runs at every cycle end it applies, and the dry and fits
+ * instants of the water term, which factory inputs and outputs move, it computes again after each
+ * cycle end (`FactoryFloor.nextConsumptionChangeAt`).
  */
 export const factoryCycleEndTerm: StationTerm = {
   name: 'factory_cycle_end',
   step: 'arrivals',
+  skipAheadAdvances: [waterConsumptionTerm.name],
 
   nextChangeAt(state: StationState): number | null {
     return earliestCycleEnd(state)
@@ -51,7 +57,13 @@ export const factoryCycleEndTerm: StationTerm = {
 
   skipAhead(state: StationState, before: number, rules: StationRules): StationSimulation {
     const floor = FactoryFloor.open(state, rules)
-    for (let at = floor.nextCycleEnd(); at !== null && at < before; at = floor.nextCycleEnd()) {
+    for (;;) {
+      const at = floor.nextCycleEnd()
+      const consumption = floor.nextConsumptionChangeAt()
+      if (at === null || at >= before || (consumption !== null && at >= consumption)) {
+        break
+      }
+      floor.burnTo(at)
       floor.completeCyclesAt(at)
       floor.startPass(at)
     }

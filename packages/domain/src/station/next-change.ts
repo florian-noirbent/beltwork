@@ -29,8 +29,9 @@ export function earliestChangeAt(
 /**
  * The earliest instant at which a station changes by itself, without a command: the minimum over
  * every term of `STATION_TERMS` (the finish of a running upgrade, the end of a running factory
- * cycle). The settle sequence keeps the station's one wake event due at this instant, and deletes
- * it when there is none (ADR-0003, section 3).
+ * cycle, the instant a burned resource runs dry, and the instant burning brings an over-capacity
+ * station to capacity). The settle sequence keeps the station's one wake event due at this instant,
+ * and deletes it when there is none (ADR-0003, section 3).
  *
  * Every cycle end counts, so a station with a running factory has a wake event at each of its
  * cycle ends. The wake may be due later than the next change when the changes before it are seen
@@ -38,7 +39,8 @@ export function earliestChangeAt(
  * wake instant apart from the instants at which `simulateStation` stops.
  *
  * For a state that `simulateStation` returned, the instant is later than its `lastSimulatedAt`.
- * Simulating the station to any earlier instant changes nothing but `lastSimulatedAt`. A state
+ * Simulating the station to any earlier instant changes nothing but `lastSimulatedAt` and the
+ * continuous burn: the amounts and remainders of the resources it consumes. A state
  * stored before the settle sequence existed can hold an overdue change, and then the instant is at
  * or before `lastSimulatedAt`: the wake event is due at once.
  *
