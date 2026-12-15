@@ -13,29 +13,31 @@ import {
 } from './operation.js'
 
 /**
- * The state machine of a mining operation (roadmap item `P5-01`). Each transition is a pure
- * function of an operation and of what its caller read for it, and returns a `MiningTransition`:
- * the new operation and what the caller must write besides it.
+ * The state machine of a mining operation (roadmap items `P5-01` and `P5-08`). Each transition is
+ * a pure function of an operation and of what its caller read for it, and returns a
+ * `MiningTransition`: the new operation and what the caller must write besides it.
  *
- * - `launchMiningOperation` creates an operation in phase `flying_to_destination`.
- * - `arriveAtAsteroid` ends the outbound flight: the rig starts `mining`, or turns home
- *   (`returning`) when the asteroid is occupied or depleted.
- * - `completeMining` ends the mining phase: the rig takes its units and flies home.
+ * - `launchMiningOperation` creates an operation in phase `flying_to_destination` and reserves its
+ *   haul on the asteroid.
+ * - `arriveAtAsteroid` ends the outbound flight: the rig starts `mining` its reserved haul.
+ * - `completeMining` ends the mining phase: the rig holds its whole haul and flies home.
  * - `returnHome` ends the flight home: the operation completes and its cargo is credited.
  * - `recallMiningOperation`, a player's command, sends a rig that is flying out or mining home,
- *   or completes it at once just after its launch.
+ *   or completes it at once just after its launch, and gives the units it has not mined back to
+ *   the asteroid.
  *
- * The phase-ending transitions (`arriveAtAsteroid`, `completeMining`, `returnHome`) apply at the
- * end of a phase, `miningPhaseEndsAt`, which is the `due_at` of the phase's event today and
- * becomes the instant of a station term in roadmap item `P5-09`. The asteroid is shared by every
- * station, so arrival and completion still read it, as the caller saw it under its row lock: who
- * occupies it and how many units are left decide the outcome, until `P5-08` fixes the haul at
- * launch.
+ * Decision D15 (ADR-0010) fixes the haul at launch. The asteroid is shared by every station, so
+ * only the two commands read it, under its row lock: the launch takes
+ * `min(cargo capacity, units left)` off it, and a recall gives back the part not yet mined. The
+ * phase-ending transitions (`arriveAtAsteroid`, `completeMining`, `returnHome`) read only the
+ * operation and the rig, so their outcome does not depend on when, or in which order, they are
+ * applied. They apply at the end of a phase, `miningPhaseEndsAt`, which is the `due_at` of the
+ * phase's event today and becomes the instant of a station term in roadmap item `P5-09`.
  */
 
-/** Positions and rig of one operation: what its flight times depend on. */
+/** Positions and rig of one operation: what its flight time depends on. */
 export interface MiningRoute {
-  /** The rig, for its speeds. */
+  /** The rig, for its speed. */
   readonly rig: MiningRig
   /** Position of the station the rig belongs to. */
   readonly stationPosition: Point
@@ -43,11 +45,16 @@ export interface MiningRoute {
   readonly asteroidPosition: Point
 }
 
-/** Units a transition took from the asteroid. */
-export interface AsteroidTake {
-  /** Units taken, at least 1. */
+/**
+ * A change a command makes to an asteroid's units: a launch reserves units, which leave the
+ * asteroid, and a recall releases the units its rig has not mined, which go back to it.
+ */
+export interface AsteroidUnitsChange {
+  /** `reserve` for a launch, `release` for a recall. */
+  readonly kind: 'reserve' | 'release'
+  /** Units moved, at least 1. */
   readonly units: number
-  /** Units left on the asteroid after the take. The asteroid is depleted when this is 0 or less. */
+  /** Units on the asteroid after the change. The asteroid is depleted when this is 0. */
   readonly remainingUnits: number
 }
 
@@ -58,10 +65,11 @@ export interface MiningTransition {
   /** Journal entries of the transition, dated at its instant. Often empty. */
   readonly journal: readonly MiningJournalEntry[]
   /**
-   * Units taken from the asteroid, which the caller writes to the asteroid row and to the player's
-   * scan of it, or `null` when the transition took none.
+   * Units the transition moved between the asteroid and the operation, which the caller writes
+   * to the asteroid row and to the player's scan of it, or `null` when it moved none. Only a
+   * launch and a recall move units.
    */
-  readonly asteroidTake: AsteroidTake | null
+  readonly asteroidChange: AsteroidUnitsChange | null
   /**
    * Why the rig flies home, when the transition sent it home by itself. `null` otherwise, and
    * after a recall. The caller passes it on to `returnHome`.
@@ -75,18 +83,22 @@ export interface MiningTransition {
 export type MiningLaunchRefusal =
   /** The station has no rig slot, or every rig is out. */
   | { readonly code: 'no_available_mining_rig' }
-  /** The asteroid does not exist or is depleted. */
+  /** The asteroid does not exist. */
   | { readonly code: 'asteroid_not_found' }
+  /** The asteroid has no unreserved unit left. */
+  | { readonly code: 'asteroid_exhausted' }
 
 /** A launch, or why it is refused. */
 export type MiningLaunchResult =
-  | { readonly ok: true; readonly operation: MiningOperation }
+  | { readonly ok: true; readonly transition: MiningTransition }
   | { readonly ok: false; readonly refusal: MiningLaunchRefusal }
 
-/** The asteroid a launch aims at, as the caller read it. */
+/** The asteroid a launch aims at, as the caller read it under its row lock. */
 export interface MiningLaunchTarget {
   readonly id: string
   readonly position: Point
+  /** Units on the asteroid that no operation holds. */
+  readonly remainingUnits: number
   readonly isDepleted: boolean
 }
 
@@ -136,18 +148,6 @@ export function miningTravelMs(route: MiningRoute): number {
 }
 
 /**
- * Takes up to `wanted` units from an asteroid that has `remainingUnits` left.
- *
- * @param wanted Units the rig would take.
- * @param remainingUnits Units on the asteroid.
- * @returns The take, or `null` when nothing is taken (nothing wanted or nothing left).
- */
-function takeFromAsteroid(wanted: number, remainingUnits: number): AsteroidTake | null {
-  const units = Math.max(0, Math.min(wanted, remainingUnits))
-  return units > 0 ? { units, remainingUnits: remainingUnits - units } : null
-}
-
-/**
  * Refuses a transition that a caller applies to an operation in another phase: a bug, since the
  * caller checks the phase first.
  *
@@ -164,7 +164,7 @@ function assertPhase(operation: MiningOperation, phase: MiningPhase, transition:
 }
 
 /**
- * The operation flying home from `at` for `durationMs`.
+ * The operation flying home from `at` for `durationMs`, holding `quantity` units, all mined.
  */
 function flyingHome(
   operation: MiningOperation,
@@ -176,6 +176,7 @@ function flyingHome(
     ...operation,
     phase: 'returning',
     quantity,
+    quantityTarget: quantity,
     phaseStartedAt: at,
     phaseFinishAt: at + durationMs,
   }
@@ -188,28 +189,50 @@ function transition(
   return {
     operation,
     journal: changes.journal ?? [],
-    asteroidTake: changes.asteroidTake ?? null,
+    asteroidChange: changes.asteroidChange ?? null,
     returnReason: changes.returnReason ?? null,
     cargo: changes.cargo ?? NO_CARGO,
   }
 }
 
 /**
- * Launches a rig from a station to an asteroid. The rig flies out from `at` and reaches the
- * asteroid after the one-way flight time.
+ * Gives an asteroid back the units an operation held but did not mine.
+ *
+ * @param units Units to give back.
+ * @param asteroidRemainingUnits Units on the asteroid before, read under its row lock.
+ * @returns The release, or `null` when there is nothing to give back.
+ */
+function release(units: number, asteroidRemainingUnits: number): AsteroidUnitsChange | null {
+  return units > 0
+    ? { kind: 'release', units, remainingUnits: asteroidRemainingUnits + units }
+    : null
+}
+
+/**
+ * Launches a rig from a station to an asteroid and fixes its haul. The rig flies out from `at`
+ * and reaches the asteroid after the one-way flight time, which the operation stores. It reserves
+ * `min(rig cargo, units left on the asteroid)`, which leave the asteroid at once: the asteroid is
+ * depleted when that takes its last units, and a later launch at it is refused.
  *
  * The checks, in this order: the station has a rig slot and fewer active operations than slots
- * (`no_available_mining_rig`), and the asteroid exists and is not depleted (`asteroid_not_found`).
+ * (`no_available_mining_rig`), the asteroid exists (`asteroid_not_found`), and it has units left
+ * to reserve (`asteroid_exhausted`).
  *
- * @param input The launch.
- * @returns The new operation in phase `flying_to_destination`, or the refusal.
+ * @param input The launch, with the asteroid as read under its row lock.
+ * @returns The new operation in phase `flying_to_destination` with the reservation to write, or
+ *   the refusal.
  */
 export function launchMiningOperation(input: MiningLaunchInput): MiningLaunchResult {
   if (input.rigSlots <= 0 || input.activeOperations >= input.rigSlots) {
     return { ok: false, refusal: { code: 'no_available_mining_rig' } }
   }
-  if (input.asteroid === null || input.asteroid.isDepleted) {
+  if (input.asteroid === null) {
     return { ok: false, refusal: { code: 'asteroid_not_found' } }
+  }
+  const available = input.asteroid.isDepleted ? 0 : Math.max(0, input.asteroid.remainingUnits)
+  const reserved = Math.min(input.rig.cargoUnits, available)
+  if (reserved <= 0) {
+    return { ok: false, refusal: { code: 'asteroid_exhausted' } }
   }
 
   const travelMs = miningTravelMs({
@@ -217,6 +240,7 @@ export function launchMiningOperation(input: MiningLaunchInput): MiningLaunchRes
     stationPosition: input.stationPosition,
     asteroidPosition: input.asteroid.position,
   })
+  const remainingUnits = available - reserved
   const operation: MiningOperation = {
     id: input.id,
     asteroidId: input.asteroid.id,
@@ -226,43 +250,39 @@ export function launchMiningOperation(input: MiningLaunchInput): MiningLaunchRes
     phaseFinishAt: input.at + travelMs,
     completedAt: null,
     cargoCapacity: input.rig.cargoUnits,
+    travelMs,
     quantity: 0,
-    quantityTarget: 0,
+    quantityTarget: reserved,
     estimatedAsteroidRemainingUnits: input.estimatedAsteroidRemainingUnits,
-    asteroidRemainingUnitsAtMiningStart: null,
+    asteroidRemainingUnitsAtLaunch: remainingUnits,
   }
   assertMiningOperation(operation)
-  return { ok: true, operation }
-}
-
-/** The asteroid as a rig finds it on arrival, read under its row lock. */
-export interface MiningArrivalSite {
-  /** Units left on the asteroid. */
-  readonly remainingUnits: number
-  readonly isDepleted: boolean
-  /** Whether another operation is mining the asteroid. */
-  readonly occupied: boolean
+  return {
+    ok: true,
+    transition: transition(operation, {
+      asteroidChange: { kind: 'reserve', units: reserved, remainingUnits },
+    }),
+  }
 }
 
 /**
- * Ends the outbound flight at `at`. The rig turns home at once when another rig is mining the
- * asteroid (`destination_occupied`), or when the asteroid is depleted or the rig could take
- * nothing (`destination_depleted`). Otherwise it starts mining
- * `min(cargoCapacity, remainingUnits)` units, which takes `miningDurationMs` at the rig's mining
- * speed. Arrival takes nothing from the asteroid yet: `completeMining` and a recall do.
+ * Ends the outbound flight at `at`. The rig starts mining the haul its launch reserved, which
+ * takes `miningDurationMs` at the rig's mining speed. It reads nothing but the operation and the
+ * rig: other rigs at the same asteroid do not matter, since each mines its own reservation.
+ *
+ * An operation that holds nothing, which only one launched before roadmap item `P5-08` can do,
+ * turns home at once with the reason `destination_depleted`.
  *
  * @param operation An active operation in phase `flying_to_destination`.
  * @param at Instant of the arrival: the end of the flight.
- * @param route Positions and rig, for the flight home and the mining speed.
- * @param site The asteroid as the rig finds it.
+ * @param rig The rig of the docks, for its mining speed.
  * @returns The operation mining or flying home, with a `mining_rig_arrived` journal entry.
  * @throws DomainError `invalid_mining_operation` for an operation in another phase.
  */
 export function arriveAtAsteroid(
   operation: MiningOperation,
   at: number,
-  route: MiningRoute,
-  site: MiningArrivalSite,
+  rig: MiningRig,
 ): MiningTransition {
   assertPhase(operation, 'flying_to_destination', 'arriveAtAsteroid')
 
@@ -273,67 +293,42 @@ export function arriveAtAsteroid(
     asteroidId: operation.asteroidId,
     outcome,
   })
-  const turnHome = (
-    returnReason: MiningReturnReason,
-    outcome: MiningArrivalOutcome,
-  ): MiningTransition =>
-    transition(flyingHome(operation, at, miningTravelMs(route), operation.quantity), {
-      journal: [journalEntry(outcome)],
-      returnReason,
-    })
 
-  if (site.occupied) {
-    return turnHome('destination_occupied', 'occupied_destination')
-  }
-  const quantityTarget = Math.min(operation.cargoCapacity, site.remainingUnits)
-  if (site.isDepleted || quantityTarget <= 0) {
-    return turnHome('destination_depleted', 'depleted_destination')
+  if (operation.quantityTarget <= 0) {
+    return transition(flyingHome(operation, at, operation.travelMs, operation.quantity), {
+      journal: [journalEntry('depleted_destination')],
+      returnReason: 'destination_depleted',
+    })
   }
 
   return transition(
     {
       ...operation,
       phase: 'mining',
-      quantityTarget,
-      asteroidRemainingUnitsAtMiningStart: site.remainingUnits,
       phaseStartedAt: at,
-      phaseFinishAt: at + miningDurationMs(quantityTarget, route.rig.miningSpeedUnitsPerMin),
+      phaseFinishAt: at + miningDurationMs(operation.quantityTarget, rig.miningSpeedUnitsPerMin),
     },
     { journal: [journalEntry('started_mining')] },
   )
 }
 
 /**
- * Ends the mining phase at `at`. The rig takes the units it still lacks to reach its target, as
- * many as the asteroid has left (another rig may have taken some since it started), and flies
- * home. The return reason is `asteroid_depleted` when the take leaves the asteroid with nothing,
- * and `cargo_full` otherwise, also when the rig wanted nothing more.
+ * Ends the mining phase at `at`: the rig has mined its whole haul and flies home for the one-way
+ * flight time. The return reason is `asteroid_depleted` when its launch reserved the asteroid's
+ * last units, and `cargo_full` otherwise.
  *
  * @param operation An active operation in phase `mining`.
  * @param at Instant the mining ends.
- * @param route Positions and rig, for the flight home.
- * @param asteroidRemainingUnits Units left on the asteroid, read under its row lock.
- * @returns The operation flying home, with the take and the return reason.
+ * @returns The operation flying home with its haul and the return reason.
  * @throws DomainError `invalid_mining_operation` for an operation in another phase.
  */
-export function completeMining(
-  operation: MiningOperation,
-  at: number,
-  route: MiningRoute,
-  asteroidRemainingUnits: number,
-): MiningTransition {
+export function completeMining(operation: MiningOperation, at: number): MiningTransition {
   assertPhase(operation, 'mining', 'completeMining')
 
-  const wanted = Math.max(0, operation.quantityTarget - operation.quantity)
-  const take = wanted > 0 ? takeFromAsteroid(wanted, asteroidRemainingUnits) : null
-  const remainingAfter = asteroidRemainingUnits - (take?.units ?? 0)
-  const returnReason: MiningReturnReason =
-    wanted > 0 && remainingAfter <= 0 ? 'asteroid_depleted' : 'cargo_full'
-
-  return transition(
-    flyingHome(operation, at, miningTravelMs(route), operation.quantity + (take?.units ?? 0)),
-    { asteroidTake: take, returnReason },
-  )
+  return transition(flyingHome(operation, at, operation.travelMs, operation.quantityTarget), {
+    returnReason:
+      operation.asteroidRemainingUnitsAtLaunch === 0 ? 'asteroid_depleted' : 'cargo_full',
+  })
 }
 
 /**
@@ -394,7 +389,7 @@ export function miningRecallRefusal(operation: MiningOperation): MiningRecallRef
   return operation.phase === 'returning' ? { code: 'operation_not_recallable' } : null
 }
 
-/** What a recall needs besides the operation and its route. */
+/** What a recall needs besides the operation and the rig. */
 export interface MiningRecallInput {
   /** Instant of the recall: the instant the station was settled to. */
   readonly at: number
@@ -408,10 +403,13 @@ export interface MiningRecallInput {
 }
 
 /**
- * Recalls a rig on the player's command, at `input.at`:
+ * Recalls a rig on the player's command, at `input.at`. The units the operation holds but has not
+ * mined go back to the asteroid, and the operation keeps only what it mined, so a recall gives
+ * them back once: the operation then holds nothing more to release, and a second recall is
+ * refused since the rig is flying home.
  *
- * - While mining, the rig keeps the whole units it mined so far (`minedQuantityByElapsedMs`), as
- *   many as the asteroid has left, and flies home for the full flight time.
+ * - While mining, the rig keeps the whole units it mined so far (`minedQuantityByElapsedMs` of
+ *   its haul) and flies home for the one-way flight time.
  * - While flying out, within `instantRecallWindowMs` of its departure, the rig is home at once:
  *   the operation completes at `at` with nothing mined.
  * - While flying out after that window, it flies home for as long as it has flown out, at most
@@ -419,14 +417,14 @@ export interface MiningRecallInput {
  * - While flying home, the recall is refused with `operation_not_recallable`.
  *
  * @param operation An active operation.
- * @param route Positions and rig, for the flight home and the mining speed.
+ * @param rig The rig of the docks, for its mining speed.
  * @param input Instant, asteroid units and instant window.
- * @returns The recalled operation, or the refusal.
+ * @returns The recalled operation with the units released to the asteroid, or the refusal.
  * @throws DomainError `invalid_mining_operation` for a completed operation.
  */
 export function recallMiningOperation(
   operation: MiningOperation,
-  route: MiningRoute,
+  rig: MiningRig,
   input: MiningRecallInput,
 ): MiningRecallResult {
   assertMiningOperation(operation)
@@ -443,48 +441,46 @@ export function recallMiningOperation(
 
   const { at } = input
   const elapsedMs = Math.max(0, at - operation.phaseStartedAt)
-  const fullTravelMs = miningTravelMs(route)
 
   if (operation.phase === 'mining') {
-    const mined = minedQuantityByElapsedMs(
-      elapsedMs,
-      operation.quantityTarget,
-      route.rig.miningSpeedUnitsPerMin,
-    )
-    const take = takeFromAsteroid(
-      Math.max(operation.quantity, mined) - operation.quantity,
-      input.asteroidRemainingUnits,
+    const mined = Math.max(
+      operation.quantity,
+      minedQuantityByElapsedMs(elapsedMs, operation.quantityTarget, rig.miningSpeedUnitsPerMin),
     )
     return {
       ok: true,
-      transition: transition(
-        flyingHome(operation, at, fullTravelMs, operation.quantity + (take?.units ?? 0)),
-        { asteroidTake: take },
-      ),
+      transition: transition(flyingHome(operation, at, operation.travelMs, mined), {
+        asteroidChange: release(operation.quantityTarget - mined, input.asteroidRemainingUnits),
+      }),
     }
   }
 
+  const asteroidChange = release(
+    operation.quantityTarget - operation.quantity,
+    input.asteroidRemainingUnits,
+  )
   if (elapsedMs <= input.instantRecallWindowMs) {
     return {
       ok: true,
-      transition: transition({
-        ...operation,
-        phase: 'returning',
-        completedAt: at,
-        phaseStartedAt: at,
-        phaseFinishAt: at,
-      }),
+      transition: transition(
+        {
+          ...flyingHome(operation, at, 0, operation.quantity),
+          completedAt: at,
+        },
+        { asteroidChange },
+      ),
     }
   }
 
   const outboundMs =
     operation.phaseFinishAt === null
-      ? fullTravelMs
+      ? operation.travelMs
       : Math.max(0, operation.phaseFinishAt - operation.phaseStartedAt)
   return {
     ok: true,
     transition: transition(
       flyingHome(operation, at, Math.min(elapsedMs, outboundMs), operation.quantity),
+      { asteroidChange },
     ),
   }
 }

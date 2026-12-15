@@ -1,4 +1,3 @@
-import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { expectDomainError } from '../test-support/expect-domain-error.js'
 import { quantityMap } from '../test-support/quantity-map.js'
@@ -13,6 +12,7 @@ import {
   returnHome,
   type MiningLaunchInput,
   type MiningRoute,
+  type MiningTransition,
 } from './transitions.js'
 
 const rig: MiningRig = { cargoUnits: 100, moveSpeedUnitsPerMin: 60, miningSpeedUnitsPerMin: 60 }
@@ -25,6 +25,8 @@ const route: MiningRoute = {
 const TRAVEL_MS = 50_000
 const LAUNCH = 1_000_000
 const ARRIVAL = LAUNCH + TRAVEL_MS
+// 100 units at 60 per minute: 100 seconds.
+const MINING_END = ARRIVAL + 100_000
 const WINDOW_MS = 10_000
 const composition = { iron_ore: 0.7, water_ice: 0.3 }
 
@@ -35,25 +37,34 @@ const launchInput: MiningLaunchInput = {
   rigSlots: 2,
   activeOperations: 1,
   stationPosition: route.stationPosition,
-  asteroid: { id: 'asteroid-1', position: route.asteroidPosition, isDepleted: false },
+  asteroid: {
+    id: 'asteroid-1',
+    position: route.asteroidPosition,
+    remainingUnits: 1_000,
+    isDepleted: false,
+  },
   estimatedAsteroidRemainingUnits: 640,
 }
 
-function launched(): MiningOperation {
-  const result = launchMiningOperation(launchInput)
+function launchedWith(asteroidRemainingUnits = 1_000): MiningTransition {
+  const result = launchMiningOperation({
+    ...launchInput,
+    asteroid: { ...launchInput.asteroid!, remainingUnits: asteroidRemainingUnits },
+  })
   if (!result.ok) {
     throw new Error('launch refused')
   }
-  return result.operation
+  return result.transition
 }
 
-/** An operation that arrived at `ARRIVAL` at an asteroid with `remainingUnits` and is mining. */
-function mining(remainingUnits = 1_000): MiningOperation {
-  return arriveAtAsteroid(launched(), ARRIVAL, route, {
-    remainingUnits,
-    isDepleted: false,
-    occupied: false,
-  }).operation
+/** An operation launched at `LAUNCH` at an asteroid with `asteroidRemainingUnits`. */
+function launched(asteroidRemainingUnits = 1_000): MiningOperation {
+  return launchedWith(asteroidRemainingUnits).operation
+}
+
+/** The same operation, arrived at `ARRIVAL` and mining. */
+function mining(asteroidRemainingUnits = 1_000): MiningOperation {
+  return arriveAtAsteroid(launched(asteroidRemainingUnits), ARRIVAL, rig).operation
 }
 
 describe('miningTravelMs', () => {
@@ -63,24 +74,51 @@ describe('miningTravelMs', () => {
 })
 
 describe('launchMiningOperation', () => {
-  it('sends a rig flying to the asteroid for the one-way flight time', () => {
+  it('sends a rig flying to the asteroid and reserves its whole cargo there', () => {
     expect(launchMiningOperation(launchInput)).toEqual({
       ok: true,
-      operation: {
-        id: 'op-1',
-        asteroidId: 'asteroid-1',
-        phase: 'flying_to_destination',
-        startedAt: LAUNCH,
-        phaseStartedAt: LAUNCH,
-        phaseFinishAt: ARRIVAL,
-        completedAt: null,
-        cargoCapacity: 100,
-        quantity: 0,
-        quantityTarget: 0,
-        estimatedAsteroidRemainingUnits: 640,
-        asteroidRemainingUnitsAtMiningStart: null,
+      transition: {
+        operation: {
+          id: 'op-1',
+          asteroidId: 'asteroid-1',
+          phase: 'flying_to_destination',
+          startedAt: LAUNCH,
+          phaseStartedAt: LAUNCH,
+          phaseFinishAt: ARRIVAL,
+          completedAt: null,
+          cargoCapacity: 100,
+          travelMs: TRAVEL_MS,
+          quantity: 0,
+          quantityTarget: 100,
+          estimatedAsteroidRemainingUnits: 640,
+          asteroidRemainingUnitsAtLaunch: 900,
+        },
+        journal: [],
+        asteroidChange: { kind: 'reserve', units: 100, remainingUnits: 900 },
+        returnReason: null,
+        cargo: new Map(),
       },
     })
+  })
+
+  it('reserves no more than the asteroid has left, which depletes it', () => {
+    const { operation, asteroidChange } = launchedWith(30)
+    expect(operation.quantityTarget).toBe(30)
+    expect(operation.asteroidRemainingUnitsAtLaunch).toBe(0)
+    expect(asteroidChange).toEqual({ kind: 'reserve', units: 30, remainingUnits: 0 })
+  })
+
+  it('gives two launches at the last units shares that sum to what was left', () => {
+    const first = launchedWith(130)
+    const second = launchedWith(first.asteroidChange!.remainingUnits)
+    expect([first.operation.quantityTarget, second.operation.quantityTarget]).toEqual([100, 30])
+    expect(second.asteroidChange?.remainingUnits).toBe(0)
+    expect(
+      launchMiningOperation({
+        ...launchInput,
+        asteroid: { ...launchInput.asteroid!, remainingUnits: 0, isDepleted: true },
+      }),
+    ).toEqual({ ok: false, refusal: { code: 'asteroid_exhausted' } })
   })
 
   it('refuses a station without a rig slot or with every rig out', () => {
@@ -95,42 +133,44 @@ describe('launchMiningOperation', () => {
     }
   })
 
-  it('refuses a missing or depleted asteroid, after the rig check', () => {
-    const depleted = { ...launchInput, asteroid: { ...launchInput.asteroid!, isDepleted: true } }
-    for (const input of [{ ...launchInput, asteroid: null }, depleted]) {
-      expect(launchMiningOperation(input)).toEqual({
-        ok: false,
-        refusal: { code: 'asteroid_not_found' },
-      })
-    }
-    expect(launchMiningOperation({ ...depleted, rigSlots: 0 })).toEqual({
+  it('refuses a missing asteroid, after the rig check', () => {
+    expect(launchMiningOperation({ ...launchInput, asteroid: null })).toEqual({
+      ok: false,
+      refusal: { code: 'asteroid_not_found' },
+    })
+    expect(launchMiningOperation({ ...launchInput, asteroid: null, rigSlots: 0 })).toEqual({
       ok: false,
       refusal: { code: 'no_available_mining_rig' },
     })
   })
+
+  it.each([
+    ['a depleted asteroid', { remainingUnits: 50, isDepleted: true }],
+    ['an asteroid with no units left', { remainingUnits: 0, isDepleted: false }],
+  ])('refuses %s as exhausted', (_label, units) => {
+    expect(
+      launchMiningOperation({ ...launchInput, asteroid: { ...launchInput.asteroid!, ...units } }),
+    ).toEqual({ ok: false, refusal: { code: 'asteroid_exhausted' } })
+  })
 })
 
 describe('arriveAtAsteroid', () => {
-  const site = { remainingUnits: 1_000, isDepleted: false, occupied: false }
-
-  it('starts mining the cargo capacity for the mining duration', () => {
-    const operation = launched()
+  it('starts mining the reserved haul for the mining duration, reading nothing else', () => {
+    const operation = launched(30)
     const {
       operation: next,
       journal,
-      asteroidTake,
+      asteroidChange,
       returnReason,
       cargo,
-    } = arriveAtAsteroid(operation, ARRIVAL, route, site)
+    } = arriveAtAsteroid(operation, ARRIVAL, rig)
 
-    // 100 units at 60 per minute: 100 seconds.
+    // 30 units at 60 per minute: 30 seconds.
     expect(next).toEqual({
       ...operation,
       phase: 'mining',
-      quantityTarget: 100,
-      asteroidRemainingUnitsAtMiningStart: 1_000,
       phaseStartedAt: ARRIVAL,
-      phaseFinishAt: ARRIVAL + 100_000,
+      phaseFinishAt: ARRIVAL + 30_000,
     })
     expect(journal).toEqual([
       {
@@ -141,52 +181,25 @@ describe('arriveAtAsteroid', () => {
         outcome: 'started_mining',
       },
     ])
-    expect(asteroidTake).toBeNull()
+    expect(asteroidChange).toBeNull()
     expect(returnReason).toBeNull()
     expect(cargo.size).toBe(0)
   })
 
-  it('mines no more than the asteroid has left', () => {
-    const { operation } = arriveAtAsteroid(launched(), ARRIVAL, route, {
-      ...site,
-      remainingUnits: 30,
-    })
-    expect(operation.quantityTarget).toBe(30)
-    expect(operation.asteroidRemainingUnitsAtMiningStart).toBe(30)
-    expect(operation.phaseFinishAt).toBe(ARRIVAL + 30_000)
-  })
-
-  it('turns home at an occupied asteroid, before it looks at the units left', () => {
-    const operation = launched()
-    const result = arriveAtAsteroid(operation, ARRIVAL, route, {
-      ...site,
-      remainingUnits: 0,
-      occupied: true,
-    })
+  it('turns an operation that holds nothing, launched before the reservation, home', () => {
+    const legacy: MiningOperation = {
+      ...launched(),
+      quantityTarget: 0,
+      asteroidRemainingUnitsAtLaunch: null,
+    }
+    const result = arriveAtAsteroid(legacy, ARRIVAL, rig)
 
     expect(result.operation).toEqual({
-      ...operation,
+      ...legacy,
       phase: 'returning',
       phaseStartedAt: ARRIVAL,
       phaseFinishAt: ARRIVAL + TRAVEL_MS,
     })
-    expect(result.returnReason).toBe('destination_occupied')
-    expect(
-      result.journal.map((entry) => entry.kind === 'mining_rig_arrived' && entry.outcome),
-    ).toEqual(['occupied_destination'])
-  })
-
-  it.each([
-    ['a depleted asteroid', { remainingUnits: 50, isDepleted: true }, rig.cargoUnits],
-    ['an asteroid with no units left', { remainingUnits: 0, isDepleted: false }, rig.cargoUnits],
-    ['a rig with no cargo space', { remainingUnits: 50, isDepleted: false }, 0],
-  ])('turns home at %s', (_label, asteroid, cargoCapacity) => {
-    const operation = { ...launched(), cargoCapacity }
-    const result = arriveAtAsteroid(operation, ARRIVAL, route, { ...asteroid, occupied: false })
-
-    expect(result.operation.phase).toBe('returning')
-    expect(result.operation.quantityTarget).toBe(0)
-    expect(result.operation.phaseFinishAt).toBe(ARRIVAL + TRAVEL_MS)
     expect(result.returnReason).toBe('destination_depleted')
     expect(result.journal).toEqual([
       expect.objectContaining({ kind: 'mining_rig_arrived', outcome: 'depleted_destination' }),
@@ -194,19 +207,14 @@ describe('arriveAtAsteroid', () => {
   })
 
   it('refuses an operation that is not flying out', () => {
-    expectDomainError(
-      () => arriveAtAsteroid(mining(), ARRIVAL, route, site),
-      'invalid_mining_operation',
-    )
+    expectDomainError(() => arriveAtAsteroid(mining(), ARRIVAL, rig), 'invalid_mining_operation')
   })
 })
 
 describe('completeMining', () => {
-  const MINING_END = ARRIVAL + 100_000
-
-  it('takes the whole target and flies home with full cargo', () => {
+  it('holds the whole haul and flies home with full cargo', () => {
     const operation = mining()
-    const result = completeMining(operation, MINING_END, route, 1_000)
+    const result = completeMining(operation, MINING_END)
 
     expect(result.operation).toEqual({
       ...operation,
@@ -215,57 +223,39 @@ describe('completeMining', () => {
       phaseStartedAt: MINING_END,
       phaseFinishAt: MINING_END + TRAVEL_MS,
     })
-    expect(result.asteroidTake).toEqual({ units: 100, remainingUnits: 900 })
+    expect(result.asteroidChange).toBeNull()
     expect(result.returnReason).toBe('cargo_full')
     expect(result.journal).toEqual([])
   })
 
-  it('takes what is left when another rig took units since mining started', () => {
-    const result = completeMining(mining(), MINING_END, route, 40)
-
-    expect(result.operation.quantity).toBe(40)
-    expect(result.asteroidTake).toEqual({ units: 40, remainingUnits: 0 })
+  it.each([
+    ['the last units, short of the cargo', 40, 40],
+    ['exactly the last units', 100, 100],
+  ])('reports a depleted asteroid when the launch reserved %s', (_label, units, quantity) => {
+    const result = completeMining(mining(units), MINING_END)
+    expect(result.operation.quantity).toBe(quantity)
     expect(result.returnReason).toBe('asteroid_depleted')
   })
 
-  it('reports a depleted asteroid when the take is exactly what was left', () => {
-    const result = completeMining(mining(), MINING_END, route, 100)
-    expect(result.asteroidTake).toEqual({ units: 100, remainingUnits: 0 })
-    expect(result.returnReason).toBe('asteroid_depleted')
-  })
-
-  it('takes nothing from an asteroid with nothing left', () => {
-    const result = completeMining(mining(), MINING_END, route, 0)
-    expect(result.operation.quantity).toBe(0)
-    expect(result.asteroidTake).toBeNull()
-    expect(result.returnReason).toBe('asteroid_depleted')
-  })
-
-  it('takes nothing and reports full cargo when the rig already holds its target', () => {
-    const operation = { ...mining(), quantity: 100 }
-    const result = completeMining(operation, MINING_END, route, 0)
-    expect(result.operation.quantity).toBe(100)
-    expect(result.asteroidTake).toBeNull()
-    expect(result.returnReason).toBe('cargo_full')
+  it('reports full cargo for an operation launched before the reservation', () => {
+    const legacy = { ...mining(), asteroidRemainingUnitsAtLaunch: null }
+    expect(completeMining(legacy, MINING_END).returnReason).toBe('cargo_full')
   })
 
   it('refuses an operation that is not mining', () => {
-    expectDomainError(
-      () => completeMining(launched(), MINING_END, route, 1_000),
-      'invalid_mining_operation',
-    )
+    expectDomainError(() => completeMining(launched(), MINING_END), 'invalid_mining_operation')
   })
 })
 
 describe('returnHome', () => {
-  const HOME = ARRIVAL + 100_000 + TRAVEL_MS
+  const HOME = MINING_END + TRAVEL_MS
 
-  function flyingHomeWith(quantity: number): MiningOperation {
-    return completeMining(mining(), ARRIVAL + 100_000, route, quantity).operation
+  function flyingHomeWith(asteroidRemainingUnits: number): MiningOperation {
+    return completeMining(mining(asteroidRemainingUnits), MINING_END).operation
   }
 
   it('completes the operation and splits the cargo by the composition', () => {
-    const operation = flyingHomeWith(100)
+    const operation = flyingHomeWith(1_000)
     const result = returnHome(operation, HOME, composition, 'cargo_full')
 
     const cargo = quantityMap([
@@ -284,14 +274,15 @@ describe('returnHome', () => {
         cargo,
       },
     ])
-    expect(result.asteroidTake).toBeNull()
+    expect(result.asteroidChange).toBeNull()
     expect(result.returnReason).toBeNull()
   })
 
   it('credits nothing and writes no entry for an empty rig or a lost composition', () => {
+    const empty = { ...flyingHomeWith(1_000), quantity: 0, quantityTarget: 0 }
     for (const [operation, rigComposition] of [
-      [flyingHomeWith(0), composition],
-      [flyingHomeWith(100), null],
+      [empty, composition],
+      [flyingHomeWith(1_000), null],
     ] as const) {
       const result = returnHome(operation, HOME, rigComposition, null)
       expect(result.operation.completedAt).toBe(HOME)
@@ -305,7 +296,7 @@ describe('returnHome', () => {
       () => returnHome(mining(), HOME, composition, null),
       'invalid_mining_operation',
     )
-    const completed = returnHome(flyingHomeWith(100), HOME, composition, null).operation
+    const completed = returnHome(flyingHomeWith(1_000), HOME, composition, null).operation
     expectDomainError(
       () => returnHome(completed, HOME + 1, composition, null),
       'invalid_mining_operation',
@@ -314,8 +305,9 @@ describe('returnHome', () => {
 })
 
 describe('recallMiningOperation', () => {
-  const recall = (operation: MiningOperation, at: number, asteroidRemainingUnits = 1_000) =>
-    recallMiningOperation(operation, route, {
+  // The asteroid as the launch of `launched()` left it.
+  const recall = (operation: MiningOperation, at: number, asteroidRemainingUnits = 900) =>
+    recallMiningOperation(operation, rig, {
       at,
       asteroidRemainingUnits,
       instantRecallWindowMs: WINDOW_MS,
@@ -330,12 +322,13 @@ describe('recallMiningOperation', () => {
           operation: {
             ...operation,
             phase: 'returning',
+            quantityTarget: 0,
             completedAt: at,
             phaseStartedAt: at,
             phaseFinishAt: at,
           },
           journal: [],
-          asteroidTake: null,
+          asteroidChange: { kind: 'release', units: 100, remainingUnits: 1_000 },
           returnReason: null,
           cargo: new Map(),
         },
@@ -343,20 +336,24 @@ describe('recallMiningOperation', () => {
     }
   })
 
-  it('flies a rig home for as long as it flew out, after the window', () => {
+  it('flies a rig home for as long as it flew out, after the window, and releases its haul', () => {
     const at = LAUNCH + WINDOW_MS + 1
     const result = recall(launched(), at)
 
-    expect(result.ok && result.transition.operation).toMatchObject({
-      phase: 'returning',
-      completedAt: null,
-      quantity: 0,
-      phaseStartedAt: at,
-      phaseFinishAt: at + WINDOW_MS + 1,
+    expect(result.ok && result.transition).toMatchObject({
+      operation: {
+        phase: 'returning',
+        completedAt: null,
+        quantity: 0,
+        quantityTarget: 0,
+        phaseStartedAt: at,
+        phaseFinishAt: at + WINDOW_MS + 1,
+      },
+      asteroidChange: { kind: 'release', units: 100, remainingUnits: 1_000 },
     })
   })
 
-  it('caps the flight home at the outbound flight, or the full flight without a stored finish', () => {
+  it('caps the flight home at the outbound flight, or the stored flight time without a finish', () => {
     // Recalled after its arrival instant but before the arrival was applied.
     const late = ARRIVAL + 5_000
     const result = recall(launched(), late)
@@ -371,7 +368,7 @@ describe('recallMiningOperation', () => {
     expect(full.ok && full.transition.operation.phaseFinishAt).toBe(late + 100_000 + TRAVEL_MS)
   })
 
-  it('keeps the whole units mined so far and flies home for the full flight', () => {
+  it('keeps the whole units mined so far, releases the rest and flies home', () => {
     // 30.5 seconds at 60 per minute: 30 whole units.
     const at = ARRIVAL + 30_500
     const result = recall(mining(), at)
@@ -381,28 +378,46 @@ describe('recallMiningOperation', () => {
         phase: 'returning',
         completedAt: null,
         quantity: 30,
-        quantityTarget: 100,
+        quantityTarget: 30,
         phaseStartedAt: at,
         phaseFinishAt: at + TRAVEL_MS,
       },
-      asteroidTake: { units: 30, remainingUnits: 970 },
+      asteroidChange: { kind: 'release', units: 70, remainingUnits: 970 },
       returnReason: null,
     })
   })
 
-  it('takes no more than the asteroid has left, and nothing before a whole unit is mined', () => {
-    const scarce = recall(mining(), ARRIVAL + 30_500, 12)
-    expect(scarce.ok && scarce.transition.asteroidTake).toEqual({ units: 12, remainingUnits: 0 })
-    expect(scarce.ok && scarce.transition.operation.quantity).toBe(12)
-
+  it('releases the whole haul before a whole unit is mined, and nothing once all is mined', () => {
     const early = recall(mining(), ARRIVAL + 999)
-    expect(early.ok && early.transition.asteroidTake).toBeNull()
+    expect(early.ok && early.transition.asteroidChange).toEqual({
+      kind: 'release',
+      units: 100,
+      remainingUnits: 1_000,
+    })
     expect(early.ok && early.transition.operation.quantity).toBe(0)
+
+    // Recalled after the end of mining but before the completion was applied.
+    const done = recall(mining(), MINING_END + 1)
+    expect(done.ok && done.transition.asteroidChange).toBeNull()
+    expect(done.ok && done.transition.operation.quantity).toBe(100)
+  })
+
+  it('releases the unmined part once: the recalled rig holds only its cargo', () => {
+    const first = recall(mining(), ARRIVAL + 30_500)
+    if (!first.ok) {
+      throw new Error('recall refused')
+    }
+    const { operation } = first.transition
+    expect(operation.quantityTarget - operation.quantity).toBe(0)
+    expect(recall(operation, ARRIVAL + 31_000, 970)).toEqual({
+      ok: false,
+      refusal: { code: 'operation_not_recallable' },
+    })
   })
 
   it('refuses a rig that is already flying home', () => {
-    const returning = completeMining(mining(), ARRIVAL + 100_000, route, 1_000).operation
-    expect(recall(returning, ARRIVAL + 120_000)).toEqual({
+    const returning = completeMining(mining(), MINING_END).operation
+    expect(recall(returning, MINING_END + 20_000)).toEqual({
       ok: false,
       refusal: { code: 'operation_not_recallable' },
     })
@@ -420,57 +435,11 @@ describe('recallMiningOperation', () => {
   })
 })
 
-describe('a whole trip', () => {
-  it('conserves units: the cargo plus what is left is what the asteroid had for the rig', () => {
-    fc.assert(
-      fc.property(
-        fc.integer({ min: 0, max: 500 }),
-        fc.integer({ min: 0, max: 500 }),
-        fc.option(fc.integer({ min: 0, max: 200_000 }), { nil: null }),
-        (startUnits, takenByOthers, recallAfterMs) => {
-          let operation = arriveAtAsteroid(launched(), ARRIVAL, route, {
-            remainingUnits: startUnits,
-            isDepleted: startUnits === 0,
-            occupied: false,
-          }).operation
-          // Units on the asteroid once other rigs have taken theirs during the mining phase.
-          const available = Math.max(0, startUnits - takenByOthers)
-          let left = available
-          if (operation.phase === 'mining') {
-            const end = operation.phaseFinishAt ?? ARRIVAL
-            const recalled =
-              recallAfterMs !== null && ARRIVAL + recallAfterMs < end
-                ? recallMiningOperation(operation, route, {
-                    at: ARRIVAL + recallAfterMs,
-                    asteroidRemainingUnits: left,
-                    instantRecallWindowMs: WINDOW_MS,
-                  })
-                : null
-            const step =
-              recalled?.ok === true
-                ? recalled.transition
-                : completeMining(operation, end, route, left)
-            left -= step.asteroidTake?.units ?? 0
-            operation = step.operation
-          }
-          const home = returnHome(operation, (operation.phaseFinishAt ?? 0) + 1, composition, null)
-          const credited = [...home.cargo.values()].reduce((sum, units) => sum + units, 0)
-
-          expect(left).toBeGreaterThanOrEqual(0)
-          expect(credited).toBe(operation.quantity)
-          expect(credited + left).toBe(available)
-          expect(credited).toBeLessThanOrEqual(rig.cargoUnits)
-        },
-      ),
-    )
-  })
-})
-
 describe('miningRecallRefusal', () => {
   it('refuses only a rig that is flying home', () => {
     expect(miningRecallRefusal(launched())).toBeNull()
     expect(miningRecallRefusal(mining())).toBeNull()
-    const returning = completeMining(mining(), ARRIVAL + 100_000, route, 1_000).operation
+    const returning = completeMining(mining(), MINING_END).operation
     expect(miningRecallRefusal(returning)).toEqual({ code: 'operation_not_recallable' })
   })
 })
