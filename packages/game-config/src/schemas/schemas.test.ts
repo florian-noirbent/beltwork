@@ -619,6 +619,20 @@ describe('mapConfigSchema', () => {
     setAt(file, ['spawn_constraints', 'min_asteroid_separation'], -1)
     expect(issuesOf(mapConfigSchema, file)).toHaveLength(3)
   })
+
+  it('requires a hub distance of at least zero', () => {
+    const missing = realFile('map')
+    deleteAt(missing, ['spawn_constraints', 'min_hub_distance'])
+    expect(issuesOf(mapConfigSchema, missing)).toEqual([
+      'spawn_constraints.min_hub_distance: Invalid input: expected number, received undefined',
+    ])
+
+    const negative = realFile('map')
+    setAt(negative, ['spawn_constraints', 'min_hub_distance'], -1)
+    expect(issuesOf(mapConfigSchema, negative)).toEqual([
+      'spawn_constraints.min_hub_distance: Too small: expected number to be >=0',
+    ])
+  })
 })
 
 describe('newStationConfigSchema', () => {

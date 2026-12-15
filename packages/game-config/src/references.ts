@@ -415,6 +415,38 @@ export const hubPositionsInsideWorld: ReferenceRule = {
   },
 }
 
+/**
+ * The largest share of the world area that the hub exclusion disks may cover together. Placement
+ * draws random positions and keeps those that meet its rules, so with at most half the world
+ * excluded, at least half of the draws pass the hub rule and a fallback that keeps only that rule
+ * almost never runs out of attempts. It is a bound on the config, not a game value.
+ */
+export const MAX_HUB_EXCLUSION_AREA_SHARE = 0.5
+
+export const hubDistanceLeavesRoom: ReferenceRule = {
+  name: 'hub-distance-leaves-room',
+  description:
+    'The disks of radius min_hub_distance around the hubs cover at most half of the world area of map.json, overlaps counted twice.',
+  check(config) {
+    const { min_x, max_x, min_y, max_y } = config.map.world_bounds
+    const radius = config.map.spawn_constraints.min_hub_distance
+    const worldArea = (max_x - min_x) * (max_y - min_y)
+    // The sum of the disk areas is at least the area they cover, whatever the overlaps and
+    // whatever part of a disk lies outside the world, so the bound is safe without geometry.
+    const diskAreaSum = config.hubs.hubs.length * Math.PI * radius * radius
+    if (diskAreaSum <= MAX_HUB_EXCLUSION_AREA_SHARE * worldArea) {
+      return []
+    }
+    return [
+      {
+        file: FILE.map,
+        path: ['spawn_constraints', 'min_hub_distance'],
+        message: `the ${String(config.hubs.hubs.length)} hubs of ${FILE.hubs} exclude disks of radius ${String(radius)} whose areas add up to ${diskAreaSum.toFixed(0)}, more than ${String(MAX_HUB_EXCLUSION_AREA_SHARE)} of the world area ${String(worldArea)}`,
+      },
+    ]
+  },
+}
+
 export const assetIdsUnique: ReferenceRule = {
   name: 'asset-ids-unique',
   description:
@@ -496,6 +528,7 @@ export const REFERENCE_RULES: readonly ReferenceRule[] = [
   blueprintBuildingsScaleSpeed,
   hubCommodityResourcesExist,
   hubPositionsInsideWorld,
+  hubDistanceLeavesRoom,
   assetIdsUnique,
 ]
 

@@ -12,7 +12,9 @@ import {
   buildingResourcesExist,
   checkReferences,
   hubCommodityResourcesExist,
+  hubDistanceLeavesRoom,
   hubPositionsInsideWorld,
+  MAX_HUB_EXCLUSION_AREA_SHARE,
   rareAsteroidProfilesExist,
   REFERENCE_RULES,
   startupResourcesExist,
@@ -287,6 +289,59 @@ describe(hubPositionsInsideWorld.name, () => {
       ),
     ).toEqual([
       'hubs.json at hubs[1].y: 8200 is outside the world bounds of map.json (y from 0 to 5000)',
+    ])
+  })
+})
+
+describe(hubDistanceLeavesRoom.name, () => {
+  const setHubDistance = (config: GameConfig, radius: number) =>
+    setAt(config, ['map', 'spawn_constraints', 'min_hub_distance'], radius)
+
+  it('allows at most half of the world area to be excluded', () => {
+    expect(MAX_HUB_EXCLUSION_AREA_SHARE).toBe(0.5)
+  })
+
+  it('accepts the largest whole radius whose disks cover at most half the world', () => {
+    // Two hubs in a 10000 by 10000 world: 2 * PI * 2820^2 is about 4.997e7, below 5e7.
+    expect(issuesAfter(hubDistanceLeavesRoom, (config) => setHubDistance(config, 2_820))).toEqual(
+      [],
+    )
+  })
+
+  it('reports a radius whose disks would cover more than half the world', () => {
+    expect(issuesAfter(hubDistanceLeavesRoom, (config) => setHubDistance(config, 2_821))).toEqual([
+      'map.json at spawn_constraints.min_hub_distance: the 2 hubs of hubs.json exclude disks of radius 2821 whose areas add up to 50001846, more than 0.5 of the world area 100000000',
+    ])
+  })
+
+  it('counts every hub, so adding a hub can break the bound', () => {
+    expect(
+      issuesAfter(hubDistanceLeavesRoom, (config) => {
+        setHubDistance(config, 2_820)
+        const firstHub = getAt(config, ['hubs', 'hubs', 0]) as object
+        setAt(config, ['hubs', 'hubs', 2], { ...firstHub, id: 'third_hub' })
+      }),
+    ).toHaveLength(1)
+  })
+
+  it('counts overlaps twice, so two hubs at one position need the same room as two apart', () => {
+    expect(
+      issuesAfter(hubDistanceLeavesRoom, (config) => {
+        setHubDistance(config, 2_821)
+        setAt(config, ['hubs', 'hubs', 1, 'x'], getAt(config, ['hubs', 'hubs', 0, 'x']))
+        setAt(config, ['hubs', 'hubs', 1, 'y'], getAt(config, ['hubs', 'hubs', 0, 'y']))
+      }),
+    ).toHaveLength(1)
+  })
+
+  it('reads the world area from map.json', () => {
+    expect(
+      issuesAfter(hubDistanceLeavesRoom, (config) => {
+        setHubDistance(config, 2_000)
+        setAt(config, ['map', 'world_bounds', 'max_x'], 5_000)
+      }),
+    ).toEqual([
+      'map.json at spawn_constraints.min_hub_distance: the 2 hubs of hubs.json exclude disks of radius 2000 whose areas add up to 25132741, more than 0.5 of the world area 50000000',
     ])
   })
 })
