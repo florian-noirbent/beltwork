@@ -128,6 +128,8 @@ describe('quoteTrip', () => {
     })
 
     const purchaseCost = accepted.lines[1]!.totalCredits
+    const purchaseAtLimit = quoteTrip(HUB, [{ ...atLimit[1]!, limitTotalCredits: purchaseCost }], 0)
+    expect(purchaseAtLimit.ok).toBe(true)
     const bothMoved = quoteTrip(
       HUB,
       [

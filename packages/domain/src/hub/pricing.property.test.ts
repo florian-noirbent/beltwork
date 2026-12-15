@@ -18,7 +18,8 @@ import {
 
 /**
  * Parameters in a range wider than any config will use. `maxStock` is at least `targetStock`, as
- * a hub that starts at target stock needs. The changed-parameters test drops that rule.
+ * a hub that starts at target stock needs. The changed-parameters test also lowers the `maxStock`
+ * of its new parameters, to below the target stock too.
  */
 function parametersArbitrary(maxTargetStock: number): fc.Arbitrary<HubCommodityParameters> {
   return fc
@@ -383,9 +384,18 @@ describe('changed parameters', () => {
       fc.property(
         parameters,
         parameters,
+        fc.double({ min: 0, max: 1, minExcluded: true, noNaN: true }),
         fc.double({ min: 0, max: 4, noNaN: true }),
         fc.integer({ min: 1, max: 4_000_000 }),
-        (oldParams, newParams, position, quantity) => {
+        (oldParams, drawnParams, maxStockShare, position, quantity) => {
+          // Half of the runs lower the new maximum, to below the target stock too.
+          const newParams = {
+            ...drawnParams,
+            maxStock: Math.max(
+              1,
+              Math.floor(drawnParams.maxStock * Math.min(1, 2 * maxStockShare)),
+            ),
+          }
           // A stock the old parameters allowed, anywhere from zero to four times the new maximum.
           const stock = Math.floor(
             Math.min(oldParams.maxStock, newParams.maxStock * 4) * (position / 4),

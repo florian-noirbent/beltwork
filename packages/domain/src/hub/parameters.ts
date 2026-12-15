@@ -19,8 +19,11 @@ export interface HubCommodityParameters {
 }
 
 /**
- * Checks the parameters of a hub commodity, so that every price derived from them is a finite
- * number above zero.
+ * Checks that each parameter of a hub commodity is in its range. `maxStock` may lie below
+ * `targetStock`: the pricing is defined for it, and the config schema is what requires
+ * `target_stock < max_stock`. The ranges do not bound the size of a price: with an elasticity, a
+ * base price or a stock hundreds of times the target stock, far beyond any config, the evaluation
+ * overflows, and a quote then throws.
  *
  * @param parameters Parameters to check.
  * @throws DomainError `invalid_hub_parameters` when one is out of range.

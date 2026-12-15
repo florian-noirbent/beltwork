@@ -162,6 +162,25 @@ describe('hub pricing input checks', () => {
     )
   })
 
+  it('charges at least one credit for a purchase whose evaluation underflows to zero', () => {
+    // Stock 200 times the target at an elasticity of 5: the spot price is 100 * exp(-995).
+    const steep = { ...EXAMPLE, targetStock: 1, maxStock: 1_000, elasticity: 5 }
+    expect(purchaseValue(steep, 200, 5)).toBe(0)
+    expect(quotePurchase(steep, 200, 5)).toMatchObject({ ok: true, totalCredits: 1 })
+    expect(quoteSale(steep, 200, 5)).toMatchObject({ ok: true, totalCredits: 0 })
+  })
+
+  it('prices with a max stock below the target stock, which the config schema rules out', () => {
+    const low = { ...EXAMPLE, maxStock: 5_000 }
+    expect(priceRange(low).lowestBid).toBeCloseTo(95 * Math.exp(0.5), 9)
+    expect(quoteSale(low, 4_000, 1_001)).toEqual({
+      ok: false,
+      refusal: { code: 'hub_stock_limit', maxQuantity: 1_000 },
+    })
+    expect(quoteSale(low, 4_000, 1_000)).toMatchObject({ ok: true, stockAfter: 5_000 })
+    expect(quotePurchase(low, 10_000, 1_000)).toMatchObject({ ok: true, totalCredits: 110_430 })
+  })
+
   it('refuses a total that is not a safe whole number of credits', () => {
     const huge = { ...EXAMPLE, basePrice: 1e300 }
     expect(() => quoteSale(huge, 10_000, 1)).toThrowError(

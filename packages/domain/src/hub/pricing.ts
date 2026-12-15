@@ -67,7 +67,8 @@ export type LineQuoteResult =
  *
  * @param parameters Pricing parameters of the commodity at this hub.
  * @param stock Hub stock, a whole number of at least zero. It may lie above `maxStock`.
- * @returns Credits per unit, above zero.
+ * @returns Credits per unit, above zero. With an elasticity far beyond any config (an exponent
+ *   beyond about 700) it overflows to `Infinity` or underflows to zero.
  * @throws DomainError `invalid_hub_parameters` for parameters or a stock out of range.
  */
 export function spotPrice(parameters: HubCommodityParameters, stock: number): number {
@@ -214,7 +215,9 @@ export function purchaseValue(
  * their errors: `value * EPSILON * (32 + 16 * k * (1 + upper / S0))`. With the example parameters
  * of the design and stocks up to `maxStock` it is below `1e-13` times the value, so it is far
  * below one credit, but it is not zero. A total that lies within it of a whole number can
- * therefore round to either side, which the splitting bound of the design allows for. It does not
+ * therefore round to either side, which the splitting bound of the design allows for. The bound
+ * grows with the total and reaches a thousandth of a credit for a total of about `1e10` credits
+ * and one credit near `1e13`: above that size a total is no longer exact to the credit. It does not
  * hold for results so small that they lose precision (below about `1e-300` credits).
  *
  * @param parameters Pricing parameters of the commodity at this hub.
@@ -264,7 +267,8 @@ export function quoteSale(
 /**
  * Prices a purchase of `quantity` units from the hub: `ceil((1 + spread / 2) * value(S - q, S))`.
  * A purchase of more than the stock is refused as a whole with `hub_stock_limit` and the stock as
- * the largest quantity that fits. A stock above `maxStock` sells as usual.
+ * the largest quantity that fits. A stock above `maxStock` sells as usual. A purchase never costs
+ * less than one credit.
  *
  * @param parameters Pricing parameters of the commodity at this hub.
  * @param stock Hub stock before the purchase, a whole number of at least zero.
@@ -285,7 +289,9 @@ export function quotePurchase(
   const stockAfter = stock - quantity
   return {
     ok: true,
-    totalCredits: wholeCredits(Math.ceil(purchaseValue(parameters, stock, quantity))),
+    // The exact cost is above zero, so its ceiling is at least 1. Far above the target stock the
+    // evaluation can underflow to zero, and the hub would give the goods away.
+    totalCredits: wholeCredits(Math.max(1, Math.ceil(purchaseValue(parameters, stock, quantity)))),
     stockAfter,
     spotPriceAfter: rawSpotPrice(parameters, stockAfter),
   }
