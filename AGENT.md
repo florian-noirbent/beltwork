@@ -44,6 +44,16 @@ documents that match the code matter as much as features.
   launch no rig, until the starter station of roadmap item `P2-07`. The web client does not show the
   capacity yet (`P4-06`); its asteroid panel names the cause of a launch refused with
   `storage_full`.
+- **Water and power.** A built fusion reactor and a built life support burn water all the time,
+  exactly, whenever the station is settled ([ADR-0007](docs/adr/0007-station-constraints.md),
+  sections 4, 6 and 10). The reactor generates its full power while the station has water and a
+  lower baseline once it is dry. While `station_constraints.launch_power_check` of
+  `gameconfig/buildings.json` is true, a rig is launched only when the station generates what its
+  buildings other than the factories draw with the rig away (`409 insufficient_power`), so a
+  station needs a built reactor to launch. A new player cannot afford one from the starting kit
+  (nor storage, docks or a refinery) until the starter station of `P2-07`. Power
+  slows no factory yet (`P4-04`), and the web client does not show power or water use (`P4-06`);
+  its asteroid panel names the cause of a launch refused with `insufficient_power`.
 - **Credits.** Every new player gets a wallet with the starting credits of
   `gameconfig/new-station.json`, paid from the world's treasury through a double-entry ledger
   ([ADR-0008](docs/adr/0008-currency-and-ledger.md)). `GET /v1/wallet` and
@@ -53,8 +63,16 @@ documents that match the code matter as much as features.
   ledger account and its commodities at their target stock ([ADR-0009](docs/adr/0009-hub-markets.md)).
   `GET /v1/hubs` shows their stocks and price estimates. Nobody can trade with them yet, and the
   web client does not show them.
+- **Production.** The API starts and stops a factory job in the refinery or the assembler
+  (`PUT` and `DELETE /v1/station/buildings/:buildingId/production`,
+  [ADR-0006](docs/adr/0006-factory-jobs.md)): a blueprint runs continuously or for a batch of
+  cycles, each cycle takes its inputs at its start and adds its outputs at its end, and a factory
+  that lacks inputs or storage waits. The station simulation replays the cycles, so production
+  goes on while the player is away. A new player cannot build a refinery from the starting kit
+  until `P2-07`. The web client has no factory panel yet (`P3-06`).
 
-Not built yet: factories and production, power, heat and water limits, trading with
+Not built yet: the factory screens, the slowdown of factories by power, heat and a lack of water,
+trading with
 credits (trips, freighters, the Trade Dock), delivery contracts and the Aldrin Cycler. The roadmap
 plans each of them.
 
@@ -79,8 +97,8 @@ plans each of them.
   first brings the station to its effective time in one locked transaction, with the pure
   simulation of `packages/domain`, and keeps one wake event (`station.wake.v1`) at its next change
   (`P1-07b`). Domain events are rows of the `domain_events` table, run by an agent that polls
-  every 10 seconds, in the worker process or in the API (`P1-08`). Mining keeps its own events
-  until `P5-09`.
+  every 10 seconds, in the worker process or in the API (`P1-08`). Since `P5-09` mining is part
+  of that simulation too, so a rig comes home with its cargo on any read after its return.
 - API code reads the current time only from `services.clock.now()` (`apps/api/src/clock.ts`). A
   lint rule forbids `Date.now()`, `new Date()` without arguments and the database clock.
 - The server never pushes state: updates reach the browser when a page loads, after a command,

@@ -3,22 +3,35 @@ import {
   DomainError,
   stationBuildingStatus,
   toQuantity,
+  type ConsumptionRemainders,
   type FactoryJob,
-  type Quantity,
+  type MiningOperation,
   type StationBuildingState,
-  type StationInventory,
   type StationState,
 } from '@beltwork/domain'
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import type { StationRepository } from '../application/ports/station-repository.js'
 import type { Tx } from '../db/client.js'
-import { factoryJobs, stationBuildings, stationInventory, stations } from '../db/schema.js'
+import {
+  asteroid,
+  factoryJobs,
+  miningOperations,
+  stationBuildings,
+  stationInventory,
+  stations,
+} from '../db/schema.js'
 import {
   factoryJobFromRow,
   factoryJobsEqual,
   factoryJobToColumns,
   type FactoryJobColumns,
 } from './factory-job-rows.js'
+import {
+  miningOperationChanged,
+  miningOperationChangingColumns,
+  miningOperationFromRow,
+  miningOperationInsertColumns,
+} from './mining-operation-rows.js'
 
 type StationBuildingRow = typeof stationBuildings.$inferSelect
 
@@ -98,9 +111,11 @@ function buildingChanged(before: StationBuildingState, after: StationBuildingSta
 }
 
 /**
- * `StationRepository` over the Drizzle schema. A state is stored in four tables: the station's
+ * `StationRepository` over the Drizzle schema. A state is stored in five tables: the station's
  * row in `stations` (`last_simulated_at`), its `station_buildings` rows, the `factory_jobs` row of
- * each building that has a job, and its `station_inventory` rows. A building's running construction or upgrade is stored in
+ * each building that has a job, its `station_inventory` rows, which hold the amount and the
+ * consumption remainder of each resource, and the `mining_operations` rows of its active
+ * operations. A building's running construction or upgrade is stored in
  * `upgrade_started_at` and `finish_at`, and its `status` is written from the aggregate
  * (`stationBuildingStatus`); the status is not part of the aggregate, which derives it from the
  * level and the timer.
@@ -109,7 +124,8 @@ function buildingChanged(before: StationBuildingState, after: StationBuildingSta
  * buildings, deletes first, then updates, then inserts, so a building may take the slot or the
  * type of a building deleted in the same save; then the factory jobs, deletes, updates and
  * inserts, after the buildings they reference (the job of a deleted building goes with it, by the
- * cascade of its foreign key); then the inventory, deletes, updates and inserts.
+ * cascade of its foreign key); then the inventory, deletes, updates and inserts; then the mining
+ * operations, updates and inserts.
  * A building that moves into the slot of another building that stays is refused by the unique
  * index on the slot: no rule moves a building. Every row it inserts or updates gets
  * `next.lastSimulatedAt` as its `updated_at` (and `created_at` when inserted): the instant the
@@ -117,15 +133,23 @@ function buildingChanged(before: StationBuildingState, after: StationBuildingSta
  * that the simulation dates earlier in the settled interval gets that instant as well.
  *
  * Inventory amounts are whole units in a `bigint` column that holds at most
- * `Number.MAX_SAFE_INTEGER` (ADR-0004), so every amount round-trips exactly. The repository does
- * not read or write the row's `consumption_remainder`: a new row takes its default of zero, and an
- * update leaves it as it is. Roadmap item `P4-03` adds it to the aggregate.
+ * `Number.MAX_SAFE_INTEGER` (ADR-0004), so every amount round-trips exactly. The
+ * `consumption_remainder` of a row is the aggregate's consumption remainder of its resource in
+ * millionths (ADR-0007, section 6): a row with a remainder of zero has no entry in
+ * `consumptionRemainders`, and a resource without an entry is written with zero.
  *
  * A factory job is stored as one `factory_jobs` row per building (`factory-job-rows.ts` maps the
  * columns). A job keeps its row while its building keeps a job: a change of the job, even a new
  * job that replaces it, updates the row. The repository loads every job as stored, also one whose
  * blueprint the config no longer runs: removing such a job is a game rule, which the settle use
  * case applies with `removeUnrunnableFactoryJobs` before it simulates the state.
+ *
+ * `load` reads the station's mining operations that have no `completed_at`, in launch order, each
+ * with the template of its asteroid, joined from `asteroid`: a template never changes, so this
+ * reads nothing that another station writes. `save` inserts the operations a launch added and
+ * updates those whose phase, quantities or return reason changed, also one that completed, which
+ * the next `load` leaves out. An operation never leaves the aggregate otherwise, so a state that
+ * drops one, or changes what its launch fixed, is refused.
  */
 export class DrizzleStationRepository implements StationRepository<Tx> {
   async findStationIdOfPlayer(tx: Tx, playerId: string): Promise<string | null> {
@@ -178,10 +202,37 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
     }
 
     const inventoryRows = await tx
-      .select({ resourceKey: stationInventory.resourceKey, amount: stationInventory.amount })
+      .select({
+        resourceKey: stationInventory.resourceKey,
+        amount: stationInventory.amount,
+        consumptionRemainder: stationInventory.consumptionRemainder,
+      })
       .from(stationInventory)
       .where(eq(stationInventory.stationId, stationId))
       .orderBy(asc(stationInventory.resourceKey))
+
+    const operationRows = await tx
+      .select({
+        id: miningOperations.id,
+        asteroidId: miningOperations.asteroidId,
+        asteroidTemplateId: asteroid.templateId,
+        status: miningOperations.status,
+        startedAt: miningOperations.startedAt,
+        phaseStartedAt: miningOperations.phaseStartedAt,
+        phaseFinishAt: miningOperations.phaseFinishAt,
+        completedAt: miningOperations.completedAt,
+        cargoCapacity: miningOperations.cargoCapacity,
+        travelMs: miningOperations.travelMs,
+        quantity: miningOperations.quantity,
+        quantityTarget: miningOperations.quantityTarget,
+        returnReason: miningOperations.returnReason,
+        estimatedAsteroidRemainingUnits: miningOperations.estimatedAsteroidRemainingUnits,
+        asteroidRemainingUnitsAtLaunch: miningOperations.asteroidRemainingUnitsAtLaunch,
+      })
+      .from(miningOperations)
+      .innerJoin(asteroid, eq(asteroid.id, miningOperations.asteroidId))
+      .where(and(eq(miningOperations.stationId, stationId), isNull(miningOperations.completedAt)))
+      .orderBy(asc(miningOperations.startedAt), asc(miningOperations.id))
 
     const state: StationState = {
       id: stationRow.id,
@@ -194,6 +245,12 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
       inventory: new Map(
         inventoryRows.map((row) => [row.resourceKey, toQuantity(row.amount, row.resourceKey)]),
       ),
+      consumptionRemainders: new Map(
+        inventoryRows
+          .filter((row) => row.consumptionRemainder !== 0)
+          .map((row) => [row.resourceKey, row.consumptionRemainder]),
+      ),
+      miningOperations: operationRows.map(miningOperationFromRow),
     }
     assertStationState(state)
     return state
@@ -212,7 +269,8 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
 
     await this.saveBuildings(tx, loaded, next, writtenAt)
     await this.saveJobs(tx, loaded, next, writtenAt)
-    await this.saveInventory(tx, next.id, loaded.inventory, next.inventory, writtenAt)
+    await this.saveInventory(tx, next.id, loaded, next, writtenAt)
+    await this.saveMiningOperations(tx, loaded, next, writtenAt)
   }
 
   /**
@@ -236,6 +294,62 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
     if (next.lastSimulatedAt < loaded.lastSimulatedAt) {
       throw new Error(
         `cannot move station ${next.id} back in time from ${loaded.lastSimulatedAt} to ${next.lastSimulatedAt} (ADR-0003, section 2)`,
+      )
+    }
+    const nextOperations = new Map(
+      next.miningOperations.map((operation) => [operation.id, operation]),
+    )
+    for (const before of loaded.miningOperations) {
+      const after = nextOperations.get(before.id)
+      if (after === undefined) {
+        throw new Error(
+          `cannot save station ${next.id} without its mining operation ${before.id}: an operation stays in the state until it is saved complete`,
+        )
+      }
+      if (!sameLaunch(before, after)) {
+        throw new Error(
+          `cannot save mining operation ${before.id} of station ${next.id} with another asteroid, launch instant, cargo capacity, flight time or launch estimate`,
+        )
+      }
+    }
+  }
+
+  /**
+   * Inserts the operations of `next` that `loaded` does not have, and updates those that changed.
+   * `assertSuccessor` has refused a state that drops one.
+   */
+  private async saveMiningOperations(
+    tx: Tx,
+    loaded: StationState,
+    next: StationState,
+    writtenAt: Date,
+  ): Promise<void> {
+    const loadedById = new Map(
+      loaded.miningOperations.map((operation) => [operation.id, operation]),
+    )
+    const inserted: MiningOperation[] = []
+    for (const operation of next.miningOperations) {
+      const before = loadedById.get(operation.id)
+      if (!before) {
+        inserted.push(operation)
+      } else if (miningOperationChanged(before, operation)) {
+        await tx
+          .update(miningOperations)
+          .set({ ...miningOperationChangingColumns(operation), updatedAt: writtenAt })
+          .where(
+            and(eq(miningOperations.id, operation.id), eq(miningOperations.stationId, next.id)),
+          )
+      }
+    }
+
+    if (inserted.length > 0) {
+      await tx.insert(miningOperations).values(
+        inserted.map((operation) => ({
+          ...miningOperationInsertColumns(operation),
+          stationId: next.id,
+          createdAt: writtenAt,
+          updatedAt: writtenAt,
+        })),
       )
     }
   }
@@ -378,14 +492,20 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
     }
   }
 
+  /**
+   * Writes the inventory rows of `next`: deletes the row of a resource it no longer holds, updates
+   * the row whose amount or consumption remainder changed, and inserts the row of a new resource.
+   */
   private async saveInventory(
     tx: Tx,
     stationId: string,
-    loaded: StationInventory,
-    next: StationInventory,
+    loaded: StationState,
+    next: StationState,
     writtenAt: Date,
   ): Promise<void> {
-    const deletedKeys = [...loaded.keys()].filter((resourceKey) => !next.has(resourceKey))
+    const deletedKeys = [...loaded.inventory.keys()].filter(
+      (resourceKey) => !next.inventory.has(resourceKey),
+    )
     if (deletedKeys.length > 0) {
       await tx
         .delete(stationInventory)
@@ -397,15 +517,19 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
         )
     }
 
-    const inserted: Array<[string, Quantity]> = []
-    for (const [resourceKey, amount] of next) {
-      const before = loaded.get(resourceKey)
+    const inserted: Array<{ resourceKey: string; columns: InventoryColumns }> = []
+    for (const [resourceKey, amount] of next.inventory) {
+      const columns = inventoryColumns(amount, next.consumptionRemainders, resourceKey)
+      const before = loaded.inventory.get(resourceKey)
       if (before === undefined) {
-        inserted.push([resourceKey, amount])
-      } else if (before !== amount) {
+        inserted.push({ resourceKey, columns })
+      } else if (
+        before !== amount ||
+        remainderOf(loaded.consumptionRemainders, resourceKey) !== columns.consumptionRemainder
+      ) {
         await tx
           .update(stationInventory)
-          .set({ amount, updatedAt: writtenAt })
+          .set({ ...columns, updatedAt: writtenAt })
           .where(
             and(
               eq(stationInventory.stationId, stationId),
@@ -417,14 +541,54 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
 
     if (inserted.length > 0) {
       await tx.insert(stationInventory).values(
-        inserted.map(([resourceKey, amount]) => ({
+        inserted.map(({ resourceKey, columns }) => ({
           stationId,
           resourceKey,
-          amount,
+          ...columns,
           createdAt: writtenAt,
           updatedAt: writtenAt,
         })),
       )
     }
   }
+}
+
+/** The stored columns of an inventory row, its keys aside. */
+type InventoryColumns = { amount: number; consumptionRemainder: number }
+
+/** The consumption remainder of a resource, 0 when the aggregate has no entry for it. */
+function remainderOf(remainders: ConsumptionRemainders, resourceKey: string): number {
+  return remainders.get(resourceKey) ?? 0
+}
+
+/**
+ * The stored columns of one inventory row of the aggregate.
+ *
+ * @param amount The amount held.
+ * @param remainders The consumption remainders of the aggregate.
+ * @param resourceKey The row's resource.
+ * @returns The values of the row's amount and remainder columns.
+ */
+function inventoryColumns(
+  amount: number,
+  remainders: ConsumptionRemainders,
+  resourceKey: string,
+): InventoryColumns {
+  return { amount, consumptionRemainder: remainderOf(remainders, resourceKey) }
+}
+
+/**
+ * Checks that two states of an operation keep what its launch fixed: the columns that
+ * `miningOperationChanged` does not compare, since the repository never updates them.
+ */
+function sameLaunch(before: MiningOperation, after: MiningOperation): boolean {
+  return (
+    before.asteroidId === after.asteroidId &&
+    before.asteroidTemplateId === after.asteroidTemplateId &&
+    before.startedAt === after.startedAt &&
+    before.cargoCapacity === after.cargoCapacity &&
+    before.travelMs === after.travelMs &&
+    before.estimatedAsteroidRemainingUnits === after.estimatedAsteroidRemainingUnits &&
+    before.asteroidRemainingUnitsAtLaunch === after.asteroidRemainingUnitsAtLaunch
+  )
 }

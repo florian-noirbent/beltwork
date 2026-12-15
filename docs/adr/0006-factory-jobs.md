@@ -154,7 +154,8 @@ The player chooses the mode when starting a job, for any blueprint:
   empty.
 - **Batch.** The job runs `target_cycles` cycles, a whole number of at least 1 chosen by the
   player. When the last cycle ends, the job becomes `completed` and the factory is idle. `P3-04`
-  sets an upper bound on the number as a request validation limit.
+  sets an upper bound on the number as a request validation limit (as built, the config value
+  `global_rules.max_batch_cycles` of `blueprints.json`).
 
 This follows acceptance criterion 8. The blueprint field `mode` in `blueprints.json` therefore no
 longer means anything, and neither do `global_rules.continuous_blueprint_behavior` and
@@ -229,8 +230,10 @@ cancelling a construction with its refund may therefore let a blocked job start 
 result, a stored station state never holds a blocked job that could start.
 
 The same holds for an event handler that changes the inventory as step 4 of its settle instead of
-inside `simulateStation`. Until `P5-09` makes mining part of the simulation, the handler of a
-returning rig credits the cargo in that way, so it runs the start pass like a command.
+inside `simulateStation`. Until `P5-09` made mining part of the simulation, the handler of a
+returning rig credited the cargo in that way, so it ran the start pass like a command. Since then
+a rig's cargo comes home inside the simulation, in the step of the cycle ends, so the start pass
+of that instant sees it.
 
 ### 7. Commands on a job
 

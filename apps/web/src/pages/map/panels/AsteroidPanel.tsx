@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ApiErrorCode } from '@beltwork/contracts'
 import { apiErrorCodeOf } from '../../../api/errors'
 import { MiningOperationCard } from '../../../components/mining/MiningOperationCard'
 import { useCatalog } from '../../../features/catalog/useCatalog'
@@ -13,6 +14,20 @@ import { formatCoordinates } from './panelUtils'
  */
 const STORAGE_FULL_MESSAGE =
   'Storage is over capacity. Build or upgrade storage, or use up resources, before you launch a rig.'
+
+/**
+ * Shown when the API refuses a launch with `409 insufficient_power`: the station generates less
+ * power than its docks and other buildings that are not factories would draw with the rig away
+ * (ADR-0007, section 10), which is also the case of a station without a fusion reactor.
+ */
+const INSUFFICIENT_POWER_MESSAGE =
+  'Not enough power to launch a rig. Build or upgrade the fusion reactor before you launch.'
+
+/** The messages of the launch refusals whose cause the player can act on, by error code. */
+const LAUNCH_REFUSAL_MESSAGES: Readonly<Partial<Record<ApiErrorCode, string>>> = {
+  storage_full: STORAGE_FULL_MESSAGE,
+  insufficient_power: INSUFFICIENT_POWER_MESSAGE,
+}
 
 type AsteroidPanelProps = {
   asteroid: MapAsteroid
@@ -57,10 +72,10 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
       await deployMiningRigToAsteroid(asteroid.id)
       setActionMessage(`Mining rig deployed toward target ${asteroid.id}.`)
     } catch (error) {
+      const code = apiErrorCodeOf(error)
       setActionMessage(
-        apiErrorCodeOf(error) === 'storage_full'
-          ? STORAGE_FULL_MESSAGE
-          : `Mining rig deployment failed for target ${asteroid.id}.`,
+        (code === null ? undefined : LAUNCH_REFUSAL_MESSAGES[code]) ??
+          `Mining rig deployment failed for target ${asteroid.id}.`,
       )
     }
   }

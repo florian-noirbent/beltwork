@@ -1,0 +1,310 @@
+import { describe, expect, it } from 'vitest'
+import {
+  factoryBuilding,
+  pendingJob,
+  runningJob,
+  stationBuilding,
+  storageBuilding,
+} from '../test-support/factory-jobs.js'
+import { rigsAwayOperations } from '../test-support/mining-operations.js'
+import { quantityMap } from '../test-support/quantity-map.js'
+import { testStationRules as rules } from '../test-support/station-rules.js'
+import { factoryCycleParameters } from './factory.js'
+import {
+  buildingDrawW,
+  buildingGenerationW,
+  essentialDemandWithNewRigW,
+  isLaunchUnderpowered,
+  powerPermille,
+  stationPowerBalance,
+  wholeWatts,
+} from './power.js'
+import type { StationRules } from './rules.js'
+import { runStartPass, simulateStation } from './simulate.js'
+import type { StationBuildingState, StationState } from './state.js'
+
+const START = Date.UTC(2027, 0, 1, 10)
+
+function station(
+  buildings: readonly StationBuildingState[],
+  inventory: Record<string, number>,
+  rigsAway = 0,
+): StationState {
+  return {
+    id: 'station-1',
+    playerId: 'player-1',
+    position: { x: 0, y: 0 },
+    lastSimulatedAt: START,
+    buildings,
+    inventory: quantityMap(Object.entries(inventory)),
+    consumptionRemainders: new Map(),
+    miningOperations: rigsAwayOperations(rigsAway, START),
+  }
+}
+
+/** A refinery running a cycle of a blueprint at its level, started at `START`. */
+function runningFactory(
+  buildingType: 'refinery' | 'assembler',
+  slotIndex: number,
+  level: number,
+  blueprintId: string,
+): StationBuildingState {
+  const blueprint = rules.blueprints.get(blueprintId)
+  const buildingRules = rules.factoryBuildings.get(buildingType)
+  if (blueprint === undefined || buildingRules === undefined) {
+    throw new Error(`the test rules do not run ${blueprintId}`)
+  }
+  const parameters = factoryCycleParameters(blueprint, buildingRules, level)
+  return factoryBuilding(
+    buildingType,
+    slotIndex,
+    level,
+    runningJob(blueprintId, { ...parameters, startedAt: START }),
+  )
+}
+
+/** The station of example 1 of ADR-0007, row a: everything at level 1, Metal Plating running. */
+function exampleStation(
+  options: { levels?: Record<string, number>; without?: string; water?: number } = {},
+): StationBuildingState[] {
+  const level = (type: string) => options.levels?.[type] ?? 1
+  return [
+    stationBuilding('fusion_reactor', 1, level('fusion_reactor')),
+    storageBuilding(2, level('storage')),
+    stationBuilding('life_support', 3, level('life_support')),
+    stationBuilding('scanner_survey', 4, level('scanner_survey')),
+    stationBuilding('mining_docks', 5, level('mining_docks')),
+    stationBuilding('radiators', 6, level('radiators')),
+    runningFactory('refinery', 7, level('refinery'), 'refine_metal_plates'),
+  ].filter((building) => building.buildingType !== options.without)
+}
+
+describe('wholeWatts', () => {
+  it('rounds a power in kW to whole watts, half up', () => {
+    expect(wholeWatts(16)).toBe(16_000)
+    expect(wholeWatts(18 * 1.11 ** 9)).toBe(46_045)
+    expect(wholeWatts(0.0005)).toBe(1)
+    expect(wholeWatts(0.0004)).toBe(0)
+  })
+})
+
+describe('power factor of example 1 of ADR-0007', () => {
+  it.each([
+    ['a', 'as above', station(exampleStation(), { water: 100 }), 35_000, 120_000, 1000],
+    ['b', 'a rig is away', station(exampleStation(), { water: 100 }, 1), 49_000, 120_000, 1000],
+    [
+      'c',
+      'a rig is away, radiators level 3',
+      station(exampleStation({ levels: { radiators: 3 } }), { water: 100 }, 1),
+      49_000,
+      120_000,
+      1000,
+    ],
+    [
+      'd',
+      'radiators level 3',
+      station(exampleStation({ levels: { radiators: 3 } }), { water: 100 }),
+      35_000,
+      120_000,
+      1000,
+    ],
+    [
+      'e',
+      'no radiators',
+      station(exampleStation({ without: 'radiators' }), { water: 100 }),
+      32_000,
+      120_000,
+      1000,
+    ],
+    ['f', 'water has run out', station(exampleStation(), { water: 0 }), 35_000, 80_000, 1000],
+  ])(
+    'row %s (%s): D, G and the power factor',
+    (_row, _label, state, demand, generation, factor) => {
+      const balance = stationPowerBalance(state, rules)
+      expect(balance).toEqual({ generationW: generation, demandW: demand })
+      expect(powerPermille(balance)).toBe(factor)
+    },
+  )
+
+  it('row g: a power deficit at high factory levels against a reactor at level 1', () => {
+    const buildings = [
+      stationBuilding('fusion_reactor', 1),
+      storageBuilding(2),
+      stationBuilding('life_support', 3, 10),
+      stationBuilding('scanner_survey', 4),
+      stationBuilding('mining_docks', 5, 10),
+      stationBuilding('radiators', 6, 10),
+      runningFactory('refinery', 7, 10, 'refine_coolant_cells'),
+      runningFactory('assembler', 8, 10, 'assemble_station_parts'),
+    ]
+    const state = station(buildings, { water: 100 }, 1)
+
+    expect(buildings.map((building) => buildingDrawW(building, rules, 1))).toEqual([
+      0, 2_000, 6_000, 4_000, 46_045, 3_000, 49_915, 77_646,
+    ])
+    const balance = stationPowerBalance(state, rules)
+    expect(balance).toEqual({ generationW: 120_000, demandW: 188_606 })
+    expect(powerPermille(balance)).toBe(636)
+
+    const level3 = {
+      ...state,
+      buildings: [stationBuilding('fusion_reactor', 1, 3), ...buildings.slice(1)],
+    }
+    expect(stationPowerBalance(level3, rules).generationW).toBe(196_608)
+    expect(powerPermille(stationPowerBalance(level3, rules))).toBe(1000)
+  })
+})
+
+describe('buildingDrawW and buildingGenerationW', () => {
+  it('draws the idle draw while a factory has no running cycle', () => {
+    expect(buildingDrawW(factoryBuilding('refinery', 7, 3, null), rules, 0)).toBe(5_000)
+    expect(
+      buildingDrawW(factoryBuilding('refinery', 7, 3, pendingJob('refine_metal_plates')), rules, 0),
+    ).toBe(5_000)
+  })
+
+  it('draws nothing for a building under construction or of a type the rules do not know', () => {
+    const constructing = {
+      ...stationBuilding('mining_docks', 5),
+      level: 0,
+      upgrade: { startedAt: 0, finishAt: 1 },
+    }
+    expect(buildingDrawW(constructing, rules, 1)).toBe(0)
+    expect(buildingDrawW(stationBuilding('trade_dock', 9), rules, 0)).toBe(0)
+  })
+
+  it('generates the stat at the level while supplied, the baseline while dry, nothing unbuilt', () => {
+    const reactor = stationBuilding('fusion_reactor', 1, 2)
+    expect(buildingGenerationW(reactor, station([reactor], { water: 1 }), rules)).toBe(153_600)
+    expect(buildingGenerationW(reactor, station([reactor], { water: 0 }), rules)).toBe(80_000)
+    const constructing = { ...reactor, level: 0, upgrade: { startedAt: 0, finishAt: 1 } }
+    expect(buildingGenerationW(constructing, station([constructing], { water: 1 }), rules)).toBe(0)
+    expect(buildingGenerationW(storageBuilding(2), station([], { water: 1 }), rules)).toBe(0)
+  })
+})
+
+describe('powerPermille', () => {
+  it('is 1000 when nothing draws, and rounds down below 1000', () => {
+    expect(powerPermille({ generationW: 0, demandW: 0 })).toBe(1000)
+    expect(powerPermille({ generationW: 0, demandW: 5 })).toBe(0)
+    expect(powerPermille({ generationW: 2, demandW: 3 })).toBe(666)
+    expect(powerPermille({ generationW: 300, demandW: 3 })).toBe(1000)
+  })
+})
+
+describe('the power factor changes exactly at the instants of the simulation', () => {
+  const reactor = stationBuilding('fusion_reactor', 1)
+  const factorAt = (state: StationState, at: number) =>
+    powerPermille(stationPowerBalance(simulateStation(state, START, at, rules).state, rules))
+
+  it('falls to the baseline at the dry instant, not a millisecond before', () => {
+    // A level 1 reactor with a rig away and two factories at work: 117 960 W of demand, which
+    // 120 000 W cover and the 80 000 W baseline does not.
+    const heavy = [
+      reactor,
+      storageBuilding(2, 1),
+      stationBuilding('mining_docks', 5, 10),
+      runningFactory('refinery', 7, 10, 'refine_coolant_cells'),
+      runningFactory('assembler', 8, 1, 'assemble_emergency_coolant_pack'),
+    ]
+    // 1 water burns for 1 000 000 / 50 = 20 000 ms.
+    const state = station(heavy, { water: 1 }, 1)
+    expect(stationPowerBalance(state, rules).demandW).toBe(2_000 + 46_045 + 49_915 + 20_000)
+    expect(factorAt(state, START + 19_999)).toBe(1000)
+    expect(factorAt(state, START + 20_000)).toBe(678)
+  })
+
+  it('rises with the draw of a cycle that starts and falls when it ends', () => {
+    const blueprint = rules.blueprints.get('refine_metal_plates')
+    const buildingRules = rules.factoryBuildings.get('refinery')
+    if (blueprint === undefined || buildingRules === undefined) {
+      throw new Error('the test rules lack Metal Plating')
+    }
+    const { durationMs } = factoryCycleParameters(blueprint, buildingRules, 1)
+    const placed = station(
+      [
+        reactor,
+        storageBuilding(2),
+        factoryBuilding('refinery', 7, 1, {
+          ...pendingJob('refine_metal_plates'),
+          targetCycles: 1,
+        }),
+      ],
+      { water: 100, metals: 10 },
+    )
+    const started = runStartPass(placed, rules).state
+    const demandAt = (at: number) =>
+      stationPowerBalance(simulateStation(started, START, at, rules).state, rules).demandW
+    expect(stationPowerBalance(placed, rules).demandW).toBe(7_000)
+    expect(stationPowerBalance(started, rules).demandW).toBe(18_000)
+    expect(demandAt(START + durationMs - 1)).toBe(18_000)
+    expect(demandAt(START + durationMs)).toBe(7_000)
+  })
+})
+
+describe('isLaunchUnderpowered (D34, ADR-0007, section 10)', () => {
+  const essentials = [
+    stationBuilding('fusion_reactor', 1),
+    storageBuilding(2),
+    stationBuilding('life_support', 3),
+    stationBuilding('scanner_survey', 4),
+    stationBuilding('mining_docks', 5),
+    stationBuilding('radiators', 6),
+  ]
+
+  it('counts every building but the factories, with the docks active', () => {
+    const state = station(
+      [...essentials, runningFactory('refinery', 7, 10, 'refine_coolant_cells')],
+      { water: 0 },
+    )
+    expect(essentialDemandWithNewRigW(state, rules)).toBe(2_000 + 6_000 + 4_000 + 18_000 + 3_000)
+  })
+
+  it('lets a dry reactor launch a rig, with the docks at their highest level', () => {
+    const dry = station(
+      essentials.map((building) =>
+        building.buildingType === 'mining_docks' ? { ...building, level: 10 } : building,
+      ),
+      { water: 0 },
+    )
+    expect(stationPowerBalance(dry, rules).generationW).toBe(80_000)
+    expect(essentialDemandWithNewRigW(dry, rules)).toBe(15_000 + 46_045)
+    expect(isLaunchUnderpowered(dry, rules)).toBe(false)
+    expect(
+      isLaunchUnderpowered({ ...dry, miningOperations: rigsAwayOperations(1, START) }, rules),
+    ).toBe(false)
+  })
+
+  it('refuses a launch when generation is below the essential demand', () => {
+    const noReactor = station(essentials.slice(1), { water: 100 })
+    expect(isLaunchUnderpowered(noReactor, rules)).toBe(true)
+
+    const weak: StationRules = {
+      ...rules,
+      power: {
+        ...rules.power,
+        buildings: new Map([
+          ...rules.power.buildings,
+          [
+            'fusion_reactor',
+            {
+              idleKw: 0,
+              role: {
+                kind: 'generator',
+                generation: { stat: 'power_generation_kw', base: 33, per_level_multiplier: 1.28 },
+                dryKw: 32.999,
+              },
+            },
+          ],
+        ]),
+      },
+    }
+    expect(isLaunchUnderpowered(station(essentials, { water: 1 }), weak)).toBe(false)
+    expect(isLaunchUnderpowered(station(essentials, { water: 0 }), weak)).toBe(true)
+  })
+
+  it('refuses nothing for power while launch_power_check is false', () => {
+    const unchecked: StationRules = { ...rules, power: { ...rules.power, launchPowerCheck: false } }
+    expect(isLaunchUnderpowered(station(essentials.slice(1), { water: 0 }), unchecked)).toBe(false)
+  })
+})

@@ -4,10 +4,10 @@ import {
   iconFieldsShape,
   idSchema,
   nonNegativeIntSchema,
+  nonNegativeNumberSchema,
   positiveIntSchema,
   positiveNumberSchema,
   reportDuplicates,
-  resourceAmountMapSchema,
   resourceQuantityMapSchema,
   textSchema,
 } from './common.js'
@@ -66,11 +66,22 @@ export const upgradeCurveSchema = z.strictObject({
   time_multiplier_per_level: levelMultiplierSchema,
 })
 
-/** Power draw in kW. A negative value is generation. Not simulated yet. */
+/**
+ * Power draw in kW (ADR-0007, section 4). Every value is zero or more: generation is the stat that
+ * `station_constraints.power_generation_stat` names, not a negative draw. Which keys a building
+ * has depends on its role, which the reference rule `building-power-keys-match-role` checks:
+ *
+ * - every building has `idle_kw`, the draw of its idle state;
+ * - a factory (a building that runs blueprints) has `active_kw_scale_per_level`, which scales the
+ *   `base_power_kw` of the running blueprint, and no `active_kw`;
+ * - a rig dock (a building with `operational_rules.rig`) has both: it draws
+ *   `active_kw * active_kw_scale_per_level ^ (level - 1)` while a rig is away;
+ * - a generator and every other building have neither.
+ */
 export const powerRulesSchema = z.strictObject({
-  idle_kw: z.number(),
-  active_kw: z.number(),
-  active_kw_scale_per_level: positiveNumberSchema,
+  idle_kw: nonNegativeNumberSchema,
+  active_kw: nonNegativeNumberSchema.optional(),
+  active_kw_scale_per_level: positiveNumberSchema.optional(),
 })
 
 /** Heat in heat-units per second. A negative value is dissipation. Not simulated yet. */
@@ -87,9 +98,52 @@ export const rigRulesSchema = z.strictObject({
   mining_speed_units_per_min: positiveNumberSchema,
 })
 
+/** Thousandths of a unit in one unit: a consumption rate is a whole number of them per second. */
+export const THOUSANDTHS_PER_UNIT = 1000
+
+/**
+ * How far a rate in thousandths may lie from a whole number and still count as that whole number.
+ * A decimal such as `0.03` has no exact binary form, so its product with
+ * {@link THOUSANDTHS_PER_UNIT} can miss the whole number by a tiny amount.
+ */
+const WHOLE_THOUSANDTHS_TOLERANCE = 1e-9
+
+/**
+ * Whether a rate per second is a whole number of thousandths of a unit, such as `0.05` and unlike
+ * `0.0005`. Such a rate burns a whole number of millionths of a unit per millisecond, which the
+ * consumption remainder counts exactly (ADR-0007, section 6).
+ *
+ * @param ratePerSec Units per second.
+ * @returns `true` when `ratePerSec * 1000` is a whole number.
+ */
+export function isWholeThousandths(ratePerSec: number): boolean {
+  const thousandths = ratePerSec * THOUSANDTHS_PER_UNIT
+  return Math.abs(thousandths - Math.round(thousandths)) <= WHOLE_THOUSANDTHS_TOLERANCE
+}
+
+/**
+ * Continuous upkeep: resource id to units burned per second, each a positive whole number of
+ * thousandths of a unit.
+ */
+export const consumptionRateMapSchema = z.record(
+  idSchema,
+  positiveNumberSchema.refine(
+    isWholeThousandths,
+    'must be a whole number of thousandths of a unit per second (a multiple of 0.001)',
+  ),
+)
+
 export const operationalRulesSchema = z.strictObject({
-  /** Upkeep in units per second while the building runs. Not simulated yet. */
-  consumes_per_sec: resourceAmountMapSchema.optional(),
+  /**
+   * Continuous upkeep (ADR-0007, section 6): every built building burns these resources at a
+   * constant rate, whatever its load, until one runs out. Read by the station simulation.
+   */
+  consumes_per_sec: consumptionRateMapSchema.optional(),
+  /**
+   * The power a generator gives while a resource it consumes has run out, in kW: the baseline of
+   * decision D17 (ADR-0007, section 4). Only a generator has it, which the reference rules check.
+   */
+  dry_power_kw: nonNegativeNumberSchema.optional(),
   rig: rigRulesSchema.optional(),
 })
 
@@ -162,9 +216,9 @@ export const buildingDefaultsSchema = z.strictObject({
 })
 
 /**
- * The station-wide constraint rules of ADR-0007 (section 11). Each key names a building
+ * The station-wide constraint rules of ADR-0007 (section 11). The `_stat` keys name a building
  * `level_scaling` stat, the way `asteroids.json` names `rig_slot_stat`, so no building id is written
- * in code. Roadmap items `P4-03` and `P4-04` add the power and heat keys.
+ * in code. Roadmap item `P4-04` adds the heat keys.
  */
 export const stationConstraintsSchema = z.strictObject({
   /**
@@ -173,6 +227,20 @@ export const stationConstraintsSchema = z.strictObject({
    * building that scales it has none.
    */
   storage_capacity_stat: idSchema,
+  /**
+   * The stat that gives a station its power generation, in kW, while the building that scales it
+   * is supplied with what it consumes (ADR-0007, section 4). A building that scales it is a
+   * generator.
+   */
+  power_generation_stat: idSchema,
+  /**
+   * Whether a mining launch is refused with `insufficient_power` when the station's generation is
+   * below the demand of its buildings other than the factories, with the new rig away (decision
+   * D34, ADR-0007, section 10). While it is true, the reference rules also check that the dry
+   * baseline of every generator covers that demand. The balancing pass (roadmap item `P7-12`)
+   * decides its value.
+   */
+  launch_power_check: z.boolean(),
 })
 
 /** Schema of `gameconfig/buildings.json`: station building definitions and scaling. */

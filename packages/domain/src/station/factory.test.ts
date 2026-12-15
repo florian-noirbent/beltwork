@@ -36,9 +36,11 @@ function stationWithJob(
     id: 'station-1',
     playerId: 'player-1',
     position: { x: 0, y: 0 },
+    miningOperations: [],
     lastSimulatedAt: 1_000,
     buildings: [factoryBuilding(buildingType, 3, 2, job)],
     inventory: quantityMap([['metals', 50]]),
+    consumptionRemainders: new Map(),
   }
   return state
 }

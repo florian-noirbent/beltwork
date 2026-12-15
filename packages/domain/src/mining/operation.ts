@@ -18,7 +18,8 @@ export type MiningPhase = (typeof MINING_PHASES)[number]
  *   units.
  * - `destination_occupied`: it arrived while another rig was mining the asteroid. No transition
  *   gives this reason since roadmap item `P5-08` let several rigs work one asteroid. It stays in
- *   the list because a return event queued before that change may still carry it.
+ *   the list because a rig sent home before that change may still carry it: the migration of
+ *   roadmap item `P5-09` copied the reason of each queued return event onto its operation.
  * - `destination_depleted`: it arrived with nothing to mine. Since `P5-08` only an operation
  *   launched before that change, which reserved nothing, can arrive so.
  */
@@ -57,14 +58,21 @@ export interface MiningRig {
  *
  * The operation changes only through the transitions of `transitions.ts`, each a pure function
  * that returns a new operation: `launchMiningOperation` creates it, `arriveAtAsteroid`,
- * `completeMining` and `returnHome` end its phases at their finish, and `recallMiningOperation`
- * turns it home on a player's command.
+ * `completeMining` and `returnHome` end its phases at their finish (`endDueMiningPhases` applies
+ * them for the station simulation), and `recallMiningOperation` turns it home on a player's
+ * command.
  */
 export interface MiningOperation {
   /** Operation id. The launch receives it from its caller. */
   readonly id: string
   /** Asteroid the rig is sent to. */
   readonly asteroidId: string
+  /**
+   * Template of the asteroid (`asteroids.json`), whose composition splits the cargo into resources
+   * at the return. An asteroid never changes its template, so it is read with the operation, and
+   * the return reads no shared row.
+   */
+  readonly asteroidTemplateId: string
   /** Current phase. */
   readonly phase: MiningPhase
   /** Instant of the launch. */
@@ -95,6 +103,13 @@ export interface MiningOperation {
    * lowers this to `quantity`, so the units an operation holds are always `quantityTarget`.
    */
   readonly quantityTarget: number
+  /**
+   * Why the rig flies home by itself, set by the transition that sent it home (`arriveAtAsteroid`
+   * or `completeMining`) and read by `returnHome` for the journal. `null` while the rig flies out
+   * or mines, and after a recall. It lives on the operation, not on an event, so that the return
+   * can be applied by the station simulation at any later settle (roadmap item `P5-09`).
+   */
+  readonly returnReason: MiningReturnReason | null
   /** Units the player's last scan saw on the asteroid at launch, or `null` without a scan. */
   readonly estimatedAsteroidRemainingUnits: number | null
   /**
@@ -117,8 +132,8 @@ export function isMiningOperationActive(operation: MiningOperation): boolean {
 /**
  * The instant at which an operation changes by itself: the end of its current phase, at which
  * `arriveAtAsteroid`, `completeMining` or `returnHome` (for the phases in that order) applies.
- * Roadmap item `P5-09` makes mining a term of the station simulation, whose `nextChangeAt` is the
- * earliest of these instants over the station's operations.
+ * The mining term of the station simulation reports the earliest of these instants over the
+ * station's operations.
  *
  * @param operation A mining operation.
  * @returns The phase's `phaseFinishAt`, or `null` for a completed operation or one stored without
@@ -155,8 +170,9 @@ function assertUnits(operation: MiningOperation, value: number | null, name: str
  * every transition returns an operation that keeps them.
  *
  * The invariants: the phase is one of `MINING_PHASES`; the instants are whole milliseconds; the
- * flight time and the quantities are whole numbers of at least zero; the units mined never exceed the target; and a
- * completed operation is in the phase `returning`.
+ * flight time and the quantities are whole numbers of at least zero; the units mined never exceed
+ * the target; a completed operation is in the phase `returning`; and the return reason is one of
+ * `MINING_RETURN_REASONS`, or `null`, and only an operation in the phase `returning` has one.
  *
  * @param operation The operation to check.
  * @throws DomainError `invalid_mining_operation` naming the first invariant that does not hold.
@@ -187,5 +203,16 @@ export function assertMiningOperation(operation: MiningOperation): void {
   }
   if (operation.completedAt !== null && operation.phase !== 'returning') {
     throw invalidOperation(operation, `completed in phase ${operation.phase}, not returning`)
+  }
+  if (operation.returnReason !== null) {
+    if (!(MINING_RETURN_REASONS as readonly string[]).includes(operation.returnReason)) {
+      throw invalidOperation(operation, `unknown return reason ${String(operation.returnReason)}`)
+    }
+    if (operation.phase !== 'returning') {
+      throw invalidOperation(
+        operation,
+        `has the return reason ${operation.returnReason} in phase ${operation.phase}`,
+      )
+    }
   }
 }

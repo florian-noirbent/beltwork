@@ -43,10 +43,9 @@ function needsStartPass(state: StationState, rules: StationRules): boolean {
  *
  * The simulation runs it at every instant that any term reports, so a blocked job tries again at
  * every later change of the station. A `storage_full` job starts at the first instant at which
- * the station is no longer over capacity: a storage level that completes, or a command that lowers
- * the use or raises the capacity, since every command runs the start pass. No term changes the use
- * between instants until roadmap item `P4-03` burns water and adds the instant at which burning
- * brings the station to capacity (ADR-0007, section 8).
+ * the station is no longer over capacity: a storage level that completes, the instant at which
+ * burning brings the station to capacity, which the water term reports (ADR-0007, section 8), or
+ * a command that lowers the use or raises the capacity, since every command runs the start pass.
  *
  * It reports no instant of its own, except the station's
  * `lastSimulatedAt` when a job waits for it there: a new job that a command placed without running

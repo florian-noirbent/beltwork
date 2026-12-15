@@ -1,5 +1,10 @@
 import type { ActiveMiningOperation } from '@beltwork/contracts'
-import { miningRigCapacityForLevel, toQuantity, type StationState } from '@beltwork/domain'
+import {
+  miningRigCapacityForLevel,
+  toQuantity,
+  type FactoryJob,
+  type StationState,
+} from '@beltwork/domain'
 import { describe, expect, it } from 'vitest'
 import { testGameConfig } from '../test/testGameConfig.js'
 import {
@@ -14,6 +19,7 @@ const station: StationState = {
   id: 'station-1',
   playerId: 'player-1',
   position: { x: 7, y: -3 },
+  miningOperations: [],
   lastSimulatedAt: Date.parse('2026-03-11T18:00:00.000Z'),
   buildings: [
     { id: 'b-1', buildingType: 'mining_docks', slotIndex: 2, level: 3, upgrade: null, job: null },
@@ -36,6 +42,7 @@ const station: StationState = {
     ['metal_plates', toQuantity(0)],
     ['Zinc', toQuantity(2)],
   ]),
+  consumptionRemainders: new Map(),
 }
 
 const operation: ActiveMiningOperation = {
@@ -110,6 +117,7 @@ describe('toStationSnapshot', () => {
           status: 'idle',
           upgrade_finish_at: null,
           slot_index: 2,
+          factory_job: null,
         },
         {
           id: 'b-2',
@@ -118,6 +126,7 @@ describe('toStationSnapshot', () => {
           status: 'upgrading',
           upgrade_finish_at: '2026-03-11T18:00:30.000Z',
           slot_index: 5,
+          factory_job: null,
         },
       ],
       mining_rig_capacity: miningRigCapacityForLevel(3, rigSlotScaling),
@@ -194,11 +203,84 @@ describe('toStationSnapshot', () => {
       status: 'constructing',
       upgrade_finish_at: '2026-03-11T18:05:00.000Z',
       slot_index: 2,
+      factory_job: null,
     })
     expect(snapshot.mining_rig_capacity).toBe(0)
     expect(snapshot.buildable_buildings.map((building) => building.id)).not.toContain(
       'mining_docks',
     )
+  })
+
+  describe('factory jobs', () => {
+    const fields = {
+      blueprintId: 'refine_metal_plates',
+      targetCycles: 4,
+      cyclesCompleted: 1,
+      outputRemainders: new Map([['metal_plates', 200]]),
+    }
+
+    function jobOfRefinery(job: FactoryJob) {
+      const withJob: StationState = {
+        ...station,
+        buildings: station.buildings.map((building) =>
+          building.buildingType === 'refinery' ? { ...building, job } : building,
+        ),
+      }
+      return toStationSnapshot(withJob, context).buildings[1]?.factory_job
+    }
+
+    it('shows a running job with its cycle', () => {
+      const startedAt = Date.parse('2026-03-11T18:00:00.000Z')
+
+      expect(
+        jobOfRefinery({
+          ...fields,
+          status: 'running',
+          cycle: { startedAt, durationMs: 47_832, outputPermille: 1040 },
+        }),
+      ).toEqual({
+        blueprint_id: 'refine_metal_plates',
+        status: 'running',
+        blocked_reason: null,
+        target_cycles: 4,
+        cycles_completed: 1,
+        cycle_started_at: '2026-03-11T18:00:00.000Z',
+        cycle_finish_at: '2026-03-11T18:00:47.832Z',
+      })
+    })
+
+    it('shows a blocked continuous job with its reason and no cycle', () => {
+      expect(
+        jobOfRefinery({
+          ...fields,
+          targetCycles: null,
+          status: 'blocked',
+          blockedReason: 'storage_full',
+        }),
+      ).toEqual({
+        blueprint_id: 'refine_metal_plates',
+        status: 'blocked',
+        blocked_reason: 'storage_full',
+        target_cycles: null,
+        cycles_completed: 1,
+        cycle_started_at: null,
+        cycle_finish_at: null,
+      })
+    })
+
+    it('shows a completed job', () => {
+      expect(jobOfRefinery({ ...fields, cyclesCompleted: 4, status: 'completed' })).toMatchObject({
+        status: 'completed',
+        cycles_completed: 4,
+        target_cycles: 4,
+      })
+    })
+
+    it('refuses a pending job, which a saved station never holds', () => {
+      expect(() => jobOfRefinery({ ...fields, status: 'pending' })).toThrow(
+        'has not been through the start pass',
+      )
+    })
   })
 
   it('maps an empty station', () => {

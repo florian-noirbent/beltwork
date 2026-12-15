@@ -21,6 +21,11 @@ const T0 = TEST_CLOCK_START.getTime()
 const LIFE_SUPPORT_COST = { metals: 35, conductors: 20, water: 80 }
 const LIFE_SUPPORT_DURATION_MS = 140_000
 const STARTING_KIT = { carbon_materials: 15, conductors: 25, metals: 50, water: 100 }
+/**
+ * How long built life support takes to burn the 20 water the build leaves, at 0.03 units per
+ * second (`operational_rules.consumes_per_sec`, ADR-0007, section 6): 666 666.67 ms, rounded up.
+ */
+const LIFE_SUPPORT_DRY_AFTER_MS = 666_667
 
 type Pilot = {
   app: FastifyInstance
@@ -135,6 +140,7 @@ describe('POST /v1/station/buildings', () => {
           status: 'constructing',
           upgrade_finish_at: finishAt.toISOString(),
           slot_index: 3,
+          factory_job: null,
         },
       ])
       expect(inventoryOf(station)).toEqual(minus(STARTING_KIT, LIFE_SUPPORT_COST))
@@ -199,7 +205,10 @@ describe('POST /v1/station/buildings', () => {
           metadata_json: { building_type: 'life_support', level: 1 },
         },
       ])
-      expect(await wakeDueAt(pilot.stationId)).toEqual([])
+      // The construction's wake is used; the next is the instant life support runs dry.
+      expect(await wakeDueAt(pilot.stationId)).toEqual([
+        new Date(finishAt.getTime() + LIFE_SUPPORT_DRY_AFTER_MS),
+      ])
       // The refinery requires life support at level 1, which the station now meets.
       expect(
         station.buildable_buildings.find((building) => building.id === 'refinery')

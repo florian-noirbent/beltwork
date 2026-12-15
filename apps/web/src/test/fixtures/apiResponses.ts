@@ -94,6 +94,7 @@ export const buildStationBuilding = fixtureBuilder(stationBuildingSchema, {
   status: 'idle',
   upgrade_finish_at: null,
   slot_index: 1,
+  factory_job: null,
 })
 
 /** A building the station can build at once: no unmet prerequisite. */

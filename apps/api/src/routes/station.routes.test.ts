@@ -153,6 +153,7 @@ describe('station routes', () => {
           status: 'upgrading',
           upgrade_finish_at: anyString,
           slot_index: 2,
+          factory_job: null,
         },
       ])
 
@@ -274,6 +275,7 @@ describe('station routes', () => {
           status: 'idle',
           upgrade_finish_at: null,
           slot_index: 2,
+          factory_job: null,
         },
       ])
 

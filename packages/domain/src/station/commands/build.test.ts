@@ -46,6 +46,8 @@ const station: StationState = {
     ['carbon_materials', 25],
     ['water', 7],
   ]),
+  consumptionRemainders: new Map(),
+  miningOperations: [],
 }
 
 const reactorOrder = {

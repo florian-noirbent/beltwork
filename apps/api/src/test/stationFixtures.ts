@@ -10,6 +10,12 @@ import { stationBuildings, stationInventory } from '../db/schema.js'
 export const TEST_STORAGE_SLOT = 2
 
 /**
+ * The slot that {@link buildReactor} uses by default: free in every test that places mining docks
+ * in slot 1 and storage in slot 2.
+ */
+export const TEST_REACTOR_SLOT = 3
+
+/**
  * Reads the id of the station of a session through `GET /v1/station`, which also creates the
  * station of a new player.
  *
@@ -110,4 +116,37 @@ export async function setStationInventory(
         set: { amount },
       })
   }
+}
+
+/**
+ * Places a built fusion reactor on the station of a session ({@link placeBuilding}). A station
+ * without a generator generates no power, so while `station_constraints.launch_power_check` is on a
+ * mining launch is refused with `insufficient_power` (ADR-0007, section 10). The reactor burns the
+ * water of the starting kit, 0.05 units per second, and gives its dry baseline once the water is
+ * gone, which carries a launch too.
+ *
+ * @param app The test server.
+ * @param cookie The session cookie pair of the player.
+ * @param slotIndex The slot to place it in.
+ */
+export async function buildReactor(
+  app: FastifyInstance,
+  cookie: string,
+  slotIndex: number = TEST_REACTOR_SLOT,
+): Promise<void> {
+  await placeBuilding(app, cookie, 'fusion_reactor', slotIndex)
+}
+
+/**
+ * Places what a new station needs before its first mining launch besides the docks: built storage,
+ * for the room of the starting kit, and a built reactor, for the power of the docks. Tests that
+ * launch a rig call it first. It places them directly ({@link placeBuilding}) rather than through
+ * the build route, which charges a cost and takes construction time.
+ *
+ * @param app The test server.
+ * @param cookie The session cookie pair of the player.
+ */
+export async function buildLaunchSupport(app: FastifyInstance, cookie: string): Promise<void> {
+  await buildStorage(app, cookie)
+  await buildReactor(app, cookie)
 }

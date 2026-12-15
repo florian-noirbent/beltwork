@@ -1,3 +1,5 @@
+import type { MiningJournalEntry } from '../mining/journal.js'
+
 /**
  * A building finished an upgrade and reached its next level.
  */
@@ -31,6 +33,8 @@ export interface BuildingConstructionCompletedEntry {
  * Something that happened to a station by itself while it was simulated, for the player's journal.
  * The domain says what happened and when; the application turns an entry into a journal row (event
  * type, display text in the player's catalog terms, metadata). Each term of the simulation that
- * writes to the journal adds its own entry kind here.
+ * writes to the journal adds its own entry kind here: the construction and upgrade completions, and the mining phase
+ * end with the arrival and the return of a rig (`MiningJournalEntry`).
  */
-export type StationJournalEntry = BuildingConstructionCompletedEntry | BuildingUpgradeCompletedEntry
+export type StationJournalEntry =
+  BuildingConstructionCompletedEntry | BuildingUpgradeCompletedEntry | MiningJournalEntry

@@ -1,0 +1,616 @@
+import type { StationSnapshotResponse } from '@beltwork/contracts'
+import { simulateStation, type StationState } from '@beltwork/domain'
+import { and, eq } from 'drizzle-orm'
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify'
+import { describe, expect, it } from 'vitest'
+import { db, pool } from '../db/client.js'
+import { asteroid, domainEvents, factoryJobs, stationInventory } from '../db/schema.js'
+import { processDueDomainEventsOnce } from '../services/domain-events.service.js'
+import { STATION_WAKE_EVENT_TYPE } from '../application/ports/station-wake-schedule.js'
+import type { AppServices } from '../types/api.js'
+import { getSessionCookiePair } from '../test/sessionCookie.js'
+import { buildReactor, buildStorage, insertBuilding } from '../test/stationFixtures.js'
+import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
+import { clearTestDatabase } from '../test/testDatabase.js'
+import { testGameConfig } from '../test/testGameConfig.js'
+import { buildTestServerWithServices } from '../test/testServer.js'
+
+/**
+ * The production commands (roadmap item `P3-04`, ADR-0006, section 7):
+ * `PUT /v1/station/buildings/:buildingId/production` starts a job and
+ * `DELETE /v1/station/buildings/:buildingId/production` stops it. Every station built here has
+ * storage, so its starting kit is within capacity (ADR-0007, section 8).
+ */
+
+const runDbTests = process.env.RUN_DB_TESTS === '1'
+
+const HOUR_MS = 3_600_000
+const START_MS = TEST_CLOCK_START.getTime()
+const REFINERY_SLOT = 3
+const ASSEMBLER_SLOT = 4
+const unknownUuid = '00000000-0000-4000-8000-0000000000ff'
+
+type Pilot = { cookie: string; stationId: string }
+
+type TestApp = { app: FastifyInstance; services: AppServices; clock: TestClock }
+
+function buildApp(): TestApp {
+  const clock = createTestClock()
+  const { app, services } = buildTestServerWithServices({ checkReadiness: async () => {}, clock })
+  return { app, services, clock }
+}
+
+async function startPilot(app: FastifyInstance): Promise<Pilot> {
+  const started = await app.inject({ method: 'POST', url: '/v1/session/start-now' })
+  const cookie = getSessionCookiePair(started.headers['set-cookie'])
+  const station = await app.inject({ method: 'GET', url: '/v1/station', headers: { cookie } })
+  return { cookie, stationId: station.json<StationSnapshotResponse>().id }
+}
+
+/**
+ * Places a built building at level 1 and returns its id. It skips the build command, which
+ * charges a cost and takes construction time (`routes/station-build.routes.test.ts`).
+ */
+async function place(pilot: Pilot, buildingType: string, slotIndex: number): Promise<string> {
+  return insertBuilding(pilot.stationId, buildingType, slotIndex)
+}
+
+/** A pilot with storage and a refinery at level 1, holding the starting kit (50 metals). */
+async function refineryPilot(app: FastifyInstance): Promise<Pilot & { refineryId: string }> {
+  const pilot = await startPilot(app)
+  await buildStorage(app, pilot.cookie)
+  return { ...pilot, refineryId: await place(pilot, 'refinery', REFINERY_SLOT) }
+}
+
+function startProduction(
+  app: FastifyInstance,
+  pilot: Pilot,
+  buildingId: string,
+  payload: Record<string, unknown>,
+  idempotencyKey?: string,
+): Promise<LightMyRequestResponse> {
+  return app.inject({
+    method: 'PUT',
+    url: `/v1/station/buildings/${buildingId}/production`,
+    headers: {
+      cookie: pilot.cookie,
+      ...(idempotencyKey === undefined ? {} : { 'idempotency-key': idempotencyKey }),
+    },
+    payload,
+  })
+}
+
+function stopProduction(
+  app: FastifyInstance,
+  pilot: Pilot,
+  buildingId: string,
+): Promise<LightMyRequestResponse> {
+  return app.inject({
+    method: 'DELETE',
+    url: `/v1/station/buildings/${buildingId}/production`,
+    headers: { cookie: pilot.cookie },
+  })
+}
+
+async function readStation(app: FastifyInstance, pilot: Pilot): Promise<StationSnapshotResponse> {
+  const response = await app.inject({
+    method: 'GET',
+    url: '/v1/station',
+    headers: { cookie: pilot.cookie },
+  })
+  expect(response.statusCode).toBe(200)
+  return response.json<StationSnapshotResponse>()
+}
+
+function amountOf(snapshot: StationSnapshotResponse, resourceKey: string): number | undefined {
+  return snapshot.inventory.find((line) => line.resource_key === resourceKey)?.amount
+}
+
+function jobOf(snapshot: StationSnapshotResponse, buildingId: string) {
+  return snapshot.buildings.find((building) => building.id === buildingId)?.factory_job
+}
+
+/** Sets the amount the station holds of a resource, adding its row when there is none. */
+async function setAmount(pilot: Pilot, resourceKey: string, amount: number): Promise<void> {
+  await db
+    .insert(stationInventory)
+    .values({ stationId: pilot.stationId, resourceKey, amount })
+    .onConflictDoUpdate({
+      target: [stationInventory.stationId, stationInventory.resourceKey],
+      set: { amount },
+    })
+}
+
+/** Loads the station aggregate as the repository stores it. */
+function loadStation(services: AppServices, stationId: string): Promise<StationState | null> {
+  return services.db.transaction((tx) => services.stationRepository.load(tx, stationId))
+}
+
+describe('production routes', () => {
+  it.runIf(runDbTests)(
+    'starts a continuous job that runs at once, and shows its cycle in the snapshot',
+    async () => {
+      await clearTestDatabase()
+      const { app } = buildApp()
+      const pilot = await refineryPilot(app)
+
+      const response = await startProduction(app, pilot, pilot.refineryId, {
+        blueprint_id: 'refine_metal_plates',
+        mode: 'continuous',
+      })
+
+      expect(response.statusCode, response.body).toBe(200)
+      const snapshot = response.json<StationSnapshotResponse>()
+      // Level 1: a speed of 1, so the cycle lasts the blueprint's 60 seconds.
+      expect(jobOf(snapshot, pilot.refineryId)).toEqual({
+        blueprint_id: 'refine_metal_plates',
+        status: 'running',
+        blocked_reason: null,
+        target_cycles: null,
+        cycles_completed: 0,
+        cycle_started_at: TEST_CLOCK_START.toISOString(),
+        cycle_finish_at: new Date(START_MS + 60_000).toISOString(),
+      })
+      expect(amountOf(snapshot, 'metals')).toBe(40)
+      expect(await readStation(app, pilot)).toEqual(snapshot)
+    },
+  )
+
+  it.runIf(runDbTests)(
+    'starts a batch without its inputs as blocked, and never refuses it for them',
+    async () => {
+      await clearTestDatabase()
+      const { app } = buildApp()
+      const pilot = await refineryPilot(app)
+      await setAmount(pilot, 'conductors', 0)
+
+      const response = await startProduction(app, pilot, pilot.refineryId, {
+        blueprint_id: 'refine_wire_spools',
+        mode: 'batch',
+        batch_count: 3,
+      })
+
+      expect(response.statusCode, response.body).toBe(200)
+      expect(jobOf(response.json<StationSnapshotResponse>(), pilot.refineryId)).toEqual({
+        blueprint_id: 'refine_wire_spools',
+        status: 'blocked',
+        blocked_reason: 'missing_inputs',
+        target_cycles: 3,
+        cycles_completed: 0,
+        cycle_started_at: null,
+        cycle_finish_at: null,
+      })
+    },
+  )
+
+  it.runIf(runDbTests)(
+    'replaces a running job, returning the inputs of its cycle, and keeps one row per building',
+    async () => {
+      await clearTestDatabase()
+      const { app, clock } = buildApp()
+      const pilot = await refineryPilot(app)
+      await startProduction(app, pilot, pilot.refineryId, {
+        blueprint_id: 'refine_metal_plates',
+        mode: 'continuous',
+      })
+      clock.advance(30_000)
+
+      const response = await startProduction(app, pilot, pilot.refineryId, {
+        blueprint_id: 'refine_polymer_parts',
+        mode: 'batch',
+        batch_count: 1,
+      })
+
+      expect(response.statusCode, response.body).toBe(200)
+      const snapshot = response.json<StationSnapshotResponse>()
+      expect(jobOf(snapshot, pilot.refineryId)).toMatchObject({
+        blueprint_id: 'refine_polymer_parts',
+        status: 'running',
+        target_cycles: 1,
+        cycle_started_at: new Date(START_MS + 30_000).toISOString(),
+      })
+      expect(amountOf(snapshot, 'metals')).toBe(50)
+      expect(amountOf(snapshot, 'carbon_materials')).toBe(5)
+      expect(amountOf(snapshot, 'metal_plates') ?? 0).toBe(0)
+      const rows = await db
+        .select({ id: factoryJobs.id })
+        .from(factoryJobs)
+        .where(eq(factoryJobs.stationId, pilot.stationId))
+      expect(rows).toHaveLength(1)
+    },
+  )
+
+  it.runIf(runDbTests)(
+    'stops a running job: its inputs come back, its outputs are not produced, its row goes',
+    async () => {
+      await clearTestDatabase()
+      const { app, clock } = buildApp()
+      const pilot = await refineryPilot(app)
+      await startProduction(app, pilot, pilot.refineryId, {
+        blueprint_id: 'refine_metal_plates',
+        mode: 'continuous',
+      })
+      clock.advance(90_000)
+
+      const response = await stopProduction(app, pilot, pilot.refineryId)
+
+      expect(response.statusCode, response.body).toBe(200)
+      const snapshot = response.json<StationSnapshotResponse>()
+      expect(jobOf(snapshot, pilot.refineryId)).toBeNull()
+      // One cycle completed (10 metals into 6 plates); the second one was running and is undone.
+      expect(amountOf(snapshot, 'metals')).toBe(40)
+      expect(amountOf(snapshot, 'metal_plates')).toBe(6)
+      const rows = await db
+        .select({ id: factoryJobs.id })
+        .from(factoryJobs)
+        .where(eq(factoryJobs.stationId, pilot.stationId))
+      expect(rows).toEqual([])
+
+      const again = await stopProduction(app, pilot, pilot.refineryId)
+      expect(again.statusCode).toBe(404)
+      expect(again.json()).toEqual({ error: 'factory_job_not_found' })
+    },
+  )
+
+  it.runIf(runDbTests)('clears a completed batch', async () => {
+    await clearTestDatabase()
+    const { app, clock } = buildApp()
+    const pilot = await refineryPilot(app)
+    await startProduction(app, pilot, pilot.refineryId, {
+      blueprint_id: 'refine_metal_plates',
+      mode: 'batch',
+      batch_count: 2,
+    })
+    clock.advance(2 * 60_000)
+    expect(jobOf(await readStation(app, pilot), pilot.refineryId)?.status).toBe('completed')
+
+    const response = await stopProduction(app, pilot, pilot.refineryId)
+
+    expect(response.statusCode, response.body).toBe(200)
+    const snapshot = response.json<StationSnapshotResponse>()
+    expect(jobOf(snapshot, pilot.refineryId)).toBeNull()
+    expect(amountOf(snapshot, 'metals')).toBe(30)
+    expect(amountOf(snapshot, 'metal_plates')).toBe(12)
+  })
+
+  it.runIf(runDbTests)(
+    'gives the inputs of a stopped cycle to a blocked job in the same command',
+    async () => {
+      await clearTestDatabase()
+      const { app, clock } = buildApp()
+      const pilot = await refineryPilot(app)
+      const assemblerId = await place(pilot, 'assembler', ASSEMBLER_SLOT)
+      // Only enough water for one of the two jobs. The refinery reaches level 2 for coolant cells.
+      await setAmount(pilot, 'water', 14)
+      await setAmount(pilot, 'polymer_parts', 6)
+      await app.inject({
+        method: 'PATCH',
+        url: `/v1/station/buildings/${pilot.refineryId}`,
+        headers: { cookie: pilot.cookie },
+        payload: { action: 'upgrade' },
+      })
+      clock.advance(60_000)
+      await startProduction(app, pilot, pilot.refineryId, {
+        blueprint_id: 'refine_coolant_cells',
+        mode: 'continuous',
+      })
+      const blocked = await startProduction(app, pilot, assemblerId, {
+        blueprint_id: 'assemble_emergency_coolant_pack',
+        mode: 'continuous',
+      })
+      expect(jobOf(blocked.json<StationSnapshotResponse>(), assemblerId)?.status).toBe('blocked')
+      clock.advance(1_000)
+
+      const response = await stopProduction(app, pilot, pilot.refineryId)
+
+      expect(response.statusCode, response.body).toBe(200)
+      const snapshot = response.json<StationSnapshotResponse>()
+      expect(jobOf(snapshot, assemblerId)).toMatchObject({
+        status: 'running',
+        cycle_started_at: new Date(START_MS + 61_000).toISOString(),
+      })
+      expect(amountOf(snapshot, 'water')).toBe(4)
+    },
+  )
+
+  it.runIf(runDbTests)(
+    'settles 8 hours offline to the domain result, with the worker stopped',
+    async () => {
+      await clearTestDatabase()
+      const { app, services, clock } = buildApp()
+      const pilot = await refineryPilot(app)
+      const assemblerId = await place(pilot, 'assembler', ASSEMBLER_SLOT)
+      // Carbon for 250 refinery cycles (about 4.3 hours), feeding a batch of 60 coolant packs.
+      await setAmount(pilot, 'carbon_materials', 2_500)
+      await setAmount(pilot, 'water', 1_000)
+      await startProduction(app, pilot, pilot.refineryId, {
+        blueprint_id: 'refine_polymer_parts',
+        mode: 'continuous',
+      })
+      await startProduction(app, pilot, assemblerId, {
+        blueprint_id: 'assemble_emergency_coolant_pack',
+        mode: 'batch',
+        batch_count: 60,
+      })
+      const started = await loadStation(services, pilot.stationId)
+      if (!started) {
+        throw new Error('no station')
+      }
+      const expected = simulateStation(
+        started,
+        started.lastSimulatedAt,
+        started.lastSimulatedAt + 8 * HOUR_MS,
+        testGameConfig.stationRules,
+      ).state
+
+      // No event is processed: the read settles the station on its own.
+      clock.advance(8 * HOUR_MS)
+      const snapshot = await readStation(app, pilot)
+
+      expect(new Map(snapshot.inventory.map((line) => [line.resource_key, line.amount]))).toEqual(
+        new Map(expected.inventory),
+      )
+      expect(jobOf(snapshot, pilot.refineryId)).toMatchObject({
+        status: 'blocked',
+        blocked_reason: 'missing_inputs',
+        cycles_completed: 250,
+      })
+      expect(jobOf(snapshot, assemblerId)).toMatchObject({
+        status: 'completed',
+        cycles_completed: 60,
+      })
+      expect(amountOf(snapshot, 'coolant_cells')).toBe(300)
+      expect(amountOf(snapshot, 'polymer_parts')).toBe(250 * 7 - 60 * 6)
+      expect(await loadStation(services, pilot.stationId)).toEqual({
+        ...expected,
+        lastSimulatedAt: START_MS + 8 * HOUR_MS,
+      })
+    },
+  )
+
+  it.runIf(runDbTests)(
+    'moves the wake row to the end of the first cycle when a job starts',
+    async () => {
+      await clearTestDatabase()
+      const { app } = buildApp()
+      const pilot = await refineryPilot(app)
+
+      await startProduction(app, pilot, pilot.refineryId, {
+        blueprint_id: 'refine_metal_plates',
+        mode: 'continuous',
+      })
+
+      const wakes = await db
+        .select({ dueAt: domainEvents.dueAt })
+        .from(domainEvents)
+        .where(
+          and(
+            eq(domainEvents.stationId, pilot.stationId),
+            eq(domainEvents.eventType, STATION_WAKE_EVENT_TYPE),
+          ),
+        )
+      expect(wakes).toEqual([{ dueAt: new Date(START_MS + 60_000) }])
+    },
+  )
+
+  it.runIf(runDbTests)(
+    'runs a start once for an idempotency key, and answers the stored snapshot again',
+    async () => {
+      await clearTestDatabase()
+      const { app, clock } = buildApp()
+      const pilot = await refineryPilot(app)
+      const payload = { blueprint_id: 'refine_metal_plates', mode: 'continuous' }
+      const first = await startProduction(app, pilot, pilot.refineryId, payload, 'start-1')
+      clock.advance(30_000)
+
+      const repeated = await startProduction(app, pilot, pilot.refineryId, payload, 'start-1')
+
+      expect(repeated.statusCode).toBe(200)
+      expect(repeated.body).toBe(first.body)
+      expect(jobOf(await readStation(app, pilot), pilot.refineryId)).toMatchObject({
+        cycle_started_at: TEST_CLOCK_START.toISOString(),
+      })
+    },
+  )
+
+  it.runIf(runDbTests)(
+    'starts a blocked job when a returning rig brings its inputs, at the return instant',
+    async () => {
+      await clearTestDatabase()
+      const { app, services, clock } = buildApp()
+      const pilot = await refineryPilot(app)
+      await place(pilot, 'mining_docks', 1)
+      // A station without a generator launches no rig (ADR-0007, section 10).
+      await buildReactor(app, pilot.cookie, 4)
+      const station = await readStation(app, pilot)
+      const [target] = await db
+        .insert(asteroid)
+        .values({
+          templateId: 'common_chondrite',
+          x: station.x,
+          y: station.y,
+          remainingUnits: 300,
+          seed: 'production-seed',
+          isDepleted: false,
+        })
+        .returning({ id: asteroid.id })
+      const launched = await app.inject({
+        method: 'POST',
+        url: '/v1/mining/operations',
+        headers: { cookie: pilot.cookie },
+        payload: { asteroid_id: target?.id },
+      })
+      expect(launched.statusCode, launched.body).toBe(200)
+      await setAmount(pilot, 'metals', 0)
+      const blocked = await startProduction(app, pilot, pilot.refineryId, {
+        blueprint_id: 'refine_metal_plates',
+        mode: 'continuous',
+      })
+      expect(jobOf(blocked.json<StationSnapshotResponse>(), pilot.refineryId)?.status).toBe(
+        'blocked',
+      )
+
+      // Arrival, end of mining, return: the clock moves to each phase end in turn, so the station
+      // is settled at the return instant and the job's first cycle is still running.
+      let returnedAt: Date | null = null
+      for (let phase = 0; phase < 3 && returnedAt === null; phase += 1) {
+        const operation = await pool.query<{ phase_finish_at: Date }>(
+          'select phase_finish_at from mining_operations where station_id = $1',
+          [pilot.stationId],
+        )
+        const finishAt = operation.rows[0]?.phase_finish_at
+        if (!finishAt) {
+          throw new Error('the mining operation has no phase end')
+        }
+        clock.set(finishAt)
+        await processDueDomainEventsOnce(services)
+        const returned = await pool.query<{ completed_at: Date | null }>(
+          'select completed_at from mining_operations where station_id = $1',
+          [pilot.stationId],
+        )
+        returnedAt = returned.rows[0]?.completed_at ?? null
+      }
+
+      expect(returnedAt).toBeInstanceOf(Date)
+      const stored = await loadStation(services, pilot.stationId)
+      const job = stored?.buildings.find((building) => building.id === pilot.refineryId)?.job
+      expect(job).toMatchObject({
+        status: 'running',
+        cycle: { startedAt: returnedAt?.getTime() },
+      })
+    },
+  )
+
+  describe('refusals', () => {
+    it.runIf(runDbTests)('answers each refusal with its code and changes nothing', async () => {
+      await clearTestDatabase()
+      const { app } = buildApp()
+      const pilot = await refineryPilot(app)
+      const storageId = (await readStation(app, pilot)).buildings.find(
+        (building) => building.building_type === 'storage',
+      )?.id
+      const rival = await refineryPilot(app)
+      await pool.query(
+        `insert into station_buildings
+           (station_id, slot_index, building_type, level, status, upgrade_started_at, finish_at)
+         values ($1, $2, 'assembler', 0, 'constructing', $3, $4)`,
+        [
+          pilot.stationId,
+          ASSEMBLER_SLOT,
+          TEST_CLOCK_START.toISOString(),
+          new Date(START_MS + HOUR_MS).toISOString(),
+        ],
+      )
+      const constructingId = (await readStation(app, pilot)).buildings.find(
+        (building) => building.building_type === 'assembler',
+      )?.id
+      const before = await readStation(app, pilot)
+      const continuous = (blueprintId: string) => ({
+        blueprint_id: blueprintId,
+        mode: 'continuous',
+      })
+
+      const cases: Array<[string, string, Record<string, unknown>, number, string]> = [
+        [
+          'an unknown building',
+          unknownUuid,
+          continuous('refine_metal_plates'),
+          404,
+          'building_not_found',
+        ],
+        [
+          'an id that is not a UUID',
+          'refinery',
+          continuous('refine_metal_plates'),
+          404,
+          'building_not_found',
+        ],
+        [
+          "another player's building",
+          rival.refineryId,
+          continuous('refine_metal_plates'),
+          404,
+          'building_not_found',
+        ],
+        [
+          'an unknown blueprint',
+          pilot.refineryId,
+          continuous('refine_gold'),
+          404,
+          'blueprint_not_found',
+        ],
+        [
+          'a blueprint of another building type',
+          pilot.refineryId,
+          continuous('assemble_rig_kits'),
+          409,
+          'blueprint_not_runnable_in_building',
+        ],
+        [
+          'a building that runs no blueprint',
+          storageId ?? '',
+          continuous('refine_metal_plates'),
+          409,
+          'blueprint_not_runnable_in_building',
+        ],
+        [
+          'a building under construction',
+          constructingId ?? '',
+          continuous('assemble_rig_kits'),
+          409,
+          'building_under_construction',
+        ],
+        [
+          'a level below building_level_min',
+          pilot.refineryId,
+          continuous('refine_coolant_cells'),
+          409,
+          'building_level_too_low',
+        ],
+        [
+          'a batch above global_rules.max_batch_cycles',
+          pilot.refineryId,
+          {
+            blueprint_id: 'refine_metal_plates',
+            mode: 'batch',
+            batch_count: testGameConfig.stationRules.maxBatchCycles + 1,
+          },
+          400,
+          'invalid_batch_count',
+        ],
+        [
+          'a batch above the factory_jobs integer columns',
+          pilot.refineryId,
+          { blueprint_id: 'refine_metal_plates', mode: 'batch', batch_count: 2 ** 31 },
+          400,
+          'invalid_batch_count',
+        ],
+        [
+          'a batch without a count',
+          pilot.refineryId,
+          { blueprint_id: 'refine_metal_plates', mode: 'batch' },
+          400,
+          'invalid_payload',
+        ],
+      ]
+      for (const [name, buildingId, payload, status, code] of cases) {
+        const response = await startProduction(app, pilot, buildingId, payload)
+        expect(response.statusCode, name).toBe(status)
+        expect(response.json<{ error: string }>().error, name).toBe(code)
+      }
+
+      const stops: Array<[string, string, string]> = [
+        ['an unknown building', unknownUuid, 'building_not_found'],
+        ["another player's building", rival.refineryId, 'building_not_found'],
+        ['a building without a job', pilot.refineryId, 'factory_job_not_found'],
+      ]
+      for (const [name, buildingId, code] of stops) {
+        const response = await stopProduction(app, pilot, buildingId)
+        expect(response.statusCode, name).toBe(404)
+        expect(response.json<{ error: string }>().error, name).toBe(code)
+      }
+
+      expect(await readStation(app, pilot)).toEqual(before)
+    })
+  })
+})

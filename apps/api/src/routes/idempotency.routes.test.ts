@@ -6,7 +6,7 @@ import { db, pool } from '../db/client.js'
 import { asteroid, idempotencyKeys, miningOperations } from '../db/schema.js'
 import { holdStationLock, waitUntilBlockedBy } from '../test/rowLocks.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
-import { buildStorage, placeBuilding } from '../test/stationFixtures.js'
+import { buildLaunchSupport, placeBuilding } from '../test/stationFixtures.js'
 import { createTestClock, TEST_CLOCK_START } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { buildTestServer } from '../test/testServer.js'
@@ -41,7 +41,7 @@ async function startPilot(app: FastifyInstance): Promise<Pilot> {
 /** Places mining docks and storage on the pilot's station and adds one asteroid to mine. */
 async function prepareLaunch(app: FastifyInstance, pilot: Pilot): Promise<string> {
   await placeBuilding(app, pilot.cookie, 'mining_docks', 1)
-  await buildStorage(app, pilot.cookie)
+  await buildLaunchSupport(app, pilot.cookie)
 
   const [target] = await db
     .insert(asteroid)
@@ -282,7 +282,7 @@ describe.runIf(runDbTests)('Idempotency-Key on the command routes', () => {
     expect(await db.select().from(idempotencyKeys)).toEqual([])
 
     await placeBuilding(app, pilot.cookie, 'mining_docks', 1)
-    await buildStorage(app, pilot.cookie)
+    await buildLaunchSupport(app, pilot.cookie)
     const retried = await app.inject(launchRequest(pilot, target?.id ?? '', 'launch-1'))
     expect(retried.statusCode).toBe(200)
     expect(await countOperations(pilot.stationId)).toBe(1)

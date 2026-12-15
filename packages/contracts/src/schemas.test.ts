@@ -35,6 +35,7 @@ import {
 } from './wallet.js'
 import { mapQuerySchema, mapSnapshotResponseSchema, type MapSnapshotResponse } from './map.js'
 import { startMiningOperationRequestSchema } from './mining.js'
+import { startProductionRequestSchema } from './production.js'
 import {
   createStationBuildingRequestSchema,
   stationSnapshotResponseSchema,
@@ -54,6 +55,24 @@ const stationSnapshot: StationSnapshotResponse = {
       status: 'upgrading',
       upgrade_finish_at: '2026-12-13T10:01:00.000Z',
       slot_index: 1,
+      factory_job: null,
+    },
+    {
+      id: '4d5e6f7a-8b9c-4d4e-9f5a-6b7c8d9e0f1a',
+      building_type: 'refinery',
+      level: 3,
+      status: 'idle',
+      upgrade_finish_at: null,
+      slot_index: 3,
+      factory_job: {
+        blueprint_id: 'refine_metal_plates',
+        status: 'running',
+        blocked_reason: null,
+        target_cycles: null,
+        cycles_completed: 2,
+        cycle_started_at: '2026-12-13T10:00:00.000Z',
+        cycle_finish_at: '2026-12-13T10:00:47.832Z',
+      },
     },
   ],
   buildable_buildings: [
@@ -82,6 +101,34 @@ const stationSnapshot: StationSnapshotResponse = {
     },
   ],
 }
+
+describe('startProductionRequestSchema', () => {
+  it('accepts a continuous job and a batch of at least one cycle', () => {
+    expect(
+      startProductionRequestSchema.parse({
+        blueprint_id: 'refine_metal_plates',
+        mode: 'continuous',
+      }),
+    ).toEqual({ blueprint_id: 'refine_metal_plates', mode: 'continuous' })
+    expect(
+      startProductionRequestSchema.parse({
+        blueprint_id: 'refine_metal_plates',
+        mode: 'batch',
+        batch_count: 3,
+      }),
+    ).toEqual({ blueprint_id: 'refine_metal_plates', mode: 'batch', batch_count: 3 })
+  })
+
+  it.each([
+    ['a batch without a count', { blueprint_id: 'b', mode: 'batch' }],
+    ['a batch of zero cycles', { blueprint_id: 'b', mode: 'batch', batch_count: 0 }],
+    ['a fractional batch', { blueprint_id: 'b', mode: 'batch', batch_count: 1.5 }],
+    ['an unknown mode', { blueprint_id: 'b', mode: 'forever' }],
+    ['an empty blueprint id', { blueprint_id: '', mode: 'continuous' }],
+  ])('rejects %s', (_name, body) => {
+    expect(startProductionRequestSchema.safeParse(body).success).toBe(false)
+  })
+})
 
 describe('common schemas', () => {
   it('accepts any Postgres UUID in responses but only RFC 9562 UUIDs in requests', () => {

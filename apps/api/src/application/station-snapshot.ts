@@ -1,6 +1,7 @@
 import type {
   ActiveMiningOperation,
   BuildableBuilding,
+  StationFactoryJob,
   StationSnapshotResponse,
 } from '@beltwork/contracts'
 import {
@@ -13,6 +14,7 @@ import {
   unmetPrerequisites,
   type BuildingConstruction,
   type BuildingLevels,
+  type FactoryJob,
   type StationState,
 } from '@beltwork/domain'
 import {
@@ -39,8 +41,9 @@ export type StationSnapshotContext = {
   miningDockRig: Pick<MiningDockRigConfig, 'rigSlotScaling'>
   /**
    * The station's mining operations that have not completed, in the order the snapshot lists
-   * them. Mining is not part of the aggregate until roadmap item `P5-09`, so they are read
-   * beside it.
+   * them. They are part of the aggregate since roadmap item `P5-09`; the snapshot takes them as
+   * rows read after the settle saved them, with the asteroid position and the player's scan,
+   * which the aggregate does not hold.
    */
   activeMiningOperations: readonly ActiveMiningOperation[]
 }
@@ -87,14 +90,39 @@ function toBuildableBuilding(
 }
 
 /**
+ * The snapshot form of a stored factory job. A stored state never holds a `pending` job
+ * (`assertStationState`), so meeting one here is a bug.
+ *
+ * @param job A job of a saved station.
+ * @returns The job in snapshot form.
+ * @throws Error for a `pending` job.
+ */
+function toFactoryJobSnapshot(job: FactoryJob): StationFactoryJob {
+  if (job.status === 'pending') {
+    throw new Error('a saved station holds a factory job that has not been through the start pass')
+  }
+  const cycle = job.status === 'running' ? job.cycle : null
+  return {
+    blueprint_id: job.blueprintId,
+    status: job.status,
+    blocked_reason: job.status === 'blocked' ? job.blockedReason : null,
+    target_cycles: job.targetCycles,
+    cycles_completed: job.cyclesCompleted,
+    cycle_started_at: cycle ? new Date(cycle.startedAt).toISOString() : null,
+    cycle_finish_at: cycle ? new Date(cycle.startedAt + cycle.durationMs).toISOString() : null,
+  }
+}
+
+/**
  * Builds the HTTP station snapshot (`GET /v1/station` and the command responses) from the station
  * aggregate. Inventory lines are sorted by resource key in code unit order, and buildings keep the
  * ascending slot order of the aggregate. A building is `constructing` (at level 0) or `upgrading`
  * with its `upgrade_finish_at` while its construction or upgrade runs, and `idle` with `null`
- * otherwise. The rig capacity is the mining docks' rig slots at their level, and 0 without built
- * docks. Each buildable building carries the cost, duration and unmet prerequisites of its
- * construction; whether the station holds the cost and whether its construction queue is free are
- * read from the inventory and the building statuses of the same snapshot.
+ * otherwise. A factory building shows its job, with the cycle in progress while it runs. The rig
+ * capacity is the mining docks' rig slots at their level, and 0 without built docks. Each
+ * buildable building carries the cost, duration and unmet prerequisites of its construction;
+ * whether the station holds the cost and whether its construction queue is free are read from the
+ * inventory and the building statuses of the same snapshot.
  *
  * @param state The station.
  * @param context The values the snapshot shows that are not part of the aggregate.
@@ -125,6 +153,7 @@ export function toStationSnapshot(
         ? new Date(building.upgrade.finishAt).toISOString()
         : null,
       slot_index: building.slotIndex,
+      factory_job: building.job === null ? null : toFactoryJobSnapshot(building.job),
     })),
     mining_rig_capacity: miningDocks
       ? miningRigCapacityForLevel(miningDocks.level, context.miningDockRig.rigSlotScaling)

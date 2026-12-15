@@ -10,6 +10,7 @@ import {
 const operation: MiningOperation = {
   id: 'op-1',
   asteroidId: 'asteroid-1',
+  asteroidTemplateId: 'metal_rich',
   phase: 'mining',
   startedAt: 1_000,
   phaseStartedAt: 51_000,
@@ -19,6 +20,7 @@ const operation: MiningOperation = {
   travelMs: 50_000,
   quantity: 0,
   quantityTarget: 100,
+  returnReason: null,
   estimatedAsteroidRemainingUnits: null,
   asteroidRemainingUnitsAtLaunch: 900,
 }
@@ -28,6 +30,7 @@ const completed: MiningOperation = {
   phase: 'returning',
   completedAt: 200_000,
   phaseFinishAt: 200_000,
+  returnReason: 'cargo_full',
 }
 
 describe('isMiningOperationActive and miningPhaseEndsAt', () => {
@@ -62,6 +65,11 @@ describe('assertMiningOperation', () => {
     ['a negative flight time', { travelMs: -1 }],
     ['units mined above the target', { quantity: 101 }],
     ['a completed operation that is not returning', { completedAt: 200_000 }],
+    [
+      'an unknown return reason',
+      { phase: 'returning', returnReason: 'bored' as MiningOperation['returnReason'] },
+    ],
+    ['a return reason before the rig flies home', { returnReason: 'cargo_full' }],
   ])('refuses %s', (_label, change) => {
     expectDomainError(
       () => assertMiningOperation({ ...operation, ...change }),

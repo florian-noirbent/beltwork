@@ -5,7 +5,8 @@
 - **Amended:** 2026-12-14 (hub markets; hub stock without reversion; delivery contracts; the
   Aldrin Cycler and connection rows); 2026-12-15 (the mining handlers settle before their own
   work, `P1-07b`; a wake may be due later than the next change, section 3; idempotency keys,
-  `P1-10`; D15 closed by ADR-0010, `P5-08`, Consequences)
+  `P1-10`; D15 closed by ADR-0010, `P5-08`, Consequences; mining joins `simulateStation`,
+  `P5-09`, sections 2 and 5 and Consequences)
 - **Roadmap decision:** D2 (station locking). It also states the rule from which D15 and D19
   follow. D15 itself is closed by roadmap item `P5-08`, and D19 by `P6-01`.
 - **Supersedes:** none
@@ -160,12 +161,13 @@ step 4 applies the command at `settleAt`, and step 5 stores `settleAt` as the ne
 `last_simulated_at`. When `effectiveAt` is not later than `last_simulated_at` (for example a late
 event for a station that a request has already settled), step 3 therefore changes nothing.
 
-The same holds for the mining handlers, whose phase changes are not part of `simulateStation`
-until `P5-09`. From `P1-03` to `P1-07b` they passed the event's `due_at` to
+The same held for the mining handlers before their phase changes became part of
+`simulateStation` in `P5-09`. From `P1-03` to `P1-07b` they passed the event's `due_at` to
 `touchStationSimulationTime`, which wrote `greatest(last_simulated_at, due_at)` instead of the
-value it was given. From `P1-07b` they settle the station at `due_at` with no command before they
-change their mining rows, in the same transaction, and the function is gone: a late event cannot
-move the column back either way.
+value it was given. From `P1-07b` to `P5-09` they settled the station at `due_at` with no command
+before they changed their mining rows, in the same transaction, and the function is gone. Since
+`P5-09` the simulation ends every mining phase at its own instant, so a late event changes nothing
+that an earlier settle has not already applied.
 
 ### 3. One wake event per station
 
@@ -245,7 +247,8 @@ Every transaction acquires its locks in this order and never goes back up the li
 
 1. the station row;
 2. `domain_events` rows of that station;
-3. mining operation rows;
+3. mining operation rows (since `P5-09` no code locks one on its own: the operations are part of
+   the station aggregate, which the station lock covers);
 4. asteroid rows;
 5. the row of a trading hub or the row of a contract week (Phase 6);
 6. system account rows of the ledger (Phase 6).
@@ -416,13 +419,16 @@ is what allows a settle to hold one station lock and nothing else.
   one-miner-per-asteroid rule and changes the game design document, so it is closed by its own ADR
   in `P5-08`, and mining joins `simulateStation` in `P5-09`. Until `P5-08` the arrival and
   completion handlers read the asteroid when they ran. On 2026-12-15 ADR-0010 closed D15 with
-  option (a), and from `P5-08` they read only the operation row; the mining handlers keep their
-  own events until `P5-09`. From `P1-03` they date each phase
-  change at the event's `due_at`, even when a request has settled the station to a later instant
-  in the meantime. `last_simulated_at` does not move back in that case (section 2): the journal
-  entry and the phase times carry `due_at`, but the simulation sees the change, for example the
-  credited cargo, only from the station's current `last_simulated_at` onward. This is a known
-  gap: mining needs the worker until `P5-09`.
+  option (a), and from `P5-08` they read only the operation row. Until `P5-09` the mining
+  handlers kept their own events and dated each phase change at the event's `due_at`, even when a
+  request had settled the station to a later instant in the meantime, so the simulation saw the
+  credited cargo only from the station's current `last_simulated_at` onward, and a recall treated
+  an overdue phase as still running. `P5-09` closed that gap: the phase ends are the term
+  `miningPhaseEndTerm` of `simulateStation`, the operation carries the reason its rig flies home
+  (`return_reason`), the launch and the recall are station commands that read and lock their
+  asteroid in a preparation step after the simulation (`prepareCommand`), and the three mining
+  event types are replaced by `station.wake.v1`. Their queued rows are handled by a settle at
+  their `due_at` and deleted.
 - **Trading follows the same rule, and no trade touches a second station.** The market is a set of
   NPC trading hubs (D9, D10), and goods travel by freighter (D11). The price of a trade is fixed by
   the commit command (D19): under the hub lock, in lock order after the station, the command prices

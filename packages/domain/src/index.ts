@@ -64,9 +64,13 @@ export {
   assertStationState,
   findBuiltStationBuilding,
   findStationBuilding,
+  replaceMiningOperation,
   stationBuildingLevels,
   stationBuildingStatus,
+  stationRigsAway,
+  withMiningOperation,
   type BuildingUpgrade,
+  type ConsumptionRemainders,
   type StationBuildingState,
   type StationInventory,
   type StationState,
@@ -88,6 +92,14 @@ export {
   type PendingFactoryJob,
   type RunningFactoryJob,
 } from './station/factory.js'
+export {
+  startFactoryJob,
+  stopFactoryJob,
+  type FactoryJobCommandResult,
+  type FactoryJobOrder,
+  type FactoryJobStartRefusal,
+  type FactoryJobStopRefusal,
+} from './station/production.js'
 export {
   stationRulesFromCatalog,
   type FactoryBlueprint,
@@ -112,6 +124,30 @@ export {
   type BuildResult,
   type BuildingConstruction,
 } from './station/commands/build.js'
+export {
+  buildingDrawW,
+  buildingGenerationW,
+  essentialDemandWithNewRigW,
+  isLaunchUnderpowered,
+  powerPermille,
+  stationPowerBalance,
+  wholeWatts,
+  WATTS_PER_KILOWATT,
+  type BuildingPowerRole,
+  type BuildingPowerRules,
+  type PowerBalance,
+  type PowerRules,
+} from './station/power.js'
+export {
+  burnFor,
+  burnRates,
+  consumptionRateMillionthsPerMs,
+  fuelMillionths,
+  isBuildingSupplied,
+  nextConsumptionChangeAt,
+  type ConsumptionRate,
+  type ConsumptionRules,
+} from './station/water.js'
 export type {
   BuildingConstructionCompletedEntry,
   BuildingUpgradeCompletedEntry,
@@ -134,6 +170,7 @@ export {
   type MiningReturnReason,
   type MiningRig,
 } from './mining/operation.js'
+export { endDueMiningPhases, type MiningPhaseEnds, type MiningRules } from './mining/phase-ends.js'
 export {
   arriveAtAsteroid,
   completeMining,

@@ -1,4 +1,5 @@
 import type { StationSnapshotResponse } from '@beltwork/contracts'
+import { allocateResourceBreakdown } from '@beltwork/domain'
 import { and, asc, eq, isNull } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { db } from '../db/client.js'
@@ -15,10 +16,12 @@ import {
   seedMiningStation,
   selectAsteroidUnits,
 } from '../test/miningFixtures.js'
+import { asteroidCompositionForTemplate } from './mining-config.service.js'
+import { testGameCatalog } from '../test/testGameConfig.js'
 import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
-import { buildStorage, placeBuilding } from '../test/stationFixtures.js'
+import { buildLaunchSupport, placeBuilding } from '../test/stationFixtures.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
 import type { AppServices } from '../types/api.js'
 import { processDueDomainEventById, processDueDomainEventsOnce } from './domain-events.service.js'
@@ -41,6 +44,28 @@ async function pendingEvents(stationIds: readonly string[]) {
     .where(and(isNull(domainEvents.processedAt), isNull(domainEvents.failedAt)))
     .orderBy(asc(domainEvents.dueAt), asc(domainEvents.id))
   return rows.filter((row) => row.stationId !== null && stationIds.includes(row.stationId))
+}
+
+/**
+ * The units of a list of inventory rows, water left out: the fusion reactor of a test station
+ * burns water while the trip runs, so only the other resources count what a rig brought home.
+ */
+function unitsWithoutWater(rows: readonly { resourceKey: string; amount: number }[]): number {
+  return rows.filter((row) => row.resourceKey !== 'water').reduce((sum, row) => sum + row.amount, 0)
+}
+
+/** The units of a `common_chondrite` cargo of the given size, water left out. */
+function cargoUnitsWithoutWater(cargoUnits: number): number {
+  const composition = asteroidCompositionForTemplate(testGameCatalog, 'common_chondrite')
+  if (!composition) {
+    throw new Error('missing_common_chondrite_composition')
+  }
+  return unitsWithoutWater(
+    [...allocateResourceBreakdown(cargoUnits, composition)].map(([resourceKey, amount]) => ({
+      resourceKey,
+      amount,
+    })),
+  )
 }
 
 /** What a trip left at one station: its inventory, its journal and its operation's times. */
@@ -129,9 +154,13 @@ describe.runIf(runDbTests)('mining with the haul fixed at launch', () => {
 
     expect(lateReversed).toEqual(onTime)
     const cargoUnits = createTestServices().miningDockRig.cargoUnits
-    const credited = (outcome: typeof onTime.near) =>
-      outcome.inventory.reduce((sum, row) => sum + row.amount, 0)
-    expect([credited(onTime.near), credited(onTime.far)]).toEqual([cargoUnits, 150])
+    const hauled = (outcome: typeof onTime.near) => outcome.operations[0]?.quantity
+    expect([hauled(onTime.near), hauled(onTime.far)]).toEqual([cargoUnits, 150])
+    const credited = (outcome: typeof onTime.near) => unitsWithoutWater(outcome.inventory)
+    expect([credited(onTime.near), credited(onTime.far)]).toEqual([
+      cargoUnitsWithoutWater(cargoUnits),
+      cargoUnitsWithoutWater(150),
+    ])
     expect(onTime.asteroid).toEqual({ remainingUnits: 0, isDepleted: true })
   })
 
@@ -145,7 +174,7 @@ describe.runIf(runDbTests)('mining with the haul fixed at launch', () => {
       await app.inject({ method: 'GET', url: '/v1/station', headers: { cookie } })
     ).json<StationSnapshotResponse>()
     await placeBuilding(app, cookie, 'mining_docks', 1)
-    await buildStorage(app, cookie)
+    await buildLaunchSupport(app, cookie)
     const asteroidId = await insertMiningAsteroid(station.x + 300, station.y + 400, 1_000)
 
     const launch = await app.inject({
@@ -201,8 +230,9 @@ describe.runIf(runDbTests)('mining with the haul fixed at launch', () => {
     await processDueDomainEventsOnce(services)
     await processDueDomainEventsOnce(services)
     const outcome = await stationOutcome(station.id)
-    const units = (rows: typeof creditedBefore) => rows.reduce((sum, row) => sum + row.amount, 0)
-    expect(units(outcome.inventory) - units(creditedBefore)).toBe(minedUnits)
+    expect(unitsWithoutWater(outcome.inventory) - unitsWithoutWater(creditedBefore)).toBe(
+      cargoUnitsWithoutWater(minedUnits),
+    )
     expect(outcome.operations).toMatchObject([{ quantity: minedUnits, quantityTarget: minedUnits }])
     expect(outcome.operations[0]?.completedAt).not.toBeNull()
     expect(await selectAsteroidUnits(asteroidId)).toEqual(afterRecall)

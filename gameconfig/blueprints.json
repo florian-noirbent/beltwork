@@ -210,6 +210,7 @@
   "global_rules": {
     "speed_scaling_stat": "production_speed_multiplier",
     "efficiency_scaling_stat": "blueprint_efficiency_multiplier",
+    "max_batch_cycles": 1000,
     "duration_formula": "cycle_duration_ms = ceil(base_duration_sec * 1000 / (production_speed_multiplier * station_efficiency_factor))"
   },
   "icon_master_prompt": "cozy hard sci-fi blueprint icon, stylized 2D digital painting, clean silhouette, technical schema/blueprint vibe with readable process flow cues, centered composition, high readability at small size, blue schematic grid background, warm and friendly engineering mood",

@@ -2,6 +2,7 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { Point } from '../geometry/point.js'
 import type { MiningOperation, MiningRig } from './operation.js'
+import { endDueMiningPhases, type MiningRules } from './phase-ends.js'
 import {
   arriveAtAsteroid,
   completeMining,
@@ -14,8 +15,9 @@ import {
 /**
  * Property tests of the haul fixed at launch (decision D15, ADR-0010). A small belt model plays
  * the role of the API: one asteroid shared by a few stations, launches and recalls as commands at
- * the clock time, and the phase ends applied at their own instant but whenever a "worker" gets to
- * them, in any order and with any delay.
+ * the clock time, and the phase ends applied at their own instant but whenever a settle gets to
+ * them, in any order and with any delay. A recall settles its operation to the clock time first,
+ * as the recall command does (roadmap item `P5-09`).
  */
 
 const rig: MiningRig = { cargoUnits: 40, moveSpeedUnitsPerMin: 60, miningSpeedUnitsPerMin: 30 }
@@ -28,6 +30,7 @@ const stationPositions: readonly Point[] = [
 ]
 const WINDOW_MS = 10_000
 const composition = { iron_ore: 0.7, water_ice: 0.3 }
+const miningRules: MiningRules = { rig, compositions: new Map([['metal_rich', composition]]) }
 
 /** One step of a play session. */
 type Step =
@@ -37,7 +40,7 @@ type Step =
   | { readonly kind: 'launch'; readonly station: number }
   /** The player recalls one of the operations (picked modulo their number) at the clock time. */
   | { readonly kind: 'recall'; readonly pick: number }
-  /** The worker applies a due phase end of one operation (picked modulo their number). */
+  /** A settle applies a due phase end of one operation (picked modulo their number). */
   | { readonly kind: 'work'; readonly pick: number }
 
 const stepArbitrary: fc.Arbitrary<Step> = fc.oneof(
@@ -54,8 +57,6 @@ const stepArbitrary: fc.Arbitrary<Step> = fc.oneof(
 interface Belt {
   remainingUnits: number
   readonly operations: MiningOperation[]
-  /** The return reason carried to `returnHome`, per operation id, as the return event does. */
-  readonly returnReasons: Map<string, MiningTransition['returnReason']>
   /** Units credited per operation id. */
   readonly credited: Map<string, number>
 }
@@ -67,9 +68,6 @@ function applyTransition(belt: Belt, index: number, step: MiningTransition): voi
     expect(belt.remainingUnits).toBe(change.remainingUnits)
   }
   belt.operations[index] = step.operation
-  if (step.returnReason !== null) {
-    belt.returnReasons.set(step.operation.id, step.returnReason)
-  }
   const units = [...step.cargo.values()].reduce((sum, amount) => sum + amount, 0)
   if (units > 0) {
     belt.credited.set(step.operation.id, units)
@@ -80,7 +78,7 @@ function applyTransition(belt: Belt, index: number, step: MiningTransition): voi
  * Applies the phase end of an operation at its own instant: the transition that ends its current
  * phase, at `phaseFinishAt`.
  */
-function endPhase(operation: MiningOperation, returnReasons: Belt['returnReasons']) {
+function endPhase(operation: MiningOperation) {
   const at = operation.phaseFinishAt!
   switch (operation.phase) {
     case 'flying_to_destination':
@@ -88,7 +86,7 @@ function endPhase(operation: MiningOperation, returnReasons: Belt['returnReasons
     case 'mining':
       return completeMining(operation, at)
     case 'returning':
-      return returnHome(operation, at, composition, returnReasons.get(operation.id) ?? null)
+      return returnHome(operation, at, composition)
   }
 }
 
@@ -111,7 +109,6 @@ function play(initialUnits: number, steps: readonly Step[]): Belt {
   const belt: Belt = {
     remainingUnits: initialUnits,
     operations: [],
-    returnReasons: new Map(),
     credited: new Map(),
   }
   let clock = 0
@@ -137,12 +134,14 @@ function play(initialUnits: number, steps: readonly Step[]): Belt {
           stationPosition: stationPositions[step.station]!,
           asteroid: {
             id: 'asteroid-1',
+            templateId: 'metal_rich',
             position: asteroidPosition,
             remainingUnits: belt.remainingUnits,
             isDepleted: belt.remainingUnits === 0,
           },
           estimatedAsteroidRemainingUnits: null,
           stationOverCapacity: false,
+          launchUnderpowered: false,
         })
         if (launch.ok) {
           belt.operations.push(launch.transition.operation)
@@ -157,8 +156,17 @@ function play(initialUnits: number, steps: readonly Step[]): Belt {
         if (operation === undefined || operation.completedAt !== null) {
           break
         }
-        const recall = recallMiningOperation(operation, rig, {
-          at: Math.max(clock, operation.phaseStartedAt),
+        const settled = endDueMiningPhases(operation, clock, miningRules)
+        const units = [...settled.cargo.values()].reduce((sum, amount) => sum + amount, 0)
+        belt.operations[index] = settled.operation
+        if (units > 0) {
+          belt.credited.set(operation.id, units)
+        }
+        if (settled.operation.completedAt !== null) {
+          break
+        }
+        const recall = recallMiningOperation(settled.operation, rig, {
+          at: clock,
           asteroidRemainingUnits: belt.remainingUnits,
           instantRecallWindowMs: WINDOW_MS,
         })
@@ -174,7 +182,7 @@ function play(initialUnits: number, steps: readonly Step[]): Belt {
           operation.phaseFinishAt !== null &&
           operation.phaseFinishAt <= clock
         ) {
-          applyTransition(belt, index, endPhase(operation, belt.returnReasons))
+          applyTransition(belt, index, endPhase(operation))
         }
         break
     }
@@ -183,7 +191,7 @@ function play(initialUnits: number, steps: readonly Step[]): Belt {
 
   for (const [index] of belt.operations.entries()) {
     while (belt.operations[index]!.completedAt === null) {
-      applyTransition(belt, index, endPhase(belt.operations[index]!, belt.returnReasons))
+      applyTransition(belt, index, endPhase(belt.operations[index]!))
       conserved()
     }
   }
@@ -233,14 +241,14 @@ describe('mining with the haul fixed at launch', () => {
         launchesOnly,
         workOnly,
         (initialUnits, launches, work) => {
-          // The worker on time: nothing but the launches, then every phase end in turn.
+          // Settles on time: nothing but the launches, then every phase end in turn.
           const onTime = play(initialUnits, launches)
-          // A late, unordered worker: phase ends picked at random once due, after a delay.
+          // Late, unordered settles: phase ends picked at random once due, after a delay.
           const late = play(initialUnits, [...launches, ...work])
 
           expect(late.credited).toEqual(onTime.credited)
+          // The operations, with their return reasons.
           expect(late.operations).toEqual(onTime.operations)
-          expect(late.returnReasons).toEqual(onTime.returnReasons)
         },
       ),
     )
