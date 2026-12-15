@@ -14,6 +14,7 @@ import {
 } from './factory.js'
 import { buildingDissipationMhps, buildingHeatMhps } from './heat.js'
 import { coveragePermille } from './permille.js'
+import { isBuiltLifeSupport } from './life-support.js'
 import { buildingDrawW, buildingGenerationW, isBuildingActive } from './power.js'
 import type { FactoryBatchFinishedEntry, FactoryBlockedEntry } from './journal.js'
 import type { FactoryBlueprint, FactoryBuildingRules, RecipeLine, StationRules } from './rules.js'
@@ -71,9 +72,13 @@ interface FloorLoad {
   readonly generationW: number
 }
 
-/** A built generator: the resources it consumes, by index, and its load in each state. */
-interface FloorGenerator {
+/** A built building that consumes resources: the resources it consumes, by index. */
+interface FloorConsumer {
   readonly resources: readonly number[]
+}
+
+/** A built generator: the resources it consumes, by index, and its load in each state. */
+interface FloorGenerator extends FloorConsumer {
   readonly supplied: FloorLoad
   readonly dry: FloorLoad
 }
@@ -94,10 +99,15 @@ interface FloorLoads {
   /** Every built generator. */
   readonly generators: readonly FloorGenerator[]
   /**
+   * Every built life support building. While one of them is dry the factor is the floor (ADR-0007,
+   * section 7); its load is part of `fixed`, since it is always idle.
+   */
+  readonly lifeSupport: readonly FloorConsumer[]
+  /**
    * Whether the factor is full speed whenever every generator is supplied: with each job's building
    * in the state that draws the most and produces the most heat, and each generator supplied, power
    * and heat are still covered. The factor only rises when draw or heat falls or generation rises,
-   * so while the generators are supplied the floor then needs no factor at all.
+   * so while the generators and life support are supplied the floor then needs no factor at all.
    */
   readonly fullWhileSupplied: boolean
 }
@@ -135,7 +145,8 @@ interface FloorBurn {
  * For the fast path the floor also applies the station factor of a start (`applyStationFactor`,
  * ADR-0007, section 7). The loads it reads depend on levels and on the rigs away, which no factory
  * step changes, except for the state of each job's building and the supply of each generator, so
- * it computes them once, the first time it needs a factor, and then only sums them.
+ * it computes them once, the first time it needs a factor, and then only sums them. While life
+ * support is dry the factor is the floor whatever the loads.
  *
  * Nothing outside the factory terms holds a floor, so its mutability never leaks: a rule still
  * returns a new `StationState` and never changes one in place.
@@ -339,7 +350,7 @@ export class FactoryFloor {
    * (`terms/station-factor.ts`) on the floor, for the fast path, and gives the factor that
    * `stationEfficiency` gives on the state: the floor counts the same loads, with each job's
    * building active while its cycle runs and each generator supplied while what it consumes is not
-   * dry.
+   * dry, and gives the floor while life support is dry.
    *
    * The fast path calls it right after `startPass(at)`, so every cycle that started at `at` has
    * the duration at full speed, and nothing is left to do when the factor is full.
@@ -348,7 +359,11 @@ export class FactoryFloor {
    */
   applyStationFactor(at: number): void {
     this.loads ??= this.computeLoads()
-    if (this.loads.fullWhileSupplied && this.loads.generators.every(this.isSupplied)) {
+    if (
+      this.loads.fullWhileSupplied &&
+      this.loads.generators.every(this.isSupplied) &&
+      this.loads.lifeSupport.every(this.isSupplied)
+    ) {
       return
     }
     let permille: number | null = null
@@ -377,13 +392,16 @@ export class FactoryFloor {
   }
 
   /**
-   * The station efficiency factor of the floor's jobs and amounts, in whole thousandths. On the
-   * floor the factor depends only on which jobs run a cycle and which generators are supplied, so
-   * the floor keeps the factor of the last such combination: in a long run most starts meet the
-   * combination of the start before.
+   * The station efficiency factor of the floor's jobs and amounts, in whole thousandths: the floor
+   * while life support is dry. Otherwise, on the floor the factor depends only on which jobs run a
+   * cycle and which generators are supplied, so the floor keeps the factor of the last such
+   * combination: in a long run most starts meet the combination of the start before.
    */
   private stationPermille(): number {
     const loads = (this.loads ??= this.computeLoads())
+    if (!loads.lifeSupport.every(this.isSupplied)) {
+      return this.rules.efficiencyFloorPermille
+    }
     const states = this.loadStates(loads)
     if (states !== null && this.lastPermille?.states === states) {
       return this.lastPermille.permille
@@ -430,15 +448,16 @@ export class FactoryFloor {
       coveragePermille(generationW, drawW),
       coveragePermille(loads.dissipationMhps, heatMhps),
       this.rules.efficiencyFloorPermille,
+      false,
     )
   }
 
   /**
-   * Whether a generator is supplied: every resource it consumes has fuel, whole units or a
-   * consumption remainder (ADR-0007, section 6).
+   * Whether a generator or life support is supplied: every resource it consumes has fuel, whole
+   * units or a consumption remainder (ADR-0007, section 6).
    */
-  private readonly isSupplied = (generator: FloorGenerator): boolean => {
-    for (const resource of generator.resources) {
+  private readonly isSupplied = (consumer: FloorConsumer): boolean => {
+    for (const resource of consumer.resources) {
       if ((this.amounts[resource] ?? 0) === 0 && (this.remainders.get(resource) ?? 0) === 0) {
         return false
       }
@@ -458,19 +477,25 @@ export class FactoryFloor {
     const fixed = { drawW: 0, heatMhps: 0, generationW: 0 }
     let dissipationMhps = 0
     const generators: FloorGenerator[] = []
+    const lifeSupport: FloorConsumer[] = []
+    const consumedResources = (building: StationBuildingState): number[] =>
+      (rules.consumption.get(building.buildingType) ?? []).map(({ resourceKey }) =>
+        this.indexOf(resourceKey),
+      )
     for (const building of this.state.buildings) {
       dissipationMhps += buildingDissipationMhps(building, rules)
       if (building.job !== null) {
         continue
+      }
+      if (isBuiltLifeSupport(building, rules.lifeSupport)) {
+        lifeSupport.push({ resources: consumedResources(building) })
       }
       if (
         building.level >= 1 &&
         rules.power.buildings.get(building.buildingType)?.role.kind === 'generator'
       ) {
         generators.push({
-          resources: (rules.consumption.get(building.buildingType) ?? []).map(({ resourceKey }) =>
-            this.indexOf(resourceKey),
-          ),
+          resources: consumedResources(building),
           supplied: loadOf(building, true),
           dry: loadOf(building, false),
         })
@@ -501,6 +526,7 @@ export class FactoryFloor {
       dissipationMhps,
       jobs,
       generators,
+      lifeSupport,
       fullWhileSupplied:
         coveragePermille(worst.generationW, worst.drawW) === FULL_STATION_PERMILLE &&
         coveragePermille(dissipationMhps, worst.heatMhps) === FULL_STATION_PERMILLE,

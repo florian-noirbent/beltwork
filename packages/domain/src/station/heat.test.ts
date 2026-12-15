@@ -12,13 +12,7 @@ import { REPLAY_TERMS } from '../test-support/replay-terms.js'
 import { testStationRules as rules } from '../test-support/station-rules.js'
 import { efficiencyFloorPermille, stationEfficiency, stationFactorPermille } from './efficiency.js'
 import { factoryCycleParameters, FULL_STATION_PERMILLE, type FactoryJob } from './factory.js'
-import {
-  buildingDissipationMhps,
-  buildingHeatMhps,
-  heatPermille,
-  stationHeatBalance,
-  wholeMilliHps,
-} from './heat.js'
+import { buildingDissipationMhps, buildingHeatMhps, heatPermille, wholeMilliHps } from './heat.js'
 import { startFactoryJob } from './production.js'
 import { runStartPass, simulateStation, simulateStationWithTerms } from './simulate.js'
 import type { StationBuildingState, StationState } from './state.js'
@@ -175,10 +169,15 @@ describe('heatPermille', () => {
 
 describe('stationFactorPermille and efficiencyFloorPermille (ADR-0007, section 7)', () => {
   it('takes the lower of the two factors, but never less than the floor', () => {
-    expect(stationFactorPermille(1000, 553, 250)).toBe(553)
-    expect(stationFactorPermille(636, 882, 250)).toBe(636)
-    expect(stationFactorPermille(1000, 0, 250)).toBe(250)
-    expect(stationFactorPermille(1000, 1000, 250)).toBe(1000)
+    expect(stationFactorPermille(1000, 553, 250, false)).toBe(553)
+    expect(stationFactorPermille(636, 882, 250, false)).toBe(636)
+    expect(stationFactorPermille(1000, 0, 250, false)).toBe(250)
+    expect(stationFactorPermille(1000, 1000, 250, false)).toBe(1000)
+  })
+
+  it('is the floor while life support is dry, whatever power and heat (P4-05)', () => {
+    expect(stationFactorPermille(1000, 1000, 250, true)).toBe(250)
+    expect(stationFactorPermille(636, 882, 250, true)).toBe(250)
   })
 
   it('reads the floor of config as whole thousandths', () => {
@@ -233,6 +232,7 @@ describe('example 1 of ADR-0007: the factors and the cycle of each situation', (
         heat: { productionMhps: heat, dissipationMhps: dissipation },
         powerPermille: power,
         heatPermille: heatF,
+        lifeSupportDry: false,
         stationPermille: factor,
       })
 
@@ -246,13 +246,28 @@ describe('example 1 of ADR-0007: the factors and the cycle of each situation', (
     },
   )
 
-  it('row f (water has run out): the dry reactor runs cool, and P4-05 holds the floor', () => {
+  it('row f (water has run out): power and heat are covered, and dry life support holds the floor', () => {
     const dry = station(exampleStation(metalPlating), { water: 0 })
-    expect(stationHeatBalance(dry, rules)).toEqual({
-      productionMhps: 3_600,
-      dissipationMhps: 3_600,
+    expect(stationEfficiency(dry, rules)).toEqual({
+      power: { generationW: 80_000, demandW: 35_000 },
+      heat: { productionMhps: 3_600, dissipationMhps: 3_600 },
+      powerPermille: 1000,
+      heatPermille: 1000,
+      lifeSupportDry: true,
+      stationPermille: 250,
     })
-    expect(heatPermille(stationHeatBalance(dry, rules))).toBe(1000)
+
+    // The start pass fixes the cycle at the floor: ceil(60 000 000 / 250) = 240 000 ms.
+    const placed = station(exampleStation(pendingJob('refine_metal_plates')), { metals: 10 })
+    expect(cycleMsOf(runStartPass(placed, rules).state, 'b-refinery')).toBe(240_000)
+
+    // Without life support the same dry station runs at full speed: only life support holds the
+    // floor, and the dry reactor's baseline carries the factory.
+    const withoutLifeSupport = station(
+      exampleStation(pendingJob('refine_metal_plates'), { without: 'life_support' }),
+      { metals: 10 },
+    )
+    expect(cycleMsOf(runStartPass(withoutLifeSupport, rules).state, 'b-refinery')).toBe(60_000)
   })
 
   it('row g: the power factor is the lower one at high factory levels', () => {
@@ -272,6 +287,7 @@ describe('example 1 of ADR-0007: the factors and the cycle of each situation', (
       heat: { productionMhps: 18_099, dissipationMhps: 15_968 },
       powerPermille: 636,
       heatPermille: 882,
+      lifeSupportDry: false,
       stationPermille: 636,
     })
   })
