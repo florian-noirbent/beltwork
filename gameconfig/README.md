@@ -166,7 +166,9 @@ The hubs are fixed NPC trading posts on the map, run by Mars or the Moon. A play
 them by sending a freighter ([ADR-0009](../docs/adr/0009-hub-markets.md), roadmap section 12, "Hub
 market design"). The file is validated and typed (the catalog indexes the hubs by id). Placement
 reads the hub positions, to keep new stations and asteroids `min_hub_distance` (`map.json`) away
-from them. No trade reads the file yet: the hub state (`P6-12`) is the first item that does.
+from them. The world bootstrap creates the hubs from it, with their stocks at `target_stock`, and
+stores the parameters of each commodity (`apps/api`, roadmap `P6-12`); `GET /v1/hubs` prices the
+stored stocks with them. No trade uses the file yet.
 
 - `defaults`: `elasticity` and `spread`, used by every commodity that does not give its own.
 - `hubs[]`: `id` (unique), `name`, `operator` (`mars` or `moon`), `x` and `y` (whole world units,
@@ -176,8 +178,8 @@ from them. No trade reads the file yet: the hub state (`P6-12`) is the first ite
 - `commodities[]`:
   - `resource_id`: a resource of `resources.json`.
   - `target_stock` (S0): whole, at least 1. The stock at which the spot price is `base_price`. The
-    world bootstrap will seed the stock at this value. The stock itself is runtime state, not
-    config.
+    world bootstrap seeds the stock at this value when it creates the commodity. The stock itself
+    is runtime state, not config.
   - `max_stock` (S_max): whole and greater than `target_stock`. The hub buys nothing that would
     take its stock above it. The pricing in the domain accepts any `max_stock` of at least 1, so
     this schema is the only place that requires `max_stock > target_stock`.
@@ -202,6 +204,16 @@ total stays near a thousandth of a credit. With the stock between zero and `max_
 line can reach a larger total. The config package may not import the domain, so it evaluates this
 bound with its own copy of the closed form, and `apps/api/src/game-config-hubs.test.ts` checks that
 the copy agrees with the domain and that the domain prices every commodity the schema accepts.
+
+Changing the file for a live world: the next run of the world bootstrap adds a new hub or a new
+commodity, with its stock at `target_stock`. A changed value of an existing commodity
+(`target_stock`, `max_stock`, `base_price`, `elasticity`, `spread` or `hub_buys`, defaults applied)
+is stored with a `retune` row in the hub's price history, and the stock stays as it is: it is a
+number of goods, never reset or cut (ADR-0009, section 4). A `max_stock` below the stock makes the
+hub buy none of that commodity until purchases bring the stock below it. A hub or a commodity
+removed from the file keeps its stock in the database and is no longer traded; it gets the stock
+back if it is added again. A world that should start from the new values is reset with
+`npm run db:reset`.
 
 The current values are working values for the balancing pass (`P7-12`): two hubs with different
 lists. The Ares Freight Depot (Mars) pays above the reference value for advanced components
@@ -260,8 +272,8 @@ stats the rules read, as `rig_slot_stat` and `speed_scaling_stat` do.
 
 - All values are draft numbers. Times are in seconds, masses in kilograms, volumes in cubic
   meters, power in kW, and heat in abstract heat-units per second.
-- No code trades with a hub yet. `hubs.json` and `base_value_credits` are validated and typed, and
-  the hub state, the trips and the trading routes come in roadmap phase 6.
+- No code trades with a hub yet. The world bootstrap creates the hub state from `hubs.json`, and
+  the trips and the trading routes come later in roadmap phase 6.
 - Adding a field: add it to the file's schema in `packages/game-config/src/schemas/`, describe it
   here, and run `npm run config:validate`. Adding a file: also register it in
   `packages/game-config/src/files.ts`.

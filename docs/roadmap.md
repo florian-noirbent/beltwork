@@ -3026,6 +3026,24 @@ owner confirmed (D32, point 4).
   `hub_buys` is false has nothing the hub can still buy in `tradableQuantities`, and `quoteTrip`
   refuses a sale line of it with `commodity_not_traded`. The route shows that the hub buys none of
   it. The first values of `hubs.json` keep every commodity bought.
+- **As built:** migration `0012_hub_state`. The column of `hub_trades` that the scope calls side is
+  `kind` (enum `hub_trade_kind`: `sale`, `purchase`, `retune`), its time is `occurred_at`, and the
+  spot price before a `retune` is `spot_price_before`, which a trade row leaves null; a check ties
+  each kind to its quantities. A hub's account names its hub in the new column `accounts.hub_id`
+  (one account of each kind per hub, so `P6-16` can add the contract accounts the same way), and
+  the hub row stores only its config id: the name, the operator and the position stay in the config.
+  The bootstrap step lives in `application/hub/bootstrap-hubs.ts`, called by
+  `services/world-bootstrap.service.ts`, which now takes the clock to date the `retune` rows. A hub
+  or a commodity removed from the config keeps its rows and is neither listed nor traded; prices
+  always use the stored parameters, so a config change takes effect when the bootstrap stores it.
+  The ports are `HubRepository` and a generic `Transactions`, and `services/hub.service.ts` builds
+  their adapters, so `AppServices` is unchanged. `GET /v1/hubs` answers `distance_units: null` for
+  a player without a station, and shows a commodity whose `hub_buys` is false with no bid, no lowest
+  bid and `max_sale_units` zero. In the domain, `hubBuys` is an optional field of
+  `HubCommodityParameters` (`hubBuysCommodity`); `quoteSale` alone refuses such a sale with
+  `hub_stock_limit` and zero, and `quoteTrip` refuses it earlier with `commodity_not_traded`. Until
+  `P6-05` writes trades, tests move a stock with `test/hubFixtures.ts`, which commits lines through
+  `quoteTrip` under the hub lock.
 - **Files:** `db/schema.ts`, migration, `infra/hub.repository.ts`,
   `apps/api/src/application/hub/**`, `scripts/worldBootstrap.ts`, new `routes/hub.routes.ts`,
   contracts, `packages/domain/src/hub/**` and `packages/game-config` (`hub_buys`),

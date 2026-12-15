@@ -221,6 +221,10 @@ Wallet:
 - `GET /v1/wallet`
 - `GET /v1/wallet/entries`
 
+Hubs:
+
+- `GET /v1/hubs`
+
 Health:
 
 - `GET /live`
@@ -511,7 +515,7 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
 - World bootstrap: `bootstrapWorld` (`services/world-bootstrap.service.ts`) runs each step that
   makes the world playable. Each step creates only what is missing and never changes player data,
   so running it twice leaves the same world as running it once (`world-bootstrap.service.test.ts`).
-  It has two steps. The first, `topUpAsteroidBelt` (`services/asteroid-belt.service.ts`), tops the
+  It has three steps. The first, `topUpAsteroidBelt` (`services/asteroid-belt.service.ts`), tops the
   non-depleted asteroids up to `target_non_depleted_asteroids` of `gameconfig/map.json`, with the
   pure placement of `map/asteroid-spawn.ts`, which keeps every new asteroid at least
   `min_hub_distance` from the hubs. It runs in one transaction holding a PostgreSQL advisory
@@ -521,8 +525,12 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
   (`services/system-accounts.service.ts`), creates the ledger's treasury when it is missing
   (section 4.15); the unique index `accounts_treasury_unique_idx` keeps the world at one even when
   two runs overlap. A new player's starting grant is paid from the treasury, so a database where
-  the bootstrap has not run cannot create players. Both steps take the database, and the belt the
-  catalog too (`Pick<AppServices, 'db' | 'catalog'>`).
+  the bootstrap has not run cannot create players. The third step, `bootstrapHubs`
+  (`application/hub/bootstrap-hubs.ts`), creates the hubs of `gameconfig/hubs.json` with their
+  ledger accounts and commodities, and stores changed parameters with a `retune` row, never
+  changing a stock (section 4.16). The bootstrap takes the database, the catalog and the clock,
+  which dates the `retune` rows (`Pick<AppServices, 'db' | 'catalog' | 'clock'>`); the commands
+  pass the system clock.
 - Reset: `resetDatabaseSchema` (`db/reset.ts`) drops the `public` and `drizzle` schemas and
   applies every migration again. Its guard, `assertDatabaseResetAllowed`, always refuses
   `NODE_ENV=production`, and refuses a database host other than `localhost`, `127.0.0.1` or `::1`
@@ -849,8 +857,9 @@ and the market to it.
   the catalog's display names (`toStationJournalRecord`, `apps/api/src/application/station-journal-records.ts`).
 - Hub pricing (`P6-11`): `spotPrice`, `bidPrice` and `askPrice` give the prices at a stock,
   `priceRange` the bid at the maximum stock and the ask at a stock of zero, and
-  `tradableQuantities` the largest sale (`max(0, maxStock - stock)`) and the largest purchase (the
-  stock). `curveValue` is the integral of the spot price between two stocks, evaluated with
+  `tradableQuantities` the largest sale (`max(0, maxStock - stock)`, and zero at any stock for a
+  commodity whose `hubBuys` is false) and the largest purchase (the stock). `hubBuys` is an optional
+  parameter, true when absent (`hubBuysCommodity`); it changes no price. `curveValue` is the integral of the spot price between two stocks, evaluated with
   `expm1`, and `saleValue` and `purchaseValue` are the real-valued totals of a trade with the
   spread. `quoteSale` and `quotePurchase` round them to whole credits in the hub's favour (down for
   a sale, up for a purchase, and never less than one credit for a purchase) and refuse a line that
@@ -859,10 +868,12 @@ and the market to it.
   floating-point error of a real-valued total. `quoteTrip` prices a whole trip against one hub: each
   line on the stock before the trip (a commodity appears at most once), the commission on each sale
   line (`saleCommission`, rounded up), the totals and the new stocks, or a refusal
-  (`commodity_not_traded`, `hub_stock_limit` with every line that does not fit, or `price_moved`
-  with the fresh quote when a line is worse than its `limitTotalCredits`). Stocks, quantities and
-  credits are whole numbers, parameters are arguments and no function takes a time. A refusal is a
-  returned value, not an error. Nothing outside the package calls these functions yet.
+  (`commodity_not_traded` for a commodity the hub does not list and for a sale line of one it does
+  not buy, `hub_stock_limit` with every line that does not fit, or `price_moved` with the fresh
+  quote when a line is worse than its `limitTotalCredits`). Stocks, quantities and credits are whole
+  numbers, parameters are arguments and no function takes a time. A refusal is a returned value,
+  not an error. The hub state of the API (section 4.16) prices `GET /v1/hubs` and the retune rows of
+  the world bootstrap with these functions.
 - Delivery contracts (`P6-15`, [ADR-0011](adr/0011-delivery-contracts.md)): instants are whole
   milliseconds since the Unix epoch, and `weekOf` gives the week that contains one. `cyclerPath`
   draws a week's path from `seededRandom01("<cycler.seed>:<opensAt>")` in the order of the ADR
@@ -1177,9 +1188,9 @@ credits checks first and refuses with its own error, and the check is the last l
 transaction locks them after its station, operation, asteroid, hub or contract week, and several of
 them in ascending id, so two transactions that post to the same system accounts wait for each
 other instead of deadlocking. A player's wallet and transit accounts are covered by the lock of
-their station: no other transaction writes them, so locking them never waits. The system accounts
-(the treasury today, the hub and contract accounts of `P6-12` and `P6-16`) are shared rows like an
-asteroid. `infra/ledger.test.ts` checks both: a post that lists two system accounts in the other
+their station: no other transaction writes them, so locking them never waits. A hub account is
+covered in the same way by the lock of its hub (section 4.16). The treasury and the contract
+accounts of `P6-16` are shared rows like an asteroid. `infra/ledger.test.ts` checks both: a post that lists two system accounts in the other
 order waits for the lower one and holds no lock on the higher one, and concurrent posts in
 opposite orders all succeed.
 
@@ -1219,6 +1230,54 @@ supply is the opening supply plus the faucets minus the sinks (`infra/ledger.pro
 checks it, with the other invariants, over random sequences of posts on a real database). The
 API's metrics read it from the first entry to now on each scrape (section 4.14).
 
+### 4.16 Hub State
+
+Roadmap item `P6-12`, as decided in [ADR-0009](adr/0009-hub-markets.md). A hub is a fixed NPC
+market of `gameconfig/hubs.json`. Its state is the stock of each commodity, a whole number that
+only a committed trade changes (D21): there is no hub settle, no clock and no event.
+
+| Layer       | Where                                                                      | What                                                                                                                                                                |
+| ----------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Domain      | `packages/domain/src/hub`                                                  | The prices, the tradable quantities and `quoteTrip` (section 4.12).                                                                                                 |
+| Ports       | `application/ports/hub-repository.ts`, `application/ports/transactions.ts` | `HubRepository` (`ensureHub`, `lockHub`, `listCommodities`, `insertCommodity`, `updateParameters`, `updateStock`, `appendTrades`) and `Transactions` (`run`).       |
+| Application | `application/hub/`                                                         | `bootstrapHubs` (the bootstrap step), `readHubMarket` (the read model of `GET /v1/hubs`), and in `hub-commodities.ts` the mapping from the config and `hubStateOf`. |
+| Adapters    | `infra/hub.repository.ts`, `infra/transactions.ts`                         | `DrizzleHubRepository` over `hubs`, `hub_commodities`, `hub_trades` and the hub's row of `accounts` (`docs/database.md`), and `DrizzleTransactions`.                |
+| Services    | `services/hub.service.ts`                                                  | `hubPorts` (the Drizzle adapters of the ports, built from `services.db`) and `getHubMarketForPlayer` (reads the station position and calls `readHubMarket`).        |
+| HTTP        | `routes/hub.routes.ts`                                                     | `GET /v1/hubs` (`docs/route.md`, section 1.9).                                                                                                                      |
+
+**Stored parameters.** Each commodity row stores the parameters last applied: `target_stock`,
+`max_stock`, `base_price`, `elasticity`, `spread` (the last two with the file's defaults applied)
+and `hub_buys` (true when absent). Every price the API computes uses the stored values, so a change
+of the config takes effect when the world bootstrap stores it, and at no other moment.
+
+**Bootstrap.** `bootstrapHubs` runs one transaction per configured hub: it creates the hub row and
+its `hub` account when they are missing, takes the hub lock, reads the commodities, inserts each
+missing one with its stock at `target_stock`, and, for each one whose configured parameters differ
+from the stored ones, stores the new parameters and appends a `retune` row with the spot price at
+the unchanged stock before and after (ADR-0009, section 4). If the new `max_stock` is below the
+stock, the hub buys nothing of it until purchases bring the stock below it. The step never changes a
+stock and never deletes a row: a hub or a commodity that left the config keeps its rows, is not
+listed and is not traded, and gets its stock back if it returns. A second run with the same config
+changes nothing, and two runs at once serialize on the hub row.
+
+**Locks.** `withHubLock` (`db/row-locks.ts`), `SELECT ... FOR NO KEY UPDATE` on the `hubs` row, is
+the only way to lock a hub; the repository's `lockHub` calls it. It stands at step 5 of the lock
+order of ADR-0003 and covers the hub's commodity rows, its history rows and its ledger account. A
+trade commit (`P6-05`) takes it after its station lock; the world bootstrap takes it with no station
+lock. Each statement after the lock reads what the previous holder committed. Two transactions on
+one hub run one after the other, two hubs run in parallel, and inserting a row that references a
+locked hub does not wait (`infra/hub.repository.test.ts`).
+
+**Reading.** `GET /v1/hubs` reads the player's station position and every commodity row, with no
+lock and no write, and prices each traded commodity with the domain: spot, bid and ask at the stock,
+the price range (the bid at `max_stock`, the ask at zero), and the largest sale and purchase. A
+commodity whose `hub_buys` is false shows no bid and nothing the hub can still buy. The answer does
+not depend on the time: it stays the same until someone trades at that hub.
+
+**Trades.** No route trades yet. `hubStateOf` gives `quoteTrip` the traded commodities of a hub, and
+the repository has `updateStock` and `appendTrades` for the trip commit of `P6-05`, which tests use
+in its place (`test/hubFixtures.ts`).
+
 ## 5. Persistence and Data Ownership
 
 Current ownership summary:
@@ -1234,6 +1293,9 @@ Current ownership summary:
 - Sessions and Google identities: `sessions`, `player_identities`
 - Credits: `accounts` (one balance per wallet, transit or system account) and `ledger_entries`
   (the append-only postings that make up each balance)
+- Hub state: `hubs` (one row per configured hub), `hub_commodities` (stock and parameters last
+  applied) and `hub_trades` (what moved a stock or its price); names, operators and positions stay
+  in `gameconfig/hubs.json`
 
 Event processing ownership:
 
@@ -1322,8 +1384,8 @@ Rules that go with the sequence:
   rows, then asteroid rows. A transaction locks at most one station. The event processor
   therefore locks the station first and claims the event row second, and treats an event that is
   gone or no longer due as superseded. Phase 6 adds two kinds of row at the end of this order: the
-  row of a trading hub or of a contract week (at most one of them per transaction), then system
-  account rows of the ledger. [ADR-0008](adr/0008-currency-and-ledger.md) defines the ledger,
+  row of a trading hub (`withHubLock`, section 4.16) or of a contract week (`P6-16`), at most one
+  of them per transaction, then system account rows of the ledger. [ADR-0008](adr/0008-currency-and-ledger.md) defines the ledger,
   [ADR-0009](adr/0009-hub-markets.md) the hub market and
   [ADR-0011](adr/0011-delivery-contracts.md) the delivery contracts within it. The order governs acquiring a lock that the
   transaction does not hold yet. Rows covered by the station lock it already holds (the station

@@ -8,10 +8,13 @@ This document describes the current PostgreSQL schema implemented in
 - `npm run db:migrate` applies the pending migrations (Drizzle's migrator, which records them in
   `drizzle.__drizzle_migrations`).
 - A migrated database is empty. `npm run world:bootstrap` makes it playable: today it fills
-  `asteroid` up to `target_non_depleted_asteroids` non-depleted rows and creates the `treasury`
-  row of `accounts`, which pays every new player's starting grant. It only adds what is missing, so
-  it is safe to run again; each run replaces the asteroids depleted since the last. Before it has
-  run, creating a player fails.
+  `asteroid` up to `target_non_depleted_asteroids` non-depleted rows, creates the `treasury`
+  row of `accounts`, which pays every new player's starting grant, and creates the hubs of
+  `gameconfig/hubs.json` (`hubs`, one `hub` row of `accounts` each, and `hub_commodities` at
+  `target_stock`). It only adds what is missing, so it is safe to run again; each run replaces the
+  asteroids depleted since the last. It never changes a hub stock: when the configured parameters
+  of a hub commodity changed, it stores the new ones and writes a `retune` row to `hub_trades`
+  (section `hub_commodities`). Before it has run, creating a player fails.
 - `npm run db:reset` drops the `public` and `drizzle` schemas, applies every migration and runs
   the world bootstrap. It prints the target first, refuses `NODE_ENV=production`, and refuses a
   host other than `localhost`, `127.0.0.1` or `::1` unless run as `npm run db:reset -- --force`.
@@ -40,6 +43,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0009_event_scheduler_hardening.sql` | Creates `domain_event_scope_type` (`station`, `world`) and adds the scope and retry columns of `domain_events` (section `domain_events`). Existing rows take their scope from `station_id`. Replaces the `(due_at, processed_at)` index with the pending-attempt index.                                                                                                                                                                                          |
 | `0010_integer_quantities.sql`        | Turns `station_inventory.amount` into a `bigint` of whole units (ADR-0004) and adds `consumption_remainder` and the two checks of section `station_inventory`. Existing amounts are truncated to whole units and lowered to `9007199254740991` if above it; every remainder starts at 0. No wipe is needed.                                                                                                                                                      |
 | `0011_wallet_ledger.sql`             | Creates `account_kind`, `ledger_entry_kind`, `accounts` and `ledger_entries` ([ADR-0008](adr/0008-currency-and-ledger.md)), with the triggers `ledger_entries_append_only` and `ledger_entries_balanced_transaction` and their functions. Existing players get no wallet (roadmap section 3.8): the wallet routes answer `404 wallet_not_found` for them. No wipe is needed; a database that should give every player a wallet is reset with `npm run db:reset`. |
+| `0012_hub_state.sql`                 | Creates `hub_trade_kind`, `hubs`, `hub_commodities` and `hub_trades` ([ADR-0009](adr/0009-hub-markets.md)), and adds `accounts.hub_id` with the index `accounts_hub_kind_unique_idx` and the check `accounts_hub_account_has_hub_chk`. Existing accounts are a treasury and player accounts, which keep `hub_id` null. No wipe is needed: the next run of the world bootstrap creates the hubs.                                                                  |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -47,12 +51,16 @@ longer stores building placement.
 ## Foreign Keys
 
 Every foreign key deletes the referencing rows with the referenced row (`ON DELETE CASCADE`), except
-three:
+these:
 
 - `mining_operations.asteroid_id` has no `ON DELETE` action: an asteroid that any mining operation
   references, completed or not, cannot be deleted.
 - `ledger_entries.account_id` has no `ON DELETE` action: an account that has entries cannot be
   deleted, since the ledger is append-only.
+- `hub_commodities.hub_id`, `hub_trades (hub_id, resource_id)` and `accounts.hub_id` have no
+  `ON DELETE` action: a hub and a hub commodity are never deleted (the world bootstrap keeps a hub
+  or a commodity that left the config), and the history and the ledger that reference them stay
+  whole.
 - `accounts.player_id` is `ON DELETE SET NULL`: a deleted player's wallet and transit account stay,
   with their balance and entries, so every ledger transaction still sums to zero. Their balance is
   still part of the money supply, and the ledger refuses any movement on an account without an
@@ -93,9 +101,9 @@ clause.
 - **Lock order.** A transaction takes its locks in this order and never goes back up the list:
   the station row (at most one), that station's `domain_events` rows (`claimDomainEventRow`),
   `mining_operations` rows (`lockMiningOperationRow`), then `asteroid` rows (`lockAsteroidRow`),
-  then (after the hub or contract week rows that Phase 6 adds) `accounts` rows
-  (`lockLedgerAccountRows`), several of them in ascending id. Operation, asteroid and account
-  locks are `FOR NO KEY UPDATE` too, so inserting a row that references them
+  then one `hubs` row (`withHubLock`) or, from roadmap item `P6-16`, one contract week row, then
+  `accounts` rows (`lockLedgerAccountRows`), several of them in ascending id. Operation, asteroid,
+  hub and account locks are `FOR NO KEY UPDATE` too, so inserting a row that references them
   does not wait. Rows covered by a lock the transaction already holds may be written at any point: a
   recall deletes the station's queued arrival event after it has locked the operation, and the
   settle of a mining handler has rewritten the station's wake row before the handler locks the
@@ -108,10 +116,20 @@ clause.
   transaction. The guard does not see an `UPDATE` of a `stations` row, which locks the row too, so
   a world-scoped handler must not write one either. `SKIP LOCKED` returns no row when
   another worker holds a world-scoped event, and the second worker skips it instead of waiting.
+- **Hub lock.** `withHubLock(tx, hubId)` runs `SELECT ... FOR NO KEY UPDATE` on the `hubs` row
+  ([ADR-0009](adr/0009-hub-markets.md), section 8). It is the only way to lock a hub, and a
+  transaction locks at most one. It covers the hub's `hub_commodities` and `hub_trades` rows and its
+  `hub` row of `accounts`: they are written only under it. Two transactions on one hub run one
+  after the other, and each reads the stock the other committed (read committed takes a snapshot
+  per statement); transactions on two hubs run in parallel. A trade commit (roadmap item `P6-05`)
+  takes it after its station lock. The world bootstrap takes it as the first lock of its
+  transaction for each hub, before it stores changed parameters. No read of a hub takes it:
+  `GET /v1/hubs` reads `hub_commodities` without a lock.
 - **Ledger accounts.** `lockLedgerAccountRows` locks the accounts of a ledger transaction one
   row at a time in ascending id, and the ledger posts only after it. Two transactions that post to
-  the same system accounts (`hub`, `contract`, `treasury`) therefore wait for each other instead
-  of deadlocking; a player's own accounts are covered by their station's lock and never wait.
+  the same `contract` accounts or the treasury therefore wait for each other instead of
+  deadlocking; a player's own accounts are covered by their station's lock and a `hub` account by
+  its hub lock, so locking them never waits.
   Creating a player locks the treasury to pay the starting grant, so concurrent sign-ups queue on
   that row.
 - **Asteroids.** The rig-arrived handler locks the asteroid before it checks whether another rig
@@ -136,7 +154,8 @@ they match.
 - `wallet`: what a player can spend; one per player
 - `transit`: what a player has been credited and cannot spend until their trip arrives; one per
   player
-- `hub`: the account of a trading hub (created by roadmap item `P6-12`)
+- `hub`: the account of a trading hub; one per hub (`accounts.hub_id`), created by the world
+  bootstrap with the hub
 - `contract`: the account that pays the contracts of one hub (created by roadmap item `P6-16`)
 - `treasury`: pays the starting grant; one, created by the world bootstrap
 
@@ -155,6 +174,14 @@ The kind of a ledger entry (ADR-0008, section 4), the values of `LEDGER_ENTRY_KI
 - `transit_release` (transfer): transit to wallet, when a trip arrives (`P6-13`, `P6-17`)
 
 Only `starting_grant` is written today.
+
+### `hub_trade_kind`
+
+The kind of a `hub_trades` row ([ADR-0009](adr/0009-hub-markets.md), sections 2 and 4).
+
+- `sale`: a player sold to the hub (written by the trip commit of roadmap item `P6-05`)
+- `purchase`: a player bought from the hub (`P6-05`)
+- `retune`: the world bootstrap stored new parameters of the commodity, and left its stock as it was
 
 ### `journal_importance`
 
@@ -525,8 +552,13 @@ Key constraints:
 - Unique `(player_id, kind)` where `player_id` is not null (`accounts_player_kind_unique_idx`): one
   wallet and one transit account per player
 - Unique `kind` where `kind = 'treasury'` (`accounts_treasury_unique_idx`): one treasury
+- Foreign key: `hub_id -> hubs.id` (nullable, no `ON DELETE` action)
+- Unique `(hub_id, kind)` where `hub_id` is not null (`accounts_hub_kind_unique_idx`): one `hub`
+  account per hub, and later one `contract` account per issuing hub
 - Check `accounts_system_account_has_no_player_chk`: only a `wallet` or `transit` row has a
   `player_id`
+- Check `accounts_hub_account_has_hub_chk`: a `hub` or `contract` row has a `hub_id`, and no other
+  row has one
 - Check `accounts_balance_non_negative_chk`: `balance >= 0`, except for the system accounts
   (`hub`, `contract`, `treasury`), whose negative balance is what they paid out to players
 - Check `accounts_balance_safe_integer_chk`: `balance` between `-9007199254740991` and
@@ -537,13 +569,14 @@ Key constraints:
 | `id`         | `uuid`         | Account id. A transaction locks several accounts in ascending id.                                               |
 | `kind`       | `account_kind` | `wallet`, `transit`, `hub`, `contract` or `treasury`.                                                           |
 | `player_id`  | `uuid \| null` | Owner of a `wallet` or `transit` account; `null` for a system account and for the accounts of a deleted player. |
+| `hub_id`     | `text \| null` | Hub of a `hub` or `contract` account; `null` for every other kind.                                              |
 | `balance`    | `bigint`       | Credits, a whole number. Always the sum of the account's `ledger_entries`. Default `0`.                         |
 | `created_at` | `timestamptz`  | Creation timestamp.                                                                                             |
 
 Current runtime behavior:
 
-- The world bootstrap inserts the treasury when it is missing. Hub and contract accounts come
-  with roadmap items `P6-12` and `P6-16`.
+- The world bootstrap inserts the treasury when it is missing, and the `hub` account of each hub
+  with the hub. Contract accounts come with roadmap item `P6-16`.
 - `createStationForPlayer` opens a player's `wallet` and `transit` rows at zero, in the
   transaction that creates the station, and posts the starting grant into the wallet.
 - Only `DrizzleLedger.post` (`apps/api/src/infra/ledger.ts`) changes a balance, in the
@@ -595,6 +628,101 @@ What the database does not enforce:
   `TRUNCATE ledger_entries` alone empties the ledger and leaves every balance as it was. The
   triggers guard against a bug in the API's code, not against someone with the database's
   credentials.
+
+### `hubs`
+
+Purpose: the trading hubs ([ADR-0009](adr/0009-hub-markets.md), section 1), one row per hub of
+`gameconfig/hubs.json`. The name, the operator and the position stay in the config; the row is what
+the hub lock locks and what the hub's other rows reference. The world bootstrap creates it, with
+the hub's `hub` account, and nothing deletes it: a hub removed from the config keeps its rows and
+is no longer listed.
+
+Key constraints:
+
+- Primary key: `id`, the config id of the hub
+
+| Column       | Type          | Description                          |
+| ------------ | ------------- | ------------------------------------ |
+| `id`         | `text`        | Config id, such as `ares_depot`.     |
+| `created_at` | `timestamptz` | When the world bootstrap created it. |
+
+### `hub_commodities`
+
+Purpose: the state of each commodity of each hub (ADR-0009, sections 1 and 4): the stock and the
+parameters last applied. There is no hub settle and no clock: the stored stock is the hub's state,
+and it changes only when a trade is committed (D21). The hub lock covers these rows.
+
+Key constraints:
+
+- Primary key: `(hub_id, resource_id)`
+- Foreign key: `hub_id -> hubs.id` (no `ON DELETE` action)
+- Check `hub_commodities_stock_chk`: `stock` between `0` and `9007199254740991`
+- Check `hub_commodities_parameters_chk`: `target_stock`, `max_stock` and `base_price` at least 1,
+  `elasticity > 0`, `0 <= spread < 2`. The database does not require `target_stock < max_stock`,
+  as the domain does not: the config schema does.
+
+| Column         | Type               | Description                                                                            |
+| -------------- | ------------------ | -------------------------------------------------------------------------------------- |
+| `hub_id`       | `text`             | The hub.                                                                               |
+| `resource_id`  | `text`             | The resource traded, an id of `resources.json`.                                        |
+| `stock`        | `bigint`           | Whole units, never negative. Seeded at `target_stock`. May lie above `max_stock`.      |
+| `target_stock` | `bigint`           | Parameter last applied: the stock at which the spot price is `base_price`.             |
+| `max_stock`    | `bigint`           | Parameter last applied: the hub buys nothing that would take its stock above it.       |
+| `base_price`   | `bigint`           | Parameter last applied: the spot price at `target_stock`, whole credits per unit.      |
+| `elasticity`   | `double precision` | Parameter last applied: how fast the price moves with the stock.                       |
+| `spread`       | `double precision` | Parameter last applied: `ask - bid` as a fraction of the spot price.                   |
+| `hub_buys`     | `boolean`          | Parameter last applied: false for a good the hub sells and never buys.                 |
+| `created_at`   | `timestamptz`      | When the world bootstrap created it. When and why it changed since is in `hub_trades`. |
+
+Current runtime behavior:
+
+- The world bootstrap (`bootstrapHubs`, `apps/api/src/application/hub/bootstrap-hubs.ts`) inserts
+  every configured commodity that is missing, with its stock at `target_stock`. When the configured
+  parameters of an existing row differ from the stored ones (`elasticity` and `spread` with the
+  file's defaults applied, `hub_buys` true when absent), it stores the new ones under the hub lock,
+  leaves the stock as it is, and writes one `retune` row to `hub_trades`. A row whose commodity left
+  the config is kept as it is and is not traded or shown.
+- `GET /v1/hubs` prices the stored stock with the stored parameters, so a change of the config
+  shows only after the bootstrap has stored it.
+- No code changes a stock yet: the trip commit of roadmap item `P6-05` will, under the hub lock.
+
+### `hub_trades`
+
+Purpose: what moved a hub stock or its price, in commit order (`id`): one row per trade line and
+one `retune` row per change of parameters. The spot price after each row is stored, never
+derived later, so a change of parameters does not rewrite the past. No column names a player or a
+station, and no route shows one.
+
+Key constraints:
+
+- Primary key: `id` (`bigint`, generated always as identity)
+- Foreign key: `(hub_id, resource_id) -> hub_commodities (hub_id, resource_id)` (no `ON DELETE`
+  action, `hub_trades_hub_commodity_fk`)
+- Index `(hub_id, resource_id, occurred_at, id)` for the price history of a commodity (roadmap item
+  `P6-08`)
+- Check `hub_trades_quantity_chk`: a `retune` row has `quantity = 0`, `total_credits = 0` and a
+  `spot_price_before`; a `sale` or `purchase` row has `quantity >= 1`, `total_credits >= 0` and no
+  `spot_price_before`
+- Check `hub_trades_amounts_chk`: `quantity`, `total_credits` and `stock_after` at most
+  `9007199254740991`, `stock_after` at least 0
+
+| Column              | Type                       | Description                                                                       |
+| ------------------- | -------------------------- | --------------------------------------------------------------------------------- |
+| `id`                | `bigint`                   | Order of insertion, which is the order of the commits.                            |
+| `hub_id`            | `text`                     | The hub.                                                                          |
+| `resource_id`       | `text`                     | The commodity.                                                                    |
+| `kind`              | `hub_trade_kind`           | `sale`, `purchase` or `retune`.                                                   |
+| `quantity`          | `bigint`                   | Units traded; 0 for a `retune`.                                                   |
+| `total_credits`     | `bigint`                   | Proceeds of a sale or cost of a purchase before commission; 0 for a `retune`.     |
+| `stock_after`       | `bigint`                   | The stock after the row; the unchanged stock for a `retune`.                      |
+| `spot_price_before` | `double precision \| null` | The spot price before a `retune`, under the old parameters; `null` for a trade.   |
+| `spot_price_after`  | `double precision`         | The spot price at `stock_after` under the parameters in force after the row.      |
+| `occurred_at`       | `timestamptz`              | Effective time of the commit or of the bootstrap run (the injected clock's time). |
+
+Current runtime behavior:
+
+- Only the world bootstrap writes rows today (`retune`). The trip commit of roadmap item `P6-05`
+  adds one `sale` or `purchase` row per trade line.
 
 ### `sessions`
 

@@ -238,9 +238,11 @@ npm run db:migrate
 ```
 
 Bring a migrated database to a playable state (today: generate the asteroid belt up to its
-target and create the ledger's treasury, which pays each new player's starting credits). Players
-cannot be created before it has run. Idempotent: it only creates what is missing, so it is safe
-to run again.
+target, create the ledger's treasury, which pays each new player's starting credits, and create
+the trading hubs of `gameconfig/hubs.json` with their stocks). Players cannot be created before it
+has run. Idempotent: it only creates what is missing, so it is safe to run again. It never changes
+a hub stock: after a change of `hubs.json` it stores the new values of a hub commodity and records
+the step in the hub's price history (`gameconfig/README.md`).
 
 ```bash
 npm run world:bootstrap
