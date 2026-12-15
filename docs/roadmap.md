@@ -2769,15 +2769,26 @@ owner confirmed (D32, point 4).
 
 ### P6-10c Hub distance in placement
 
-- **Scope:** Add `min_hub_distance` to `map.json` and apply it in the placement rules for stations
-  and asteroids (the placement functions that `P1-02` moved to `packages/domain`), so that nothing
-  is placed on top of a hub and no station starts next to one.
-- **Files:** `gameconfig/map.json`, `packages/game-config`, `packages/domain` (placement), the
-  asteroid generation script, `gameconfig/README.md`.
-- **Acceptance:** Property test: every generated station and asteroid position is at least
-  `min_hub_distance` from every hub. Schema test: the hubs of `hubs.json` are themselves far
-  enough apart for a position to exist. Existing development worlds are regenerated (section
-  3.8).
+- **Scope:** Add `spawn_constraints.min_hub_distance` to `map.json` and apply it in the placement
+  rules for stations and asteroids (the placement functions that `P1-02` moved to
+  `packages/domain`), so that nothing is placed on top of a hub and no station starts next to one.
+  `stationSpawnRules` and `asteroidSpawnRules` in `packages/domain/src/map/spawn-rules.ts` say
+  which distances each keeps. The hub distance is a required rule of `findPointWithFallback`: a
+  station that cannot meet every distance falls back to a position that still keeps it, and the
+  domain throws `no_valid_position` if even that fails. A cross-file check of the config,
+  `hub-distance-leaves-room`, requires that the disks of radius `min_hub_distance` around the hubs,
+  their areas added up, cover at most half of the world area, so placement always has room. The
+  config does not require a minimum distance between two hubs: close hubs leave more room for
+  placement, not less, and the spacing of the hubs is a balancing value (`P7-12`).
+- **Files:** `gameconfig/map.json`, `packages/game-config` (schema and reference rule),
+  `packages/domain` (placement and spawn rules), the asteroid generation of `apps/api`
+  (`map/asteroid-spawn.ts`, used by `npm run asteroids:generate` and the world bootstrap), station
+  creation, `gameconfig/README.md`, `docs/architecture.md`.
+- **Acceptance:** Property test: every station and asteroid position that the spawn rules produce
+  is at least `min_hub_distance` from every hub, the fallback of a station included. A test with
+  the real config checks the same for a full asteroid belt. Config test: the hubs of `hubs.json`
+  leave room for placement under `min_hub_distance`. Existing development worlds keep their
+  positions until `npm run db:reset` regenerates them (section 3.8); no migration is needed.
 - **Depends on:** P6-10b, P1-02. **Lane:** C.
 
 ### P6-11 Hub pricing in the domain
