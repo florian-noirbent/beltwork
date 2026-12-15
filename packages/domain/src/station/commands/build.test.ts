@@ -170,6 +170,7 @@ describe('buildStationBuilding', () => {
     }
     const result = buildStationBuilding({ ...station, buildings: [upgrading] }, AT, {
       ...reactorOrder,
+      buildingType: 'refinery',
       definition: refinery,
     })
 

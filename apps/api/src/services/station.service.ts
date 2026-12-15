@@ -431,8 +431,9 @@ function buildCommand(order: BuildOrder): StationCommand {
  * the building belongs to the station and has no running upgrade, and its upgrade starts at the
  * settle instant and finishes `BUILDING_UPGRADE_DURATION_MS` later. A building under construction
  * keeps its construction in the same timer, so it is refused with `building_already_upgrading`
- * until it reaches level 1. The upgrade charges no cost and ignores the construction queue. An upgrade that finished by
- * the settle instant has completed in step 3, so the building may be upgraded again at once.
+ * until it reaches level 1. The upgrade charges no cost and ignores the construction queue. An
+ * upgrade that finished by the settle instant has completed in step 3, so the building may be
+ * upgraded again at once.
  * Roadmap item `P2-04` replaces it with the construction rules of the domain.
  *
  * @param buildingId Building to upgrade.

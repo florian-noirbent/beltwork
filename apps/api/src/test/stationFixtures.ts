@@ -29,7 +29,7 @@ export async function readTestStationId(app: FastifyInstance, cookie: string): P
 /**
  * Inserts a built, idle building on a station, without the build command: no cost, no
  * construction time, no prerequisite, no settle. Tests of other features use it to give a station
- * the buildings they need; the build route has its own tests (`routes/station.routes.test.ts`).
+ * the buildings they need; the build route has its own tests (`routes/station-build.routes.test.ts`).
  *
  * @param stationId The station.
  * @param buildingType Building id in `buildings.json`.
