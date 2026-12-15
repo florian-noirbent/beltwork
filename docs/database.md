@@ -8,8 +8,10 @@ This document describes the current PostgreSQL schema implemented in
 - `npm run db:migrate` applies the pending migrations (Drizzle's migrator, which records them in
   `drizzle.__drizzle_migrations`).
 - A migrated database is empty. `npm run world:bootstrap` makes it playable: today it fills
-  `asteroid` up to `target_non_depleted_asteroids` non-depleted rows. It only adds what is
-  missing, so it is safe to run again; each run replaces the asteroids depleted since the last.
+  `asteroid` up to `target_non_depleted_asteroids` non-depleted rows and creates the `treasury`
+  row of `accounts`, which pays every new player's starting grant. It only adds what is missing, so
+  it is safe to run again; each run replaces the asteroids depleted since the last. Before it has
+  run, creating a player fails.
 - `npm run db:reset` drops the `public` and `drizzle` schemas, applies every migration and runs
   the world bootstrap. It prints the target first, refuses `NODE_ENV=production`, and refuses a
   host other than `localhost`, `127.0.0.1` or `::1` unless run as `npm run db:reset -- --force`.
@@ -24,19 +26,20 @@ This document describes the current PostgreSQL schema implemented in
 
 The schema in `apps/api/src/db/schema.ts` is the result of these migrations, applied in order:
 
-| Migration                            | Change                                                                                                                                                                                                                                                                                                      |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0000_fair_shinobi_shaw.sql`         | Creates `auth_type` (`guest`, `local`) and the tables `players`, `sessions`, `stations`, `station_buildings`, `station_inventory`, `asteroid`, `mining_operations`, `factory_jobs`, `domain_events` and `simulation_locks`.                                                                                 |
-| `0001_vivid_google_identity.sql`     | Adds `google` to `auth_type` and creates `player_identities`.                                                                                                                                                                                                                                               |
-| `0002_adorable_sheva_callister.sql`  | Creates `scanned_asteroids`.                                                                                                                                                                                                                                                                                |
-| `0003_fancy_blueprint_rename.sql`    | Renames `factory_jobs.recipe_key` to `blueprint_key`.                                                                                                                                                                                                                                                       |
-| `0004_stormy_mimic.sql`              | Adds `stations.building_layout` (`jsonb`), a temporary slot layout.                                                                                                                                                                                                                                         |
-| `0005_lumpy_lilandra.sql`            | Adds `station_buildings.slot_index`, fills it from `building_layout`, adds the slot index and check, and drops `stations.building_layout`.                                                                                                                                                                  |
-| `0006_restful_mining_operations.sql` | Adds the mining phase columns of `mining_operations` and their checks, and replaces the open-operation index with the active-mining index (section `mining_operations`).                                                                                                                                    |
-| `0007_naive_ma_gnuci.sql`            | Creates `journal_importance` and `player_journal_entries`.                                                                                                                                                                                                                                                  |
-| `0008_drop_simulation_locks.sql`     | Drops `simulation_locks`. The station lock is now a row lock on `stations` (section "Row locks").                                                                                                                                                                                                           |
-| `0009_event_scheduler_hardening.sql` | Creates `domain_event_scope_type` (`station`, `world`) and adds the scope and retry columns of `domain_events` (section `domain_events`). Existing rows take their scope from `station_id`. Replaces the `(due_at, processed_at)` index with the pending-attempt index.                                     |
-| `0010_integer_quantities.sql`        | Turns `station_inventory.amount` into a `bigint` of whole units (ADR-0004) and adds `consumption_remainder` and the two checks of section `station_inventory`. Existing amounts are truncated to whole units and lowered to `9007199254740991` if above it; every remainder starts at 0. No wipe is needed. |
+| Migration                            | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0000_fair_shinobi_shaw.sql`         | Creates `auth_type` (`guest`, `local`) and the tables `players`, `sessions`, `stations`, `station_buildings`, `station_inventory`, `asteroid`, `mining_operations`, `factory_jobs`, `domain_events` and `simulation_locks`.                                                                                                                                                                                                                                      |
+| `0001_vivid_google_identity.sql`     | Adds `google` to `auth_type` and creates `player_identities`.                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `0002_adorable_sheva_callister.sql`  | Creates `scanned_asteroids`.                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `0003_fancy_blueprint_rename.sql`    | Renames `factory_jobs.recipe_key` to `blueprint_key`.                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `0004_stormy_mimic.sql`              | Adds `stations.building_layout` (`jsonb`), a temporary slot layout.                                                                                                                                                                                                                                                                                                                                                                                              |
+| `0005_lumpy_lilandra.sql`            | Adds `station_buildings.slot_index`, fills it from `building_layout`, adds the slot index and check, and drops `stations.building_layout`.                                                                                                                                                                                                                                                                                                                       |
+| `0006_restful_mining_operations.sql` | Adds the mining phase columns of `mining_operations` and their checks, and replaces the open-operation index with the active-mining index (section `mining_operations`).                                                                                                                                                                                                                                                                                         |
+| `0007_naive_ma_gnuci.sql`            | Creates `journal_importance` and `player_journal_entries`.                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `0008_drop_simulation_locks.sql`     | Drops `simulation_locks`. The station lock is now a row lock on `stations` (section "Row locks").                                                                                                                                                                                                                                                                                                                                                                |
+| `0009_event_scheduler_hardening.sql` | Creates `domain_event_scope_type` (`station`, `world`) and adds the scope and retry columns of `domain_events` (section `domain_events`). Existing rows take their scope from `station_id`. Replaces the `(due_at, processed_at)` index with the pending-attempt index.                                                                                                                                                                                          |
+| `0010_integer_quantities.sql`        | Turns `station_inventory.amount` into a `bigint` of whole units (ADR-0004) and adds `consumption_remainder` and the two checks of section `station_inventory`. Existing amounts are truncated to whole units and lowered to `9007199254740991` if above it; every remainder starts at 0. No wipe is needed.                                                                                                                                                      |
+| `0011_wallet_ledger.sql`             | Creates `account_kind`, `ledger_entry_kind`, `accounts` and `ledger_entries` ([ADR-0008](adr/0008-currency-and-ledger.md)), with the triggers `ledger_entries_append_only` and `ledger_entries_balanced_transaction` and their functions. Existing players get no wallet (roadmap section 3.8): the wallet routes answer `404 wallet_not_found` for them. No wipe is needed; a database that should give every player a wallet is reset with `npm run db:reset`. |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -44,10 +47,20 @@ longer stores building placement.
 ## Foreign Keys
 
 Every foreign key deletes the referencing rows with the referenced row (`ON DELETE CASCADE`), except
-`mining_operations.asteroid_id`, which has no `ON DELETE` action: an asteroid that any mining
-operation references, completed or not, cannot be deleted. Deleting a player therefore deletes
-their station, sessions, identities, scans and journal entries, and everything that belongs to
-the station. Logout deletes a guest player that has no email and no password this way.
+three:
+
+- `mining_operations.asteroid_id` has no `ON DELETE` action: an asteroid that any mining operation
+  references, completed or not, cannot be deleted.
+- `ledger_entries.account_id` has no `ON DELETE` action: an account that has entries cannot be
+  deleted, since the ledger is append-only.
+- `accounts.player_id` is `ON DELETE SET NULL`: a deleted player's wallet and transit account stay,
+  with their balance and entries, so every ledger transaction still sums to zero. Their balance is
+  still part of the money supply, and the ledger refuses any movement on an account without an
+  owner.
+
+Deleting a player therefore deletes their station, sessions, identities, scans and journal
+entries, and everything that belongs to the station, and keeps their accounts. Logout deletes a
+guest player that has no email and no password this way.
 
 ## Row locks
 
@@ -67,15 +80,18 @@ clause.
   references it (an event, an inventory row, a journal entry) is inserted. Such an insert never
   waits for the station lock. `FOR UPDATE` would make it wait.
 - **What it covers.** The station lock covers the rows the station owns: `station_buildings`,
-  `station_inventory`, its `mining_operations`, its `domain_events` and its
-  `player_journal_entries`. Commands and event handlers change these rows only while they hold
-  the station lock. The exceptions are the creation of a station, which inserts its starting
-  rows without the lock, and the deletion of a player, which removes everything by cascade. The database does not enforce the rule for inserts; the code and the
+  `station_inventory`, its `mining_operations`, its `domain_events`, its
+  `player_journal_entries`, and its player's `wallet` and `transit` rows of `accounts`. Commands
+  and event handlers change these rows only while they hold the station lock. The exceptions are
+  the creation of a station, which inserts its starting rows and opens its player's accounts
+  without the lock, and the deletion of a player, which removes everything by cascade. The database does not enforce the rule for inserts; the code and the
   concurrency tests do.
 - **Lock order.** A transaction takes its locks in this order and never goes back up the list:
   the station row (at most one), that station's `domain_events` rows (`claimDomainEventRow`),
-  `mining_operations` rows (`lockMiningOperationRow`), then `asteroid` rows (`lockAsteroidRow`).
-  Operation and asteroid locks are `FOR NO KEY UPDATE` too, so inserting a row that references them
+  `mining_operations` rows (`lockMiningOperationRow`), then `asteroid` rows (`lockAsteroidRow`),
+  then (after the hub or contract week rows that Phase 6 adds) `accounts` rows
+  (`lockLedgerAccountRows`), several of them in ascending id. Operation, asteroid and account
+  locks are `FOR NO KEY UPDATE` too, so inserting a row that references them
   does not wait. Rows covered by a lock the transaction already holds may be written at any point: a
   recall deletes the station's queued arrival event after it has locked the operation.
 - **Event rows.** The event processor claims an event row with `claimDomainEventRow`, a
@@ -86,6 +102,12 @@ clause.
   transaction. The guard does not see an `UPDATE` of a `stations` row, which locks the row too, so
   a world-scoped handler must not write one either. `SKIP LOCKED` returns no row when
   another worker holds a world-scoped event, and the second worker skips it instead of waiting.
+- **Ledger accounts.** `lockLedgerAccountRows` locks the accounts of a ledger transaction one
+  row at a time in ascending id, and the ledger posts only after it. Two transactions that post to
+  the same system accounts (`hub`, `contract`, `treasury`) therefore wait for each other instead
+  of deadlocking; a player's own accounts are covered by their station's lock and never wait.
+  Creating a player locks the treasury to pay the starting grant, so concurrent sign-ups queue on
+  that row.
 - **Asteroids.** The rig-arrived handler locks the asteroid before it checks whether another rig
   mines it, so two rigs that reach one asteroid together are handled one after the other, and the
   second turns around (`destination_occupied`). The mining-completed handler and a recall of a
@@ -98,6 +120,35 @@ clause.
 - `guest`: temporary account created with Start now
 - `local`: account with email/password
 - `google`: account linked/authenticated through Google
+
+### `account_kind`
+
+The kind of a ledger account ([ADR-0008](adr/0008-currency-and-ledger.md), section 2). The values
+are those of `ACCOUNT_KINDS` in `@beltwork/domain`; `apps/api/src/infra/ledger.test.ts` checks that
+they match.
+
+- `wallet`: what a player can spend; one per player
+- `transit`: what a player has been credited and cannot spend until their trip arrives; one per
+  player
+- `hub`: the account of a trading hub (created by roadmap item `P6-12`)
+- `contract`: the account that pays the contracts of one hub (created by roadmap item `P6-16`)
+- `treasury`: pays the starting grant; one, created by the world bootstrap
+
+### `ledger_entry_kind`
+
+The kind of a ledger entry (ADR-0008, section 4), the values of `LEDGER_ENTRY_KINDS` in
+`@beltwork/domain`. Each kind has one tag, a constant of the domain that is not stored: `faucet`
+(from a system account to a player), `sink` (from a player to a system account) or `transfer`
+(between two accounts of one player).
+
+- `starting_grant` (faucet): treasury to wallet, when a player is created
+- `hub_sale` (faucet): hub to transit, at the commit of a sale (roadmap item `P6-05`)
+- `contract_reward` (faucet): contract account to transit, at the commit of a delivery (`P6-18`)
+- `hub_purchase` (sink): transit or wallet to hub, at the commit of a purchase (`P6-05`)
+- `commission` (sink): transit to hub, at the commit of a sale (`P6-05`)
+- `transit_release` (transfer): transit to wallet, when a trip arrives (`P6-13`, `P6-17`)
+
+Only `starting_grant` is written today.
 
 ### `journal_importance`
 
@@ -437,6 +488,74 @@ Key constraints:
 | `occurred_at`   | `timestamptz`        | Due time of the writing event; newest-first order.    |
 | `metadata_json` | `jsonb`              | Structured event context reserved for future filters. |
 | `created_at`    | `timestamptz`        | Insert timestamp.                                     |
+
+### `accounts`
+
+Purpose: one balance of the double-entry ledger ([ADR-0008](adr/0008-currency-and-ledger.md)),
+in whole credits.
+
+Key constraints:
+
+- Primary key: `id`
+- Foreign key: `player_id -> players.id` (nullable, `ON DELETE SET NULL`)
+- Unique `(player_id, kind)` where `player_id` is not null (`accounts_player_kind_unique_idx`): one
+  wallet and one transit account per player
+- Unique `kind` where `kind = 'treasury'` (`accounts_treasury_unique_idx`): one treasury
+- Check `accounts_system_account_has_no_player_chk`: only a `wallet` or `transit` row has a
+  `player_id`
+- Check `accounts_balance_non_negative_chk`: `balance >= 0`, except for the system accounts
+  (`hub`, `contract`, `treasury`), whose negative balance is what they paid out to players
+- Check `accounts_balance_safe_integer_chk`: `balance` between `-9007199254740991` and
+  `9007199254740991`, so the API reads it as an exact JavaScript number
+
+| Column       | Type           | Description                                                                                                     |
+| ------------ | -------------- | --------------------------------------------------------------------------------------------------------------- |
+| `id`         | `uuid`         | Account id. A transaction locks several accounts in ascending id.                                               |
+| `kind`       | `account_kind` | `wallet`, `transit`, `hub`, `contract` or `treasury`.                                                           |
+| `player_id`  | `uuid \| null` | Owner of a `wallet` or `transit` account; `null` for a system account and for the accounts of a deleted player. |
+| `balance`    | `bigint`       | Credits, a whole number. Always the sum of the account's `ledger_entries`. Default `0`.                         |
+| `created_at` | `timestamptz`  | Creation timestamp.                                                                                             |
+
+Current runtime behavior:
+
+- The world bootstrap inserts the treasury when it is missing. Hub and contract accounts come
+  with roadmap items `P6-12` and `P6-16`.
+- `createStationForPlayer` opens a player's `wallet` and `transit` rows at zero, in the
+  transaction that creates the station, and posts the starting grant into the wallet.
+- Only `DrizzleLedger.post` (`apps/api/src/infra/ledger.ts`) changes a balance, in the
+  transaction that appends the entries. No code deletes an account.
+
+### `ledger_entries`
+
+Purpose: the append-only postings of the ledger. Every movement of credits is two rows of one
+kind: a negative one on the account the credits leave and a positive one on the account they
+reach. The rows written for one cause share a `transaction_id` and sum to zero.
+
+Key constraints:
+
+- Primary key: `id` (`bigint`, generated always as identity)
+- Foreign key: `account_id -> accounts.id` (no `ON DELETE` action)
+- Indexes: `transaction_id`, `(account_id, effective_at, id)` for a player's entries, newest
+  first, and `effective_at` for the money supply report
+- Check `ledger_entries_amount_chk`: `amount <> 0`, between `-9007199254740991` and
+  `9007199254740991`
+- Trigger `ledger_entries_append_only` (function `ledger_entries_refuse_change`): any `UPDATE` or
+  `DELETE` of a row fails with `restrict_violation`. `TRUNCATE`, which only a reset or a test runs,
+  still works.
+- Constraint trigger `ledger_entries_balanced_transaction` (function
+  `ledger_entries_check_balanced`), `DEFERRABLE INITIALLY DEFERRED`: at commit, for every inserted
+  row, the rows of its `transaction_id` must sum to zero, or the commit fails with
+  `check_violation`. A transaction may insert its rows in any order.
+
+| Column           | Type                | Description                                                                                |
+| ---------------- | ------------------- | ------------------------------------------------------------------------------------------ |
+| `id`             | `bigint`            | Entry id, increasing with insertion.                                                       |
+| `transaction_id` | `uuid`              | The ledger transaction: every row written for one cause (a starting grant, a trip commit). |
+| `account_id`     | `uuid`              | The account whose balance the row changes.                                                 |
+| `kind`           | `ledger_entry_kind` | Kind of the movement; its tag is a constant of the domain.                                 |
+| `amount`         | `bigint`            | Signed credits, never zero: negative where credits leave, positive where they arrive.      |
+| `effective_at`   | `timestamptz`       | Effective time of the command or settle that wrote the row (ADR-0003, section 2).          |
+| `created_at`     | `timestamptz`       | Insert timestamp.                                                                          |
 
 ### `sessions`
 

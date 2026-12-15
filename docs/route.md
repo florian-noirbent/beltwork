@@ -351,6 +351,47 @@ or in its weak form `W/"..."`, or holds `*`, gets `304 Not Modified` with no bod
 `ETag` and `Cache-Control`. A `HEAD` request is answered the same way. Any other `If-None-Match` gets the `200`. A deploy that changes the
 catalog changes the tag.
 
+## 1.8 Wallet
+
+Contracts: `apiRoutes.wallet` (`packages/contracts/src/wallet.ts`).
+
+| Method | Path                 | Contract      | Purpose                                                 | Input schemas                    | 200 body                      | Errors                                                            |
+| ------ | -------------------- | ------------- | ------------------------------------------------------- | -------------------------------- | ----------------------------- | ----------------------------------------------------------------- |
+| `GET`  | `/v1/wallet`         | `getWallet`   | The player's balance and credits in transit.            | none                             | `walletResponseSchema`        | `401 unauthorized`, `404 wallet_not_found`                        |
+| `GET`  | `/v1/wallet/entries` | `listEntries` | Page through the player's ledger entries, newest first. | query `walletEntriesQuerySchema` | `walletEntriesResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `404 wallet_not_found` |
+
+Credits are whole numbers ([ADR-0008](adr/0008-currency-and-ledger.md)). `GET /v1/wallet` answers
+`balance_credits`, what the player can spend (their `wallet` account), and `in_transit_credits`,
+what a commit has credited and the arrival of its trip has not released yet (their `transit`
+account). Both are at least zero. A new player starts with the `starting_credits` of
+`gameconfig/new-station.json` in the wallet and nothing in transit. Nothing moves credits with
+time yet, so the route reads the stored balances without settling the station; the release of
+credits in transit at the arrival of a trip comes with roadmap item `P6-13`.
+
+`GET /v1/wallet/entries` takes one optional query parameter, `cursor`: the `next_cursor` of a
+previous page, given at most once. A cursor that cannot be decoded answers `400 invalid_payload`
+with the detail `{ "code": "custom", "path": ["cursor"], "message": "Invalid wallet entries cursor" }`.
+The response holds up to 50 `entries` of the player's wallet and transit accounts, newest first
+(by `effective_at`, then by `id`), and `next_cursor`, which is `null` on the last page. Each entry
+(`walletEntrySchema`) has:
+
+- `id`: the entry's id, a whole number that grows with insertion;
+- `transaction_id`: the ledger transaction it belongs to, shared by every entry written for one
+  cause (a starting grant, a trip commit);
+- `account`: `wallet` or `transit`;
+- `kind`: the entry kind, one of `starting_grant`, `hub_sale`, `contract_reward`, `hub_purchase`,
+  `commission`, `transit_release`;
+- `tag`: `faucet`, `sink` or `transfer`, the tag of the kind (ADR-0008, section 4);
+- `amount_credits`: the signed change of the account, positive when credits reached it, never zero;
+- `effective_at`: the effective time of the command or settle that wrote it.
+
+Today only `starting_grant` entries are written; the trade and contract items of roadmap Phase 6
+write the other kinds. The other side of each movement (the treasury, a hub or a contract account)
+is not shown.
+
+Both routes answer `404 wallet_not_found` for a player who has no wallet: a player created before
+migration `0011_wallet_ledger` (roadmap section 3.8). Every player created since has one.
+
 ## 2. Frontend Route Contract (Implemented)
 
 | Path         | Auth Required | Purpose                                               |
@@ -415,6 +456,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `building_not_found`           | `404`  | No building of the player's station has this id                                     |
 | `asteroid_not_found`           | `404`  | The asteroid does not exist or is depleted                                          |
 | `operation_not_found`          | `404`  | No mining operation of the player's station has this id                             |
+| `wallet_not_found`             | `404`  | The player has no wallet: they were created before the ledger existed               |
 | `not_found`                    | `404`  | No route matches the method and path                                                |
 | `request_timeout`              | `408`  | The client did not send the request in time (HTTP server timeout)                   |
 | `google_identity_in_use`       | `409`  | The Google identity is linked to another player                                     |

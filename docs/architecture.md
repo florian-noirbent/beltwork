@@ -216,6 +216,11 @@ Catalog:
 
 - `GET /v1/catalog`
 
+Wallet:
+
+- `GET /v1/wallet`
+- `GET /v1/wallet/entries`
+
 Health:
 
 - `GET /live`
@@ -493,14 +498,18 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
 - World bootstrap: `bootstrapWorld` (`services/world-bootstrap.service.ts`) runs each step that
   makes the world playable. Each step creates only what is missing and never changes player data,
   so running it twice leaves the same world as running it once (`world-bootstrap.service.test.ts`).
-  Today it has one step, `topUpAsteroidBelt` (`services/asteroid-belt.service.ts`): it tops the
+  It has two steps. The first, `topUpAsteroidBelt` (`services/asteroid-belt.service.ts`), tops the
   non-depleted asteroids up to `target_non_depleted_asteroids` of `gameconfig/map.json`, with the
   pure placement of `map/asteroid-spawn.ts`, which keeps every new asteroid at least
   `min_hub_distance` from the hubs. It runs in one transaction holding a PostgreSQL advisory
   lock, so two overlapping runs cannot overfill the belt. Lock keys are named in
   `db/advisory-locks.ts` (two-integer form: a Beltwork namespace, then one number per lock), so
-  two features never share a key. Both take the database and the catalog as arguments
-  (`Pick<AppServices, 'db' | 'catalog'>`).
+  two features never share a key. The second step, `ensureSystemAccounts`
+  (`services/system-accounts.service.ts`), creates the ledger's treasury when it is missing
+  (section 4.15); the unique index `accounts_treasury_unique_idx` keeps the world at one even when
+  two runs overlap. A new player's starting grant is paid from the treasury, so a database where
+  the bootstrap has not run cannot create players. Both steps take the database, and the belt the
+  catalog too (`Pick<AppServices, 'db' | 'catalog'>`).
 - Reset: `resetDatabaseSchema` (`db/reset.ts`) drops the `public` and `drizzle` schemas and
   applies every migration again. Its guard, `assertDatabaseResetAllowed`, always refuses
   `NODE_ENV=production`, and refuses a database host other than `localhost`, `127.0.0.1` or `::1`
@@ -750,8 +759,9 @@ The rig speeds and cargo come from `operational_rules.rig` of the `mining_docks`
 `packages/domain` (`@beltwork/domain`) holds the pure game rules. It was created by roadmap item
 `P1-02` with the first rules extracted from the API services, `P1-06` added the station
 aggregate, `P1-07a` the station simulation (`simulateStation` and `nextChangeAt`), `P1-09` the
-quantity type, `P2-01` the construction rules, `P6-11` the hub pricing and `P6-15` the delivery
-contracts and the Aldrin Cycler. Later items add production and the market to it.
+quantity type, `P2-01` the construction rules, `P6-11` the hub pricing, `P6-15` the delivery
+contracts and the Aldrin Cycler, and `P6-02` the rules of the ledger. Later items add production
+and the market to it.
 [ADR-0002](adr/0002-package-boundaries.md) sets its place in the layering.
 
 | Module                              | Contents                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -786,6 +796,9 @@ contracts and the Aldrin Cycler. Later items add production and the market to it
 | `src/contract/controller.ts`        | The weekly controller (ADR-0011, section 5): `contractPriceRange`, `activePlayerDays`, `contractBudget`, `nextReward`, `contractDemand` and `sizeContract`, which runs the four for a new contract.                                                                                                                                                                                                                       |
 | `src/contract/delivery.ts`          | `quoteDeliveryTrip`: the rewards, the new progress and the trip times of a delivery trip, or a typed refusal; and `deliveryAllowed`, the Trade Dock gate.                                                                                                                                                                                                                                                                 |
 | `src/contract/leaderboard.ts`       | `rankContributions`: the participation leaderboard of a contract, a total order.                                                                                                                                                                                                                                                                                                                                          |
+| `src/ledger/accounts.ts`            | The account kinds of the ledger ([ADR-0008](adr/0008-currency-and-ledger.md), section 2): `ACCOUNT_KINDS`, the player kinds (`wallet`, `transit`) and the system kinds (`hub`, `contract`, `treasury`), and `LedgerAccount`, what a movement check needs to know of an account.                                                                                                                                           |
+| `src/ledger/entry-kinds.ts`         | `LEDGER_ENTRY_KINDS` and `LEDGER_ENTRY_KIND_RULES`: the tag of every entry kind (`faucet`, `sink` or `transfer`) and the account kinds its movements may leave and reach (ADR-0008, section 4), with `ledgerEntryTag`, `isAllowedMovement` and `moneySupplyChange`.                                                                                                                                                       |
+| `src/ledger/transaction.ts`         | `ledgerPostings`: checks the movements of one ledger transaction and turns each into a negative and a positive posting of its kind, so the postings sum to zero; and `accountBalanceChanges`, the net change of each account, in ascending account id.                                                                                                                                                                    |
 | `src/errors.ts`                     | `DomainError`, the error a rule throws when it refuses its input, with a stable `code` from `DOMAIN_ERROR_CODES` and nothing about HTTP.                                                                                                                                                                                                                                                                                  |
 
 - Station simulation (`P1-07a`): `simulateStation(state, from, to)` requires `from` to be the
@@ -844,6 +857,16 @@ contracts and the Aldrin Cycler. Later items add production and the market to it
   `trip_mixed_destination`. The station checks (Trade Dock level, free freighter, cargo,
   inventory) stay with the caller; `deliveryAllowed` is the first. Nothing outside the package
   calls these functions yet.
+- Ledger (`P6-02`, ADR-0008): the rule of each entry kind is a value of a mapped type over
+  `LEDGER_ENTRY_KINDS`, so a kind without a rule does not compile, and the type of a rule ties its
+  directions to its tag: a faucet leaves a system account and reaches a player account, a sink the
+  other way, and a transfer stays between player accounts. So the money supply (the sum of every
+  wallet and transit balance) changes by exactly the faucets minus the sinks. `ledgerPostings`
+  refuses a transaction with no movement, an amount that is not a whole number from 1 to the
+  largest safe integer, a movement that leaves and reaches one account, an unknown account, a
+  direction its kind does not allow, a player account whose player was deleted, or the accounts of
+  two players, all with `invalid_ledger_transaction`. It does not know balances: whether a player
+  can pay is checked by the command and, last, by the database.
 - Purity: the package reads no file, network, database, clock or random source. Time and
   randomness are parameters: durations are numbers of milliseconds, and placement takes a
   `random01` source, which the API passes as `Math.random` and tests pass as a fixed sequence or
@@ -876,7 +899,8 @@ contracts and the Aldrin Cycler. Later items add production and the market to it
   `invalid_quantity` (an amount that is not a whole number from 0 to the largest safe integer, a
   subtraction below zero, or a consumption remainder, rate or duration out of range),
   `invalid_simulation_interval` (a simulation that does not start at the station's
-  `lastSimulatedAt` or ends before it) and `no_valid_position` (no position keeps the hub
+  `lastSimulatedAt` or ends before it), `invalid_ledger_transaction` (a ledger transaction that
+  breaks a rule of `ledgerPostings`) and `no_valid_position` (no position keeps the hub
   distance, which the config check `hub-distance-leaves-room` makes practically impossible).
 - Tests: Vitest, next to each module, with property tests in `fast-check` for the invariants: the
   cargo allocation always sums to the hauled quantity, durations never decrease when the distance
@@ -901,7 +925,11 @@ contracts and the Aldrin Cycler. Later items add production and the market to it
   total order of the leaderboard. The station simulation tests complete an upgrade before, at and
   after its finish and check, for random stations and random cuts of an interval, that the
   simulation is split-invariant (also with a test term that has a continuous part), that settling
-  twice to one instant changes nothing, and that nothing changes before `nextChangeAt`. The tests
+  twice to one instant changes nothing, and that nothing changes before `nextChangeAt`. The ledger
+  tests check that every entry kind has exactly one tag, that a kind without one or a rule against
+  its tag does not compile (`@ts-expect-error`, checked by `npm run typecheck`), that only the
+  movements of ADR-0008 are allowed, and, for random transactions, that the postings sum to zero
+  and change the money supply by the faucets minus the sinks. The tests
   need no database, and CI runs them in
   the "Web and package tests" job. The domain may not load the config, so its construction tests
   use fixed copies of the building curves, and `apps/api/src/game-config-construction.test.ts`
@@ -909,8 +937,8 @@ contracts and the Aldrin Cycler. Later items add production and the market to it
   config package, every level up to `max_level` has a whole cost and duration, and a station with
   every building at `max_level` is blocked nowhere.
 - Consumers: the API imports the package for station spawning, the station aggregate (its
-  repository and the snapshot mapper, section 4.13), the mining commands and the mining event
-  handlers. Nothing calls the construction rules yet: the build and
+  repository and the snapshot mapper, section 4.13), the mining commands, the mining event
+  handlers and the ledger (section 4.15). Nothing calls the construction rules yet: the build and
   upgrade commands of `P2-03` and `P2-04` will. Nothing calls `simulateStation` or `nextChangeAt`
   yet either: the `settleStation` use case of `P1-07b` will. The web client does not import the package yet.
 - Build: like the other packages, it exports its TypeScript sources under the `@beltwork/source`
@@ -1057,20 +1085,24 @@ constants. The number of series is therefore bounded by the routes and event typ
 | `beltwork_domain_events_failed`                 | gauge     | none                                 | API         | Parked events (`failed_at` set). Each one needs a look; `last_error` says why.                                                                                                                                       |
 | `beltwork_db_pool_connections`                  | gauge     | `state` (`total`, `idle`, `waiting`) | API, worker | Connections of the database pool; `waiting` counts the queries queued for a connection.                                                                                                                              |
 | `beltwork_db_pool_client_errors_total`          | counter   | none                                 | API, worker | Database connections lost while idle in the pool (`handlePoolErrors`).                                                                                                                                               |
-| `beltwork_metrics_collector_failures_total`     | counter   | `collector`                          | API, worker | Scrapes in which a collector (`process`, `db_pool`, `domain_event_backlog`) failed; its gauges are absent from that scrape rather than stale.                                                                        |
+| `beltwork_money_supply_credits`                 | gauge     | none                                 | API         | Money supply: the credits in every wallet and transit account, read from the ledger entries on each scrape (`readMoneySupplyReport`, section 4.15).                                                                  |
+| `beltwork_ledger_entry_kind_credits`            | gauge     | `kind`, `tag`                        | API         | Credits moved by each ledger entry kind since the first entry, with its tag (`faucet`, `sink`, `transfer`). The money supply equals the faucet series minus the sink series.                                         |
+| `beltwork_metrics_collector_failures_total`     | counter   | `collector`                          | API, worker | Scrapes in which a collector (`process`, `db_pool`, `domain_event_backlog`, `ledger`) failed; its gauges are absent from that scrape rather than stale.                                                              |
 | `process_resident_memory_bytes`                 | gauge     | none                                 | API, worker | Resident memory of the process.                                                                                                                                                                                      |
 | `nodejs_heap_used_bytes`                        | gauge     | none                                 | API, worker | V8 heap in use.                                                                                                                                                                                                      |
 | `process_uptime_seconds`                        | gauge     | none                                 | API, worker | Seconds since the process started.                                                                                                                                                                                   |
 
-The backlog gauges are read from the shared table, so only the API adds their collector
-(`addDomainEventBacklogCollector` in `buildServerWithServices`): a worker would report the same
-values again. Durations use `startStopwatch` (`clock.ts`), a monotonic timer that is never game
+The backlog and ledger gauges are read from shared tables, so only the API adds their collectors
+(`addDomainEventBacklogCollector` and `addLedgerCollector` in `buildServerWithServices`): a worker
+would report the same values again. The ledger collector sums every ledger entry on each scrape;
+the entries are indexed by `effective_at`, and a long-running world may need a stored daily total
+instead. `kind` and `tag` come from the constants of the domain, so they add six series. Durations use `startStopwatch` (`clock.ts`), a monotonic timer that is never game
 time; the start lag uses `services.clock`, so tests can fix it.
 
 Not measured yet, because the code they measure does not exist: the settle duration
-(`settleStation`, `P1-07b`), the money supply and the faucet and sink totals per ledger entry kind
-(`P6-02`) and the trade throughput (`P6-05`). Each of those items adds its metric to
-`createAppMetrics`, or a collector to the API like the backlog's, and a row to this table.
+(`settleStation`, `P1-07b`) and the trade throughput (`P6-05`). Each of those items adds its
+metric to `createAppMetrics`, or a collector to the API like the backlog's, and a row to this
+table.
 
 **Lost database connections.** `handlePoolErrors(pool, logger, onError)` (`db/client.ts`), called
 once by `index.ts` and `worker.ts`, listens to the pool's `error` event, which `pg` emits when an
@@ -1081,6 +1113,68 @@ also gives every new connection an `error` listener, for the time a transaction 
 `pg` reports the failure to the query in progress, or refuses the next query on that connection,
 and the pool discards the connection when it is released. `db/pool-errors.test.ts` terminates
 real backends, idle and checked out, and checks that the pool serves the next query.
+
+### 4.15 Ledger and Wallet
+
+Roadmap item `P6-02`, as decided in [ADR-0008](adr/0008-currency-and-ledger.md). Credits are whole
+numbers, stored as `bigint` and read as safe-integer JavaScript numbers. Credits are for trading:
+no building or upgrade costs any.
+
+| Layer       | Where                                                                                 | What                                                                                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Domain      | `packages/domain/src/ledger`                                                          | Account kinds, entry kinds with their tags, `ledgerPostings` (section 4.12).                                                                           |
+| Port        | `application/ports/ledger.ts`                                                         | `Ledger` (`post`, `openPlayerAccounts`, `findPlayerAccounts`, `findTreasuryAccountId`) and `LedgerQueries` (`listPlayerEntries`, `moneySupplyReport`). |
+| Application | `application/wallet.ts`                                                               | `openPlayerWallet` (accounts and starting grant), `toWalletResponse`, `readWalletEntriesPage`.                                                         |
+| Adapter     | `infra/ledger.ts`                                                                     | `DrizzleLedger`, over `accounts` and `ledger_entries` (`docs/database.md`), as `services.ledger`.                                                      |
+| Services    | `services/wallet.service.ts`, `money-supply.service.ts`, `system-accounts.service.ts` | The wallet reads, the money supply report and the bootstrap step of the treasury.                                                                      |
+| HTTP        | `routes/wallet.routes.ts`                                                             | `GET /v1/wallet` and `GET /v1/wallet/entries` (`docs/route.md`, section 1.8).                                                                          |
+
+**Posting.** A ledger transaction is a list of movements (an entry kind, the account the credits
+leave, the account they reach, a whole amount of at least 1) and one effective time.
+`DrizzleLedger.post` locks every account the movements name with `lockLedgerAccountRows`
+(`db/row-locks.ts`), one row at a time in ascending id, checks the movements against the stored
+kinds and owners with `ledgerPostings`, adds the net change of each account to its balance and
+appends two entries per movement under a new transaction id. It is the only code that writes
+`ledger_entries` or a balance, so every balance equals the sum of its entries. The database guards
+the rest: a deferred trigger refuses, at commit, a transaction whose entries do not sum to zero,
+another refuses any change or deletion of an entry, and a check keeps every wallet and transit
+balance at or above zero. `post` does not check that a player can pay; a command that takes
+credits checks first and refuses with its own error, and the check is the last line of defence.
+
+**Locks.** The ledger's accounts are the last step of the lock order (ADR-0003, section 5): a
+transaction locks them after its station, operation, asteroid, hub or contract week, and several of
+them in ascending id, so two transactions that post to the same system accounts wait for each
+other instead of deadlocking. A player's wallet and transit accounts are covered by the lock of
+their station: no other transaction writes them, so locking them never waits. The system accounts
+(the treasury today, the hub and contract accounts of `P6-12` and `P6-16`) are shared rows like an
+asteroid. `infra/ledger.test.ts` checks both: a post that lists two system accounts in the other
+order waits for the lower one and holds no lock on the higher one, and concurrent posts in
+opposite orders all succeed.
+
+**A new player.** `createStationForPlayer` creates the station, its starting inventory, the
+player's wallet and transit account and the starting grant (`starting_credits` of
+`gameconfig/new-station.json`, paid from the treasury as one `starting_grant` transaction dated at
+the station's creation) in one database transaction. The grant locks the treasury, so concurrent
+sign-ups queue on that row for the rest of their transactions, which are short. Without a treasury
+(the world bootstrap has not run) a grant above zero fails and the player gets no station.
+Players created before migration `0011_wallet_ledger` have no wallet: the wallet routes answer
+`404 wallet_not_found` for them (roadmap section 3.8).
+
+**A deleted player.** Logout deletes a guest who has no email and no password (`docs/database.md`,
+section "Foreign Keys"). Their wallet and transit account are kept, with `player_id` set to
+`null`, and so are their entries: the ledger is append-only and its sums must still hold. Their
+balance stays in the money supply, and no movement may touch an account without an owner.
+
+**Reading.** `GET /v1/wallet` reads the two balances; `GET /v1/wallet/entries` pages through the
+entries of both accounts, newest first. No rule moves credits with time yet, so neither settles
+the station; the release of credits in transit at the arrival of a trip (`P6-13`) is a term of the
+settle and will make the wallet read settle first. `moneySupplyReport` reads, in one snapshot, the
+money supply before the start and before the end of an interval (the sum of the player accounts'
+entries dated before each instant) and the credits each entry kind moved in it (the sum of its
+positive entries). As faucets move credits into player accounts and sinks out of them, the closing
+supply is the opening supply plus the faucets minus the sinks (`infra/ledger.property.test.ts`
+checks it, with the other invariants, over random sequences of posts on a real database). The
+API's metrics read it from the first entry to now on each scrape (section 4.14).
 
 ## 5. Persistence and Data Ownership
 
@@ -1095,6 +1189,8 @@ Current ownership summary:
 - Per-player scanned asteroid snapshots: `scanned_asteroids`
 - Mining rig trips: `mining_operations`
 - Sessions and Google identities: `sessions`, `player_identities`
+- Credits: `accounts` (one balance per wallet, transit or system account) and `ledger_entries`
+  (the append-only postings that make up each balance)
 
 Event processing ownership:
 

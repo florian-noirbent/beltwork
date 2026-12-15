@@ -34,9 +34,14 @@ documents that match the code matter as much as features.
   `gameconfig/new-station.json`. Every amount is a whole number of units (D3,
   [ADR-0004](docs/adr/0004-quantities-and-data-policy.md)). A journal page lists the station's
   events, and banners announce completions.
+- **Credits.** Every new player gets a wallet with the starting credits of
+  `gameconfig/new-station.json`, paid from the world's treasury through a double-entry ledger
+  ([ADR-0008](docs/adr/0008-currency-and-ledger.md)). `GET /v1/wallet` and
+  `GET /v1/wallet/entries` read it. Nothing spends or earns credits yet, and the web client does
+  not show them.
 
-Not built yet: factories and production, power, heat, water and storage limits, credits, trading
-hubs, delivery contracts and the Aldrin Cycler. The roadmap plans each of them.
+Not built yet: factories and production, power, heat, water and storage limits, trading with
+credits, trading hubs, delivery contracts and the Aldrin Cycler. The roadmap plans each of them.
 
 ## Identity and Authentication
 
@@ -102,7 +107,7 @@ import rules are in section 3.1 of the roadmap.
 - No game number lives in code: it belongs in `gameconfig/`, with a schema entry and a line in
   `gameconfig/README.md`. The config files are the reference for every content value.
 - Add tests for every behaviour, and test the economy maths and the time-based rules first.
-- Put world setup (the asteroid belt, later the system accounts) in the idempotent world bootstrap
+- Put world setup (the asteroid belt, the ledger's system accounts) in the idempotent world bootstrap
   (`npm run world:bootstrap`, `apps/api/src/services/world-bootstrap.service.ts`), not in routes
   or migrations.
 - Section 3 of the roadmap lists the standards every pull request follows. `npm run check` must
