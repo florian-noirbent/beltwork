@@ -5,12 +5,13 @@ const upgradeFinalizePayloadSchema = z.object({
   upgrade_started_at: z.string().min(1),
 })
 
+/**
+ * Payload of the three old mining event types. A return event also carried a `return_reason`,
+ * which the migration of roadmap item `P5-09` copied onto its operation; the schema ignores it.
+ */
 const miningOperationPhasePayloadSchema = z.object({
   operation_id: z.string().min(1),
   phase_started_at: z.string().min(1),
-  return_reason: z
-    .enum(['cargo_full', 'asteroid_depleted', 'destination_occupied', 'destination_depleted'])
-    .optional(),
 })
 
 export type UpgradeFinalizePayload = {
@@ -21,8 +22,6 @@ export type UpgradeFinalizePayload = {
 export type MiningOperationPhasePayload = {
   operationId: string
   phaseStartedAt: Date
-  returnReason?:
-    'cargo_full' | 'asteroid_depleted' | 'destination_occupied' | 'destination_depleted'
 }
 
 function toValidDate(value: string): Date | null {
@@ -63,6 +62,5 @@ export function parseMiningOperationPhasePayload(
   return {
     operationId: parsedPayload.data.operation_id,
     phaseStartedAt,
-    returnReason: parsedPayload.data.return_reason,
   }
 }

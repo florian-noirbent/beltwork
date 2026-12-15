@@ -16,7 +16,6 @@ import { clearTestDatabase } from '../../test/testDatabase.js'
 import { buildTestServerWithServices } from '../../test/testServer.js'
 import type { AppServices } from '../../types/api.js'
 import { processDueDomainEventsOnce } from '../domain-events.service.js'
-import { STATION_MINING_RIG_ARRIVED_EVENT_TYPE } from '../mining.service.js'
 import { BUILDING_UPGRADE_DURATION_MS } from '../station.service.js'
 import { buildStorage } from '../../test/stationFixtures.js'
 
@@ -123,7 +122,8 @@ async function selectJournalTimeline(stationId: string) {
 
 /**
  * Runs one mining operation from launch to return. Each queued event is processed as soon as it is
- * due, except the arrival, which the worker reaches `arrivalDelayMs` late. The clock never moves
+ * due, except the first, the station's wake at the arrival, which the worker reaches
+ * `arrivalDelayMs` late. The clock never moves
  * back, so the events after a late arrival are processed late as well: the worker catches up.
  *
  * @param arrivalDelayMs How late the arrival event is processed.
@@ -140,7 +140,7 @@ async function runOperation(arrivalDelayMs: number) {
     event;
     event = await nextQueuedEvent(stationId)
   ) {
-    const isArrival = event.eventType === STATION_MINING_RIG_ARRIVED_EVENT_TYPE
+    const isArrival = arrivalDueAt === null
     const processAtMs = event.dueAt.getTime() + (isArrival ? arrivalDelayMs : 0)
     clock.set(new Date(Math.max(clock.now().getTime(), processAtMs)))
     await processDueDomainEventsOnce(services)

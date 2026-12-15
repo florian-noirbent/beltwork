@@ -1,7 +1,7 @@
 import { toQuantity, type MiningReturnReason } from '@beltwork/domain'
 import { describe, expect, it } from 'vitest'
 import { testGameCatalog } from '../test/testGameConfig.js'
-import { toMiningJournalRecord } from './mining-journal.js'
+import { toMiningJournalRecord } from './mining-journal-records.js'
 
 const AT = Date.parse('2026-03-11T18:05:00.000Z')
 

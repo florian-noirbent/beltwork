@@ -93,11 +93,14 @@ function registryWithHook(
   }
 }
 
-/** `registryWithHook` for the rig-arrived handler. */
+/**
+ * `registryWithHook` for the wake handler, which brings a rig to its asteroid: since roadmap item
+ * `P5-09` the station simulation ends the phases of an operation, at the station's wake.
+ */
 function registryWithArrivalHook(
   beforeHandle: (context: StationDomainEventContext<AppServices>) => Promise<void>,
 ): DomainEventHandlerRegistry<AppServices> {
-  return registryWithHook(STATION_MINING_RIG_ARRIVED_EVENT_TYPE, beforeHandle)
+  return registryWithHook(STATION_WAKE_EVENT_TYPE, beforeHandle)
 }
 
 /** Starts an upgrade of the station's docks at the clock time and returns its wake row. */
@@ -190,7 +193,7 @@ function newClock(): TestClock {
 
 describe('station lock', () => {
   it.runIf(runDbTests)(
-    'a recall waits for the rig-arrived handler of its station, then recalls the mining rig',
+    'a recall waits for the wake that brings the rig to its asteroid, then recalls the mining rig',
     async () => {
       await clearTestDatabase()
       const station = await seedMiningStation(0, 0)
@@ -225,22 +228,20 @@ describe('station lock', () => {
       await recall?.promise
 
       // The handler ran first: the rig started mining at the arrival time. The recall came after
-      // it and turned the mining rig around at the same instant.
+      // it and turned the mining rig around at the same instant. The station's one wake row is
+      // due at the rig's return.
       expect(await selectArrivalOutcomes(station.stationId)).toEqual(['started_mining'])
       expect(await selectOperation(operationId)).toMatchObject({
         status: 'returning',
         phaseStartedAt: arrival.dueAt,
         completedAt: null,
       })
-      expect(await selectQueuedEventTypes(station.stationId)).toEqual([
-        'station.mining.rig.returned.v1',
-        'station.mining.completed.v1',
-      ])
+      expect(await selectQueuedEventTypes(station.stationId)).toEqual([STATION_WAKE_EVENT_TYPE])
     },
   )
 
   it.runIf(runDbTests)(
-    'a worker waits for a recall that deletes its queued arrival event, then skips it',
+    'a worker waits for a recall that deletes the wake row of its arrival, then skips it',
     async () => {
       await clearTestDatabase()
       const station = await seedMiningStation(0, 0)
@@ -250,13 +251,14 @@ describe('station lock', () => {
       const { operationId, arrival } = await launchRig(services, station, asteroidId)
 
       // The recall comes 5 seconds after the launch, inside the window in which the rig is called
-      // back at once and its arrival event is deleted. The worker reaches the arrival at its due
-      // time, on a clock of its own.
+      // back at once, so the station has nothing left to wake for and its wake row is deleted. The
+      // worker reaches the wake at its due time, on a clock of its own.
       requestClock.advance(5_000)
       expect(arrival.dueAt.getTime()).toBeGreaterThan(requestClock.now().getTime())
       const workerServices = createTestServices({ clock: createTestClock(arrival.dueAt) })
 
-      // Hold the operation row so the recall stops after it has taken the station lock.
+      // Hold the operation row so the recall stops after it has taken the station lock, when the
+      // settle saves the recalled operation.
       const operationHolder = await beginHeldTransaction()
       let recall: Promise<unknown> | undefined
       let processing: Promise<string> | undefined
@@ -309,9 +311,7 @@ describe('station lock', () => {
       }
 
       await launch.promise
-      expect(await selectQueuedEventTypes(station.stationId)).toEqual([
-        STATION_MINING_RIG_ARRIVED_EVENT_TYPE,
-      ])
+      expect(await selectQueuedEventTypes(station.stationId)).toEqual([STATION_WAKE_EVENT_TYPE])
     },
   )
 
