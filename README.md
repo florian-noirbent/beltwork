@@ -87,8 +87,8 @@ npm run lint
 npm run typecheck
 ```
 
-`npm run lint` fails until the web lint work (roadmap items P0-02a and P0-02b) lands, because
-`apps/web` still has lint errors. `npm run lint --workspace @beltwork/api` covers the API alone.
+`npm run lint` covers the scripts, the packages, the API and the web client.
+`npm run lint --workspace @beltwork/api` covers the API alone.
 
 Validate the game config (also checked by the API at boot, which refuses to start on an
 invalid config):
@@ -124,25 +124,17 @@ to a pull request cancels its run in progress; runs on `master` always finish. E
 dependencies through the shared `.github/actions/setup` action. Dependabot
 (`.github/dependabot.yml`) proposes action and npm updates weekly.
 
-Gates CI enforces so far:
+Gates CI enforces, one job each. Together they are `npm run check`:
 
-| Job       | Command                                                                        |
-| --------- | ------------------------------------------------------------------------------ |
-| Format    | `npm run format:check`                                                         |
-| Typecheck | `npm run typecheck`                                                            |
-| Build     | `npm run build`                                                                |
-| API tests | `npm test --workspace @beltwork/api` against PostgreSQL 17, migrations applied |
-
-Gates not enforced yet, because they are still red on `master`. Each one gets its CI job in the
-roadmap item that makes it green (see `docs/roadmap.md`, Phase 0):
-
-| Gate      | Command                                  | Turned on by |
-| --------- | ---------------------------------------- | ------------ |
-| Web tests | `npm test --workspace @beltwork/web`     | P0-01        |
-| Web lint  | `npm run lint --workspace @beltwork/web` | P0-02b       |
-| API lint  | `npm run lint`, once it covers the API   | P0-04        |
-
-`npm run check` runs lint and the web tests too, so it fails until those items land.
+| Job                   | Command                                                                        |
+| --------------------- | ------------------------------------------------------------------------------ |
+| Format                | `npm run format:check`                                                         |
+| Lint                  | `npm run lint` (scripts, packages, API and web client)                         |
+| Typecheck             | `npm run typecheck`                                                            |
+| Game config           | `npm run config:validate`                                                      |
+| Build                 | `npm run build`                                                                |
+| Web and package tests | `npm test` in `@beltwork/web`, `@beltwork/contracts`, `@beltwork/game-config`  |
+| API tests             | `npm test --workspace @beltwork/api` against PostgreSQL 17, migrations applied |
 
 ### Run the CI checks locally
 
@@ -150,10 +142,10 @@ Use Node 22 (`nvm use`), then:
 
 ```bash
 npm ci
-npm run format:check
-npm run typecheck
-npm run build
+npm run check
 ```
+
+`npm run check` skips the API tests that need PostgreSQL unless `RUN_DB_TESTS=1` is set.
 
 For the API tests, set up the test database once (next section), then:
 

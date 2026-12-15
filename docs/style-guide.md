@@ -34,13 +34,12 @@
 
 The web block has no type-aware rules yet: it uses `typescript-eslint` recommended without type
 information. Turning on recommended-type-checked for `apps/web` is deferred to a later roadmap
-item, once the web lint work (P0-02a, P0-02b) has made web lint pass.
+item, now that the web lint work (P0-02a, P0-02b) has made web lint pass.
 
 ## Command Usage
 
 - Format all files: `npm run format`
 - Check formatting: `npm run format:check`
-- Lint everything (scripts, web, API): `npm run lint`. It fails until the web lint work (P0-02a,
-  P0-02b) lands, because `apps/web` still has lint errors.
+- Lint everything (scripts, packages, API, web): `npm run lint`
 - Lint one workspace: `npm run lint --workspace @beltwork/web` or `--workspace @beltwork/api`
 - Typecheck the API (source and tests) and web: `npm run typecheck`

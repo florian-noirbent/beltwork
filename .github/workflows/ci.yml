@@ -1,8 +1,7 @@
 # Continuous integration for Beltwork (roadmap item P0-05).
 #
-# Only gates that are green on master are enforced here. A gate that is still red is not added
-# as an allowed failure or a skipped job: the roadmap item that makes it green adds its job to
-# this file in the same PR. README.md ("Continuous integration") lists the pending gates.
+# Every gate of `npm run check` runs here, one job each. A new gate is added as a job in the PR
+# that makes it green, never as an allowed failure or a skipped job.
 #
 # Every job checks out the repository, then runs the local .github/actions/setup action (Node
 # from .nvmrc, npm cache, npm ci). The checkout must come first: a local action is read from the
@@ -57,6 +56,43 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: npm run build
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # One flat ESLint config covers the scripts, the packages, the API and the web client.
+      - run: npm run lint
+
+  config:
+    name: Game config
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: npm run config:validate
+
+  unit-test:
+    name: Web and package tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # The API tests need PostgreSQL and run in their own job. Add every new workspace here.
+      - run: >-
+          npm test --workspace @beltwork/web --workspace @beltwork/contracts
+          --workspace @beltwork/game-config
 
   api-test:
     name: API tests
