@@ -167,8 +167,11 @@ export {
 } from './station/heat.js'
 export {
   efficiencyFloorPermille,
+  SLOWDOWN_REASONS,
   stationEfficiency,
   stationFactorPermille,
+  stationSlowdownReason,
+  type SlowdownReason,
   type StationEfficiency,
 } from './station/efficiency.js'
 export { coveragePermille, PERMILLE } from './station/permille.js'

@@ -10,7 +10,12 @@ import { rigsAwayOperations } from '../test-support/mining-operations.js'
 import { quantityMap } from '../test-support/quantity-map.js'
 import { REPLAY_TERMS } from '../test-support/replay-terms.js'
 import { testStationRules as rules } from '../test-support/station-rules.js'
-import { efficiencyFloorPermille, stationEfficiency, stationFactorPermille } from './efficiency.js'
+import {
+  efficiencyFloorPermille,
+  stationEfficiency,
+  stationFactorPermille,
+  stationSlowdownReason,
+} from './efficiency.js'
 import { factoryCycleParameters, FULL_STATION_PERMILLE, type FactoryJob } from './factory.js'
 import { buildingDissipationMhps, buildingHeatMhps, heatPermille, wholeMilliHps } from './heat.js'
 import { startFactoryJob } from './production.js'
@@ -235,6 +240,10 @@ describe('example 1 of ADR-0007: the factors and the cycle of each situation', (
         lifeSupportDry: false,
         stationPermille: factor,
       })
+      // Rows a, b, c and e lack cooling; row d runs at full speed.
+      expect(stationSlowdownReason(stationEfficiency(running, rules))).toBe(
+        factor < 1000 ? 'too_hot' : null,
+      )
 
       // The start pass then fixes the cycle with the factor that counts the cycle itself.
       const placed = station(
@@ -256,6 +265,7 @@ describe('example 1 of ADR-0007: the factors and the cycle of each situation', (
       lifeSupportDry: true,
       stationPermille: 250,
     })
+    expect(stationSlowdownReason(stationEfficiency(dry, rules))).toBe('no_water')
 
     // The start pass fixes the cycle at the floor: ceil(60 000 000 / 250) = 240 000 ms.
     const placed = station(exampleStation(pendingJob('refine_metal_plates')), { metals: 10 })
@@ -290,6 +300,7 @@ describe('example 1 of ADR-0007: the factors and the cycle of each situation', (
       lifeSupportDry: false,
       stationPermille: 636,
     })
+    expect(stationSlowdownReason(stationEfficiency(state, rules))).toBe('low_power')
   })
 })
 
