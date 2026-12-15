@@ -61,8 +61,8 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
   of one unit, in whole credits, at least 100 so that the cheapest unit is worth about 100 credits
   and the rounding of the price of a trade line, at most one credit, is at most one percent of the
   reference value of one unit; the base prices of `hubs.json` are set around it, and contract
-  rewards will be). Used by: journal text (`name`). The rest is descriptive. `base_volume_m3` becomes the storage use of a
-  unit in `P4-02` (see "Power, heat, water and storage" below).
+  rewards will be). Used by: journal text (`name`). The rest is descriptive. `base_volume_m3`
+  becomes the storage use of a unit in `P4-02` (see "Power, heat, water and storage" below).
 - `icon_master_prompt`, `icon_output_background`: icon generation (see below).
 
 ### `buildings.json`: station building definitions and scaling
@@ -172,7 +172,9 @@ also requires that buying a commodity's whole `max_stock`, `(1 + spread / 2) * v
 with `value(0, b) = (P0 * S0 / k) * (exp(k) - exp(k * (1 - b / S0)))`, costs less than `1e10`
 credits. The domain evaluates prices in double precision, and below that size the error of a
 total stays near a thousandth of a credit. With the stock between zero and `max_stock`, no trade
-line can reach a larger total.
+line can reach a larger total. The config package may not import the domain, so it evaluates this
+bound with its own copy of the closed form, and `apps/api/src/game-config-hubs.test.ts` checks that
+the copy agrees with the domain and that the domain prices every commodity the schema accepts.
 
 The current values are working values for the balancing pass (`P7-12`): two hubs with different
 lists. The Ares Freight Depot (Mars) pays above the reference value for advanced components

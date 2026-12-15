@@ -2702,8 +2702,12 @@ owner confirmed (D32, point 4).
   requires `target_stock < max_stock`. For every commodity, the cost of buying its whole
   `max_stock`, `(1 + spread / 2) * value(0, max_stock)`, is below `1e10` credits: prices are
   evaluated in double precision, and up to that size the error bound of `P6-11` stays near a
-  thousandth of a credit. No test compares prices between hubs: hauling is ordinary play. The README documents the file and no longer says
-  there is no market.
+  thousandth of a credit. The bound is evaluated with `expm1`, as the domain evaluates `value`, so
+  that it also holds for a very small `elasticity`, and a test in `apps/api`, which may import
+  both packages, checks that it agrees with the domain's `purchaseValue` and that the domain never
+  throws `invalid_hub_parameters` for a commodity the schema accepts. No test compares prices
+  between hubs: hauling is ordinary play. The README documents the file and no longer says there
+  is no market.
 - **Depends on:** P6-10a. **Lane:** C.
 
 ### P6-10c Hub distance in placement
