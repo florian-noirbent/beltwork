@@ -7,6 +7,7 @@ import { registerJournalRoutes } from './journal.routes.js'
 import { registerMapRoutes } from './map.routes.js'
 import { registerMiningRoutes } from './mining.routes.js'
 import { registerStationRoutes } from './station.routes.js'
+import { registerWalletRoutes } from './wallet.routes.js'
 
 /**
  * Registers every API route. Each handler is registered at the method and path of its contract
@@ -23,4 +24,5 @@ export function registerApiRoutes(app: FastifyInstance, services: AppServices): 
   registerMapRoutes(app, services)
   registerMiningRoutes(app, services)
   registerCatalogRoutes(app, services)
+  registerWalletRoutes(app, services)
 }

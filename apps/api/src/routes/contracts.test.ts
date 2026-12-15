@@ -13,14 +13,22 @@ import Fastify, { type FastifyInstance, type LightMyRequestResponse } from 'fast
 import { describe, expect, it, type RunnerTask } from 'vitest'
 import { z } from 'zod'
 import { env } from '../config.js'
-import { db } from '../db/client.js'
-import { asteroid, miningOperations, playerJournalEntries, stations } from '../db/schema.js'
+import { WALLET_ENTRIES_PAGE_SIZE } from '../application/wallet.js'
+import { db, pool } from '../db/client.js'
+import {
+  accounts,
+  asteroid,
+  miningOperations,
+  playerJournalEntries,
+  stations,
+} from '../db/schema.js'
 import { IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS } from '../services/mining.service.js'
 import { registerErrorHandler } from '../http/error-handler.js'
 import { createTestServices } from '../test/createTestServices.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { TEST_CLOCK_START } from '../test/testClock.js'
+import { testGameCatalog } from '../test/testGameConfig.js'
 import { buildTestServer } from '../test/testServer.js'
 import type { GoogleIdentityClaims } from '../types/api.js'
 import { registerApiRoutes } from './index.js'
@@ -921,6 +929,73 @@ describe('route contracts', () => {
       expect(badCursor.details).toEqual([
         { code: 'custom', path: ['cursor'], message: 'Invalid journal cursor' },
       ])
+    })
+
+    it('wallet routes', async () => {
+      await clearTestDatabase()
+      const app = buildContractTestServer()
+      const routes = apiRoutes.wallet
+      const cookie = await startGuestSession(app)
+      const get = (url: string) => app.inject({ method: 'GET', url, headers: { cookie } })
+
+      const wallet = expectContractResponse(routes.getWallet, 200, await get(routes.getWallet.path))
+      expect(wallet).toEqual({
+        balance_credits: testGameCatalog.config.newStation.starting_credits,
+        in_transit_credits: 0,
+      })
+
+      // More grants than one page holds, so that the first page has a next cursor.
+      const services = createTestServices()
+      await db.transaction(async (tx) => {
+        const treasuryId = await services.ledger.findTreasuryAccountId(tx)
+        const [walletRow] = await tx
+          .select({ id: accounts.id })
+          .from(accounts)
+          .where(eq(accounts.kind, 'wallet'))
+        for (let index = 0; index < WALLET_ENTRIES_PAGE_SIZE; index += 1) {
+          await services.ledger.post(tx, {
+            effectiveAt: TEST_CLOCK_START,
+            movements: [
+              {
+                kind: 'starting_grant',
+                fromAccountId: treasuryId ?? '',
+                toAccountId: walletRow?.id ?? '',
+                amount: 1,
+              },
+            ],
+          })
+        }
+      })
+      const firstPage = expectContractResponse(
+        routes.listEntries,
+        200,
+        await get(routes.listEntries.path),
+      )
+      expect(firstPage.entries).toHaveLength(WALLET_ENTRIES_PAGE_SIZE)
+      const lastPage = expectContractResponse(
+        routes.listEntries,
+        200,
+        await get(
+          `${routes.listEntries.path}?cursor=${encodeURIComponent(firstPage.next_cursor ?? '')}`,
+        ),
+      )
+      expect(lastPage).toMatchObject({ entries: [{ kind: 'starting_grant' }], next_cursor: null })
+
+      const badCursor = expectContractResponse(
+        routes.listEntries,
+        400,
+        await get(`${routes.listEntries.path}?cursor=not-a-cursor`),
+      )
+      expect(badCursor.details).toEqual([
+        { code: 'custom', path: ['cursor'], message: 'Invalid wallet entries cursor' },
+      ])
+
+      // A player created before the ledger existed has no wallet (roadmap section 3.8).
+      await pool.query('truncate table ledger_entries, accounts')
+      expect(
+        expectContractResponse(routes.getWallet, 404, await get(routes.getWallet.path)),
+      ).toEqual({ error: 'wallet_not_found' })
+      expectContractResponse(routes.listEntries, 404, await get(routes.listEntries.path))
     })
 
     // Must stay the last test of the file. It reads `exercisedResponses`, which every other test
