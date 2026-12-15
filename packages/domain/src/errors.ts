@@ -32,6 +32,11 @@
  *   does not finish after it starts, buildings out of slot order or sharing an id or a type, a slot
  *   or a level that is not a whole number of at least 1, or an inventory amount that is negative or
  *   not finite. The state comes from the database or from a domain rule, so this is a bug.
+ * - `invalid_simulation_interval`: `simulateStation` was asked to simulate a station from an
+ *   instant other than its `lastSimulatedAt`, or to an instant that is not a whole number of
+ *   milliseconds or lies before the start. The settle sequence simulates from the stored
+ *   `lastSimulatedAt` to `max(lastSimulatedAt, effectiveAt)` (ADR-0003, section 2), so this is a
+ *   bug.
  */
 export const DOMAIN_ERROR_CODES = [
   'invalid_level',
@@ -40,6 +45,7 @@ export const DOMAIN_ERROR_CODES = [
   'invalid_trade_input',
   'invalid_contract_input',
   'invalid_station_state',
+  'invalid_simulation_interval',
 ] as const
 
 /** A code from `DOMAIN_ERROR_CODES`. */
