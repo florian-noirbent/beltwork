@@ -1042,7 +1042,8 @@ constraints and the market to it.
   when the start pass blocks a job that was not blocked for that reason already, so a job that
   retries at every later instant writes one entry, and the per-instant terms, the fast path and
   `runStartPass` return the same entries. A job that resumes and blocks again writes one entry
-  for each block. `nextChangeAt` reports every cycle end until
+  for each block, so a factory that a slower one feeds writes almost one per cycle until `P4-07`
+  summarises them. `nextChangeAt` reports every cycle end until
   `P3-08` lets the wake be later (ADR-0003, section 3). A job whose blueprint the config no longer
   runs in its building makes the simulation throw `invalid_station_state`; the settle use case
   removes such jobs with `removeUnrunnableFactoryJobs` after it loads a station (section 6).

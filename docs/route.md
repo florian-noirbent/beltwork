@@ -491,14 +491,16 @@ the event type `station.building.construction.completed.v1`. A completed upgrade
 type `station.building.upgrade.finalize.v1`, although the event of that name no longer schedules
 it.
 
-Factory jobs write an entry when they change, not at each cycle, so a long absence gives a few
-entries however many cycles ran (ADR-0006). A batch that runs the last cycle of its target writes
+Factory jobs write an entry when they change, not at each cycle, so a long absence of a job
+that has its inputs gives a few entries however many cycles ran (ADR-0006). A batch that runs the last cycle of its target writes
 `station.factory.batch.finished.v1` (`important`, such as `Refinery finished its batch of Metal
 Plating: 3 cycles.`), dated at the end of that cycle. A job that becomes blocked, or whose blocked
 reason changes, writes `station.factory.blocked.v1` (`warning`, such as `Refinery stopped Metal
 Plating: missing inputs.` or `... storage is full.`), dated at the instant of the start pass that
 blocked it, which may be the instant of the command that placed the job. A job that stays blocked
-writes no second entry; one that resumes and blocks again writes one entry for each block.
+writes no second entry; one that resumes and blocks again writes one entry for each block, so a
+factory that waits for a slower one at almost every cycle writes almost one entry per cycle until
+roadmap item `P4-07` summarises them.
 
 ## 1.7 Catalog
 

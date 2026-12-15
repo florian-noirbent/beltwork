@@ -1607,7 +1607,7 @@ cycles in memory in time order, so no database event exists per cycle.
   `factory_jobs` columns; the body schema only asks for a whole number of at least 1. The start
   pass is not called by each command: the settle use case runs `runStartPass` after every
   command (`application/settle-station.ts`), so the build and upgrade commands, and those that
-  replace them, get it too, and the entries it will return from `P3-07` reach the journal. The
+  replace them, get it too, and the entries it returns since `P3-07` reach the journal. The
   rig-returned handler needs nothing more: with `P5-09`, which merged first, a rig's return is a
   term of the simulation that credits the cargo before the start pass of the same instant, so the
   `startPassOnly` settle that the branch first added after the handler was dropped at the merge.
@@ -1690,7 +1690,15 @@ arrival` and `Trade return`, the page's labels, instead of `Trade`. The domain k
   same entries; a blocked entry is written when a job becomes blocked or its reason changes, never
   while it stays blocked, so a job blocked by the command that placed it without inputs gets one
   too. A job that resumes and blocks again writes one entry per block, so a factory that a slower
-  one feeds may write one each time it waits; nothing summarises those yet. The settle use case
+  one feeds writes one each time it waits: with the test rules, a level 10 assembler fed by a
+  level 1 refinery writes 386 entries in 8 hours for 540 cycles, which a test of
+  `simulate-factory.test.ts` states as a known gap. The acceptance below holds for a job with
+  enough inputs and for factories of the same level, where the refinery is the faster one.
+  Nothing summarises the waits yet: that needs a rule for what one line stands for, which is the
+  summary of an oscillating condition that `P4-07` builds, so `P4-07` now names this case. No
+  player meets it before then, since the web client has no factory panel until `P3-06`. The
+  banner of a `warning` entry, such as a blocked job, reads `Needs attention` beside its badge
+  instead of `Completion registered` (`journalBannerTagline`). The settle use case
   needed no change beyond its comments: it already wrote the entries of the simulation and of the
   start pass. The API maps the new kinds in `application/factory-journal-records.ts` (a batch is
   `important`, a block a `warning`). `services/journal.service.ts` lost the unused
@@ -1950,11 +1958,16 @@ is what creates trade.
 ### P4-07 Constraint warnings in the journal
 
 - **Scope:** `warning` entries when throttling starts, storage goes over capacity or water runs
-  out, and `info` entries when the condition clears. Written on transitions only.
+  out, and `info` entries when the condition clears. Written on transitions only. Summarise an
+  oscillating condition, and with the same rule the `factory_blocked` entries of `P3-07`: a
+  factory that a slower one feeds blocks and resumes at almost every cycle and writes one entry
+  per wait today (386 in 8 hours in the test that `P3-07` left in `simulate-factory.test.ts`,
+  which this item replaces). The summary must keep the journal of a settle independent of where
+  the settle stops, as the entries of `P3-07` are.
 - **Files:** `packages/domain/src/station/journal.ts` (new entry kinds), the terms that write
-  them, journal registry.
+  them, `packages/domain/src/station/factory-floor.ts`, journal registry.
 - **Acceptance:** Test: an oscillating condition over a long absence is summarised, not listed
-  cycle by cycle.
+  cycle by cycle, and so are the waits of a factory that a slower one feeds.
 - **Depends on:** P4-04, P3-07. **Lane:** D.
 
 ### P4-08 Balance pass on constraints
