@@ -136,9 +136,9 @@ Each building has a level that can be upgraded individually, capped by the stati
 
   > **D18, decided on 2026-12-13.** The belt is one shared map, not a discovery list per player, so the scanner level raises the scan range instead of the chance of rare asteroids. `P5-03` updates this line.
 
-- Refinery (factory) - convert materials into components - Level up: efficiency - consume energy
+- Refinery (factory) - convert materials into components - level up: faster cycles and more output per cycle - consume energy
 
-- Assembler (factory) - convert component into advanced components - level up: speed - consume energy
+- Assembler (factory) - convert component into advanced components - level up: faster cycles - consume energy
 
 - Mining Docks - send mining operation - Level up: Increase the max mining rig and mining efficiency - consume energy for each active rig
 
@@ -149,6 +149,20 @@ Each building has a level that can be upgraded individually, capped by the stati
 - Radiators - reduce the station heat over time, when the station overheats the factories stop
 
   > **D6, decided on 2026-12-13.** A power or heat deficit slows the factories in proportion to the shortfall (`min(1, supply / demand)`) and never stops or destroys anything. `P4-01` records the model and updates this line.
+
+### 6.3 Production
+
+The refinery and the assembler are the station's factories. They run blueprints: recipes that turn whole units of inputs into whole units of outputs over a cycle time. The rules are recorded in [ADR-0006](adr/0006-factory-jobs.md), and the blueprints are listed in `gameconfig/blueprints.json`.
+
+- A factory runs one blueprint at a time and has no queue of orders.
+- The player picks the blueprint and how long it runs: continuously until stopped, or for a fixed number of batches. Any blueprint can run either way. A blueprint may need a minimum factory level.
+- A job runs in cycles. A cycle takes all its inputs from the station inventory when it starts and adds its outputs when it ends. The next cycle starts at once if it can.
+- A cycle that cannot start waits, and the factory shows why: its inputs are missing, or storage is full. It starts by itself as soon as the reason is gone. Nothing is lost while it waits.
+- Low power or too much heat does not stop a factory. It makes new cycles slower (the D6 note under Radiators in section 6.2).
+- Levels make cycles faster. Refinery levels also raise the output of each cycle. The fraction of a unit that this gives is carried from cycle to cycle, so a refinery above level 1 sometimes adds one unit more.
+- A factory keeps producing while it is being upgraded, at its old level. The new level applies from the next cycle.
+- Stopping a job returns the inputs of the cycle that was running.
+- Production continues while the player is away, with the same result as if the player had watched.
 
 ---
 
