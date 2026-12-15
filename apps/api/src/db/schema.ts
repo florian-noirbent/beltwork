@@ -1,4 +1,10 @@
-import type { AccountKind, LedgerEntryKind, TradeSide } from '@beltwork/domain'
+import type {
+  AccountKind,
+  FactoryBlockedReason,
+  FactoryJobStatus,
+  LedgerEntryKind,
+  TradeSide,
+} from '@beltwork/domain'
 import { sql } from 'drizzle-orm'
 import {
   bigint,
@@ -295,7 +301,28 @@ export const miningOperations = pgTable(
 )
 
 /**
- * Factory production jobs for station factory buildings.
+ * Status of a stored factory job (ADR-0006, section 5): the `FactoryJobStatus` values of
+ * `@beltwork/domain` without `pending`, which lives only inside one instant of the simulation and
+ * is never stored. Written out like `account_kind`; `station.repository.test.ts` checks the list.
+ */
+export const factoryJobStatusEnum = pgEnum('factory_job_status', [
+  'running',
+  'blocked',
+  'completed',
+] as const satisfies readonly Exclude<FactoryJobStatus, 'pending'>[])
+
+/**
+ * Why a factory job cannot start its next cycle (ADR-0006, section 5): the values of
+ * `FACTORY_BLOCKED_REASONS` of `@beltwork/domain`, in its order, written out like `account_kind`.
+ */
+export const factoryBlockedReasonEnum = pgEnum('factory_blocked_reason', [
+  'storage_full',
+  'missing_inputs',
+] as const satisfies readonly FactoryBlockedReason[])
+
+/**
+ * The factory job of a station building (ADR-0006): at most one per building. The station
+ * repository stores the `job` of each building of the station aggregate here.
  */
 export const factoryJobs = pgTable(
   'factory_jobs',
@@ -304,30 +331,62 @@ export const factoryJobs = pgTable(
     stationId: uuid('station_id')
       .references(() => stations.id, { onDelete: 'cascade' })
       .notNull(),
-    factoryBuildingId: uuid('factory_building_id').references(() => stationBuildings.id, {
-      onDelete: 'cascade',
-    }),
-    blueprintKey: text('blueprint_key'),
-    selectedAt: timestamp('selected_at', { withTimezone: true }).defaultNow().notNull(),
-    dueAt: timestamp('due_at', { withTimezone: true }),
+    factoryBuildingId: uuid('factory_building_id')
+      .references(() => stationBuildings.id, { onDelete: 'cascade' })
+      .notNull(),
+    blueprintKey: text('blueprint_key').notNull(),
+    status: factoryJobStatusEnum('status').notNull(),
+    blockedReason: factoryBlockedReasonEnum('blocked_reason'),
+    cycleStartedAt: timestamp('cycle_started_at', { withTimezone: true }),
+    cycleDurationMs: integer('cycle_duration_ms'),
+    cycleOutputPermille: integer('cycle_output_permille'),
     cyclesCompleted: integer('cycles_completed').default(0).notNull(),
     targetCycles: integer('target_cycles'),
-    completedAt: timestamp('completed_at', { withTimezone: true }),
-    idempotencyKey: text('idempotency_key'),
+    /**
+     * The remainder of each output line in thousandths of a unit (ADR-0006, section 3): a JSON
+     * object from resource key to a whole number from 0 to 999, the `outputRemainders` of the
+     * domain. A line without a key has a remainder of 0.
+     */
+    outputRemainder: jsonb('output_remainder')
+      .$type<Record<string, number>>()
+      .default({})
+      .notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    index('factory_jobs_station_completed_idx').on(table.stationId, table.completedAt),
-    index('factory_jobs_completed_at_idx').on(table.completedAt),
-    index('factory_jobs_due_at_idx').on(table.dueAt),
-    uniqueIndex('factory_jobs_idempotency_key_unique_idx')
-      .on(table.idempotencyKey)
-      .where(sql`${table.idempotencyKey} is not null`),
+    uniqueIndex('factory_jobs_building_unique_idx').on(table.factoryBuildingId),
+    index('factory_jobs_station_id_idx').on(table.stationId),
     check('factory_jobs_cycles_completed_non_negative_chk', sql`${table.cyclesCompleted} >= 0`),
     check(
       'factory_jobs_target_cycles_valid_chk',
       sql`${table.targetCycles} is null or ${table.targetCycles} > 0`,
+    ),
+    check(
+      'factory_jobs_cycle_chk',
+      sql`(${table.status} = 'running') = (${table.cycleStartedAt} is not null)
+        and (${table.status} = 'running') = (${table.cycleDurationMs} is not null)
+        and (${table.status} = 'running') = (${table.cycleOutputPermille} is not null)
+        and (${table.cycleDurationMs} is null or ${table.cycleDurationMs} > 0)
+        and (${table.cycleOutputPermille} is null or ${table.cycleOutputPermille} >= 0)`,
+    ),
+    check(
+      'factory_jobs_blocked_reason_chk',
+      sql`(${table.status} = 'blocked') = (${table.blockedReason} is not null)`,
+    ),
+    check(
+      'factory_jobs_target_chk',
+      sql`case ${table.status}
+        when 'completed' then ${table.targetCycles} is not null
+          and ${table.cyclesCompleted} = ${table.targetCycles}
+        else ${table.targetCycles} is null or ${table.cyclesCompleted} < ${table.targetCycles}
+      end`,
+    ),
+    check(
+      'factory_jobs_output_remainder_chk',
+      sql`jsonb_typeof(${table.outputRemainder}) = 'object'
+        and not jsonb_path_exists(${table.outputRemainder},
+          '$.* ? (@.type() != "number" || @ < 0 || @ > 999 || @ != @.floor())')`,
     ),
   ],
 )
