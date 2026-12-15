@@ -52,8 +52,11 @@ Fixing a typo, a broken link or a factual error about the code is allowed in pla
 
 ## Index
 
-| ADR                                        | Title                                            | Status   | Roadmap decision |
-| ------------------------------------------ | ------------------------------------------------ | -------- | ---------------- |
-| [0001](0001-tick-less-event-simulation.md) | Tick-less, event-driven simulation with catch-up | Accepted | D1               |
-| [0002](0002-package-boundaries.md)         | Package boundaries, and no `packages/db`         | Accepted | none             |
-| [0003](0003-station-settlement.md)         | Station settlement and locking                   | Accepted | D2               |
+| ADR                                        | Title                                            | Status   | Roadmap decision                      |
+| ------------------------------------------ | ------------------------------------------------ | -------- | ------------------------------------- |
+| [0001](0001-tick-less-event-simulation.md) | Tick-less, event-driven simulation with catch-up | Accepted | D1                                    |
+| [0002](0002-package-boundaries.md)         | Package boundaries, and no `packages/db`         | Accepted | none                                  |
+| [0003](0003-station-settlement.md)         | Station settlement and locking                   | Accepted | D2                                    |
+| [0008](0008-currency-and-ledger.md)        | Currency and double-entry ledger                 | Accepted | D8                                    |
+| [0009](0009-hub-markets.md)                | Hub markets                                      | Accepted | D9, D10, D11, D13, D19, D20, D21, D22 |
+| [0011](0011-delivery-contracts.md)         | Delivery contracts and the Aldrin Cycler         | Accepted | D23 to D32                            |
