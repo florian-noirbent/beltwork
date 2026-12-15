@@ -104,6 +104,9 @@ describe('factory rules on the repository config', () => {
         },
       ],
       inventory: new Map([['metals', toQuantity(45)]]),
+      tradeTrips: [],
+      walletCredits: 0,
+      transitCredits: 0,
     }
     const started = runStartPass(placed, rules).state
     const blockedAt = Date.parse('2027-01-04T10:03:11.328Z')

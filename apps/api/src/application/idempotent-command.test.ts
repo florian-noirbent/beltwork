@@ -38,6 +38,9 @@ function emptyStation(): StationState {
     lastSimulatedAt: T0,
     buildings: [],
     inventory: new Map(),
+    tradeTrips: [],
+    walletCredits: 0,
+    transitCredits: 0,
   }
 }
 

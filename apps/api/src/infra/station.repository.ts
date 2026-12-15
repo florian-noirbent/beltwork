@@ -3,22 +3,40 @@ import {
   DomainError,
   stationBuildingStatus,
   toQuantity,
+  TRADE_TRIP_PHASES,
   type FactoryJob,
   type Quantity,
   type StationBuildingState,
   type StationInventory,
   type StationState,
+  type TradeTrip,
 } from '@beltwork/domain'
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray, ne } from 'drizzle-orm'
+import type { Ledger } from '../application/ports/ledger.js'
 import type { StationRepository } from '../application/ports/station-repository.js'
 import type { Tx } from '../db/client.js'
-import { factoryJobs, stationBuildings, stationInventory, stations } from '../db/schema.js'
+import {
+  factoryJobs,
+  stationBuildings,
+  stationInventory,
+  stations,
+  tradeTripLines,
+  tradeTrips,
+} from '../db/schema.js'
 import {
   factoryJobFromRow,
   factoryJobsEqual,
   factoryJobToColumns,
   type FactoryJobColumns,
 } from './factory-job-rows.js'
+import {
+  tradeTripCommitEqual,
+  tradeTripFromRows,
+  transitReleaseMovement,
+  transitReleases,
+  type StoredTradeTripLine,
+  type TransitRelease,
+} from './trade-trip-rows.js'
 
 type StationBuildingRow = typeof stationBuildings.$inferSelect
 
@@ -98,23 +116,25 @@ function buildingChanged(before: StationBuildingState, after: StationBuildingSta
 }
 
 /**
- * `StationRepository` over the Drizzle schema. A state is stored in four tables: the station's
- * row in `stations` (`last_simulated_at`), its `station_buildings` rows, the `factory_jobs` row of
- * each building that has a job, and its `station_inventory` rows. A building's running construction or upgrade is stored in
- * `upgrade_started_at` and `finish_at`, and its `status` is written from the aggregate
- * (`stationBuildingStatus`); the status is not part of the aggregate, which derives it from the
- * level and the timer.
+ * `StationRepository` over the Drizzle schema. A state is stored in the station's row in
+ * `stations` (`last_simulated_at`), its `station_buildings` rows, the `factory_jobs` row of each
+ * building that has a job, its `station_inventory` rows, its `trade_trips` rows with their
+ * `trade_trip_lines`, and the balances of its owner's `wallet` and `transit` rows of `accounts`. A
+ * building's running construction or upgrade is stored in `upgrade_started_at` and `finish_at`,
+ * and its `status` is written from the aggregate (`stationBuildingStatus`); the status is not part
+ * of the aggregate, which derives it from the level and the timer.
  *
  * `save` writes, in this order: the station row when `lastSimulatedAt` changed; then the
  * buildings, deletes first, then updates, then inserts, so a building may take the slot or the
  * type of a building deleted in the same save; then the factory jobs, deletes, updates and
  * inserts, after the buildings they reference (the job of a deleted building goes with it, by the
- * cascade of its foreign key); then the inventory, deletes, updates and inserts.
- * A building that moves into the slot of another building that stays is refused by the unique
- * index on the slot: no rule moves a building. Every row it inserts or updates gets
- * `next.lastSimulatedAt` as its `updated_at` (and `created_at` when inserted): the instant the
- * station was settled to, at which a settle applies its command (ADR-0003, section 2). A change
- * that the simulation dates earlier in the settled interval gets that instant as well.
+ * cascade of its foreign key); then the inventory, deletes, updates and inserts; then the phase of
+ * every trade trip that moved; and last the ledger. A building that moves into the slot of another
+ * building that stays is refused by the unique index on the slot: no rule moves a building. Every
+ * row it inserts or updates gets `next.lastSimulatedAt` as its `updated_at` (and `created_at` when
+ * inserted): the instant the station was settled to, at which a settle applies its command
+ * (ADR-0003, section 2). A change that the simulation dates earlier in the settled interval gets
+ * that instant as well, except the ledger entries.
  *
  * Inventory amounts are whole units in a `bigint` column that holds at most
  * `Number.MAX_SAFE_INTEGER` (ADR-0004), so every amount round-trips exactly. The repository does
@@ -126,8 +146,29 @@ function buildingChanged(before: StationBuildingState, after: StationBuildingSta
  * job that replaces it, updates the row. The repository loads every job as stored, also one whose
  * blueprint the config no longer runs: removing such a job is a game rule, which the settle use
  * case applies with `removeUnrunnableFactoryJobs` before it simulates the state.
+ *
+ * The aggregate holds the trade trips that are not `completed` (`trade-trip-rows.ts` maps the
+ * columns). A save writes only their phase: the rest of a trip is fixed at commit. It refuses a
+ * state that drops a trip (no recall, D20), changes a value fixed at commit, moves a phase back, or
+ * adds a trip: the trip commit of roadmap item `P6-05` inserts the rows and posts its own ledger
+ * transaction. A trip that the simulation completed is written as `completed` and is not loaded
+ * again.
+ *
+ * The balances are the player's ledger accounts, which only the `Ledger` port writes. For each
+ * trip that left `outbound` between the two states and left credits in transit, `save` posts one
+ * `transit_release` transaction from transit to the wallet through that port, dated at the trip's
+ * `arriveAt` (ADR-0009, section 6). Before it writes anything, it checks that the balances of
+ * `next` are those of `loaded` changed by exactly these releases. A player created before the
+ * ledger has no account: the state then holds zero balances, and the invariant on the transit
+ * balance leaves it no trip that releases credits.
  */
 export class DrizzleStationRepository implements StationRepository<Tx> {
+  /**
+   * @param ledger The ledger, through which the repository reads the player's balances and posts
+   *   the transit releases.
+   */
+  constructor(private readonly ledger: Ledger<Tx>) {}
+
   async findStationIdOfPlayer(tx: Tx, playerId: string): Promise<string | null> {
     const [row] = await tx
       .select({ id: stations.id })
@@ -183,6 +224,8 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
       .where(eq(stationInventory.stationId, stationId))
       .orderBy(asc(stationInventory.resourceKey))
 
+    const accounts = await this.ledger.findPlayerAccounts(tx, stationRow.playerId)
+
     const state: StationState = {
       id: stationRow.id,
       playerId: stationRow.playerId,
@@ -194,6 +237,9 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
       inventory: new Map(
         inventoryRows.map((row) => [row.resourceKey, toQuantity(row.amount, row.resourceKey)]),
       ),
+      tradeTrips: await this.loadActiveTrips(tx, stationId),
+      walletCredits: accounts?.wallet.balance ?? 0,
+      transitCredits: accounts?.transit.balance ?? 0,
     }
     assertStationState(state)
     return state
@@ -201,6 +247,7 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
 
   async save(tx: Tx, loaded: StationState, next: StationState): Promise<void> {
     this.assertSuccessor(loaded, next)
+    const releases = this.releasesBetween(loaded, next)
     const writtenAt = new Date(next.lastSimulatedAt)
 
     if (next.lastSimulatedAt !== loaded.lastSimulatedAt) {
@@ -213,6 +260,8 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
     await this.saveBuildings(tx, loaded, next, writtenAt)
     await this.saveJobs(tx, loaded, next, writtenAt)
     await this.saveInventory(tx, next.id, loaded.inventory, next.inventory, writtenAt)
+    await this.saveTripPhases(tx, loaded, next, writtenAt)
+    await this.postReleases(tx, next.playerId, releases)
   }
 
   /**
@@ -238,6 +287,63 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
         `cannot move station ${next.id} back in time from ${loaded.lastSimulatedAt} to ${next.lastSimulatedAt} (ADR-0003, section 2)`,
       )
     }
+    this.assertTripSuccessors(loaded, next)
+  }
+
+  /**
+   * Refuses trips of `next` that are not later states of the trips of `loaded`: a trip added (the
+   * trip commit of `P6-05` inserts its rows), a trip dropped (D20), a value fixed at commit
+   * changed, or a phase moved back.
+   */
+  private assertTripSuccessors(loaded: StationState, next: StationState): void {
+    const nextById = new Map(next.tradeTrips.map((trip) => [trip.id, trip]))
+    const loadedIds = new Set(loaded.tradeTrips.map((trip) => trip.id))
+    const added = next.tradeTrips.find((trip) => !loadedIds.has(trip.id))
+    if (added !== undefined) {
+      throw new Error(
+        `cannot save trade trip ${added.id} of station ${next.id}: the station repository writes the phase of a loaded trip, and the trip commit inserts a new one`,
+      )
+    }
+    for (const before of loaded.tradeTrips) {
+      const after = nextById.get(before.id)
+      if (after === undefined) {
+        throw new Error(
+          `cannot drop trade trip ${before.id} of station ${next.id}: a committed trip is never recalled (D20)`,
+        )
+      }
+      if (!tradeTripCommitEqual(before, after)) {
+        throw new Error(
+          `cannot change trade trip ${before.id} of station ${next.id}: only its phase changes after the commit`,
+        )
+      }
+      if (TRADE_TRIP_PHASES.indexOf(after.phase) < TRADE_TRIP_PHASES.indexOf(before.phase)) {
+        throw new Error(
+          `cannot move trade trip ${before.id} of station ${next.id} back from ${before.phase} to ${after.phase}`,
+        )
+      }
+    }
+  }
+
+  /**
+   * The transit releases between two states, checked against their balances: `next` must hold
+   * the balances of `loaded` with exactly these releases moved from transit to the wallet, since
+   * the repository changes balances only by posting them.
+   */
+  private releasesBetween(loaded: StationState, next: StationState): TransitRelease[] {
+    const releases = transitReleases(
+      loaded.tradeTrips,
+      new Map(next.tradeTrips.map((trip) => [trip.id, trip])),
+    )
+    const released = releases.reduce((sum, release) => sum + release.credits, 0)
+    if (
+      next.walletCredits !== loaded.walletCredits + released ||
+      next.transitCredits !== loaded.transitCredits - released
+    ) {
+      throw new Error(
+        `cannot save the balances of station ${next.id}: wallet ${loaded.walletCredits} to ${next.walletCredits} and transit ${loaded.transitCredits} to ${next.transitCredits} do not match the ${released} credits that its trade trips released`,
+      )
+    }
+    return releases
   }
 
   private async saveBuildings(
@@ -375,6 +481,95 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
           updatedAt: writtenAt,
         })),
       )
+    }
+  }
+
+  /**
+   * Reads the trade trips of a station that are not completed, with their lines.
+   *
+   * @returns The trips in launch order, then by id; the lines of each by resource id.
+   */
+  private async loadActiveTrips(tx: Tx, stationId: string): Promise<TradeTrip[]> {
+    const tripRows = await tx
+      .select({
+        id: tradeTrips.id,
+        hubId: tradeTrips.hubId,
+        phase: tradeTrips.phase,
+        launchedAt: tradeTrips.launchedAt,
+        arriveAt: tradeTrips.arriveAt,
+        returnAt: tradeTrips.returnAt,
+      })
+      .from(tradeTrips)
+      .where(and(eq(tradeTrips.stationId, stationId), ne(tradeTrips.phase, 'completed')))
+      .orderBy(asc(tradeTrips.launchedAt), asc(tradeTrips.id))
+    if (tripRows.length === 0) {
+      return []
+    }
+
+    const lineRows = await tx
+      .select({
+        tripId: tradeTripLines.tripId,
+        resourceId: tradeTripLines.resourceId,
+        side: tradeTripLines.side,
+        quantity: tradeTripLines.quantity,
+        totalCredits: tradeTripLines.totalCredits,
+        commissionCredits: tradeTripLines.commissionCredits,
+      })
+      .from(tradeTripLines)
+      .where(
+        inArray(
+          tradeTripLines.tripId,
+          tripRows.map((row) => row.id),
+        ),
+      )
+      .orderBy(asc(tradeTripLines.tripId), asc(tradeTripLines.resourceId))
+    const linesByTrip = new Map<string, StoredTradeTripLine[]>()
+    for (const { tripId, ...line } of lineRows) {
+      linesByTrip.set(tripId, [...(linesByTrip.get(tripId) ?? []), line])
+    }
+    return tripRows.map((row) => tradeTripFromRows(row, linesByTrip.get(row.id) ?? []))
+  }
+
+  /** Writes the phase of every trade trip whose phase changed. */
+  private async saveTripPhases(
+    tx: Tx,
+    loaded: StationState,
+    next: StationState,
+    writtenAt: Date,
+  ): Promise<void> {
+    const loadedPhases = new Map(loaded.tradeTrips.map((trip) => [trip.id, trip.phase]))
+    for (const trip of next.tradeTrips) {
+      if (loadedPhases.get(trip.id) !== trip.phase) {
+        await tx
+          .update(tradeTrips)
+          .set({ phase: trip.phase, updatedAt: writtenAt })
+          .where(and(eq(tradeTrips.id, trip.id), eq(tradeTrips.stationId, next.id)))
+      }
+    }
+  }
+
+  /**
+   * Posts each release as one `transit_release` transaction, dated at the trip's arrival.
+   *
+   * @throws Error when there is a release and the player has no accounts.
+   */
+  private async postReleases(
+    tx: Tx,
+    playerId: string,
+    releases: readonly TransitRelease[],
+  ): Promise<void> {
+    if (releases.length === 0) {
+      return
+    }
+    const accounts = await this.ledger.findPlayerAccounts(tx, playerId)
+    if (accounts === null) {
+      throw new Error(`cannot release transit credits of player ${playerId}, who has no accounts`)
+    }
+    for (const release of releases) {
+      await this.ledger.post(tx, {
+        effectiveAt: new Date(release.effectiveAt),
+        movements: [transitReleaseMovement(release, accounts)],
+      })
     }
   }
 

@@ -15,22 +15,25 @@ import { createDefaultVerifyGoogleIdToken } from './utils/google.js'
 
 /**
  * Builds the Drizzle adapters of the station ports that the settle sequence runs on
- * (`application/settle-station.ts`).
+ * (`application/settle-station.ts`), and the ledger, which the station repository posts the
+ * transit releases through.
  *
  * @param database Client whose transactions the settle opens.
- * @returns The four station ports of `AppServices`.
+ * @returns The four station ports and the ledger of `AppServices`.
  */
 export function createStationPorts(
   database: Database,
 ): Pick<
   AppServices,
-  'stationTransactions' | 'stationRepository' | 'stationJournal' | 'stationWakeSchedule'
+  'stationTransactions' | 'stationRepository' | 'stationJournal' | 'stationWakeSchedule' | 'ledger'
 > {
+  const ledger = new DrizzleLedger()
   return {
     stationTransactions: new DrizzleStationTransactions(database),
-    stationRepository: new DrizzleStationRepository(),
+    stationRepository: new DrizzleStationRepository(ledger),
     stationJournal: new DrizzleStationJournal(),
     stationWakeSchedule: new DrizzleStationWakeSchedule(),
+    ledger,
   }
 }
 
@@ -53,7 +56,6 @@ export function createAppServices(options: BuildServerOptions, logger: AppLogger
     clock: options.clock ?? systemClock,
     env,
     ...createStationPorts(db),
-    ledger: new DrizzleLedger(),
     idempotencyKeys: new DrizzleIdempotencyKeys(),
     checkReadiness: options.checkReadiness ?? createDatabaseReadinessCheck(pool),
     metrics: createAppMetrics({

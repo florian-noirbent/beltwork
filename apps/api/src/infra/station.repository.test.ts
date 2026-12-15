@@ -14,13 +14,14 @@ import { db, pool } from '../db/client.js'
 import { withStationLock } from '../db/row-locks.js'
 import { buildingStatusEnum, factoryBlockedReasonEnum, factoryJobStatusEnum } from '../db/schema.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
+import { DrizzleLedger } from './ledger.js'
 import { DrizzleStationRepository } from './station.repository.js'
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
 /** Duration of the seeded upgrade and of the one a test starts. No duration is fixed any more. */
 const UPGRADE_MS = 95_000
-const repository = new DrizzleStationRepository()
+const repository = new DrizzleStationRepository(new DrizzleLedger())
 
 const PLAYER_ID = '00000000-0000-4000-8000-00000000a001'
 const STATION_ID = '00000000-0000-4000-8000-00000000b001'
@@ -134,6 +135,10 @@ const seededState: StationState = {
     ['metals', toQuantity(12)],
     ['water', toQuantity(100)],
   ]),
+  // The seeded player has no accounts (they were created before the ledger) and no trip.
+  tradeTrips: [],
+  walletCredits: 0,
+  transitCredits: 0,
 }
 
 /**

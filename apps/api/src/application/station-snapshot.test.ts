@@ -32,6 +32,9 @@ const station: StationState = {
     ['metal_plates', toQuantity(0)],
     ['Zinc', toQuantity(2)],
   ]),
+  tradeTrips: [],
+  walletCredits: 0,
+  transitCredits: 0,
 }
 
 const operation: ActiveMiningOperation = {
