@@ -209,7 +209,7 @@ const handlerClockRestrictions = [
  * - `apps/api`: Fastify API, with type-aware rules for `apps/api/src`. All source code but the clock
  *   implementation, scripts and tests reads the time from the injected clock only, and event
  *   handlers do not read it at all. Application code (`src/application`) imports no SQL, Drizzle,
- *   `pg`, Fastify or adapter module.
+ *   `pg`, Fastify, adapter or service module (but the pure mining config reader).
  * - `packages/game-config`: config schemas and loader, with type-aware rules.
  * - `packages/contracts`: HTTP schemas shared by the API and the web client, with type-aware
  *   rules. It runs in both, so it gets no Node or browser globals.
@@ -306,7 +306,9 @@ export default defineConfig([
 
   {
     // Roadmap section 3.1: application code depends on the domain, contracts and port interfaces,
-    // never on SQL, Drizzle, `pg`, Fastify or the adapters that implement its ports.
+    // never on SQL, Drizzle, `pg`, Fastify or the adapters that implement its ports. The services
+    // (`src/services`) still hold SQL, so they are forbidden too, all but the mining config reader,
+    // which is pure.
     name: 'beltwork/api-application',
     files: ['apps/api/src/application/**/*.ts'],
     rules: {
@@ -315,9 +317,10 @@ export default defineConfig([
         {
           patterns: [
             {
-              regex: '^(drizzle-orm|pg|fastify)(/|$)|/(db|infra|routes|http)/',
+              regex:
+                '^(drizzle-orm|pg|fastify)(/|$)|/(db|infra|routes|http)/|/services/(?!mining-config\\.service\\.js$)',
               message:
-                'Application code may not import SQL, Fastify or adapters: declare a port in application/ports and implement it in infra/.',
+                'Application code may not import SQL, Fastify, adapters or services: declare a port in application/ports and implement it in infra/.',
             },
           ],
         },

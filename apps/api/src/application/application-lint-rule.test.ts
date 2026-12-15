@@ -40,6 +40,11 @@ describe('beltwork/api-application lint rule', () => {
     ['an adapter', "import { DrizzleStationRepository } from '../infra/station.repository.js'"],
     ['a route', "import { stationRoutes } from '../routes/station.routes.js'"],
     ['an HTTP helper', "import { requireSession } from '../http/session.js'"],
+    ['a service', "import { createStationForPlayer } from '../services/station.service.js'"],
+    [
+      'a module below a service folder',
+      "import { stationEventScope } from '../services/domain-events/event-scope.js'",
+    ],
   ])('rejects an import of %s', async (_label, code) => {
     expect(await lint(code)).toEqual(['no-restricted-imports'])
   })
@@ -49,6 +54,10 @@ describe('beltwork/api-application lint rule', () => {
     ['the contracts', "import type { StationSnapshotResponse } from '@beltwork/contracts'"],
     ['a port', "import type { StationRepository } from './ports/station-repository.js'"],
     ['a pg-prefixed package', "import { x } from 'pgsomething'"],
+    [
+      'the mining config reader, the one pure service module',
+      "import { MINING_DOCKS_BUILDING_ID } from '../services/mining-config.service.js'",
+    ],
   ])('accepts an import of %s', async (_label, code) => {
     expect(await lint(code)).toEqual([])
   })
