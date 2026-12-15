@@ -214,9 +214,11 @@ describe('StationHomePage', () => {
     clickSlotOne()
     fireEvent.click(await screen.findByRole('button', { name: 'Build Fusion Reactor' }))
 
-    expect(
-      await screen.findAllByText('The station does not hold the cost any more.'),
-    ).not.toHaveLength(0)
+    // The page announces the failure once (its alert); the open panel repeats the sentence.
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The station does not hold the cost any more.',
+    )
+    expect(screen.getAllByText('The station does not hold the cost any more.')).toHaveLength(2)
     expect(refreshStationSnapshot).toHaveBeenCalledTimes(1)
   })
 
@@ -231,7 +233,7 @@ describe('StationHomePage', () => {
     clickSlotOne()
     fireEvent.click(await screen.findByRole('button', { name: 'Build Fusion Reactor' }))
 
-    expect(await screen.findAllByText('Build failed. Please try again.')).not.toHaveLength(0)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Build failed. Please try again.')
     expect(refreshStationSnapshot).not.toHaveBeenCalled()
   })
 

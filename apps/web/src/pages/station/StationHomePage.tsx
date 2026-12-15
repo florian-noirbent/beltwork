@@ -9,6 +9,7 @@ import {
   isConstructionRefusal,
   type ConstructionCommand,
 } from './panels/construction/constructionErrors'
+import { findRunningConstructionJob } from './panels/construction/constructionOrder'
 import type { StationSlotEntity } from './panels/types'
 import { loadImage } from '../render/loadImage'
 import {
@@ -113,7 +114,7 @@ export function StationHomePage() {
   const [constructionProgressFrame, setConstructionProgressFrame] = useState(0)
 
   const hasRunningConstructionJob = useMemo(
-    () => buildings.some((building) => building.status !== 'idle'),
+    () => findRunningConstructionJob(buildings) !== undefined,
     [buildings],
   )
 
@@ -423,7 +424,7 @@ export function StationHomePage() {
             </span>
           ) : null}
           {actionError ? (
-            <span className="rounded-md bg-red-900/70 px-2 py-1 text-xs text-red-100">
+            <span role="alert" className="rounded-md bg-red-900/70 px-2 py-1 text-xs text-red-100">
               {actionError}
             </span>
           ) : null}
