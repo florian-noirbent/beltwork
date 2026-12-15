@@ -9,9 +9,9 @@ The web app is a React SPA responsible for:
 
 - Authentication UX (`/login`, Start now, Google sign-in)
 - Authenticated gameplay shell (`/station`, `/journal`, `/map`, `/account`)
-- Station canvas interactions (slot selection, build, upgrade)
+- Station canvas interactions (slot selection, build, upgrade, recall of mining rigs)
 - Journal history rendering
-- Map canvas interactions (pan/zoom/select/scan)
+- Map canvas interactions (pan/zoom/select/scan, sending and recalling mining rigs)
 - Rendering API state and sending player actions back to API
 
 The API remains authoritative. The web app does not simulate game state on its own.
@@ -196,6 +196,8 @@ What this feature owns:
 
 - API-to-frontend model mapping (`snake_case` -> `camelCase`)
 - Station build and upgrade calls
+- Mining start and recall calls (`POST /v1/mining/operations`,
+  `PATCH /v1/mining/operations/:operationId`)
 - Map snapshot fetch and asteroid scan call
 - Icon path conventions for resources/buildings/asteroids/stations
 
@@ -289,10 +291,15 @@ This hook is the gameplay read-model orchestrator.
 
 Owns:
 
-- Station data: `inventory`, `buildings`, `buildableBuildings`, `playerStation`
+- Station data: `inventory`, `buildings`, `buildableBuildings`, `playerStation` (also exposed as
+  `playerAnchor`), `miningRigCapacity`, `activeMiningOperations`
 - Map data: `mapSnapshot`, `mapEntities`, selection refs
-- Loading/error state for map/station actions
-- Actions: `refreshMapSnapshot`, `refreshStationSnapshot`, `refreshShellData`, `buildBuildingInSlot`, `upgradeBuildingById`, selection setters
+- Loading/error state for map/station actions: `inventoryError`, `mapError`, `isMapLoading`,
+  `isStationActionPending` (also exposed as `isBuildingPending`), `isShellRefreshPending`
+- Actions: `refreshMapSnapshot`, `refreshStationSnapshot`, `refreshShellData`,
+  `buildBuildingInSlot`, `upgradeBuildingById`, `deployMiningRigToAsteroid` (start a mining
+  operation), `recallMiningOperationById`, selection setters
+- Live clock: `uiNowMs`, the time that mining progress is drawn for
 - Refresh signal: `snapshotRefreshRevision` for shell-level observers
 
 Important behavior:
@@ -300,6 +307,20 @@ Important behavior:
 - Loads station snapshot and map snapshot on mount
 - Applies snapshot through `applyStationSnapshot`
 - Reconciles selected map element when map refresh changes entity set
+- Station actions (build, upgrade, start and recall mining) apply the station snapshot the API
+  answers. The asteroid scan is called by the asteroid panel, which then calls
+  `refreshMapSnapshot`.
+- Due-event refresh: an effect waits for the earliest building `upgradeFinishAt` or mining
+  `phaseFinishAt`, then reloads the station and map snapshots. A reload that fails is retried
+  one second later. A reload that succeeds stores new `buildings` and `activeMiningOperations`
+  arrays, which restarts the effect from the finish times of the new snapshot.
+- Known defect of the due-event refresh: when the new snapshot still holds a finish time that is
+  past (the API has not applied the event yet, or the browser clock is ahead of the server), the
+  restarted effect waits 0 ms, so the reloads follow each other with no delay, one pair of
+  requests per round trip, until the snapshot no longer holds that time. The one-second retry
+  does not apply to this case.
+- Live progress tick: while any mining operation is active, updates `uiNowMs` every 250 ms, so the
+  mining cards and map overlays advance between snapshots
 - Increments a shared refresh revision after successful shell refreshes, due-event refreshes, and successful station actions
 
 ## 9. Page Layer (Role of `pages/`)
@@ -330,7 +351,10 @@ Core responsibilities:
   position is known, clamped to API `world_bounds`
 - Pointer and wheel interactions (pan/zoom/select/hover)
 - Canvas rendering using renderer registry + canvas utility functions
-- Right-side panel rendering via `AbstractPanel`
+- Mining overlays: each active mining operation drawn between the player station and its asteroid
+  for `uiNowMs` (`drawMiningOperationOverlays`)
+- Right-side panel rendering via `AbstractPanel`; the asteroid panel scans, sends a rig when one
+  is free, and recalls the player's operations on that asteroid
 
 ## 9.4 `StationHomePage`
 
@@ -344,7 +368,8 @@ Core responsibilities:
 - Redraws the canvas every 250 ms while a building upgrades, so its progress bar advances; each
   draw computes the progress for the time of that draw
 - Slot hover/select hit detection
-- Build and upgrade action dispatch
+- Build, upgrade and mining recall action dispatch (the mining docks panel lists the active
+  operations)
 - Right-side contextual panel rendering via station renderer registry
 
 ## 9.5 `JournalPage`
@@ -366,7 +391,8 @@ Journal history screen responsibilities:
 - Shared disconnect and real refresh controls
 - Shared completion banner overlay that remains visible while navigating authenticated pages
 
-`components/mining/MiningOperationCard.tsx` renders one mining operation. Its progress maths
+`components/mining/MiningOperationCard.tsx` renders one mining operation, with a recall button,
+in the mining docks panel and the asteroid panel. Its progress maths
 (phase progress, live cargo, remaining units, status label) lives in
 `components/mining/miningOperationProgress.ts`.
 
