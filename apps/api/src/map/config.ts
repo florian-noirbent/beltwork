@@ -1,5 +1,5 @@
 import type { GameCatalog } from '@beltwork/game-config'
-import type { WorldBounds } from './placement.js'
+import type { WorldBounds } from '@beltwork/domain'
 
 /**
  * World map settings from `gameconfig/map.json`, in the camelCase shape that the placement code

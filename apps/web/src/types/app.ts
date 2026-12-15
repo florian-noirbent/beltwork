@@ -1,3 +1,21 @@
+import type {
+  AuthType,
+  JournalDateRange,
+  JournalEventType,
+  JournalImportance,
+  MiningOperationStatus,
+  StationBuildingStatus,
+} from '@beltwork/contracts'
+
+/**
+ * View models of the web app: camelCase shapes that hooks and components use.
+ *
+ * API bodies are not declared here. Their types are inferred from the schemas of
+ * `@beltwork/contracts`, and the `api.ts` of each feature maps the parsed bodies to these view
+ * models. Fields whose values are part of the wire format (statuses, importances, event types, auth
+ * types) take their type from the contracts, so a new value reaches the views at compile time.
+ */
+
 /**
  * Inventory row shown in the station resource panel.
  */
@@ -13,7 +31,7 @@ export type BuildingRow = {
   id: string
   type: string
   level: number
-  status: 'idle' | 'upgrading'
+  status: StationBuildingStatus
   upgradeFinishAt: string | null
   slotIndex: number
 }
@@ -22,13 +40,6 @@ export type BuildableBuildingRow = {
   id: string
   name: string
 }
-
-export type JournalImportance = 'info' | 'important' | 'warning'
-export type JournalDateRange = 'all' | '24h' | '7d' | '30d'
-export type JournalEventType =
-  | 'station.building.upgrade.finalize.v1'
-  | 'station.mining.rig.arrived.v1'
-  | 'station.mining.rig.returned.v1'
 
 export type JournalEventRow = {
   id: string
@@ -52,8 +63,6 @@ export type JournalEventsPage = {
 export type JournalBannerNotification = JournalEventRow & {
   expiresAt: number
 }
-
-export type MiningOperationStatus = 'flying_to_destination' | 'mining' | 'returning'
 
 export type ActiveMiningOperationRow = {
   id: string
@@ -113,6 +122,20 @@ export type MapSnapshot = {
   asteroids: MapAsteroid[]
 }
 
+/**
+ * The player's station, as returned by `GET /v1/station` and by every station command.
+ */
+export type StationSnapshot = {
+  id: string
+  x: number
+  y: number
+  inventory: InventoryRow[]
+  buildings: BuildingRow[]
+  buildableBuildings: BuildableBuildingRow[]
+  miningRigCapacity: number
+  activeMiningOperations: ActiveMiningOperationRow[]
+}
+
 export type MapElementType = 'station' | 'asteroid'
 
 export type MapElementRef = {
@@ -142,16 +165,11 @@ export type MapPanelContext = {
 }
 
 /**
- * Supported account session modes.
- */
-export type SessionType = 'guest' | 'local' | 'google'
-
-/**
  * Persisted player profile and auth payload.
  */
 export type Profile = {
   id: string
-  authType: SessionType
+  authType: AuthType
   displayName: string
   email: string
   googleLinked: boolean

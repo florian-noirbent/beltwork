@@ -1,118 +1,93 @@
-export type SessionType = 'guest' | 'local' | 'google'
+import {
+  apiRoutes,
+  type AccountSettingsRequest,
+  type AuthenticatedSessionResponse,
+  type SessionBootstrapResponse,
+} from '@beltwork/contracts'
+import { callRoute } from '../../api/contractClient'
+import { ApiRequestError } from '../../api/errors'
 
-export type AuthProfile = {
-  id: string
-  display_name: string
-  auth_type: SessionType
-  email: string
-  google_linked: boolean
-  google_linked_email: string
-}
+/**
+ * Auth calls of the web app. Each one sends the request of its route contract and returns the
+ * parsed body (see `api/contractClient.ts` for the errors they throw).
+ */
 
-type AuthenticatedResponse = {
-  authenticated: true
-  profile: AuthProfile
-}
+/**
+ * Resolves the auth state from the session cookie.
+ *
+ * @returns The session state. An error status counts as signed out, as it always has; a body that
+ *   breaks the contract still throws `ApiContractError`.
+ */
+export async function bootstrapSession(): Promise<SessionBootstrapResponse> {
+  try {
+    return await callRoute(apiRoutes.auth.sessionBootstrap)
+  } catch (error) {
+    if (error instanceof ApiRequestError) {
+      return { authenticated: false }
+    }
 
-type UnauthenticatedResponse = {
-  authenticated: false
-}
-
-function apiBaseUrl(): string {
-  return import.meta.env.VITE_API_URL ?? 'http://localhost:3000'
-}
-
-async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  const headers = new Headers(init.headers)
-  if (typeof init.body !== 'undefined' && !headers.has('content-type')) {
-    headers.set('content-type', 'application/json')
+    throw error
   }
-
-  return fetch(`${apiBaseUrl()}${path}`, {
-    ...init,
-    credentials: 'include',
-    headers,
-  })
 }
 
-export async function bootstrapSession(): Promise<AuthenticatedResponse | UnauthenticatedResponse> {
-  const response = await apiFetch('/v1/session/bootstrap', { method: 'GET' })
-  if (!response.ok) {
-    return { authenticated: false }
-  }
-
-  return (await response.json()) as AuthenticatedResponse | UnauthenticatedResponse
+/** Creates a guest player, their station and a session. */
+export async function startNowAsGuest(): Promise<AuthenticatedSessionResponse> {
+  return callRoute(apiRoutes.auth.startNow)
 }
 
-export async function startNowAsGuest(): Promise<AuthenticatedResponse> {
-  const response = await apiFetch('/v1/session/start-now', { method: 'POST' })
-  if (!response.ok) {
-    throw new Error('failed_to_start_guest_session')
-  }
-
-  return (await response.json()) as AuthenticatedResponse
-}
-
+/**
+ * Signs in with email and password.
+ *
+ * @param email The account email.
+ * @param password The account password.
+ */
 export async function signInWithEmailPassword(
   email: string,
   password: string,
-): Promise<AuthenticatedResponse> {
-  const response = await apiFetch('/v1/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({ email, password }),
-  })
-
-  if (!response.ok) {
-    throw new Error('invalid_credentials')
-  }
-
-  return (await response.json()) as AuthenticatedResponse
+): Promise<AuthenticatedSessionResponse> {
+  return callRoute(apiRoutes.auth.login, { body: { email, password } })
 }
 
-export async function saveAccountSettings(payload: {
-  display_name: string
-  email?: string
-  password?: string
-}): Promise<AuthenticatedResponse> {
-  const response = await apiFetch('/v1/settings/account', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  })
-
-  if (!response.ok) {
-    throw new Error('failed_to_save_account_settings')
-  }
-
-  return (await response.json()) as AuthenticatedResponse
+/**
+ * Renames the player, or saves email and password together.
+ *
+ * @param payload The settings to save.
+ */
+export async function saveAccountSettings(
+  payload: AccountSettingsRequest,
+): Promise<AuthenticatedSessionResponse> {
+  return callRoute(apiRoutes.auth.accountSettings, { body: payload })
 }
 
+/**
+ * Revokes the session. Signing out locally does not depend on the answer, so an error status is
+ * ignored; a body that breaks the contract still throws `ApiContractError`.
+ */
 export async function logoutSession(): Promise<void> {
-  await apiFetch('/v1/session/logout', { method: 'POST' })
+  try {
+    await callRoute(apiRoutes.auth.logout)
+  } catch (error) {
+    if (!(error instanceof ApiRequestError)) {
+      throw error
+    }
+  }
 }
 
-export async function signInWithGoogle(idToken: string): Promise<AuthenticatedResponse> {
-  const response = await apiFetch('/v1/auth/google', {
-    method: 'POST',
-    body: JSON.stringify({ id_token: idToken }),
-  })
-
-  if (!response.ok) {
-    throw new Error('invalid_google_token')
-  }
-
-  return (await response.json()) as AuthenticatedResponse
+/**
+ * Signs in with a Google ID token.
+ *
+ * @param idToken The ID token from Google Identity Services.
+ */
+export async function signInWithGoogle(idToken: string): Promise<AuthenticatedSessionResponse> {
+  return callRoute(apiRoutes.auth.googleSignIn, { body: { id_token: idToken } })
 }
 
-export async function linkGoogleAccount(idToken: string): Promise<AuthenticatedResponse> {
-  const response = await apiFetch('/v1/settings/account/google-link', {
-    method: 'POST',
-    body: JSON.stringify({ id_token: idToken }),
-  })
-
-  if (!response.ok) {
-    const payload = (await response.json().catch(() => ({}))) as { error?: string }
-    throw new Error(payload.error ?? 'failed_to_link_google_account')
-  }
-
-  return (await response.json()) as AuthenticatedResponse
+/**
+ * Links a Google identity to the current player.
+ *
+ * @param idToken The ID token from Google Identity Services.
+ * @throws ApiRequestError With code `google_identity_in_use` when another player has it.
+ */
+export async function linkGoogleAccount(idToken: string): Promise<AuthenticatedSessionResponse> {
+  return callRoute(apiRoutes.auth.googleLink, { body: { id_token: idToken } })
 }

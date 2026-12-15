@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { StationContext, type StationContextValue } from '../station/stationContext'
+import { fixtureId, journalEventsPageResponse } from '../../test/fixtures/apiResponses'
 import { buildStationContextValue } from '../../test/fixtures/stationContext'
 import { JournalNotificationsProvider } from './JournalNotificationsProvider'
 import { useJournalNotifications } from './useJournalNotifications'
@@ -35,12 +36,11 @@ describe('JournalNotificationsProvider', () => {
   it('seeds from the latest journal entry without showing a banner, then stacks new completions across pages', async () => {
     const fetchSpy = vi
       .spyOn(window, 'fetch')
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
+      .mockResolvedValueOnce(
+        journalEventsPageResponse({
           events: [
             {
-              id: 'seed-anchor',
+              id: fixtureId(1),
               event_type: 'station.building.upgrade.finalize.v1',
               importance: 'important',
               description: 'Storage upgraded to level 2!',
@@ -49,20 +49,19 @@ describe('JournalNotificationsProvider', () => {
           ],
           next_cursor: null,
         }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
+      )
+      .mockResolvedValueOnce(
+        journalEventsPageResponse({
           events: [
             {
-              id: 'event-3',
+              id: fixtureId(13),
               event_type: 'station.mining.rig.returned.v1',
               importance: 'important',
               description: 'Mining rig returned with full cargo: Metals x12, Water x3!',
               occurred_at: '2026-03-12T17:30:05.000Z',
             },
             {
-              id: 'event-2',
+              id: fixtureId(12),
               event_type: 'station.mining.rig.arrived.v1',
               importance: 'warning',
               description: 'Mining rig arrived on an occupied destination!',
@@ -71,20 +70,19 @@ describe('JournalNotificationsProvider', () => {
           ],
           next_cursor: 'cursor-page-2',
         }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
+      )
+      .mockResolvedValueOnce(
+        journalEventsPageResponse({
           events: [
             {
-              id: 'event-1',
+              id: fixtureId(11),
               event_type: 'station.mining.rig.arrived.v1',
               importance: 'info',
               description: 'Mining rig arrived at destination',
               occurred_at: '2026-03-12T17:10:05.000Z',
             },
             {
-              id: 'seed-anchor',
+              id: fixtureId(1),
               event_type: 'station.building.upgrade.finalize.v1',
               importance: 'important',
               description: 'Storage upgraded to level 2!',
@@ -93,7 +91,7 @@ describe('JournalNotificationsProvider', () => {
           ],
           next_cursor: null,
         }),
-      } as Response)
+      )
 
     const { rerender } = render(
       <StationContext.Provider value={buildStationState()}>
@@ -126,26 +124,24 @@ describe('JournalNotificationsProvider', () => {
     vi.useFakeTimers()
 
     vi.spyOn(window, 'fetch')
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
+      .mockResolvedValueOnce(
+        journalEventsPageResponse({
           events: [],
           next_cursor: null,
         }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
+      )
+      .mockResolvedValueOnce(
+        journalEventsPageResponse({
           events: [
             {
-              id: 'event-1',
+              id: fixtureId(11),
               event_type: 'station.building.upgrade.finalize.v1',
               importance: 'important',
               description: 'Storage upgraded to level 3!',
               occurred_at: '2026-03-12T18:30:05.000Z',
             },
             {
-              id: 'event-2',
+              id: fixtureId(12),
               event_type: 'station.mining.rig.arrived.v1',
               importance: 'warning',
               description: 'Mining rig arrived on an occupied destination!',
@@ -154,7 +150,7 @@ describe('JournalNotificationsProvider', () => {
           ],
           next_cursor: null,
         }),
-      } as Response)
+      )
 
     const { rerender } = render(
       <StationContext.Provider value={buildStationState()}>
@@ -178,7 +174,7 @@ describe('JournalNotificationsProvider', () => {
     })
 
     expect(screen.getByText(/storage upgraded to level 3!/i)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /dismiss event-2/i }))
+    fireEvent.click(screen.getByRole('button', { name: `dismiss ${fixtureId(12)}` }))
     expect(
       screen.queryByText(/mining rig arrived on an occupied destination!/i),
     ).not.toBeInTheDocument()

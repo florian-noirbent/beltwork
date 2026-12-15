@@ -823,7 +823,16 @@ jobs were added together once those gates were green on `master`.
 
 - **Scope:** The web client parses responses with the contract schemas and drops its hand-written
   copies. Test fixtures are built from the schemas.
-- **Files:** `apps/web/src/features/*/api.ts`, `apps/web/src/types/app.ts`, web test fixtures.
+- **As built:** the features share one client, `apps/web/src/api/contractClient.ts`
+  (`callRoute`), which takes a route contract, types the request inputs from it and throws
+  `ApiRequestError` for a declared error or `ApiContractError` for a body that breaks the
+  contract. The camelCase view models of `types/app.ts` stay as the UI's shapes; they are mapped
+  from the parsed bodies and take their wire-format fields from the contract types. The web app
+  resolves the `@beltwork/source` condition in Vite, Vitest and its tsconfig, so it bundles the
+  package sources and needs no package build.
+- **Files:** `apps/web/src/api/*`, `apps/web/src/features/*/api.ts` and their mapping modules,
+  `apps/web/src/types/app.ts`, `apps/web/vite.config.ts`, `apps/web/tsconfig.app.json`,
+  `apps/web/src/test/fixtures/apiResponses.ts` and the web tests that stub `fetch`.
 - **Acceptance:** No response type is declared twice in the repository. Web tests pass.
   `docs/web_architecture.md` describes where response types come from.
 - **Depends on:** P0-09a, P0-02b. **Lane:** E.
@@ -919,6 +928,19 @@ side lanes.
   and `Date.now()` imports. Move in: travel and mining duration maths, rig capacity, cargo
   allocation, distance (one copy instead of three), placement, and a generic `evaluateStat` for
   the `level_scaling` entries of `buildings.json`.
+- **As built:** the package also holds `DomainError`, the pure domain error that `P0-10` announced,
+  with a stable code from `DOMAIN_ERROR_CODES`. `registerContractRoute` maps it to an `ApiError`
+  through `DOMAIN_ERROR_API_CODES` (`apps/api/src/errors/domain-error.ts`), a table typed over
+  every domain code; a code mapped to `null` answers `500`. `evaluateStat` throws its one code,
+  `invalid_level`. Placement takes its random source as a required `random01` argument instead of
+  defaulting to `Math.random`. `MiningDockRigConfig` keeps the docks' rig slot `level_scaling`
+  entry, and the rig capacity is `evaluateStat` of it. `map/asteroid-spawn.ts` stays in the API
+  and imports the placement from the package; asteroid generation moves in `P5-04`. Lint also
+  forbids `Math.random`, `import()` and every Node and browser global in the package, and its
+  build compiles with no ambient types, so Node and browser globals do not compile. A property test found that
+  `minedQuantityByElapsedMs` could return one unit short of the target at the exact end of the
+  mining phase (floating-point rounding); it now returns the whole target once the mining duration
+  has elapsed.
 - **Files:** `packages/domain/**`, `apps/api/src/services/mining-config.service.ts`,
   `game-domain-event-utils.ts`, `station.service.ts`, `mining.service.ts`, `map/placement.ts`.
 - **Acceptance:** Moved functions keep their tests and gain property tests (allocation always sums

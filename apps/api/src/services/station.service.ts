@@ -3,6 +3,12 @@ import {
   type MiningOperationStatus,
   type StationSnapshotResponse,
 } from '@beltwork/contracts'
+import {
+  distanceUnits,
+  findPointWithFallback,
+  miningRigCapacityForLevel,
+  travelDurationMs,
+} from '@beltwork/domain'
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import {
   asteroid,
@@ -15,14 +21,9 @@ import {
 } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import { mapRules } from '../map/config.js'
-import { findPointWithFallback } from '../map/placement.js'
 import type { AppServices } from '../types/api.js'
 import { isUniqueViolation } from '../utils/postgres-errors.js'
-import {
-  MINING_DOCKS_BUILDING_ID,
-  miningRigCapacityForLevel,
-  travelDurationMs,
-} from './mining-config.service.js'
+import { MINING_DOCKS_BUILDING_ID } from './mining-config.service.js'
 
 const STATION_SPAWN_MAX_ATTEMPTS = 5_000
 export const BUILDING_UPGRADE_DURATION_MS = 60_000
@@ -62,15 +63,6 @@ type UpgradeStationBuildingInput = {
 }
 
 const uuidLikePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-function distanceUnits(
-  stationX: number,
-  stationY: number,
-  asteroidX: number,
-  asteroidY: number,
-): number {
-  return Math.hypot(asteroidX - stationX, asteroidY - stationY)
-}
 
 function clampUnitInterval(value: number): number {
   return Math.max(0, Math.min(1, value))
@@ -117,6 +109,8 @@ export async function createStationForPlayer(
         minDistance: mapConfig.spawnConstraints.minStationToAsteroidDistance,
       },
     ],
+    // A new station's position needs no reproducibility, so it uses the platform's random source.
+    random01: Math.random,
   })
 
   const spawnedAt = services.clock.now()
@@ -275,7 +269,7 @@ export async function getStationSnapshotForPlayer(
     (building) => building.building_type === MINING_DOCKS_BUILDING_ID,
   )
   const miningRigCapacity = miningDockBuilding
-    ? miningRigCapacityForLevel(miningDockBuilding.level, rigConfig)
+    ? miningRigCapacityForLevel(miningDockBuilding.level, rigConfig.rigSlotScaling)
     : 0
   const resolveReturnOriginProgress = (operation: (typeof activeMiningOperations)[number]) => {
     if (operation.status !== 'returning') {
@@ -288,7 +282,7 @@ export async function getStationSnapshotForPlayer(
     }
 
     const fullTravelMs = travelDurationMs(
-      distanceUnits(stationRow.x, stationRow.y, asteroidCoordinates.x, asteroidCoordinates.y),
+      distanceUnits(stationRow, asteroidCoordinates),
       rigConfig.moveSpeedUnitsPerMin,
     )
     if (fullTravelMs <= 0) {
