@@ -2,7 +2,7 @@ import { allocateResourceBreakdown } from '@beltwork/domain'
 import { and, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { db, pool } from '../db/client.js'
-import { asteroid, miningOperations, scannedAsteroids } from '../db/schema.js'
+import { asteroid, miningOperations, scannedAsteroids, stations } from '../db/schema.js'
 import { formatJournalResourceList } from '../application/catalog-names.js'
 import { asteroidCompositionForTemplate } from '../services/mining-config.service.js'
 import { testGameCatalog, testGameConfig } from '../test/testGameConfig.js'
@@ -128,12 +128,18 @@ describe('mining routes', () => {
       await buildLaunchSupport(app, cookiePair)
       expect(buildResponse.statusCode).toBe(200)
 
+      // The asteroid sits next to the station, so the rig arrives long before the reactor burns the
+      // starting water: the arrival is the station's next change whatever the spawn position.
+      const [stationPosition] = await db
+        .select({ x: stations.x, y: stations.y })
+        .from(stations)
+        .where(eq(stations.id, stationId))
       const [targetAsteroid] = await db
         .insert(asteroid)
         .values({
           templateId: 'common_chondrite',
-          x: 50,
-          y: 80,
+          x: stationPosition.x + 30,
+          y: stationPosition.y + 40,
           remainingUnits: 900,
           seed: 'mining-seed-1',
           isDepleted: false,
@@ -414,9 +420,12 @@ describe('mining routes', () => {
       expect(third.statusCode).toBe(200)
       expect(haul(third)).toMatchObject({ quantity_target: 150 })
 
-      // Both rigs reach the asteroid and mine: no rig turns back.
+      // Both rigs reach the asteroid and mine: no rig turns back. Events left due by earlier
+      // tests share the database, so the worker pass repeats until nothing is due.
       clock.advance(86_400_000)
-      await processDueDomainEventsOnce(services)
+      while ((await processDueDomainEventsOnce(services)) > 0) {
+        // Drain every due event.
+      }
       const arrivals = (await selectJournalEntries()).filter(
         (entry) => entry.event_type === 'station.mining.rig.arrived.v1',
       )
