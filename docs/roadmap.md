@@ -1851,10 +1851,12 @@ multiplies its importance.
 - **Scope:** Make mining part of `simulateStation`. With the haul fixed at launch, every phase
   time and the cargo are functions of the operation row, so the kernel can advance an operation
   through arrival, mining and return and credit the cargo at the return time. Add the mining terms
-  to `nextChangeAt`. The four mining event types are replaced by the station wake event; queued
-  old events are still handled.
+  to `nextChangeAt`. The three mining event types are replaced by the station wake event; queued
+  old events are still handled. The reason a rig flies home is carried today by the payload of its
+  return event and passed to `returnHome` by the handler (`P5-01`), so this item also gives it a
+  place that outlives the event, on the operation.
 - **Files:** `packages/domain/src/station/state.ts` (operations join the aggregate), a mining term
-  in `station/terms/` with its entry in `station-terms.ts`, `packages/domain/src/mining`, `application/settle-station.ts`, the four handlers, registry.
+  in `station/terms/` with its entry in `station-terms.ts`, `packages/domain/src/mining`, `application/settle-station.ts`, the three mining handlers, registry.
 - **Acceptance:** Integration test with the worker stopped for the whole trip: launch, advance the
   clock past the return time, read the station, and the cargo is in inventory with journal entries
   at the phase times. The same test with the worker running gives the same inventory and journal.
