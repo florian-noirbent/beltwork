@@ -12,9 +12,9 @@ import type { GameCatalog } from '@beltwork/game-config'
  * clients display (names, icons, descriptions, recipes), in the shape of `catalogResponseSchema`.
  *
  * It is a projection, not a copy of the config files. Fields that only the server uses (costs and
- * their curves, power, heat, level scaling, prompts for the image generator) are left out, and so
- * is the blueprint `mode`, which ADR-0006 removes from config: the player chooses the mode when
- * starting a job. A field joins the response when a client needs it.
+ * their curves, power, heat, level scaling, prompts for the image generator) are left out. A
+ * blueprint has no mode: the player chooses it when starting a job (ADR-0006). A field joins the
+ * response when a client needs it.
  */
 
 type CatalogResourceSource = GameCatalog['config']['resources']['resources'][number]

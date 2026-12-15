@@ -41,7 +41,7 @@ Validation runs in two steps:
    - blueprints run in a building from `buildings.json`, at a level it can reach, and that
      building has the `global_rules.speed_scaling_stat` stat;
    - stat names in `asteroids.json` (`rig_slot_stat`, `rare_chance_stat`) and `blueprints.json`
-     (`speed_scaling_stat`) exist in some building `level_scaling`;
+     (`speed_scaling_stat`, `efficiency_scaling_stat`) exist in some building `level_scaling`;
    - `rare_profile_ids` name asteroid templates;
    - hub commodities name resources, and every hub lies inside the world bounds of `map.json`;
    - the disks of radius `min_hub_distance` (`map.json`) around the hubs hold at most half of the
@@ -96,10 +96,11 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
     `add_value`. The stepped form counts discrete things, so its `base` is a whole number of zero
     or more and its `add_value` a whole number of one or more. Used by: mining rig slots (the
     stat named by `asteroids.json` `mining_rules.rig_slot_stat`, which must use the stepped form).
-    The factory stats `production_speed_multiplier` (refinery and assembler) and
-    `blueprint_efficiency_multiplier` (refinery) are descriptive until roadmap item `P3-02`
-    applies them as [ADR-0006](../docs/adr/0006-factory-jobs.md) specifies: speed shortens a
-    cycle, and efficiency raises its output.
+    Also used by the factory rules of the domain: the stats named by `blueprints.json`
+    `global_rules.speed_scaling_stat` (`production_speed_multiplier`, refinery and assembler) and
+    `global_rules.efficiency_scaling_stat` (`blueprint_efficiency_multiplier`, refinery), as
+    [ADR-0006](../docs/adr/0006-factory-jobs.md) specifies: speed shortens a cycle, and efficiency
+    raises its output.
 - Used by: journal text (`name`), mining (the `mining_docks` rig and rig slots), the catalog route
   `GET /v1/catalog` (`id`, `name`, `icon`, `description`, `max_level`, `enabled`, which the web
   client shows).
@@ -108,19 +109,25 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
 ### `blueprints.json`: production graph
 
 - `blueprints[]`: `id`, `name`, `icon`, `icon_visual_description`, `description`, `building_id`,
-  `mode` (`continuous` or `batch`), `inputs[]` and `outputs[]` (`resource_id`, whole `amount`),
-  `base_duration_sec`, `base_power_kw`, `base_heat_hps`, `unlock_prereqs.building_level_min`.
-  Production is not built yet. The catalog route `GET /v1/catalog` serves `id`, `name`, `icon`,
-  `description`, `building_id`, `inputs`, `outputs`, `base_duration_sec` and
-  `unlock_prereqs.building_level_min` (as `min_building_level`) to the web client, but not `mode`.
-  The rest is descriptive. `base_power_kw` and `base_heat_hps` are the single
-  source of a factory's active draw and heat (see "Power, heat, water and storage" below).
-- `global_rules`: blueprint mode behaviour, `speed_scaling_stat`, `duration_formula`. Descriptive.
-- The production rules are in [ADR-0006](../docs/adr/0006-factory-jobs.md). Under that record the
-  player chooses continuous or batch mode for any blueprint when starting a job, so the blueprint
-  `mode` and the two mode behaviour strings of `global_rules` no longer apply. Roadmap item `P3-02`
-  deletes them, adds `global_rules.efficiency_scaling_stat`, and rewrites `duration_formula` to the
-  formula of the record.
+  `inputs[]` and `outputs[]` (`resource_id`, whole `amount`), `base_duration_sec`,
+  `base_power_kw`, `base_heat_hps`, `unlock_prereqs.building_level_min`. A blueprint has no mode:
+  the player chooses continuous or batch when starting a job. Used by: the factory rules of the
+  domain (`building_id`, `inputs`, `outputs`, `base_duration_sec`, read by
+  `stationRulesFromCatalog`), which no route runs yet (roadmap items `P1-07b` and `P3-04`), and the
+  catalog route `GET /v1/catalog`, which serves `id`, `name`,
+  `icon`, `description`, `building_id`, `inputs`, `outputs`, `base_duration_sec` and
+  `unlock_prereqs.building_level_min` (as `min_building_level`) to the web client. The rest is
+  descriptive. `base_power_kw` and `base_heat_hps` are the single source of a factory's active
+  draw and heat (see "Power, heat, water and storage" below).
+- `global_rules`: `speed_scaling_stat` (the building stat that shortens a cycle; every building
+  that runs a blueprint scales it), `efficiency_scaling_stat` (the building stat that raises the
+  output of a cycle; a building that does not scale it has an efficiency of 1), both used by the
+  factory rules of the domain, and `duration_formula`, the cycle duration formula as text (descriptive).
+- The production rules are in [ADR-0006](../docs/adr/0006-factory-jobs.md): a cycle takes its
+  inputs at its start, adds its outputs at its end, and lasts
+  `ceil(base_duration_sec * 1000 / (speed * station_efficiency_factor))` milliseconds, where the
+  station efficiency factor is 1 until Phase 4. Its output is `amount * round(1000 * efficiency)`
+  thousandths of a unit per output line, and the job keeps the fraction below a whole unit.
 - `icon_master_prompt`, `icon_output_background`: icon generation.
 
 ### `asteroids.json`: asteroid templates and mining balancing inputs
