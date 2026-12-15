@@ -8,7 +8,8 @@
   },
   "spawn_constraints": {
     "min_station_to_asteroid_distance": 250,
-    "min_asteroid_separation": 120
+    "min_asteroid_separation": 120,
+    "min_hub_distance": 500
   },
   "station_spawn_rules": {
     "mode": "random",

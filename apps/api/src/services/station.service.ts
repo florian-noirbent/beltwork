@@ -7,6 +7,7 @@ import {
 import {
   distanceUnits,
   findPointWithFallback,
+  stationSpawnRules,
   travelDurationMs,
   type StationState,
 } from '@beltwork/domain'
@@ -24,7 +25,7 @@ import {
   stations,
 } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
-import { mapRules } from '../map/config.js'
+import { mapRules, spawnDistances } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
 import { isUniqueViolation } from '../utils/postgres-errors.js'
 import type { MiningDockRigConfig } from './mining-config.service.js'
@@ -100,16 +101,11 @@ export async function createStationForPlayer(
   const { point: stationPoint, usedFallback } = findPointWithFallback({
     worldBounds: mapConfig.worldBounds,
     maxAttempts: STATION_SPAWN_MAX_ATTEMPTS,
-    rules: [
-      {
-        points: existingStationPoints,
-        minDistance: mapConfig.stationSpawnRules.avoidOverlapRadius,
-      },
-      {
-        points: asteroidPoints,
-        minDistance: mapConfig.spawnConstraints.minStationToAsteroidDistance,
-      },
-    ],
+    ...stationSpawnRules(spawnDistances(mapConfig), {
+      hubs: mapConfig.hubPoints,
+      stations: existingStationPoints,
+      asteroids: asteroidPoints,
+    }),
     // A new station's position needs no reproducibility, so it uses the platform's random source.
     random01: Math.random,
   })

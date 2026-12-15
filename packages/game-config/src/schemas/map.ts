@@ -23,11 +23,16 @@ export const spawnConstraintsSchema = z.strictObject({
   min_station_to_asteroid_distance: nonNegativeNumberSchema,
   /** Minimum distance between two asteroids. */
   min_asteroid_separation: nonNegativeNumberSchema,
+  /**
+   * Minimum distance between a hub of `hubs.json` and any new station or asteroid. A reference
+   * rule checks that the hubs leave room for placement with it.
+   */
+  min_hub_distance: nonNegativeNumberSchema,
 })
 
 export const stationSpawnRulesSchema = z.strictObject({
   mode: z.literal('random'),
-  /** Minimum distance between a new station and existing stations and asteroids. */
+  /** Minimum distance between a new station and existing stations. */
   avoid_overlap_radius: nonNegativeNumberSchema,
 })
 

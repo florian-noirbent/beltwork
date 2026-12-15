@@ -44,6 +44,10 @@
  *   milliseconds or lies before the start. The settle sequence simulates from the stored
  *   `lastSimulatedAt` to `max(lastSimulatedAt, effectiveAt)` (ADR-0003, section 2), so this is a
  *   bug.
+ * - `no_valid_position`: `findPointWithFallback` found no position that meets its required rules
+ *   (the keep-out distance around the hubs) within its attempts. The config check
+ *   `hub-distance-leaves-room` keeps at least half of the world's positions outside the hub disks, so with
+ *   thousands of attempts this does not happen with a valid config: it is a bug.
  */
 export const DOMAIN_ERROR_CODES = [
   'invalid_level',
@@ -54,6 +58,7 @@ export const DOMAIN_ERROR_CODES = [
   'invalid_station_state',
   'invalid_quantity',
   'invalid_simulation_interval',
+  'no_valid_position',
 ] as const
 
 /** A code from `DOMAIN_ERROR_CODES`. */

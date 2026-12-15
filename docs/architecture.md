@@ -495,8 +495,9 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
   so running it twice leaves the same world as running it once (`world-bootstrap.service.test.ts`).
   Today it has one step, `topUpAsteroidBelt` (`services/asteroid-belt.service.ts`): it tops the
   non-depleted asteroids up to `target_non_depleted_asteroids` of `gameconfig/map.json`, with the
-  pure placement of `map/asteroid-spawn.ts`. It runs in one transaction holding a PostgreSQL
-  advisory lock, so two overlapping runs cannot overfill the belt. Lock keys are named in
+  pure placement of `map/asteroid-spawn.ts`, which keeps every new asteroid at least
+  `min_hub_distance` from the hubs. It runs in one transaction holding a PostgreSQL advisory
+  lock, so two overlapping runs cannot overfill the belt. Lock keys are named in
   `db/advisory-locks.ts` (two-integer form: a Beltwork namespace, then one number per lock), so
   two features never share a key. Both take the database and the catalog as arguments
   (`Pick<AppServices, 'db' | 'catalog'>`).
@@ -759,7 +760,8 @@ contracts and the Aldrin Cycler. Later items add production and the market to it
 | `src/geometry/point.ts`             | `Point` and `distanceUnits`, the one distance of the game (the API had three copies), and `portableDistanceUnits`, the same distance as a plain square root, which every engine rounds alike (the cycler maths uses it).                                                                                                                                                                                                  |
 | `src/random/seeded.ts`              | `seededRandom01`: a seeded random source (FNV-1a of the seed, then Mulberry32), the same on every platform. The cycler's path draws from it.                                                                                                                                                                                                                                                                              |
 | `src/trip/lines.ts`                 | The lines of a freighter trip: `TradeLine` (`sale`, `purchase`), `DeliveryLine` (`deliver`), their union `TripLine` and `isDeliveryLine`.                                                                                                                                                                                                                                                                                 |
-| `src/map/placement.ts`              | Random placement in the world bounds under minimum-distance rules: `findConstrainedPoint`, `findPointWithFallback`, `isFarEnoughFromPoints`, `randomIntInRange`.                                                                                                                                                                                                                                                          |
+| `src/map/placement.ts`              | Random placement in the world bounds under minimum-distance rules: `findConstrainedPoint`, `findPointWithFallback` (its fallback keeps only the required rules), `isFarEnoughFromPoints`, `randomIntInRange`.                                                                                                                                                                                                             |
+| `src/map/spawn-rules.ts`            | `stationSpawnRules` and `asteroidSpawnRules`: the distances a new station or asteroid keeps from hubs, stations and asteroids. A station's hub distance is required, so the fallback keeps it.                                                                                                                                                                                                                            |
 | `src/mining/durations.ts`           | `travelDurationMs`, `miningDurationMs` (both rounded up to the millisecond) and `minedQuantityByElapsedMs` (whole units, rounded down, and the whole target once the mining duration has elapsed).                                                                                                                                                                                                                        |
 | `src/mining/cargo.ts`               | `allocateResourceBreakdown`: splits a haul into whole units per resource by the asteroid composition, with the largest remainder method.                                                                                                                                                                                                                                                                                  |
 | `src/mining/rig-capacity.ts`        | `miningRigCapacityForLevel`: rig slots of the mining docks at a level.                                                                                                                                                                                                                                                                                                                                                    |
@@ -872,15 +874,17 @@ contracts and the Aldrin Cycler. Later items add production and the market to it
   line or contract state out of range, or one contract or resource twice in a delivery trip),
   `invalid_station_state` (a station aggregate that breaks an invariant of `assertStationState`),
   `invalid_quantity` (an amount that is not a whole number from 0 to the largest safe integer, a
-  subtraction below zero, or a consumption remainder, rate or duration out of range) and
+  subtraction below zero, or a consumption remainder, rate or duration out of range),
   `invalid_simulation_interval` (a simulation that does not start at the station's
-  `lastSimulatedAt` or ends before it).
+  `lastSimulatedAt` or ends before it) and `no_valid_position` (no position keeps the hub
+  distance, which the config check `hub-distance-leaves-room` makes practically impossible).
 - Tests: Vitest, next to each module, with property tests in `fast-check` for the invariants: the
   cargo allocation always sums to the hauled quantity, durations never decrease when the distance
   or the quantity grows, mined units never decrease with time and reach the target at the end of
   the mining duration, rig slots and stats with non-negative growth never decrease with level,
-  placement returns points inside the bounds that meet every rule, construction costs and
-  durations never decrease with level, a met prerequisite stays met after an upgrade, and
+  placement returns points inside the bounds that meet every rule, every station and asteroid
+  lands at least `min_hub_distance` from every hub (a station even in the fallback), construction
+  costs and durations never decrease with level, a met prerequisite stays met after an upgrade, and
   continuous consumption (at 0.05 per second and at any whole rate) removes the same whole units
   and leaves the same remainder however its interval is split. The hub
   pricing tests reproduce the worked numbers of the design and check the properties that `P6-11`

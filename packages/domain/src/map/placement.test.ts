@@ -1,5 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import { isDomainError } from '../errors.js'
+import { expectDomainError } from '../test-support/expect-domain-error.js'
 import {
   findConstrainedPoint,
   findPointWithFallback,
@@ -58,18 +60,33 @@ describe('map placement', () => {
     expect(point).toEqual({ x: 9, y: 9 })
   })
 
-  it('findPointWithFallback returns fallback point when constrained placement fails', () => {
+  it('findPointWithFallback returns the first point that meets every rule, without fallback', () => {
+    const result = findPointWithFallback({
+      worldBounds: { minX: 0, maxX: 10, minY: 0, maxY: 10 },
+      maxAttempts: 1,
+      requiredRules: [{ points: [{ x: 0, y: 0 }], minDistance: 1 }],
+      rules: [{ points: [{ x: 0, y: 10 }], minDistance: 1 }],
+      random01: () => 0.999999,
+    })
+
+    expect(result).toEqual({ point: { x: 10, y: 10 }, usedFallback: false })
+  })
+
+  it('findPointWithFallback drops the optional rules but keeps the required ones', () => {
     const random01 = sequenceRandom([
-      0, // constrained attempt x=0
-      0, // constrained attempt y=0
+      0.999999, // first search x=10
+      0.999999, // first search y=10, too close to the optional point (10,10)
+      0, // fallback x=0
+      0, // fallback y=0, too close to the required point (0,0)
       0.999999, // fallback x=10
-      0.999999, // fallback y=10
+      0.999999, // fallback y=10, meets the required rule
     ])
 
     const result = findPointWithFallback({
       worldBounds: { minX: 0, maxX: 10, minY: 0, maxY: 10 },
-      maxAttempts: 1,
-      rules: [{ points: [{ x: 0, y: 0 }], minDistance: 1 }],
+      maxAttempts: 2,
+      requiredRules: [{ points: [{ x: 0, y: 0 }], minDistance: 1 }],
+      rules: [{ points: [{ x: 10, y: 10 }], minDistance: 30 }],
       random01,
     })
 
@@ -77,6 +94,20 @@ describe('map placement', () => {
       point: { x: 10, y: 10 },
       usedFallback: true,
     })
+  })
+
+  it('findPointWithFallback throws no_valid_position when the required rules cannot be met', () => {
+    expectDomainError(
+      () =>
+        findPointWithFallback({
+          worldBounds: { minX: 0, maxX: 0, minY: 0, maxY: 0 },
+          maxAttempts: 3,
+          requiredRules: [{ points: [{ x: 0, y: 0 }], minDistance: 1 }],
+          rules: [],
+          random01: () => 0,
+        }),
+      'no_valid_position',
+    )
   })
 })
 
@@ -160,7 +191,47 @@ describe('map placement properties', () => {
     )
   })
 
-  it('findPointWithFallback always returns a point inside the bounds', () => {
+  it('findPointWithFallback returns a point inside the bounds that meets every required rule', () => {
+    fc.assert(
+      fc.property(
+        worldBoundsArbitrary,
+        fc.array(pointArbitrary, { maxLength: 5 }),
+        fc.integer({ min: 0, max: 200 }),
+        fc.array(pointArbitrary, { maxLength: 3 }),
+        fc.integer({ min: 0, max: 20 }),
+        random01Arbitrary,
+        (worldBounds, points, minDistance, requiredPoints, requiredDistance, random01) => {
+          const requiredRules = [{ points: requiredPoints, minDistance: requiredDistance }]
+          let result: ReturnType<typeof findPointWithFallback>
+          try {
+            result = findPointWithFallback({
+              worldBounds,
+              maxAttempts: 5,
+              requiredRules,
+              rules: [{ points, minDistance }],
+              random01,
+            })
+          } catch (error) {
+            expect(isDomainError(error) && error.code).toBe('no_valid_position')
+            return
+          }
+          const { point } = result
+          expect(point.x).toBeGreaterThanOrEqual(worldBounds.minX)
+          expect(point.x).toBeLessThanOrEqual(worldBounds.maxX)
+          expect(point.y).toBeGreaterThanOrEqual(worldBounds.minY)
+          expect(point.y).toBeLessThanOrEqual(worldBounds.maxY)
+          expect(isFarEnoughFromPoints(point.x, point.y, requiredPoints, requiredDistance)).toBe(
+            true,
+          )
+          if (!result.usedFallback) {
+            expect(isFarEnoughFromPoints(point.x, point.y, points, minDistance)).toBe(true)
+          }
+        },
+      ),
+    )
+  })
+
+  it('findPointWithFallback never throws when no rule is required', () => {
     fc.assert(
       fc.property(
         worldBoundsArbitrary,
@@ -168,16 +239,15 @@ describe('map placement properties', () => {
         fc.integer({ min: 0, max: 200 }),
         random01Arbitrary,
         (worldBounds, points, minDistance, random01) => {
-          const { point } = findPointWithFallback({
-            worldBounds,
-            maxAttempts: 5,
-            rules: [{ points, minDistance }],
-            random01,
-          })
-          expect(point.x).toBeGreaterThanOrEqual(worldBounds.minX)
-          expect(point.x).toBeLessThanOrEqual(worldBounds.maxX)
-          expect(point.y).toBeGreaterThanOrEqual(worldBounds.minY)
-          expect(point.y).toBeLessThanOrEqual(worldBounds.maxY)
+          expect(() =>
+            findPointWithFallback({
+              worldBounds,
+              maxAttempts: 5,
+              requiredRules: [],
+              rules: [{ points, minDistance }],
+              random01,
+            }),
+          ).not.toThrow()
         },
       ),
     )

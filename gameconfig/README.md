@@ -44,6 +44,10 @@ Validation runs in two steps:
      (`speed_scaling_stat`) exist in some building `level_scaling`;
    - `rare_profile_ids` name asteroid templates;
    - hub commodities name resources, and every hub lies inside the world bounds of `map.json`;
+   - the disks of radius `min_hub_distance` (`map.json`) around the hubs hold at most half of the
+     whole-number positions of the world, so placement has room away from the hubs. The check
+     bounds the positions in a disk by the area of the disk widened by half a grid cell diagonal
+     (about 0.71), and adds the disks up without removing their overlaps;
    - icon ids and generated asset ids are unique across all files, and so are asset output paths.
 
 "Used by" below names what reads a field today. "Descriptive" means the field is validated and
@@ -138,8 +142,17 @@ state in the database.
 - `coordinate_system`: `cartesian_2d`.
 - `world_bounds`: `min_x`, `max_x`, `min_y`, `max_y` (integers, min below max). Used by: map
   snapshot, station and asteroid placement.
-- `spawn_constraints`: minimum station to asteroid distance and asteroid separation. Used by:
-  placement.
+- `spawn_constraints`: minimum station to asteroid distance, asteroid separation, and
+  `min_hub_distance`, the smallest distance between a hub of `hubs.json` and any new station or
+  asteroid, so that nothing is placed on top of a hub and no station starts next to one. Used by:
+  placement. A new station that cannot meet every distance after its attempts falls back to a
+  position that still keeps `min_hub_distance` and ignores the others. The cross-file check of the
+  hub disks (step 2 of the validation above) keeps at least half of the world's positions open to placement, so
+  the fallback practically always finds a position. Two hubs may lie close together: a pair of close
+  hubs leaves more room, not less, and their spacing is a balancing value. The distance applies to
+  new positions only: stations and asteroids placed before it was added keep theirs until the
+  development database is reset (`npm run db:reset`). The current 500 is a working value for the
+  balancing pass (`P7-12`).
 - `station_spawn_rules`: `mode` (`random`), `avoid_overlap_radius`. Used by: station placement.
 - `asteroid_spawn_rules`: `template_selection` (`weighted_random`), `spawn_once`,
   `target_non_depleted_asteroids` (the world bootstrap, `npm run world:bootstrap`, tops the
@@ -151,8 +164,9 @@ state in the database.
 
 The hubs are fixed NPC trading posts on the map, run by Mars or the Moon. A player will trade with
 them by sending a freighter ([ADR-0009](../docs/adr/0009-hub-markets.md), roadmap section 12, "Hub
-market design"). The file is validated and typed (the catalog indexes the hubs by id), but no game
-code reads it yet. The hub state (`P6-12`) is the first item that does.
+market design"). The file is validated and typed (the catalog indexes the hubs by id). Placement
+reads the hub positions, to keep new stations and asteroids `min_hub_distance` (`map.json`) away
+from them. No trade reads the file yet: the hub state (`P6-12`) is the first item that does.
 
 - `defaults`: `elasticity` and `spread`, used by every commodity that does not give its own.
 - `hubs[]`: `id` (unique), `name`, `operator` (`mars` or `moon`), `x` and `y` (whole world units,
