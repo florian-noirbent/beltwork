@@ -27,6 +27,11 @@
  *   in one delivery trip, contract state out of range, or a contribution that is not whole.
  *   Instants come from the injected clock and the stored week, the values from the validated
  *   config and the database, and the commit route checks the lines, so this is a bug too.
+ * - `invalid_station_state`: a station aggregate breaks one of its invariants
+ *   (`assertStationState`): an instant that is not a whole number of milliseconds, an upgrade that
+ *   does not finish after it starts, buildings out of slot order or sharing an id or a type, a slot
+ *   or a level that is not a whole number of at least 1, or an inventory amount that is negative or
+ *   not finite. The state comes from the database or from a domain rule, so this is a bug.
  */
 export const DOMAIN_ERROR_CODES = [
   'invalid_level',
@@ -34,6 +39,7 @@ export const DOMAIN_ERROR_CODES = [
   'invalid_hub_parameters',
   'invalid_trade_input',
   'invalid_contract_input',
+  'invalid_station_state',
 ] as const
 
 /** A code from `DOMAIN_ERROR_CODES`. */
