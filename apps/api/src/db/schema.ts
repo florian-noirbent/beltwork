@@ -81,8 +81,8 @@ export const hubTradeKindEnum = pgEnum('hub_trade_kind', [
 
 /**
  * Where a trade trip is (ADR-0009, section 5): the values of `TRADE_TRIP_PHASES` of
- * `@beltwork/domain`, in its order, written out like `account_kind`; `station.repository.test.ts`
- * checks that the lists are equal.
+ * `@beltwork/domain`, in its order, written out like `account_kind`;
+ * `station.repository.trips.test.ts` checks that the lists are equal.
  */
 export const tradeTripPhaseEnum = pgEnum('trade_trip_phase', [
   'outbound',

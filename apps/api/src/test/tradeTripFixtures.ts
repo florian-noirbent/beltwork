@@ -81,8 +81,9 @@ export async function insertTestHub(): Promise<string> {
 /**
  * Inserts a committed trade trip and posts its commit's ledger transaction, under the station
  * lock, in the way the trip commit of roadmap item `P6-05` will: it stands in for that commit in
- * tests. A trip that is past `outbound` also gets the `transit_release` of its arrival. It moves no goods and no hub stock, and it does not move the station's wake row, so the
- * station sees the trip from its next settle on.
+ * tests. A trip that is past `outbound` also gets the `transit_release` of its arrival. It moves
+ * no goods and no hub stock, and it does not move the station's wake row, so the station sees the
+ * trip from its next settle on.
  *
  * @param trip The trip.
  * @returns The trip id.
