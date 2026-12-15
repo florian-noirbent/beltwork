@@ -271,6 +271,13 @@ export const stationConstraintsSchema = z.strictObject({
     .gt(0)
     .max(1)
     .refine(isWholeThousandths, 'must be a whole number of thousandths (a multiple of 0.001)'),
+  /**
+   * The stat that caps the level of a station's factories (ADR-0007, section 7, and roadmap item
+   * `P4-05`). A building that scales it is life support: no factory may be upgraded above this stat
+   * at the life support's level, rounded down, and while what life support consumes is dry the
+   * station's factories run at the efficiency floor.
+   */
+  factory_gate_stat: idSchema,
 })
 
 /** Schema of `gameconfig/buildings.json`: station building definitions and scaling. */
