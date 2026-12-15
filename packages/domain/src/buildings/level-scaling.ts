@@ -1,5 +1,5 @@
 import type { DeepReadonly, LevelScaling } from '@beltwork/game-config'
-import { DomainError } from '../errors.js'
+import { assertBuildingLevel } from './level.js'
 
 /**
  * Value of a building stat at a level, from one `level_scaling` entry of `buildings.json`. Level 1
@@ -19,12 +19,7 @@ import { DomainError } from '../errors.js'
  * @throws DomainError `invalid_level` when `level` is not a whole number of at least 1.
  */
 export function evaluateStat(scaling: DeepReadonly<LevelScaling>, level: number): number {
-  if (!Number.isInteger(level) || level < 1) {
-    throw new DomainError(
-      'invalid_level',
-      `level must be a whole number of at least 1, got ${String(level)}`,
-    )
-  }
+  assertBuildingLevel(level)
 
   const levelsAboveFirst = level - 1
   if ('per_level_multiplier' in scaling) {
