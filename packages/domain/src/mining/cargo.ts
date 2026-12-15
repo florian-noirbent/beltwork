@@ -1,3 +1,5 @@
+import { toQuantity, type Quantity } from '../quantity.js'
+
 /**
  * Splits a rig's cargo into whole units per resource, in proportion to an asteroid composition,
  * with the largest remainder method:
@@ -18,7 +20,7 @@
 export function allocateResourceBreakdown(
   quantity: number,
   composition: Readonly<Record<string, number>>,
-): Map<string, number> {
+): Map<string, Quantity> {
   if (quantity <= 0) {
     return new Map()
   }
@@ -62,6 +64,8 @@ export function allocateResourceBreakdown(
   }
 
   return new Map(
-    allocations.filter((item) => item.base > 0).map((item) => [item.resourceKey, item.base]),
+    allocations
+      .filter((item) => item.base > 0)
+      .map((item) => [item.resourceKey, toQuantity(item.base, item.resourceKey)]),
   )
 }

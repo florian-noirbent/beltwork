@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest'
+import { DrizzleStationRepository } from '../infra/station.repository.js'
+import { migrateUpTo } from '../test/migrationTesting.js'
+import { db, pool } from './client.js'
+import { runMigrations } from './migrate.js'
+import { dropDatabaseSchemas } from './reset.js'
+
+const runDbTests = process.env.RUN_DB_TESTS === '1'
+
+const PLAYER_ID = '00000000-0000-4000-8000-00000000a001'
+const STATION_ID = '00000000-0000-4000-8000-00000000b001'
+
+/**
+ * Runs `seed` on a database migrated up to and including `before`, then applies every later
+ * migration. The database ends fully migrated even when the seed or a migration fails, so the
+ * other test files still find the current schema.
+ */
+async function migrateOverSeededRows(before: string, seed: () => Promise<void>): Promise<void> {
+  await dropDatabaseSchemas(db)
+  try {
+    await migrateUpTo(db, before)
+    await seed()
+    await runMigrations(db)
+  } catch (error) {
+    await dropDatabaseSchemas(db)
+    await runMigrations(db)
+    throw error
+  }
+}
+
+describe.runIf(runDbTests)('migrations over existing rows', () => {
+  describe('0010_integer_quantities', () => {
+    /** Amounts as `numeric(20,4)` text before the migration, and the whole units expected after. */
+    const amounts: ReadonlyArray<[resourceKey: string, before: string, after: string]> = [
+      ['water', '100', '100'],
+      ['metals', '12.9999', '12'],
+      ['ice', '0.5000', '0'],
+      ['conductors', '0', '0'],
+      ['station_parts', '7.0001', '7'],
+      // The largest value numeric(20,4) holds is above the largest safe integer.
+      ['platinum', '9999999999999999.9999', '9007199254740991'],
+    ]
+
+    it('truncates fractional amounts, caps them at the largest safe integer and adds a zero remainder', async () => {
+      await migrateOverSeededRows('0009_event_scheduler_hardening', async () => {
+        await pool.query(`insert into players (id, display_name) values ($1, 'Pilot')`, [PLAYER_ID])
+        await pool.query(`insert into stations (id, player_id, x, y) values ($1, $2, 0, 0)`, [
+          STATION_ID,
+          PLAYER_ID,
+        ])
+        for (const [resourceKey, before] of amounts) {
+          await pool.query(
+            `insert into station_inventory (station_id, resource_key, amount) values ($1, $2, $3)`,
+            [STATION_ID, resourceKey, before],
+          )
+        }
+      })
+
+      const column = await pool.query<{ data_type: string; column_default: string }>(
+        `select data_type, column_default from information_schema.columns
+         where table_name = 'station_inventory' and column_name = 'amount'`,
+      )
+      expect(column.rows).toEqual([{ data_type: 'bigint', column_default: '0' }])
+
+      const rows = await pool.query<{
+        resource_key: string
+        amount: string
+        consumption_remainder: number
+      }>(
+        `select resource_key, amount::text as amount, consumption_remainder from station_inventory
+         where station_id = $1 order by resource_key`,
+        [STATION_ID],
+      )
+      expect(rows.rows).toEqual(
+        amounts
+          .map(([resourceKey, , after]) => ({
+            resource_key: resourceKey,
+            amount: after,
+            consumption_remainder: 0,
+          }))
+          .sort((a, b) => (a.resource_key < b.resource_key ? -1 : 1)),
+      )
+
+      // The converted rows load as whole quantities.
+      const repository = new DrizzleStationRepository({ upgradeDurationMs: 60_000 })
+      const station = await db.transaction((tx) => repository.load(tx, STATION_ID))
+      expect(station?.inventory.get('metals')).toBe(12)
+      expect(station?.inventory.get('platinum')).toBe(Number.MAX_SAFE_INTEGER)
+    })
+  })
+})

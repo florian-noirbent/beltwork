@@ -5,6 +5,17 @@
  * it. ESLint enforces this (`beltwork/domain` in `eslint.config.mjs`).
  */
 export { DOMAIN_ERROR_CODES, DomainError, isDomainError, type DomainErrorCode } from './errors.js'
+export {
+  addQuantities,
+  consumeContinuously,
+  isQuantity,
+  MILLIONTHS_PER_UNIT,
+  subtractQuantities,
+  toQuantity,
+  ZERO_QUANTITY,
+  type ContinuousStock,
+  type Quantity,
+} from './quantity.js'
 export { distanceUnits, portableDistanceUnits, type Point } from './geometry/point.js'
 export {
   findConstrainedPoint,
@@ -51,6 +62,10 @@ export {
   type StationInventory,
   type StationState,
 } from './station/state.js'
+export type { BuildingUpgradeCompletedEntry, StationJournalEntry } from './station/journal.js'
+export type { StationSimulation } from './station/term.js'
+export { nextChangeAt } from './station/next-change.js'
+export { simulateStation } from './station/simulate.js'
 export { allocateResourceBreakdown } from './mining/cargo.js'
 export { minedQuantityByElapsedMs, miningDurationMs, travelDurationMs } from './mining/durations.js'
 export { miningRigCapacityForLevel } from './mining/rig-capacity.js'

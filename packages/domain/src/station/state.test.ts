@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { toQuantity, type Quantity } from '../quantity.js'
 import { expectDomainError } from '../test-support/expect-domain-error.js'
 import {
   assertStationState,
@@ -32,14 +33,22 @@ const station: StationState = {
   lastSimulatedAt: 500,
   buildings: [docks, refinery],
   inventory: new Map([
-    ['metals', 12.5],
-    ['water', 0],
+    ['metals', toQuantity(12)],
+    ['water', toQuantity(0)],
   ]),
 }
 
 /** The fixture with some fields replaced. */
 function withState(changes: Partial<StationState>): StationState {
   return { ...station, ...changes }
+}
+
+/**
+ * The fixture holding one amount of metals that the type would refuse, as a bad row or a broken
+ * rule could produce it.
+ */
+function withInventoryAmount(amount: number): StationState {
+  return withState({ inventory: new Map([['metals', amount as Quantity]]) })
 }
 
 /** The fixture with its refinery replaced. */
@@ -101,9 +110,11 @@ describe('assertStationState', () => {
     ['buildings out of slot order', withState({ buildings: [refinery, docks] })],
     ['one id twice', withRefinery({ id: docks.id })],
     ['one type twice', withRefinery({ buildingType: docks.buildingType })],
-    ['a negative amount', withState({ inventory: new Map([['metals', -0.0001]]) })],
-    ['an infinite amount', withState({ inventory: new Map([['metals', Infinity]]) })],
-    ['a NaN amount', withState({ inventory: new Map([['metals', Number.NaN]]) })],
+    ['a negative amount', withInventoryAmount(-1)],
+    ['a fractional amount', withInventoryAmount(12.5)],
+    ['an amount above the safe integer range', withInventoryAmount(Number.MAX_SAFE_INTEGER + 1)],
+    ['an infinite amount', withInventoryAmount(Infinity)],
+    ['a NaN amount', withInventoryAmount(Number.NaN)],
   ])('refuses %s with invalid_station_state', (_name, state) => {
     expectDomainError(() => assertStationState(state), 'invalid_station_state')
   })

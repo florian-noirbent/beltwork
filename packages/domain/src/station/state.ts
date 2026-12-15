@@ -2,6 +2,7 @@ import type { BuildingLevels } from '../construction/prerequisites.js'
 import type { BuildingStatus } from '../construction/queue.js'
 import { DomainError } from '../errors.js'
 import type { Point } from '../geometry/point.js'
+import { isQuantity, type Quantity } from '../quantity.js'
 
 /**
  * An upgrade in progress. The building reaches the next level at `finishAt`. Instants are whole
@@ -29,11 +30,13 @@ export interface StationBuildingState {
 }
 
 /**
- * Amount held of each resource, by resource key. Amounts are finite and never negative. A resource
- * the station has a row for is present, also with an amount of zero, and a resource it has no row
- * for is absent.
+ * Amount held of each resource, by resource key, in whole units (D3). A resource the station has a
+ * row for is present, also with an amount of zero, and a resource it has no row for is absent.
+ *
+ * The consumption remainder that each row also stores (ADR-0004) is not part of the aggregate yet:
+ * it stays zero until roadmap item `P4-03` burns water and adds it here.
  */
-export type StationInventory = ReadonlyMap<string, number>
+export type StationInventory = ReadonlyMap<string, Quantity>
 
 /**
  * The station aggregate (ADR-0003): every station-owned value that the settle sequence loads,
@@ -140,7 +143,8 @@ function assertBuilding(building: StationBuildingState): void {
  * The invariants: `lastSimulatedAt` and the upgrade instants are whole milliseconds; every
  * upgrade finishes after it starts; buildings are in strictly ascending slot order (so no two
  * share a slot), have distinct ids and distinct types, sit in a slot of at least 1 and have a
- * whole level of at least 1; every inventory amount is finite and not negative.
+ * whole level of at least 1; every inventory amount is a `Quantity`, a whole number of at least
+ * zero within the safe integer range.
  *
  * @param state The state to check.
  * @throws DomainError `invalid_station_state` naming the first invariant that does not hold.
@@ -170,8 +174,10 @@ export function assertStationState(state: StationState): void {
   }
 
   for (const [resourceKey, amount] of state.inventory) {
-    if (!Number.isFinite(amount) || amount < 0) {
-      throw invalidState(`inventory amount of ${resourceKey} must be finite and not negative`)
+    if (!isQuantity(amount)) {
+      throw invalidState(
+        `inventory amount of ${resourceKey} must be a whole number of at least 0, got ${String(amount)}`,
+      )
     }
   }
 }

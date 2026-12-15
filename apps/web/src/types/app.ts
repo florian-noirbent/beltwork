@@ -21,6 +21,7 @@ import type {
  */
 export type InventoryRow = {
   resourceKey: string
+  /** Whole units held. */
   amount: number
 }
 

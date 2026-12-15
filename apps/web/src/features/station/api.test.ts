@@ -32,7 +32,7 @@ describe('station api', () => {
         apiRoutes.station.getStation,
         200,
         buildStationSnapshotResponse({
-          inventory: [buildInventoryItem({ resource_key: 'metals', amount: 12.5 })],
+          inventory: [buildInventoryItem({ resource_key: 'metals', amount: 12 })],
           buildings: [
             buildStationBuilding({
               status: 'upgrading',
@@ -53,7 +53,7 @@ describe('station api', () => {
       id: fixtureId(101),
       x: 140,
       y: -25,
-      inventory: [{ resourceKey: 'metals', amount: 12.5 }],
+      inventory: [{ resourceKey: 'metals', amount: 12 }],
       buildings: [
         {
           id: fixtureId(201),

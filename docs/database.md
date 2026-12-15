@@ -13,25 +13,30 @@ This document describes the current PostgreSQL schema implemented in
 - `npm run db:reset` drops the `public` and `drizzle` schemas, applies every migration and runs
   the world bootstrap. It prints the target first, refuses `NODE_ENV=production`, and refuses a
   host other than `localhost`, `127.0.0.1` or `::1` unless run as `npm run db:reset -- --force`.
-  Until the first public deployment, a change may require it (roadmap section 3.8).
+  Until the first public deployment, a change may require it (roadmap section 3.8, ADR-0004).
+- Every migration still applies on a database that holds rows of the previous schema. A migration
+  that converts existing rows is tested on rows seeded in the schema before it
+  (`src/db/migrations.test.ts`, which stops there with `migrateUpTo` from
+  `src/test/migrationTesting.ts`).
 - Docker Compose runs the migration and the bootstrap as one-shot services before the API starts.
 
 ## Migrations
 
 The schema in `apps/api/src/db/schema.ts` is the result of these migrations, applied in order:
 
-| Migration                            | Change                                                                                                                                                                                                                                                                  |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0000_fair_shinobi_shaw.sql`         | Creates `auth_type` (`guest`, `local`) and the tables `players`, `sessions`, `stations`, `station_buildings`, `station_inventory`, `asteroid`, `mining_operations`, `factory_jobs`, `domain_events` and `simulation_locks`.                                             |
-| `0001_vivid_google_identity.sql`     | Adds `google` to `auth_type` and creates `player_identities`.                                                                                                                                                                                                           |
-| `0002_adorable_sheva_callister.sql`  | Creates `scanned_asteroids`.                                                                                                                                                                                                                                            |
-| `0003_fancy_blueprint_rename.sql`    | Renames `factory_jobs.recipe_key` to `blueprint_key`.                                                                                                                                                                                                                   |
-| `0004_stormy_mimic.sql`              | Adds `stations.building_layout` (`jsonb`), a temporary slot layout.                                                                                                                                                                                                     |
-| `0005_lumpy_lilandra.sql`            | Adds `station_buildings.slot_index`, fills it from `building_layout`, adds the slot index and check, and drops `stations.building_layout`.                                                                                                                              |
-| `0006_restful_mining_operations.sql` | Adds the mining phase columns of `mining_operations` and their checks, and replaces the open-operation index with the active-mining index (section `mining_operations`).                                                                                                |
-| `0007_naive_ma_gnuci.sql`            | Creates `journal_importance` and `player_journal_entries`.                                                                                                                                                                                                              |
-| `0008_drop_simulation_locks.sql`     | Drops `simulation_locks`. The station lock is now a row lock on `stations` (section "Row locks").                                                                                                                                                                       |
-| `0009_event_scheduler_hardening.sql` | Creates `domain_event_scope_type` (`station`, `world`) and adds the scope and retry columns of `domain_events` (section `domain_events`). Existing rows take their scope from `station_id`. Replaces the `(due_at, processed_at)` index with the pending-attempt index. |
+| Migration                            | Change                                                                                                                                                                                                                                                                                                      |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0000_fair_shinobi_shaw.sql`         | Creates `auth_type` (`guest`, `local`) and the tables `players`, `sessions`, `stations`, `station_buildings`, `station_inventory`, `asteroid`, `mining_operations`, `factory_jobs`, `domain_events` and `simulation_locks`.                                                                                 |
+| `0001_vivid_google_identity.sql`     | Adds `google` to `auth_type` and creates `player_identities`.                                                                                                                                                                                                                                               |
+| `0002_adorable_sheva_callister.sql`  | Creates `scanned_asteroids`.                                                                                                                                                                                                                                                                                |
+| `0003_fancy_blueprint_rename.sql`    | Renames `factory_jobs.recipe_key` to `blueprint_key`.                                                                                                                                                                                                                                                       |
+| `0004_stormy_mimic.sql`              | Adds `stations.building_layout` (`jsonb`), a temporary slot layout.                                                                                                                                                                                                                                         |
+| `0005_lumpy_lilandra.sql`            | Adds `station_buildings.slot_index`, fills it from `building_layout`, adds the slot index and check, and drops `stations.building_layout`.                                                                                                                                                                  |
+| `0006_restful_mining_operations.sql` | Adds the mining phase columns of `mining_operations` and their checks, and replaces the open-operation index with the active-mining index (section `mining_operations`).                                                                                                                                    |
+| `0007_naive_ma_gnuci.sql`            | Creates `journal_importance` and `player_journal_entries`.                                                                                                                                                                                                                                                  |
+| `0008_drop_simulation_locks.sql`     | Drops `simulation_locks`. The station lock is now a row lock on `stations` (section "Row locks").                                                                                                                                                                                                           |
+| `0009_event_scheduler_hardening.sql` | Creates `domain_event_scope_type` (`station`, `world`) and adds the scope and retry columns of `domain_events` (section `domain_events`). Existing rows take their scope from `station_id`. Replaces the `(due_at, processed_at)` index with the pending-attempt index.                                     |
+| `0010_integer_quantities.sql`        | Turns `station_inventory.amount` into a `bigint` of whole units (ADR-0004) and adds `consumption_remainder` and the two checks of section `station_inventory`. Existing amounts are truncated to whole units and lowered to `9007199254740991` if above it; every remainder starts at 0. No wipe is needed. |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -209,15 +214,19 @@ Key constraints:
 - Foreign key: `station_id -> stations.id`
 - Unique per resource per station: `(station_id, resource_key)`
 - Non-negative amount check: `amount >= 0`
+- Safe integer check: `amount <= 9007199254740991` (`Number.MAX_SAFE_INTEGER`), so the API reads
+  every amount as an exact JavaScript number
+- Remainder range check: `consumption_remainder >= 0 and consumption_remainder < 1000000`
 
-| Column         | Type            | Description            |
-| -------------- | --------------- | ---------------------- |
-| `id`           | `uuid`          | Inventory row id.      |
-| `station_id`   | `uuid`          | Owning station id.     |
-| `resource_key` | `text`          | Resource key.          |
-| `amount`       | `numeric(20,4)` | Quantity.              |
-| `created_at`   | `timestamptz`   | Creation timestamp.    |
-| `updated_at`   | `timestamptz`   | Last update timestamp. |
+| Column                  | Type          | Description                                                                                                                                                                                                 |
+| ----------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                    | `uuid`        | Inventory row id.                                                                                                                                                                                           |
+| `station_id`            | `uuid`        | Owning station id.                                                                                                                                                                                          |
+| `resource_key`          | `text`        | Resource key.                                                                                                                                                                                               |
+| `amount`                | `bigint`      | Whole units held (D3, ADR-0004). Default `0`.                                                                                                                                                               |
+| `consumption_remainder` | `integer`     | Part of a unit that has already left `amount` and is not consumed yet, in millionths of a unit (ADR-0007, section 6). Default `0`. No code writes it until roadmap item `P4-03`, so it is `0` on every row. |
+| `created_at`            | `timestamptz` | Creation timestamp.                                                                                                                                                                                         |
+| `updated_at`            | `timestamptz` | Last update timestamp.                                                                                                                                                                                      |
 
 ### `asteroid`
 

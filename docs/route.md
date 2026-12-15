@@ -181,8 +181,8 @@ first, with `400 invalid_payload`.
 Notes:
 
 - `id`, `x`, `y` are root fields. Slot ownership is represented in `buildings[].slot_index`.
-- `inventory` is ordered by `resource_key`. `amount` is a number read from a `numeric(20,4)`
-  column, so it can hold decimals.
+- `inventory` is ordered by `resource_key`. `amount` is a whole number of units, at least 0
+  (ADR-0004).
 - `buildings` is ordered by `slot_index`. `status` is `idle` or `upgrading`;
   `upgrade_finish_at` is set only while upgrading, to the upgrade start plus 60 seconds.
 - `buildable_buildings` lists the building types of the temporary buildable list (eight types,

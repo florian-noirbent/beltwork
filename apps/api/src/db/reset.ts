@@ -97,10 +97,22 @@ export function assertDatabaseResetAllowed({ env, target, force }: DatabaseReset
  */
 export async function resetDatabaseSchema(db: Database, guard: DatabaseResetGuard): Promise<void> {
   assertDatabaseResetAllowed(guard)
+  await dropDatabaseSchemas(db)
+  await runMigrations(db)
+}
+
+/**
+ * Drops every table, type and recorded migration (the `public` and `drizzle` schemas) and creates
+ * an empty `public` schema, in one transaction. It checks nothing: `resetDatabaseSchema` guards it
+ * for the operator, and the migration tests call it on the test database only.
+ *
+ * @param db Database to empty. Every row in it is lost.
+ * @returns Resolves when the database holds an empty `public` schema and no recorded migration.
+ */
+export async function dropDatabaseSchemas(db: Database): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.execute(sql`drop schema if exists drizzle cascade`)
     await tx.execute(sql`drop schema if exists public cascade`)
     await tx.execute(sql`create schema public`)
   })
-  await runMigrations(db)
 }
