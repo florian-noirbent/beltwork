@@ -919,6 +919,19 @@ side lanes.
   and `Date.now()` imports. Move in: travel and mining duration maths, rig capacity, cargo
   allocation, distance (one copy instead of three), placement, and a generic `evaluateStat` for
   the `level_scaling` entries of `buildings.json`.
+- **As built:** the package also holds `DomainError`, the pure domain error that `P0-10` announced,
+  with a stable code from `DOMAIN_ERROR_CODES`. `registerContractRoute` maps it to an `ApiError`
+  through `DOMAIN_ERROR_API_CODES` (`apps/api/src/errors/domain-error.ts`), a table typed over
+  every domain code; a code mapped to `null` answers `500`. `evaluateStat` throws its one code,
+  `invalid_level`. Placement takes its random source as a required `random01` argument instead of
+  defaulting to `Math.random`. `MiningDockRigConfig` keeps the docks' rig slot `level_scaling`
+  entry, and the rig capacity is `evaluateStat` of it. `map/asteroid-spawn.ts` stays in the API
+  and imports the placement from the package; asteroid generation moves in `P5-04`. Lint also
+  forbids `Math.random` and the `crypto` random functions in the package, and its tsconfig loads
+  no ambient types, so Node and browser globals do not typecheck. A property test found that
+  `minedQuantityByElapsedMs` could return one unit short of the target at the exact end of the
+  mining phase (floating-point rounding); it now returns the whole target once the mining duration
+  has elapsed.
 - **Files:** `packages/domain/**`, `apps/api/src/services/mining-config.service.ts`,
   `game-domain-event-utils.ts`, `station.service.ts`, `mining.service.ts`, `map/placement.ts`.
 - **Acceptance:** Moved functions keep their tests and gain property tests (allocation always sums

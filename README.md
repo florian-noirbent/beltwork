@@ -20,6 +20,8 @@ Monorepo for the Beltwork web client and API.
 - `packages/game-config`: schemas, typed catalog and loader for the game config
 - `packages/contracts`: Zod schemas and types for every API request, response and error
   (listed per route in `docs/route.md`)
+- `packages/domain`: pure game rules with no I/O, clock or random source of their own (described
+  in `docs/architecture.md`)
 - `gameconfig`: game data/configuration files (described in `gameconfig/README.md`)
 
 ## Prerequisites
@@ -126,15 +128,15 @@ dependencies through the shared `.github/actions/setup` action. Dependabot
 
 Gates CI enforces, one job each. Together they are `npm run check`:
 
-| Job                   | Command                                                                        |
-| --------------------- | ------------------------------------------------------------------------------ |
-| Format                | `npm run format:check`                                                         |
-| Lint                  | `npm run lint` (scripts, packages, API and web client)                         |
-| Typecheck             | `npm run typecheck`                                                            |
-| Game config           | `npm run config:validate`                                                      |
-| Build                 | `npm run build`                                                                |
-| Web and package tests | `npm test` in `@beltwork/web`, `@beltwork/contracts`, `@beltwork/game-config`  |
-| API tests             | `npm test --workspace @beltwork/api` against PostgreSQL 17, migrations applied |
+| Job                   | Command                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------- |
+| Format                | `npm run format:check`                                                                            |
+| Lint                  | `npm run lint` (scripts, packages, API and web client)                                            |
+| Typecheck             | `npm run typecheck`                                                                               |
+| Game config           | `npm run config:validate`                                                                         |
+| Build                 | `npm run build`                                                                                   |
+| Web and package tests | `npm test` in `@beltwork/web`, `@beltwork/contracts`, `@beltwork/game-config`, `@beltwork/domain` |
+| API tests             | `npm test --workspace @beltwork/api` against PostgreSQL 17, migrations applied                    |
 
 ### Run the CI checks locally
 

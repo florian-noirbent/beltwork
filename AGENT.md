@@ -78,7 +78,7 @@ Out of scope:
 - `apps/api`: HTTP API + event processing (also owns the database schema and migrations)
 - `packages/game-config`: schemas, typed catalog and loader for `gameconfig/*.json`
 - `packages/contracts`: Zod schemas and types for every HTTP request, response and error body
-- `packages/domain` (planned): shared types and pure simulation functions
+- `packages/domain`: pure game rules, with no I/O, clock or random source of their own
 
 ## Definition of Done (v1)
 
