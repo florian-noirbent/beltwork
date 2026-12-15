@@ -1,19 +1,19 @@
 # Local stack: `docker compose up --build` starts Postgres, migrates it, bootstraps the world, then
-# starts the API and the web app. See "Docker" in README.md.
+# starts the API, the worker and the web app. See "Docker" in README.md.
 #
 # For this machine only: every port is published on 127.0.0.1, and the stack runs with a public
 # fallback session secret. It is not a deployment.
 
-# One image serves the API and its one-shot commands (migrate, bootstrap).
+# One image serves the API, the worker and the one-shot commands (migrate, bootstrap).
 x-api-image: &api-image
   image: beltwork-api:local
   build:
     context: .
     dockerfile: apps/api/Dockerfile
 
-# The API, migrate and bootstrap all validate the same environment at start (apps/api/src/config.ts).
-# migrate and bootstrap never sign a cookie or answer a browser: they receive the session secret
-# and WEB_APP_URL only so that this validation passes.
+# The API, the worker, migrate and bootstrap all validate the same environment at start
+# (apps/api/src/config.ts). The worker, migrate and bootstrap never sign a cookie or answer a
+# browser: they receive the session secret and WEB_APP_URL only so that this validation passes.
 x-api-environment: &api-environment
   NODE_ENV: production
   DATABASE_URL: postgresql://postgres:postgres@postgres:5432/beltwork
@@ -73,8 +73,23 @@ services:
     environment:
       <<: *api-environment
       PORT: 3000
+      # The `worker` service runs the domain event agent. This is already the production default,
+      # stated here so the split is visible.
+      RUN_WORKER_IN_PROCESS: 'false'
     ports:
       - '127.0.0.1:3000:3000'
+
+  # Runs the domain event agent alone: it finalizes upgrades and advances mining operations when
+  # they fall due. It has no port and no fixed container name, so it scales:
+  # `docker compose up --scale worker=2` runs two, and each event still runs once.
+  worker:
+    <<: *api-image
+    command: ['node', 'apps/api/dist/worker.js']
+    restart: unless-stopped
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    environment: *api-environment
 
   # Static build served by nginx. VITE_* values are compiled into the bundle, so changing them
   # needs `docker compose build web`.
