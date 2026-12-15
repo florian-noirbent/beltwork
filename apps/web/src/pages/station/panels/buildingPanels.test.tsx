@@ -1,23 +1,8 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { renderBuildingPanel } from './buildingPanels'
-import type { BuildingPanelData, StationPanelContext } from './types'
-
-function createContext(): StationPanelContext {
-  return {
-    inventory: [],
-    buildableBuildings: [],
-    miningRigCapacity: 1,
-    activeMiningOperations: [],
-    uiNowMs: Date.now(),
-    isActionPending: false,
-    actionError: null,
-    onBuildBuilding: vi.fn(async () => {}),
-    onUpgradeBuilding: vi.fn(async () => {}),
-    onRecallMiningOperation: vi.fn(async () => {}),
-    onGoToMap: vi.fn(),
-  }
-}
+import { buildStationPanelContext } from '../../../test/fixtures/stationRows'
+import type { BuildingPanelData } from './types'
 
 function panelData(buildingType: string, buildingName: string): BuildingPanelData {
   return {
@@ -27,6 +12,9 @@ function panelData(buildingType: string, buildingName: string): BuildingPanelDat
     slotIndex: 5,
     level: 1,
     status: 'idle',
+    upgradeStartedAt: null,
+    upgradeFinishAt: null,
+    nextLevel: null,
   }
 }
 
@@ -35,7 +23,7 @@ describe('renderBuildingPanel', () => {
     render(
       renderBuildingPanel({
         data: panelData('trade_dock', 'Trade Dock'),
-        context: createContext(),
+        context: buildStationPanelContext(),
       }),
     )
 
@@ -48,7 +36,7 @@ describe('renderBuildingPanel', () => {
     render(
       renderBuildingPanel({
         data: panelData('unknown_bay', 'Unknown Bay'),
-        context: createContext(),
+        context: buildStationPanelContext(),
       }),
     )
 
