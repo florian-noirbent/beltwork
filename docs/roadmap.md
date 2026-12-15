@@ -1267,8 +1267,12 @@ cycles in memory in time order, so no database event exists per cycle.
 ### P3-04 Production commands and routes
 
 - **Scope:** `PUT /v1/station/buildings/:buildingId/production` (blueprint, mode, optional batch
-  count) and `DELETE` (stop and return the inputs of the running cycle). Check ownership, building
-  type and `building_level_min`.
+  count) and `DELETE` (stop and return the inputs of the running cycle), as section 7 of ADR-0006
+  specifies: a start replaces the building's job and is never refused for missing inputs. Check
+  ownership, building type and `building_level_min`, and set an upper bound on the batch count.
+  Every command and every handler that changes the inventory, a level or a job calls the start pass
+  of `P3-02` before it saves (section 6 of the ADR), the rig-returned handler included until
+  `P5-09`.
 - **Files:** domain commands, new `routes/production.routes.ts`, contracts.
 - **Acceptance:** Route tests for each error and for offline results: start a job, advance the
   clock 8 hours with the worker stopped, read the station, inventory matches the domain result.
@@ -1296,8 +1300,8 @@ cycles in memory in time order, so no database event exists per cycle.
   that stays empty until `P4-06` fills it.
 - **Files:** `apps/web/src/pages/station/panels/*`, `features/station/api.ts`,
   `hooks/useStationState.ts`, contracts.
-- **Acceptance:** Component tests for idle, running, blocked, slowed (with a fixture) and
-  locked-blueprint states.
+- **Acceptance:** Component tests for idle, running, blocked, completed, slowed (with a fixture)
+  and locked-blueprint states.
 - **Depends on:** P3-04, P3-05. **Lane:** D.
 
 ### P3-07 Production in the journal
@@ -1356,8 +1360,10 @@ is what creates trade.
 
 - **Scope:** ADR-0007 closing D6, D7 and D17: steady-state balances, one efficiency factor
   `min(power factor, heat factor)` read at cycle start, a configured floor, the reactor baseline
-  without water, soft storage cap. It also names the single source for each number, because
-  config has two today (section 1.3). The default:
+  without water, soft storage cap. It defines storage capacity and use for the `storage_full` check
+  of ADR-0006, and decides whether a fall of storage use through water consumption is an instant
+  at which a blocked factory retries (section 5 of ADR-0006 leaves this open). It also names the
+  single source for each number, because config has two today (section 1.3). The default:
   - Generation comes from the reactor's `level_scaling` stat `power_generation_kw`. The duplicate
     `power_rules.active_kw: -120` on the reactor is deleted.
   - Idle draw and idle heat of every building come from its `power_rules.idle_kw` and
