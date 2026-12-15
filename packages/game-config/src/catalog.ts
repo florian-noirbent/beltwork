@@ -11,6 +11,7 @@ import { checkReferences, REFERENCE_RULES, type ReferenceRule } from './referenc
 import type { AsteroidTemplate } from './schemas/asteroids.js'
 import type { BlueprintDefinition } from './schemas/blueprints.js'
 import type { BuildingDefinition } from './schemas/buildings.js'
+import type { HubDefinition } from './schemas/hubs.js'
 import type { ResourceDefinition } from './schemas/resources.js'
 
 /**
@@ -39,6 +40,8 @@ export type GameCatalog = {
   readonly buildingsById: ReadonlyMap<string, DeepReadonly<BuildingDefinition>>
   readonly blueprintsById: ReadonlyMap<string, DeepReadonly<BlueprintDefinition>>
   readonly asteroidTemplatesById: ReadonlyMap<string, DeepReadonly<AsteroidTemplate>>
+  /** Hubs of `hubs.json`. Apply the file's defaults with `resolveHubCommodityPricing`. */
+  readonly hubsById: ReadonlyMap<string, DeepReadonly<HubDefinition>>
 }
 
 export type GameCatalogResult =
@@ -198,6 +201,7 @@ export function safeParseGameCatalog(
     buildingsById: indexById(config.buildings.buildings),
     blueprintsById: indexById(config.blueprints.blueprints),
     asteroidTemplatesById: indexById(config.asteroids.asteroid_templates),
+    hubsById: indexById(config.hubs.hubs),
   }
   return { success: true, catalog: Object.freeze(catalog) }
 }

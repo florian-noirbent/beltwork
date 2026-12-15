@@ -13,6 +13,13 @@ import {
   steppedLevelScalingSchema,
 } from './buildings.js'
 import { idSchema, textSchema } from './common.js'
+import {
+  hubsConfigSchema,
+  MAX_WHOLE_STOCK_COST_CREDITS,
+  resolveHubCommodityPricing,
+  wholeMaxStockCost,
+  type HubCommodityPricing,
+} from './hubs.js'
 import { mapConfigSchema } from './map.js'
 import { newStationConfigSchema } from './new-station.js'
 import { MIN_BASE_VALUE_CREDITS, resourcesConfigSchema } from './resources.js'
@@ -336,6 +343,221 @@ describe('asteroidsConfigSchema', () => {
     setAt(file, ['asteroid_templates', 0, 'depletion_units'], 10.5)
     setAt(file, ['asteroid_templates', 0, 'spawn_weight'], 0)
     expect(issuesOf(asteroidsConfigSchema, file)).toHaveLength(2)
+  })
+})
+
+describe('hubsConfigSchema', () => {
+  /** Path of the commodity at `commodityIndex` of the first hub, plus `rest`. */
+  const commodityPath = (commodityIndex: number, ...rest: PropertyKey[]): PropertyKey[] => [
+    'hubs',
+    0,
+    'commodities',
+    commodityIndex,
+    ...rest,
+  ]
+
+  it('defines at least two hubs, one per operator, with different commodity lists', () => {
+    const { hubs } = hubsConfigSchema.parse(realFile('hubs'))
+    expect(new Set(hubs.map((hub) => hub.operator))).toEqual(new Set(['mars', 'moon']))
+    const lists = hubs.map((hub) =>
+      hub.commodities
+        .map((commodity) => commodity.resource_id)
+        .sort()
+        .join(','),
+    )
+    expect(new Set(lists).size).toBe(hubs.length)
+  })
+
+  it('keeps the cost of buying every real whole max_stock below the bound', () => {
+    const { defaults, hubs } = hubsConfigSchema.parse(realFile('hubs'))
+    for (const hub of hubs) {
+      for (const commodity of hub.commodities) {
+        const cost = wholeMaxStockCost(resolveHubCommodityPricing(defaults, commodity))
+        expect(cost, `${hub.id} ${commodity.resource_id}`).toBeLessThan(
+          MAX_WHOLE_STOCK_COST_CREDITS,
+        )
+      }
+    }
+  })
+
+  it('rejects duplicate hub ids and a commodity listed twice in one hub', () => {
+    const file = realFile('hubs')
+    setAt(file, ['hubs', 1, 'id'], getAt(file, ['hubs', 0, 'id']))
+    setAt(file, commodityPath(1, 'resource_id'), getAt(file, commodityPath(0, 'resource_id')))
+    expect(issuesOf(hubsConfigSchema, file)).toEqual([
+      'hubs[0].commodities[1].resource_id: duplicate commodity "water" (first defined at index 0)',
+      'hubs[1].id: duplicate hub id "ares_depot" (first defined at index 0)',
+    ])
+  })
+
+  it('accepts the same commodity at two hubs', () => {
+    const file = realFile('hubs')
+    setAt(file, ['hubs', 1, 'commodities', 0, 'resource_id'], 'station_parts')
+    expect(issuesOf(hubsConfigSchema, file)).toEqual([])
+  })
+
+  it('rejects an empty hub list and a hub without commodities', () => {
+    expect(issuesOf(hubsConfigSchema, { ...realFile('hubs'), hubs: [] })).toEqual([
+      'hubs: must define at least one hub',
+    ])
+    const file = realFile('hubs')
+    setAt(file, ['hubs', 0, 'commodities'], [])
+    expect(issuesOf(hubsConfigSchema, file)).toEqual([
+      'hubs[0].commodities: must list at least one commodity',
+    ])
+  })
+
+  it('rejects an unknown operator and a fractional position', () => {
+    const file = realFile('hubs')
+    setAt(file, ['hubs', 0, 'operator'], 'earth')
+    setAt(file, ['hubs', 0, 'x'], 10.5)
+    expect(issuesOf(hubsConfigSchema, file)).toEqual([
+      'hubs[0].operator: Invalid option: expected one of "mars"|"moon"',
+      'hubs[0].x: Invalid input: expected int, received number',
+    ])
+  })
+
+  it.each(['target_stock', 'max_stock', 'base_price'])(
+    'requires %s to be a positive integer',
+    (key) => {
+      for (const value of [0, -1, 1.5]) {
+        const file = realFile('hubs')
+        setAt(file, commodityPath(0, key), value)
+        expect(issuesOf(hubsConfigSchema, file), String(value)).toContainEqual(
+          expect.stringMatching(
+            new RegExp(`^hubs\\[0\\]\\.commodities\\[0\\]\\.${key}: (Too small|Invalid input)`),
+          ),
+        )
+      }
+    },
+  )
+
+  it.each([
+    ['equal to', 20_000],
+    ['below', 19_999],
+  ])('rejects a max_stock %s target_stock', (_label, maxStock) => {
+    const file = realFile('hubs')
+    setAt(file, commodityPath(0, 'target_stock'), 20_000)
+    setAt(file, commodityPath(0, 'max_stock'), maxStock)
+    expect(issuesOf(hubsConfigSchema, file)).toEqual([
+      'hubs[0].commodities[0].max_stock: must be greater than target_stock',
+    ])
+  })
+
+  it('accepts a max_stock one above target_stock', () => {
+    const file = realFile('hubs')
+    setAt(file, commodityPath(0, 'target_stock'), 20_000)
+    setAt(file, commodityPath(0, 'max_stock'), 20_001)
+    expect(issuesOf(hubsConfigSchema, file)).toEqual([])
+  })
+
+  it('rejects an elasticity that is not above zero, in a commodity and in the defaults', () => {
+    const file = realFile('hubs')
+    setAt(file, commodityPath(0, 'elasticity'), 0)
+    setAt(file, ['defaults', 'elasticity'], -1)
+    expect(issuesOf(hubsConfigSchema, file)).toEqual([
+      'defaults.elasticity: Too small: expected number to be >0',
+      'hubs[0].commodities[0].elasticity: Too small: expected number to be >0',
+    ])
+  })
+
+  it.each([0, 1.99])('accepts a spread of %s', (spread) => {
+    const file = realFile('hubs')
+    setAt(file, commodityPath(0, 'spread'), spread)
+    setAt(file, ['defaults', 'spread'], spread)
+    expect(issuesOf(hubsConfigSchema, file)).toEqual([])
+  })
+
+  it.each([
+    [-0.01, 'Too small: expected number to be >=0'],
+    [2, 'must be below 2'],
+  ])('rejects a spread of %s', (spread, message) => {
+    const file = realFile('hubs')
+    setAt(file, commodityPath(0, 'spread'), spread)
+    setAt(file, ['defaults', 'spread'], spread)
+    expect(issuesOf(hubsConfigSchema, file)).toEqual([
+      `defaults.spread: ${message}`,
+      `hubs[0].commodities[0].spread: ${message}`,
+    ])
+  })
+
+  it('requires both defaults', () => {
+    const file = realFile('hubs')
+    deleteAt(file, ['defaults', 'spread'])
+    expect(issuesOf(hubsConfigSchema, file)).toEqual([
+      'defaults.spread: Invalid input: expected number, received undefined',
+    ])
+  })
+
+  it('rejects a commodity whose whole max_stock costs 1e10 credits or more', () => {
+    const file = realFile('hubs')
+    // value(0, S_max) = (P0 * S0 / k) * (e - exp(1 - S_max / S0)), so this costs about 1.36e10.
+    setAt(file, commodityPath(0, 'target_stock'), 1_000_000)
+    setAt(file, commodityPath(0, 'max_stock'), 3_000_000)
+    setAt(file, commodityPath(0, 'base_price'), 5_000)
+    expect(issuesOf(hubsConfigSchema, file)).toEqual([
+      'hubs[0].commodities[0]: buying the whole max_stock costs 1.356e+10 credits, which is not below 1e+10',
+    ])
+  })
+
+  it('applies the default spread in the cost bound unless the commodity gives its own', () => {
+    // About 9.8e9 credits at spread 0, and 1.03e10 at the real default spread of 0.1.
+    const file = realFile('hubs')
+    setAt(file, commodityPath(0, 'target_stock'), 1_000_000)
+    setAt(file, commodityPath(0, 'max_stock'), 3_000_000)
+    setAt(file, commodityPath(0, 'base_price'), 3_800)
+    expect(issuesOf(hubsConfigSchema, file)).toHaveLength(1)
+    setAt(file, commodityPath(0, 'spread'), 0)
+    expect(issuesOf(hubsConfigSchema, file)).toEqual([])
+  })
+})
+
+describe('resolveHubCommodityPricing', () => {
+  const defaults = { elasticity: 1, spread: 0.1 }
+  const stocks = { resource_id: 'water', target_stock: 10, max_stock: 20, base_price: 100 }
+
+  it('takes elasticity and spread from the defaults when the commodity gives none', () => {
+    expect(resolveHubCommodityPricing(defaults, stocks)).toEqual({
+      target_stock: 10,
+      max_stock: 20,
+      base_price: 100,
+      elasticity: 1,
+      spread: 0.1,
+    })
+  })
+
+  it('prefers the values of the commodity, zero included', () => {
+    expect(
+      resolveHubCommodityPricing(defaults, { ...stocks, elasticity: 0.5, spread: 0 }),
+    ).toMatchObject({ elasticity: 0.5, spread: 0 })
+  })
+})
+
+describe('wholeMaxStockCost', () => {
+  it('matches value(0, S_max) of ADR-0009 times the ask factor', () => {
+    // P0 = 100, S0 = 10,000, k = 1, spread = 0.1, S_max = 20,000 (the ADR's example):
+    // value(0, 20,000) = 1e6 * (e - 1/e) = 2,350,402.387...
+    const pricing: HubCommodityPricing = {
+      target_stock: 10_000,
+      max_stock: 20_000,
+      base_price: 100,
+      elasticity: 1,
+      spread: 0.1,
+    }
+    expect(wholeMaxStockCost(pricing)).toBeCloseTo(1.05 * 2_350_402.3872876, 4)
+    expect(wholeMaxStockCost({ ...pricing, spread: 0 })).toBeCloseTo(2_350_402.3872876, 4)
+  })
+
+  it('is infinite when the evaluation overflows, so the bound still rejects it', () => {
+    const cost = wholeMaxStockCost({
+      target_stock: 1,
+      max_stock: 2,
+      base_price: 1,
+      elasticity: 1_000,
+      spread: 0,
+    })
+    expect(cost).toBe(Infinity)
+    expect(cost < MAX_WHOLE_STOCK_COST_CREDITS).toBe(false)
   })
 })
 

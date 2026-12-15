@@ -2,6 +2,7 @@ import { cp, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { GAME_CONFIG_KEYS } from './files.js'
 import { formatIssue, GameConfigError } from './issues.js'
 import {
   defaultGameConfigDir,
@@ -99,7 +100,7 @@ describe('loadGameCatalog', () => {
 
   it('reports every file when the directory does not exist', async () => {
     const error = await loadError(join(dir, 'missing'))
-    expect(error.issues).toHaveLength(8)
+    expect(error.issues).toHaveLength(GAME_CONFIG_KEYS.length)
   })
 })
 
@@ -107,7 +108,7 @@ describe('readGameConfigFiles and findUnregisteredConfigFiles', () => {
   it('read the real directory without issues', async () => {
     const { raw, issues } = await readGameConfigFiles(defaultGameConfigDir())
     expect(issues).toEqual([])
-    expect(Object.keys(raw)).toHaveLength(8)
+    expect(Object.keys(raw)).toHaveLength(GAME_CONFIG_KEYS.length)
     expect(await findUnregisteredConfigFiles(defaultGameConfigDir())).toEqual([])
   })
 })

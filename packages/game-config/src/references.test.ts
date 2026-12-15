@@ -11,6 +11,8 @@ import {
   buildingPrerequisitesExist,
   buildingResourcesExist,
   checkReferences,
+  hubCommodityResourcesExist,
+  hubPositionsInsideWorld,
   rareAsteroidProfilesExist,
   REFERENCE_RULES,
   startupResourcesExist,
@@ -238,6 +240,53 @@ describe(blueprintBuildingsScaleSpeed.name, () => {
       ),
     ).toEqual([
       'buildings.json at buildings[5].level_scaling: runs blueprints but has no "production_speed_multiplier" stat (blueprints.json global_rules.speed_scaling_stat)',
+    ])
+  })
+})
+
+describe(hubCommodityResourcesExist.name, () => {
+  it('reports a commodity that is not a resource', () => {
+    expect(
+      issuesAfter(hubCommodityResourcesExist, (config) =>
+        setAt(config, ['hubs', 'hubs', 1, 'commodities', 2, 'resource_id'], 'helium_3'),
+      ),
+    ).toEqual([
+      `hubs.json at hubs[1].commodities[2].resource_id: unknown resource "helium_3" (not defined in resources.json; known: ${KNOWN_RESOURCES})`,
+    ])
+  })
+})
+
+describe(hubPositionsInsideWorld.name, () => {
+  it('accepts a hub on the edge of the world', () => {
+    expect(
+      issuesAfter(hubPositionsInsideWorld, (config) => {
+        setAt(config, ['hubs', 'hubs', 0, 'x'], 0)
+        setAt(config, ['hubs', 'hubs', 0, 'y'], 10_000)
+      }),
+    ).toEqual([])
+  })
+
+  it('reports each coordinate outside the world bounds', () => {
+    expect(
+      issuesAfter(hubPositionsInsideWorld, (config) => {
+        setAt(config, ['hubs', 'hubs', 0, 'x'], -1)
+        setAt(config, ['hubs', 'hubs', 1, 'x'], 10_001)
+        setAt(config, ['hubs', 'hubs', 1, 'y'], 20_000)
+      }),
+    ).toEqual([
+      'hubs.json at hubs[0].x: -1 is outside the world bounds of map.json (x from 0 to 10000)',
+      'hubs.json at hubs[1].x: 10001 is outside the world bounds of map.json (x from 0 to 10000)',
+      'hubs.json at hubs[1].y: 20000 is outside the world bounds of map.json (y from 0 to 10000)',
+    ])
+  })
+
+  it('reads the bounds from map.json', () => {
+    expect(
+      issuesAfter(hubPositionsInsideWorld, (config) =>
+        setAt(config, ['map', 'world_bounds', 'max_y'], 5_000),
+      ),
+    ).toEqual([
+      'hubs.json at hubs[1].y: 8200 is outside the world bounds of map.json (y from 0 to 5000)',
     ])
   })
 })

@@ -3,6 +3,7 @@ import { asteroidsConfigSchema } from './schemas/asteroids.js'
 import { gameAssetsConfigSchema, pageAssetsConfigSchema } from './schemas/assets.js'
 import { blueprintsConfigSchema } from './schemas/blueprints.js'
 import { buildingsConfigSchema } from './schemas/buildings.js'
+import { hubsConfigSchema } from './schemas/hubs.js'
 import { mapConfigSchema } from './schemas/map.js'
 import { newStationConfigSchema } from './schemas/new-station.js'
 import { resourcesConfigSchema } from './schemas/resources.js'
@@ -20,6 +21,7 @@ export const GAME_CONFIG_FILES = {
   blueprints: { fileName: 'blueprints.json', schema: blueprintsConfigSchema },
   asteroids: { fileName: 'asteroids.json', schema: asteroidsConfigSchema },
   map: { fileName: 'map.json', schema: mapConfigSchema },
+  hubs: { fileName: 'hubs.json', schema: hubsConfigSchema },
   newStation: { fileName: 'new-station.json', schema: newStationConfigSchema },
   gameAssets: { fileName: 'game_assets.json', schema: gameAssetsConfigSchema },
   pageAssets: { fileName: 'page-assets.json', schema: pageAssetsConfigSchema },

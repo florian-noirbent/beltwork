@@ -15,6 +15,8 @@ describe('parseGameCatalog', () => {
     expect(catalog.blueprintsById.get('assemble_rig_kits')?.building_id).toBe('assembler')
     expect(catalog.asteroidTemplatesById.get('icy_rare')?.composition.water).toBe(0.65)
     expect(catalog.config.map.world_bounds.max_x).toBe(10_000)
+    expect(catalog.hubsById.size).toBe(catalog.config.hubs.hubs.length)
+    expect(catalog.hubsById.get('tranquility_relay')?.operator).toBe('moon')
     expect(catalog.config.newStation.startup_resources[0]).toEqual({
       resource_key: 'water',
       amount: 100,
