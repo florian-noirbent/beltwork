@@ -20,9 +20,10 @@ The reasons behind the main design choices are recorded as Architecture Decision
 - Building construction is free and instant. A building upgrade is free and takes 60 seconds,
   then the first settle of the station at or after its finish completes it (sections 4.4 and 6). Neither has a cost, a prerequisite or a level
   cap yet.
-- Factory production is not available to players yet. The domain runs factory cycles in the
-  station simulation (section 4.12), and the station repository stores each building's job in
-  `factory_jobs` (section 4.13), but no route starts a job until roadmap item `P3-04`.
+- Factory production has an API but no screen yet. The domain runs factory cycles in the station
+  simulation (section 4.12), the station repository stores each building's job in `factory_jobs`
+  (section 4.13), and the production routes start and stop a job (section 4.4a), but the web
+  client has no factory panel until roadmap item `P3-06`.
 
 ## 2. Runtime Components
 
@@ -199,6 +200,11 @@ Station:
 - `POST /v1/station/buildings`
 - `PATCH /v1/station/buildings/:buildingId`
 
+Production:
+
+- `PUT /v1/station/buildings/:buildingId/production`
+- `DELETE /v1/station/buildings/:buildingId/production`
+
 Journal:
 
 - `GET /v1/journal/events`
@@ -324,12 +330,12 @@ each status code it sends. `docs/route.md` names the contract and schemas of eve
 
 ### 4.3 Station Snapshot Contract
 
-`GET /v1/station` (and the station build/upgrade and mining responses) returns
+`GET /v1/station` (and the station build/upgrade, production and mining responses) returns
 `stationSnapshotResponseSchema`:
 
 - root `id`, `x`, `y`
 - `inventory[]`
-- `buildings[]` with `slot_index`
+- `buildings[]` with `slot_index` and `factory_job`
 - `buildable_buildings[]`
 - `mining_rig_capacity`
 - `active_mining_operations[]`
@@ -342,8 +348,8 @@ may write:
 
 1. `settleStationOfPlayer` (`application/settle-station.ts`) finds the player's station, locks it,
    loads it, simulates it to the clock time and saves it, with the journal entries of what
-   happened in between and the station's wake row (section 6). A command (build, upgrade, mining
-   launch or recall) answers with the same snapshot, built after its command in the same
+   happened in between and the station's wake row (section 6). A command (build, upgrade, start or
+   stop production, mining launch or recall) answers with the same snapshot, built after its command in the same
    transaction.
 2. `readActiveMiningOperations` reads the station's mining operations that have not completed,
    oldest first, with the asteroid positions for the progress of a return and the player's latest
@@ -352,8 +358,11 @@ may write:
 3. `toStationSnapshot` (`application/station-snapshot.ts`) maps the settled aggregate to the contract:
    inventory lines sorted by resource key in code unit order, buildings in slot order with
    `status` (`constructing` at level 0, `upgrading` or `idle`) and `upgrade_finish_at` from their
-   running construction or upgrade, `mining_rig_capacity` from the level of the mining docks (0
-   without docks or while they are under construction), and the buildable buildings the station does not have yet.
+   running construction or upgrade and `factory_job` from their job (`toFactoryJobSnapshot`: the
+   blueprint, `running`, `blocked` with its reason or `completed`, the batch target and the
+   completed cycles, and the start and finish of the cycle in progress), `mining_rig_capacity`
+   from the level of the mining docks (0 without docks or while they are under construction), and
+   the buildable buildings the station does not have yet.
 
 `routes/station-snapshot.test.ts` pins the exact bytes of `GET /v1/station` for a fixed station,
 recorded before the aggregate existed.
@@ -396,6 +405,31 @@ Concurrency safety:
 - both requests run in one transaction that first takes the station lock (step 1 of the settle),
   so two builds or two upgrades of one station run one after the other: the second sees the slot
   taken or the building already upgrading.
+
+### 4.4a Production Commands
+
+Roadmap item `P3-04` built the commands of ADR-0006, section 7, on the settle sequence
+(`services/production.service.ts`, `routes/production.routes.ts`, contract in `docs/route.md`
+section 1.3a). Both are `StationCommand`s that call a pure rule of the domain
+(`packages/domain/src/station/production.ts`) and turn its refusal into a
+`ProductionCommandError` with the same code:
+
+- Start (`PUT /v1/station/buildings/:buildingId/production` with
+  `{ blueprint_id, mode: 'continuous' }` or `{ blueprint_id, mode: 'batch', batch_count }`):
+  `startFactoryJob` checks that the building is the station's (`404 building_not_found`), that
+  the blueprint exists (`404 blueprint_not_found`) and runs in this building type
+  (`409 blueprint_not_runnable_in_building`), that the building is built
+  (`409 building_under_construction` at level 0) and at no less than the blueprint's
+  `building_level_min` (`409 building_level_too_low`), and that a batch has from 1 to
+  `global_rules.max_batch_cycles` cycles (`400 invalid_batch_count`). Any job the building has is
+  replaced as if it were stopped, and the new job is placed as `pending`.
+- Stop (`DELETE /v1/station/buildings/:buildingId/production`): `stopFactoryJob` removes the job
+  (`404 factory_job_not_found` when there is none) and gives back the inputs of a running cycle.
+
+Neither runs the start pass itself: the settle runs `runStartPass` after every command (section
+6), so the new job starts or is blocked at the settle instant, and inputs given back may let a
+blocked job start. A start is never refused for missing inputs. Both routes take an
+`Idempotency-Key` (section 4.17).
 
 ### 4.5 Map Contract
 
@@ -771,7 +805,10 @@ station simulation (`miningPhaseEndTerm`, section 4.12), like an upgrade complet
 handler does nothing else. The old upgrade event and the three old mining events, which nothing
 inserts any more, only delete their row after the settle (`settleEventStation` of
 `settle-before-handling.ts`, then `deleteDomainEvent`); they stay registered for the rows queued
-before their item.
+before their item. A rig's return
+credits its cargo in the mining term, before the factory start pass of the same instant
+(`STATION_TERMS`), so a factory job that the cargo lets start starts at the return (ADR-0006,
+section 6) with no settle of its own after the handler.
 
 | Event type                             | Inserted by                                                          | Handler does                                                                                                    | Journal entry       |
 | -------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------- |
@@ -874,13 +911,14 @@ constraints and the market to it.
 | `src/construction/prerequisites.ts` | `parsePrerequisite` (`"life_support:1"`), `isPrerequisiteMet` and `unmetPrerequisites`, against the built levels of a station.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `src/construction/queue.ts`         | `BUILDING_STATUSES` and `BuildingStatus` (`constructing`, `idle`, `upgrading`), `CONSTRUCTION_QUEUE_SLOTS` (one job per station, decision D4), `constructionJobCount` and `isConstructionQueueFull`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `src/station/state.ts`              | `StationState`, the station aggregate (section 4.13), with `stationBuildingStatus`, `stationBuildingLevels`, `findStationBuilding`, `findBuiltStationBuilding` (none while under construction), `withMiningOperation` and `replaceMiningOperation`, and `assertStationState`, which checks its invariants. Each building carries its factory job, or `null`, and the station its active mining operations.                                                                                                                                                                                                                                                                                                 |
-| `src/station/simulate.ts`           | `simulateStation(state, from, to, rules)`: step 3 of the settle sequence (section 6). It brings a station to an instant and returns the new state with its journal entries. `runStartPass(state, rules)`: the start pass that a command runs before it saves. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `src/station/simulate.ts`           | `simulateStation(state, from, to, rules)`: step 3 of the settle sequence (section 6). It brings a station to an instant and returns the new state with its journal entries. `runStartPass(state, rules)`: the start pass that the settle runs after every command, before it saves. See below.                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `src/station/next-change.ts`        | `nextChangeAt(state, rules)`: the earliest instant at which the station changes without a command, or `null`. The wake event of section 6 is due then.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `src/station/term.ts`               | `StationTerm`, one rule of the simulation, with its optional continuous part (`advance`) and fast path (`skipAhead`), and `STATION_INSTANT_STEPS`, the order of the steps at one instant (ADR-0006, section 6).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `src/station/station-terms.ts`      | `STATION_TERMS`, the list of terms that `simulateStation` and `nextChangeAt` run. A new rule is a module in `src/station/terms/` and one entry here.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `src/station/rules.ts`              | `StationRules`, the game config that the simulation reads (the blueprints, the speed and efficiency `level_scaling` entries of each building that runs one, the storage rules, and the mining rig with the asteroid compositions), and `stationRulesFromCatalog(catalog, miningRig)`, which builds it from the catalog and the rig of the `mining_docks`.                                                                                                                                                                                                                                                                                                                                                  |
+| `src/station/rules.ts`              | `StationRules`, the game config that the simulation reads (the blueprints, the speed and efficiency `level_scaling` entries of each building that runs one, the largest batch, the storage rules, and the mining rig with the asteroid compositions), and `stationRulesFromCatalog(catalog, miningRig)`, which builds it from the catalog and the rig of the `mining_docks`.                                                                                                                                                                                                                                                                                                                               |
 | `src/station/storage.ts`            | The storage rules of ADR-0007, section 8 (`P4-02`): `StorageRules` (unit volumes in whole cm3 and the capacity stat of each building type that scales it), `cubicMetresToWholeCm3`, `storageCapacityCm3`, `storageUseCm3`, `exceedsCapacity` and `isStationOverCapacity`.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `src/station/factory.ts`            | The factory job (`FactoryJob`: `pending`, `running` with its `FactoryCycle`, `blocked` with its reason, `completed`) and the rules of ADR-0006: `factoryCycleDurationMs`, `factoryOutputPermille`, `cycleOutput` (whole units and the remainder in thousandths), `factoryStartBlocker`, `assertFactoryJob` and `removeUnrunnableFactoryJobs`.                                                                                                                                                                                                                                                                                                                                                              |
+| `src/station/production.ts`         | The production commands of ADR-0006, section 7: `startFactoryJob` (checks the building, the blueprint, the level and the batch size, replaces any job as if it were stopped, and places the new one as `pending`) and `stopFactoryJob` (removes the job and gives back the inputs of a running cycle). Each returns the new state or a refusal with the API error code.                                                                                                                                                                                                                                                                                                                                    |
 | `src/station/factory-floor.ts`      | `FactoryFloor`, the mutable working copy of a station's jobs and inventory, with its storage capacity and the storage use of its amounts, on which both factory terms and the fast path run the steps of an instant.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `src/station/terms/*.ts`            | The terms: `upgradeCompletionTerm` (`upgrade-completion.ts`), which completes an upgrade at its `finishAt`; `factoryCycleEndTerm` (`factory-cycle-end.ts`), which adds the outputs of a cycle at its end and has the fast path; `miningPhaseEndTerm` (`mining-phase-end.ts`), which ends the phases of the mining operations and adds the cargo of a rig that comes home, in the same step as the cycle ends; `factoryStartPassTerm` (`factory-start-pass.ts`), which starts or blocks factory jobs in slot order.                                                                                                                                                                                         |
 | `src/station/journal.ts`            | `StationJournalEntry`, what the simulation reports for the player's journal: `building_upgrade_completed`, dated at the upgrade's finish, and the mining entries of `MiningJournalEntry`, dated at their phase end.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -935,8 +973,9 @@ constraints and the market to it.
   `ceil(base_duration_sec * 1000 / speed)` milliseconds, and its output efficiency,
   `round(1000 * efficiency)` thousandths, come from the building's level at its start and stay
   fixed until it ends. The start pass runs at every instant, so a blocked job retries at every
-  later change of the station. `runStartPass` runs steps 3 and 4 at `lastSimulatedAt` for a
-  command that placed a job or changed the inventory, a level or a job. A stored state never holds
+  later change of the station. `runStartPass` runs steps 3 and 4 at `lastSimulatedAt`; the settle
+  use case runs it after every command, so a command that placed a job or changed the inventory, a
+  level or a job needs no call of its own. A stored state never holds
   a `pending` job (`assertStationState` refuses one), and a stored blocked job that could start is
   reported by `nextChangeAt` as due at `lastSimulatedAt`. The fast path of the cycle end term
   replays a run of cycle ends on one `FactoryFloor`, which holds the inventory as an array indexed
@@ -1087,13 +1126,13 @@ constraints and the market to it.
   `apps/api/src/game-config-factory.test.ts` builds the `StationRules` from the real config and
   checks worked example 1 of ADR-0006 with it.
 - Consumers: the API imports the package for station spawning, the station aggregate (its
-  repository and the snapshot mapper, section 4.13), the mining commands and the ledger (section
-  4.15). Nothing calls the construction rules yet: the build and
+  repository and the snapshot mapper, section 4.13), the production commands (section 4.4a), the
+  mining commands and the ledger (section 4.15). Nothing calls the construction rules yet: the
+  build and
   upgrade commands of `P2-03` and `P2-04` will. The `settleStation` use case
   (`apps/api/src/application/settle-station.ts`, section 6) calls `simulateStation` and
   `nextChangeAt` with the `StationRules` that `stationRulesFromCatalog` builds once at boot
-  (`AppServices.stationRules`). Nothing calls `runStartPass` yet: the production commands of
-  `P3-04` will. The web client does not import the package yet.
+  (`AppServices.stationRules`), and `runStartPass` after every command. The web client does not import the package yet.
 - Build: like the other packages, it exports its TypeScript sources under the `@beltwork/source`
   condition and its compiled `dist/` otherwise (section 4.6). Its only dependency is
   `@beltwork/game-config`, for types, so `npm run build` builds `game-config` before `domain`,
@@ -1509,9 +1548,9 @@ transaction:
 2. Load the station state.
 3. Remove the factory jobs that the config no longer runs, then simulate from
    `last_simulated_at` to the effective time, in the domain.
-4. Apply the command, if any, in the domain. A command that needs rows outside the aggregate,
-   such as the asteroid of a mining command, reads and locks them first, after the simulation
-   (`prepareCommand`).
+4. Apply the command, if any, in the domain, then the factory start pass at the same instant. A
+   command that needs rows outside the aggregate, such as the asteroid of a mining command, reads
+   and locks them first, after the simulation (`prepareCommand`).
 5. Save the state and journal entries, and schedule one wake event at the next change.
 
 ```mermaid
@@ -1541,6 +1580,8 @@ sequenceDiagram
         S->>D: apply command to the settled state
         D-->>S: new state, or a typed error
         Note over S,DB: A typed error rolls back the whole transaction,<br/>the settle included
+        S->>D: runStartPass(new state, rules)
+        D-->>S: state with every pending job started or blocked
     end
 
     S->>D: nextChangeAt(state, rules)
@@ -1568,6 +1609,13 @@ Rules that go with the sequence:
 - **Time never moves back.** The settle works with `max(last_simulated_at, effectiveAt)`, so
   `last_simulated_at` only increases. A late event for a station that is already settled past its
   due time changes nothing.
+- **Every command ends with the start pass.** After a command the settle runs `runStartPass` at
+  the settle instant (ADR-0006, section 6): a job that the command placed as `pending` starts or
+  is blocked, and a blocked job that the command let start (inputs given back by a stop, a storage
+  level that raises the capacity) starts at once. So a stored state never holds a job that waits
+  for the start pass, and no command has to remember it. A rig's cargo needs no command: since
+  `P5-09` the return is a term of the simulation, which credits the cargo before the start pass
+  of the same instant.
 - **A rejected command saves nothing.** A typed error from the command rolls back the transaction,
   and the settle with it. The next settle computes the same state again.
 - **One wake event.** Each station has at most one `station.wake.v1` row in `domain_events`, due
@@ -1608,7 +1656,8 @@ in `infra/` and are built once by `createStationPorts` (`app-services.ts`):
 | `StationWakeSchedule` | 5    | `DrizzleStationWakeSchedule` (`infra/station-wake-schedule.ts`) | Upserts the station's wake row at `nextChangeAt`, resetting its processing columns, or deletes it (`docs/database.md`, `domain_events`). |
 
 A command is a `StationCommand`, a pure function `(settled, at) => state` applied at the settle
-instant. The build and upgrade commands are of this kind (section 4.4). The mining commands are
+instant, which the settle follows with the start pass. The build, upgrade and production commands
+are of this kind (sections 4.4 and 4.4a). The mining commands are
 not yet: they run in `andThen`, after the save, and write their mining rows directly; they write
 no row of the aggregate, so the saved state stays the station's state and the wake row stays
 right. Event handlers settle in the processor's transaction, which holds the station lock already
@@ -1629,7 +1678,7 @@ the same transaction.
 
 ## 7. Future Work (Not Implemented Yet)
 
-- Factory production for players: the domain runs factory cycles (`P3-02`) and the repository
-  stores jobs (`P3-03`), but no route starts a job (`P3-04`).
+- Factory panels in the web client (`P3-06`): the production routes exist (section 4.4a), but no
+  screen calls them yet.
 - Building costs, prerequisites, level caps and configured durations, replacing the free build
   and the fixed 60-second upgrade.

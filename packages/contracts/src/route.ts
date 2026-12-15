@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 
 /** HTTP methods used by the API. */
-export type HttpMethod = 'GET' | 'POST' | 'PATCH'
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 /**
  * The contract of one route: where it is served, the schema of each input it reads, and the

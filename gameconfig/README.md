@@ -122,8 +122,9 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
   `base_power_kw`, `base_heat_hps`, `unlock_prereqs.building_level_min`. A blueprint has no mode:
   the player chooses continuous or batch when starting a job. Used by: the factory rules of the
   domain (`building_id`, `inputs`, `outputs`, `base_duration_sec`, read by
-  `stationRulesFromCatalog`), which every settle of a station runs, although no route starts a
-  factory job yet (roadmap item `P3-04`), and the
+  `stationRulesFromCatalog`), which every settle of a station runs, the production routes,
+  which check `unlock_prereqs.building_level_min` and that the blueprint runs in the building
+  (`PUT /v1/station/buildings/:buildingId/production`), and the
   catalog route `GET /v1/catalog`, which serves `id`, `name`,
   `icon`, `description`, `building_id`, `inputs`, `outputs`, `base_duration_sec` and
   `unlock_prereqs.building_level_min` (as `min_building_level`) to the web client. The rest is
@@ -132,7 +133,10 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
 - `global_rules`: `speed_scaling_stat` (the building stat that shortens a cycle; every building
   that runs a blueprint scales it), `efficiency_scaling_stat` (the building stat that raises the
   output of a cycle; a building that does not scale it has an efficiency of 1), both used by the
-  factory rules of the domain, and `duration_formula`, the cycle duration formula as text (descriptive).
+  factory rules of the domain, `max_batch_cycles` (the largest number of cycles a player may order
+  for one batch job, a whole number from 1 to 2 147 483 647, the range of the `factory_jobs`
+  integer columns; used by the production start, which answers `400 invalid_batch_count` above
+  it), and `duration_formula`, the cycle duration formula as text (descriptive).
 - The production rules are in [ADR-0006](../docs/adr/0006-factory-jobs.md): a cycle takes its
   inputs at its start, adds its outputs at its end, and lasts
   `ceil(base_duration_sec * 1000 / (speed * station_efficiency_factor))` milliseconds, where the

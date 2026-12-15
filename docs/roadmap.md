@@ -1569,6 +1569,29 @@ cycles in memory in time order, so no database event exists per cycle.
   A start places the new job as `pending`. Every command and every handler that changes the
   inventory, a level or a job calls the start pass of `P3-02` (`runStartPass`) before it saves
   (section 6 of the ADR), the rig-returned handler included until `P5-09`.
+- **As built:** the domain commands are `startFactoryJob` and `stopFactoryJob`
+  (`packages/domain/src/station/production.ts`). They return the changed state or a refusal whose
+  code is the API error code: `building_not_found`, `blueprint_not_found`,
+  `blueprint_not_runnable_in_building`, `building_under_construction` (a level 0 building, `P2-02`),
+  `building_level_too_low`, `invalid_batch_count`, and `factory_job_not_found` for a stop. The
+  upper bound on the batch count is config, `global_rules.max_batch_cycles` of `blueprints.json`
+  (1000, `StationRules.maxBatchCycles`), whose schema keeps it within the `integer` range of the
+  `factory_jobs` columns; the body schema only asks for a whole number of at least 1. The start
+  pass is not called by each command: the settle use case runs `runStartPass` after every
+  command (`application/settle-station.ts`), so the build and upgrade commands, and those that
+  replace them, get it too, and the entries it will return from `P3-07` reach the journal. The
+  rig-returned handler needs nothing more: with `P5-09`, which merged first, a rig's return is a
+  term of the simulation that credits the cargo before the start pass of the same instant, so the
+  `startPassOnly` settle that the branch first added after the handler was dropped at the merge.
+  `services/production.service.ts`
+  holds the two use cases. The station snapshot gives each building its `factory_job` (blueprint,
+  status, blocked reason, batch target, completed cycles, start and finish of the running cycle),
+  which `P3-06` reads. `HttpMethod` of the contracts gained `PUT` and `DELETE`. The composite
+  foreign key that would tie `factory_jobs.station_id` to the station of its building was not
+  added, since this item has no migration; the repository already refuses a job row of a building
+  that is not the station's (`P3-03`). `GET /v1/catalog` does not expose `max_batch_cycles`: a
+  field joins the catalog when a client needs it (`P3-05`), and no client orders a batch until
+  `P3-06`, which adds it.
 - **Files:** domain commands, new `routes/production.routes.ts`, contracts.
 - **Acceptance:** Route tests for each error and for offline results: start a job, advance the
   clock 8 hours with the worker stopped, read the station, inventory matches the domain result.
@@ -1607,7 +1630,9 @@ cycles in memory in time order, so no database event exists per cycle.
   stop button. Extract a shared `FactoryPanel`. The panel has one "why is this not at full speed"
   area for criterion 9. It shows the blocked reasons that exist now (`missing_inputs`,
   `storage_full`) and reads a `slowdown_reason` field from the contract (`low_power`, `too_hot`)
-  that stays empty until `P4-06` fills it.
+  that stays empty until `P4-06` fills it. The batch count input is bounded by
+  `global_rules.max_batch_cycles`, which this item adds to `GET /v1/catalog` so that the panel
+  does not repeat the config value (`P3-04`).
 - **Files:** `apps/web/src/pages/station/panels/*`, `features/station/api.ts`,
   `hooks/useStationState.ts`, contracts.
 - **Acceptance:** Component tests for idle, running, blocked, completed, slowed (with a fixture)

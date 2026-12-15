@@ -154,7 +154,8 @@ The player chooses the mode when starting a job, for any blueprint:
   empty.
 - **Batch.** The job runs `target_cycles` cycles, a whole number of at least 1 chosen by the
   player. When the last cycle ends, the job becomes `completed` and the factory is idle. `P3-04`
-  sets an upper bound on the number as a request validation limit.
+  sets an upper bound on the number as a request validation limit (as built, the config value
+  `global_rules.max_batch_cycles` of `blueprints.json`).
 
 This follows acceptance criterion 8. The blueprint field `mode` in `blueprints.json` therefore no
 longer means anything, and neither do `global_rules.continuous_blueprint_behavior` and

@@ -485,7 +485,10 @@ job: it inserts the row when a building gets a job, updates it when the job chan
 new job replaces it), and deletes it when the job ends. A row is deleted with its building. A
 `pending` job of the domain is never stored. The settle removes a job whose blueprint the config no
 longer runs in its building after it loads the station, and the save then deletes its row
-(ADR-0006, Known gaps). No route starts a job until roadmap item `P3-04`.
+(ADR-0006, Known gaps). The production routes (`PUT` and
+`DELETE /v1/station/buildings/:buildingId/production`, roadmap item `P3-04`) start and stop a job.
+The largest batch they accept is `global_rules.max_batch_cycles` of `gameconfig/blueprints.json`,
+whose schema keeps it within the `integer` range of `target_cycles`.
 
 Key constraints:
 

@@ -93,6 +93,7 @@ export const buildStationBuilding = fixtureBuilder(stationBuildingSchema, {
   status: 'idle',
   upgrade_finish_at: null,
   slot_index: 1,
+  factory_job: null,
 })
 
 /** A rig flying to its asteroid. */

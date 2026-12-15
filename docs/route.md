@@ -25,7 +25,8 @@ Every route handles a request in the same order:
 4. The handler runs and answers `200`, or one of the other statuses its contract declares. The
    only status below `400` other than `200` is the `304` of a conditional `GET` (section 1.7).
 
-Between steps 1 and 2, Fastify reads the body of every `POST` and `PATCH` request that sends one,
+Between steps 1 and 2, Fastify reads the body of every `POST`, `PUT`, `PATCH` and `DELETE` request
+that sends one,
 so a malformed JSON body answers `400 invalid_payload` even on a route that needs a session or
 reads no body (section 3.2). A client over its budget gets `429 rate_limited` instead: the body is
 not read.
@@ -151,6 +152,8 @@ first, with `400 invalid_payload`.
 - `GET /v1/station`
 - `POST /v1/station/buildings`
 - `PATCH /v1/station/buildings/:buildingId`
+- `PUT /v1/station/buildings/:buildingId/production`
+- `DELETE /v1/station/buildings/:buildingId/production`
 - `POST /v1/mining/operations`
 - `PATCH /v1/mining/operations/:operationId`
 
@@ -167,7 +170,25 @@ first, with `400 invalid_payload`.
       "level": 2,
       "status": "upgrading",
       "upgrade_finish_at": "2026-01-01T00:01:00.000Z",
-      "slot_index": 1
+      "slot_index": 1,
+      "factory_job": null
+    },
+    {
+      "id": "building-uuid-2",
+      "building_type": "refinery",
+      "level": 3,
+      "status": "idle",
+      "upgrade_finish_at": null,
+      "slot_index": 3,
+      "factory_job": {
+        "blueprint_id": "refine_metal_plates",
+        "status": "running",
+        "blocked_reason": null,
+        "target_cycles": null,
+        "cycles_completed": 4,
+        "cycle_started_at": "2026-01-01T00:03:11.328Z",
+        "cycle_finish_at": "2026-01-01T00:03:59.160Z"
+      }
     }
   ],
   "buildable_buildings": [{ "id": "life_support", "name": "Life Support" }],
@@ -200,6 +221,14 @@ Notes:
   reaches its next level (today the upgrade start plus 60 seconds). A building under construction
   has `level` 0. No command constructs a building yet: the build command adds it at level 1 at
   once until roadmap item `P2-03`.
+- `factory_job` is the building's factory job ([ADR-0006](adr/0006-factory-jobs.md)), or `null`
+  when it has none. `status` is `running` (a cycle is in progress: its inputs are taken, and its
+  outputs arrive at `cycle_finish_at`), `blocked` (the next cycle cannot start, for the
+  `blocked_reason` `storage_full` or `missing_inputs`) or `completed` (a batch ran all its cycles;
+  the job stays until it is replaced or stopped). `blocked_reason` is set only while `blocked`, and
+  `cycle_started_at` and `cycle_finish_at` only while `running`. `target_cycles` is the number of
+  cycles of a batch job, `null` for a continuous one, and `cycles_completed` counts the cycles
+  that ended. Section 1.3a starts and stops a job.
 - `buildable_buildings` lists the building types of the temporary buildable list (eight types,
   `services/station.service.ts`) that the station does not have yet.
 - `mining_rig_capacity` is the number of rigs the station's `mining_docks` level allows, `0`
@@ -219,6 +248,54 @@ Notes:
   full trip the rig flies home, below 1 when it was recalled on the way out. The columns behind
   these fields are in `docs/database.md` (`mining_operations`).
 - Timestamps are UTC ISO 8601 strings as produced by `Date.prototype.toISOString()`.
+
+## 1.3a Production
+
+Contracts: `apiRoutes.production` (`packages/contracts/src/production.ts`). Both routes return
+`401 unauthorized` without a session, and every `200` body is `stationSnapshotResponseSchema`
+(section 1.3). Both are idempotent: they take an optional `Idempotency-Key` header and also return
+`422 idempotency_key_reused` (section 1.10). They apply the commands of
+[ADR-0006](adr/0006-factory-jobs.md), section 7, in the settle sequence of section 1.3, and the
+settle then runs the factory start pass at the same instant.
+
+| Method   | Path                                           | Contract          | Purpose                                                             | Input schemas                                                             | Errors                                                                                                                                                                                                                                              |
+| -------- | ---------------------------------------------- | ----------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUT`    | `/v1/station/buildings/:buildingId/production` | `startProduction` | Start a factory job, replacing the building's job.                  | params `stationBuildingParamsSchema`, body `startProductionRequestSchema` | `400 invalid_payload \| invalid_batch_count`, `404 station_not_found \| building_not_found \| blueprint_not_found`, `409 blueprint_not_runnable_in_building \| building_under_construction \| building_level_too_low`, `422 idempotency_key_reused` |
+| `DELETE` | `/v1/station/buildings/:buildingId/production` | `stopProduction`  | Stop the building's job and return the inputs of its running cycle. | params `stationBuildingParamsSchema`                                      | `400 invalid_payload`, `404 station_not_found \| building_not_found \| factory_job_not_found`, `422 idempotency_key_reused`                                                                                                                         |
+
+A `buildingId` that is not a UUID answers `404 building_not_found`, like a building of another
+station.
+
+### Start Production Request
+
+`PUT /v1/station/buildings/:buildingId/production` (`startProductionRequestSchema`). `mode` is
+`continuous` (the job runs until it is stopped or replaced) or `batch` (the job runs
+`batch_count` cycles, then is `completed`). `batch_count` is required for a batch and is a whole
+number of at least 1; above `global_rules.max_batch_cycles` of `gameconfig/blueprints.json` (1000)
+it answers `400 invalid_batch_count`.
+
+```json
+{ "blueprint_id": "refine_metal_plates", "mode": "batch", "batch_count": 20 }
+```
+
+The start checks, in this order: the building belongs to the player's station
+(`404 building_not_found`), the blueprint exists (`404 blueprint_not_found`), it runs in this
+building type (`409 blueprint_not_runnable_in_building`, also for a building that runs no
+blueprint), the building is built (`409 building_under_construction` at level 0), its level is at
+least the blueprint's `building_level_min` (`409 building_level_too_low`; a building keeps its
+level while it upgrades), and the batch size (`400 invalid_batch_count`).
+
+A job the building already has is replaced as if it were stopped first: the inputs of its running
+cycle come back and its fraction of an output unit is dropped. The new job then starts its first
+cycle at once when the station holds its inputs and is within its storage capacity, and is
+`blocked` otherwise. A start is never refused for missing inputs.
+
+### Stop Production
+
+`DELETE /v1/station/buildings/:buildingId/production` takes no body. It removes the building's
+job (`404 factory_job_not_found` when there is none). The inputs of a running cycle come back in
+full and its outputs are not produced; stopping a `completed` job only clears it. The inputs that
+come back may let another `blocked` job start in the same request.
 
 ## 1.4 Map and Asteroids
 
@@ -483,7 +560,7 @@ The quotes and trades of roadmap item `P6-05` use the same prices, from `@beltwo
 A command a client may need to send again, because it does not know whether the first request ran
 (the connection dropped, a proxy answered `504`), is marked `idempotent: true` in its contract.
 Today these are `POST /v1/station/buildings`, `PATCH /v1/station/buildings/:buildingId`,
-`POST /v1/mining/operations` and `PATCH /v1/mining/operations/:operationId`. Each later command
+`PUT` and `DELETE /v1/station/buildings/:buildingId/production`, `POST /v1/mining/operations` and `PATCH /v1/mining/operations/:operationId`. Each later command
 route is idempotent from its first version (roadmap, section 3.7).
 
 Such a route reads the optional `Idempotency-Key` header (`IDEMPOTENCY_KEY_HEADER`,
@@ -574,38 +651,44 @@ package does not compile. `packages/contracts/src/routes.test.ts` checks that ev
 declares each code under this status, and `apps/api/src/http/error-handler.test.ts` holds the same
 table written out by hand, so moving a code to another status fails a test.
 
-| Code                           | Status | Sent when                                                                               |
-| ------------------------------ | ------ | --------------------------------------------------------------------------------------- |
-| `invalid_payload`              | `400`  | An input fails its contract schema or a route rule, or Fastify cannot read the body     |
-| `unsupported_building_type`    | `400`  | The building type cannot be built                                                       |
-| `invalid_slot_index`           | `400`  | The slot index is out of range (declared, unreachable: section 1.3)                     |
-| `unauthorized`                 | `401`  | The route needs a session and the cookie gives none                                     |
-| `invalid_credentials`          | `401`  | Unknown email, no password set, or wrong password                                       |
-| `invalid_google_token`         | `401`  | The Google ID token is rejected                                                         |
-| `google_email_not_verified`    | `401`  | The Google account's email is not verified                                              |
-| `player_not_found`             | `404`  | The player of the request no longer exists                                              |
-| `station_not_found`            | `404`  | The player has no station                                                               |
-| `building_not_found`           | `404`  | No building of the player's station has this id                                         |
-| `asteroid_not_found`           | `404`  | The asteroid does not exist (for a scan: or is depleted with no active operation on it) |
-| `operation_not_found`          | `404`  | No mining operation of the player's station has this id                                 |
-| `wallet_not_found`             | `404`  | The player has no wallet: they were created before the ledger existed                   |
-| `not_found`                    | `404`  | No route matches the method and path                                                    |
-| `request_timeout`              | `408`  | The client did not send the request in time (HTTP server timeout)                       |
-| `google_identity_in_use`       | `409`  | The Google identity is linked to another player                                         |
-| `email_already_used`           | `409`  | Another player has this email (known bug: section 1.2)                                  |
-| `slot_occupied`                | `409`  | The station slot already holds a building                                               |
-| `building_type_already_exists` | `409`  | The station already has a building of this type                                         |
-| `building_already_upgrading`   | `409`  | The building is already upgrading                                                       |
-| `no_available_mining_rig`      | `409`  | The station has no free mining rig                                                      |
-| `asteroid_exhausted`           | `409`  | The asteroid has no unreserved unit left for a mining launch                            |
-| `storage_full`                 | `409`  | The station is over its storage capacity, so no rig can be launched                     |
-| `operation_not_recallable`     | `409`  | The mining operation is already returning                                               |
-| `idempotency_key_reused`       | `422`  | The player used the `Idempotency-Key` for another request (section 1.10)                |
-| `payload_too_large`            | `413`  | The body is larger than Fastify's body limit (1 MiB)                                    |
-| `unsupported_media_type`       | `415`  | The body's content type has no parser (the API reads JSON and plain text)               |
-| `rate_limited`                 | `429`  | The client used its budget on the rate-limited routes (section 1.2)                     |
-| `request_header_too_large`     | `431`  | The request headers exceed the HTTP server's limit (16 KiB by default)                  |
-| `internal_error`               | `500`  | Any unexpected failure                                                                  |
+| Code                                 | Status | Sent when                                                                               |
+| ------------------------------------ | ------ | --------------------------------------------------------------------------------------- |
+| `invalid_payload`                    | `400`  | An input fails its contract schema or a route rule, or Fastify cannot read the body     |
+| `unsupported_building_type`          | `400`  | The building type cannot be built                                                       |
+| `invalid_batch_count`                | `400`  | A batch has more cycles than `global_rules.max_batch_cycles`                            |
+| `invalid_slot_index`                 | `400`  | The slot index is out of range (declared, unreachable: section 1.3)                     |
+| `unauthorized`                       | `401`  | The route needs a session and the cookie gives none                                     |
+| `invalid_credentials`                | `401`  | Unknown email, no password set, or wrong password                                       |
+| `invalid_google_token`               | `401`  | The Google ID token is rejected                                                         |
+| `google_email_not_verified`          | `401`  | The Google account's email is not verified                                              |
+| `player_not_found`                   | `404`  | The player of the request no longer exists                                              |
+| `station_not_found`                  | `404`  | The player has no station                                                               |
+| `building_not_found`                 | `404`  | No building of the player's station has this id                                         |
+| `blueprint_not_found`                | `404`  | No blueprint of the config has this id                                                  |
+| `factory_job_not_found`              | `404`  | The building has no factory job to stop                                                 |
+| `asteroid_not_found`                 | `404`  | The asteroid does not exist (for a scan: or is depleted with no active operation on it) |
+| `operation_not_found`                | `404`  | No mining operation of the player's station has this id                                 |
+| `wallet_not_found`                   | `404`  | The player has no wallet: they were created before the ledger existed                   |
+| `not_found`                          | `404`  | No route matches the method and path                                                    |
+| `request_timeout`                    | `408`  | The client did not send the request in time (HTTP server timeout)                       |
+| `google_identity_in_use`             | `409`  | The Google identity is linked to another player                                         |
+| `email_already_used`                 | `409`  | Another player has this email (known bug: section 1.2)                                  |
+| `slot_occupied`                      | `409`  | The station slot already holds a building                                               |
+| `building_type_already_exists`       | `409`  | The station already has a building of this type                                         |
+| `building_already_upgrading`         | `409`  | The building is already upgrading                                                       |
+| `blueprint_not_runnable_in_building` | `409`  | The blueprint runs in another building type                                             |
+| `building_under_construction`        | `409`  | The building is under construction, so it cannot run a factory job                      |
+| `building_level_too_low`             | `409`  | The building's level is below the blueprint's `building_level_min`                      |
+| `no_available_mining_rig`            | `409`  | The station has no free mining rig                                                      |
+| `asteroid_exhausted`                 | `409`  | The asteroid has no unreserved unit left for a mining launch                            |
+| `storage_full`                       | `409`  | The station is over its storage capacity, so no rig can be launched                     |
+| `operation_not_recallable`           | `409`  | The mining operation is already returning                                               |
+| `idempotency_key_reused`             | `422`  | The player used the `Idempotency-Key` for another request (section 1.10)                |
+| `payload_too_large`                  | `413`  | The body is larger than Fastify's body limit (1 MiB)                                    |
+| `unsupported_media_type`             | `415`  | The body's content type has no parser (the API reads JSON and plain text)               |
+| `rate_limited`                       | `429`  | The client used its budget on the rate-limited routes (section 1.2)                     |
+| `request_header_too_large`           | `431`  | The request headers exceed the HTTP server's limit (16 KiB by default)                  |
+| `internal_error`                     | `500`  | Any unexpected failure                                                                  |
 
 ### 3.2 Errors Outside the Route Contracts
 

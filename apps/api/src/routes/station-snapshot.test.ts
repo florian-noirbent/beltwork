@@ -9,8 +9,9 @@ import { buildTestServer } from '../test/testServer.js'
  * was recorded from the snapshot code before roadmap item `P1-06` moved it to the station
  * aggregate (`StationState`), its repository and the snapshot mapper, so any change in field
  * order, number format, sort order or derived value shows up here. Roadmap item `P1-09` changed
- * the inventory amounts of the fixture to whole units, since the column holds no other; the rest of
- * the body is as recorded. `<station-id>` stands for the id of the station that the guest start
+ * the inventory amounts of the fixture to whole units, since the column holds no other, and roadmap
+ * item `P3-04` added the `factory_job` of each building, `null` in this fixture; the rest of the
+ * body is as recorded. `<station-id>` stands for the id of the station that the guest start
  * creates.
  */
 const EXPECTED_BODY = [
@@ -18,9 +19,9 @@ const EXPECTED_BODY = [
   '"inventory":[{"resource_key":"carbon_materials","amount":0},{"resource_key":"metal_plates","amount":12},',
   '{"resource_key":"metals","amount":9007199254740991},{"resource_key":"water","amount":40}],',
   '"buildings":[',
-  '{"id":"00000000-0000-4000-8000-000000000101","building_type":"mining_docks","level":3,"status":"idle","upgrade_finish_at":null,"slot_index":1},',
-  '{"id":"00000000-0000-4000-8000-000000000102","building_type":"refinery","level":2,"status":"upgrading","upgrade_finish_at":"2026-03-11T18:01:30.000Z","slot_index":4},',
-  '{"id":"00000000-0000-4000-8000-000000000103","building_type":"storage","level":1,"status":"idle","upgrade_finish_at":null,"slot_index":10}],',
+  '{"id":"00000000-0000-4000-8000-000000000101","building_type":"mining_docks","level":3,"status":"idle","upgrade_finish_at":null,"slot_index":1,"factory_job":null},',
+  '{"id":"00000000-0000-4000-8000-000000000102","building_type":"refinery","level":2,"status":"upgrading","upgrade_finish_at":"2026-03-11T18:01:30.000Z","slot_index":4,"factory_job":null},',
+  '{"id":"00000000-0000-4000-8000-000000000103","building_type":"storage","level":1,"status":"idle","upgrade_finish_at":null,"slot_index":10,"factory_job":null}],',
   '"mining_rig_capacity":2,',
   '"active_mining_operations":[',
   '{"id":"00000000-0000-4000-8000-000000000301","asteroid_id":"00000000-0000-4000-8000-000000000201","status":"flying_to_destination","phase_started_at":"2026-03-11T17:50:00.000Z","phase_finish_at":"2026-03-11T18:05:00.000Z","return_origin_progress":null,"quantity":0,"quantity_target":0,"cargo_capacity":600,"estimated_asteroid_remaining_units":777,"asteroid_remaining_units_at_launch":null},',

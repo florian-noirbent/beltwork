@@ -1,6 +1,7 @@
 import {
   nextChangeAt,
   removeUnrunnableFactoryJobs,
+  runStartPass,
   simulateStation,
   type StationJournalEntry,
   type StationRules,
@@ -19,6 +20,9 @@ import { toStationJournalRecord } from './station-journal-records.js'
  * of the settled state and of the settle instant, and returns the new state; it never changes the
  * state it receives and leaves `lastSimulatedAt` as it is. It rejects the command by throwing, a
  * typed error with a stable code, and the transaction then rolls back with the settle.
+ *
+ * A command does not run the factory start pass itself: the settle runs it after every command
+ * (ADR-0006, section 6), so a command may leave a new job `pending`.
  */
 export type StationCommand = (settled: StationState, at: number) => StationState
 
@@ -107,7 +111,10 @@ export type SettledStation = {
    * `lastSimulatedAt` is the settle instant, `max(lastSimulatedAt as loaded, effectiveAt)`.
    */
   readonly state: StationState
-  /** The journal entries of step 3 that were written, in the order they were applied. */
+  /**
+   * The journal entries of steps 3 and 4 that were written, in the order they were applied: those
+   * of the simulation, then those of the start pass after the command.
+   */
   readonly journal: readonly StationJournalEntry[]
   /** The instant the wake row is now due at, or `null` when the station has none. */
   readonly nextChangeAt: number | null
@@ -134,9 +141,11 @@ class CommandRejection extends Error {
  *    the settle instant, `max(lastSimulatedAt, effectiveAt)`, so a station never moves back in
  *    time;
  * 4. applies the command, if any, at the settle instant, after its preparation read what it needs
- *    (`prepareCommand`);
+ *    (`prepareCommand`), then the factory start pass (`runStartPass`, ADR-0006, section 6), so a
+ *    job the command placed starts or is blocked, and a blocked job that the command let start
+ *    starts;
  * 5. saves the difference with `stations.save` between the state as loaded and the new one, so
- *    the rows of a removed job are deleted, appends the journal entries of step 3, and keeps
+ *    the rows of a removed job are deleted, appends the journal entries of steps 3 and 4, and keeps
  *    the station's one wake row due at `nextChangeAt` of the new state, or deletes it.
  *
  * Between the load and the save, nothing writes: only pure code and the reads of a command
@@ -202,21 +211,34 @@ async function runSettleSteps<TTx>(
   const command = request.prepareCommand
     ? await request.prepareCommand(tx, simulation.state)
     : request.command
-  const next = command ? applyCommand(command, simulation.state, settleAt) : simulation.state
+  const commanded = command
+    ? applyCommand(command, simulation.state, settleAt, deps.stationRules)
+    : { state: simulation.state, journal: [] }
+  const next = commanded.state
+  const journal = [...simulation.journal, ...commanded.journal]
   const wakeAt = nextChangeAt(next, deps.stationRules)
 
   await deps.stations.save(tx, loaded, next)
   await deps.journal.append(
     tx,
     next,
-    simulation.journal.map((entry) => toStationJournalRecord(entry, deps.catalog)),
+    journal.map((entry) => toStationJournalRecord(entry, deps.catalog)),
   )
   await deps.wakeSchedule.schedule(tx, next.id, wakeAt)
 
-  return { state: next, journal: simulation.journal, nextChangeAt: wakeAt }
+  return { state: next, journal, nextChangeAt: wakeAt }
 }
 
-function applyCommand(command: StationCommand, settled: StationState, at: number): StationState {
+/**
+ * Step 4: the command, then the start pass at the settle instant. Returns the state and the
+ * journal entries of the start pass (none until roadmap item `P3-07`).
+ */
+function applyCommand(
+  command: StationCommand,
+  settled: StationState,
+  at: number,
+  rules: StationRules,
+): { readonly state: StationState; readonly journal: readonly StationJournalEntry[] } {
   let next: StationState
   try {
     next = command(settled, at)
@@ -228,7 +250,7 @@ function applyCommand(command: StationCommand, settled: StationState, at: number
     // the command, not a rejection.
     throw new Error(`a station command moved lastSimulatedAt from ${at} to ${next.lastSimulatedAt}`)
   }
-  return next
+  return runStartPass(next, rules)
 }
 
 /**

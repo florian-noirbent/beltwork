@@ -5,6 +5,7 @@ import { hubRoutes } from './hub.js'
 import { journalRoutes } from './journal.js'
 import { mapRoutes } from './map.js'
 import { miningRoutes } from './mining.js'
+import { productionRoutes } from './production.js'
 import type { RouteContract } from './route.js'
 import { stationRoutes } from './station.js'
 import { walletRoutes } from './wallet.js'
@@ -17,6 +18,7 @@ export const apiRoutes = {
   health: healthRoutes,
   auth: authRoutes,
   station: stationRoutes,
+  production: productionRoutes,
   map: mapRoutes,
   mining: miningRoutes,
   journal: journalRoutes,

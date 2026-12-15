@@ -1,4 +1,9 @@
-import { toQuantity, type StationState } from '@beltwork/domain'
+import {
+  launchMiningOperation,
+  toQuantity,
+  withMiningOperation,
+  type StationState,
+} from '@beltwork/domain'
 import { describe, expect, it } from 'vitest'
 import { testGameCatalog, testGameConfig } from '../test/testGameConfig.js'
 import type { StationJournalRecord } from './ports/station-journal.js'
@@ -7,6 +12,7 @@ import {
   settleStationOfPlayer,
   type SettleObservation,
   type SettleStationDeps,
+  type SettledStation,
   type StationCommand,
 } from './settle-station.js'
 
@@ -392,6 +398,129 @@ describe('settleStation', () => {
         targetCycles: null,
         cyclesCompleted: 1,
         outputRemainders: new Map(),
+      })
+    })
+
+    it('runs the start pass after a command, so a job it placed is saved running', async () => {
+      const store: Store = {
+        station: refineryStation(blueprint.id),
+        journal: [],
+        wakeAt: null,
+      }
+      const { deps } = inMemoryDeps(store)
+      const placePending: StationCommand = (state) => ({
+        ...state,
+        inventory: new Map([[input.resourceKey, toQuantity(input.amount)]]),
+        buildings: state.buildings.map((building) =>
+          building.id === 'b-refinery'
+            ? {
+                ...building,
+                job: {
+                  status: 'pending',
+                  blueprintId: blueprint.id,
+                  targetCycles: 1,
+                  cyclesCompleted: 0,
+                  outputRemainders: new Map(),
+                },
+              }
+            : building,
+        ),
+      })
+
+      const settled = await settleStation(
+        deps,
+        { calls: [] },
+        {
+          stationId: 'station-1',
+          effectiveAt: T0 + 1_000,
+          trigger: 'command',
+          command: placePending,
+        },
+      )
+
+      expect(settled?.state.buildings[1]?.job).toMatchObject({
+        status: 'running',
+        targetCycles: 1,
+        cycle: { startedAt: T0 + 1_000, durationMs: DURATION_MS },
+      })
+      expect(settled?.state.inventory.get(input.resourceKey)).toBe(0)
+      expect(store.station).toBe(settled?.state)
+      expect(settled?.nextChangeAt).toBe(T0 + 1_000 + DURATION_MS)
+    })
+
+    it('starts a blocked job at the instant a returning rig brings its inputs home', async () => {
+      // Since roadmap item `P5-09` the rig's return is a term of the simulation: the cargo is
+      // credited before the start pass of the same instant, so the event settles that bring the
+      // rig home start the job with no settle of their own after them.
+      const blocked = refineryStation(blueprint.id)
+      const idle: StationState = {
+        ...blocked,
+        buildings: blocked.buildings.map((building) =>
+          building.id === 'b-refinery'
+            ? {
+                ...building,
+                job: {
+                  status: 'blocked',
+                  blockedReason: 'missing_inputs',
+                  blueprintId: blueprint.id,
+                  targetCycles: null,
+                  cyclesCompleted: 0,
+                  outputRemainders: new Map(),
+                },
+              }
+            : building.id === 'b-storage'
+              ? { ...building, level: 10 }
+              : building,
+        ),
+      }
+      const launch = launchMiningOperation({
+        id: 'op-1',
+        at: T0,
+        rig: testGameConfig.stationRules.mining.rig,
+        rigSlots: 1,
+        activeOperations: 0,
+        stationPosition: idle.position,
+        asteroid: {
+          id: 'asteroid-1',
+          templateId: 'common_chondrite',
+          position: { x: 300, y: 0 },
+          remainingUnits: 10_000,
+          isDepleted: false,
+        },
+        estimatedAsteroidRemainingUnits: null,
+        stationOverCapacity: false,
+      })
+      if (!launch.ok) {
+        throw new Error('launch refused')
+      }
+      const store: Store = {
+        station: withMiningOperation(idle, launch.transition.operation),
+        journal: [],
+        wakeAt: null,
+      }
+      const { deps } = inMemoryDeps(store)
+
+      // The wake events of the arrival, the end of mining and the return, each at its due time.
+      // The job waits until the settle that brings the rig home, and that settle starts it.
+      let dueAt: number | null = T0
+      let settles = 0
+      while (dueAt !== null && store.station?.miningOperations[0]?.completedAt === null) {
+        expect(store.station.buildings[1]?.job?.status).toBe('blocked')
+        const settled: SettledStation | null = await settleStation(
+          deps,
+          { calls: [] },
+          { stationId: 'station-1', effectiveAt: dueAt, trigger: 'event' },
+        )
+        dueAt = settled?.nextChangeAt ?? null
+        settles += 1
+      }
+      expect(settles).toBeLessThanOrEqual(4)
+
+      const operation = store.station?.miningOperations[0]
+      expect(operation?.completedAt).not.toBeNull()
+      expect(store.station?.buildings[1]?.job).toMatchObject({
+        status: 'running',
+        cycle: { startedAt: operation?.completedAt },
       })
     })
 
