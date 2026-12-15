@@ -649,6 +649,30 @@ describe('factory journal entries', () => {
     ])
   })
 
+  it('writes one entry per wait of a factory that a slower one feeds: a known gap until P4-07', () => {
+    // A level 10 assembler takes polymer parts faster than a level 1 refinery makes them, so it
+    // blocks after most of its cycles and resumes at the refinery's next cycle end. Each block is
+    // a change of the job, so each writes an entry: hundreds in 8 hours, not a handful. Roadmap
+    // item `P4-07` summarises an oscillating condition; this test states what it has to replace.
+    const placed = station(
+      [
+        factoryBuilding('refinery', 3, 1, pendingJob('refine_polymer_parts')),
+        factoryBuilding('assembler', 4, 10, pendingJob('assemble_emergency_coolant_pack')),
+      ],
+      { carbon_materials: 6_000, water: 6_000 },
+      START,
+    )
+    const started = runStartPass(placed, rules).state
+    const { state: end, journal } = simulateStation(started, START, START + 8 * HOUR, rules)
+    const cycles = jobOf(end, 'assembler')?.cyclesCompleted ?? 0
+    expect(cycles).toBe(540)
+    expect(journal).toHaveLength(386)
+    expect(journal.every((entry) => entry.kind === 'factory_blocked')).toBe(true)
+    expect(
+      journal.every((entry) => 'buildingType' in entry && entry.buildingType === 'assembler'),
+    ).toBe(true)
+  })
+
   it('writes no second entry while a blocked job retries for the same reason', () => {
     const base = refineryWith(blockedJob('refine_metal_plates'), 5)
     // The upgrade completion is an instant at which the start pass tries the job again.

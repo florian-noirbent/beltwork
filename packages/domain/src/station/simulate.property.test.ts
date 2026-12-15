@@ -674,7 +674,7 @@ describe('simulateStation properties', () => {
     )
   })
 
-  it('writes one entry per batch that finishes, and a blocked entry only for a job that blocks', () => {
+  it('writes one entry per batch that finishes, and the blocked entry of every job that ends blocked', () => {
     fc.assert(
       fc.property(stationArbitrary, stepArbitrary, (station, step) => {
         const to = station.lastSimulatedAt + step
@@ -699,6 +699,26 @@ describe('simulateStation properties', () => {
             expect(building?.job?.blueprintId).toBe(entry.blueprintId)
           }
         }
+        // The last blocked entry of a job that ends blocked carries its reason, and a job that
+        // ends blocked has one unless it was blocked for that reason from the start.
+        station.buildings.forEach((building, index) => {
+          const before = building.job
+          const after = state.buildings[index]?.job
+          if (!before || after?.status !== 'blocked') {
+            return
+          }
+          const reasons = journal.flatMap((entry) =>
+            entry.kind === 'factory_blocked' && entry.buildingId === building.id
+              ? [entry.reason]
+              : [],
+          )
+          if (before.status !== 'blocked' || before.blockedReason !== after.blockedReason) {
+            expect(reasons.length).toBeGreaterThan(0)
+          }
+          if (reasons.length > 0) {
+            expect(reasons.at(-1)).toBe(after.blockedReason)
+          }
+        })
       }),
     )
   })
