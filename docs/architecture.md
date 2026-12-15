@@ -414,10 +414,14 @@ Read model (`services/map.service.ts`):
 - `getMapSnapshot(services, scope)` builds the response for a `MapReadScope`: the reading player
   and an area, or `null` for the whole world. It takes no lock and writes nothing.
 - Each part of the map comes from one reader, a `MapReader<Part>`: `readMapStations` joins
-  `stations` to `players` for the names, and `readMapAsteroids` reads the live asteroids with a
+  `stations` to `players` for the names, and `readMapAsteroids` reads the asteroids of the map (`isOnMap`: not depleted, or depleted
+  while an operation that has not completed targets it, roadmap item `P5-09`) with a
   left join to the reader's own row of `scanned_asteroids`. Each reader selects only the columns it
   returns and filters by the area in SQL (both tables have an index on `x, y`). The two readers
   run together, so a map read costs two queries, whatever the number of rows.
+- `scanAsteroidForPlayer` is the scan behind `POST /v1/asteroids/:id/scan`. It stores the units of
+  an asteroid of the map (the same `isOnMap`) as the player's scan, dated at the clock time, and
+  returns `null`, which the route answers with `404 asteroid_not_found`, for any other asteroid.
 - `toMapAsteroid` is the pure projection of an asteroid row and its scan into the contract's
   scanned or unscanned entry.
 - A new part of the map is one more reader and one more field of the contract. Roadmap item

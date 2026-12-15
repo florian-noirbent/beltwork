@@ -1994,10 +1994,13 @@ multiplies its importance.
   mining with the units it mined; and `GET /v1/map` keeps listing a depleted asteroid while an
   operation that has not completed targets it (new partial index
   `mining_operations_active_asteroid_idx`), so the asteroid and the rig drawn over it no longer
-  vanish for the trip that emptied it. Tests: `station/simulate-mining.test.ts`,
+  vanish for the trip that emptied it. The scan follows the same rule (`isOnMap` of
+  `map.service.ts`, which now also holds the scan, `scanAsteroidForPlayer`): a depleted asteroid
+  that the map lists can be scanned and shows 0 units, where the route answered `404` before.
+  Tests: `station/simulate-mining.test.ts`,
   `mining/phase-ends.test.ts`, two new properties in `simulate.property.test.ts` (every rig comes
   home with its whole haul; split invariance with mining and an upgrade in one interval),
-  `services/mining-settle.test.ts` (worker stopped and running, overdue recall, old event, map),
+  `services/mining-settle.test.ts` (worker stopped and running, overdue recall, old event, map, scan),
   repository tests for the operations, and the migration test.
 - **Acceptance:** Integration test with the worker stopped for the whole trip: launch, advance the
   clock past the return time, read the station, and the cargo is in inventory with journal entries

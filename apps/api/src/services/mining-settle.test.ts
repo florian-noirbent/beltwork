@@ -23,7 +23,7 @@ import {
   STATION_MINING_RIG_ARRIVED_EVENT_TYPE,
   recallMiningOperationForPlayer,
 } from './mining.service.js'
-import { getMapSnapshot } from './map.service.js'
+import { getMapSnapshot, scanAsteroidForPlayer } from './map.service.js'
 import { getStationSnapshotForPlayer } from './station.service.js'
 
 /**
@@ -240,6 +240,7 @@ describe.runIf(runDbTests)('mining settled on request', () => {
       },
     ])
   })
+
   it('keeps a depleted asteroid on the map while a rig works it, and hides it once the rig is home', async () => {
     // The launch reserves the asteroid's last 400 units and depletes it at once (ADR-0010).
     const trip = await launchTrip(400)
@@ -265,5 +266,30 @@ describe.runIf(runDbTests)('mining settled on request', () => {
     await getStationSnapshotForPlayer(trip.services, trip.station.playerId)
     expect(await mapAsteroidIds(trip.station.playerId)).toEqual([])
     expect(await mapAsteroidIds(observer.playerId)).toEqual([])
+  })
+
+  it('lets a player scan a depleted asteroid while the map shows it, and no longer afterwards', async () => {
+    const trip = await launchTrip(400)
+    const observer = await seedMiningStation(900, 900)
+
+    // The map shows the asteroid to everyone during the trip, so everyone can scan it: it has no
+    // unit left that a rig does not hold.
+    trip.clock.set(new Date(trip.arrivalAt))
+    expect(await scanAsteroidForPlayer(trip.services, observer.playerId, trip.asteroidId)).toEqual({
+      scanned: true,
+      asteroid_id: trip.asteroidId,
+      remaining_units: 0,
+      scanned_at: new Date(trip.arrivalAt).toISOString(),
+    })
+
+    // Once the rig is home the map no longer shows the asteroid, and a scan finds none.
+    trip.clock.set(new Date(TEST_CLOCK_START.getTime() + DAY))
+    await getStationSnapshotForPlayer(trip.services, trip.station.playerId)
+    expect(
+      await scanAsteroidForPlayer(trip.services, observer.playerId, trip.asteroidId),
+    ).toBeNull()
+    expect(
+      await scanAsteroidForPlayer(trip.services, trip.station.playerId, trip.asteroidId),
+    ).toBeNull()
   })
 })
