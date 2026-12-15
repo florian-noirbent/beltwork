@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { beginHeldTransaction, holdStationLock, waitUntilBlockedBy } from '../test/rowLocks.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { db, pool } from './client.js'
-import { lockAsteroidRow, lockMiningOperationRow, withStationLock } from './row-locks.js'
+import { lockAsteroidRow, withStationLock } from './row-locks.js'
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 const apiSourceRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -173,24 +173,18 @@ describe('row locks', () => {
     },
   )
 
-  it.runIf(runDbTests)(
-    'lockMiningOperationRow and lockAsteroidRow report rows that do not exist',
-    async () => {
-      await clearTestDatabase()
-      await seedStation(PLAYER_ID, STATION_ID)
-      const missingId = '00000000-0000-0000-0000-00000000c001'
+  it.runIf(runDbTests)('lockAsteroidRow reports an asteroid that does not exist', async () => {
+    await clearTestDatabase()
+    await seedStation(PLAYER_ID, STATION_ID)
+    const missingId = '00000000-0000-0000-0000-00000000c001'
 
-      const result = await db.transaction(async (tx) => {
-        await withStationLock(tx, STATION_ID)
-        return {
-          operation: await lockMiningOperationRow(tx, missingId, STATION_ID),
-          asteroid: await lockAsteroidRow(tx, missingId),
-        }
-      })
+    const result = await db.transaction(async (tx) => {
+      await withStationLock(tx, STATION_ID)
+      return lockAsteroidRow(tx, missingId)
+    })
 
-      expect(result).toEqual({ operation: false, asteroid: false })
-    },
-  )
+    expect(result).toBe(false)
+  })
 
   it.runIf(runDbTests)('makes an update of the station row wait for the lock', async () => {
     await clearTestDatabase()

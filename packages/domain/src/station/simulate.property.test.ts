@@ -1,5 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import { miningDurationMs } from '../mining/durations.js'
+import { MINING_RETURN_REASONS, type MiningOperation } from '../mining/operation.js'
 import {
   blockedJob,
   factoryBuilding,
@@ -207,16 +209,77 @@ const inventoryArbitrary = fc
 /** A water remainder, kept only when the inventory has a water row. */
 const waterRemainderArbitrary = fc.oneof(fc.constant(0), fc.integer({ min: 1, max: 999_999 }))
 
+/**
+ * An active mining operation in any phase, as the repository loads it: its phase may have ended
+ * before the station's `lastSimulatedAt` (overdue, as when the worker was stopped) or end in the
+ * hours to come. Its asteroid's template is one of the test rules, or one that the config no
+ * longer has, whose cargo is lost at the return. The phase durations follow the transitions: the
+ * outbound and return flights take at most the one-way flight time, and mining takes the time to
+ * mine the reserved haul at the rig's speed.
+ */
+function miningOperationArbitrary(id: string): fc.Arbitrary<MiningOperation> {
+  return fc
+    .record({
+      phase: fc.constantFrom('flying_to_destination', 'mining', 'returning'),
+      templateId: fc.constantFrom('common_chondrite', 'icy_rare', 'retired_template'),
+      travelMs: fc.integer({ min: 0, max: 2 * HOUR_MS }),
+      haul: fc.integer({ min: 0, max: rules.mining.rig.cargoUnits }),
+      finishOffset: fc.integer({ min: -3 * HOUR_MS, max: 3 * HOUR_MS }),
+      leftAtLaunch: fc.option(fc.integer({ min: 0, max: 2 }), { nil: null }),
+      returnReason: fc.option(fc.constantFrom(...MINING_RETURN_REASONS), { nil: null }),
+    })
+    .map(({ phase, templateId, travelMs, haul, finishOffset, leftAtLaunch, returnReason }) => {
+      const durationMs =
+        phase === 'mining'
+          ? miningDurationMs(haul, rules.mining.rig.miningSpeedUnitsPerMin)
+          : travelMs
+      const phaseFinishAt = START + finishOffset
+      const phaseStartedAt = phaseFinishAt - durationMs
+      return {
+        id,
+        asteroidId: `asteroid-${id}`,
+        asteroidTemplateId: templateId,
+        phase,
+        startedAt: phaseStartedAt - (phase === 'flying_to_destination' ? 0 : travelMs),
+        phaseStartedAt,
+        phaseFinishAt,
+        completedAt: null,
+        cargoCapacity: rules.mining.rig.cargoUnits,
+        travelMs,
+        quantity: phase === 'returning' ? haul : 0,
+        quantityTarget: haul,
+        returnReason: phase === 'returning' ? returnReason : null,
+        estimatedAsteroidRemainingUnits: null,
+        asteroidRemainingUnitsAtLaunch: leftAtLaunch,
+      }
+    })
+}
+
+/** Up to three active operations of a station, in launch order. */
+const miningOperationsArbitrary: fc.Arbitrary<MiningOperation[]> = fc
+  .integer({ min: 0, max: 3 })
+  .chain((count) =>
+    fc.tuple(
+      ...Array.from({ length: count }, (_, index) => miningOperationArbitrary(`op-${index}`)),
+    ),
+  )
+  .map((operations) =>
+    [...operations].sort(
+      (left, right) => left.startedAt - right.startedAt || left.id.localeCompare(right.id),
+    ),
+  )
+
 function stationOf(
   buildings: readonly StationBuildingState[],
   inventory: StationState['inventory'],
   waterRemainder = 0,
-  miningRigsAway = 0,
+  miningOperations: readonly MiningOperation[] = [],
 ): StationState {
   return {
     id: 'station-1',
     playerId: 'player-1',
     position: { x: 0, y: 0 },
+    miningOperations,
     lastSimulatedAt: START,
     buildings,
     inventory,
@@ -224,7 +287,6 @@ function stationOf(
       waterRemainder === 0 || !inventory.has('water')
         ? new Map()
         : new Map([['water', waterRemainder]]),
-    miningRigsAway,
   }
 }
 
@@ -234,10 +296,10 @@ const storedStationArbitrary: fc.Arbitrary<StationState> = fc
     buildings: buildingsArbitrary,
     inventory: inventoryArbitrary,
     waterRemainder: waterRemainderArbitrary,
-    miningRigsAway: fc.integer({ min: 0, max: 2 }),
+    operations: miningOperationsArbitrary,
   })
-  .map(({ buildings, inventory, waterRemainder, miningRigsAway }) =>
-    stationOf(buildings, inventory, waterRemainder, miningRigsAway),
+  .map(({ buildings, inventory, waterRemainder, operations }) =>
+    stationOf(buildings, inventory, waterRemainder, operations),
   )
 
 /**
@@ -323,7 +385,8 @@ const busyStorageArbitrary: fc.Arbitrary<StationBuildingState | null> = fc
  * Most have storage, within or over capacity, and a storage upgrade may end a `storage_full` block.
  * Most burn water in a reactor, life support or both, so that water runs dry and burning brings a
  * station to capacity in the middle of a run of cycle ends, while the coolant blueprints take
- * water as an input.
+ * water as an input. Rigs may be out, and a cargo that comes home may unblock a job that waits for
+ * inputs or bring water to a station that ran dry.
  */
 const busyStationArbitrary: fc.Arbitrary<StationState> = fc
   .boolean()
@@ -335,15 +398,17 @@ const busyStationArbitrary: fc.Arbitrary<StationState> = fc
       burners: fc.subarray(WATER_BURNERS),
       amounts: fc.tuple(...RESOURCES.map(() => fc.integer({ min: 0, max: 1_500 }))),
       waterRemainder: waterRemainderArbitrary,
+      operations: miningOperationsArbitrary,
     }),
   )
-  .map(({ first, second, storage, burners, amounts, waterRemainder }) =>
+  .map(({ first, second, storage, burners, amounts, waterRemainder, operations }) =>
     stationOf(
       [...burners.map(waterBurner), first, second, ...(storage === null ? [] : [storage])].sort(
         bySlot,
       ),
       quantityMap(RESOURCES.map((resource, index) => [resource, amounts[index] ?? 0] as const)),
       waterRemainder,
+      operations,
     ),
   )
 
@@ -574,9 +639,13 @@ describe('simulateStation properties', () => {
         const completed = station.buildings.filter(
           (building) => building.upgrade !== null && building.upgrade.finishAt <= to,
         )
-        expect(journal.map((entry) => entry.buildingId).sort()).toEqual(
-          completed.map((building) => building.id).sort(),
-        )
+        expect(
+          journal
+            .flatMap((entry) =>
+              entry.kind === 'building_upgrade_completed' ? [entry.buildingId] : [],
+            )
+            .sort(),
+        ).toEqual(completed.map((building) => building.id).sort())
         const levels = (buildings: readonly StationBuildingState[]) =>
           buildings.map(({ id, level, upgrade }) => ({ id, level, upgrade }))
         expect(levels(state.buildings)).toEqual(
@@ -592,7 +661,7 @@ describe('simulateStation properties', () => {
     )
   })
 
-  it('conserves inputs and outputs: every unit comes from a cycle, with the remainders', () => {
+  it('conserves inputs and outputs: every unit comes from a cycle or a rig, with the remainders', () => {
     // No upgrade, so every cycle a job starts has the output efficiency of the building's level.
     const steadyStation = stationArbitrary.map((station) => ({
       ...station,
@@ -601,11 +670,21 @@ describe('simulateStation properties', () => {
     fc.assert(
       fc.property(steadyStation, stepArbitrary, (station, step) => {
         const to = station.lastSimulatedAt + step
-        const { state } = simulateStation(station, station.lastSimulatedAt, to, rules)
+        const { state, journal } = simulateStation(station, station.lastSimulatedAt, to, rules)
 
         const change = new Map<string, number>()
         const book = (resourceKey: string, units: number) =>
           change.set(resourceKey, (change.get(resourceKey) ?? 0) + units)
+
+        let rigBroughtWater = false
+        for (const entry of journal) {
+          if (entry.kind === 'mining_rig_returned') {
+            for (const [resourceKey, units] of entry.cargo) {
+              book(resourceKey, units)
+              rigBroughtWater ||= resourceKey === 'water' && units > 0
+            }
+          }
+        }
 
         station.buildings.forEach((building, index) => {
           const before = building.job
@@ -651,9 +730,9 @@ describe('simulateStation properties', () => {
           }
         })
 
-        // Water also burns: its fuel falls by the factory change and by the burn, which is the
-        // rate times the time unless the water ran dry. No blueprint makes water, so water that
-        // ran dry stays dry.
+        // Water also burns: its fuel falls by the factory and mining change and by the burn, which
+        // is the rate times the time unless the water ran dry. No blueprint makes water, so water
+        // that ran dry stays dry unless a rig brings water home.
         const rate = burnRates(station.buildings, rules.consumption).get('water') ?? 0
         const burned =
           fuelMillionths(station, 'water') +
@@ -661,11 +740,14 @@ describe('simulateStation properties', () => {
           fuelMillionths(state, 'water')
         const fullBurn = BigInt(rate) * BigInt(to - station.lastSimulatedAt)
         expect(burned >= 0n && burned <= fullBurn).toBe(true)
-        if (fuelMillionths(state, 'water') > 0n) {
+        if (fuelMillionths(state, 'water') > 0n && !rigBroughtWater) {
           expect(burned).toBe(fullBurn)
         }
 
-        for (const resource of RESOURCES.filter((key) => key !== 'water')) {
+        for (const resource of new Set([...RESOURCES, ...change.keys()])) {
+          if (resource === 'water') {
+            continue
+          }
           expect(
             (state.inventory.get(resource) ?? 0) - (station.inventory.get(resource) ?? 0),
             resource,
@@ -686,6 +768,7 @@ describe('simulateStation properties', () => {
             id: 'station-1',
             playerId: 'player-1',
             position: { x: 0, y: 0 },
+            miningOperations: [],
             lastSimulatedAt: START,
             buildings: [
               {
@@ -714,7 +797,6 @@ describe('simulateStation properties', () => {
             ],
             inventory: quantityMap([['metals', metals]]),
             consumptionRemainders: new Map(),
-            miningRigsAway: 0,
           }
           const { state } = simulateStation(placed, START, START + step, rules)
           const job = state.buildings[0]?.job
@@ -885,6 +967,87 @@ describe('simulateStation properties', () => {
               (delivered.inventory.get(resource) ?? 0) - (taken.get(resource) ?? 0),
             )
           }
+        },
+      ),
+    )
+  })
+
+  it('brings every rig home with its whole haul at the end of its return, and only then', () => {
+    fc.assert(
+      fc.property(stationArbitrary, stepArbitrary, (station, step) => {
+        const to = station.lastSimulatedAt + step
+        const { state, journal } = simulateStation(station, station.lastSimulatedAt, to, rules)
+
+        expect(state.miningOperations.map((operation) => operation.id)).toEqual(
+          station.miningOperations.map((operation) => operation.id),
+        )
+        station.miningOperations.forEach((before, index) => {
+          const after = state.miningOperations[index]
+          if (after === undefined) {
+            throw new Error(`operation ${before.id} left the state`)
+          }
+          const returned = journal.filter(
+            (entry) => entry.kind === 'mining_rig_returned' && entry.operationId === before.id,
+          )
+          if (after.completedAt === null) {
+            // Still out: its current phase ends after the settle instant.
+            expect(after.phaseFinishAt === null || after.phaseFinishAt > to).toBe(true)
+            expect(returned).toEqual([])
+            return
+          }
+          expect(after.completedAt).toBeLessThanOrEqual(to)
+          expect(after.quantity).toBe(before.quantityTarget)
+          const cargo = returned.flatMap((entry) =>
+            entry.kind === 'mining_rig_returned' ? [...entry.cargo.values()] : [],
+          )
+          const credited = cargo.reduce((sum, units) => sum + units, 0)
+          const known = rules.mining.compositions.has(before.asteroidTemplateId)
+          expect(credited).toBe(known ? before.quantityTarget : 0)
+        })
+      }),
+    )
+  })
+
+  it('is split-invariant with mining and an upgrade in the same interval', () => {
+    const docksUpgradingWhileMining = fc
+      .record({
+        operations: miningOperationsArbitrary.filter((operations) => operations.length > 0),
+        upgradeIn: fc.integer({ min: 1, max: 4 * HOUR_MS }),
+        level: fc.integer({ min: 1, max: 9 }),
+      })
+      .map(({ operations, upgradeIn, level }) =>
+        stationOf(
+          [
+            {
+              id: 'b-mining_docks',
+              buildingType: 'mining_docks',
+              slotIndex: 1,
+              level,
+              upgrade: { startedAt: START - 1, finishAt: START + upgradeIn },
+              job: null,
+            },
+          ],
+          quantityMap([]),
+          0,
+          operations,
+        ),
+      )
+    fc.assert(
+      fc.property(
+        docksUpgradingWhileMining,
+        fc.array(stepArbitrary, { minLength: 1, maxLength: 5 }),
+        (station, steps) => {
+          const instants = steps.reduce<number[]>(
+            (acc, step) => [...acc, (acc.at(-1) ?? station.lastSimulatedAt) + step],
+            [],
+          )
+          const end = instants.at(-1) ?? station.lastSimulatedAt
+
+          const once = simulateStation(station, station.lastSimulatedAt, end, rules)
+          const inSteps = simulateInSteps(STATION_TERMS, station, instants)
+
+          expect(inSteps.state).toEqual(once.state)
+          expect(inSteps.journal).toEqual(once.journal)
         },
       ),
     )

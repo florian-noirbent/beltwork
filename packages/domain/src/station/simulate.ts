@@ -222,9 +222,12 @@ export function simulateStationWithTerms(
  * finishes at or before `to` gains a level, and the journal entry carries the upgrade's `finishAt`,
  * however late the station is settled), run factory cycles (ADR-0006): a cycle that ends adds
  * its outputs, and the start pass then starts the next cycle of every job that can start one, or
- * blocks it; and burn what the station consumes (ADR-0007, section 6), with an instant when a
- * burned resource runs dry and one when burning brings an over-capacity station to capacity.
- * Factory changes write no journal entry yet (roadmap item `P3-07`).
+ * blocks it; burn what the station consumes (ADR-0007, section 6), with an instant when a
+ * burned resource runs dry and one when burning brings an over-capacity station to capacity; and,
+ * since roadmap item `P5-09`, end mining phases: a rig reaches its asteroid, ends mining and comes
+ * home at the times its operation fixes, and its cargo joins the inventory at the return, which
+ * moves the dry and fits instants of the burn. Factory changes write no journal entry yet (roadmap
+ * item `P3-07`).
  *
  * At one instant the terms run in the steps of `STATION_INSTANT_STEPS` (ADR-0006, section 6).
  * Between two instants only the continuous part of the terms runs: the burn. A run of factory cycle

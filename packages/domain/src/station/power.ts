@@ -2,7 +2,7 @@ import type { DeepReadonly, LevelScaling } from '@beltwork/game-config'
 import { evaluateStat } from '../buildings/level-scaling.js'
 import { factoryJobRules } from './factory.js'
 import type { StationRules } from './rules.js'
-import type { StationBuildingState, StationState } from './state.js'
+import { stationRigsAway, type StationBuildingState, type StationState } from './state.js'
 import { isBuildingSupplied } from './water.js'
 
 /**
@@ -94,7 +94,7 @@ function scaledToLevel(kilowatts: number, scalePerLevel: number, level: number):
  *
  * @example
  * // A refinery at level 1 running Metal Plating (16 kW).
- * buildingDrawW(refinery, station, rules, station.miningRigsAway) // 16_000
+ * buildingDrawW(refinery, rules, stationRigsAway(station)) // 16_000
  *
  * @param building A building of the station.
  * @param rules The station rules.
@@ -163,11 +163,12 @@ export function buildingGenerationW(
  * @returns Whole watts.
  */
 export function stationPowerBalance(station: StationState, rules: StationRules): PowerBalance {
+  const rigsAway = stationRigsAway(station)
   let generationW = 0
   let demandW = 0
   for (const building of station.buildings) {
     generationW += buildingGenerationW(building, station, rules)
-    demandW += buildingDrawW(building, rules, station.miningRigsAway)
+    demandW += buildingDrawW(building, rules, rigsAway)
   }
   return { generationW, demandW }
 }
@@ -199,10 +200,11 @@ export function powerPermille(balance: PowerBalance): number {
  * @returns Whole watts.
  */
 export function essentialDemandWithNewRigW(station: StationState, rules: StationRules): number {
+  const rigsAway = stationRigsAway(station) + 1
   let demandW = 0
   for (const building of station.buildings) {
     if (rules.power.buildings.get(building.buildingType)?.role.kind !== 'factory') {
-      demandW += buildingDrawW(building, rules, station.miningRigsAway + 1)
+      demandW += buildingDrawW(building, rules, rigsAway)
     }
   }
   return demandW

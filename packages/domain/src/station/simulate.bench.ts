@@ -48,6 +48,7 @@ function chainedStation(level: number): StationState {
     id: 'station-1',
     playerId: 'player-1',
     position: { x: 0, y: 0 },
+    miningOperations: [],
     lastSimulatedAt: START,
     buildings: [
       {
@@ -97,7 +98,6 @@ function chainedStation(level: number): StationState {
       ['water', 1_000_000],
     ]),
     consumptionRemainders: new Map(),
-    miningRigsAway: 0,
   }
   return runStartPass(placed, rules).state
 }

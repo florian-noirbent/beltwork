@@ -12,7 +12,10 @@ export type ApiGameConfig = {
   catalog: GameCatalog
   /** Rig speeds, cargo and slot scaling of the mining docks. */
   miningDockRig: MiningDockRigConfig
-  /** The game config that the station simulation reads (`stationRulesFromCatalog`). */
+  /**
+   * The game config that the station simulation reads (`stationRulesFromCatalog`), with the rig of
+   * `miningDockRig`.
+   */
   stationRules: StationRules
 }
 
@@ -33,9 +36,10 @@ export async function loadApiGameConfig(
   dir: string = defaultGameConfigDir(),
 ): Promise<ApiGameConfig> {
   const catalog = await loadGameCatalog(dir)
+  const miningDockRig = miningDockRigConfig(catalog)
   return {
     catalog,
-    miningDockRig: miningDockRigConfig(catalog),
-    stationRules: stationRulesFromCatalog(catalog),
+    miningDockRig,
+    stationRules: stationRulesFromCatalog(catalog, miningDockRig),
   }
 }

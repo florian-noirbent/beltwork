@@ -385,9 +385,23 @@ describe('blueprintsConfigSchema', () => {
     const file = realFile('blueprints')
     deleteAt(file, ['global_rules', 'speed_scaling_stat'])
     deleteAt(file, ['global_rules', 'efficiency_scaling_stat'])
+    deleteAt(file, ['global_rules', 'max_batch_cycles'])
     expect(issuesOf(blueprintsConfigSchema, file)).toEqual([
       'global_rules.speed_scaling_stat: Invalid input: expected string, received undefined',
       'global_rules.efficiency_scaling_stat: Invalid input: expected string, received undefined',
+      'global_rules.max_batch_cycles: Invalid input: expected number, received undefined',
+    ])
+  })
+
+  it('bounds the batch size by the factory_jobs integer columns', () => {
+    const file = realFile('blueprints')
+    setAt(file, ['global_rules', 'max_batch_cycles'], 2_147_483_648)
+    expect(issuesOf(blueprintsConfigSchema, file)).toEqual([
+      'global_rules.max_batch_cycles: Too big: expected number to be <=2147483647',
+    ])
+    setAt(file, ['global_rules', 'max_batch_cycles'], 0)
+    expect(issuesOf(blueprintsConfigSchema, file)).toEqual([
+      'global_rules.max_batch_cycles: Too small: expected number to be >0',
     ])
   })
 })

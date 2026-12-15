@@ -46,7 +46,7 @@ function station(
     buildings,
     inventory: quantityMap(Object.entries(inventory)),
     consumptionRemainders: new Map(Object.entries(remainders)),
-    miningRigsAway: 0,
+    miningOperations: [],
   }
 }
 

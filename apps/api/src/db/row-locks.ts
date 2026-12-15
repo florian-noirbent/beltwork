@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import type { Tx } from './client.js'
-import { accounts, asteroid, domainEvents, hubs, miningOperations, stations } from './schema.js'
+import { accounts, asteroid, domainEvents, hubs, stations } from './schema.js'
 
 /**
  * Row locks of the simulation, in one place so the lock mode and the lock order of ADR-0003 are
@@ -17,7 +17,8 @@ import { accounts, asteroid, domainEvents, hubs, miningOperations, stations } fr
  *
  * 1. the station row (`withStationLock`), at most one per transaction;
  * 2. `domain_events` rows of that station (`claimDomainEventRow`);
- * 3. mining operation rows (`lockMiningOperationRow`);
+ * 3. mining operation rows. No code locks one on its own since roadmap item `P5-09`: the operations
+ *    of a station are part of its aggregate, which the station lock covers;
  * 4. asteroid rows (`lockAsteroidRow`);
  * 5. the row of a trading hub (`withHubLock`) or of a contract week (roadmap item `P6-16`), at
  *    most one of them per transaction;
@@ -133,30 +134,8 @@ export async function claimDomainEventRow(
 }
 
 /**
- * Locks one mining operation row of a station. Call it only while holding that station's lock.
- *
- * @param tx Transaction that holds the station lock.
- * @param operationId Operation to lock.
- * @param stationId Station the operation must belong to.
- * @returns `true` when the operation exists on that station and is now locked.
- */
-export async function lockMiningOperationRow(
-  tx: Tx,
-  operationId: string,
-  stationId: string,
-): Promise<boolean> {
-  const lockedRows = await tx
-    .select({ id: miningOperations.id })
-    .from(miningOperations)
-    .where(and(eq(miningOperations.id, operationId), eq(miningOperations.stationId, stationId)))
-    .for('no key update')
-
-  return lockedRows.length > 0
-}
-
-/**
  * Locks one asteroid row. An asteroid is shared by every station, so this lock comes after the
- * station lock and after any mining operation lock of the transaction.
+ * station lock.
  *
  * @param tx Transaction that does the work.
  * @param asteroidId Asteroid to lock.

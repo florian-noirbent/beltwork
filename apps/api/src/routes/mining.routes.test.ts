@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { db, pool } from '../db/client.js'
 import { asteroid, miningOperations, scannedAsteroids } from '../db/schema.js'
-import { formatJournalResourceList } from '../services/journal.service.js'
+import { formatJournalResourceList } from '../application/catalog-names.js'
 import { asteroidCompositionForTemplate } from '../services/mining-config.service.js'
 import { testGameCatalog, testGameConfig } from '../test/testGameConfig.js'
 import { processDueDomainEventsOnce } from '../services/domain-events.service.js'
@@ -32,6 +32,42 @@ async function selectJournalEntries(): Promise<JournalEntryRow[]> {
   return queryResult.rows
 }
 
+/**
+ * The due times of the queued `station.wake.v1` rows. Mining ends its phases in the station
+ * simulation (roadmap item `P5-09`), so a station's next phase end is the due time of its wake row.
+ */
+async function selectWakeDueTimes(): Promise<number[]> {
+  const queryResult = await pool.query<{ due_at: Date }>(
+    `select due_at from domain_events where event_type = 'station.wake.v1' order by due_at`,
+  )
+  return queryResult.rows.map((row) => row.due_at.getTime())
+}
+
+/**
+ * The instant at which the reactor of the only station runs dry: its water and consumption
+ * remainder burned at 50 millionths of a unit per millisecond from `last_simulated_at`.
+ */
+async function reactorDryAt(): Promise<number> {
+  const queryResult = await pool.query<{ last_simulated_at: Date; fuel: string }>(
+    `select s.last_simulated_at, (i.amount * 1000000 + i.consumption_remainder)::text as fuel
+       from stations s join station_inventory i on i.station_id = s.id
+      where i.resource_key = 'water'`,
+  )
+  const [row] = queryResult.rows
+  if (!row) {
+    throw new Error('the station has no water row')
+  }
+  return row.last_simulated_at.getTime() + Math.ceil(Number(row.fuel) / 50)
+}
+
+/** Counts the queued events of the three mining event types that nothing schedules any more. */
+async function countOldMiningEvents(): Promise<number> {
+  const queryResult = await pool.query<{ count: number }>(
+    `select count(*)::integer as count from domain_events where event_type like 'station.mining.%'`,
+  )
+  return queryResult.rows[0]?.count ?? 0
+}
+
 describe('mining routes', () => {
   it('requires authentication for starting operation', async () => {
     const app = buildTestServer({
@@ -51,7 +87,7 @@ describe('mining routes', () => {
   })
 
   it.runIf(process.env.RUN_DB_TESTS === '1')(
-    'starts mining operation and enqueues arrival event',
+    'starts mining operation and schedules the station wake at the arrival',
     async () => {
       await clearTestDatabase()
 
@@ -155,11 +191,14 @@ describe('mining routes', () => {
         )
       expect(scanAfterLaunch?.remainingUnits).toBe(900 - reserved)
 
-      const eventsResult = await pool.query(
-        'select event_type from domain_events where station_id = $1 and event_type = $2',
-        [stationId, 'station.mining.rig.arrived.v1'],
+      const wakeRows = await pool.query<{ due_at: Date }>(
+        `select due_at from domain_events where station_id = $1 and event_type = 'station.wake.v1'`,
+        [stationId],
       )
-      expect(eventsResult.rows).toHaveLength(1)
+      expect(wakeRows.rows.map((row) => row.due_at.toISOString())).toEqual([
+        operation.phase_finish_at,
+      ])
+      expect(await countOldMiningEvents()).toBe(0)
     },
   )
 
@@ -473,7 +512,7 @@ describe('mining routes', () => {
   )
 
   it.runIf(process.env.RUN_DB_TESTS === '1')(
-    'recalls outbound operation within 10s and completes immediately with no queued return event',
+    'recalls outbound operation within 10s and completes immediately with no wake left for it',
     async () => {
       await clearTestDatabase()
 
@@ -599,23 +638,10 @@ describe('mining routes', () => {
       // The launch reserved the cargo and the recall gave it back; the scan saw both.
       expect(scanAfterRecall?.remainingUnits).toBe(600)
 
-      const returnEvents = await pool.query<{ count: number }>(
-        `select count(*)::integer as count
-         from domain_events
-         where event_type = 'station.mining.rig.returned.v1'
-           and payload_json->>'operation_id' = $1`,
-        [operationId],
-      )
-      expect(returnEvents.rows[0]?.count).toBe(0)
-
-      const arrivalEvents = await pool.query<{ count: number }>(
-        `select count(*)::integer as count
-         from domain_events
-         where event_type = 'station.mining.rig.arrived.v1'
-           and payload_json->>'operation_id' = $1`,
-        [operationId],
-      )
-      expect(arrivalEvents.rows[0]?.count).toBe(0)
+      // No rig of the station is out any more: its wake row is due only when the reactor has burned
+      // its water, at 50 millionths of a unit per millisecond (P4-03).
+      expect(await selectWakeDueTimes()).toEqual([await reactorDryAt()])
+      expect(await countOldMiningEvents()).toBe(0)
 
       const restartResponse = await app.inject({
         method: 'POST',
@@ -744,14 +770,8 @@ describe('mining routes', () => {
         (operationAfterRecall?.phaseStartedAt?.getTime() ?? 0)
       expect(scheduledReturnDurationMs).toBe(expectedElapsedMsBeforeRecall)
 
-      const returnEvents = await pool.query<{ count: number }>(
-        `select count(*)::integer as count
-         from domain_events
-         where event_type = 'station.mining.rig.returned.v1'
-           and payload_json->>'operation_id' = $1`,
-        [operationId],
-      )
-      expect(returnEvents.rows[0]?.count).toBe(1)
+      // The station wakes when the rig is home.
+      expect(await selectWakeDueTimes()).toEqual([operationAfterRecall?.phaseFinishAt?.getTime()])
     },
   )
 
@@ -822,7 +842,10 @@ describe('mining routes', () => {
       const operationId =
         startOperationResponse.json<StationSnapshotResponse>().active_mining_operations[0].id
 
-      clock.advance(600_000)
+      // The asteroid lies on the station, so the rig arrives at once and mines from the launch.
+      const rigConfig = testGameConfig.miningDockRig
+      const minedBeforeRecall = 5
+      clock.advance((minedBeforeRecall * 60_000) / rigConfig.miningSpeedUnitsPerMin)
       await processDueDomainEventsOnce(services)
 
       const [miningOperationRow] = await db
@@ -835,16 +858,6 @@ describe('mining routes', () => {
         .limit(1)
 
       expect(miningOperationRow?.status).toBe('mining')
-
-      const rigConfig = testGameConfig.miningDockRig
-      const oneUnitElapsedMs = Math.max(1, Math.ceil(60_000 / rigConfig.miningSpeedUnitsPerMin) + 5)
-      const forcedPhaseStartedAt = new Date(clock.now().getTime() - oneUnitElapsedMs)
-      await db
-        .update(miningOperations)
-        .set({
-          phaseStartedAt: forcedPhaseStartedAt,
-        })
-        .where(eq(miningOperations.id, operationId))
 
       const recallResponse = await app.inject({
         method: 'PATCH',
@@ -870,10 +883,8 @@ describe('mining routes', () => {
         .where(eq(miningOperations.id, operationId))
         .limit(1)
       expect(operationAfterRecall?.status).toBe('returning')
-      expect(operationAfterRecall?.quantity).toBeGreaterThan(0)
-      expect(operationAfterRecall?.quantity).toBeLessThanOrEqual(
-        operationAfterRecall?.quantityTarget ?? 0,
-      )
+      expect(operationAfterRecall?.quantity).toBe(minedBeforeRecall)
+      expect(operationAfterRecall?.quantityTarget).toBe(minedBeforeRecall)
 
       const [asteroidAfterRecall] = await db
         .select({
@@ -978,12 +989,9 @@ describe('mining routes', () => {
         description: 'Mining rig arrived at destination',
       })
 
-      clock.advance(600_000)
-      await processDueDomainEventsOnce(services)
-      journalEntries = await selectJournalEntries()
-      expect(journalEntries).toHaveLength(1)
-
-      clock.advance(60_000)
+      // The wake settled the station at its due time, the arrival, and moved to the next phase end,
+      // the return 300 seconds later (the asteroid lies on the station), which is due too.
+      expect(await selectWakeDueTimes()).toHaveLength(1)
       await processDueDomainEventsOnce(services)
 
       const [operationRow] = await db

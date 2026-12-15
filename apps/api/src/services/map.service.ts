@@ -1,13 +1,14 @@
 import type {
+  AsteroidScanResponse,
   MapAsteroid,
   MapBoundingBox,
   MapSnapshotResponse,
   MapStation,
 } from '@beltwork/contracts'
 import type { GameCatalog } from '@beltwork/game-config'
-import { and, between, eq } from 'drizzle-orm'
+import { and, between, eq, exists, isNull, or } from 'drizzle-orm'
 import type { PgColumn } from 'drizzle-orm/pg-core'
-import { asteroid, players, scannedAsteroids, stations } from '../db/schema.js'
+import { asteroid, miningOperations, players, scannedAsteroids, stations } from '../db/schema.js'
 import { mapRules } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
 
@@ -117,7 +118,38 @@ export function toMapAsteroid(
 }
 
 /**
- * Reads the asteroids that are not depleted in the scope's area, in one query that joins the
+ * Condition that keeps the asteroids the map shows: those that are not depleted, and a depleted
+ * one while an operation of any station on it is still active. `GET /v1/map` lists these
+ * asteroids and `POST /v1/asteroids/:id/scan` scans only these, so a player can scan every
+ * asteroid they see and no other.
+ *
+ * A launch that reserves an asteroid's last units depletes it at once (ADR-0010), long before the
+ * rig arrives. The asteroid stays on the map until no operation on it is active, so the rig's
+ * target, its overlay and the panel with the recall button stay reachable for the whole trip, and
+ * a recall that gives units back finds it in place. An operation is active until a settle of its
+ * station records its return, so a depleted asteroid may stay a little after the rig is home,
+ * until the station's wake event or a request settles it. The check uses the partial index
+ * `mining_operations_active_asteroid_idx`.
+ *
+ * @param db The database, for the subquery on the active operations.
+ * @returns The condition on a row of `asteroid`.
+ */
+function isOnMap(db: MapReadServices['db']) {
+  return or(
+    eq(asteroid.isDepleted, false),
+    exists(
+      db
+        .select({ id: miningOperations.id })
+        .from(miningOperations)
+        .where(
+          and(eq(miningOperations.asteroidId, asteroid.id), isNull(miningOperations.completedAt)),
+        ),
+    ),
+  )
+}
+
+/**
+ * Reads the asteroids of the map (`isOnMap`) in the scope's area, in one query that joins the
  * reader's own scans (`scanned_asteroids` holds at most one row per player and asteroid).
  */
 export const readMapAsteroids: MapReader<MapAsteroid[]> = async (
@@ -127,9 +159,9 @@ export const readMapAsteroids: MapReader<MapAsteroid[]> = async (
   const rows = await db
     .select({
       id: asteroid.id,
+      templateId: asteroid.templateId,
       x: asteroid.x,
       y: asteroid.y,
-      templateId: asteroid.templateId,
       scannedRemainingUnits: scannedAsteroids.remainingUnits,
       scannedAt: scannedAsteroids.scannedAt,
     })
@@ -138,9 +170,63 @@ export const readMapAsteroids: MapReader<MapAsteroid[]> = async (
       scannedAsteroids,
       and(eq(scannedAsteroids.asteroidId, asteroid.id), eq(scannedAsteroids.playerId, playerId)),
     )
-    .where(and(eq(asteroid.isDepleted, false), inArea(asteroid, area)))
+    .where(and(isOnMap(db), inArea(asteroid, area)))
 
   return rows.map((row) => toMapAsteroid(row, catalog.asteroidTemplatesById))
+}
+
+/**
+ * Stores or refreshes a player's scan of an asteroid of the map (`POST /v1/asteroids/:id/scan`):
+ * the units that no operation holds, as the asteroid row has them now. An asteroid the map does
+ * not show (`isOnMap`: depleted, with no active operation on it) cannot be scanned, like one that
+ * does not exist. A depleted asteroid that a rig still works can: its scan shows 0 units.
+ *
+ * @param services The database and the clock, whose time dates the scan.
+ * @param playerId The player who scans.
+ * @param asteroidId The asteroid to scan.
+ * @returns The stored scan, or `null` when the map shows no such asteroid.
+ */
+export async function scanAsteroidForPlayer(
+  services: Pick<AppServices, 'db' | 'clock'>,
+  playerId: string,
+  asteroidId: string,
+): Promise<AsteroidScanResponse | null> {
+  const { db } = services
+  const [asteroidRow] = await db
+    .select({ id: asteroid.id, remainingUnits: asteroid.remainingUnits })
+    .from(asteroid)
+    .where(and(eq(asteroid.id, asteroidId), isOnMap(db)))
+    .limit(1)
+  if (!asteroidRow) {
+    return null
+  }
+
+  const scannedAt = services.clock.now()
+  const [scanRow] = await db
+    .insert(scannedAsteroids)
+    .values({
+      playerId,
+      asteroidId: asteroidRow.id,
+      remainingUnits: asteroidRow.remainingUnits,
+      scannedAt,
+      updatedAt: scannedAt,
+    })
+    .onConflictDoUpdate({
+      target: [scannedAsteroids.playerId, scannedAsteroids.asteroidId],
+      set: { remainingUnits: asteroidRow.remainingUnits, scannedAt, updatedAt: scannedAt },
+    })
+    .returning({
+      asteroidId: scannedAsteroids.asteroidId,
+      remainingUnits: scannedAsteroids.remainingUnits,
+      scannedAt: scannedAsteroids.scannedAt,
+    })
+
+  return {
+    scanned: true,
+    asteroid_id: scanRow.asteroidId,
+    remaining_units: scanRow.remainingUnits,
+    scanned_at: scanRow.scannedAt.toISOString(),
+  }
 }
 
 /**

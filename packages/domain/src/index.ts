@@ -64,8 +64,11 @@ export {
   assertStationState,
   findBuiltStationBuilding,
   findStationBuilding,
+  replaceMiningOperation,
   stationBuildingLevels,
   stationBuildingStatus,
+  stationRigsAway,
+  withMiningOperation,
   type BuildingUpgrade,
   type ConsumptionRemainders,
   type StationBuildingState,
@@ -89,6 +92,14 @@ export {
   type PendingFactoryJob,
   type RunningFactoryJob,
 } from './station/factory.js'
+export {
+  startFactoryJob,
+  stopFactoryJob,
+  type FactoryJobCommandResult,
+  type FactoryJobOrder,
+  type FactoryJobStartRefusal,
+  type FactoryJobStopRefusal,
+} from './station/production.js'
 export {
   stationRulesFromCatalog,
   type FactoryBlueprint,
@@ -147,6 +158,7 @@ export {
   type MiningReturnReason,
   type MiningRig,
 } from './mining/operation.js'
+export { endDueMiningPhases, type MiningPhaseEnds, type MiningRules } from './mining/phase-ends.js'
 export {
   arriveAtAsteroid,
   completeMining,

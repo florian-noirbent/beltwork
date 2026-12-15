@@ -8,6 +8,7 @@ import {
   stationPowerBalance,
   toQuantity,
   type FactoryJob,
+  type MiningOperation,
   type StationBuildingState,
   type StationRules,
   type StationState,
@@ -41,10 +42,31 @@ function runningFactory(
   return { ...building(buildingType, slotIndex, level), job }
 }
 
+/** A rig away: an operation mining at an asteroid until a day after `START`. */
+function rigAway(index: number): MiningOperation {
+  return {
+    id: `away-${index}`,
+    asteroidId: `asteroid-${index}`,
+    asteroidTemplateId: 'common_chondrite',
+    phase: 'mining',
+    startedAt: START,
+    phaseStartedAt: START,
+    phaseFinishAt: START + 24 * 60 * 60 * 1000,
+    completedAt: null,
+    cargoCapacity: 600,
+    travelMs: 0,
+    quantity: 0,
+    quantityTarget: 600,
+    returnReason: null,
+    estimatedAsteroidRemainingUnits: null,
+    asteroidRemainingUnitsAtLaunch: null,
+  }
+}
+
 function station(
   buildings: readonly StationBuildingState[],
   water: number,
-  miningRigsAway = 0,
+  rigsAway = 0,
 ): StationState {
   return {
     id: 'station-1',
@@ -54,7 +76,7 @@ function station(
     buildings,
     inventory: new Map([['water', toQuantity(water)]]),
     consumptionRemainders: new Map(),
-    miningRigsAway,
+    miningOperations: Array.from({ length: rigsAway }, (_, index) => rigAway(index)),
   }
 }
 

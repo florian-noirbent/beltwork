@@ -60,9 +60,15 @@ documents that match the code matter as much as features.
   ledger account and its commodities at their target stock ([ADR-0009](docs/adr/0009-hub-markets.md)).
   `GET /v1/hubs` shows their stocks and price estimates. Nobody can trade with them yet, and the
   web client does not show them.
+- **Production.** The API starts and stops a factory job in the refinery or the assembler
+  (`PUT` and `DELETE /v1/station/buildings/:buildingId/production`,
+  [ADR-0006](docs/adr/0006-factory-jobs.md)): a blueprint runs continuously or for a batch of
+  cycles, each cycle takes its inputs at its start and adds its outputs at its end, and a factory
+  that lacks inputs or storage waits. The station simulation replays the cycles, so production
+  goes on while the player is away. The web client has no factory panel yet (`P3-06`).
 
-Not built yet: factories and production, the slowdown of factories by power, heat and a lack of
-water, trading with
+Not built yet: the factory screens, the slowdown of factories by power, heat and a lack of water,
+trading with
 credits (trips, freighters, the Trade Dock), delivery contracts and the Aldrin Cycler. The roadmap
 plans each of them.
 
@@ -87,8 +93,8 @@ plans each of them.
   first brings the station to its effective time in one locked transaction, with the pure
   simulation of `packages/domain`, and keeps one wake event (`station.wake.v1`) at its next change
   (`P1-07b`). Domain events are rows of the `domain_events` table, run by an agent that polls
-  every 10 seconds, in the worker process or in the API (`P1-08`). Mining keeps its own events
-  until `P5-09`.
+  every 10 seconds, in the worker process or in the API (`P1-08`). Since `P5-09` mining is part
+  of that simulation too, so a rig comes home with its cargo on any read after its return.
 - API code reads the current time only from `services.clock.now()` (`apps/api/src/clock.ts`). A
   lint rule forbids `Date.now()`, `new Date()` without arguments and the database clock.
 - The server never pushes state: updates reach the browser when a page loads, after a command,

@@ -25,16 +25,16 @@ separate branches, as long as the dependencies listed on the item are already me
 
 ### 1.1 What Exists and Works
 
-| Area             | State                                                                                                                                                                                                                                                                      | Where                                                                                                               |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Auth and session | Guest start, email/password, Google sign-in and linking, signed cookie sessions stored in Postgres.                                                                                                                                                                        | `apps/api/src/routes/auth.routes.ts`, `services/auth.service.ts`, `services/session.service.ts`                     |
-| Station          | One station per player, 10 slots, one building per type. Build is free and instant. Upgrade is free and takes a fixed 60 seconds, finalised by a domain event.                                                                                                             | `apps/api/src/services/station.service.ts`                                                                          |
-| Mining           | Persistent three-phase operation (outbound, mining, returning) with recall, shared asteroid depletion, a haul reserved on the asteroid at launch so that several rigs can work one asteroid (`P5-08`), cargo split by composition and credited to inventory.               | `services/mining.service.ts`, `services/domain-events/handlers/*`                                                   |
-| Deferred events  | `domain_events` table, handler registry, in-process agent that polls every 10 seconds. A per-station lease lock is taken only by the handlers that ask for it (rig returned, upgrade finalize). The rig-arrived and mining-completed handlers lock only the operation row. | `services/domain-events.service.ts`, `services/domain-events-agent.service.ts`, `services/domain-events/handlers/*` |
-| Journal          | Player-facing history with filters and cursor pagination, plus shell banners.                                                                                                                                                                                              | `services/journal.service.ts`, `apps/web/src/pages/JournalPage.tsx`                                                 |
-| Map              | Shared world, asteroid generation script, per-player scan snapshots.                                                                                                                                                                                                       | `services/map.service.ts`, `scripts/generateAsteroids.ts`, `map/placement.ts`                                       |
-| Web client       | Canvas station and map scenes, panel registry per building type, context providers, due-time refresh timers.                                                                                                                                                               | `apps/web/src/pages/**`, `apps/web/src/hooks/useStationState.ts`                                                    |
-| Balancing data   | Resources, buildings, blueprints, asteroid templates, map rules as JSON.                                                                                                                                                                                                   | `gameconfig/*.json`                                                                                                 |
+| Area             | State                                                                                                                                                                                                                                                                                                                | Where                                                                                                               |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Auth and session | Guest start, email/password, Google sign-in and linking, signed cookie sessions stored in Postgres.                                                                                                                                                                                                                  | `apps/api/src/routes/auth.routes.ts`, `services/auth.service.ts`, `services/session.service.ts`                     |
+| Station          | One station per player, 10 slots, one building per type. Build is free and instant. Upgrade is free and takes a fixed 60 seconds, finalised by a domain event.                                                                                                                                                       | `apps/api/src/services/station.service.ts`                                                                          |
+| Mining           | Persistent three-phase operation (outbound, mining, returning) with recall, shared asteroid depletion, a haul reserved on the asteroid at launch so that several rigs can work one asteroid (`P5-08`), cargo split by composition and credited to inventory, settled on request by the station simulation (`P5-09`). | `services/mining.service.ts`, `packages/domain/src/station/terms/mining-phase-end.ts`                               |
+| Deferred events  | `domain_events` table, handler registry, in-process agent that polls every 10 seconds. A per-station lease lock is taken only by the handlers that ask for it (rig returned, upgrade finalize). The rig-arrived and mining-completed handlers lock only the operation row.                                           | `services/domain-events.service.ts`, `services/domain-events-agent.service.ts`, `services/domain-events/handlers/*` |
+| Journal          | Player-facing history with filters and cursor pagination, plus shell banners.                                                                                                                                                                                                                                        | `services/journal.service.ts`, `apps/web/src/pages/JournalPage.tsx`                                                 |
+| Map              | Shared world, asteroid generation script, per-player scan snapshots.                                                                                                                                                                                                                                                 | `services/map.service.ts`, `scripts/generateAsteroids.ts`, `map/placement.ts`                                       |
+| Web client       | Canvas station and map scenes, panel registry per building type, context providers, due-time refresh timers.                                                                                                                                                                                                         | `apps/web/src/pages/**`, `apps/web/src/hooks/useStationState.ts`                                                    |
+| Balancing data   | Resources, buildings, blueprints, asteroid templates, map rules as JSON.                                                                                                                                                                                                                                             | `gameconfig/*.json`                                                                                                 |
 
 Measured baseline: `npm ci` works. API tests pass against a local Postgres (15 test files). `npm run format:check` passes.
 
@@ -1175,6 +1175,7 @@ taken before the station lock would be the reverse of the order in which the exi
   processor claimed (`P1-04`). `station.wake.v1` replaces `station.building.upgrade.finalize.v1`.
   Mining phases are not part of `simulateStation` yet. They keep their own events until `P5-09`,
   which is safe while the worker runs and is the known gap against criterion 23 until then.
+  `P5-09` closed the gap.
 - **As built:** `settleStation(deps, tx, request)` runs the five steps in a caller's transaction
   and `settleStationOfPlayer` opens the transaction, settles, and runs a continuation in it before
   the commit. The use case reaches the database through four ports: the new `StationTransactions`
@@ -1568,6 +1569,29 @@ cycles in memory in time order, so no database event exists per cycle.
   A start places the new job as `pending`. Every command and every handler that changes the
   inventory, a level or a job calls the start pass of `P3-02` (`runStartPass`) before it saves
   (section 6 of the ADR), the rig-returned handler included until `P5-09`.
+- **As built:** the domain commands are `startFactoryJob` and `stopFactoryJob`
+  (`packages/domain/src/station/production.ts`). They return the changed state or a refusal whose
+  code is the API error code: `building_not_found`, `blueprint_not_found`,
+  `blueprint_not_runnable_in_building`, `building_under_construction` (a level 0 building, `P2-02`),
+  `building_level_too_low`, `invalid_batch_count`, and `factory_job_not_found` for a stop. The
+  upper bound on the batch count is config, `global_rules.max_batch_cycles` of `blueprints.json`
+  (1000, `StationRules.maxBatchCycles`), whose schema keeps it within the `integer` range of the
+  `factory_jobs` columns; the body schema only asks for a whole number of at least 1. The start
+  pass is not called by each command: the settle use case runs `runStartPass` after every
+  command (`application/settle-station.ts`), so the build and upgrade commands, and those that
+  replace them, get it too, and the entries it will return from `P3-07` reach the journal. The
+  rig-returned handler needs nothing more: with `P5-09`, which merged first, a rig's return is a
+  term of the simulation that credits the cargo before the start pass of the same instant, so the
+  `startPassOnly` settle that the branch first added after the handler was dropped at the merge.
+  `services/production.service.ts`
+  holds the two use cases. The station snapshot gives each building its `factory_job` (blueprint,
+  status, blocked reason, batch target, completed cycles, start and finish of the running cycle),
+  which `P3-06` reads. `HttpMethod` of the contracts gained `PUT` and `DELETE`. The composite
+  foreign key that would tie `factory_jobs.station_id` to the station of its building was not
+  added, since this item has no migration; the repository already refuses a job row of a building
+  that is not the station's (`P3-03`). `GET /v1/catalog` does not expose `max_batch_cycles`: a
+  field joins the catalog when a client needs it (`P3-05`), and no client orders a batch until
+  `P3-06`, which adds it.
 - **Files:** domain commands, new `routes/production.routes.ts`, contracts.
 - **Acceptance:** Route tests for each error and for offline results: start a job, advance the
   clock 8 hours with the worker stopped, read the station, inventory matches the domain result.
@@ -1606,7 +1630,9 @@ cycles in memory in time order, so no database event exists per cycle.
   stop button. Extract a shared `FactoryPanel`. The panel has one "why is this not at full speed"
   area for criterion 9. It shows the blocked reasons that exist now (`missing_inputs`,
   `storage_full`) and reads a `slowdown_reason` field from the contract (`low_power`, `too_hot`)
-  that stays empty until `P4-06` fills it.
+  that stays empty until `P4-06` fills it. The batch count input is bounded by
+  `global_rules.max_batch_cycles`, which this item adds to `GET /v1/catalog` so that the panel
+  does not repeat the config value (`P3-04`).
 - **Files:** `apps/web/src/pages/station/panels/*`, `features/station/api.ts`,
   `hooks/useStationState.ts`, contracts.
 - **Acceptance:** Component tests for idle, running, blocked, completed, slowed (with a fixture)
@@ -1788,8 +1814,9 @@ is what creates trade.
 - **As built:** The water burn is generic: every built building with `consumes_per_sec` burns
   each resource at its rate in millionths per millisecond (`station/water.ts`), so life support
   burns already and `P4-05` adds only its dry branch. `StationState` gains
-  `consumptionRemainders` (millionths, no zero entries) and `miningRigsAway`, the number of rigs
-  away rather than a flag, which `P5-07` needs for the rig's draw. `waterConsumptionTerm`
+  `consumptionRemainders` (millionths, no zero entries); the rigs away, a number rather than a
+  flag, which `P5-07` needs for the rig's draw, are its mining operations that are not completed
+  (`stationRigsAway`, since the merge with `P5-09`, which put the operations in the aggregate). `waterConsumptionTerm`
   (`terms/water-consumption.ts`, step `level_changes`) burns in its `advance` with
   `consumeContinuously` (`quantity.ts`; the factory floor burns with its unchecked form,
   `consumeCheckedStock`) and reports the dry instant and, over capacity, the fits
@@ -1806,13 +1833,13 @@ is what creates trade.
   the factories keep only the scale, and the reference rules `building-power-keys-match-role`,
   `generators-consume-above-baseline` and `launch-baseline-covers-essential-demand` check the
   roles, the baseline at most the level 1 generation, and the 61 045 W bound. The repository
-  loads and saves each row's `consumption_remainder` and reads `miningRigsAway` as the count of
-  open mining operations; it refuses to save a different count. The launch refusal
+  loads and saves each row's `consumption_remainder`. The launch refusal
   `insufficient_power` (`409`) comes after `storage_full`. A station without a reactor generates
   nothing, so until the starter station of `P2-07` a new player builds a reactor before the first
   launch, as they build storage; the API tests do (`buildLaunchSupport` and `seedMiningStation`).
-  The mining handlers settle again after their work, so the wake row follows the instants a cargo
-  moves. The web asteroid panel names the cause of the refusal. Tests:
+  A rig's return credits its cargo inside the simulation (`P5-09`), so the settle that brings it
+  home writes the wake row at the dry and fits instants that the cargo moves, with no second
+  settle. The web asteroid panel names the cause of the refusal. Tests:
   `station/power.test.ts` (rows a to g of example 1 and the breakpoints), `station/water.test.ts`
   (examples 2 and 3), the property tests (burn split invariance, the closed fits formula,
   conservation with the burn), `apps/api/src/game-config-power.test.ts` against the real config,
@@ -2006,6 +2033,33 @@ multiplies its importance.
   place that outlives the event, on the operation.
 - **Files:** `packages/domain/src/station/state.ts` (operations join the aggregate), a mining term
   in `station/terms/` with its entry in `station-terms.ts`, `packages/domain/src/mining`, `application/settle-station.ts`, the three mining handlers, registry.
+- **As built:** `StationState` holds the station's active operations in launch order
+  (`miningOperations`, with `withMiningOperation` and `replaceMiningOperation`), each with its
+  asteroid's template and its `returnReason`, now a column of `mining_operations` (migration
+  `0017_mining_settle`, which copies the reason of each queued return event). The term
+  `miningPhaseEndTerm` (step `arrivals`, beside the factory cycle ends) calls
+  `endDueMiningPhases` of the new `mining/phase-ends.ts`, which applies every due phase end of an
+  operation at its own `phaseFinishAt` and adds the cargo of a rig that comes home; its journal
+  entries join `StationJournalEntry`. `StationRules` gains `mining` (the rig and the asteroid
+  compositions), so `stationRulesFromCatalog` takes the rig. The station repository loads the
+  active operations with the station and saves the changed and new ones. The launch and the recall
+  are station commands: `settleStation` takes a `prepareCommand` that reads and locks the asteroid
+  after the simulation, and the command writes the asteroid units it moved after the save. The
+  three mining handlers are replaced by one handler that settles at the event's `due_at` and
+  deletes the row; the launch, the recall and the phase ends insert no event, and the station's
+  wake row follows the next phase end. `lockMiningOperationRow` is gone. Two gaps of `P5-08` are
+  closed: a recall first settles the station, so a rig whose arrival is overdue is recalled while
+  mining with the units it mined; and `GET /v1/map` keeps listing a depleted asteroid while an
+  operation that has not completed targets it (new partial index
+  `mining_operations_active_asteroid_idx`), so the asteroid and the rig drawn over it no longer
+  vanish for the trip that emptied it. The scan follows the same rule (`isOnMap` of
+  `map.service.ts`, which now also holds the scan, `scanAsteroidForPlayer`): a depleted asteroid
+  that the map lists can be scanned and shows 0 units, where the route answered `404` before.
+  Tests: `station/simulate-mining.test.ts`,
+  `mining/phase-ends.test.ts`, two new properties in `simulate.property.test.ts` (every rig comes
+  home with its whole haul; split invariance with mining and an upgrade in one interval),
+  `services/mining-settle.test.ts` (worker stopped and running, overdue recall, old event, map, scan),
+  repository tests for the operations, and the migration test.
 - **Acceptance:** Integration test with the worker stopped for the whole trip: launch, advance the
   clock past the return time, read the station, and the cargo is in inventory with journal entries
   at the phase times. The same test with the worker running gives the same inventory and journal.

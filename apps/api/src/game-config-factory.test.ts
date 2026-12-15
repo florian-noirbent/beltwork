@@ -53,10 +53,16 @@ describe('factory rules on the repository config', () => {
     expect(rules.factoryBuildings.get('assembler')?.efficiency).toBeNull()
   })
 
+  it('takes the largest batch from global_rules.max_batch_cycles', () => {
+    expect(rules.maxBatchCycles).toBe(catalog.config.blueprints.global_rules.max_batch_cycles)
+    expect(rules.maxBatchCycles).toBe(1000)
+  })
+
   it('refuses a config in which a building that runs a blueprint does not scale the speed stat', () => {
-    const { blueprints, buildings, resources } = catalog.config
+    const { asteroids, blueprints, buildings, resources } = catalog.config
     const withoutSpeed = {
       config: {
+        asteroids,
         blueprints,
         resources,
         buildings: {
@@ -67,7 +73,7 @@ describe('factory rules on the repository config', () => {
         },
       },
     }
-    expect(() => stationRulesFromCatalog(withoutSpeed)).toThrow(
+    expect(() => stationRulesFromCatalog(withoutSpeed, rules.mining.rig)).toThrow(
       /assembler runs blueprints but does not scale production_speed_multiplier/,
     )
   })
@@ -78,6 +84,7 @@ describe('factory rules on the repository config', () => {
       id: 'station-1',
       playerId: 'player-1',
       position: { x: 0, y: 0 },
+      miningOperations: [],
       lastSimulatedAt: start,
       buildings: [
         {
@@ -106,7 +113,6 @@ describe('factory rules on the repository config', () => {
       ],
       inventory: new Map([['metals', toQuantity(45)]]),
       consumptionRemainders: new Map(),
-      miningRigsAway: 0,
     }
     const started = runStartPass(placed, rules).state
     const blockedAt = Date.parse('2027-01-04T10:03:11.328Z')

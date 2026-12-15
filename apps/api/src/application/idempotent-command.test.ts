@@ -35,11 +35,11 @@ function emptyStation(): StationState {
     id: 'station-1',
     playerId: 'player-1',
     position: { x: 0, y: 0 },
+    miningOperations: [],
     lastSimulatedAt: T0,
     buildings: [],
     inventory: new Map(),
     consumptionRemainders: new Map(),
-    miningRigsAway: 0,
   }
 }
 

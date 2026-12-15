@@ -168,20 +168,34 @@ describe('power and water on a mining launch', () => {
       )
       await db.delete(stationInventory).where(waterRow)
 
-      // The launch settles the station: it is dry, so nothing wakes it.
+      // The launch settles the station: it is dry, so only the rig's arrival wakes it.
       expect((await launch(app, pilot, asteroidId)).statusCode).toBe(200)
-      expect(await db.select().from(domainEvents).where(wakeRow)).toEqual([])
+      const [launched] = await db
+        .select({ phaseFinishAt: miningOperations.phaseFinishAt })
+        .from(miningOperations)
+        .where(eq(miningOperations.stationId, pilot.station.id))
+      expect(
+        (await db.select({ dueAt: domainEvents.dueAt }).from(domainEvents).where(wakeRow)).map(
+          (row) => row.dueAt.getTime(),
+        ),
+      ).toEqual([launched?.phaseFinishAt?.getTime()])
 
-      // Arrival, end of mining, return: the trip ends within 21 minutes.
-      for (const step of [600_000, 600_000, 60_000]) {
-        clock.advance(step)
+      // Arrival, end of mining, return: the trip ends within 10 minutes, and its 45 units of water
+      // last 15 minutes from the return on. Each run settles at the due time of the wake row, which
+      // then moves to the next phase end, so the worker runs until the rig is home.
+      clock.advance(600_000)
+      const completedOperation = async () => {
+        const [row] = await db
+          .select({ completedAt: miningOperations.completedAt })
+          .from(miningOperations)
+          .where(eq(miningOperations.stationId, pilot.station.id))
+        return row
+      }
+      for (let run = 0; run < 5 && !(await completedOperation())?.completedAt; run += 1) {
         await processDueDomainEventsOnce(services)
       }
 
-      const [operation] = await db
-        .select({ completedAt: miningOperations.completedAt })
-        .from(miningOperations)
-        .where(eq(miningOperations.stationId, pilot.station.id))
+      const operation = await completedOperation()
       const [water] = await db
         .select({ amount: stationInventory.amount })
         .from(stationInventory)

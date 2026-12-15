@@ -6,6 +6,7 @@ import {
   stationBuilding,
   storageBuilding,
 } from '../test-support/factory-jobs.js'
+import { rigsAwayOperations } from '../test-support/mining-operations.js'
 import { quantityMap } from '../test-support/quantity-map.js'
 import { testStationRules as rules } from '../test-support/station-rules.js'
 import { factoryCycleParameters } from './factory.js'
@@ -27,7 +28,7 @@ const START = Date.UTC(2027, 0, 1, 10)
 function station(
   buildings: readonly StationBuildingState[],
   inventory: Record<string, number>,
-  miningRigsAway = 0,
+  rigsAway = 0,
 ): StationState {
   return {
     id: 'station-1',
@@ -37,7 +38,7 @@ function station(
     buildings,
     inventory: quantityMap(Object.entries(inventory)),
     consumptionRemainders: new Map(),
-    miningRigsAway,
+    miningOperations: rigsAwayOperations(rigsAway, START),
   }
 }
 
@@ -269,7 +270,9 @@ describe('isLaunchUnderpowered (D34, ADR-0007, section 10)', () => {
     expect(stationPowerBalance(dry, rules).generationW).toBe(80_000)
     expect(essentialDemandWithNewRigW(dry, rules)).toBe(15_000 + 46_045)
     expect(isLaunchUnderpowered(dry, rules)).toBe(false)
-    expect(isLaunchUnderpowered({ ...dry, miningRigsAway: 1 }, rules)).toBe(false)
+    expect(
+      isLaunchUnderpowered({ ...dry, miningOperations: rigsAwayOperations(1, START) }, rules),
+    ).toBe(false)
   })
 
   it('refuses a launch when generation is below the essential demand', () => {

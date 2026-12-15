@@ -2,6 +2,11 @@ import type { BuildingLevels } from '../construction/prerequisites.js'
 import type { BuildingStatus } from '../construction/queue.js'
 import { DomainError } from '../errors.js'
 import type { Point } from '../geometry/point.js'
+import {
+  assertMiningOperation,
+  isMiningOperationActive,
+  type MiningOperation,
+} from '../mining/operation.js'
 import { isQuantity, MILLIONTHS_PER_UNIT, type Quantity } from '../quantity.js'
 import { assertFactoryJob, type FactoryJob } from './factory.js'
 
@@ -61,12 +66,8 @@ export type ConsumptionRemainders = ReadonlyMap<string, number>
 /**
  * The station aggregate (ADR-0003): every station-owned value that the settle sequence loads,
  * simulates, changes by a command and saves, in one immutable value. The station's timers are the
- * upgrades of its buildings and the cycles of its factory jobs, and its continuous change is the
- * consumption of ADR-0007, section 6.
- *
- * Mining operations are station-owned rows as well, but they are not part of the aggregate yet:
- * their deferred events change them until mining joins the simulation (roadmap item `P5-09`). The
- * aggregate holds only how many rigs are away, which the power rules read (ADR-0007, section 2).
+ * upgrades of its buildings, the cycles of its factory jobs and the phases of its mining
+ * operations, and its continuous change is the consumption of ADR-0007, section 6.
  *
  * A rule never changes a state in place. It returns a new one, so the caller still holds the state
  * it loaded and the repository can save only what differs between the two.
@@ -90,13 +91,74 @@ export interface StationState {
   /** Consumption remainders of the resources the station burns, in millionths of a unit. */
   readonly consumptionRemainders: ConsumptionRemainders
   /**
-   * Rigs of the station that are away, from their launch to their return, recall included: its
-   * mining operations that are not completed. A whole number of at least 0. The rig dock is active
-   * while it is above 0 (ADR-0007, section 2). The repository reads it from the mining operations,
-   * and no rule of the simulation changes it until mining joins the simulation (roadmap item
-   * `P5-09`).
+   * The station's mining operations that were active when it was loaded, and those a command
+   * launched since, in ascending order of launch instant and then of id. An operation that
+   * completes in the simulation or by a recall stays here, with its `completedAt`, until the state
+   * is saved; the next load leaves it out. The asteroid rows are not part of the aggregate: only
+   * the launch and the recall change them, as commands (ADR-0010).
    */
-  readonly miningRigsAway: number
+  readonly miningOperations: readonly MiningOperation[]
+}
+
+/**
+ * The rigs of a station that are away, from their launch to their return, recall included: its
+ * mining operations that are not completed. The rig dock is active while it is above 0 (ADR-0007,
+ * section 2), and a launch needs a free rig slot.
+ *
+ * @param state A station.
+ * @returns A whole number of at least 0.
+ */
+export function stationRigsAway(state: StationState): number {
+  let away = 0
+  for (const operation of state.miningOperations) {
+    if (isMiningOperationActive(operation)) {
+      away += 1
+    }
+  }
+  return away
+}
+
+/**
+ * The station with a newly launched operation, in its place in launch order.
+ *
+ * @param state A station.
+ * @param operation The new operation. Its id must not be one of the station's.
+ * @returns The new state.
+ */
+export function withMiningOperation(state: StationState, operation: MiningOperation): StationState {
+  const miningOperations = [...state.miningOperations, operation].sort(compareMiningOperations)
+  return { ...state, miningOperations }
+}
+
+/**
+ * The station with one of its operations replaced by a later state of it.
+ *
+ * @param state A station.
+ * @param operation The operation, with the id of one of the station's.
+ * @returns The new state.
+ * @throws DomainError `invalid_station_state` when the station has no operation with that id.
+ */
+export function replaceMiningOperation(
+  state: StationState,
+  operation: MiningOperation,
+): StationState {
+  if (!state.miningOperations.some((existing) => existing.id === operation.id)) {
+    throw invalidState(`the station has no mining operation ${operation.id}`)
+  }
+  return {
+    ...state,
+    miningOperations: state.miningOperations.map((existing) =>
+      existing.id === operation.id ? operation : existing,
+    ),
+  }
+}
+
+/** Launch order: launch instant, then id. */
+function compareMiningOperations(left: MiningOperation, right: MiningOperation): number {
+  if (left.startedAt !== right.startedAt) {
+    return left.startedAt - right.startedAt
+  }
+  return left.id < right.id ? -1 : left.id > right.id ? 1 : 0
 }
 
 /**
@@ -208,13 +270,15 @@ function assertBuilding(building: StationBuildingState): void {
  * whole level of at least 0; a building at level 0 is under construction (it has a running
  * construction) and has no factory job; every inventory amount is a `Quantity`, a whole number of at least
  * zero within the safe integer range; every consumption remainder is a whole number of millionths
- * from 1 to 999 999 of a resource the inventory has a row for; `miningRigsAway` is a whole number
- * of at least 0; every factory job meets the invariants of
+ * from 1 to 999 999 of a resource the inventory has a row for; every factory job meets the invariants of
  * `assertFactoryJob` (whole counts, a batch target not passed, remainders from 0 to 999, a running
- * cycle of whole milliseconds, a known blocked reason, and no `pending` job).
+ * cycle of whole milliseconds, a known blocked reason, and no `pending` job); every mining
+ * operation meets the invariants of `assertMiningOperation`, and the operations have distinct ids
+ * and are in ascending launch order (launch instant, then id).
  *
  * @param state The state to check.
- * @throws DomainError `invalid_station_state` naming the first invariant that does not hold.
+ * @throws DomainError `invalid_station_state` naming the first invariant that does not hold, or
+ *   `invalid_mining_operation` for an operation that breaks one of its own.
  */
 export function assertStationState(state: StationState): void {
   assertInstant(state.lastSimulatedAt, 'lastSimulatedAt')
@@ -261,9 +325,14 @@ export function assertStationState(state: StationState): void {
     }
   }
 
-  if (!Number.isSafeInteger(state.miningRigsAway) || state.miningRigsAway < 0) {
-    throw invalidState(
-      `miningRigsAway must be a whole number of at least 0, got ${String(state.miningRigsAway)}`,
-    )
+  let previous: MiningOperation | null = null
+  for (const operation of state.miningOperations) {
+    assertMiningOperation(operation)
+    if (previous !== null && compareMiningOperations(previous, operation) >= 0) {
+      throw invalidState(
+        `mining operations must be in ascending launch order with distinct ids, ${operation.id} follows ${previous.id}`,
+      )
+    }
+    previous = operation
   }
 }

@@ -4,12 +4,10 @@ import type {
   JournalEventsResponse,
   JournalImportance,
 } from '@beltwork/contracts'
-import type { GameCatalog } from '@beltwork/game-config'
 import { and, desc, eq, gte, inArray, lt, or } from 'drizzle-orm'
 import type { Tx } from '../db/client.js'
 import { playerJournalEntries, stations } from '../db/schema.js'
 import type { AppServices } from '../types/api.js'
-import { resolveResourceDisplayName } from '../application/catalog-names.js'
 
 export const PLAYER_JOURNAL_PAGE_SIZE = 20
 export type JournalEventsCursor = {
@@ -192,35 +190,4 @@ export async function createPlayerJournalEntry(
     occurredAt: input.occurredAt,
     metadataJson: input.metadataJson ?? {},
   })
-}
-
-/**
- * Formats resource amounts as `Name xAmount` segments, sorted by name, skipping empty amounts.
- *
- * @param catalog Game catalog, for display names.
- * @param resources Pairs of resource id and amount.
- * @returns Comma-separated list, such as `Metals x12, Water x3`.
- */
-export function formatJournalResourceList(
-  catalog: GameCatalog,
-  resources: Iterable<[string, number]>,
-): string {
-  const segments = [...resources]
-    .filter(([, amount]) => amount > 0)
-    .map(([resourceKey, amount]) => ({
-      resourceKey,
-      resourceName: resolveResourceDisplayName(catalog, resourceKey),
-      amount,
-    }))
-    .sort((left, right) => {
-      const nameCompare = left.resourceName.localeCompare(right.resourceName)
-      if (nameCompare !== 0) {
-        return nameCompare
-      }
-
-      return left.resourceKey.localeCompare(right.resourceKey)
-    })
-    .map((resource) => `${resource.resourceName} x${resource.amount}`)
-
-  return segments.join(', ')
 }

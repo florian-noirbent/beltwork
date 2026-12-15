@@ -30,9 +30,10 @@ import {
  * only the two commands read it, under its row lock: the launch takes
  * `min(cargo capacity, units left)` off it, and a recall gives back the part not yet mined. The
  * phase-ending transitions (`arriveAtAsteroid`, `completeMining`, `returnHome`) read only the
- * operation and the rig, so their outcome does not depend on when, or in which order, they are
- * applied. They apply at the end of a phase, `miningPhaseEndsAt`, which is the `due_at` of the
- * phase's event today and becomes the instant of a station term in roadmap item `P5-09`.
+ * operation, the rig and the composition of the asteroid's template, which never changes, so
+ * their outcome does not depend on when, or in which order, they are applied. They apply at the
+ * end of a phase, `miningPhaseEndsAt`: the mining term of the station simulation applies them
+ * there, through `endDueMiningPhases` (roadmap item `P5-09`), at whichever settle comes first.
  */
 
 /** Positions and rig of one operation: what its flight time depends on. */
@@ -70,11 +71,6 @@ export interface MiningTransition {
    * launch and a recall move units.
    */
   readonly asteroidChange: AsteroidUnitsChange | null
-  /**
-   * Why the rig flies home, when the transition sent it home by itself. `null` otherwise, and
-   * after a recall. The caller passes it on to `returnHome`.
-   */
-  readonly returnReason: MiningReturnReason | null
   /** Units to credit to the station's inventory, per resource key. Empty but for `returnHome`. */
   readonly cargo: ReadonlyMap<string, Quantity>
 }
@@ -100,6 +96,8 @@ export type MiningLaunchResult =
 /** The asteroid a launch aims at, as the caller read it under its row lock. */
 export interface MiningLaunchTarget {
   readonly id: string
+  /** Template of the asteroid, which the operation keeps for the composition of its cargo. */
+  readonly templateId: string
   readonly position: Point
   /** Units on the asteroid that no operation holds. */
   readonly remainingUnits: number
@@ -175,13 +173,15 @@ function assertPhase(operation: MiningOperation, phase: MiningPhase, transition:
 }
 
 /**
- * The operation flying home from `at` for `durationMs`, holding `quantity` units, all mined.
+ * The operation flying home from `at` for `durationMs`, holding `quantity` units, all mined, for
+ * `returnReason` (`null` after a recall).
  */
 function flyingHome(
   operation: MiningOperation,
   at: number,
   durationMs: number,
   quantity: number,
+  returnReason: MiningReturnReason | null,
 ): MiningOperation {
   return {
     ...operation,
@@ -190,6 +190,7 @@ function flyingHome(
     quantityTarget: quantity,
     phaseStartedAt: at,
     phaseFinishAt: at + durationMs,
+    returnReason,
   }
 }
 
@@ -201,7 +202,6 @@ function transition(
     operation,
     journal: changes.journal ?? [],
     asteroidChange: changes.asteroidChange ?? null,
-    returnReason: changes.returnReason ?? null,
     cargo: changes.cargo ?? NO_CARGO,
   }
 }
@@ -266,6 +266,7 @@ export function launchMiningOperation(input: MiningLaunchInput): MiningLaunchRes
   const operation: MiningOperation = {
     id: input.id,
     asteroidId: input.asteroid.id,
+    asteroidTemplateId: input.asteroid.templateId,
     phase: 'flying_to_destination',
     startedAt: input.at,
     phaseStartedAt: input.at,
@@ -275,6 +276,7 @@ export function launchMiningOperation(input: MiningLaunchInput): MiningLaunchRes
     travelMs,
     quantity: 0,
     quantityTarget: reserved,
+    returnReason: null,
     estimatedAsteroidRemainingUnits: input.estimatedAsteroidRemainingUnits,
     asteroidRemainingUnitsAtLaunch: remainingUnits,
   }
@@ -317,10 +319,10 @@ export function arriveAtAsteroid(
   })
 
   if (operation.quantityTarget <= 0) {
-    return transition(flyingHome(operation, at, operation.travelMs, operation.quantity), {
-      journal: [journalEntry('depleted_destination')],
-      returnReason: 'destination_depleted',
-    })
+    return transition(
+      flyingHome(operation, at, operation.travelMs, operation.quantity, 'destination_depleted'),
+      { journal: [journalEntry('depleted_destination')] },
+    )
   }
 
   return transition(
@@ -336,33 +338,37 @@ export function arriveAtAsteroid(
 
 /**
  * Ends the mining phase at `at`: the rig has mined its whole haul and flies home for the one-way
- * flight time. The return reason is `asteroid_depleted` when its launch reserved the asteroid's
- * last units, and `cargo_full` otherwise.
+ * flight time. The operation keeps the return reason: `asteroid_depleted` when its launch reserved
+ * the asteroid's last units, and `cargo_full` otherwise.
  *
  * @param operation An active operation in phase `mining`.
  * @param at Instant the mining ends.
- * @returns The operation flying home with its haul and the return reason.
+ * @returns The operation flying home with its haul and its return reason.
  * @throws DomainError `invalid_mining_operation` for an operation in another phase.
  */
 export function completeMining(operation: MiningOperation, at: number): MiningTransition {
   assertPhase(operation, 'mining', 'completeMining')
 
-  return transition(flyingHome(operation, at, operation.travelMs, operation.quantityTarget), {
-    returnReason:
+  return transition(
+    flyingHome(
+      operation,
+      at,
+      operation.travelMs,
+      operation.quantityTarget,
       operation.asteroidRemainingUnitsAtLaunch === 0 ? 'asteroid_depleted' : 'cargo_full',
-  })
+    ),
+  )
 }
 
 /**
  * Ends the flight home at `at`: the operation completes and its cargo is split into resources by
- * the asteroid's composition (`allocateResourceBreakdown`), to be credited to the station.
+ * the asteroid's composition (`allocateResourceBreakdown`), to be credited to the station. The
+ * journal entry carries the operation's `returnReason`.
  *
  * @param operation An active operation in phase `returning`.
  * @param at Instant the rig is home.
- * @param composition Composition of the asteroid's template, or `null` when the asteroid or its
- *   template is gone, in which case the cargo is lost.
- * @param returnReason Why the rig flew home, as the transition that sent it home gave it, or
- *   `null` after a recall. It goes to the journal entry only.
+ * @param composition Composition of the asteroid's template, or `null` when the config no longer
+ *   has the template, in which case the cargo is lost.
  * @returns The completed operation, the cargo, and a `mining_rig_returned` entry when the cargo
  *   is not empty.
  * @throws DomainError `invalid_mining_operation` for an operation in another phase.
@@ -371,7 +377,6 @@ export function returnHome(
   operation: MiningOperation,
   at: number,
   composition: Readonly<Record<string, number>> | null,
-  returnReason: MiningReturnReason | null,
 ): MiningTransition {
   assertPhase(operation, 'returning', 'returnHome')
 
@@ -392,7 +397,7 @@ export function returnHome(
                 occurredAt: at,
                 operationId: operation.id,
                 asteroidId: operation.asteroidId,
-                returnReason,
+                returnReason: operation.returnReason,
                 cargo,
               },
             ],
@@ -471,7 +476,7 @@ export function recallMiningOperation(
     )
     return {
       ok: true,
-      transition: transition(flyingHome(operation, at, operation.travelMs, mined), {
+      transition: transition(flyingHome(operation, at, operation.travelMs, mined, null), {
         asteroidChange: release(operation.quantityTarget - mined, input.asteroidRemainingUnits),
       }),
     }
@@ -486,7 +491,7 @@ export function recallMiningOperation(
       ok: true,
       transition: transition(
         {
-          ...flyingHome(operation, at, 0, operation.quantity),
+          ...flyingHome(operation, at, 0, operation.quantity, null),
           completedAt: at,
         },
         { asteroidChange },
@@ -501,7 +506,7 @@ export function recallMiningOperation(
   return {
     ok: true,
     transition: transition(
-      flyingHome(operation, at, Math.min(elapsedMs, outboundMs), operation.quantity),
+      flyingHome(operation, at, Math.min(elapsedMs, outboundMs), operation.quantity, null),
       { asteroidChange },
     ),
   }

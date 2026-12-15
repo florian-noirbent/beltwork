@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { toQuantity, type Quantity } from '../quantity.js'
 import { expectDomainError } from '../test-support/expect-domain-error.js'
 import { blockedJob } from '../test-support/factory-jobs.js'
+import { rigsAwayOperations } from '../test-support/mining-operations.js'
 import {
   assertStationState,
   findBuiltStationBuilding,
   findStationBuilding,
   stationBuildingLevels,
   stationBuildingStatus,
+  stationRigsAway,
   type StationBuildingState,
   type StationState,
 } from './state.js'
@@ -34,6 +36,7 @@ const station: StationState = {
   id: 'station-1',
   playerId: 'player-1',
   position: { x: 10, y: -20 },
+  miningOperations: [],
   lastSimulatedAt: 500,
   buildings: [docks, refinery],
   inventory: new Map([
@@ -41,7 +44,6 @@ const station: StationState = {
     ['water', toQuantity(0)],
   ]),
   consumptionRemainders: new Map(),
-  miningRigsAway: 0,
 }
 
 /** The fixture with some fields replaced. */
@@ -105,6 +107,19 @@ describe('findBuiltStationBuilding', () => {
   })
 })
 
+describe('stationRigsAway', () => {
+  it('counts the mining operations that are not completed', () => {
+    const [first, second] = rigsAwayOperations(2, 0)
+    if (first === undefined || second === undefined) {
+      throw new Error('two operations expected')
+    }
+    expect(stationRigsAway(withState({}))).toBe(0)
+    expect(stationRigsAway(withState({ miningOperations: [first, second] }))).toBe(2)
+    const home = { ...second, phase: 'returning' as const, completedAt: 1_000 }
+    expect(stationRigsAway(withState({ miningOperations: [first, home] }))).toBe(1)
+  })
+})
+
 describe('assertStationState', () => {
   it('accepts a valid station, also one with no building and no inventory', () => {
     expect(() => assertStationState(station)).not.toThrow()
@@ -115,9 +130,7 @@ describe('assertStationState', () => {
       assertStationState(withState({ buildings: [], inventory: new Map() })),
     ).not.toThrow()
     expect(() =>
-      assertStationState(
-        withState({ consumptionRemainders: new Map([['water', 999_999]]), miningRigsAway: 2 }),
-      ),
+      assertStationState(withState({ consumptionRemainders: new Map([['water', 999_999]]) })),
     ).not.toThrow()
   })
 
@@ -162,8 +175,6 @@ describe('assertStationState', () => {
       withState({ consumptionRemainders: new Map([['water', 1_000_000]]) }),
     ],
     ['a fractional remainder', withState({ consumptionRemainders: new Map([['water', 1.5]]) })],
-    ['a negative count of rigs away', withState({ miningRigsAway: -1 })],
-    ['a fractional count of rigs away', withState({ miningRigsAway: 0.5 })],
   ])('refuses %s with invalid_station_state', (_name, state) => {
     expectDomainError(() => assertStationState(state), 'invalid_station_state')
   })

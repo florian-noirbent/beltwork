@@ -36,6 +36,12 @@ export const blueprintDefinitionSchema = z.strictObject({
 })
 
 /**
+ * Largest value of a PostgreSQL `integer` (`int4`), the type of the cycle counts of
+ * `factory_jobs` (`target_cycles`, `cycles_completed`).
+ */
+export const MAX_INT4 = 2_147_483_647
+
+/**
  * Production rules that apply to every blueprint (ADR-0006). The player chooses continuous or
  * batch mode when starting a job, so a blueprint has no mode of its own.
  */
@@ -47,6 +53,12 @@ export const blueprintGlobalRulesSchema = z.strictObject({
    * not scale it has an output efficiency of 1.
    */
   efficiency_scaling_stat: idSchema,
+  /**
+   * Largest number of cycles a player may order for one batch job (ADR-0006, section 4). The
+   * production command refuses a larger batch. It is at most `MAX_INT4`, so that every batch
+   * target fits the `factory_jobs` columns.
+   */
+  max_batch_cycles: positiveIntSchema.max(MAX_INT4),
   /** The cycle duration formula of ADR-0006, section 2, as text. Descriptive. */
   duration_formula: formulaTextSchema,
 })

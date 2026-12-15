@@ -298,6 +298,7 @@ export const miningOperations = pgTable(
     quantityTarget: integer('quantity_target').default(0).notNull(),
     estimatedAsteroidRemainingUnits: integer('estimated_asteroid_remaining_units'),
     asteroidRemainingUnitsAtLaunch: integer('asteroid_remaining_units_at_launch'),
+    returnReason: text('return_reason'),
     rigPower: integer('rig_power').default(1).notNull(),
     distanceMultiplier: numeric('distance_multiplier', { precision: 12, scale: 6 })
       .default('1')
@@ -311,6 +312,9 @@ export const miningOperations = pgTable(
     index('mining_operations_completed_at_idx').on(table.completedAt),
     index('mining_operations_due_at_idx').on(table.dueAt),
     index('mining_operations_status_completed_idx').on(table.status, table.completedAt),
+    index('mining_operations_active_asteroid_idx')
+      .on(table.asteroidId)
+      .where(sql`${table.completedAt} is null`),
     uniqueIndex('mining_operations_idempotency_key_unique_idx')
       .on(table.idempotencyKey)
       .where(sql`${table.idempotencyKey} is not null`),
@@ -321,6 +325,10 @@ export const miningOperations = pgTable(
     check(
       'mining_operations_quantity_le_target_chk',
       sql`${table.quantity} <= ${table.quantityTarget}`,
+    ),
+    check(
+      'mining_operations_return_reason_chk',
+      sql`${table.returnReason} is null or (${table.status} = 'returning' and ${table.returnReason} in ('cargo_full', 'asteroid_depleted', 'destination_occupied', 'destination_depleted'))`,
     ),
   ],
 )
