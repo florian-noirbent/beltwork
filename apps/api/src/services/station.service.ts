@@ -11,6 +11,7 @@ import {
   findPointWithFallback,
   stationSpawnRules,
   travelDurationMs,
+  upgradeStationBuilding,
   type BuildOrder,
   type StationState,
 } from '@beltwork/domain'
@@ -41,7 +42,6 @@ import type { MiningDockRigConfig } from './mining-config.service.js'
 import { idempotentSettleDeps } from './station-settlement.js'
 
 const STATION_SPAWN_MAX_ATTEMPTS = 5_000
-export const BUILDING_UPGRADE_DURATION_MS = 60_000
 /**
  * Event that completed one upgrade before the settle sequence existed. No code schedules it any
  * more: an upgrade completes in the station simulation, and the station's wake event
@@ -61,7 +61,9 @@ export class StationBuildError extends ApiError<
   | 'construction_queue_full'
   | 'insufficient_resources'
   | 'building_not_found'
+  | 'building_under_construction'
   | 'building_already_upgrading'
+  | 'max_level_reached'
 > {}
 
 type CreateStationBuildingInput = {
@@ -377,6 +379,7 @@ export async function readStationSnapshot(
 ): Promise<StationSnapshotResponse> {
   return toStationSnapshot(station, {
     buildableBuildings: buildableBuildings(services),
+    buildingDefinitions: services.catalog.buildingsById,
     miningDockRig: services.miningDockRig,
     activeMiningOperations: await readActiveMiningOperations(tx, station, services.miningDockRig),
   })
@@ -448,35 +451,23 @@ function buildCommand(order: BuildOrder): StationCommand {
 }
 
 /**
- * The upgrade command under the current temporary rules (`docs/architecture.md`, section 4.4):
- * the building belongs to the station and has no running upgrade, and its upgrade starts at the
- * settle instant and finishes `BUILDING_UPGRADE_DURATION_MS` later. A building under construction
- * keeps its construction in the same timer, so it is refused with `building_already_upgrading`
- * until it reaches level 1. The upgrade charges no cost and ignores the construction queue. An
- * upgrade that finished by the settle instant has completed in step 3, so the building may be
- * upgraded again at once.
- * Roadmap item `P2-04` replaces it with the construction rules of the domain.
+ * The upgrade command: `upgradeStationBuilding` of the domain at the settle instant (ADR-0005),
+ * with the definitions of every building of the catalog, so a building whose type is no longer
+ * `enabled` can still be upgraded. A refusal is thrown as a `StationBuildError` with its code, and
+ * the settle rolls back with it. An upgrade or a construction that finished by the settle instant
+ * has completed in the simulation step of the settle, so the building may be upgraded at once.
  *
+ * @param services Application services, for the catalog.
  * @param buildingId Building to upgrade.
  * @returns The command.
  */
-function upgradeCommand(buildingId: string): StationCommand {
+function upgradeCommand(services: AppServices, buildingId: string): StationCommand {
   return (state, at) => {
-    const building = state.buildings.find((existing) => existing.id === buildingId)
-    if (!building) {
-      throw new StationBuildError('building_not_found')
+    const result = upgradeStationBuilding(state, at, buildingId, services.catalog.buildingsById)
+    if (!result.ok) {
+      throw new StationBuildError(result.refusal.code)
     }
-    if (building.upgrade) {
-      throw new StationBuildError('building_already_upgrading')
-    }
-
-    const upgrade = { startedAt: at, finishAt: at + BUILDING_UPGRADE_DURATION_MS }
-    return {
-      ...state,
-      buildings: state.buildings.map((existing) =>
-        existing.id === buildingId ? { ...existing, upgrade } : existing,
-      ),
-    }
+    return result.state
   }
 }
 
@@ -537,16 +528,19 @@ export async function createStationBuildingForPlayer(
 /**
  * Starts the upgrade of a building of the player's station
  * (`PATCH /v1/station/buildings/:buildingId`): settles the station and applies `upgradeCommand`
- * in one transaction. The settle moves the station's wake row to the upgrade's finish, unless
- * another change comes first.
+ * in one transaction, under the station lock, so two upgrades of one station run one after the
+ * other and the second sees the debit and the running job of the first. The cost of the next
+ * level leaves the inventory, and the settle moves the station's wake row to the upgrade's
+ * finish, unless another change comes first.
  *
  * @param services Application services.
  * @param playerId Owner of the station.
  * @param input Building to upgrade.
  * @param idempotency The idempotency key of the request, or `null` (`settleAndSnapshot`).
  * @returns The snapshot after the upgrade started, or the stored one of the key's first request.
- * @throws StationBuildError for a building that is not the station's, one that is upgrading, or a
- *   player without a station.
+ * @throws StationBuildError for a building that is not the station's, one under construction or
+ *   upgrading, one at its `max_level`, an unmet prerequisite, a running construction or upgrade of
+ *   another building, a station that does not hold the cost, or a player without a station.
  */
 export async function upgradeStationBuildingForPlayer(
   services: AppServices,
@@ -561,7 +555,7 @@ export async function upgradeStationBuildingForPlayer(
   const snapshot = await settleAndSnapshot(
     services,
     playerId,
-    upgradeCommand(input.buildingId),
+    upgradeCommand(services, input.buildingId),
     idempotency,
   )
   if (!snapshot) {

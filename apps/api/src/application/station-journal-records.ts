@@ -5,6 +5,7 @@ import {
   resolveBuildingDisplayName,
   resolveHubDisplayName,
 } from './catalog-names.js'
+import { toFactoryJournalRecord } from './factory-journal-records.js'
 import { toMiningJournalRecord } from './mining-journal-records.js'
 import type { StationJournalRecord } from './ports/station-journal.js'
 
@@ -25,7 +26,9 @@ import type { StationJournalRecord } from './ports/station-journal.js'
  * value of the journal filter and of the entries written before the settle sequence existed,
  * although no event of that type schedules it any more. The arrival and the return of a mining
  * rig are written by `toMiningJournalRecord`, with the event types of the mining events that
- * wrote them before roadmap item `P5-09`.
+ * wrote them before roadmap item `P5-09`. A factory batch that finishes and a factory job that
+ * becomes blocked are written by `toFactoryJournalRecord`, with the event types
+ * `station.factory.batch.finished.v1` and `station.factory.blocked.v1`.
  *
  * @example
  * // A storage building that reached level 2 at 18:01.
@@ -100,5 +103,8 @@ export function toStationJournalRecord(
     case 'mining_rig_arrived':
     case 'mining_rig_returned':
       return toMiningJournalRecord(entry, catalog)
+    case 'factory_batch_finished':
+    case 'factory_blocked':
+      return toFactoryJournalRecord(entry, catalog)
   }
 }

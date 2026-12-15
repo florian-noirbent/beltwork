@@ -10,14 +10,13 @@ import {
   type ResourceQuantities,
 } from '../../construction/level-cost.js'
 import { DomainError } from '../../errors.js'
-import { subtractQuantities, toQuantity } from '../../quantity.js'
 import {
   stationBuildingLevels,
   stationBuildingStatus,
   type StationBuildingState,
-  type StationInventory,
   type StationState,
 } from '../state.js'
+import { debitCost, resourceShortfall } from './cost.js'
 
 /**
  * The fields of a `buildings.json` entry that the build command reads: the level cap and
@@ -66,50 +65,6 @@ export type BuildResult =
       readonly cost: ResourceQuantities
     }
   | { readonly ok: false; readonly refusal: BuildRefusal }
-
-/**
- * Units missing from an inventory to pay a cost.
- *
- * @example
- * resourceShortfall(new Map([['metals', 50]]), { metals: 80, conductors: 30 })
- * // { metals: 30, conductors: 30 }
- *
- * @param inventory Resources held. A resource without a row counts as 0.
- * @param cost Whole units per resource.
- * @returns The missing units of each resource the inventory holds less of than the cost, in the
- *   order of the cost. Empty when the inventory pays the cost.
- */
-export function resourceShortfall(
-  inventory: StationInventory,
-  cost: ResourceQuantities,
-): ResourceQuantities {
-  const missing: Record<string, number> = {}
-  for (const [resourceKey, amount] of Object.entries(cost)) {
-    const held = inventory.get(resourceKey) ?? 0
-    if (held < amount) {
-      missing[resourceKey] = amount - held
-    }
-  }
-  return missing
-}
-
-/**
- * Takes a cost the inventory can pay. A resource whose amount falls to zero keeps its row.
- *
- * @param inventory Resources held, at least the cost of each resource.
- * @param cost Whole units per resource.
- * @returns The inventory after the debit.
- */
-function debit(inventory: StationInventory, cost: ResourceQuantities): StationInventory {
-  const next = new Map(inventory)
-  for (const [resourceKey, amount] of Object.entries(cost)) {
-    const held = next.get(resourceKey)
-    if (held !== undefined) {
-      next.set(resourceKey, subtractQuantities(held, toQuantity(amount, resourceKey)))
-    }
-  }
-  return next
-}
 
 /**
  * The build command (`POST /v1/station/buildings`, ADR-0005): starts the construction of a new
@@ -186,7 +141,7 @@ export function buildStationBuilding(
     state: {
       ...state,
       buildings: [...state.buildings, building].sort((a, b) => a.slotIndex - b.slotIndex),
-      inventory: debit(state.inventory, cost),
+      inventory: debitCost(state.inventory, cost),
     },
   }
 }

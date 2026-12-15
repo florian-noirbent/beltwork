@@ -114,9 +114,9 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
     whole unit, and takes `base_build_time_sec * time_multiplier_per_level ^ (n - 1)`, rounded up
     to a whole second ([ADR-0005](../docs/adr/0005-construction-rules.md)). The domain computes
     these values (`packages/domain/src/construction/`). The build route takes the cost and the time
-    of level 1 and checks the prerequisites; the station snapshot shows them for every building
-    the station can build. An upgrade is still free and takes a fixed 60 seconds set in the API
-    code, until roadmap item `P2-04`;
+    of level 1 and the upgrade route those of the next level; both check the prerequisites, and
+    the upgrade route also `max_level`. The station snapshot shows them for every building the
+    station can build and for the next level of every building it has;
   - power: `power_rules`, with `idle_kw` (the draw of the building while it is idle, zero or more)
     on every building, `active_kw_scale_per_level` on the factories and the rig dock, and
     `active_kw` on the rig dock only. Used by the power rules of the domain, as "Power, heat,

@@ -25,7 +25,13 @@ import {
   type Hub,
   type HubCommodity,
 } from './hub.js'
-import { journalEventsQuerySchema, journalEventsResponseSchema } from './journal.js'
+import {
+  JOURNAL_EVENT_TYPE_REGISTRY,
+  JOURNAL_EVENT_TYPES,
+  journalEventsQuerySchema,
+  journalEventsResponseSchema,
+  journalEventTypeSchema,
+} from './journal.js'
 import {
   walletEntriesQuerySchema,
   walletEntriesResponseSchema,
@@ -53,15 +59,23 @@ const stationSnapshot: StationSnapshotResponse = {
       building_type: 'mining_docks',
       level: 1,
       status: 'upgrading',
+      upgrade_started_at: '2026-12-13T09:55:45.000Z',
       upgrade_finish_at: '2026-12-13T10:01:00.000Z',
       slot_index: 1,
       factory_job: null,
+      next_level: {
+        level: 2,
+        cost: [{ resource_key: 'metals', amount: 136 }],
+        duration_sec: 315,
+        unmet_prerequisites: [],
+      },
     },
     {
       id: '4d5e6f7a-8b9c-4d4e-9f5a-6b7c8d9e0f1a',
       building_type: 'refinery',
       level: 3,
       status: 'idle',
+      upgrade_started_at: null,
       upgrade_finish_at: null,
       slot_index: 3,
       factory_job: {
@@ -73,6 +87,7 @@ const stationSnapshot: StationSnapshotResponse = {
         cycle_started_at: '2026-12-13T10:00:00.000Z',
         cycle_finish_at: '2026-12-13T10:00:47.832Z',
       },
+      next_level: null,
     },
   ],
   buildable_buildings: [
@@ -213,6 +228,36 @@ describe('request schemas', () => {
         player_id: 'ignored',
       }),
     ).toEqual({ asteroid_id: stationSnapshot.id })
+  })
+})
+
+describe('journal event type registry', () => {
+  it('lists every registered type, in the order of the registry', () => {
+    expect(JOURNAL_EVENT_TYPES).toEqual([
+      'station.building.construction.completed.v1',
+      'station.building.upgrade.finalize.v1',
+      'station.mining.rig.arrived.v1',
+      'station.mining.rig.returned.v1',
+      'station.trade.trip.arrived.v1',
+      'station.trade.trip.returned.v1',
+      'station.factory.batch.finished.v1',
+      'station.factory.blocked.v1',
+    ])
+  })
+
+  it('accepts exactly the registered types as filter values', () => {
+    for (const eventType of JOURNAL_EVENT_TYPES) {
+      expect(journalEventTypeSchema.parse(eventType)).toBe(eventType)
+    }
+    expect(journalEventTypeSchema.safeParse('station.unknown.v1').success).toBe(false)
+  })
+
+  it('gives every type a label of its own', () => {
+    const labels = JOURNAL_EVENT_TYPES.map(
+      (eventType) => JOURNAL_EVENT_TYPE_REGISTRY[eventType].label,
+    )
+    expect(labels.every((label) => label.length > 0)).toBe(true)
+    expect(new Set(labels).size).toBe(labels.length)
   })
 })
 

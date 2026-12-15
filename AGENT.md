@@ -24,10 +24,11 @@ documents that match the code matter as much as features.
 - **Station.** The station screen is a canvas scene with building slots. A new station starts
   with a pre-built core (a fusion reactor, storage, a scanner and mining docks at level 1, the
   `startup_buildings` of `gameconfig/new-station.json`), so a new player can send a rig at once. A
-  player can place one building of each type in a free slot and upgrade it. Building takes the cost of level 1 from the
-  station's inventory, needs the building's prerequisites and a free construction queue (one job
-  per station), and completes after the build time of the config. An upgrade is still free and
-  takes a fixed 60 seconds (roadmap item `P2-04`). Both complete when the station is next settled.
+  player can place one building of each type in a free slot and upgrade it up to its maximum
+  level. Building or upgrading takes the cost of the level it reaches from the station's
+  inventory, needs the building's prerequisites and a free construction queue (one job per
+  station), and completes after the time of that level in the config, when the station is next
+  settled.
 - **Map and mining.** The shared map is a canvas scene of the belt, with every station and
   asteroid. A player can scan an asteroid, send mining rigs from the mining docks (the docks level
   sets how many rigs can be out at once), and recall a rig. A rig flies out, mines, flies back,
@@ -36,7 +37,8 @@ documents that match the code matter as much as features.
 - **Inventory and journal.** The station keeps an inventory, seeded from the starting kit in
   `gameconfig/new-station.json`. Every amount is a whole number of units (D3,
   [ADR-0004](docs/adr/0004-quantities-and-data-policy.md)). A journal page lists the station's
-  events, and banners announce completions.
+  events, and banners announce the new ones: completions, and warnings such as a factory job
+  that became blocked.
 - **Storage capacity.** The storage building's level gives the station a capacity, and every unit
   takes its volume ([ADR-0007](docs/adr/0007-station-constraints.md), section 8). While the
   inventory takes more room than the capacity, no rig can be launched (`409 storage_full`) and the
@@ -125,8 +127,8 @@ plans each of them.
 - `packages/game-config`: schemas, typed catalog and loader for `gameconfig/*.json`.
 - `packages/contracts`: Zod schemas and types for every HTTP request, response and error body.
 - `packages/domain`: pure game rules, with no I/O, clock or random source of their own. It holds
-  the construction rules of Phase 2 (cost, duration, prerequisites and queue, not yet called by a
-  route), the storage capacity of Phase 4 (`P4-02`, called by the simulation and the mining
+  the construction rules of Phase 2 (cost, duration, prerequisites, level cap and queue, called by
+  the build and upgrade commands), the storage capacity of Phase 4 (`P4-02`, called by the simulation and the mining
   launch), the hub pricing of Phase 6 (called by the hub state of the API), the delivery contract
   rules of Phase 6 (not called yet), and
   the station simulation (`simulateStation` and `nextChangeAt`, `P1-07a`), which the settle use
