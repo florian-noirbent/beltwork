@@ -68,6 +68,7 @@ export function createAppServices(options: BuildServerOptions, logger: AppLogger
     verifyGoogleIdToken: options.verifyGoogleIdToken ?? createDefaultVerifyGoogleIdToken(env),
     catalog: options.catalog,
     miningDockRig: options.miningDockRig,
+    stationRules: options.stationRules,
     domainEventHandlers: buildGameDomainEventHandlerRegistry(),
   }
 }

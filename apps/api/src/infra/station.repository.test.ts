@@ -83,15 +83,23 @@ const seededState: StationState = {
   position: { x: 120, y: -45 },
   lastSimulatedAt: LAST_SIMULATED_AT,
   buildings: [
-    { id: DOCKS_ID, buildingType: 'mining_docks', slotIndex: 1, level: 2, upgrade: null },
+    {
+      id: DOCKS_ID,
+      buildingType: 'mining_docks',
+      slotIndex: 1,
+      level: 2,
+      upgrade: null,
+      job: null,
+    },
     {
       id: REFINERY_ID,
       buildingType: 'refinery',
       slotIndex: 3,
       level: 1,
       upgrade: { startedAt: UPGRADE_STARTED_AT, finishAt: UPGRADE_STARTED_AT + UPGRADE_MS },
+      job: null,
     },
-    { id: STORAGE_ID, buildingType: 'storage', slotIndex: 7, level: 4, upgrade: null },
+    { id: STORAGE_ID, buildingType: 'storage', slotIndex: 7, level: 4, upgrade: null, job: null },
   ],
   inventory: new Map([
     ['conductors', toQuantity(0)],
@@ -269,7 +277,14 @@ describe('DrizzleStationRepository', () => {
           },
           seededState.buildings[1],
           // The storage in slot 7 is deleted, and an assembler takes its slot in the same save.
-          { id: ASSEMBLER_ID, buildingType: 'assembler', slotIndex: 7, level: 1, upgrade: null },
+          {
+            id: ASSEMBLER_ID,
+            buildingType: 'assembler',
+            slotIndex: 7,
+            level: 1,
+            upgrade: null,
+            job: null,
+          },
         ],
         inventory: new Map([
           ['conductors', toQuantity(0)],
@@ -374,6 +389,21 @@ describe('DrizzleStationRepository', () => {
             upgrade: { startedAt: LAST_SIMULATED_AT, finishAt: LAST_SIMULATED_AT + 1 },
           }),
         /must finish 60000 ms after it starts/,
+      ],
+      [
+        'a factory job, which it does not store yet',
+        (loaded) =>
+          withBuilding(loaded, REFINERY_ID, {
+            job: {
+              status: 'blocked',
+              blockedReason: 'missing_inputs',
+              blueprintId: 'refine_metal_plates',
+              targetCycles: null,
+              cyclesCompleted: 0,
+              outputRemainders: new Map(),
+            },
+          }),
+        /factory jobs are stored from roadmap item P3-03/,
       ],
       [
         'a state that breaks an invariant',

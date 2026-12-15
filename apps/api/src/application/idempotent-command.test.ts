@@ -1,6 +1,6 @@
 import type { StationState } from '@beltwork/domain'
 import { describe, expect, it } from 'vitest'
-import { testGameCatalog } from '../test/testGameConfig.js'
+import { testGameCatalog, testGameConfig } from '../test/testGameConfig.js'
 import {
   IdempotencyKeyReusedError,
   settleStationOfPlayerIdempotently,
@@ -48,7 +48,7 @@ function addBuilding(id: string): StationCommand {
       throw new Error('building exists')
     }
     const added = { id, buildingType: 'storage', slotIndex: state.buildings.length + 1, level: 1 }
-    return { ...state, buildings: [...state.buildings, { ...added, upgrade: null }] }
+    return { ...state, buildings: [...state.buildings, { ...added, upgrade: null, job: null }] }
   }
 }
 
@@ -112,6 +112,7 @@ function inMemoryDeps(store: Store): { deps: IdempotentSettleDeps<FakeTx>; calls
       },
       deleteCreatedBefore: () => Promise.reject(new Error('not used')),
     },
+    stationRules: testGameConfig.stationRules,
     catalog: testGameCatalog,
     observeSettle: () => {},
   }

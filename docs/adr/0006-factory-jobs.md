@@ -2,6 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-15
+- **Amended:** 2026-12-15 (the wake instant is apart from the instants of `nextChangeAt`,
+  Consequences)
 - **Roadmap decision:** none. This record fixes the production rules that roadmap item `P3-01` asks
   for. It applies the refinery part of D3 (one remainder per job) and the MVP limit of one active
   blueprint per factory building (roadmap section 2.2).
@@ -331,8 +333,11 @@ blocked. At 12:01:20.358 the refinery adds `floor(6 * 1020 / 1000) = 6` coolant 
   measures this with a benchmark. It may replace a run of cycles in which nothing else changes by a
   closed-form step, as long as tests show the result equals the cycle-by-cycle replay.
 - **The wake event stays rare.** A continuous job with enough inputs causes no wake per cycle.
-  `nextChangeAt` reports only the changes that matter outside the station: a batch that completes,
-  a job that will block, and a job that will unblock because a cycle elsewhere ends (`P3-08`).
+  The wake is due only at the changes that matter outside the station: a batch that completes, a
+  job that will block, and a job that will unblock because a cycle elsewhere ends (`P3-08`). As
+  built by `P3-02`, `simulateStation` stops at every instant that `nextChangeAt` reports, so
+  `nextChangeAt` reports every cycle end, and the wake instant is a second value that `P3-08`
+  adds (ADR-0003, section 3, amended). Until then the wake is due at each cycle end.
 - **The journal records changes, not cycles.** A batch that completes and a job that becomes
   blocked are journal entries. Each cycle is not (`P3-07`).
 - **`factory_jobs` is reshaped by `P3-03`.** It needs `status`, `blocked_reason`,

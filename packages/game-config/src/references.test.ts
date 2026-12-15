@@ -223,13 +223,15 @@ describe(statReferencesExist.name, () => {
       setAt(config, ['asteroids', 'mining_rules', 'rig_slot_stat'], 'max_rigs')
       setAt(config, ['asteroids', 'scanner_integration', 'rare_chance_stat'], 'rare_chance')
       setAt(config, ['blueprints', 'global_rules', 'speed_scaling_stat'], 'speed')
+      setAt(config, ['blueprints', 'global_rules', 'efficiency_scaling_stat'], 'efficiency')
     })
-    expect(issues).toHaveLength(3)
+    expect(issues).toHaveLength(4)
     expect(issues[0]).toMatch(
       /^asteroids\.json at mining_rules\.rig_slot_stat: unknown building level_scaling stat "max_rigs" \(not defined in buildings\.json; known: .*max_active_rigs/,
     )
     expect(issues[1]).toMatch(/^asteroids\.json at scanner_integration\.rare_chance_stat: /)
     expect(issues[2]).toMatch(/^blueprints\.json at global_rules\.speed_scaling_stat: /)
+    expect(issues[3]).toMatch(/^blueprints\.json at global_rules\.efficiency_scaling_stat: /)
   })
 })
 
