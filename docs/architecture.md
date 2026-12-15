@@ -547,7 +547,8 @@ Reads that depend on the time (session validity, the journal's date-range filter
 **Deferred events.** A change that happens later is a `domain_events` row with a `due_at`. The
 agent (`startDomainEventsAgent`, `services/domain-events-agent.service.ts`) runs in the worker
 process, or in the API process when `RUN_WORKER_IN_PROCESS` is on (section 2). It polls every
-`DOMAIN_EVENTS_POLL_INTERVAL_MS` (10 seconds by default) for the pending events whose next attempt falls within the next 10 seconds, keeps them
+`DOMAIN_EVENTS_POLL_INTERVAL_MS` (10 seconds by default) for the pending events whose next attempt
+falls within the next 10 seconds, keeps them
 in memory and sets a timer at each attempt time; its timing also reads `services.clock`. The next
 attempt is `next_attempt_at` after a failure and `due_at` before any. `processDueDomainEventById`
 (`services/domain-events.service.ts`) then runs the handler of the event type, registered in

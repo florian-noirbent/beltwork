@@ -1134,7 +1134,9 @@ taken before the station lock would be the reverse of the order in which the exi
   level, the journal holds one entry each and all three exit with code 0 on SIGTERM.
 - **Files:** `apps/api/src/index.ts`, `worker.ts`, `env-schema.ts`, `app-services.ts`,
   `process-lifecycle.ts`, `services/domain-events-agent.service.ts`, `docker-compose.yml`,
-  `apps/api/Dockerfile` (comment only), `README.md`, `docs/architecture.md`.
+  `apps/api/Dockerfile` (comment only), `README.md`, `docs/architecture.md`,
+  `docs/adr/0001-tick-less-event-simulation.md` (a dated note: its "What exists today" section
+  describes the code on the ADR's date, when the agent ran only in the API process).
 - **Acceptance:** Two workers and one API run together in an integration test without double
   processing. README and architecture document describe both modes.
 - **Depends on:** P1-04. **Lane:** C.
