@@ -3314,8 +3314,9 @@ owner confirmed (D32, point 4).
   (the trips that were not completed when it was loaded), `walletCredits` and `transitCredits`,
   and `assertStationState` checks that the transit balance covers the `outbound` trips. The term is
   `tradeTripTerm` (`station/terms/trade-trip.ts`), in step `arrivals` before the start pass, so a
-  job waiting for bought goods starts at the return. An arrival writes its journal entry also when
-  the trip released nothing. A completed trip stays in the state until it is saved, and is not
+  job waiting for bought goods starts at the return. An arrival writes its journal entry (`info`)
+  also when the trip released nothing, and a return writes an `important` one, like the return of a
+  mining rig. A completed trip stays in the state until it is saved, and is not
   loaded again. `DrizzleStationRepository` takes the `Ledger` port in its constructor
   (`createStationPorts` builds both), reads the balances through it (zero for a player without
   accounts), and posts one `transit_release` transaction per arrived trip. Its save refuses a trip

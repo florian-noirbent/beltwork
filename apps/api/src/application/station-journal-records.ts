@@ -13,7 +13,9 @@ import type { StationJournalRecord } from './ports/station-journal.js'
  *
  * A trade trip writes `station.trade.trip.arrived.v1` when its freighter reaches the hub, with the
  * credits moved from transit to the wallet, and `station.trade.trip.returned.v1` when it is home,
- * with the goods that entered the inventory. A hub that left the config is named by its id.
+ * with the goods that entered the inventory. The arrival is `info` and is written also when the
+ * trip left nothing in transit, so every step of a trip is in the journal; the return is
+ * `important`, like the return of a mining rig. A hub that left the config is named by its id.
  *
  * A completed upgrade keeps the journal event type `station.building.upgrade.finalize.v1`, the
  * value of the journal filter and of the entries written before the settle sequence existed,
@@ -65,7 +67,7 @@ export function toStationJournalRecord(
       const goods = formatJournalResourceList(catalog, entry.cargo)
       return {
         eventType: 'station.trade.trip.returned.v1',
-        importance: 'info',
+        importance: 'important',
         description:
           goods === ''
             ? `Freighter returned from ${hub}.`
