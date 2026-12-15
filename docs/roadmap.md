@@ -1711,6 +1711,8 @@ is what creates trade.
   contracts add `storage_full` (`409`) to the launch route. A station without storage has no
   capacity, so until the starter station of `P2-07` a new player must build storage before the
   first launch; the API tests that launch a rig build it first (`test/stationFixtures.ts`). The
+  web client's asteroid panel names the cause of a launch refused with `storage_full`, since that
+  is what a new player's first launch meets; the capacity itself is shown from `P4-06`. The
   property tests use a small storage (3 m3 plus 1 m3 per level) so that about half of the stations
   are over capacity, and check that no cycle starts over capacity and that a delivery is never
   reduced; the benchmark station has a storage of 10 000 m3 and runs about as fast as before.
@@ -1720,7 +1722,8 @@ is what creates trade.
 - **Files:** `packages/domain/src/station/storage.ts`, `factory.ts`, `factory-floor.ts`,
   `rules.ts`, `terms/factory-start-pass.ts`, `packages/domain/src/mining/transitions.ts`, the
   mining command (`apps/api/src/services/mining.service.ts`), `packages/contracts`,
-  `gameconfig/buildings.json`, `gameconfig/resources.json`, `packages/game-config`.
+  `gameconfig/buildings.json`, `gameconfig/resources.json`, `packages/game-config`,
+  `apps/web/src/pages/map/panels/AsteroidPanel.tsx`.
 - **Acceptance:** Unit and property tests (a delivery is never reduced). Route test for the refused
   launch.
 - **Depends on:** P4-01, P3-02. **Lane:** B.
