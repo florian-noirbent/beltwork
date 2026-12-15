@@ -1586,7 +1586,9 @@ cycles in memory in time order, so no database event exists per cycle.
   which `P3-06` reads. `HttpMethod` of the contracts gained `PUT` and `DELETE`. The composite
   foreign key that would tie `factory_jobs.station_id` to the station of its building was not
   added, since this item has no migration; the repository already refuses a job row of a building
-  that is not the station's (`P3-03`).
+  that is not the station's (`P3-03`). `GET /v1/catalog` does not expose `max_batch_cycles`: a
+  field joins the catalog when a client needs it (`P3-05`), and no client orders a batch until
+  `P3-06`, which adds it.
 - **Files:** domain commands, new `routes/production.routes.ts`, contracts.
 - **Acceptance:** Route tests for each error and for offline results: start a job, advance the
   clock 8 hours with the worker stopped, read the station, inventory matches the domain result.
@@ -1625,7 +1627,9 @@ cycles in memory in time order, so no database event exists per cycle.
   stop button. Extract a shared `FactoryPanel`. The panel has one "why is this not at full speed"
   area for criterion 9. It shows the blocked reasons that exist now (`missing_inputs`,
   `storage_full`) and reads a `slowdown_reason` field from the contract (`low_power`, `too_hot`)
-  that stays empty until `P4-06` fills it.
+  that stays empty until `P4-06` fills it. The batch count input is bounded by
+  `global_rules.max_batch_cycles`, which this item adds to `GET /v1/catalog` so that the panel
+  does not repeat the config value (`P3-04`).
 - **Files:** `apps/web/src/pages/station/panels/*`, `features/station/api.ts`,
   `hooks/useStationState.ts`, contracts.
 - **Acceptance:** Component tests for idle, running, blocked, completed, slowed (with a fixture)
