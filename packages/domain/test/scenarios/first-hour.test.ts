@@ -73,6 +73,7 @@ describe('first-hour scenario', () => {
       templateId: 'common_chondrite',
       distance: 559,
       units: 1_800,
+      yieldMultiplier: 1,
     })
   })
 

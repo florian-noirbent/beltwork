@@ -134,6 +134,13 @@
       "when": 1797362013474,
       "tag": "0018_trade_trips",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797364423092,
+      "tag": "0019_mining_rate",
+      "breakpoints": true
     }
   ]
 }

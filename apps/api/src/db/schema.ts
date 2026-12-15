@@ -18,7 +18,6 @@ import {
   integer,
   json,
   jsonb,
-  numeric,
   pgEnum,
   pgTable,
   primaryKey,
@@ -315,16 +314,12 @@ export const miningOperations = pgTable(
     dueAt: timestamp('due_at', { withTimezone: true }),
     cargoCapacity: integer('cargo_capacity').default(0).notNull(),
     travelMs: integer('travel_ms').default(0).notNull(),
+    miningRateUnitsPerMin: doublePrecision('mining_rate_units_per_min').notNull(),
     quantity: integer('quantity').default(0).notNull(),
     quantityTarget: integer('quantity_target').default(0).notNull(),
     estimatedAsteroidRemainingUnits: integer('estimated_asteroid_remaining_units'),
     asteroidRemainingUnitsAtLaunch: integer('asteroid_remaining_units_at_launch'),
     returnReason: text('return_reason'),
-    rigPower: integer('rig_power').default(1).notNull(),
-    distanceMultiplier: numeric('distance_multiplier', { precision: 12, scale: 6 })
-      .default('1')
-      .notNull(),
-    idempotencyKey: text('idempotency_key'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -336,11 +331,12 @@ export const miningOperations = pgTable(
     index('mining_operations_active_asteroid_idx')
       .on(table.asteroidId)
       .where(sql`${table.completedAt} is null`),
-    uniqueIndex('mining_operations_idempotency_key_unique_idx')
-      .on(table.idempotencyKey)
-      .where(sql`${table.idempotencyKey} is not null`),
     check('mining_operations_cargo_capacity_non_negative_chk', sql`${table.cargoCapacity} >= 0`),
     check('mining_operations_travel_ms_non_negative_chk', sql`${table.travelMs} >= 0`),
+    check(
+      'mining_operations_mining_rate_positive_chk',
+      sql`${table.miningRateUnitsPerMin} > 0 and ${table.miningRateUnitsPerMin} < 'Infinity'::double precision`,
+    ),
     check('mining_operations_quantity_non_negative_chk', sql`${table.quantity} >= 0`),
     check('mining_operations_quantity_target_non_negative_chk', sql`${table.quantityTarget} >= 0`),
     check(

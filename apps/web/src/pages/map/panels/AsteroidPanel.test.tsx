@@ -169,6 +169,7 @@ describe('AsteroidPanel', () => {
         cargoCapacity: 600,
         estimatedAsteroidRemainingUnits: 500,
         asteroidRemainingUnitsAtLaunch: 500,
+        miningRateUnitsPerMin: 60,
       },
       {
         id: 'bbbbbbb2-0000-0000-0000-000000000002',
@@ -182,6 +183,7 @@ describe('AsteroidPanel', () => {
         cargoCapacity: 600,
         estimatedAsteroidRemainingUnits: 400,
         asteroidRemainingUnitsAtLaunch: null,
+        miningRateUnitsPerMin: 60,
       },
     ]
     state.uiNowMs = Date.parse('2026-03-11T12:00:30.000Z')
@@ -217,5 +219,43 @@ describe('AsteroidPanel', () => {
     )
 
     expect(screen.getByText('No active mining operation on this asteroid.')).toBeInTheDocument()
+  })
+
+  describe('mining rate', () => {
+    function renderScanned(docksMiningRateUnitsPerMin: number | null, yieldMultiplier?: number) {
+      render(
+        <StationContext.Provider value={buildStationContextValue({ docksMiningRateUnitsPerMin })}>
+          <CatalogTestProvider>
+            <AsteroidPanel
+              asteroid={{
+                id: 'ast-r',
+                x: 10,
+                y: 20,
+                isScanned: true,
+                name: 'Rich',
+                yieldMultiplier,
+              }}
+              context={{ onClose: vi.fn() }}
+            />
+          </CatalogTestProvider>
+        </StationContext.Provider>,
+      )
+    }
+
+    it('shows the rate a rig sent now gets: the docks rate times the yield multiplier', () => {
+      // Docks at level 2 (60 * 1.09) at a metal-rich fragment (1.15), as the server stores it.
+      renderScanned(65.4, 1.15)
+
+      expect(screen.getByText('Yield multiplier: 1.15')).toBeInTheDocument()
+      expect(screen.getByText('Mining rate of a rig sent now: 75.21 units/min')).toBeInTheDocument()
+    })
+
+    it('shows no rate without built mining docks', () => {
+      renderScanned(null, 1.15)
+
+      expect(
+        screen.getByText('Mining rate of a rig sent now: n/a (no built mining docks)'),
+      ).toBeInTheDocument()
+    })
   })
 })

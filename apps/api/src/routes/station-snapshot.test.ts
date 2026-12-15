@@ -13,7 +13,9 @@ import { buildTestServer } from '../test/testServer.js'
  * item `P2-03` took the buildable list from the catalog, in config order, and gave each entry the
  * cost, duration and unmet prerequisites of its construction, roadmap item `P3-04` added the
  * `factory_job` of each building, `null` in this fixture, and roadmap item `P2-04` added the
- * `upgrade_started_at` and the `next_level` of each building. The rest of the body is as recorded.
+ * `upgrade_started_at` and the `next_level` of each building. Roadmap item `P5-02` added the
+ * docks' mining rate of the station and the mining rate of each operation. The rest of the body
+ * is as recorded.
  * `<station-id>` stands for the id of the station that the guest start creates.
  */
 const EXPECTED_BODY = [
@@ -28,10 +30,11 @@ const EXPECTED_BODY = [
   '{"id":"00000000-0000-4000-8000-000000000103","building_type":"storage","level":1,"status":"idle","upgrade_started_at":null,"upgrade_finish_at":null,"slot_index":10,"factory_job":null,',
   '"next_level":{"level":2,"cost":[{"resource_key":"metals","amount":78},{"resource_key":"carbon_materials","amount":39}],"duration_sec":168,"unmet_prerequisites":[]}}],',
   '"mining_rig_capacity":2,',
+  '"docks_mining_rate_units_per_min":71.286,',
   '"active_mining_operations":[',
-  '{"id":"00000000-0000-4000-8000-000000000301","asteroid_id":"00000000-0000-4000-8000-000000000201","status":"flying_to_destination","phase_started_at":"2026-03-11T17:50:00.000Z","phase_finish_at":"2026-03-11T18:05:00.000Z","return_origin_progress":null,"quantity":0,"quantity_target":0,"cargo_capacity":600,"estimated_asteroid_remaining_units":777,"asteroid_remaining_units_at_launch":null},',
-  '{"id":"00000000-0000-4000-8000-000000000302","asteroid_id":"00000000-0000-4000-8000-000000000202","status":"mining","phase_started_at":"2026-03-11T17:51:00.000Z","phase_finish_at":"2026-03-11T18:10:00.000Z","return_origin_progress":null,"quantity":0,"quantity_target":500,"cargo_capacity":600,"estimated_asteroid_remaining_units":4000,"asteroid_remaining_units_at_launch":4500},',
-  '{"id":"00000000-0000-4000-8000-000000000303","asteroid_id":"00000000-0000-4000-8000-000000000203","status":"returning","phase_started_at":"2026-03-11T17:59:30.000Z","phase_finish_at":"2026-03-11T18:00:30.000Z","return_origin_progress":0.3,"quantity":0,"quantity_target":0,"cargo_capacity":600,"estimated_asteroid_remaining_units":null,"asteroid_remaining_units_at_launch":null}',
+  '{"id":"00000000-0000-4000-8000-000000000301","asteroid_id":"00000000-0000-4000-8000-000000000201","status":"flying_to_destination","phase_started_at":"2026-03-11T17:50:00.000Z","phase_finish_at":"2026-03-11T18:05:00.000Z","return_origin_progress":null,"quantity":0,"quantity_target":0,"cargo_capacity":600,"estimated_asteroid_remaining_units":777,"asteroid_remaining_units_at_launch":null,"mining_rate_units_per_min":60},',
+  '{"id":"00000000-0000-4000-8000-000000000302","asteroid_id":"00000000-0000-4000-8000-000000000202","status":"mining","phase_started_at":"2026-03-11T17:51:00.000Z","phase_finish_at":"2026-03-11T18:10:00.000Z","return_origin_progress":null,"quantity":0,"quantity_target":500,"cargo_capacity":600,"estimated_asteroid_remaining_units":4000,"asteroid_remaining_units_at_launch":4500,"mining_rate_units_per_min":71.286},',
+  '{"id":"00000000-0000-4000-8000-000000000303","asteroid_id":"00000000-0000-4000-8000-000000000203","status":"returning","phase_started_at":"2026-03-11T17:59:30.000Z","phase_finish_at":"2026-03-11T18:00:30.000Z","return_origin_progress":0.3,"quantity":0,"quantity_target":0,"cargo_capacity":600,"estimated_asteroid_remaining_units":null,"asteroid_remaining_units_at_launch":null,"mining_rate_units_per_min":82.35}',
   '],',
   '"buildable_buildings":[',
   '{"id":"fusion_reactor","name":"Fusion Reactor","cost":[{"resource_key":"metals","amount":80},{"resource_key":"conductors","amount":30},{"resource_key":"carbon_materials","amount":20}],"duration_sec":180,"unmet_prerequisites":[]},',
@@ -82,21 +85,21 @@ async function seedSnapshotFixture(stationId: string, playerId: string): Promise
   await pool.query(
     `insert into mining_operations
        (id, station_id, asteroid_id, status, started_at, phase_started_at, phase_finish_at,
-        completed_at, cargo_capacity, quantity, quantity_target,
+        completed_at, cargo_capacity, mining_rate_units_per_min, quantity, quantity_target,
         estimated_asteroid_remaining_units, asteroid_remaining_units_at_launch)
      values
        ('00000000-0000-4000-8000-000000000303', $1, '00000000-0000-4000-8000-000000000203',
         'returning', '2026-03-11T17:52:00.000Z', '2026-03-11T17:59:30.000Z',
-        '2026-03-11T18:00:30.000Z', null, 600, 0, 0, null, null),
+        '2026-03-11T18:00:30.000Z', null, 600, 82.35, 0, 0, null, null),
        ('00000000-0000-4000-8000-000000000302', $1, '00000000-0000-4000-8000-000000000202',
         'mining', '2026-03-11T17:41:00.000Z', '2026-03-11T17:51:00.000Z',
-        '2026-03-11T18:10:00.000Z', null, 600, 0, 500, 4000, 4500),
+        '2026-03-11T18:10:00.000Z', null, 600, 71.286, 0, 500, 4000, 4500),
        ('00000000-0000-4000-8000-000000000301', $1, '00000000-0000-4000-8000-000000000201',
         'flying_to_destination', '2026-03-11T17:40:00.000Z', '2026-03-11T17:50:00.000Z',
-        '2026-03-11T18:05:00.000Z', null, 600, 0, 0, 900, null),
+        '2026-03-11T18:05:00.000Z', null, 600, 60, 0, 0, 900, null),
        ('00000000-0000-4000-8000-000000000304', $1, '00000000-0000-4000-8000-000000000203',
         'returning', '2026-03-11T17:00:00.000Z', '2026-03-11T17:10:00.000Z',
-        '2026-03-11T17:20:00.000Z', '2026-03-11T17:20:00.000Z', 600, 100, 100, null, null)`,
+        '2026-03-11T17:20:00.000Z', '2026-03-11T17:20:00.000Z', 600, 60, 100, 100, null, null)`,
     [stationId],
   )
 }

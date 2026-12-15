@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { launchMiningOperation } from '../mining/transitions.js'
 import { blockedJob, factoryBuilding, storageBuilding } from '../test-support/factory-jobs.js'
 import { quantityMap } from '../test-support/quantity-map.js'
-import { testStationRules as rules } from '../test-support/station-rules.js'
+import { testMiningRig, testStationRules as rules } from '../test-support/station-rules.js'
 import { nextChangeAt } from './next-change.js'
 import { simulateStation } from './simulate.js'
 import {
@@ -48,13 +48,15 @@ function launchedFrom(state: StationState, id = 'op-1'): StationState {
   const launch = launchMiningOperation({
     id,
     at: START,
-    rig: rules.mining.rig,
+    rig: testMiningRig,
     rigSlots: 2,
+    docksRateMultiplier: 1,
     activeOperations: 0,
     stationPosition: state.position,
     asteroid: {
       id: 'asteroid-1',
       templateId: 'common_chondrite',
+      yieldMultiplier: 1,
       position: { x: 300, y: 0 },
       remainingUnits: 10_000,
       isDepleted: false,

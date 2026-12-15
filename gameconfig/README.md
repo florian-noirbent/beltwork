@@ -43,7 +43,8 @@ Validation runs in two steps:
    - building prerequisites name another building, at a level it can reach, without cycles;
    - blueprints run in a building from `buildings.json`, at a level it can reach, and that
      building has the `global_rules.speed_scaling_stat` stat;
-   - stat names in `asteroids.json` (`rig_slot_stat`, `rare_chance_stat`), `blueprints.json`
+   - stat names in `asteroids.json` (`rig_slot_stat`, `mining_rate_stat`, `rare_chance_stat`),
+     `blueprints.json`
      (`speed_scaling_stat`, `efficiency_scaling_stat`) and `buildings.json`
      (`station_constraints.storage_capacity_stat` and `power_generation_stat`) exist in some
      building `level_scaling`;
@@ -130,7 +131,9 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
     form: `per_level_multiplier`, `per_level_add`, or `per_level_add_every_n_levels` with
     `add_value`. The stepped form counts discrete things, so its `base` is a whole number of zero
     or more and its `add_value` a whole number of one or more. Used by: mining rig slots (the
-    stat named by `asteroids.json` `mining_rules.rig_slot_stat`, which must use the stepped form).
+    stat named by `asteroids.json` `mining_rules.rig_slot_stat`, which must use the stepped form)
+    and the mining rate of the docks (the stat named by `mining_rules.mining_rate_stat`,
+    `mining_rate_multiplier`, in any form).
     Also used by the factory rules of the domain: the stats named by `blueprints.json`
     `global_rules.speed_scaling_stat` (`production_speed_multiplier`, refinery and assembler) and
     `global_rules.efficiency_scaling_stat` (`blueprint_efficiency_multiplier`, refinery), as
@@ -175,12 +178,24 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
 
 ### `asteroids.json`: asteroid templates and mining balancing inputs
 
-- `mining_rules`: cycle and yield values and formula text (descriptive), and `rig_slot_stat`
-  (used by mining).
+- `mining_rules`: the two docks stats that mining reads by name, both used by mining and both
+  required on the `mining_docks` building (the API refuses to start otherwise): `rig_slot_stat`
+  (the rigs a station can have out at once) and `mining_rate_stat` (the multiplier of the rig's
+  mining speed at the docks' level, which must be finite and above 0 at every level of the docks).
 - `asteroid_templates[]`: `id`, `name`, `icon`, `icon_visual_description`, `spawn_weight` and
   `depletion_units` (used by the world bootstrap, `npm run world:bootstrap`), `yield_multiplier`
-  (shown on scanned asteroids, not applied to the haul), `composition` (resource id to fraction,
-  sums to 1, used to split a haul into resources).
+  (multiplies the mining rate of a rig at an asteroid of the template, and is shown on scanned
+  asteroids), `composition` (resource id to fraction, sums to 1, used to split a haul into
+  resources).
+- The mining rate (roadmap item `P5-02`): a rig launched at an asteroid mines
+  `mining_speed_units_per_min` (the docks' `operational_rules.rig`) times the docks'
+  `mining_rate_stat` at their level times the template's `yield_multiplier` units per minute,
+  rounded to the millionth. The launch fixes the rate on the operation. It sets how long the rig
+  mines its haul, not the haul, which is `min(cargo_units, units left on the asteroid)`
+  ([ADR-0010](../docs/adr/0010-mining-reservation.md)). With the values of this file and of
+  `buildings.json`, a 600 unit haul takes 10 minutes at a common chondrite from docks at level 1,
+  and 3 minutes 33 seconds at an icy rare body from docks at level 10 (169.407676 units per
+  minute).
 - `scanner_integration`: rare template ids and scanner stat semantics. Descriptive.
 - `icon_master_prompt`, `icon_output_background`: icon generation.
 

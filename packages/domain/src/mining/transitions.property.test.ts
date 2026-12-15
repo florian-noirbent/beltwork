@@ -28,9 +28,16 @@ const stationPositions: readonly Point[] = [
   { x: -120, y: 0 },
   { x: 0, y: 7 },
 ]
+/**
+ * The docks' rate multiplier of each station (levels 1, 2 and 5 at 1.09 per level), so their rigs
+ * also mine at different rates (roadmap item `P5-02`).
+ */
+const docksRateMultipliers: readonly number[] = [1, 1.09, 1.09 ** 4]
+/** The yield multiplier of the shared asteroid, a metal-rich fragment. */
+const YIELD_MULTIPLIER = 1.15
 const WINDOW_MS = 10_000
 const composition = { iron_ore: 0.7, water_ice: 0.3 }
-const miningRules: MiningRules = { rig, compositions: new Map([['metal_rich', composition]]) }
+const miningRules: MiningRules = { compositions: new Map([['metal_rich', composition]]) }
 
 /** One step of a play session. */
 type Step =
@@ -82,7 +89,7 @@ function endPhase(operation: MiningOperation) {
   const at = operation.phaseFinishAt!
   switch (operation.phase) {
     case 'flying_to_destination':
-      return arriveAtAsteroid(operation, at, rig)
+      return arriveAtAsteroid(operation, at)
     case 'mining':
       return completeMining(operation, at)
     case 'returning':
@@ -130,11 +137,13 @@ function play(initialUnits: number, steps: readonly Step[]): Belt {
           at: clock,
           rig,
           rigSlots: 1_000,
+          docksRateMultiplier: docksRateMultipliers[step.station]!,
           activeOperations: 0,
           stationPosition: stationPositions[step.station]!,
           asteroid: {
             id: 'asteroid-1',
             templateId: 'metal_rich',
+            yieldMultiplier: YIELD_MULTIPLIER,
             position: asteroidPosition,
             remainingUnits: belt.remainingUnits,
             isDepleted: belt.remainingUnits === 0,
@@ -165,7 +174,7 @@ function play(initialUnits: number, steps: readonly Step[]): Belt {
         if (settled.operation.completedAt !== null) {
           break
         }
-        const recall = recallMiningOperation(settled.operation, rig, {
+        const recall = recallMiningOperation(settled.operation, {
           at: clock,
           asteroidRemainingUnits: belt.remainingUnits,
           instantRecallWindowMs: WINDOW_MS,

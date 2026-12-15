@@ -1,4 +1,9 @@
-import type { DeepReadonly, GameConfig, SteppedLevelScaling } from '@beltwork/game-config'
+import type {
+  DeepReadonly,
+  GameConfig,
+  LevelScaling,
+  SteppedLevelScaling,
+} from '@beltwork/game-config'
 import {
   assertStationState,
   buildStationBuilding,
@@ -7,6 +12,7 @@ import {
   isLaunchUnderpowered,
   isStationOverCapacity,
   launchMiningOperation,
+  miningRateMultiplierForLevel,
   miningRigCapacityForLevel,
   nextChangeAt,
   simulateStation,
@@ -36,7 +42,10 @@ import {
  * Time then runs to the station's next change (`nextChangeAt`) with `simulateStation`, which flies
  * and empties the rigs, completes the constructions and burns the water, exactly as a settle does.
  * Mining income is therefore the round trips of the mining state machine (`P5-01`), with the
- * duration, capacity and cargo split functions of `P1-02` that it calls. The scenario does not
+ * duration, capacity and cargo split functions of `P1-02` that it calls. Each launch stores its
+ * mining rate (`P5-02`): the rig's speed times the docks' rate multiplier at their level times the
+ * asteroid's yield multiplier (`miningRateUnitsPerMin`), and the mining phase lasts as that rate
+ * gives. The scenario does not
  * trade and does not upgrade: it measures how soon the plan completes with mining alone.
  */
 
@@ -58,6 +67,8 @@ export interface ScenarioAsteroid {
   readonly distance: number
   /** Units of a fresh asteroid (`depletion_units`). */
   readonly units: number
+  /** The template's `yield_multiplier`, which scales the mining rate (`P5-02`). */
+  readonly yieldMultiplier: number
 }
 
 /** One action of the player, for the scenario's report. */
@@ -90,24 +101,34 @@ export interface ScenarioOptions {
 
 /**
  * The rig of the building that has one (`operational_rules.rig`, the mining docks), with the
- * stepped scaling of its rig slot stat (`asteroids.json` `mining_rules.rig_slot_stat`).
+ * stepped scaling of its rig slot stat (`asteroids.json` `mining_rules.rig_slot_stat`) and the
+ * scaling of its mining rate stat (`mining_rules.mining_rate_stat`).
  *
  * @param config The game config.
- * @returns The rig dock's id, its rig and its slot scaling.
- * @throws Error when no building has a rig or its slot stat is not stepped, which the API refuses
- *   at boot too.
+ * @returns The rig dock's id, its rig, its slot scaling and its rate scaling.
+ * @throws Error when no building has a rig, its slot stat is not stepped or it lacks the rate
+ *   stat, which the API refuses at boot too.
  */
 export function scenarioRigDock(config: DeepReadonly<GameConfig>): {
   readonly buildingType: string
   readonly rig: MiningRig
   readonly slotScaling: DeepReadonly<SteppedLevelScaling>
+  readonly rateScaling: DeepReadonly<LevelScaling>
 } {
   const docks = config.buildings.buildings.find((building) => building.operational_rules?.rig)
   const rig = docks?.operational_rules?.rig
   const slotStat = config.asteroids.mining_rules.rig_slot_stat
+  const rateStat = config.asteroids.mining_rules.mining_rate_stat
   const slotScaling = docks?.level_scaling.find((scaling) => scaling.stat === slotStat)
-  if (!docks || !rig || !slotScaling || !('per_level_add_every_n_levels' in slotScaling)) {
-    throw new Error('the config has no rig dock with a stepped rig slot stat')
+  const rateScaling = docks?.level_scaling.find((scaling) => scaling.stat === rateStat)
+  if (
+    !docks ||
+    !rig ||
+    !slotScaling ||
+    !('per_level_add_every_n_levels' in slotScaling) ||
+    !rateScaling
+  ) {
+    throw new Error('the config has no rig dock with a stepped rig slot stat and a rate stat')
   }
   return {
     buildingType: docks.id,
@@ -117,6 +138,7 @@ export function scenarioRigDock(config: DeepReadonly<GameConfig>): {
       miningSpeedUnitsPerMin: rig.mining_speed_units_per_min,
     },
     slotScaling,
+    rateScaling,
   }
 }
 
@@ -154,6 +176,7 @@ export function sensibleAsteroid(config: DeepReadonly<GameConfig>): ScenarioAste
       Math.round(expectedNearest),
     ),
     units: template.depletion_units,
+    yieldMultiplier: template.yield_multiplier,
   }
 }
 
@@ -251,7 +274,7 @@ export function playFirstHour(
   options: ScenarioOptions,
 ): ScenarioResult {
   const docks = scenarioRigDock(config)
-  const rules = stationRulesFromCatalog({ config }, docks.rig)
+  const rules = stationRulesFromCatalog({ config })
   const target = sensibleAsteroid(config)
   const end = SCENARIO_START_MS + options.horizonMs
 
@@ -288,6 +311,7 @@ export function playFirstHour(
         at,
         rig: docks.rig,
         rigSlots: rigSlots(station, docks),
+        docksRateMultiplier: docksRateMultiplier(station, docks),
         activeOperations: stationRigsAway(station),
         stationPosition: station.position,
         asteroid,
@@ -328,6 +352,7 @@ function freshAsteroid(asteroid: ScenarioAsteroid, index: number): MiningLaunchT
   return {
     id: `scenario-asteroid-${index}`,
     templateId: asteroid.templateId,
+    yieldMultiplier: asteroid.yieldMultiplier,
     position: { x: asteroid.distance, y: 0 },
     remainingUnits: asteroid.units,
     isDepleted: false,
@@ -341,6 +366,15 @@ function rigSlots(
 ): number {
   const built = findBuiltStationBuilding(station, docks.buildingType)
   return built ? miningRigCapacityForLevel(built.level, docks.slotScaling) : 0
+}
+
+/** The rate multiplier of the station's built rig dock at its level, 1 without one. */
+function docksRateMultiplier(
+  station: StationState,
+  docks: { readonly buildingType: string; readonly rateScaling: DeepReadonly<LevelScaling> },
+): number {
+  const built = findBuiltStationBuilding(station, docks.buildingType)
+  return built ? miningRateMultiplierForLevel(built.level, docks.rateScaling) : 1
 }
 
 /**

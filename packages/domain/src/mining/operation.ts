@@ -34,15 +34,18 @@ export const MINING_RETURN_REASONS = [
 export type MiningReturnReason = (typeof MINING_RETURN_REASONS)[number]
 
 /**
- * The rig of the mining docks, as the mining rules read it. Speeds are per minute, as in the
- * config (`buildings.json`, the docks' `operational_rules.rig`), and greater than zero.
+ * The rig of the mining docks, as the launch reads it. Speeds are per minute, as in the config
+ * (`buildings.json`, the docks' `operational_rules.rig`), and greater than zero.
  */
 export interface MiningRig {
   /** Units a rig carries home at most. */
   readonly cargoUnits: number
   /** Map units a rig flies in one minute. */
   readonly moveSpeedUnitsPerMin: number
-  /** Units a rig mines in one minute. */
+  /**
+   * Units a rig mines in one minute before the docks' and the asteroid's multipliers
+   * (`miningRateUnitsPerMin`).
+   */
   readonly miningSpeedUnitsPerMin: number
 }
 
@@ -52,9 +55,10 @@ export interface MiningRig {
  * and quantities whole units.
  *
  * The haul is fixed at launch (decision D15, ADR-0010): the launch reserves `quantityTarget` units
- * on the asteroid, which leave the asteroid at once, and stores the one-way flight time. Every
- * later phase time and the cargo are then functions of the operation alone, so arrival, the end
- * of mining and the return read nothing shared. Only a recall gives units back to the asteroid.
+ * on the asteroid, which leave the asteroid at once, and stores the one-way flight time and the
+ * mining rate. Every later phase time and the cargo are then functions of the operation alone, so
+ * arrival, the end of mining and the return read nothing shared. Only a recall gives units back to
+ * the asteroid.
  *
  * The operation changes only through the transitions of `transitions.ts`, each a pure function
  * that returns a new operation: `launchMiningOperation` creates it, `arriveAtAsteroid`,
@@ -95,6 +99,15 @@ export interface MiningOperation {
    * home or complete when its migration ran, since nothing reads it then.
    */
   readonly travelMs: number
+  /**
+   * Units the rig mines in one minute, fixed at launch (`miningRateUnitsPerMin`: the rig's speed
+   * times the docks' rate multiplier at their level times the asteroid's yield multiplier, roadmap
+   * item `P5-02`). The arrival times the mining phase from it and a recall counts the units mined
+   * with it, so an upgrade of the docks while the rig is away does not change the trip. Greater
+   * than zero. An operation launched before `P5-02` has the rig speed of that time, 60, with no
+   * multiplier, which is the rate the code applied to it then.
+   */
+  readonly miningRateUnitsPerMin: number
   /** Units mined so far: the cargo the rig brings home. */
   readonly quantity: number
   /**
@@ -170,7 +183,8 @@ function assertUnits(operation: MiningOperation, value: number | null, name: str
  * every transition returns an operation that keeps them.
  *
  * The invariants: the phase is one of `MINING_PHASES`; the instants are whole milliseconds; the
- * flight time and the quantities are whole numbers of at least zero; the units mined never exceed
+ * flight time and the quantities are whole numbers of at least zero; the mining rate is a finite
+ * number greater than zero; the units mined never exceed
  * the target; a completed operation is in the phase `returning`; and the return reason is one of
  * `MINING_RETURN_REASONS`, or `null`, and only an operation in the phase `returning` has one.
  *
@@ -195,6 +209,12 @@ export function assertMiningOperation(operation: MiningOperation): void {
     'estimatedAsteroidRemainingUnits',
   )
   assertUnits(operation, operation.asteroidRemainingUnitsAtLaunch, 'asteroidRemainingUnitsAtLaunch')
+  if (!Number.isFinite(operation.miningRateUnitsPerMin) || operation.miningRateUnitsPerMin <= 0) {
+    throw invalidOperation(
+      operation,
+      `miningRateUnitsPerMin must be a finite number above 0, got ${operation.miningRateUnitsPerMin}`,
+    )
+  }
   if (operation.quantity > operation.quantityTarget) {
     throw invalidOperation(
       operation,

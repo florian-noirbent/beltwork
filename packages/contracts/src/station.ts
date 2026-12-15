@@ -162,6 +162,9 @@ export type BuildableBuilding = z.infer<typeof buildableBuildingSchema>
  * - `estimated_asteroid_remaining_units` is the player's latest scan of the asteroid, if any.
  * - `asteroid_remaining_units_at_launch` is the units the asteroid had left just after this
  *   launch's reservation, or `null` for an operation launched before the reservation existed.
+ * - `mining_rate_units_per_min` is the units the rig mines in one minute, fixed at launch: the
+ *   rig's mining speed times the docks' rate multiplier at their level then times the asteroid's
+ *   yield multiplier (roadmap item `P5-02`). It sets how long the rig mines, not how much.
  */
 export const activeMiningOperationSchema = z.strictObject({
   id: entityIdSchema,
@@ -175,6 +178,7 @@ export const activeMiningOperationSchema = z.strictObject({
   cargo_capacity: countSchema,
   estimated_asteroid_remaining_units: countSchema.nullable(),
   asteroid_remaining_units_at_launch: countSchema.nullable(),
+  mining_rate_units_per_min: z.number().positive(),
 })
 
 export type ActiveMiningOperation = z.infer<typeof activeMiningOperationSchema>
@@ -183,6 +187,14 @@ export type ActiveMiningOperation = z.infer<typeof activeMiningOperationSchema>
  * The player's station. Returned by `GET /v1/station` and by every command that changes the
  * station (build, upgrade, start and stop production, start and recall mining), so the client
  * replaces its state with it.
+ *
+ * - `mining_rig_capacity` is the rigs the mining docks can have out at once, 0 without built
+ *   docks.
+ * - `docks_mining_rate_units_per_min` is the units a rig launched now mines in one minute before
+ *   the asteroid's yield multiplier: the rig's mining speed times the docks' rate multiplier at
+ *   their level. A launch at an asteroid multiplies it by the asteroid's `yield_multiplier`
+ *   (`GET /v1/map`) and stores the result on the operation (`mining_rate_units_per_min`). `null`
+ *   without built docks.
  */
 export const stationSnapshotResponseSchema = z.strictObject({
   id: entityIdSchema,
@@ -192,6 +204,7 @@ export const stationSnapshotResponseSchema = z.strictObject({
   buildings: z.array(stationBuildingSchema),
   buildable_buildings: z.array(buildableBuildingSchema),
   mining_rig_capacity: countSchema,
+  docks_mining_rate_units_per_min: z.number().positive().nullable(),
   active_mining_operations: z.array(activeMiningOperationSchema),
 })
 
