@@ -79,6 +79,7 @@ export { miningRigCapacityForLevel } from './mining/rig-capacity.js'
 export {
   assertHubCommodityParameters,
   assertHubStock,
+  hubBuysCommodity,
   type HubCommodityParameters,
 } from './hub/parameters.js'
 export {

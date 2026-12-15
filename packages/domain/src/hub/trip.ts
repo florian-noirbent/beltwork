@@ -1,5 +1,5 @@
 import { DomainError } from '../errors.js'
-import { assertTradeQuantity, type HubCommodityParameters } from './parameters.js'
+import { assertTradeQuantity, hubBuysCommodity, type HubCommodityParameters } from './parameters.js'
 import { quotePurchase, quoteSale, type LineQuoteResult } from './pricing.js'
 import { isDeliveryLine, type TradeLine, type TradeSide, type TripLine } from '../trip/lines.js'
 
@@ -60,7 +60,8 @@ export interface StockLimitBreach {
  *
  * - `trip_mixed_destination`: the request carries delivery lines, which go to the week's cycler and
  *   never to a hub (ADR-0011, section 7).
- * - `commodity_not_traded`: the hub does not list these resources.
+ * - `commodity_not_traded`: the hub does not list these resources, or these are sale lines of
+ *   commodities the hub sells and does not buy (`hubBuys` false).
  * - `hub_stock_limit`: these lines would take a stock above `maxStock` or below zero.
  * - `price_moved`: the price of these lines is worse than their `limitTotalCredits`. The refusal
  *   carries the fresh quote, so the player can confirm again.
@@ -107,7 +108,7 @@ export function quoteTrip(
   const lines = tripLines.filter((line): line is TradeLine => !isDeliveryLine(line))
   assertTripInput(lines, commissionRate)
 
-  const notTraded = lines.filter((line) => !hub.has(line.resourceId))
+  const notTraded = lines.filter((line) => !isTraded(hub, line))
   if (notTraded.length > 0) {
     return {
       ok: false,
@@ -170,6 +171,15 @@ export function saleCommission(proceedsCredits: number, commissionRate: number):
     return nearest
   }
   return Math.ceil(exact)
+}
+
+/** Whether the hub takes this line at all: it lists the commodity, and buys it for a sale. */
+function isTraded(hub: HubState, line: TradeLine): boolean {
+  const commodity = hub.get(line.resourceId)
+  if (commodity === undefined) {
+    return false
+  }
+  return line.side === 'purchase' || hubBuysCommodity(commodity.parameters)
 }
 
 function quoteLine(commodity: HubCommodityState, line: TradeLine): LineQuoteResult {
