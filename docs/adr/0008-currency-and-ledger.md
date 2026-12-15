@@ -3,7 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-15
 - **Amended:** 2026-12-15 (the owner made a floor under the commission, goods that only hubs sell
-  and a target ratio of sinks to faucets config values)
+  and a target ratio of sinks to faucets config values: "What the owner decided", section 7 and
+  the consequences)
 - **Roadmap decision:** D8 (currency model)
 - **Supersedes:** none
 - **Superseded by:** none

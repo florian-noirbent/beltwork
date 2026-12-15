@@ -617,9 +617,9 @@ follows.
    whether any such goods exist and what needs them.
 3. **The ratio of sinks to faucets has a configurable target.** `contracts.json` gains an optional
    `sink_faucet_target`, a range in permille of the ratio over a week (`P6-14` adds it to the
-   schema, absent in the first values, and `P7-06` reports each week's ratio against it). `P7-12`
-   decides whether to set one and its range, the harness (`P7-06`) and the final balance pass
-   (`P8-08`) measure the ratio against it, and no test asserts it.
+   schema, absent in the first values). `P7-12` decides whether to set one and its range. The
+   harness (`P7-06`) reports each week's ratio against it, the final balance pass (`P8-08`) tunes
+   toward it, and no test asserts that the game meets it.
 4. **The commission has a configurable floor (D22).** `hubs.json` gains `min_commission_rate`: the
    commission rate of a sale is the larger of the Trade Dock level's `commission_rate` and this
    floor (`P6-07` adds the key, `P6-05` applies it to every sale line). Its working value is 0, no
@@ -1562,7 +1562,8 @@ is what creates trade.
     and their idle heat becomes 0.
 
   The record also adds D34 (a mining launch needs power), put to the owner in section 4, and fixes
-  the unit of the consumption remainder of `P1-09` as millionths. Update GDD section 6 to match.
+  the unit of the consumption remainder of `P1-09` as millionths. On 2026-12-15 the owner made D34
+  a config rule, and the record was amended (section 4). Update GDD section 6 to match.
 
 - **Files:** `docs/adr/0007-station-constraints.md`, GDD, `gameconfig/README.md` (the authority
   table).
@@ -2010,7 +2011,8 @@ change. If the new `max_stock` is below the current stock, the hub buys none of 
 until purchases bring the stock below it, and nothing is removed. Each commodity row stores the
 parameters last applied. When the world bootstrap finds that the config differs, it stores the
 new ones under the hub lock and writes a `retune` row to `hub_trades` with the spot price before
-and after, so the price history shows the step. The bounds of point 2 (the price range, the
+and after, so the price history shows the step. `hub_buys` (point 1) is one of the stored
+parameters: a change of it moves no price and applies from the next trade. The bounds of point 2 (the price range, the
 round trip and the total paid out) are stated for one set of parameters: they hold between two
 changes, once the stock is inside the new limits. A change of parameters is an operator's act
 and is checked with the harness (`P7-06`) before it ships.
@@ -2735,7 +2737,8 @@ owner confirmed (D32, point 4).
   owner's decision that credits are for trading and that no building costs credits, states that the
   delivery contracts are the renewable source of credits (D23), that the spread and the commission
   are the only sinks, and that the money supply is measured from the tagged entries and has no
-  target. ADR-0009 hub markets (D9, D10, D11, D13, D19, D20, D21, D22): the whole of "Hub market
+  target. (The records were amended on 2026-12-15, when the owner made a floor under the
+  commission, goods that only hubs sell and a target ratio config values, section 4.) ADR-0009 hub markets (D9, D10, D11, D13, D19, D20, D21, D22): the whole of "Hub market
   design" above, with the formulas, the stock limits and the price range they give, the argument
   that a round trip cannot gain, the bound on what a hub can pay out, hauling between hubs as two
   ordinary trades, the number types, the rule for changed parameters, the commit sequence and the
@@ -3415,8 +3418,8 @@ against what the spread takes back. It runs the weekly controller of the contrac
 weeks and shows that it settles. It makes balancing a measured activity. Before the harness runs,
 one balancing pass sets the first iteration of all content values and a second agent reviews it
 (D33). The owner decided that
-credits are for trading and have no sink but the spread and the commission (D8), so the harness
-also reports how fast the money supply grows.
+credits are for trading and are not a building cost (D8), so their only sinks are at the hubs, and
+the harness also reports how fast the money supply grows.
 
 **Lanes.** `P7-01`, `P7-02` and `P7-03` are retired (see Phase 6). `P7-12` and `P7-13` were added on
 2026-12-14 for the balancing pass (D33).
@@ -3623,8 +3626,8 @@ also reports how fast the money supply grows.
   for the two contractors that differ only in position. A short run is a CI test; a long run is a
   script. The report format is documented. The harness asserts the rules of the design. It asserts
   no target for the ratio of sinks to faucets and none for the growth of the money supply: credits
-  are for trading and have no sink but the spread and the commission (D8, decided by the owner), so
-  they accumulate, and the harness reports how fast. The target of `sink_faucet_target` is a
+  are for trading and leave the players only at the hubs (D8, decided by the owner), so they can
+  accumulate, and the harness reports how fast. The target of `sink_faucet_target` is a
   balancing target that the harness measures, not a rule it asserts. It asserts no target for what
   hauling earns either, which is ordinary play.
 - **Files:** `packages/domain/test/harness/**`, `package.json` script `economy:simulate`.
@@ -3676,7 +3679,10 @@ also reports how fast the money supply grows.
   - the ledger sums to zero, the change of the money supply in each week equals that week's
     faucet entries minus its sink entries, the only sink entries are `hub_purchase` and
     `commission`, and the report states the money supply in total and per player for each day
-    and its growth per daily active player and week.
+    and its growth per daily active player and week;
+  - a run whose config sets `sink_faucet_target` reports each week's ratio against the range and
+    names the weeks outside it, and a run without one reports the ratio alone. Neither run fails
+    because of the ratio.
 - **Depends on:** P6-13, P6-15, P6-17, P6-07, P4-08, P7-13. **Lane:** C.
 
 ### P7-07 Market abuse guards

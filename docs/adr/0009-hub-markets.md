@@ -90,8 +90,8 @@ worth about 100 credits.
 by Mars or the Moon that players cannot produce and buy with credits, as a sink. The owner answered:
 "all that these values are configureable and will be answered by the game design agent that is
 planned in the roadmap". `P6-12` therefore adds `hub_buys` to the commodity config. A commodity
-whose `hub_buys` is false is one the hub sells and never buys: the hub can still buy none of it, and
-a sale line of it is refused with `commodity_not_traded`. A resource that no recipe makes and no
+whose `hub_buys` is false is one the hub sells and never buys: the largest quantity the hub can
+still buy of it is zero, and a sale line of it is refused with `commodity_not_traded`. A resource that no recipe makes and no
 asteroid holds, listed only with `hub_buys` false, is a good that only hubs sell. Its stock only
 falls from its seed, because nothing else changes a stock (D21), so the credits it takes in are
 bounded by the seed. The balancing pass (`P7-12`) decides whether any such goods exist; the first

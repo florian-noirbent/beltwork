@@ -238,9 +238,9 @@ never owed.
 
 The reactor and life support burn from the same water, so they run dry at the same instant, and
 while life support is built a dry station's factories run at the floor whatever the reactor
-baseline. The baseline therefore matters for the power gauge and, while it is on, for the mining
-launch check of section 10, and that check is what makes it guarantee that power never prevents a
-recovery.
+baseline. The baseline therefore matters for the power gauge and for the mining launch check of
+section 10 while that check is on, and the check is what makes the baseline guarantee that power
+never prevents a recovery.
 
 ### 7. The station efficiency factor
 
@@ -349,8 +349,8 @@ the draw of every building that is not a factory, with the rig dock active, and,
 draw of every rig away including the new one.
 
 Config guarantees that power never keeps a dry station from launching one rig (the storage check of
-section 8 still applies): while the check is on, `P4-03` adds a cross-file check
-that `dry_power_kw` is at least the largest essential demand that one rig away can cause, which is
+section 8 still applies): `P4-03` adds a cross-file check, applied while `launch_power_check` is
+true, that `dry_power_kw` is at least the largest essential demand that one rig away can cause, which is
 the sum of `idle_kw` of every non-factory building except the rig dock, plus the rig dock's active
 draw at its maximum level, plus (from `P5-07`) one rig's draw at that level. With the current config
 that is `2 + 6 + 4 + 3 + 0 = 15` kW of idle draw (storage, life support, scanner, radiators,
