@@ -19,9 +19,7 @@ export const STATION_SLOT_COUNT = 10
 
 /**
  * State of a building: `constructing` from the build order until it reaches level 1, `upgrading`
- * from the upgrade request until the upgrade is finalised, and `idle` otherwise. No command
- * starts a construction until roadmap item `P2-03`: the build command still adds a building at
- * level 1 at once.
+ * from the upgrade request until the upgrade is finalised, and `idle` otherwise.
  */
 export const stationBuildingStatusSchema = z.enum(['constructing', 'idle', 'upgrading'])
 
@@ -32,11 +30,16 @@ export const miningOperationStatusSchema = z.enum(['flying_to_destination', 'min
 
 export type MiningOperationStatus = z.infer<typeof miningOperationStatusSchema>
 
-/** One resource held by the station, in whole units (the column is `bigint`, ADR-0004). */
-export const stationInventoryItemSchema = z.strictObject({
+/** Whole units of one resource, such as one line of a construction cost. */
+export const resourceAmountSchema = z.strictObject({
   resource_key: z.string(),
   amount: countSchema,
 })
+
+export type ResourceAmount = z.infer<typeof resourceAmountSchema>
+
+/** One resource held by the station, in whole units (the column is `bigint`, ADR-0004). */
+export const stationInventoryItemSchema = resourceAmountSchema
 
 export type StationInventoryItem = z.infer<typeof stationInventoryItemSchema>
 
@@ -56,10 +59,33 @@ export const stationBuildingSchema = z.strictObject({
 
 export type StationBuilding = z.infer<typeof stationBuildingSchema>
 
-/** A building type the station does not have yet and can build. */
+/** A prerequisite of a building that the station does not meet yet. */
+export const unmetPrerequisiteSchema = z.strictObject({
+  /** The building the prerequisite requires. */
+  building_type: z.string(),
+  /** The level it requires. */
+  level: z.int().min(1),
+  /** The level the station has: 0 without the building or while it is under construction. */
+  current_level: z.int().nonnegative(),
+})
+
+export type UnmetPrerequisite = z.infer<typeof unmetPrerequisiteSchema>
+
+/**
+ * A building type the game lets players build (`enabled` in `buildings.json`) that the station
+ * does not have yet, with what its construction (level 1) takes:
+ *
+ * - `cost`: the resources the build takes, in the order of `base_build_cost`. Never credits.
+ * - `duration_sec`: whole seconds from the build order to level 1.
+ * - `unmet_prerequisites`: the prerequisites the station does not meet yet, in config order.
+ *   The build is refused with `prerequisite_not_met` while the list is not empty.
+ */
 export const buildableBuildingSchema = z.strictObject({
   id: z.string(),
   name: z.string(),
+  cost: z.array(resourceAmountSchema),
+  duration_sec: z.int().positive(),
+  unmet_prerequisites: z.array(unmetPrerequisiteSchema),
 })
 
 export type BuildableBuilding = z.infer<typeof buildableBuildingSchema>
@@ -151,7 +177,8 @@ export const stationRoutes = {
   createBuilding: {
     method: 'POST',
     path: '/v1/station/buildings',
-    summary: 'Build a building in an empty slot (free and instant for now).',
+    summary:
+      'Start the construction of a building in an empty slot: takes its cost and starts its timer.',
     body: createStationBuildingRequestSchema,
     idempotent: true,
     responses: {
@@ -162,7 +189,13 @@ export const stationRoutes = {
       ]),
       401: unauthorizedErrorSchema,
       404: stationNotFoundErrorSchema,
-      409: apiErrorSchema(['slot_occupied', 'building_type_already_exists']),
+      409: apiErrorSchema([
+        'slot_occupied',
+        'building_type_already_exists',
+        'prerequisite_not_met',
+        'construction_queue_full',
+        'insufficient_resources',
+      ]),
       422: idempotencyKeyReusedErrorSchema,
     },
   },

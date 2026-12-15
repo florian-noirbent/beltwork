@@ -11,6 +11,7 @@ export const JOURNAL_IMPORTANCES = ['info', 'important', 'warning'] as const
 
 /** Event types that produce journal entries, and the values of the `event_type` filter. */
 export const JOURNAL_EVENT_TYPES = [
+  'station.building.construction.completed.v1',
   'station.building.upgrade.finalize.v1',
   'station.mining.rig.arrived.v1',
   'station.mining.rig.returned.v1',
