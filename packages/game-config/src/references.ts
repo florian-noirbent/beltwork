@@ -21,6 +21,8 @@ const FILE = {
   buildings: GAME_CONFIG_FILES.buildings.fileName,
   blueprints: GAME_CONFIG_FILES.blueprints.fileName,
   asteroids: GAME_CONFIG_FILES.asteroids.fileName,
+  map: GAME_CONFIG_FILES.map.fileName,
+  hubs: GAME_CONFIG_FILES.hubs.fileName,
   newStation: GAME_CONFIG_FILES.newStation.fileName,
   gameAssets: GAME_CONFIG_FILES.gameAssets.fileName,
   pageAssets: GAME_CONFIG_FILES.pageAssets.fileName,
@@ -371,6 +373,48 @@ export const blueprintBuildingsScaleSpeed: ReferenceRule = {
   },
 }
 
+export const hubCommodityResourcesExist: ReferenceRule = {
+  name: 'hub-commodity-resources-exist',
+  description: 'Every commodity of a hub in hubs.json names a resource.',
+  check(config) {
+    const resources = resourceIds(config)
+    return config.hubs.hubs.flatMap((hub, hubIndex) =>
+      hub.commodities.flatMap((commodity, commodityIndex) =>
+        resources.has(commodity.resource_id)
+          ? []
+          : [
+              {
+                file: FILE.hubs,
+                path: ['hubs', hubIndex, 'commodities', commodityIndex, 'resource_id'],
+                message: resources.unknown(commodity.resource_id),
+              },
+            ],
+      ),
+    )
+  },
+}
+
+export const hubPositionsInsideWorld: ReferenceRule = {
+  name: 'hub-positions-inside-world',
+  description: 'Every hub in hubs.json lies inside the world bounds of map.json, edges included.',
+  check(config) {
+    const { min_x, max_x, min_y, max_y } = config.map.world_bounds
+    const axes = [
+      { key: 'x', min: min_x, max: max_x },
+      { key: 'y', min: min_y, max: max_y },
+    ] as const
+    return config.hubs.hubs.flatMap((hub, hubIndex) =>
+      axes
+        .filter((axis) => hub[axis.key] < axis.min || hub[axis.key] > axis.max)
+        .map((axis) => ({
+          file: FILE.hubs,
+          path: ['hubs', hubIndex, axis.key],
+          message: `${String(hub[axis.key])} is outside the world bounds of ${FILE.map} (${axis.key} from ${String(axis.min)} to ${String(axis.max)})`,
+        })),
+    )
+  },
+}
+
 export const assetIdsUnique: ReferenceRule = {
   name: 'asset-ids-unique',
   description:
@@ -450,6 +494,8 @@ export const REFERENCE_RULES: readonly ReferenceRule[] = [
   rareAsteroidProfilesExist,
   statReferencesExist,
   blueprintBuildingsScaleSpeed,
+  hubCommodityResourcesExist,
+  hubPositionsInsideWorld,
   assetIdsUnique,
 ]
 

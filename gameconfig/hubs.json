@@ -1,0 +1,98 @@
+{
+  "defaults": {
+    "elasticity": 1,
+    "spread": 0.1
+  },
+  "hubs": [
+    {
+      "id": "ares_depot",
+      "name": "Ares Freight Depot",
+      "operator": "mars",
+      "x": 8400,
+      "y": 1800,
+      "commodities": [
+        { "resource_id": "water", "target_stock": 20000, "max_stock": 50000, "base_price": 140 },
+        { "resource_id": "metals", "target_stock": 20000, "max_stock": 50000, "base_price": 190 },
+        {
+          "resource_id": "metal_plates",
+          "target_stock": 5000,
+          "max_stock": 12000,
+          "base_price": 520
+        },
+        {
+          "resource_id": "wire_spools",
+          "target_stock": 5000,
+          "max_stock": 12000,
+          "base_price": 650
+        },
+        {
+          "resource_id": "coolant_cells",
+          "target_stock": 3000,
+          "max_stock": 8000,
+          "base_price": 900
+        },
+        {
+          "resource_id": "rig_kits",
+          "target_stock": 500,
+          "max_stock": 1500,
+          "base_price": 2700,
+          "spread": 0.15
+        },
+        {
+          "resource_id": "station_parts",
+          "target_stock": 500,
+          "max_stock": 1500,
+          "base_price": 3400,
+          "spread": 0.15
+        }
+      ]
+    },
+    {
+      "id": "tranquility_relay",
+      "name": "Tranquility Relay",
+      "operator": "moon",
+      "x": 1600,
+      "y": 8200,
+      "commodities": [
+        {
+          "resource_id": "water",
+          "target_stock": 40000,
+          "max_stock": 100000,
+          "base_price": 80,
+          "elasticity": 0.7
+        },
+        {
+          "resource_id": "carbon_materials",
+          "target_stock": 20000,
+          "max_stock": 50000,
+          "base_price": 200
+        },
+        {
+          "resource_id": "conductors",
+          "target_stock": 15000,
+          "max_stock": 40000,
+          "base_price": 290
+        },
+        {
+          "resource_id": "polymer_parts",
+          "target_stock": 5000,
+          "max_stock": 12000,
+          "base_price": 480
+        },
+        {
+          "resource_id": "coolant_cells",
+          "target_stock": 3000,
+          "max_stock": 8000,
+          "base_price": 760
+        },
+        {
+          "resource_id": "rig_kits",
+          "target_stock": 500,
+          "max_stock": 1500,
+          "base_price": 2300,
+          "spread": 0.15
+        }
+      ]
+    }
+  ]
+}

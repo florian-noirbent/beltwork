@@ -1,0 +1,180 @@
+import { z } from 'zod'
+import { idSchema, positiveIntSchema, reportDuplicates, textSchema } from './common.js'
+
+/**
+ * The most that buying the whole `max_stock` of one hub commodity may cost, in credits. The domain
+ * evaluates prices in double precision (roadmap `P6-11`), and below this size the error of a total
+ * stays near a thousandth of a credit. It is a bound on the config, not a game value.
+ */
+export const MAX_WHOLE_STOCK_COST_CREDITS = 1e10
+
+/** `elasticity` (k): how fast the spot price moves with the stock. Finite, above zero. */
+export const elasticitySchema = z.number().positive()
+
+/** `spread`: `ask - bid` as a fraction of the spot price. Finite, in `[0, 2)`. */
+export const spreadSchema = z.number().nonnegative().lt(2, 'must be below 2')
+
+/** Who runs a hub: Mars or the Moon (roadmap decision D10). */
+export const hubOperatorSchema = z.enum(['mars', 'moon'])
+
+/** File-level values that a commodity uses when it does not give its own. */
+export const hubDefaultsSchema = z.strictObject({
+  elasticity: elasticitySchema,
+  spread: spreadSchema,
+})
+
+/**
+ * One commodity that a hub trades, with its pricing parameters (ADR-0009, section 1). The stock is
+ * not config: it is runtime state, seeded at `target_stock`.
+ */
+export const hubCommoditySchema = z
+  .strictObject({
+    /** Resource id from `resources.json`. */
+    resource_id: idSchema,
+    /** S0: the stock at which the spot price is `base_price`, and the seed of the stock. */
+    target_stock: positiveIntSchema,
+    /** S_max: the stock at which the hub stops buying. Above `target_stock`. */
+    max_stock: positiveIntSchema,
+    /** P0: the spot price at `target_stock`, in whole credits per unit. */
+    base_price: positiveIntSchema,
+    /** k. Defaults to `defaults.elasticity`. */
+    elasticity: elasticitySchema.optional(),
+    /** Spread. Defaults to `defaults.spread`. */
+    spread: spreadSchema.optional(),
+  })
+  .superRefine((commodity, ctx) => {
+    // The domain prices any max_stock of at least 1, so this is the only place that requires it.
+    if (commodity.max_stock <= commodity.target_stock) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['max_stock'],
+        message: 'must be greater than target_stock',
+      })
+    }
+  })
+
+/** A trading hub: a fixed map entity run by Mars or the Moon. */
+export const hubDefinitionSchema = z
+  .strictObject({
+    id: idSchema,
+    name: textSchema,
+    operator: hubOperatorSchema,
+    /** Position in world units. `map.json` world bounds are checked by a reference rule. */
+    x: z.number().int(),
+    y: z.number().int(),
+    /** What the hub trades. It trades no resource that this list does not name. */
+    commodities: z.array(hubCommoditySchema).min(1, 'must list at least one commodity'),
+  })
+  .superRefine((hub, ctx) => {
+    reportDuplicates(
+      ctx,
+      hub.commodities.map((commodity) => commodity.resource_id),
+      (index) => ['commodities', index, 'resource_id'],
+      'commodity',
+    )
+  })
+
+export type HubOperator = z.infer<typeof hubOperatorSchema>
+export type HubDefaults = z.infer<typeof hubDefaultsSchema>
+export type HubCommodity = z.infer<typeof hubCommoditySchema>
+export type HubDefinition = z.infer<typeof hubDefinitionSchema>
+
+/**
+ * The five pricing parameters of a hub commodity, with the file-level defaults applied. Each has
+ * the range of its field in {@link hubCommoditySchema}.
+ */
+const hubCommodityPricingSchema = z.object({
+  target_stock: positiveIntSchema,
+  max_stock: positiveIntSchema,
+  base_price: positiveIntSchema,
+  elasticity: elasticitySchema,
+  spread: spreadSchema,
+})
+
+/** The five pricing parameters of a hub commodity, with the file-level defaults applied. */
+export type HubCommodityPricing = Readonly<z.infer<typeof hubCommodityPricingSchema>>
+
+/**
+ * Applies the file-level defaults to a commodity.
+ *
+ * @param defaults The `defaults` block of `hubs.json`.
+ * @param commodity One commodity of a hub.
+ * @returns The commodity's pricing parameters, each from the commodity when it gives one.
+ */
+export function resolveHubCommodityPricing(
+  defaults: Readonly<HubDefaults>,
+  commodity: Readonly<HubCommodity>,
+): HubCommodityPricing {
+  return {
+    target_stock: commodity.target_stock,
+    max_stock: commodity.max_stock,
+    base_price: commodity.base_price,
+    elasticity: commodity.elasticity ?? defaults.elasticity,
+    spread: commodity.spread ?? defaults.spread,
+  }
+}
+
+/**
+ * The cost of buying a commodity's whole `max_stock` from a hub that holds exactly that much:
+ * `(1 + spread / 2) * value(0, max_stock)`, with
+ * `value(0, b) = (P0 * S0 / k) * (exp(k) - exp(k * (1 - b / S0)))` (ADR-0009, section 2), before
+ * rounding. While the stock is within `[0, max_stock]`, no single line, sale or purchase, can reach
+ * a larger total under these parameters, so the schema bounds it by
+ * {@link MAX_WHOLE_STOCK_COST_CREDITS}.
+ *
+ * The difference of the two exponentials is evaluated as `exp(k * (1 - b / S0)) * expm1(k * b / S0)`,
+ * the form the ADR prescribes and the domain uses. The plain difference cancels to zero for a very
+ * small `k`, and the bound would then accept any base price. The domain's pricing module is the
+ * implementation of prices; this function only checks the size of the config, and a test in
+ * `apps/api` (`game-config-hubs.test.ts`) checks that the two agree.
+ *
+ * @param pricing Pricing parameters, defaults applied.
+ * @returns Real-valued cost in credits. Infinite when the evaluation overflows.
+ */
+export function wholeMaxStockCost(pricing: HubCommodityPricing): number {
+  const { target_stock, max_stock, base_price, elasticity, spread } = pricing
+  const scale = (base_price * target_stock) / elasticity
+  const value =
+    scale *
+    Math.exp(elasticity * (1 - max_stock / target_stock)) *
+    Math.expm1((elasticity * max_stock) / target_stock)
+  // An overflow can also show as NaN (zero times infinity). The exact cost is then beyond any
+  // double, so it is reported as infinite.
+  const cost = (1 + spread / 2) * value
+  return Number.isNaN(cost) ? Infinity : cost
+}
+
+/** Schema of `gameconfig/hubs.json`: the NPC trading hubs on the map and what each trades. */
+export const hubsConfigSchema = z
+  .strictObject({
+    defaults: hubDefaultsSchema,
+    hubs: z.array(hubDefinitionSchema).min(1, 'must define at least one hub'),
+  })
+  .superRefine((config, ctx) => {
+    reportDuplicates(
+      ctx,
+      config.hubs.map((hub) => hub.id),
+      (index) => ['hubs', index, 'id'],
+      'hub id',
+    )
+    config.hubs.forEach((hub, hubIndex) => {
+      hub.commodities.forEach((commodity, commodityIndex) => {
+        const pricing = resolveHubCommodityPricing(config.defaults, commodity)
+        // Zod runs this refinement even when a field failed its own schema. Such a field is
+        // already reported, and the cost of out-of-range parameters means nothing.
+        if (!hubCommodityPricingSchema.safeParse(pricing).success) {
+          return
+        }
+        const cost = wholeMaxStockCost(pricing)
+        if (!(cost < MAX_WHOLE_STOCK_COST_CREDITS)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['hubs', hubIndex, 'commodities', commodityIndex],
+            message: `buying the whole max_stock costs ${cost.toExponential(3)} credits, which is not below ${MAX_WHOLE_STOCK_COST_CREDITS.toExponential(0)}`,
+          })
+        }
+      })
+    })
+  })
+
+export type HubsConfig = z.infer<typeof hubsConfigSchema>
