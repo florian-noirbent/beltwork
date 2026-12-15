@@ -127,6 +127,31 @@ describe('mining routes', () => {
         quantity: 0,
       })
 
+      // The launch reserves its haul at once and the player's scan, 850 before, sees what is left.
+      const operation = payload.active_mining_operations[0]
+      const reserved = Math.min(900, operation.cargo_capacity)
+      expect(reserved).toBeGreaterThan(0)
+      expect(operation).toMatchObject({
+        quantity_target: reserved,
+        asteroid_remaining_units_at_launch: 900 - reserved,
+        estimated_asteroid_remaining_units: 900 - reserved,
+      })
+      const [asteroidAfterLaunch] = await db
+        .select({ remainingUnits: asteroid.remainingUnits })
+        .from(asteroid)
+        .where(eq(asteroid.id, targetAsteroid.id))
+      expect(asteroidAfterLaunch?.remainingUnits).toBe(900 - reserved)
+      const [scanAfterLaunch] = await db
+        .select({ remainingUnits: scannedAsteroids.remainingUnits })
+        .from(scannedAsteroids)
+        .where(
+          and(
+            eq(scannedAsteroids.playerId, playerId),
+            eq(scannedAsteroids.asteroidId, targetAsteroid.id),
+          ),
+        )
+      expect(scanAfterLaunch?.remainingUnits).toBe(900 - reserved)
+
       const eventsResult = await pool.query(
         'select event_type from domain_events where station_id = $1 and event_type = $2',
         [stationId, 'station.mining.rig.arrived.v1'],
