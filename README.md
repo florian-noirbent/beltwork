@@ -59,9 +59,10 @@ App env files:
 - API: copy `apps/api/.env.example` to `apps/api/.env`
 - Web: copy `apps/web/.env.example` to `apps/web/.env`
 
-Outside production the API accepts its defaults: the development session secret, and CORS for
-any origin. With `NODE_ENV=production` it refuses to start with the default (or a shorter than
-32 characters) `SESSION_COOKIE_SECRET`, or without `WEB_APP_URL`, the only origin it then allows.
+Outside production the API accepts its defaults: the development session secret, open metrics,
+and CORS for any origin. With `NODE_ENV=production` it refuses to start with the default (or a
+shorter than 32 characters) `SESSION_COOKIE_SECRET`, without a `METRICS_TOKEN` of at least 32
+characters, or without `WEB_APP_URL`, the only origin it then allows.
 Behind a reverse proxy, set `TRUST_PROXY` to the proxy's address so the auth rate limit counts
 each client, not the proxy. The variables are listed in `apps/api/.env.example`.
 
@@ -255,12 +256,34 @@ npm run db:reset -- --force   # a database on another host
 These commands use `DATABASE_URL` from `apps/api/.env` (`DATABASE_URL_TEST` when `NODE_ENV` is
 `test`). `npm run asteroids:generate` runs the asteroid step of the bootstrap alone.
 
-## Observability routes
+## Observability
 
-- `GET /live`: process liveness probe, returns `200` with `{ "status": "ok" }`
-- `GET /ready`: readiness probe, checks PostgreSQL connectivity (`select 1`)
-  - returns `200` with `{ "status": "ready" }` when DB is reachable
-  - returns `503` with `{ "status": "not_ready" }` when DB is not reachable
+The API serves two probes and its metrics. `docs/architecture.md`, section 4.14, describes each
+metric and log line.
+
+- `GET /live`: liveness probe. It answers `200` with `{ "status": "ok" }` while the process runs.
+- `GET /ready`: readiness probe. It answers `200` with `{ "status": "ready" }` when PostgreSQL
+  answers and has the latest migration of the code (from `apps/api/drizzle/meta/_journal.json`).
+  Otherwise it answers `503` with `{ "status": "not_ready", "reason": "..." }`, where the reason
+  is `database_unreachable`, `migrations_pending` (run `npm run db:migrate`) or `check_failed`.
+- `GET /metrics`: the API's metrics in the Prometheus text format: HTTP requests and their
+  duration, domain event runs, their duration and start lag, the event backlog (due events, the
+  age of the oldest one, parked events), database pool connections and process memory. When
+  `METRICS_TOKEN` is set, a scrape must send `Authorization: Bearer <token>`; production requires
+  the token.
+
+The worker has no HTTP server. Set `WORKER_METRICS_PORT` to have it serve its own metrics
+(`GET /metrics`, behind the same token) on that port. The event backlog is read from the database,
+so only the API reports it, once however many workers run.
+
+Every request gets an id: the `X-Request-Id` header the client or a proxy sent, when it is 1 to
+128 letters, digits, `-`, `_`, `.` or `:`, or a new UUID otherwise. It is logged as `reqId` on every
+line of the request and sent back as `X-Request-Id`. Logs are JSON lines (pino), and the error
+serializer removes the parameters of failed queries.
+
+A lost database connection (PostgreSQL restarts, for example) does not stop the API or the
+worker: it is logged as `database_pool_client_error`, and the pool opens new connections once
+PostgreSQL is back.
 
 ## Docker
 
@@ -273,7 +296,8 @@ docker compose up --build
 Compose starts, in order: `postgres`; `migrate`, which applies the migrations and exits;
 `bootstrap`, which runs the world bootstrap and exits; then `api` (port 3000) and `worker`, which
 wait for both to complete successfully. `worker` runs the domain event agent from the API image
-(`node apps/api/dist/worker.js`) and has no port; `api` runs with `RUN_WORKER_IN_PROCESS=false`,
+(`node apps/api/dist/worker.js`) and publishes no port; it serves its metrics on port 9464 inside
+the Compose network only. `api` runs with `RUN_WORKER_IN_PROCESS=false`,
 so it only answers HTTP. `docker compose up --scale worker=2` runs two workers, and each event
 still runs once. `web` serves the built app with nginx on
 [http://localhost:5173](http://localhost:5173). The world has its asteroid belt on first start.
@@ -295,12 +319,13 @@ local use:
 | ----------------------- | ------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SESSION_COOKIE_SECRET` | API, worker, migrate, bootstrap | public local-only value | Signs session cookies. The stack runs with `NODE_ENV=production`, so this must be at least 32 characters. Set it before exposing the stack. |
 | `WEB_APP_URL`           | API, worker, migrate, bootstrap | `http://localhost:5173` | The only origin CORS allows. Set it to where the web app is opened.                                                                         |
+| `METRICS_TOKEN`         | API, worker, migrate, bootstrap | public local-only value | Bearer token of `GET /metrics` on the API and the workers. At least 32 characters. Set it before exposing the stack.                        |
 | `VITE_API_URL`          | web image build                 | `http://localhost:3000` | Where the browser reaches the API. Compiled into the bundle.                                                                                |
 | `VITE_GOOGLE_CLIENT_ID` | web image build                 | empty                   | Google sign-in client id. Compiled into the bundle.                                                                                         |
 
 `worker`, `migrate` and `bootstrap` sign no cookie and answer no browser: they receive
 `SESSION_COOKIE_SECRET` and `WEB_APP_URL` only because they validate the same environment as the
-API.
+API. `migrate` and `bootstrap` receive `METRICS_TOKEN` for the same reason.
 
 `VITE_*` values are build arguments, not run-time variables: after changing one, rebuild with
 `docker compose build web`. The web server answers `index.html` for any path that is not a file

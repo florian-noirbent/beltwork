@@ -40,13 +40,27 @@ Notation in the **Errors** columns: `status code`, several codes for one status 
 
 Contracts: `apiRoutes.health` (`packages/contracts/src/health.ts`).
 
-| Method | Path     | Contract | Purpose                     | 200 body                  | Other responses                |
-| ------ | -------- | -------- | --------------------------- | ------------------------- | ------------------------------ |
-| `GET`  | `/live`  | `live`   | Liveness probe.             | `livenessResponseSchema`  | none                           |
-| `GET`  | `/ready` | `ready`  | Readiness (database) probe. | `readinessResponseSchema` | `503` `notReadyResponseSchema` |
+| Method | Path       | Contract  | Purpose                                   | 200 body                       | Other responses                |
+| ------ | ---------- | --------- | ----------------------------------------- | ------------------------------ | ------------------------------ |
+| `GET`  | `/live`    | `live`    | Liveness probe.                           | `livenessResponseSchema`       | none                           |
+| `GET`  | `/ready`   | `ready`   | Readiness probe: database and migrations. | `readinessResponseSchema`      | `503` `notReadyResponseSchema` |
+| `GET`  | `/metrics` | `metrics` | Metrics, in the Prometheus text format.   | `metricsResponseSchema` (text) | `401 unauthorized`             |
 
-`GET /ready` answers `503 { "status": "not_ready" }` when the database check fails. This body is
+`GET /ready` answers `200 { "status": "ready" }` when the database answers and has the latest
+migration of the code's journal (a later one is accepted). Otherwise it answers
+`503 { "status": "not_ready", "reason": "..." }` (`notReadyReasonSchema`): `database_unreachable`
+when the database does not answer, `migrations_pending` when it lacks a migration, and
+`check_failed` when the check itself fails (the journal cannot be read, for example). This body is
 not the error envelope of section 3.
+
+`GET /metrics` answers the metrics of the API process as `text/plain; version=0.0.4`, not JSON
+(`docs/architecture.md`, section 4.14, lists them). When `METRICS_TOKEN` is set, which production
+requires, a request without `Authorization: Bearer <METRICS_TOKEN>` gets `401 unauthorized`; no
+session is involved. The worker serves the same route on `WORKER_METRICS_PORT`, outside the API.
+
+Every response carries `X-Request-Id`: the id of the request in the API's logs. A request may send
+its own `X-Request-Id` (1 to 128 letters, digits, `-`, `_`, `.` or `:`); any other value is
+replaced with a new UUID.
 
 ## 1.2 Session and Account
 
@@ -375,7 +389,8 @@ Error responses, from a route or not, use one envelope, `apiErrorResponseSchema`
   (`apiErrorDetailSchema`). For a contract input they are its Zod issues.
 
 The only route that answers an error status without the envelope is `GET /ready`, whose `503` is
-`{ "status": "not_ready" }`.
+`{ "status": "not_ready", "reason": "..." }`. The `200` of `GET /metrics` is text, not JSON; its
+`401` is the envelope.
 
 ### 3.1 Status of Each Code
 
