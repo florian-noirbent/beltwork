@@ -28,7 +28,7 @@ documents that match the code matter as much as features.
   level. Building or upgrading takes the cost of the level it reaches from the station's
   inventory, needs the building's prerequisites and a free construction queue (one job per
   station), and completes after the time of that level in the config, when the station is next
-  settled. The API cancels a running construction or upgrade with a full refund
+  settled. A factory may not be upgraded above the level of life support (`P4-05`). The API cancels a running construction or upgrade with a full refund
   (`PATCH /v1/station/buildings/:buildingId` with `{ "action": "cancel" }`); the web client has no
   cancel button yet (`P2-06`).
 - **Map and mining.** The shared map is a canvas scene of the belt, with every station and
@@ -64,8 +64,9 @@ documents that match the code matter as much as features.
   `station_constraints.efficiency_floor` (0.25). A station without a reactor or without radiators
   therefore runs its factories at a quarter of their speed; the starter station has a reactor but
   no radiators, so its first factories run at the floor. A running cycle keeps its duration, and
-  construction is not slowed. A dry life support does not slow factories yet (`P4-05`), and the
-  web client does not show the factor or its reason (`P4-06`).
+  construction is not slowed. While life support is dry, factories run at the floor whatever the
+  power and heat, and nothing stops (`P4-05`). The web client does not show the factor or its
+  reason (`P4-06`).
 - **Credits.** Every new player gets a wallet with the starting credits of
   `gameconfig/new-station.json`, paid from the world's treasury through a double-entry ledger
   ([ADR-0008](docs/adr/0008-currency-and-ledger.md)). `GET /v1/wallet` and
@@ -85,10 +86,8 @@ documents that match the code matter as much as features.
   (`packages/domain/test/scenarios/first-hour.test.ts`) checks that a refinery stands within 20
   minutes. The web client has no factory panel yet (`P3-06`).
 
-Not built yet: the factory screens, the slowdown of factories by a lack of water (`P4-05`),
-trading with
-credits (trips, freighters, the Trade Dock), delivery contracts and the Aldrin Cycler. The roadmap
-plans each of them.
+Not built yet: the factory screens, trading with credits (trips, freighters, the Trade Dock),
+delivery contracts and the Aldrin Cycler. The roadmap plans each of them.
 
 ## Identity and Authentication
 

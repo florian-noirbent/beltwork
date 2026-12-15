@@ -48,8 +48,8 @@ Validation runs in two steps:
    - stat names in `asteroids.json` (`rig_slot_stat`, `mining_rate_stat`, `rare_chance_stat`),
      `blueprints.json`
      (`speed_scaling_stat`, `efficiency_scaling_stat`) and `buildings.json`
-     (`station_constraints.storage_capacity_stat`, `power_generation_stat` and
-     `heat_dissipation_stat`) exist in some building `level_scaling`;
+     (`station_constraints.storage_capacity_stat`, `power_generation_stat`,
+     `heat_dissipation_stat` and `factory_gate_stat`) exist in some building `level_scaling`;
    - each building has at most one power role and the power keys of that role only (ADR-0007,
      section 11): a factory
      (a building that runs a blueprint) has `power_rules.active_kw_scale_per_level` and no
@@ -67,6 +67,9 @@ Validation runs in two steps:
      each rig dock at its `max_level` (at level 1 when its scale per level is below 1). With the
      current config that is 64 045 W against 80 000 W. While the check is false, the bound is not
      checked;
+   - the `max_level` of every factory is at most the largest level that the life support gate
+     allows: the stat that `station_constraints.factory_gate_stat` names, at the maximum level of
+     life support and rounded down, so every factory level can be reached (10 against 10 today);
    - no resource is named `credits` and no building cost names it: buildings and upgrades cost
      resources and time, never credits (decision D8, ADR-0008). Every level costs the resources of
      level 1, so the check reads `base_build_cost`;
@@ -120,8 +123,12 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
   the factories draw with the new rig away. `heat_dissipation_stat` (`heat_dissipation_hps`)
   names the stat that removes a station's heat, in heat units per second. `efficiency_floor`
   (working value 0.25, a whole number of thousandths above 0 and at most 1) is the lowest speed
-  at which a factory runs, however short of power or hot the station is. Used by the storage,
-  power and heat rules of the domain.
+  at which a factory runs, however short of power or hot the station is, and the speed of every
+  factory while life support is dry. `factory_gate_stat` (`max_factory_level_gate`) names the stat
+  that caps the level of a station's factories: the building that scales it is life support, and
+  no factory may be upgraded above that stat at the level of life support, rounded down (1 plus 1
+  per level, so a factory may reach the level of life support). Used by the storage, power and
+  heat rules of the domain and by the upgrade command.
 - `buildings[]`:
   - identity: `id`, `name`, `icon`, `icon_visual_description`, `description`, `enabled`;
   - construction: `max_level`, `unlock_prereqs` (`buildings_required` as
@@ -133,7 +140,7 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
     to a whole second ([ADR-0005](../docs/adr/0005-construction-rules.md)). The domain computes
     these values (`packages/domain/src/construction/`). The build route takes the cost and the time
     of level 1 and the upgrade route those of the next level; both check the prerequisites, and
-    the upgrade route also `max_level`. The station snapshot shows them for every building the
+    the upgrade route also `max_level` and, for a factory, the life support gate. The station snapshot shows them for every building the
     station can build and for the next level of every building it has;
   - power: `power_rules`, with `idle_kw` (the draw of the building while it is idle, zero or more)
     on every building, `active_kw_scale_per_level` on the factories and the rig dock, and
@@ -163,7 +170,9 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
     [ADR-0006](../docs/adr/0006-factory-jobs.md) specifies: speed shortens a cycle, and efficiency
     raises its output. And by the storage rules of the domain: the stat named by
     `station_constraints.storage_capacity_stat` (`inventory_capacity_m3`, storage) gives the
-    storage capacity. And by the Trade Dock rules of the domain
+    storage capacity. And by the upgrade command: the stat named by
+    `station_constraints.factory_gate_stat` (`max_factory_level_gate`, life support) caps the
+    level of the factories. And by the Trade Dock rules of the domain
     (`packages/domain/src/hub/trade-dock.ts`): the stats named by `hubs.json`
     `freighter_slot_stat` (`max_active_freighters`, the freighters a station can have in flight at
     once, stepped form) and `commission_rate_stat` (`commission_rate`, the commission rate on sales
@@ -375,7 +384,8 @@ move it: a change that breaks the scenario is fixed in the same pull request (ro
 [ADR-0007](../docs/adr/0007-station-constraints.md) fixes the rules that roadmap items `P4-02` to
 `P4-05` implement, and names one source for every number. Its section 11 lists every power and heat
 key of `buildings.json` with what happens to it. The storage numbers are read since `P4-02`, the
-power and water numbers since `P4-03`, and the heat numbers and the floor since `P4-04`.
+power and water numbers since `P4-03`, the heat numbers and the floor since `P4-04`, and the life
+support gate and the dry life support rule since `P4-05`.
 
 Storage works in whole cubic centimetres. The capacity is the stat that
 `station_constraints.storage_capacity_stat` names, summed over the buildings that scale it at their
@@ -400,7 +410,9 @@ of their own. The heat factor is `min(1000, floor(1000 * dissipation / heat))` i
 factory cycle that starts runs at the station efficiency factor
 `max(floor, min(power factor, heat factor))`, with the floor of
 `station_constraints.efficiency_floor`, so a station without a reactor or without radiators runs
-its factories at the floor. A running cycle keeps its speed.
+its factories at the floor. While life support is dry (its water and the water's consumption
+remainder are both zero) the factor is the floor whatever power and heat. A running cycle keeps its
+speed.
 
 | Number                                   | Single source                                                                                                                                            | Read from        |
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
@@ -413,6 +425,7 @@ its factories at the floor. A running cycle keeps its speed.
 | Heat dissipation                         | the stat named by `station_constraints.heat_dissipation_stat`: radiators `level_scaling` stat `heat_dissipation_hps`                                     | `P4-04`          |
 | Efficiency floor                         | `station_constraints.efficiency_floor` (added by `P4-04`)                                                                                                | `P4-04`          |
 | Water burn                               | `operational_rules.consumes_per_sec` of the reactor and life support                                                                                     | `P4-03`, `P4-05` |
+| Life support role and the factory gate   | the stat named by `station_constraints.factory_gate_stat`: life support `level_scaling` stat `max_factory_level_gate`                                    | `P4-05`          |
 | Storage capacity                         | the stat named by `station_constraints.storage_capacity_stat`: storage `level_scaling` stat `inventory_capacity_m3`                                      | `P4-02`          |
 | Storage use of a unit                    | resource `base_volume_m3`                                                                                                                                | `P4-02`          |
 | Power check on a mining launch (D34)     | `station_constraints.launch_power_check`, a boolean (added by `P4-03`, working value true, decided by `P7-12`)                                           | `P4-03`, `P5-07` |
@@ -424,8 +437,8 @@ own `active_hps` and every active heat key of storage, life support, scanner and
 the radiators' negative idle heat became 0, because their dissipation is the stat.
 `station_constraints` is the block of `buildings.json` that names the stats the rules read, as
 `rig_slot_stat` and `speed_scaling_stat` do; `P4-02` added it with `storage_capacity_stat`,
-`P4-03` added `power_generation_stat` and `launch_power_check`, and `P4-04` added
-`heat_dissipation_stat` and `efficiency_floor`.
+`P4-03` added `power_generation_stat` and `launch_power_check`, `P4-04` added
+`heat_dissipation_stat` and `efficiency_floor`, and `P4-05` added `factory_gate_stat`.
 
 ## Notes
 

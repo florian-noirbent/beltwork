@@ -7,7 +7,8 @@ import type { FactoryBlueprint, StationRules } from '../station/rules.js'
  * ADR-0007 (unit volumes in cm3, the capacity of storage, 60 m3 plus 40 m3 per level, the water
  * burn of the reactor and life support, and the draw and generation of every building, with the
  * working baseline of 80 kW and the launch check on, and the heat of every building with the
- * radiators' dissipation and the working floor of 0.25), and of two asteroid compositions at the
+ * radiators' dissipation and the working floor of 0.25), of the life support gate at the date of
+ * roadmap item `P4-05`, and of two asteroid compositions at the
  * date of roadmap item `P5-09`. The domain may not load the config, so the
  * tests keep these copies; `apps/api/src/game-config-factory.test.ts`,
  * `apps/api/src/game-config-storage.test.ts`, `apps/api/src/game-config-power.test.ts` and
@@ -166,6 +167,11 @@ export const testStationRules: StationRules = {
     ]),
     dissipationScaling: new Map([
       ['radiators', { stat: 'heat_dissipation_hps', base: 3.6, per_level_multiplier: 1.18 }],
+    ]),
+  },
+  lifeSupport: {
+    gateScaling: new Map([
+      ['life_support', { stat: 'max_factory_level_gate', base: 1, per_level_add: 1 }],
     ]),
   },
   efficiencyFloorPermille: 250,

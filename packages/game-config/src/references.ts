@@ -1,6 +1,6 @@
 import { GAME_CONFIG_FILES, type GameConfig } from './files.js'
 import type { GameConfigIssue } from './issues.js'
-import { parseBuildingRequirement } from './schemas/buildings.js'
+import { parseBuildingRequirement, type LevelScaling } from './schemas/buildings.js'
 
 /**
  * A cross-file (or cross-section) consistency check on a schema-valid config.
@@ -425,6 +425,11 @@ export const statReferencesExist: ReferenceRule = {
         path: ['station_constraints', 'heat_dissipation_stat'],
         stat: config.buildings.station_constraints.heat_dissipation_stat,
       },
+      {
+        file: FILE.buildings,
+        path: ['station_constraints', 'factory_gate_stat'],
+        stat: config.buildings.station_constraints.factory_gate_stat,
+      },
     ]
     return references
       .filter((reference) => !stats.has(reference.stat))
@@ -678,6 +683,72 @@ export const launchBaselineCoversEssentialDemand: ReferenceRule = {
         },
       ]
     })
+  },
+}
+
+/**
+ * The highest factory level that the life support gate can ever allow (roadmap item `P4-05`): the
+ * stat that `station_constraints.factory_gate_stat` names, at the level of each building that scales
+ * it where the stat is largest, rounded down, and the largest of those. Every form of
+ * `level_scaling` is monotonic in the level, so that level is level 1 or the building's maximum
+ * level.
+ *
+ * @param config A schema-valid config.
+ * @returns A whole number, or 0 when no building scales the stat.
+ */
+export function largestFactoryLevelGate(config: GameConfig): number {
+  const gateStat = config.buildings.station_constraints.factory_gate_stat
+  return config.buildings.buildings.reduce((largest, building) => {
+    const scaling = building.level_scaling.find((entry) => entry.stat === gateStat)
+    return scaling === undefined
+      ? largest
+      : Math.max(
+          largest,
+          Math.floor(Math.max(scaling.base, statAtLevel(scaling, building.max_level))),
+        )
+  }, 0)
+}
+
+/**
+ * The value of a `level_scaling` entry at a level, the formula of the domain's `evaluateStat`. The
+ * domain may import only types from this package (ADR-0002), so each package keeps its copy, as
+ * each keeps its own parser of prerequisites.
+ */
+function statAtLevel(scaling: LevelScaling, level: number): number {
+  const levelsAboveFirst = level - 1
+  if ('per_level_multiplier' in scaling) {
+    return scaling.base * scaling.per_level_multiplier ** levelsAboveFirst
+  }
+  if ('per_level_add' in scaling) {
+    return scaling.base + scaling.per_level_add * levelsAboveFirst
+  }
+  return (
+    scaling.base +
+    scaling.add_value * Math.floor(levelsAboveFirst / scaling.per_level_add_every_n_levels)
+  )
+}
+
+export const factoryLevelsWithinGate: ReferenceRule = {
+  name: 'factory-levels-within-gate',
+  description:
+    'The max_level of every factory is at most the largest level that the life support gate allows (station_constraints.factory_gate_stat at the maximum level of life support), so every factory level can be reached.',
+  check(config) {
+    const factoryIds = new Set(
+      config.blueprints.blueprints.map((blueprint) => blueprint.building_id),
+    )
+    const gate = largestFactoryLevelGate(config)
+    const gateStat = config.buildings.station_constraints.factory_gate_stat
+    return config.buildings.buildings.flatMap((building, index): GameConfigIssue[] =>
+      factoryIds.has(building.id) && building.max_level > gate
+        ? [
+            {
+              file: FILE.buildings,
+              path: ['buildings', index, 'max_level'],
+              message: `is ${String(building.max_level)}, above the level ${String(gate)} that ${gateStat} allows a factory at the maximum level of life support, so the levels above it cannot be reached`,
+            },
+          ]
+        : [],
+    )
   },
 }
 
@@ -1035,6 +1106,7 @@ export const REFERENCE_RULES: readonly ReferenceRule[] = [
   buildingHeatKeysMatchRole,
   generatorsConsumeAboveBaseline,
   launchBaselineCoversEssentialDemand,
+  factoryLevelsWithinGate,
   buildingCostsHoldNoCredits,
   tradeDockDefined,
   tradeDockScalesItsStats,

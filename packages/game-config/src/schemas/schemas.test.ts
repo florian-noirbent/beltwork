@@ -261,6 +261,14 @@ describe('buildingsConfigSchema', () => {
     ])
   })
 
+  it('requires the factory gate stat of station_constraints', () => {
+    const missing = realFile('buildings')
+    deleteAt(missing, ['station_constraints', 'factory_gate_stat'])
+    expect(issuesOf(buildingsConfigSchema, missing)).toEqual([
+      'station_constraints.factory_gate_stat: Invalid input: expected string, received undefined',
+    ])
+  })
+
   it('refuses an efficiency floor that is not a whole number of thousandths in (0, 1]', () => {
     const floorIssues = (floor: number): string[] => {
       const file = realFile('buildings')

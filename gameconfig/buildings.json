@@ -9,7 +9,8 @@
     "power_generation_stat": "power_generation_kw",
     "heat_dissipation_stat": "heat_dissipation_hps",
     "launch_power_check": true,
-    "efficiency_floor": 0.25
+    "efficiency_floor": 0.25,
+    "factory_gate_stat": "max_factory_level_gate"
   },
   "buildings": [
     {

@@ -122,7 +122,7 @@ Crew mood has no rules yet and is not part of the MVP (roadmap section 15).
 
 ### 6.2 Station Buildings
 
-Each building has a level that can be upgraded individually. There is no station level: a building's level is capped by its own maximum level and by the levels of the buildings it requires (decision D5, [ADR-0005](adr/0005-construction-rules.md)). The life support gate on factories adds a further cap (`P4-05`).
+Each building has a level that can be upgraded individually. There is no station level: a building's level is capped by its own maximum level and by the levels of the buildings it requires (decision D5, [ADR-0005](adr/0005-construction-rules.md)). Life support adds a further cap on factories (`P4-05`): no factory can be upgraded above the level of life support, so a level 3 refinery needs life support at level 3. The cap reads the level only, so dry life support still allows its level.
 
 Constructing a building and upgrading it cost resources and time, and both grow with the level. Credits are never a building cost. A station runs one construction job at a time, whether it constructs a new building or upgrades a built one (decision D4). A running construction or upgrade may be cancelled before it finishes, and its full cost comes back: a cancelled construction frees its slot, and a cancelled upgrade leaves the building at its level.
 
@@ -130,7 +130,7 @@ Constructing a building and upgrading it cost resources and time, and both grow 
 
 - Storage - station inventory - level up: more space. Above capacity, nothing is lost: deliveries still arrive, but factories wait and no rig can be launched until the station is back within capacity (decision D7)
 
-- Life support - enable factories upgrade - consume water at a constant rate, from the same water as the reactor. Without water it holds the factories at their slowest speed (the efficiency floor) and stops nothing (decision D17)
+- Life support - caps the level of every factory at its own level (`max_factory_level_gate`, 1 plus 1 per level) - consume water at a constant rate (0.03 per second today), from the same water as the reactor. Without water it holds every factory at its slowest speed (the efficiency floor, a quarter of full speed today), whatever the power and heat, and stops nothing; the cap is unchanged (decision D17)
 
 - Scanner and survey - list asteroids, probe for composition - level up: rare asteroid
 

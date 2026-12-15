@@ -310,6 +310,7 @@ export const stationRoutes = {
         'building_under_construction',
         'building_already_upgrading',
         'max_level_reached',
+        'life_support_level_too_low',
         'prerequisite_not_met',
         'construction_queue_full',
         'insufficient_resources',

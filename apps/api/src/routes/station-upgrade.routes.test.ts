@@ -271,6 +271,34 @@ describe('PATCH /v1/station/buildings/:buildingId', () => {
   )
 
   it.runIf(runDbTests)(
+    'answers 409 life_support_level_too_low for a factory above the level of life support, dry or not',
+    async () => {
+      const pilot = await startPilot()
+      const lifeSupportId = await placeBuilding(pilot.app, pilot.cookie, 'life_support', 5, 2)
+      const refineryId = await placeBuilding(pilot.app, pilot.cookie, 'refinery', 6, 2)
+      // No water: life support is dry, and the gate still allows its level, 2 (P4-05).
+      await setStationInventory(pilot.stationId, { ...PLENTY, water: 0 })
+
+      const refused = await upgrade(pilot, refineryId)
+
+      expect(refused.statusCode).toBe(409)
+      expect(refused.json()).toEqual({ error: 'life_support_level_too_low' })
+      expect(inventoryOf(await snapshot(pilot))).toMatchObject(PLENTY)
+
+      // Life support at level 3 allows level 3 of the refinery.
+      await setStationInventory(pilot.stationId, { water: 1_000 })
+      expect((await upgrade(pilot, lifeSupportId)).statusCode).toBe(200)
+      pilot.clock.advance(60 * 60_000)
+      const upgraded = await upgrade(pilot, refineryId)
+      expect(upgraded.statusCode).toBe(200)
+      const refinery = upgraded
+        .json<StationSnapshotResponse>()
+        .buildings.find((building) => building.id === refineryId)
+      expect(refinery).toMatchObject({ level: 2, status: 'upgrading' })
+    },
+  )
+
+  it.runIf(runDbTests)(
     'answers 409 construction_queue_full while another building is constructing or upgrading',
     async () => {
       const pilot = await startPilot()

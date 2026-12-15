@@ -3,6 +3,7 @@ import { findLevelScaling } from '../buildings/level-scaling.js'
 import type { MiningRules } from '../mining/phase-ends.js'
 import { efficiencyFloorPermille } from './efficiency.js'
 import type { BuildingActiveHeat, BuildingHeatRules, HeatRules } from './heat.js'
+import type { LifeSupportRules } from './life-support.js'
 import type { BuildingPowerRole, BuildingPowerRules, PowerRules } from './power.js'
 import { cubicMetresToWholeCm3, type StorageRules } from './storage.js'
 import {
@@ -74,6 +75,11 @@ export interface StationRules {
   /** Heat of each building type and the dissipation stat (ADR-0007, section 5). */
   readonly heat: HeatRules
   /**
+   * The life support buildings and their gate stat (ADR-0007, section 7, roadmap item `P4-05`):
+   * the gate caps the level of the factories, and dry life support holds the factor at the floor.
+   */
+  readonly lifeSupport: LifeSupportRules
+  /**
    * The efficiency floor in whole thousandths, from `station_constraints.efficiency_floor`
    * (ADR-0007, section 7): no cycle runs slower than this share of its full speed.
    */
@@ -110,7 +116,9 @@ export type StationRulesCatalog = {
  * reference rule `building-power-keys-match-role`); the heat values of every building for the
  * same role (`building-heat-keys-match-role`), the `level_scaling` entry of every building that
  * scales the stat that `station_constraints.heat_dissipation_stat` names, and
- * `station_constraints.efficiency_floor` in whole thousandths; and the composition of every
+ * `station_constraints.efficiency_floor` in whole thousandths; the `level_scaling` entry of every
+ * building that scales the stat that `station_constraints.factory_gate_stat` names, which makes it
+ * life support; and the composition of every
  * asteroid template of `asteroids.json`.
  *
  * Since roadmap item `P5-02` the phases of a mining operation read its rig's mining rate from the
@@ -177,6 +185,12 @@ export function stationRulesFromCatalog(catalog: StationRulesCatalog): StationRu
     consumption: consumptionRulesFromCatalog(catalog),
     power: powerRulesFromCatalog(catalog, roles),
     heat: heatRulesFromCatalog(catalog, roles),
+    lifeSupport: {
+      gateScaling: scalingOfStat(
+        catalog,
+        catalog.config.buildings.station_constraints.factory_gate_stat,
+      ),
+    },
     efficiencyFloorPermille: efficiencyFloorPermille(
       catalog.config.buildings.station_constraints.efficiency_floor,
     ),
@@ -344,14 +358,10 @@ function heatRulesFromCatalog(
  * the conversion only removes the binary error of the decimal value.
  */
 function storageRulesFromCatalog(catalog: StationRulesCatalog): StorageRules {
-  const capacityStat = catalog.config.buildings.station_constraints.storage_capacity_stat
-  const capacityScaling = new Map<string, DeepReadonly<LevelScaling>>()
-  for (const building of catalog.config.buildings.buildings) {
-    const scaling = findLevelScaling(building.level_scaling, capacityStat)
-    if (scaling !== undefined) {
-      capacityScaling.set(building.id, scaling)
-    }
-  }
+  const capacityScaling = scalingOfStat(
+    catalog,
+    catalog.config.buildings.station_constraints.storage_capacity_stat,
+  )
   return {
     volumesCm3: new Map(
       catalog.config.resources.resources.map((resource): [string, number] => [
@@ -361,6 +371,27 @@ function storageRulesFromCatalog(catalog: StationRulesCatalog): StorageRules {
     ),
     capacityScaling,
   }
+}
+
+/**
+ * The `level_scaling` entry of a stat of every building that scales it, by building type.
+ *
+ * @param catalog The catalog.
+ * @param stat A stat name, such as `inventory_capacity_m3`.
+ * @returns The entries, in the order of `buildings.json`.
+ */
+function scalingOfStat(
+  catalog: StationRulesCatalog,
+  stat: string,
+): ReadonlyMap<string, DeepReadonly<LevelScaling>> {
+  const scalingByType = new Map<string, DeepReadonly<LevelScaling>>()
+  for (const building of catalog.config.buildings.buildings) {
+    const scaling = findLevelScaling(building.level_scaling, stat)
+    if (scaling !== undefined) {
+      scalingByType.set(building.id, scaling)
+    }
+  }
+  return scalingByType
 }
 
 function toRecipeLine(item: { readonly resource_id: string; readonly amount: number }): RecipeLine {
