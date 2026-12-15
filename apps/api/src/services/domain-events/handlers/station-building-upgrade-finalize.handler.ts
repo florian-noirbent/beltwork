@@ -1,62 +1,24 @@
-import { and, eq, sql } from 'drizzle-orm'
-import { stationBuildings } from '../../../db/schema.js'
-import { createPlayerJournalEntry, resolveBuildingDisplayName } from '../../journal.service.js'
 import type { AppServices } from '../../../types/api.js'
+import { deleteDomainEvent } from '../game-domain-event-utils.js'
 import { parseUpgradeFinalizePayload, type UpgradeFinalizePayload } from '../payload-parsers.js'
-import { deleteDomainEvent, touchStationSimulationTime } from '../game-domain-event-utils.js'
+import { settleEventStation } from '../settle-before-handling.js'
 import type { DomainEventHandlerDefinition } from '../types.js'
 
+/**
+ * Handler of `station.building.upgrade.finalize.v1`, the event that completed an upgrade before
+ * the settle sequence existed. Nothing schedules it any more; it handles the rows of that type
+ * that are still queued. It settles the station at the row's `due_at`, which completes the upgrade
+ * in the simulation if the station has not done so already, writes the journal entry dated at
+ * the upgrade's finish and moves the wake row, then deletes its own row. A row whose upgrade was
+ * completed by an earlier settle changes nothing.
+ */
 export const stationBuildingUpgradeFinalizeEventHandler: DomainEventHandlerDefinition<
   UpgradeFinalizePayload,
   AppServices
 > = {
   parsePayload: parseUpgradeFinalizePayload,
   async handle(input) {
-    const [updatedBuilding] = await input.tx
-      .update(stationBuildings)
-      .set({
-        level: sql`${stationBuildings.level} + 1`,
-        upgradeStartedAt: null,
-        updatedAt: input.effectiveAt,
-      })
-      .where(
-        and(
-          eq(stationBuildings.id, input.payload.buildingId),
-          eq(stationBuildings.stationId, input.stationId),
-          eq(stationBuildings.upgradeStartedAt, input.payload.upgradeStartedAt),
-        ),
-      )
-      .returning({
-        id: stationBuildings.id,
-        buildingType: stationBuildings.buildingType,
-        level: stationBuildings.level,
-      })
-
-    if (!updatedBuilding) {
-      input.services.logger.warn(
-        { eventId: input.eventId, buildingId: input.payload.buildingId },
-        'domain_event_upgrade_finalize_skipped',
-      )
-      await deleteDomainEvent(input.tx, input.eventId)
-      return
-    }
-
-    await touchStationSimulationTime(input.tx, input.stationId, input.effectiveAt)
-    const buildingName = resolveBuildingDisplayName(
-      input.services.catalog,
-      updatedBuilding.buildingType,
-    )
-    await createPlayerJournalEntry(input.tx, {
-      stationId: input.stationId,
-      eventType: 'station.building.upgrade.finalize.v1',
-      importance: 'important',
-      description: `${buildingName} upgraded to level ${updatedBuilding.level}!`,
-      occurredAt: input.effectiveAt,
-      metadataJson: {
-        building_type: updatedBuilding.buildingType,
-        level: updatedBuilding.level,
-      },
-    })
+    await settleEventStation(input)
     await deleteDomainEvent(input.tx, input.eventId)
   },
 }

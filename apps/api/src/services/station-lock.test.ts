@@ -1,5 +1,6 @@
 import { and, asc, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
+import { STATION_WAKE_EVENT_TYPE } from '../application/ports/station-wake-schedule.js'
 import { db, pool } from '../db/client.js'
 import {
   asteroid,
@@ -52,7 +53,10 @@ type TestStation = {
 
 let stationCounter = 0
 
-/** Inserts a player and a station with mining docks at level 1 (one rig). */
+/**
+ * Inserts a player and a station with mining docks at level 1 (one rig), simulated up to
+ * `TEST_CLOCK_START`.
+ */
 async function seedMiningStation(x: number, y: number): Promise<TestStation> {
   stationCounter += 1
   const suffix = String(stationCounter).padStart(12, '0')
@@ -62,12 +66,11 @@ async function seedMiningStation(x: number, y: number): Promise<TestStation> {
     `insert into players (id, display_name, auth_type) values ($1, 'Lock', 'guest')`,
     [playerId],
   )
-  await pool.query(`insert into stations (id, player_id, x, y) values ($1, $2, $3, $4)`, [
-    stationId,
-    playerId,
-    x,
-    y,
-  ])
+  await pool.query(
+    `insert into stations (id, player_id, x, y, spawned_at, last_simulated_at)
+     values ($1, $2, $3, $4, $5, $5)`,
+    [stationId, playerId, x, y, TEST_CLOCK_START],
+  )
   const [docks] = await db
     .insert(stationBuildings)
     .values({ stationId, slotIndex: 1, buildingType: 'mining_docks', level: 1 })
@@ -339,9 +342,7 @@ describe('station lock', () => {
       }
 
       await upgrade.promise
-      expect(await selectQueuedEventTypes(station.stationId)).toEqual([
-        'station.building.upgrade.finalize.v1',
-      ])
+      expect(await selectQueuedEventTypes(station.stationId)).toEqual([STATION_WAKE_EVENT_TYPE])
     },
   )
 

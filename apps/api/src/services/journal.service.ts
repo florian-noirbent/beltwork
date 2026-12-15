@@ -9,6 +9,7 @@ import { and, desc, eq, gte, inArray, lt, or } from 'drizzle-orm'
 import type { Tx } from '../db/client.js'
 import { playerJournalEntries, stations } from '../db/schema.js'
 import type { AppServices } from '../types/api.js'
+import { resolveResourceDisplayName } from '../application/catalog-names.js'
 
 export const PLAYER_JOURNAL_PAGE_SIZE = 20
 export type JournalEventsCursor = {
@@ -191,28 +192,6 @@ export async function createPlayerJournalEntry(
     occurredAt: input.occurredAt,
     metadataJson: input.metadataJson ?? {},
   })
-}
-
-/**
- * Display name of a building type for journal text.
- *
- * @param catalog Game catalog.
- * @param buildingType Building id stored on the station building.
- * @returns The configured name, or the id itself for a type that is not in the config.
- */
-export function resolveBuildingDisplayName(catalog: GameCatalog, buildingType: string): string {
-  return catalog.buildingsById.get(buildingType)?.name ?? buildingType
-}
-
-/**
- * Display name of a resource for journal text.
- *
- * @param catalog Game catalog.
- * @param resourceKey Resource id stored in inventory.
- * @returns The configured name, or the id itself for a resource that is not in the config.
- */
-export function resolveResourceDisplayName(catalog: GameCatalog, resourceKey: string): string {
-  return catalog.resourcesById.get(resourceKey)?.name ?? resourceKey
 }
 
 /**

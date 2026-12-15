@@ -6,7 +6,6 @@ import {
   miningOperations,
   scannedAsteroids,
   stationInventory,
-  stations,
 } from '../../db/schema.js'
 import type { Tx } from '../../db/client.js'
 import { lockAsteroidRow } from '../../db/row-locks.js'
@@ -24,30 +23,6 @@ export function miningEventIdempotencyKey(
   phaseStartedAtIso: string,
 ) {
   return `${eventType}:${operationId}:${phaseStartedAtIso}`
-}
-
-/**
- * Advances the station's simulation cursor to the instant an event took effect. The cursor never
- * moves back: the column becomes `greatest(last_simulated_at, effectiveAt)`, so an event processed
- * after the station was already brought to a later instant leaves it where it is. `updated_at`
- * follows the same rule.
- *
- * @param tx Transaction of the event handler.
- * @param stationId Station to advance.
- * @param effectiveAt The event's `due_at`.
- */
-export async function touchStationSimulationTime(
-  tx: Tx,
-  stationId: string,
-  effectiveAt: Date,
-): Promise<void> {
-  await tx
-    .update(stations)
-    .set({
-      lastSimulatedAt: sql`greatest(${stations.lastSimulatedAt}, ${effectiveAt}::timestamptz)`,
-      updatedAt: sql`greatest(${stations.updatedAt}, ${effectiveAt}::timestamptz)`,
-    })
-    .where(eq(stations.id, stationId))
 }
 
 export async function deleteDomainEvent(tx: Tx, eventId: string): Promise<void> {

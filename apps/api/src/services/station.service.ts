@@ -4,35 +4,40 @@ import {
   type MiningOperationStatus,
   type StationSnapshotResponse,
 } from '@beltwork/contracts'
+import { randomUUID } from 'node:crypto'
 import {
   distanceUnits,
   findPointWithFallback,
   stationSpawnRules,
   travelDurationMs,
+  type StationBuildingState,
   type StationState,
 } from '@beltwork/domain'
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
+import { settleStationOfPlayer, type StationCommand } from '../application/settle-station.js'
 import { toStationSnapshot } from '../application/station-snapshot.js'
 import type { Tx } from '../db/client.js'
-import { withStationLock } from '../db/row-locks.js'
 import {
   asteroid,
-  domainEvents,
   miningOperations,
   scannedAsteroids,
-  stationBuildings,
   stationInventory,
   stations,
 } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import { mapRules, spawnDistances } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
-import { isUniqueViolation } from '../utils/postgres-errors.js'
 import type { MiningDockRigConfig } from './mining-config.service.js'
-import { stationEventScope } from './domain-events/event-scope.js'
+import { settleStationDeps } from './station-settlement.js'
 
 const STATION_SPAWN_MAX_ATTEMPTS = 5_000
 export const BUILDING_UPGRADE_DURATION_MS = 60_000
+/**
+ * Event that completed one upgrade before the settle sequence existed. No code schedules it any
+ * more: an upgrade completes in the station simulation, and the station's wake event
+ * (`station.wake.v1`) is due at its finish. Its handler still settles the rows of that type that
+ * were queued before.
+ */
 export const STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE = 'station.building.upgrade.finalize.v1'
 
 const temporaryBuildableBuildings = [
@@ -285,34 +290,140 @@ async function readActiveMiningOperations(
 }
 
 /**
- * Reads the player's station as the HTTP snapshot: the station aggregate from the repository,
- * mapped by `toStationSnapshot`, with the active mining operations beside it. All reads run in one
- * transaction. It takes no station lock and writes nothing: settling on read comes with roadmap
- * item `P1-07b`.
+ * Builds the HTTP snapshot of a settled station: the aggregate mapped by `toStationSnapshot`,
+ * with the active mining operations read beside it in the same transaction.
+ *
+ * @param services Application services.
+ * @param tx Transaction of the settle, still holding the station lock.
+ * @param station The station as the settle saved it.
+ * @returns The snapshot.
+ */
+export async function readStationSnapshot(
+  services: AppServices,
+  tx: Tx,
+  station: StationState,
+): Promise<StationSnapshotResponse> {
+  return toStationSnapshot(station, {
+    buildableBuildings: temporaryBuildableBuildings,
+    miningDockRig: services.miningDockRig,
+    activeMiningOperations: await readActiveMiningOperations(tx, station, services.miningDockRig),
+  })
+}
+
+/**
+ * Settles the player's station at the clock time, applies a command if one is given, and returns
+ * the snapshot of the result, all in one transaction under the station lock
+ * (`settleStationOfPlayer`, ADR-0003). A command that throws rolls the settle back with it.
+ *
+ * @param services Application services.
+ * @param playerId Owner of the station.
+ * @param command The command, or none for a read.
+ * @returns The snapshot, or `null` when the player has no station.
+ */
+function settleAndSnapshot(
+  services: AppServices,
+  playerId: string,
+  command?: StationCommand,
+): Promise<StationSnapshotResponse | null> {
+  return settleStationOfPlayer(
+    settleStationDeps(services),
+    {
+      playerId,
+      effectiveAt: services.clock.now().getTime(),
+      trigger: command ? 'command' : 'read',
+      command,
+    },
+    (tx, settled) => readStationSnapshot(services, tx, settled.state),
+  )
+}
+
+/**
+ * Reads the player's station as the HTTP snapshot. A read is a settle with no command: the
+ * station is locked, simulated up to the clock time and saved, its journal entries are written
+ * and its wake row is moved, before the snapshot is read in the same transaction.
  *
  * @param services Application services.
  * @param playerId Owner of the station.
  * @returns The snapshot, or `null` when the player has no station.
  */
-export async function getStationSnapshotForPlayer(
+export function getStationSnapshotForPlayer(
   services: AppServices,
   playerId: string,
 ): Promise<StationSnapshotResponse | null> {
-  return services.db.transaction(async (tx) => {
-    const stationId = await services.stationRepository.findStationIdOfPlayer(tx, playerId)
-    const station = stationId === null ? null : await services.stationRepository.load(tx, stationId)
-    if (!station) {
-      return null
-    }
-
-    return toStationSnapshot(station, {
-      buildableBuildings: temporaryBuildableBuildings,
-      miningDockRig: services.miningDockRig,
-      activeMiningOperations: await readActiveMiningOperations(tx, station, services.miningDockRig),
-    })
-  })
+  return settleAndSnapshot(services, playerId)
 }
 
+/**
+ * The build command under the current temporary rules (`docs/architecture.md`, section 4.4): the
+ * station has no building of the type and nothing in the slot, and the building is added at
+ * level 1, at once and for free. Roadmap item `P2-03` replaces it with the construction rules of
+ * the domain.
+ *
+ * @param building The new building's id, type and slot.
+ * @returns The command.
+ */
+function buildCommand(building: {
+  id: string
+  buildingType: string
+  slotIndex: number
+}): StationCommand {
+  return (state) => {
+    if (state.buildings.some((existing) => existing.buildingType === building.buildingType)) {
+      throw new StationBuildError('building_type_already_exists')
+    }
+    if (state.buildings.some((existing) => existing.slotIndex === building.slotIndex)) {
+      throw new StationBuildError('slot_occupied')
+    }
+
+    const added: StationBuildingState = { ...building, level: 1, upgrade: null }
+    return {
+      ...state,
+      buildings: [...state.buildings, added].sort((a, b) => a.slotIndex - b.slotIndex),
+    }
+  }
+}
+
+/**
+ * The upgrade command under the current temporary rules (`docs/architecture.md`, section 4.4):
+ * the building belongs to the station and has no running upgrade, and its upgrade starts at the
+ * settle instant and finishes `BUILDING_UPGRADE_DURATION_MS` later. An upgrade that finished by
+ * the settle instant has completed in step 3, so the building may be upgraded again at once.
+ * Roadmap item `P2-04` replaces it with the construction rules of the domain.
+ *
+ * @param buildingId Building to upgrade.
+ * @returns The command.
+ */
+function upgradeCommand(buildingId: string): StationCommand {
+  return (state, at) => {
+    const building = state.buildings.find((existing) => existing.id === buildingId)
+    if (!building) {
+      throw new StationBuildError('building_not_found')
+    }
+    if (building.upgrade) {
+      throw new StationBuildError('building_already_upgrading')
+    }
+
+    const upgrade = { startedAt: at, finishAt: at + BUILDING_UPGRADE_DURATION_MS }
+    return {
+      ...state,
+      buildings: state.buildings.map((existing) =>
+        existing.id === buildingId ? { ...existing, upgrade } : existing,
+      ),
+    }
+  }
+}
+
+/**
+ * Builds a building on the player's station (`POST /v1/station/buildings`): settles the station
+ * and applies `buildCommand` in one transaction.
+ *
+ * @param services Application services.
+ * @param playerId Owner of the station.
+ * @param input Building type and slot.
+ * @returns The snapshot after the build.
+ * @throws StationBuildError for a slot out of range, a type that cannot be built, a type the
+ *   station has, a slot that is taken, or a player without a station.
+ */
 export async function createStationBuildingForPlayer(
   services: AppServices,
   playerId: string,
@@ -330,68 +441,34 @@ export async function createStationBuildingForPlayer(
     throw new StationBuildError('unsupported_building_type')
   }
 
-  await services.db.transaction(async (tx) => {
-    const [stationRow] = await tx
-      .select({
-        id: stations.id,
-      })
-      .from(stations)
-      .where(eq(stations.playerId, playerId))
-      .limit(1)
-
-    // The station lock serializes slot assignment per station. The station may have been deleted
-    // between the read and the lock.
-    if (!stationRow || !(await withStationLock(tx, stationRow.id))) {
-      throw new StationBuildError('station_not_found')
-    }
-
-    const buildingRows = await tx
-      .select({
-        id: stationBuildings.id,
-        buildingType: stationBuildings.buildingType,
-        slotIndex: stationBuildings.slotIndex,
-      })
-      .from(stationBuildings)
-      .where(eq(stationBuildings.stationId, stationRow.id))
-
-    if (buildingRows.some((row) => row.buildingType === input.buildingType)) {
-      throw new StationBuildError('building_type_already_exists')
-    }
-
-    if (buildingRows.some((row) => row.slotIndex === input.slotIndex)) {
-      throw new StationBuildError('slot_occupied')
-    }
-
-    try {
-      const builtAt = services.clock.now()
-      await tx.insert(stationBuildings).values({
-        stationId: stationRow.id,
-        slotIndex: input.slotIndex,
-        buildingType: input.buildingType,
-        level: 1,
-        createdAt: builtAt,
-        updatedAt: builtAt,
-      })
-    } catch (error) {
-      if (isUniqueViolation(error)) {
-        if (isUniqueViolation(error, 'station_buildings_station_slot_unique_idx')) {
-          throw new StationBuildError('slot_occupied')
-        }
-        throw new StationBuildError('building_type_already_exists')
-      }
-
-      throw error
-    }
-  })
-
-  const snapshot = await getStationSnapshotForPlayer(services, playerId)
+  const snapshot = await settleAndSnapshot(
+    services,
+    playerId,
+    buildCommand({
+      id: randomUUID(),
+      buildingType: input.buildingType,
+      slotIndex: input.slotIndex,
+    }),
+  )
   if (!snapshot) {
     throw new StationBuildError('station_not_found')
   }
-
   return snapshot
 }
 
+/**
+ * Starts the upgrade of a building of the player's station
+ * (`PATCH /v1/station/buildings/:buildingId`): settles the station and applies `upgradeCommand`
+ * in one transaction. The settle moves the station's wake row to the upgrade's finish, unless
+ * another change comes first.
+ *
+ * @param services Application services.
+ * @param playerId Owner of the station.
+ * @param input Building to upgrade.
+ * @returns The snapshot after the upgrade started.
+ * @throws StationBuildError for a building that is not the station's, one that is upgrading, or a
+ *   player without a station.
+ */
 export async function upgradeStationBuildingForPlayer(
   services: AppServices,
   playerId: string,
@@ -401,76 +478,9 @@ export async function upgradeStationBuildingForPlayer(
     throw new StationBuildError('building_not_found')
   }
 
-  const [stationRow] = await services.db
-    .select({
-      id: stations.id,
-    })
-    .from(stations)
-    .where(eq(stations.playerId, playerId))
-    .limit(1)
-
-  if (!stationRow) {
-    throw new StationBuildError('station_not_found')
-  }
-
-  const now = services.clock.now()
-  const dueAt = new Date(now.getTime() + BUILDING_UPGRADE_DURATION_MS)
-  const upgradeStartedAtIso = now.toISOString()
-  const upgradeEventIdempotencyKey = `station_building_upgrade:${input.buildingId}:${upgradeStartedAtIso}`
-
-  await services.db.transaction(async (tx) => {
-    // The station lock covers the station's buildings, so two upgrades of one building run one
-    // after the other and the second sees `upgrade_started_at` set.
-    if (!(await withStationLock(tx, stationRow.id))) {
-      throw new StationBuildError('station_not_found')
-    }
-
-    const [buildingRow] = await tx
-      .select({
-        id: stationBuildings.id,
-        upgradeStartedAt: stationBuildings.upgradeStartedAt,
-      })
-      .from(stationBuildings)
-      .where(
-        and(
-          eq(stationBuildings.id, input.buildingId),
-          eq(stationBuildings.stationId, stationRow.id),
-        ),
-      )
-      .limit(1)
-
-    if (!buildingRow) {
-      throw new StationBuildError('building_not_found')
-    }
-
-    if (buildingRow.upgradeStartedAt) {
-      throw new StationBuildError('building_already_upgrading')
-    }
-
-    await tx
-      .update(stationBuildings)
-      .set({
-        upgradeStartedAt: now,
-        updatedAt: now,
-      })
-      .where(eq(stationBuildings.id, input.buildingId))
-
-    await tx.insert(domainEvents).values({
-      ...stationEventScope(stationRow.id),
-      eventType: STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE,
-      payloadJson: {
-        building_id: input.buildingId,
-        upgrade_started_at: upgradeStartedAtIso,
-      },
-      idempotencyKey: upgradeEventIdempotencyKey,
-      dueAt,
-    })
-  })
-
-  const snapshot = await getStationSnapshotForPlayer(services, playerId)
+  const snapshot = await settleAndSnapshot(services, playerId, upgradeCommand(input.buildingId))
   if (!snapshot) {
     throw new StationBuildError('station_not_found')
   }
-
   return snapshot
 }
