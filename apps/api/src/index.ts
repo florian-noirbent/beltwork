@@ -1,34 +1,34 @@
-import { GameConfigError } from '@beltwork/game-config'
 import { env } from './config.js'
-import { loadApiGameConfig, type ApiGameConfig } from './game-config.js'
+import { pool } from './db/client.js'
+import { exitOnShutdownSignal, loadGameConfigOrExit } from './process-lifecycle.js'
 import { startDomainEventsAgent } from './services/domain-events-agent.service.js'
 import { buildServerWithServices } from './server.js'
 
 /**
- * Boots the API server process: loads the game config, then listens on the configured port.
+ * Boots the API server process: loads the game config, starts the domain event agent when
+ * `RUN_WORKER_IN_PROCESS` is on, then listens on the configured port.
  *
  * An invalid game config stops the process before it listens, with every issue printed to
- * standard error.
+ * standard error. On SIGTERM or SIGINT the server stops accepting connections and finishes the
+ * requests in progress, the agent (if any) finishes the event in progress, and the database pool
+ * closes before the process exits.
  *
  * @returns Resolves when the server starts listening.
  */
 async function start() {
-  let gameConfig: ApiGameConfig
-  try {
-    gameConfig = await loadApiGameConfig(env.GAME_CONFIG_DIR)
-  } catch (error) {
-    if (error instanceof GameConfigError) {
-      process.stderr.write(`API start aborted. ${error.message}\n`)
-      process.exit(1)
-    }
-    throw error
-  }
+  const gameConfig = await loadGameConfigOrExit('API', env.GAME_CONFIG_DIR)
 
   const { app: server, services } = buildServerWithServices(gameConfig)
-  const stopDomainEventsAgent = startDomainEventsAgent(services)
-  server.addHook('onClose', (_instance, done) => {
-    stopDomainEventsAgent()
-    done()
+  if (env.RUN_WORKER_IN_PROCESS) {
+    const stopDomainEventsAgent = startDomainEventsAgent(services)
+    server.addHook('onClose', () => stopDomainEventsAgent())
+  } else {
+    server.log.info('domain_events_agent_not_in_process')
+  }
+
+  exitOnShutdownSignal(server.log, async () => {
+    await server.close()
+    await pool.end()
   })
 
   try {
