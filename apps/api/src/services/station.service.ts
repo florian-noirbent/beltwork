@@ -14,7 +14,11 @@ import {
   type StationState,
 } from '@beltwork/domain'
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
-import { settleStationOfPlayer, type StationCommand } from '../application/settle-station.js'
+import {
+  settleStationOfPlayerIdempotently,
+  type IdempotentRequest,
+} from '../application/idempotent-command.js'
+import type { StationCommand } from '../application/settle-station.js'
 import { toStationSnapshot } from '../application/station-snapshot.js'
 import { openPlayerWallet } from '../application/wallet.js'
 import type { Tx } from '../db/client.js'
@@ -29,7 +33,7 @@ import { ApiError } from '../errors/api-error.js'
 import { mapRules, spawnDistances } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
 import type { MiningDockRigConfig } from './mining-config.service.js'
-import { settleStationDeps } from './station-settlement.js'
+import { idempotentSettleDeps } from './station-settlement.js'
 
 const STATION_SPAWN_MAX_ATTEMPTS = 5_000
 export const BUILDING_UPGRADE_DURATION_MS = 60_000
@@ -344,25 +348,30 @@ export async function readStationSnapshot(
 /**
  * Settles the player's station at the clock time, applies a command if one is given, and returns
  * the snapshot of the result, all in one transaction under the station lock
- * (`settleStationOfPlayer`, ADR-0003). A command that throws rolls the settle back with it.
+ * (`settleStationOfPlayerIdempotently`, ADR-0003). A command that throws rolls the settle back
+ * with it. A command sent with an idempotency key runs at most once for that key: a repeated
+ * request gets the stored snapshot of the first.
  *
  * @param services Application services.
  * @param playerId Owner of the station.
  * @param command The command, or none for a read.
+ * @param idempotency The idempotency key of the command's request, or `null`.
  * @returns The snapshot, or `null` when the player has no station.
  */
 function settleAndSnapshot(
   services: AppServices,
   playerId: string,
   command?: StationCommand,
+  idempotency: IdempotentRequest<StationSnapshotResponse> | null = null,
 ): Promise<StationSnapshotResponse | null> {
-  return settleStationOfPlayer(
-    settleStationDeps(services),
+  return settleStationOfPlayerIdempotently(
+    idempotentSettleDeps(services),
     {
       playerId,
       effectiveAt: services.clock.now().getTime(),
       trigger: command ? 'command' : 'read',
       command,
+      idempotency,
     },
     (tx, settled) => readStationSnapshot(services, tx, settled.state),
   )
@@ -451,7 +460,8 @@ function upgradeCommand(buildingId: string): StationCommand {
  * @param services Application services.
  * @param playerId Owner of the station.
  * @param input Building type and slot.
- * @returns The snapshot after the build.
+ * @param idempotency The idempotency key of the request, or `null` (`settleAndSnapshot`).
+ * @returns The snapshot after the build, or the stored one of the key's first request.
  * @throws StationBuildError for a slot out of range, a type that cannot be built, a type the
  *   station has, a slot that is taken, or a player without a station.
  */
@@ -459,6 +469,7 @@ export async function createStationBuildingForPlayer(
   services: AppServices,
   playerId: string,
   input: CreateStationBuildingInput,
+  idempotency: IdempotentRequest<StationSnapshotResponse> | null = null,
 ): Promise<StationSnapshotResponse> {
   if (
     !Number.isInteger(input.slotIndex) ||
@@ -480,6 +491,7 @@ export async function createStationBuildingForPlayer(
       buildingType: input.buildingType,
       slotIndex: input.slotIndex,
     }),
+    idempotency,
   )
   if (!snapshot) {
     throw new StationBuildError('station_not_found')
@@ -496,7 +508,8 @@ export async function createStationBuildingForPlayer(
  * @param services Application services.
  * @param playerId Owner of the station.
  * @param input Building to upgrade.
- * @returns The snapshot after the upgrade started.
+ * @param idempotency The idempotency key of the request, or `null` (`settleAndSnapshot`).
+ * @returns The snapshot after the upgrade started, or the stored one of the key's first request.
  * @throws StationBuildError for a building that is not the station's, one that is upgrading, or a
  *   player without a station.
  */
@@ -504,12 +517,18 @@ export async function upgradeStationBuildingForPlayer(
   services: AppServices,
   playerId: string,
   input: UpgradeStationBuildingInput,
+  idempotency: IdempotentRequest<StationSnapshotResponse> | null = null,
 ): Promise<StationSnapshotResponse> {
   if (!uuidLikePattern.test(input.buildingId)) {
     throw new StationBuildError('building_not_found')
   }
 
-  const snapshot = await settleAndSnapshot(services, playerId, upgradeCommand(input.buildingId))
+  const snapshot = await settleAndSnapshot(
+    services,
+    playerId,
+    upgradeCommand(input.buildingId),
+    idempotency,
+  )
   if (!snapshot) {
     throw new StationBuildError('station_not_found')
   }

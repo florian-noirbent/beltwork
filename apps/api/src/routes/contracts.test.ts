@@ -43,6 +43,11 @@ import { registerApiRoutes } from './index.js'
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
+/** The `Idempotency-Key` header with a key, or no header. */
+function idempotencyHeader(key: string | undefined): Record<string, string> {
+  return key === undefined ? {} : { 'idempotency-key': key }
+}
+
 function routeKey(route: RouteContract): string {
   return `${route.method} ${route.path}`
 }
@@ -645,11 +650,11 @@ describe('route contracts', () => {
         await app.inject({ method: 'GET', url: routes.getStation.path, headers: { cookie } }),
       )
 
-      const build = (payload: Record<string, unknown>) =>
+      const build = (payload: Record<string, unknown>, idempotencyKey?: string) =>
         app.inject({
           method: 'POST',
           url: routes.createBuilding.path,
-          headers: { cookie },
+          headers: { cookie, ...idempotencyHeader(idempotencyKey) },
           payload,
         })
       expectContractResponse(
@@ -680,16 +685,27 @@ describe('route contracts', () => {
         await build({ building_type: 'storage', slot_index: 2 }),
       )
       expect(typeExists).toEqual({ error: 'building_type_already_exists' })
+      expectContractResponse(
+        routes.createBuilding,
+        200,
+        await build({ building_type: 'refinery', slot_index: 2 }, 'build-key'),
+      )
+      const reusedKey = expectContractResponse(
+        routes.createBuilding,
+        422,
+        await build({ building_type: 'assembler', slot_index: 3 }, 'build-key'),
+      )
+      expect(reusedKey).toEqual({ error: 'idempotency_key_reused' })
 
       const buildingId = built.buildings[0]?.id
       if (!buildingId) {
         throw new Error('expected the built building in the snapshot')
       }
-      const upgrade = (id: string, payload: Record<string, unknown>) =>
+      const upgrade = (id: string, payload: Record<string, unknown>, idempotencyKey?: string) =>
         app.inject({
           method: 'PATCH',
           url: fillPath(routes.upgradeBuilding, { buildingId: id }),
-          headers: { cookie },
+          headers: { cookie, ...idempotencyHeader(idempotencyKey) },
           payload,
         })
       expectContractResponse(
@@ -712,6 +728,12 @@ describe('route contracts', () => {
         routes.upgradeBuilding,
         409,
         await upgrade(buildingId, { action: 'upgrade' }),
+      )
+      // The key of the build, sent with another route.
+      expectContractResponse(
+        routes.upgradeBuilding,
+        422,
+        await upgrade(buildingId, { action: 'upgrade' }, 'build-key'),
       )
 
       // A player whose station is gone.
@@ -786,18 +808,22 @@ describe('route contracts', () => {
       const cookie = await startGuestSession(app)
       const asteroidId = await insertAsteroid(50, 80)
 
-      const start = (payload: Record<string, unknown>) =>
+      const start = (payload: Record<string, unknown>, idempotencyKey?: string) =>
         app.inject({
           method: 'POST',
           url: routes.startOperation.path,
-          headers: { cookie },
+          headers: { cookie, ...idempotencyHeader(idempotencyKey) },
           payload,
         })
-      const recall = (operationId: string, payload: Record<string, unknown>) =>
+      const recall = (
+        operationId: string,
+        payload: Record<string, unknown>,
+        idempotencyKey?: string,
+      ) =>
         app.inject({
           method: 'PATCH',
           url: fillPath(routes.recallOperation, { operationId }),
-          headers: { cookie },
+          headers: { cookie, ...idempotencyHeader(idempotencyKey) },
           payload,
         })
 
@@ -819,7 +845,12 @@ describe('route contracts', () => {
       const started = expectContractResponse(
         routes.startOperation,
         200,
-        await start({ asteroid_id: asteroidId }),
+        await start({ asteroid_id: asteroidId }, 'launch-key'),
+      )
+      expectContractResponse(
+        routes.startOperation,
+        422,
+        await start({ asteroid_id: unknownUuid }, 'launch-key'),
       )
       const operationId = started.active_mining_operations[0]?.id
       if (!operationId) {
@@ -833,6 +864,11 @@ describe('route contracts', () => {
         await recall('not-a-uuid', { action: 'abort' }),
       )
       expect(invalid.details.map((detail) => detail.path)).toEqual([['operationId'], ['action']])
+      expectContractResponse(
+        routes.recallOperation,
+        422,
+        await recall(operationId, { action: 'recall' }, 'launch-key'),
+      )
       expectContractResponse(
         routes.recallOperation,
         404,

@@ -1,16 +1,20 @@
 import {
   apiRoutes,
+  idempotencyKeyReusedErrorSchema,
   invalidPayloadErrorSchema,
   unauthorizedErrorSchema,
   type RouteContract,
+  type StationSnapshotResponse,
 } from '@beltwork/contracts'
 import { DomainError } from '@beltwork/domain'
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { z } from 'zod'
+import type { IdempotentRequest } from '../application/idempotent-command.js'
 import { ApiError } from '../errors/api-error.js'
 import { registerContractRoute, type ContractRouteHandler } from './contract-route.js'
 import { registerErrorHandler, sendErrorResponse } from './error-handler.js'
+import { idempotentRequestHash } from './idempotency.js'
 
 /** A route that reads every input, with a transform so the handler sees parsed values. */
 const echoRoute = {
@@ -42,6 +46,20 @@ const pingRoute = {
   },
 } as const satisfies RouteContract
 
+/** An idempotent command; it answers with the idempotency input its handler got. */
+const commandRoute = {
+  method: 'POST',
+  path: '/command',
+  summary: 'Answer with the idempotency input.',
+  body: z.object({ amount: z.int() }),
+  idempotent: true,
+  responses: {
+    200: z.strictObject({ key: z.string().nullable(), route: z.string(), hash: z.string() }),
+    400: invalidPayloadErrorSchema,
+    422: idempotencyKeyReusedErrorSchema,
+  },
+} as const satisfies RouteContract
+
 const validId = '7b0f1f8e-3c55-4a8e-9a43-1f1f1f1f1f1f'
 
 /** Signed in when the request carries `x-player`. */
@@ -68,6 +86,11 @@ function buildServer(): FastifyInstance {
     params,
     query,
     body,
+  }))
+  registerContractRoute(app, commandRoute, (_request, _reply, { idempotency }) => ({
+    key: idempotency?.key ?? null,
+    route: idempotency?.route ?? '',
+    hash: idempotency?.requestHash ?? '',
   }))
   return app
 }
@@ -204,6 +227,63 @@ describe('registerContractRoute', () => {
     expect(response.json()).toEqual({ error: 'internal_error' })
   })
 
+  it('hands an idempotent route the key, the route and the fingerprint of the parsed inputs', async () => {
+    const response = await buildServer().inject({
+      method: 'POST',
+      url: '/command',
+      headers: { 'idempotency-key': 'key-1' },
+      payload: { amount: 3, ignored: true },
+    })
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({
+      key: 'key-1',
+      route: 'POST /command',
+      hash: idempotentRequestHash(commandRoute, {
+        params: undefined,
+        query: undefined,
+        body: { amount: 3 },
+      }),
+    })
+  })
+
+  it('hands an idempotent route null when the request sends no key', async () => {
+    const response = await buildServer().inject({
+      method: 'POST',
+      url: '/command',
+      payload: { amount: 3 },
+    })
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({ key: null, route: '', hash: '' })
+  })
+
+  it('answers an invalid key with 400 invalid_payload, after the issues of the other inputs', async () => {
+    const response = await buildServer().inject({
+      method: 'POST',
+      url: '/command',
+      headers: { 'idempotency-key': 'two words' },
+      payload: { amount: 'x' },
+    })
+
+    expect(response.statusCode).toBe(400)
+    const details = response.json<{ details: { path: unknown[] }[] }>().details
+    expect(details.map((detail) => detail.path)).toEqual([
+      ['amount'],
+      ['headers', 'idempotency-key'],
+    ])
+  })
+
+  it('ignores the key on a route that is not idempotent', async () => {
+    const response = await buildServer().inject({
+      method: 'POST',
+      url: '/ping',
+      headers: { 'idempotency-key': 'two words' },
+    })
+
+    expect(response.statusCode).toBe(200)
+  })
+
   it('leaves out the inputs a contract does not declare', async () => {
     const response = await buildServer().inject({
       method: 'POST',
@@ -243,13 +323,27 @@ describe('ContractRouteHandler types', () => {
     const handler: ContractRouteHandler<typeof apiRoutes.station.upgradeBuilding> = (
       _request,
       reply,
-      { params, query, body, auth },
+      { params, query, body, auth, idempotency },
     ) => {
       expectTypeOf(params).toEqualTypeOf<{ buildingId: string }>()
       expectTypeOf(query).toEqualTypeOf<undefined>()
       expectTypeOf(body).toEqualTypeOf<{ action: 'upgrade' }>()
       expectTypeOf(auth).toEqualTypeOf<undefined>()
+      expectTypeOf(idempotency).toEqualTypeOf<IdempotentRequest<StationSnapshotResponse> | null>()
       return reply.code(404).send({ error: 'building_not_found' })
+    }
+
+    expect(handler).toBeTypeOf('function')
+  })
+
+  it('gives a route that is not idempotent no idempotency input', () => {
+    const handler: ContractRouteHandler<typeof apiRoutes.station.getStation> = (
+      _request,
+      reply,
+      { idempotency },
+    ) => {
+      expectTypeOf(idempotency).toEqualTypeOf<undefined>()
+      return reply.code(404).send({ error: 'station_not_found' })
     }
 
     expect(handler).toBeTypeOf('function')

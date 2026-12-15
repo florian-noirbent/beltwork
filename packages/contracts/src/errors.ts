@@ -46,6 +46,7 @@ export const API_ERROR_CODES = [
   'operation_not_found',
   'operation_not_recallable',
   'wallet_not_found',
+  'idempotency_key_reused',
   'rate_limited',
   'not_found',
   'unsupported_media_type',
@@ -59,7 +60,7 @@ export const API_ERROR_CODES = [
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
 
 /** HTTP status of an error response. */
-export type ApiErrorStatus = 400 | 401 | 404 | 408 | 409 | 413 | 415 | 429 | 431 | 500
+export type ApiErrorStatus = 400 | 401 | 404 | 408 | 409 | 413 | 415 | 422 | 429 | 431 | 500
 
 /**
  * The HTTP status of each error code. A code always answers with the same status, whatever the
@@ -94,6 +95,7 @@ export const API_ERROR_STATUS = {
   operation_not_recallable: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
+  idempotency_key_reused: 422,
   rate_limited: 429,
   request_header_too_large: 431,
   internal_error: 500,
@@ -129,6 +131,12 @@ export const UNAUTHORIZED_ERROR_CODE = 'unauthorized' satisfies ApiErrorCode
 export const RATE_LIMITED_ERROR_CODE = 'rate_limited' satisfies ApiErrorCode
 
 /**
+ * Error code returned with status 422 when a command reuses an idempotency key that the player
+ * already sent with a different request. See `idempotencyKeyReusedErrorSchema`.
+ */
+export const IDEMPOTENCY_KEY_REUSED_ERROR_CODE = 'idempotency_key_reused' satisfies ApiErrorCode
+
+/**
  * Error envelope narrowed to a fixed list of codes, for errors that carry no `details`.
  *
  * @param codes Every code the route can return with one status, each one of `API_ERROR_CODES`.
@@ -157,6 +165,14 @@ export const unauthorizedErrorSchema = apiErrorSchema([UNAUTHORIZED_ERROR_CODE])
  * routes whose contract declares this response.
  */
 export const rateLimitedErrorSchema = apiErrorSchema([RATE_LIMITED_ERROR_CODE])
+
+/**
+ * `422 idempotency_key_reused`: the `Idempotency-Key` of the request was already used by the same
+ * player for another request (another route, other path parameters or another body). The API
+ * declares this response on exactly the routes whose contract is `idempotent` (see
+ * `RouteContract`).
+ */
+export const idempotencyKeyReusedErrorSchema = apiErrorSchema([IDEMPOTENCY_KEY_REUSED_ERROR_CODE])
 
 /**
  * Error responses that any request can get, outside its route contract, because they are raised

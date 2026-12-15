@@ -4,7 +4,8 @@
 - **Date:** 2026-12-13
 - **Amended:** 2026-12-14 (hub markets; hub stock without reversion; delivery contracts; the
   Aldrin Cycler and connection rows); 2026-12-15 (the mining handlers settle before their own
-  work, `P1-07b`; a wake may be due later than the next change, section 3)
+  work, `P1-07b`; a wake may be due later than the next change, section 3; idempotency keys,
+  `P1-10`)
 - **Roadmap decision:** D2 (station locking). It also states the rule from which D15 and D19
   follow. D15 itself is closed by roadmap item `P5-08`, and D19 by `P6-01`.
 - **Supersedes:** none
@@ -226,7 +227,8 @@ stronger. Deleting a station still takes `FOR UPDATE` and waits for everything.
 
 The lock covers every row the station owns: its `stations` row, `station_buildings`,
 `station_inventory`, its `mining_operations`, its `domain_events` and its journal entries. Phase 6
-adds the station's trade trips and its player's wallet and transit accounts to this list. A
+adds the station's trade trips and its player's wallet and transit accounts to this list. `P1-10`
+adds its player's idempotency keys (see "Idempotency keys" in section 5). A
 transaction inserts, updates or deletes these rows only while it holds the station lock. Because
 foreign-key inserts no longer wait for the station lock, the database does not enforce the insert
 part of this rule. It is a convention that code review and the concurrency tests of `P1-05` must
@@ -353,6 +355,24 @@ and only when the week's row is missing do they open a transaction of their own,
 lock, and run the creation. So a read waits behind the deliveries of the week before at most a few
 times per week, and the transaction is short. No other read of a contract or of the cycler takes a
 lock.
+
+**Idempotency keys.** A command sent with an `Idempotency-Key` header (roadmap item `P1-10`) stores
+its response in `idempotency_keys`, one row per player and key. The keys of a player are covered by
+the lock of the player's station, like the wallet: a command reads its key after it has taken the
+station lock and before the settle, and, when the key is unused, inserts it after its command, at
+the end of the same transaction. The insert may follow locks further down the list, as any write of
+a row that the station lock covers may. So the rows take no place in the order. Two requests with one key queue on the
+station lock, and the second reads the key the first committed. The read takes no lock, and the
+insert waits for nobody: no other transaction writes a key of the player while the station lock is
+held, and the foreign key check on `players` takes a `FOR KEY SHARE` lock, which conflicts only
+with the deletion of the player, which runs under the same station lock.
+
+Old keys are deleted by the world-scoped event `world.idempotency_keys.cleanup.v1`. It claims its
+own row, holds no station lock and takes none, and deletes the keys older than the retention. A
+command never locks or writes such a key: it reads a key without a lock and inserts only a key it
+found unused. So the delete waits for no command, and a command that reads a key while the cleanup
+deletes it sees it (and replays it) or finds it gone (and runs the command). No transaction waits
+for the other, and they cannot form a cycle.
 
 **Connection rows.** The size of a contract depends on how many players were connected on each of
 the seven days before its week (roadmap decisions D27 and D32). A connection is an authenticated

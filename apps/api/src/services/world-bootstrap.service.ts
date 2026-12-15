@@ -10,6 +10,11 @@ import {
   type AsteroidBeltReport,
 } from './asteroid-belt.service.js'
 import {
+  describeIdempotencyKeysCleanupReport,
+  ensureIdempotencyKeysCleanupScheduled,
+  type IdempotencyKeysCleanupReport,
+} from './idempotency-keys-cleanup.service.js'
+import {
   describeSystemAccountsReport,
   ensureSystemAccounts,
   type SystemAccountsReport,
@@ -34,6 +39,7 @@ export type WorldBootstrapReport = {
   asteroidBelt: AsteroidBeltReport
   systemAccounts: SystemAccountsReport
   hubs: BootstrapHubsReport
+  idempotencyKeys: IdempotencyKeysCleanupReport
 }
 
 /**
@@ -49,6 +55,8 @@ export type WorldBootstrapReport = {
  * 3. Hubs: create the missing hubs of `hubs.json` with their ledger account, and their missing
  *    commodities at `target_stock`; store the parameters of a commodity whose config changed, with a
  *    `retune` row, and leave its stock as it is (`bootstrapHubs`).
+ * 4. Idempotency keys: create the world-scoped event that deletes old idempotency keys if it is
+ *    missing (`ensureIdempotencyKeysCleanupScheduled`). Without it the keys are never deleted.
  *
  * A later roadmap item adds a step here (the current contract week in `P6-16`).
  *
@@ -66,7 +74,8 @@ export async function bootstrapWorld(
     hubs: services.catalog.config.hubs,
     effectiveAt: services.clock.now(),
   })
-  return { asteroidBelt, systemAccounts, hubs }
+  const idempotencyKeys = await ensureIdempotencyKeysCleanupScheduled(services)
+  return { asteroidBelt, systemAccounts, hubs, idempotencyKeys }
 }
 
 /**
@@ -80,5 +89,6 @@ export function describeWorldBootstrapReport(report: WorldBootstrapReport): stri
     describeAsteroidBeltReport(report.asteroidBelt),
     describeSystemAccountsReport(report.systemAccounts),
     describeBootstrapHubsReport(report.hubs),
+    describeIdempotencyKeysCleanupReport(report.idempotencyKeys),
   ]
 }

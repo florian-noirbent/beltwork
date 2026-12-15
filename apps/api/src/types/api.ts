@@ -5,6 +5,7 @@
  * `@beltwork/contracts`.
  */
 import type { FastifyBaseLogger } from 'fastify'
+import type { IdempotencyKeys } from '../application/ports/idempotency-keys.js'
 import type { Ledger, LedgerQueries } from '../application/ports/ledger.js'
 import type { StationJournal } from '../application/ports/station-journal.js'
 import type { StationRepository } from '../application/ports/station-repository.js'
@@ -57,7 +58,8 @@ export type AppLogger = Pick<FastifyBaseLogger, 'debug' | 'info' | 'warn' | 'err
  * writes the player's journal and `stationWakeSchedule` the station's wake row. They are
  * stateless, so one instance of each serves every request (`createStationPorts`). `ledger` reads
  * and writes the accounts and entries of the double-entry ledger inside a transaction of `db`; it
- * is stateless too.
+ * is stateless too. `idempotencyKeys` stores the responses of the idempotent commands (roadmap
+ * item `P1-10`), also stateless.
  */
 export type AppServices = ApiGameConfig & {
   db: Database
@@ -69,6 +71,7 @@ export type AppServices = ApiGameConfig & {
   stationJournal: StationJournal<Tx>
   stationWakeSchedule: StationWakeSchedule<Tx>
   ledger: Ledger<Tx> & LedgerQueries<Tx>
+  idempotencyKeys: IdempotencyKeys<Tx>
   /**
    * Resolves when the process may receive traffic. Throws `NotReadyError` with the reason
    * `GET /ready` reports, or any other error for `check_failed`.

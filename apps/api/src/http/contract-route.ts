@@ -11,6 +11,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { z } from 'zod'
 import { ApiError, isApiError } from '../errors/api-error.js'
 import { apiErrorFromDomainError } from '../errors/domain-error.js'
+import { idempotentRequest, readIdempotencyKey, type IdempotencyInput } from './idempotency.js'
 import { parseRouteInputs } from './validation.js'
 
 /**
@@ -21,11 +22,12 @@ import { parseRouteInputs } from './validation.js'
  *
  * 1. Authentication, for a route registered with `authenticate`: no session throws
  *    `ApiError('unauthorized')`, before any input is read.
- * 2. Input validation: the contract's `params`, `query` and `body`, in that order. Any invalid
- *    input throws `ApiError('invalid_payload')`, with the issues of every invalid input as
- *    `details`.
+ * 2. Input validation: the contract's `params`, `query` and `body`, in that order, then, on an
+ *    `idempotent` route, the `Idempotency-Key` header (`http/idempotency.ts`). Any invalid input
+ *    throws `ApiError('invalid_payload')`, with the issues of every invalid input as `details`.
  *
- * The handler then gets the parsed inputs. What it returns is sent as the `200` body, so its
+ * The handler then gets the parsed inputs, and on an `idempotent` route the request's key as
+ * `input.idempotency`, which it hands to the command. What it returns is sent as the `200` body, so its
  * return type is the contract's `200` body. Errors are thrown as `ApiError` and answered by
  * the error handler (`http/error-handler.ts`) with the status of their code. A `DomainError` of
  * `@beltwork/domain` is first turned into the `ApiError` its code maps to
@@ -66,14 +68,16 @@ export type ContractRouteResult<Route extends RouteContract> =
   RouteSuccessResponse<Route> | ContractRouteReply<Route>
 
 /**
- * Third argument of a handler: the parsed inputs of the request, and the session found by
- * `authenticate` (`undefined` for a route registered without it).
+ * Third argument of a handler: the parsed inputs of the request, the session found by
+ * `authenticate` (`undefined` for a route registered without it), and the idempotency key of the
+ * request (`IdempotencyInput`: `undefined` unless the route is `idempotent`).
  */
 export type ContractRouteInput<
   Route extends RouteContract,
   Auth = undefined,
 > = RouteInputs<Route> & {
   auth: Auth
+  idempotency: IdempotencyInput<Route>
 }
 
 /** Handler of a contract route. */
@@ -160,11 +164,22 @@ export function registerContractRoute(
         }
 
         const inputs = parseRouteInputs(route, request)
-        if (!inputs.success) {
-          throw new ApiError(INVALID_PAYLOAD_ERROR_CODE, inputs.details)
+        const key = route.idempotent
+          ? readIdempotencyKey(request.headers)
+          : ({ success: true, key: null } as const)
+        if (!inputs.success || !key.success) {
+          throw new ApiError(INVALID_PAYLOAD_ERROR_CODE, [
+            ...(inputs.success ? [] : inputs.details),
+            ...(key.success ? [] : key.details),
+          ])
         }
 
-        return await forward(request, reply, { ...inputs.data, auth })
+        const idempotency = route.idempotent
+          ? key.key === null
+            ? null
+            : idempotentRequest(route, key.key, inputs.data)
+          : undefined
+        return await forward(request, reply, { ...inputs.data, auth, idempotency })
       } catch (thrown) {
         const error = (isDomainError(thrown) && apiErrorFromDomainError(thrown)) || thrown
         if (isApiError(error) && !declaresError(route, error)) {

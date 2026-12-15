@@ -53,6 +53,7 @@ const EXPECTED_STATUS: ReadonlyArray<readonly [ApiErrorCode, number]> = [
   ['no_available_mining_rig', 409],
   ['operation_not_recallable', 409],
   ['wallet_not_found', 404],
+  ['idempotency_key_reused', 422],
   ['payload_too_large', 413],
   ['unsupported_media_type', 415],
   ['rate_limited', 429],

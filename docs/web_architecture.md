@@ -250,6 +250,17 @@ it:
   used. `callRoute` also writes the error to the console (`console.error`), since callers show
   their usual failure state for it and the disagreement would otherwise leave no trace.
 
+A route whose contract is `idempotent` (building, upgrading, launching and recalling a mining
+rig) is sent with an `Idempotency-Key` header (`docs/route.md`, section 1.10). The key is the
+caller's `idempotencyKey` input, which only such a route accepts, or a new one for each call
+(`newIdempotencyKey`, 32 hexadecimal characters from `crypto.getRandomValues`, which also exists on
+a page served over plain HTTP from a LAN address, unlike `crypto.randomUUID`). When the request
+fails on the network or gets a `502`, `503` or `504`, `callRoute` sends it again with the same key
+after 0.5 and then 2 seconds (`IDEMPOTENT_RETRY_DELAYS_MS`), and handles the outcome of the last
+attempt as above. The API runs the command at most once per key, so a command whose answer was
+lost is neither lost nor run twice. Every other route is sent once. The feature `api.ts` modules
+pass no key today: each click is a new command.
+
 Callers treat both errors like any failed request: the station and map loads show their
 `unavailable` state, the journal shows its retry state, and a session bootstrap that fails shows
 the sign-in page. Two auth calls keep their old leniency for error statuses only:

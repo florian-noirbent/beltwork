@@ -1,5 +1,5 @@
 import { apiRoutes } from '@beltwork/contracts'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   buildJournalEventsResponse,
   buildStationSnapshotResponse,
@@ -9,7 +9,7 @@ import {
   routeResponse,
   unvalidatedJsonResponse,
 } from '../test/fixtures/apiResponses'
-import { callRoute } from './contractClient'
+import { callRoute, IDEMPOTENT_RETRY_DELAYS_MS, newIdempotencyKey } from './contractClient'
 import { ApiContractError, ApiRequestError, apiErrorCodeOf } from './errors'
 
 /**
@@ -38,6 +38,16 @@ async function rejectionOf(call: () => Promise<unknown>): Promise<unknown> {
 
   throw new Error('expected the call to throw')
 }
+
+describe('newIdempotencyKey', () => {
+  it('returns 32 random hexadecimal characters', () => {
+    const keys = new Set(Array.from({ length: 20 }, () => newIdempotencyKey()))
+    expect(keys.size).toBe(20)
+    for (const key of keys) {
+      expect(key).toMatch(/^[0-9a-f]{32}$/)
+    }
+  })
+})
 
 describe('callRoute', () => {
   describe('request', () => {
@@ -89,6 +99,47 @@ describe('callRoute', () => {
       expect(fetchSpy.mock.calls[1]?.[0]).toBe('http://localhost:3000/v1/journal/events')
     })
 
+    it('sends no Idempotency-Key on a route that is not idempotent', async () => {
+      const fetchSpy = answerWith(
+        routeResponse(apiRoutes.station.getStation, 200, buildStationSnapshotResponse()),
+      )
+
+      await callRoute(apiRoutes.station.getStation)
+
+      const [, init] = fetchSpy.mock.calls[0] ?? []
+      expect(new Headers(init?.headers).has('idempotency-key')).toBe(false)
+    })
+
+    it('sends a new Idempotency-Key with each call of an idempotent route', async () => {
+      const fetchSpy = answerWith(
+        routeResponse(apiRoutes.mining.startOperation, 200, buildStationSnapshotResponse()),
+      )
+
+      await callRoute(apiRoutes.mining.startOperation, { body: { asteroid_id: fixtureId(1) } })
+      await callRoute(apiRoutes.mining.startOperation, { body: { asteroid_id: fixtureId(1) } })
+
+      const keys = fetchSpy.mock.calls.map(([, init]) =>
+        new Headers(init?.headers).get('idempotency-key'),
+      )
+      expect(keys[0]).toMatch(/^[0-9a-f]{32}$/)
+      expect(keys[1]).toMatch(/^[0-9a-f]{32}$/)
+      expect(keys[1]).not.toBe(keys[0])
+    })
+
+    it('sends the idempotency key the caller gives', async () => {
+      const fetchSpy = answerWith(
+        routeResponse(apiRoutes.station.createBuilding, 200, buildStationSnapshotResponse()),
+      )
+
+      await callRoute(apiRoutes.station.createBuilding, {
+        body: { building_type: 'storage', slot_index: 2 },
+        idempotencyKey: 'build-storage-1',
+      })
+
+      const [, init] = fetchSpy.mock.calls[0] ?? []
+      expect(new Headers(init?.headers).get('idempotency-key')).toBe('build-storage-1')
+    })
+
     it('types the inputs from the route contract', () => {
       // Compile-time checks only: the calls are never made.
       const typeChecks = () => [
@@ -103,6 +154,8 @@ describe('callRoute', () => {
           // @ts-expect-error The action of an upgrade is the literal `upgrade`.
           body: { action: 'recall' },
         }),
+        // @ts-expect-error `getStation` is not idempotent, so it takes no key.
+        callRoute(apiRoutes.station.getStation, { idempotencyKey: 'key' }),
       ]
 
       expect(typeof typeChecks).toBe('function')
@@ -242,9 +295,70 @@ describe('callRoute', () => {
 
     it('rejects with the fetch error when the network fails', async () => {
       const networkError = new TypeError('Failed to fetch')
-      vi.spyOn(window, 'fetch').mockRejectedValue(networkError)
+      const fetchSpy = vi.spyOn(window, 'fetch').mockRejectedValue(networkError)
 
       await expect(callRoute(apiRoutes.station.getStation)).rejects.toBe(networkError)
+      // A route that is not idempotent is never sent twice.
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('retries of an idempotent command', () => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    const launch = () =>
+      callRoute(apiRoutes.mining.startOperation, { body: { asteroid_id: fixtureId(1) } })
+
+    /** Lets every retry delay pass while the call runs. */
+    async function runWithDelays<T>(call: Promise<T>): Promise<T> {
+      for (const delayMs of IDEMPOTENT_RETRY_DELAYS_MS) {
+        await vi.advanceTimersByTimeAsync(delayMs)
+      }
+      return call
+    }
+
+    it('sends the request again with the same key after a network failure or a lost answer', async () => {
+      vi.useFakeTimers()
+      const body = buildStationSnapshotResponse()
+      const fetchSpy = vi
+        .spyOn(window, 'fetch')
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        .mockResolvedValueOnce(new Response('<html>Gateway timeout</html>', { status: 504 }))
+        .mockResolvedValueOnce(routeResponse(apiRoutes.mining.startOperation, 200, body))
+
+      await expect(runWithDelays(launch())).resolves.toEqual(body)
+
+      expect(fetchSpy).toHaveBeenCalledTimes(3)
+      const keys = fetchSpy.mock.calls.map(([, init]) =>
+        new Headers(init?.headers).get('idempotency-key'),
+      )
+      expect(new Set(keys).size).toBe(1)
+      expect(keys[0]).toMatch(/^[0-9a-f]{32}$/)
+    })
+
+    it('gives up after the last delay with the outcome of the last attempt', async () => {
+      vi.useFakeTimers()
+      const networkError = new TypeError('Failed to fetch')
+      const fetchSpy = vi.spyOn(window, 'fetch').mockRejectedValue(networkError)
+
+      const error = await runWithDelays(launch().catch((thrown: unknown) => thrown))
+
+      expect(error).toBe(networkError)
+
+      expect(fetchSpy).toHaveBeenCalledTimes(IDEMPOTENT_RETRY_DELAYS_MS.length + 1)
+    })
+
+    it('does not send again an answer the contract declares, even an error', async () => {
+      const fetchSpy = answerWith(
+        routeResponse(apiRoutes.mining.startOperation, 409, { error: 'no_available_mining_rig' }),
+      )
+
+      const error = await rejectionOf(launch)
+
+      expect(error).toMatchObject({ status: 409, code: 'no_available_mining_rig' })
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
     })
   })
 

@@ -19,6 +19,12 @@ export type HttpMethod = 'GET' | 'POST' | 'PATCH'
  *   (an unknown route, a malformed JSON body) and unexpected `500 internal_error` failures are
  *   not part of a route contract: every request can get them, and `requestErrorResponses`
  *   declares them once.
+ * - `idempotent: true` marks a command that a client may retry safely. It reads the optional
+ *   `Idempotency-Key` header (`IDEMPOTENCY_KEY_HEADER`, checked with `idempotencyKeySchema`): a
+ *   request that repeats a key the player already used with the same request gets the response
+ *   of the first one again, without running the command a second time, and a key used with
+ *   another request answers `422 idempotency_key_reused`. Such a route declares that `422`
+ *   (`idempotencyKeyReusedErrorSchema`) and `400 invalid_payload`, which an invalid key answers.
  */
 export type RouteContract = {
   readonly method: HttpMethod
@@ -28,6 +34,7 @@ export type RouteContract = {
   readonly query?: z.ZodType
   readonly body?: z.ZodType
   readonly responses: Readonly<Record<number, z.ZodType>>
+  readonly idempotent?: true
 }
 
 /**

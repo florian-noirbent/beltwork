@@ -2,6 +2,7 @@ import { systemClock } from './clock.js'
 import { env } from './config.js'
 import { db, pool, type Database } from './db/client.js'
 import { createDatabaseReadinessCheck } from './db/readiness.js'
+import { DrizzleIdempotencyKeys } from './infra/idempotency-keys.js'
 import { DrizzleLedger } from './infra/ledger.js'
 import { DrizzleStationJournal } from './infra/station-journal.js'
 import { DrizzleStationTransactions } from './infra/station-transactions.js'
@@ -57,6 +58,7 @@ export function createAppServices(options: BuildServerOptions, logger: AppLogger
     env,
     ...createStationPorts(db),
     ledger: new DrizzleLedger(),
+    idempotencyKeys: new DrizzleIdempotencyKeys(),
     checkReadiness: options.checkReadiness ?? createDatabaseReadinessCheck(pool),
     metrics: createAppMetrics({
       pool,
