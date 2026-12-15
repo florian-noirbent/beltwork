@@ -27,30 +27,3 @@ export function journalBannerTheme(importance: JournalImportance): {
     card: 'border-slate-300/18 bg-[linear-gradient(160deg,rgba(11,18,28,0.98),rgba(17,26,38,0.94))]',
   }
 }
-
-export function journalNotificationCategoryLabel(eventType: string): string {
-  if (eventType === 'station.building.construction.completed.v1') {
-    return 'Construction'
-  }
-
-  if (eventType === 'station.building.upgrade.finalize.v1') {
-    return 'Upgrade'
-  }
-
-  if (eventType === 'station.mining.rig.arrived.v1') {
-    return 'Mining'
-  }
-
-  if (eventType === 'station.mining.rig.returned.v1') {
-    return 'Return'
-  }
-
-  if (
-    eventType === 'station.trade.trip.arrived.v1' ||
-    eventType === 'station.trade.trip.returned.v1'
-  ) {
-    return 'Trade'
-  }
-
-  return 'Archive'
-}

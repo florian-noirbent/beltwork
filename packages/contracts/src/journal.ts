@@ -9,15 +9,53 @@ export const JOURNAL_DATE_RANGES = ['all', '24h', '7d', '30d'] as const
 /** Importance of a journal entry, from routine to needing attention. */
 export const JOURNAL_IMPORTANCES = ['info', 'important', 'warning'] as const
 
-/** Event types that produce journal entries, and the values of the `event_type` filter. */
-export const JOURNAL_EVENT_TYPES = [
-  'station.building.construction.completed.v1',
-  'station.building.upgrade.finalize.v1',
-  'station.mining.rig.arrived.v1',
-  'station.mining.rig.returned.v1',
-  'station.trade.trip.arrived.v1',
-  'station.trade.trip.returned.v1',
-] as const
+/** What the journal registry knows about one journal event type. */
+export interface JournalEventTypeDefinition {
+  /**
+   * Short name of the type for the player: the label of its `event_type` filter chip on the
+   * journal page, and the badge of its entries on that page and in the shell banners.
+   */
+  readonly label: string
+}
+
+/**
+ * The journal event type registry: every event type that the API writes to the player's journal,
+ * with its definition, in the order of the journal page's filter chips. `JOURNAL_EVENT_TYPES`, the
+ * values of the `event_type` filter (`journalEventTypeSchema`), the type of a journal row the API
+ * writes and the web client's labels all come from it, so a new event type is one entry here and
+ * the mapping that writes it in the API.
+ *
+ * - `station.building.construction.completed.v1`: a building finished its construction.
+ * - `station.building.upgrade.finalize.v1`: a building finished an upgrade.
+ * - `station.mining.rig.arrived.v1` and `station.mining.rig.returned.v1`: a mining rig reached its
+ *   asteroid, or came home with its cargo.
+ * - `station.trade.trip.arrived.v1` and `station.trade.trip.returned.v1`: a freighter reached its
+ *   hub, or came home with the goods it bought.
+ * - `station.factory.batch.finished.v1`: a factory job in batch mode ran its last cycle.
+ * - `station.factory.blocked.v1`: a factory job became blocked, or its blocked reason changed.
+ */
+export const JOURNAL_EVENT_TYPE_REGISTRY = {
+  'station.building.construction.completed.v1': { label: 'Construction' },
+  'station.building.upgrade.finalize.v1': { label: 'Upgrade' },
+  'station.mining.rig.arrived.v1': { label: 'Mining' },
+  'station.mining.rig.returned.v1': { label: 'Return' },
+  'station.trade.trip.arrived.v1': { label: 'Trade arrival' },
+  'station.trade.trip.returned.v1': { label: 'Trade return' },
+  'station.factory.batch.finished.v1': { label: 'Batch finished' },
+  'station.factory.blocked.v1': { label: 'Factory blocked' },
+} as const satisfies Readonly<Record<string, JournalEventTypeDefinition>>
+
+/** An event type of the journal registry. */
+export type JournalEventType = keyof typeof JOURNAL_EVENT_TYPE_REGISTRY
+
+/**
+ * Every event type of `JOURNAL_EVENT_TYPE_REGISTRY`, in its order: the values of the `event_type`
+ * filter. The keys of the registry are strings that are not array indices, so `Object.keys` keeps
+ * the order in which they are written.
+ */
+export const JOURNAL_EVENT_TYPES = Object.keys(
+  JOURNAL_EVENT_TYPE_REGISTRY,
+) as readonly JournalEventType[]
 
 export const journalDateRangeSchema = z.enum(JOURNAL_DATE_RANGES)
 export const journalImportanceSchema = z.enum(JOURNAL_IMPORTANCES)
@@ -25,7 +63,6 @@ export const journalEventTypeSchema = z.enum(JOURNAL_EVENT_TYPES)
 
 export type JournalDateRange = z.infer<typeof journalDateRangeSchema>
 export type JournalImportance = z.infer<typeof journalImportanceSchema>
-export type JournalEventType = z.infer<typeof journalEventTypeSchema>
 
 /**
  * A comma-separated list, such as `info,warning`. Tokens are trimmed and de-duplicated in order,
@@ -68,7 +105,7 @@ export type JournalEventsQuery = z.infer<typeof journalEventsQuerySchema>
 
 /**
  * One player-facing journal entry. `event_type` is a plain string, as the API has always typed
- * it (the column is free text); every entry written today uses one of `JOURNAL_EVENT_TYPES`.
+ * it (the column is free text); every entry written today uses a type of `JOURNAL_EVENT_TYPE_REGISTRY`.
  */
 export const journalEventSchema = z.strictObject({
   id: entityIdSchema,

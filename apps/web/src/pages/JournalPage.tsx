@@ -1,6 +1,10 @@
 import type { JournalDateRange, JournalEventType, JournalImportance } from '@beltwork/contracts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { fetchJournalEvents } from '../features/journal/api'
+import {
+  JOURNAL_EVENT_TYPE_OPTIONS,
+  journalEventTypeLabel,
+} from '../features/journal/journalEventTypes'
 import type { JournalEventRow, JournalFilters } from '../types/app'
 
 const journalPageClassName =
@@ -27,15 +31,6 @@ const importanceOptions: Array<{ value: JournalImportance; label: string }> = [
   { value: 'info', label: 'Info' },
   { value: 'important', label: 'Important' },
   { value: 'warning', label: 'Warning' },
-]
-
-const eventTypeOptions: Array<{ value: JournalEventType; label: string }> = [
-  { value: 'station.building.construction.completed.v1', label: 'Construction' },
-  { value: 'station.building.upgrade.finalize.v1', label: 'Upgrade' },
-  { value: 'station.mining.rig.arrived.v1', label: 'Mining' },
-  { value: 'station.mining.rig.returned.v1', label: 'Return' },
-  { value: 'station.trade.trip.arrived.v1', label: 'Trade arrival' },
-  { value: 'station.trade.trip.returned.v1', label: 'Trade return' },
 ]
 
 const importanceThemeByValue: Record<
@@ -86,11 +81,6 @@ function formatOccurredAtParts(occurredAt: string): { date: string; time: string
   }
 }
 
-function journalCategoryLabel(eventType: string): string {
-  const matchingOption = eventTypeOptions.find((option) => option.value === eventType)
-  return matchingOption?.label ?? 'Archive'
-}
-
 function formatFilterSummary(filters: JournalFilters): string {
   const segments: string[] = []
 
@@ -113,14 +103,7 @@ function formatFilterSummary(filters: JournalFilters): string {
   }
 
   if (filters.eventTypes.length > 0) {
-    segments.push(
-      filters.eventTypes
-        .map(
-          (eventType) =>
-            eventTypeOptions.find((option) => option.value === eventType)?.label ?? eventType,
-        )
-        .join(' + '),
-    )
+    segments.push(filters.eventTypes.map(journalEventTypeLabel).join(' + '))
   }
 
   return segments.length > 0 ? segments.join(', ') : 'All recorded transmissions'
@@ -289,7 +272,7 @@ function JournalToolbarShell({
               Type
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
-              {eventTypeOptions.map((option) => (
+              {JOURNAL_EVENT_TYPE_OPTIONS.map((option) => (
                 <JournalFilterChip
                   key={option.value}
                   label={option.label}
@@ -366,7 +349,7 @@ function JournalStatePanel({
 function JournalEventCard({ event }: { event: JournalEventRow }) {
   const theme = importanceThemeByValue[event.importance]
   const occurredAt = formatOccurredAtParts(event.occurredAt)
-  const categoryLabel = journalCategoryLabel(event.eventType)
+  const categoryLabel = journalEventTypeLabel(event.eventType)
 
   return (
     <li className={`${journalPanelClassName} px-4 py-4 sm:px-5 sm:py-5`}>

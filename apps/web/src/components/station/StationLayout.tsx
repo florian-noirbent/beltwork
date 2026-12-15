@@ -1,10 +1,8 @@
 import { type ReactNode, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuthSession } from '../../features/auth/useAuthSession'
-import {
-  journalBannerTheme,
-  journalNotificationCategoryLabel,
-} from '../../features/journal/journalBannerPresentation'
+import { journalBannerTheme } from '../../features/journal/journalBannerPresentation'
+import { journalEventTypeLabel } from '../../features/journal/journalEventTypes'
 import { useJournalNotifications } from '../../features/journal/useJournalNotifications'
 import { useStation } from '../../features/station/useStation'
 import { stationSectionTitleClassName, stationButtonClassName } from '../../pages/styles'
@@ -146,7 +144,7 @@ export function StationLayout({ children }: StationLayoutProps) {
                     <span
                       className={`rounded-full border px-2.5 py-1 font-mono text-[11px] uppercase tracking-[0.18em] ${theme.badge}`}
                     >
-                      {journalNotificationCategoryLabel(notification.eventType)}
+                      {journalEventTypeLabel(notification.eventType)}
                     </span>
                     <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-slate-400">
                       Completion registered
