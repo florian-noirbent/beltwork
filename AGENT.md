@@ -100,7 +100,8 @@ plans each of them.
   route), the hub pricing of Phase 6 (called by the hub state of the API), the delivery contract
   rules of Phase 6 (not called yet), and
   the station simulation (`simulateStation` and `nextChangeAt`, `P1-07a`), which the settle use
-  case of `P1-07b` (`apps/api/src/application/settle-station.ts`) calls.
+  case of `P1-07b` (`apps/api/src/application/settle-station.ts`) calls, and the mining state
+  machine (`P5-01`), whose transitions the mining commands and event handlers call.
 
 There is no `packages/db`: only the API uses the database (ADR-0002). The target layering and its
 import rules are in section 3.1 of the roadmap.
