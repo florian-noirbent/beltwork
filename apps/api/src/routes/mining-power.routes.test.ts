@@ -3,7 +3,9 @@ import { and, eq } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { describe, expect, it } from 'vitest'
 import { db, pool } from '../db/client.js'
-import { asteroid, stationInventory } from '../db/schema.js'
+import { STATION_WAKE_EVENT_TYPE } from '../application/ports/station-wake-schedule.js'
+import { asteroid, domainEvents, miningOperations, stationInventory } from '../db/schema.js'
+import { processDueDomainEventsOnce } from '../services/domain-events.service.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { buildLaunchSupport, buildReactor, buildStorage } from '../test/stationFixtures.js'
 import { createTestClock } from '../test/testClock.js'
@@ -142,4 +144,58 @@ describe('power and water on a mining launch', () => {
 
     expect((await launch(app, pilot, asteroidId)).statusCode).toBe(200)
   })
+
+  it.runIf(runDbTests)(
+    'moves the wake of a dry station to the new dry instant when a rig brings water home',
+    async () => {
+      await clearTestDatabase()
+      const clock = createTestClock()
+      const { app, services } = buildTestServerWithServices({
+        checkReadiness: async () => {},
+        clock,
+      })
+      const pilot = await startPilot(app)
+      const asteroidId = await insertAsteroidAt(pilot)
+      await buildDocks(app, pilot)
+      await buildLaunchSupport(app, pilot.cookie)
+      const waterRow = and(
+        eq(stationInventory.stationId, pilot.station.id),
+        eq(stationInventory.resourceKey, 'water'),
+      )
+      const wakeRow = and(
+        eq(domainEvents.stationId, pilot.station.id),
+        eq(domainEvents.eventType, STATION_WAKE_EVENT_TYPE),
+      )
+      await db.delete(stationInventory).where(waterRow)
+
+      // The launch settles the station: it is dry, so nothing wakes it.
+      expect((await launch(app, pilot, asteroidId)).statusCode).toBe(200)
+      expect(await db.select().from(domainEvents).where(wakeRow)).toEqual([])
+
+      // Arrival, end of mining, return: the trip ends within 21 minutes.
+      for (const step of [600_000, 600_000, 60_000]) {
+        clock.advance(step)
+        await processDueDomainEventsOnce(services)
+      }
+
+      const [operation] = await db
+        .select({ completedAt: miningOperations.completedAt })
+        .from(miningOperations)
+        .where(eq(miningOperations.stationId, pilot.station.id))
+      const [water] = await db
+        .select({ amount: stationInventory.amount })
+        .from(stationInventory)
+        .where(waterRow)
+      const [wake] = await db
+        .select({ dueAt: domainEvents.dueAt })
+        .from(domainEvents)
+        .where(wakeRow)
+      if (!operation?.completedAt || !water) {
+        throw new Error('the rig did not come home with water')
+      }
+      expect(water.amount).toBeGreaterThan(0)
+      // The reactor burns 0.05 water per second from the return on: 20 000 ms per unit.
+      expect(wake?.dueAt.getTime()).toBe(operation.completedAt.getTime() + water.amount * 20_000)
+    },
+  )
 })
