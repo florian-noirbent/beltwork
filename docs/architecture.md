@@ -584,19 +584,25 @@ The rig speeds and cargo come from `operational_rules.rig` of the `mining_docks`
 ### 4.12 Domain Package
 
 `packages/domain` (`@beltwork/domain`) holds the pure game rules. It was created by roadmap item
-`P1-02` with the first rules extracted from the API services. Later items add the station
-simulation (`simulateStation` and `nextChangeAt`, `P1-07a`), construction, production and the
-market to it. [ADR-0002](adr/0002-package-boundaries.md) sets its place in the layering.
+`P1-02` with the first rules extracted from the API services, and `P2-01` added the construction
+rules. Later items add the station simulation (`simulateStation` and `nextChangeAt`, `P1-07a`),
+production and the market to it. [ADR-0002](adr/0002-package-boundaries.md) sets its place in
+the layering.
 
-| Module                           | Contents                                                                                                                                                                                           |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/geometry/point.ts`          | `Point` and `distanceUnits`, the one distance of the game (the API had three copies).                                                                                                              |
-| `src/map/placement.ts`           | Random placement in the world bounds under minimum-distance rules: `findConstrainedPoint`, `findPointWithFallback`, `isFarEnoughFromPoints`, `randomIntInRange`.                                   |
-| `src/mining/durations.ts`        | `travelDurationMs`, `miningDurationMs` (both rounded up to the millisecond) and `minedQuantityByElapsedMs` (whole units, rounded down, and the whole target once the mining duration has elapsed). |
-| `src/mining/cargo.ts`            | `allocateResourceBreakdown`: splits a haul into whole units per resource by the asteroid composition, with the largest remainder method.                                                           |
-| `src/mining/rig-capacity.ts`     | `miningRigCapacityForLevel`: rig slots of the mining docks at a level.                                                                                                                             |
-| `src/buildings/level-scaling.ts` | `evaluateStat`: value of a `level_scaling` entry of `buildings.json` at a level, for all three growth forms, and `findLevelScaling`, which finds the entry of a stat.                              |
-| `src/errors.ts`                  | `DomainError`, the error a rule throws when it refuses its input, with a stable `code` from `DOMAIN_ERROR_CODES` and nothing about HTTP.                                                           |
+| Module                              | Contents                                                                                                                                                                                                                              |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/geometry/point.ts`             | `Point` and `distanceUnits`, the one distance of the game (the API had three copies).                                                                                                                                                 |
+| `src/map/placement.ts`              | Random placement in the world bounds under minimum-distance rules: `findConstrainedPoint`, `findPointWithFallback`, `isFarEnoughFromPoints`, `randomIntInRange`.                                                                      |
+| `src/mining/durations.ts`           | `travelDurationMs`, `miningDurationMs` (both rounded up to the millisecond) and `minedQuantityByElapsedMs` (whole units, rounded down, and the whole target once the mining duration has elapsed).                                    |
+| `src/mining/cargo.ts`               | `allocateResourceBreakdown`: splits a haul into whole units per resource by the asteroid composition, with the largest remainder method.                                                                                              |
+| `src/mining/rig-capacity.ts`        | `miningRigCapacityForLevel`: rig slots of the mining docks at a level.                                                                                                                                                                |
+| `src/buildings/level.ts`            | `assertBuildingLevel`: the one check that a building level is a whole number of at least 1, shared by the rules that read a level.                                                                                                    |
+| `src/buildings/level-scaling.ts`    | `evaluateStat`: value of a `level_scaling` entry of `buildings.json` at a level, for all three growth forms, and `findLevelScaling`, which finds the entry of a stat.                                                                 |
+| `src/construction/level-cost.ts`    | `constructionCost` and `constructionDurationMs`: cost (whole units per resource) and duration (whole seconds, in milliseconds) of a level, `base * multiplier ^ (level - 1)` rounded up ([ADR-0005](adr/0005-construction-rules.md)). |
+| `src/construction/prerequisites.ts` | `parsePrerequisite` (`"life_support:1"`), `isPrerequisiteMet` and `unmetPrerequisites`, against the built levels of a station.                                                                                                        |
+| `src/construction/queue.ts`         | `CONSTRUCTION_QUEUE_SLOTS` (one job per station, decision D4), `constructionJobCount` and `isConstructionQueueFull`.                                                                                                                  |
+| `src/construction/blockers.ts`      | `constructionBlockers`: every reason a level may not start (`max_level_reached`, `prerequisite_not_met`, `construction_queue_full`). The build and upgrade commands of Phase 2 will call it.                                          |
+| `src/errors.ts`                     | `DomainError`, the error a rule throws when it refuses its input, with a stable `code` from `DOMAIN_ERROR_CODES` and nothing about HTTP.                                                                                              |
 
 - Purity: the package reads no file, network, database, clock or random source. Time and
   randomness are parameters: durations are numbers of milliseconds, and placement takes a
@@ -617,17 +623,20 @@ market to it. [ADR-0002](adr/0002-package-boundaries.md) sets its place in the l
 - Errors: `DomainError` has no status. `registerContractRoute` turns one into the `ApiError` its
   code maps to in `DOMAIN_ERROR_API_CODES` (`apps/api/src/errors/domain-error.ts`). That table is
   typed over every `DomainErrorCode`, so a new domain code does not compile until the API decides
-  how to answer it. A code mapped to `null` (today the only code, `invalid_level`, a level that is
-  not a whole number of at least 1) stays a `DomainError`, which the error handler logs and answers
-  `500 internal_error`.
+  how to answer it. A code mapped to `null` stays a `DomainError`, which the error handler logs and
+  answers `500 internal_error`. Both codes today are mapped to `null`: `invalid_level`, a level
+  that is not a whole number of at least 1, and `invalid_prerequisite`, a building prerequisite
+  that is not of the form `<building_id>:<level>`.
 - Tests: Vitest, next to each module, with property tests in `fast-check` for the invariants: the
   cargo allocation always sums to the hauled quantity, durations never decrease when the distance
   or the quantity grows, mined units never decrease with time and reach the target at the end of
-  the mining duration, rig slots and stats with non-negative growth never decrease with level, and
-  placement returns points inside the bounds that meet every rule. The tests need no database,
-  and CI runs them in the "Web and package tests" job.
+  the mining duration, rig slots and stats with non-negative growth never decrease with level,
+  placement returns points inside the bounds that meet every rule, construction costs and
+  durations never decrease with level, and a met prerequisite stays met after an upgrade. The
+  tests need no database, and CI runs them in the "Web and package tests" job.
 - Consumers: the API imports the package for station spawning, the station snapshot, the mining
-  commands and the mining event handlers. The web client does not import it yet.
+  commands and the mining event handlers. Nothing calls the construction rules yet: the build and
+  upgrade commands of `P2-03` and `P2-04` will. The web client does not import the package yet.
 - Build: like the other packages, it exports its TypeScript sources under the `@beltwork/source`
   condition and its compiled `dist/` otherwise (section 4.6). Its only dependency is
   `@beltwork/game-config`, for types, so `npm run build` builds `game-config` before `domain`,

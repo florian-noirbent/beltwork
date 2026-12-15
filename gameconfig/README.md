@@ -59,13 +59,20 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
 
 ### `buildings.json`: station building definitions and scaling
 
-- `defaults`: default max level and upgrade multipliers. Descriptive.
+- `defaults`: default max level and upgrade multipliers. Descriptive. The multipliers are at
+  least 1.
 - `buildings[]`:
   - identity: `id`, `name`, `icon`, `icon_visual_description`, `description`, `enabled`;
-  - construction: `max_level`, `unlock_prereqs` (`station_level_min`, `buildings_required` as
-    `"<building_id>:<level>"`), `base_build_cost` (resource id to whole units),
-    `base_build_time_sec`, `upgrade_curve`. Descriptive: building is free and instant, and an
-    upgrade is free and takes a fixed 60 seconds set in the API code;
+  - construction: `max_level`, `unlock_prereqs` (`buildings_required` as
+    `"<building_id>:<level>"`; there is no station level, decision D5), `base_build_cost`
+    (resource id to whole units; never credits), `base_build_time_sec`, `upgrade_curve`
+    (`cost_multiplier_per_level` and `time_multiplier_per_level`, each at least 1). Level `n`
+    costs `base_build_cost * cost_multiplier_per_level ^ (n - 1)` per resource, rounded up to a
+    whole unit, and takes `base_build_time_sec * time_multiplier_per_level ^ (n - 1)`, rounded up
+    to a whole second ([ADR-0005](../docs/adr/0005-construction-rules.md)). The domain computes
+    these values (`packages/domain/src/construction/`), but no route applies them yet: building is
+    free and instant, and an upgrade is free and takes a fixed 60 seconds set in the API code,
+    until roadmap items `P2-03` and `P2-04`;
   - energy and heat: `power_rules`, `heat_rules` (negative values generate power or remove heat).
     Descriptive;
   - `operational_rules`: optional `consumes_per_sec` (upkeep, descriptive) and `rig` (mining rig
