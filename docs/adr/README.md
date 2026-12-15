@@ -58,3 +58,4 @@ Fixing a typo, a broken link or a factual error about the code is allowed in pla
 | [0002](0002-package-boundaries.md)         | Package boundaries, and no `packages/db`                | Accepted | none             |
 | [0003](0003-station-settlement.md)         | Station settlement and locking                          | Accepted | D2               |
 | [0005](0005-construction-rules.md)         | Construction rules, one queue slot and no station level | Accepted | D5, D4           |
+| [0006](0006-factory-jobs.md)               | Factory job model                                       | Accepted | none             |
