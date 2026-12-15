@@ -56,7 +56,8 @@ COPY --from=build /app/packages/game-config/dist ./packages/game-config/dist
 COPY --from=build /app/apps/api/dist ./apps/api/dist
 COPY gameconfig ./gameconfig
 # Read by the migration command (dist/scripts/migrate.js), which the Compose `migrate` service runs
-# with this image.
+# with this image, and by the API's readiness check, which compares the latest migration of the
+# journal with the database.
 COPY apps/api/drizzle ./apps/api/drizzle
 USER node
 EXPOSE 3000

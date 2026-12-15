@@ -17,3 +17,15 @@ export type Clock = {
 export const systemClock: Clock = {
   now: () => new Date(),
 }
+
+/**
+ * Starts measuring elapsed time, for metrics and log fields such as a handler's duration. It
+ * reads Node's monotonic clock, which never jumps when the system time is changed, and it is
+ * never game time: nothing the game stores or decides may depend on it. Use `Clock` for "now".
+ *
+ * @returns A function that returns the seconds elapsed since the call.
+ */
+export function startStopwatch(): () => number {
+  const startedAt = performance.now()
+  return () => (performance.now() - startedAt) / 1000
+}

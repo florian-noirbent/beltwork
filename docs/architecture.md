@@ -31,7 +31,8 @@ The reasons behind the main design choices are recorded as Architecture Decision
   - the API (`src/index.ts`, `npm run dev:api`, `node apps/api/dist/index.js`), which answers
     HTTP;
   - the worker (`src/worker.ts`, `npm run dev:worker`, `node apps/api/dist/worker.js`), which runs
-    the domain event agent alone (section 4.10) and opens no port.
+    the domain event agent alone (section 4.10) and opens no port, except its metrics server when
+    `WORKER_METRICS_PORT` is set (section 4.14).
 
   The agent runs in the worker, in the API, or in both. The API starts its own agent only when
   `RUN_WORKER_IN_PROCESS` is `true`, the default in development, so `npm run dev:api` alone still
@@ -50,7 +51,9 @@ The reasons behind the main design choices are recorded as Architecture Decision
   progress, then the database pool closes and the process exits with code 0. A failure during the
   shutdown exits with code 1, and a second signal exits with code 1 at once. The log lines are
   `shutdown_started`, `shutdown_completed`, `shutdown_failed` and `shutdown_forced`. The worker logs
-  with pino and the same serializers as the API's Fastify logger.
+  with pino and the same serializers as the API's Fastify logger. Both call `handlePoolErrors`
+  (`src/db/client.ts`) at start, so a database connection lost outside a query (a PostgreSQL
+  restart) is logged and does not end the process (section 4.14).
 
 - `packages/game-config` (`@beltwork/game-config`): Zod schemas, the typed `GameCatalog`,
   cross-file reference checks and the loader for `gameconfig/*.json`. Used by the API. It may
@@ -217,6 +220,7 @@ Health:
 
 - `GET /live`
 - `GET /ready`
+- `GET /metrics`
 
 Current journal route behavior:
 
@@ -247,8 +251,9 @@ each status code it sends. `docs/route.md` names the contract and schemas of eve
   `reply.code(503).send(body)` only compiles with a body of the 503 schema, and returning an error
   body without its status does not compile (`http/contract-route.test.ts` holds
   `@ts-expect-error` cases for both). Handlers send errors by throwing an `ApiError`, not with
-  `reply.code`; only the `503` of `/ready`, which is not the error envelope, and the bodiless
-  `304` of `/v1/catalog` use `reply`. Rules
+  `reply.code`; only the `503` of `/ready`, which is not the error envelope, the bodiless
+  `304` of `/v1/catalog`, and the text `200` of `/metrics` (which sets its content type) use
+  `reply`. Rules
   that span inputs and services (the email and password pair of account settings, journal cursor
   decoding) stay in the handler and throw `ApiError('invalid_payload')`.
 - Authentication: there is no Fastify auth plugin decorating `request.auth`. A decorator would be
@@ -443,9 +448,12 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   (`true` or `false`, in any case; anything else is refused) turns the API's own domain event
   agent on or off. Not set, it is `true` in development and `false` in test and production.
   `DOMAIN_EVENTS_POLL_INTERVAL_MS` (default 10000) is the agent's poll interval, wherever it runs.
+  `METRICS_TOKEN` is the bearer token of `GET /metrics`, and `WORKER_METRICS_PORT` (1 to 65535,
+  unset by default) turns on the worker's metrics server (section 4.14).
 - Production refusals (`NODE_ENV=production`): the default `SESSION_COOKIE_SECRET` (it is public),
-  a secret shorter than 32 characters, and a missing `WEB_APP_URL`. Development and test keep the
-  permissive defaults: the default secret is accepted and `WEB_APP_URL` is optional.
+  a secret shorter than 32 characters, a missing `METRICS_TOKEN` or one shorter than 32
+  characters, and a missing `WEB_APP_URL`. Development and test keep the permissive defaults: the
+  default secret is accepted, the metrics are open without a token and `WEB_APP_URL` is optional.
 - CORS (`corsOrigin`, `http/plugins.ts`): production allows only `WEB_APP_URL` (reduced to its
   origin), with credentials. Development and test reflect any origin, so the Vite dev server, a
   preview build or a LAN address work without configuration.
@@ -467,10 +475,12 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   proxies that every request passes through: a client that reaches the API directly from a
   trusted address could set its own `X-Forwarded-For`.
 - Wiring: `buildServerWithServices` creates Fastify with the log serializers, `frameworkErrors`
-  and `clientErrorHandler` of the error handling, and `httpServerOptions(env)`, and builds the
-  services with `createAppServices` (`app-services.ts`), which the worker calls too; it then installs
-  the error handler (`registerErrorHandler`), and `registerHttpPlugins(app, env)`
-  (`http/plugins.ts`) registers both plugins, before the routes.
+  and `clientErrorHandler` of the error handling, the request id options (`requestIdOptions`) and
+  `httpServerOptions(env)`, and builds the services with `createAppServices` (`app-services.ts`),
+  which the worker calls too. It adds the event backlog collector to the metrics, installs the
+  error handler (`registerErrorHandler`) and the request hooks (`registerRequestObservability`,
+  section 4.14), and `registerHttpPlugins(app, env)` (`http/plugins.ts`) registers both plugins,
+  before the routes.
 
 ### 4.8 Database Lifecycle and World Bootstrap
 
@@ -522,17 +532,21 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
 4. `api` and `worker` (API image, `node apps/api/dist/worker.js`) start once `bootstrap` completed
    successfully (`service_completed_successfully`). A failed step stops the chain, and neither
    starts. The worker runs the domain event agent, and `api` sets `RUN_WORKER_IN_PROCESS=false`
-   (the production default, stated in the file), so the API only answers HTTP. The worker has no
-   port and no fixed container name, so `docker compose up --scale worker=2` runs two.
+   (the production default, stated in the file), so the API only answers HTTP. The worker
+   publishes no port and has no fixed container name, so `docker compose up --scale worker=2`
+   runs two. Each serves its metrics on port 9464 (`WORKER_METRICS_PORT`) inside the Compose
+   network.
 5. `web` is independent: it only serves files.
 
 The four API services share one image (`apps/api/Dockerfile`, runs as the `node` user, contains
 `gameconfig/`, `apps/api/drizzle` and the run-time dependencies only, installed by a separate
 `npm ci --omit=dev` stage) and one environment block. Compose runs them with
 `NODE_ENV=production`, so they pass the production refusals: `WEB_APP_URL` defaults to
-`http://localhost:5173`, and `SESSION_COOKIE_SECRET` falls back to a public, local-only value that
-any shared deployment must replace. `worker`, `migrate` and `bootstrap` sign no cookie: they
-receive these two variables only so that the environment validation passes. The API and the worker
+`http://localhost:5173`, and `SESSION_COOKIE_SECRET` and `METRICS_TOKEN` fall back to public,
+local-only values that any shared deployment must replace. `worker`, `migrate` and `bootstrap`
+sign no cookie: they receive the secret and `WEB_APP_URL` only so that the environment validation
+passes, and `migrate` and `bootstrap` receive `METRICS_TOKEN` for the same reason. The API's
+readiness check reads the migration journal in `apps/api/drizzle`, which the image contains. The API and the worker
 run as PID 1 of their containers and handle SIGTERM themselves (section 2), so `docker compose
 stop` lets them finish the work in progress.
 
@@ -629,8 +643,9 @@ doubling, at most 5 minutes; the agent and `processDueDomainEventById` accept an
 option. If the row was deleted, moved or reset between the two transactions, the failure belonged
 to a schedule that no longer exists and nothing is recorded. A retried event keeps its `due_at`, so
 every attempt runs with the same effective time. The processor logs through `services.logger`, the
-Fastify logger in the server: `domain_event_retry_scheduled` as a warning and `domain_event_failed`
-as an error. An error before the row is claimed (the database is unreachable, for example) is not
+Fastify logger in the server: `domain_event_processed` as information, with the event's start lag
+and duration, `domain_event_retry_scheduled` as a warning and `domain_event_failed` as an error.
+Every call is counted in the metrics (section 4.14). An error before the row is claimed (the database is unreachable, for example) is not
 an attempt: it is thrown to the agent, which logs it, and a later poll tries again.
 
 **Station lock.** Commands and event handlers that change a station serialize on its `stations`
@@ -952,6 +967,116 @@ needs.
   remainder and that the table refuses an amount or a remainder out of range.
   `db/migrations.test.ts` seeds fractional amounts in the schema before `0010_integer_quantities`
   and checks what the migration makes of them. `application/station-snapshot.test.ts` tests the mapper without a database.
+
+### 4.14 Observability
+
+Roadmap item P8-05. The API and the worker log JSON lines (pino) and count what they do in
+metrics that a Prometheus-compatible scraper reads. Nothing here needs a dependency beyond
+pino: the metrics registry (`observability/metrics-registry.ts`) renders the Prometheus text
+exposition format (version 0.0.4) itself.
+
+The registry is written here rather than taken from `prom-client` because the API needs little
+of it: counters, gauges and histograms with fixed buckets, rendered as text. What it adds over
+the library is a check the code relies on: a metric declares its label names in its type, and an
+update with other labels does not compile and throws, so a series cannot appear by accident. What
+it lacks is `prom-client`'s default Node metrics (event loop lag, garbage collection, handles);
+the day those are needed, replace the registry with `prom-client` behind `createAppMetrics`
+rather than rewrite them. `observability/metrics-registry.test.ts` fixes the format: `# HELP`
+and `# TYPE` lines, escaping (`\\`, `\n` in help; also `\"` in label values), and for a histogram
+the cumulative `_bucket` lines with `+Inf` last, `_sum` and `_count`.
+
+**Request ids.** `requestIdOf` (`http/request-observability.ts`), Fastify's `genReqId`, gives each
+request the `X-Request-Id` it sent when that is 1 to 128 letters, digits, `-`, `_`, `.` or `:`,
+and a new UUID otherwise, so one id can follow a request from a proxy's logs into the API's.
+Fastify logs it as `reqId` on every line of the request logger (`incoming request`,
+`request completed`, the error handler's `unexpected error while handling the request`, the
+readiness failures), and an `onRequest` hook sends it back as `X-Request-Id`. A URL Fastify cannot
+decode (`/%zz`) is answered before routing, where no hook runs: `observedFrameworkErrors` sends the
+id and counts the request there. Only a request the HTTP parser refuses (`answerClientError`,
+section 4.2) is answered without an id, since it never becomes a request. A client can choose
+the id of its own request: it correlates logs and proves nothing. The accepted characters cannot
+break a log line or a header, and pino writes the id as a JSON string in any case. Lines logged
+through `services.logger` from a service carry no request id.
+
+**Structured logs.** Every line is one JSON object with a stable `msg` in snake case and its
+details as fields, such as `domain_event_processed` with `eventId`, `eventType`,
+`previousAttempts`, `lagMs` and `durationMs`. Errors go under `err`, so the serializer of section
+4.7 removes the parameters of failed queries. The lines of the event agent and processor are
+listed in section 4.10, the shutdown lines in section 2; this item adds `domain_event_processed`,
+`readiness_check_failed` (with `reason`), `metrics_collector_failed` (with `collector`),
+`metrics_server_listening`, `metrics_render_failed`, `metrics_server_error` and
+`database_pool_client_error`.
+
+**Readiness.** `GET /ready` runs `services.checkReadiness`, by default
+`createDatabaseReadinessCheck(pool)` (`db/readiness.ts`). It reads the latest migration of the
+journal (`apps/api/drizzle/meta/_journal.json`, read once and kept) and the largest `created_at`
+in `drizzle.__drizzle_migrations`, where Drizzle's migrator records the journal's `when` of each
+applied migration. The process is ready when the query answers and the database has that
+migration or a later one: a database migrated ahead of the code is accepted, since a release
+migrates before it starts the new code and migrations are additive. A query that fails is
+`database_unreachable`, a missing migration or migrations table is `migrations_pending`, and any
+other error (an unreadable journal) is `check_failed`; the route logs each with the request id
+and answers `503` with the reason (`docs/route.md`, section 1.1).
+
+**Metrics.** Each process has its own registry (`createAppMetrics`, `observability/app-metrics.ts`,
+created by `createAppServices` as `services.metrics`). The API serves it on `GET /metrics`. The
+worker serves it on `WORKER_METRICS_PORT` when that is set, with a `node:http` server
+(`startMetricsServer`, `observability/metrics-server.ts`) that answers the same path with the same
+token rule, `404 not_found` elsewhere. When `METRICS_TOKEN` is set (production requires one of at
+least 32 characters), a scrape must send `Authorization: Bearer <token>`, compared in constant time
+(`isAuthorizedScrape`); otherwise it gets `401 unauthorized`. Counters count from the start of
+their process, so a scraper reads each process as its own target and sums them.
+
+Access to the metrics: the token is the required control, and network isolation is added to it,
+not chosen instead of it. The API serves `/metrics` on the port that serves the game, so
+isolation there is a rule of whatever proxy stands in front, which the API cannot check at start;
+the token it can, and production refuses to start without one. A deployment should still keep
+`/metrics` off the public proxy and scrape the API and the workers from the private network
+(Compose publishes no worker port), so the token is the second barrier and not the only one.
+The metrics hold no player data, but they show traffic and failures.
+
+Label values never come from a request or a player: `method` is one of `GET`, `HEAD`, `POST`,
+`PUT`, `PATCH`, `DELETE`, `OPTIONS` or `other`; `route` is a route template or `unmatched`;
+`status_code` is the status the API set; `event_type` is the `event_type` of a `domain_events`
+row, which only the code writes, from its constants; `result`, `state` and `collector` are
+constants. The number of series is therefore bounded by the routes and event types of the code.
+
+| Metric                                          | Type      | Labels                               | Process     | Meaning                                                                                                                                                                                                              |
+| ----------------------------------------------- | --------- | ------------------------------------ | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `beltwork_http_requests_total`                  | counter   | `method`, `route`, `status_code`     | API         | Requests answered. `route` is the route template (`/v1/station/buildings/:buildingId`), or `unmatched` for an unknown path or a URL refused before routing; `method` is `other` for a method the API does not serve. |
+| `beltwork_http_request_duration_seconds`        | histogram | `method`, `route`                    | API         | Time to answer a request (Fastify's `elapsedTime`).                                                                                                                                                                  |
+| `beltwork_domain_event_runs_total`              | counter   | `event_type`, `result`               | each agent  | Calls of `processDueDomainEventById` by result: `processed`, `not_due`, `superseded`, `retry_scheduled` or `failed` (parked). `event_type` is `unknown` for a row already gone.                                      |
+| `beltwork_domain_event_duration_seconds`        | histogram | `event_type`, `result`               | each agent  | Time from the claim of an event to its outcome, the failure record included. Only for runs that reached the handler.                                                                                                 |
+| `beltwork_domain_event_start_lag_seconds`       | histogram | `event_type`                         | each agent  | Delay between the time an attempt fell due (`next_attempt_at`, else `due_at`) and its claim, by `services.clock`.                                                                                                    |
+| `beltwork_domain_events_due`                    | gauge     | none                                 | API         | Pending events whose next attempt has passed, read from `domain_events` on each scrape (`readDomainEventBacklog`). Every event type counts, also one without a handler.                                              |
+| `beltwork_domain_events_oldest_due_age_seconds` | gauge     | none                                 | API         | Event lag: seconds since the oldest of those fell due, `0` when none is. It grows when no agent runs or the agents fall behind.                                                                                      |
+| `beltwork_domain_events_failed`                 | gauge     | none                                 | API         | Parked events (`failed_at` set). Each one needs a look; `last_error` says why.                                                                                                                                       |
+| `beltwork_db_pool_connections`                  | gauge     | `state` (`total`, `idle`, `waiting`) | API, worker | Connections of the database pool; `waiting` counts the queries queued for a connection.                                                                                                                              |
+| `beltwork_db_pool_client_errors_total`          | counter   | none                                 | API, worker | Database connections lost while idle in the pool (`handlePoolErrors`).                                                                                                                                               |
+| `beltwork_metrics_collector_failures_total`     | counter   | `collector`                          | API, worker | Scrapes in which a collector (`process`, `db_pool`, `domain_event_backlog`) failed; its gauges are absent from that scrape rather than stale.                                                                        |
+| `process_resident_memory_bytes`                 | gauge     | none                                 | API, worker | Resident memory of the process.                                                                                                                                                                                      |
+| `nodejs_heap_used_bytes`                        | gauge     | none                                 | API, worker | V8 heap in use.                                                                                                                                                                                                      |
+| `process_uptime_seconds`                        | gauge     | none                                 | API, worker | Seconds since the process started.                                                                                                                                                                                   |
+
+The backlog gauges are read from the shared table, so only the API adds their collector
+(`addDomainEventBacklogCollector` in `buildServerWithServices`): a worker would report the same
+values again. Durations use `startStopwatch` (`clock.ts`), a monotonic timer that is never game
+time; the start lag uses `services.clock`, so tests can fix it.
+
+Not measured yet, because the code they measure does not exist: the settle duration
+(`settleStation`, `P1-07b`), the money supply and the faucet and sink totals per ledger entry kind
+(`P6-02`) and the trade throughput (`P6-05`). Each of those items adds its metric to
+`createAppMetrics`, or a collector to the API like the backlog's, and a row to this table.
+
+**Lost database connections.** `handlePoolErrors(pool, logger, onError)` (`db/client.ts`), called
+once by `index.ts` and `worker.ts`, listens to the pool's `error` event, which `pg` emits when an
+idle connection fails (PostgreSQL restarts, a failover, a terminated backend). An `error` event
+without a listener would end the process. The listener logs `database_pool_client_error` and
+counts it; the pool has already dropped the connection and opens a new one on the next query. It
+also gives every new connection an `error` listener, for the time a transaction holds it: there,
+`pg` reports the failure to the query in progress, or refuses the next query on that connection,
+and the pool discards the connection when it is released. `db/pool-errors.test.ts` terminates
+real backends, idle and checked out, and checks that the pool serves the next query.
 
 ## 5. Persistence and Data Ownership
 

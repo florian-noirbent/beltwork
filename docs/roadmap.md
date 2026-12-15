@@ -1149,7 +1149,8 @@ taken before the station lock would be the reverse of the order in which the exi
   there is none. A wake row parked after repeated failures is pending again after the next settle.
   A rejected command leaves the station, the journal and the wake row unchanged. A worker
   processing a station's wake row and a request that settles the same station do not deadlock. Old
-  queued finalize events are still handled. `docs/architecture.md` updated.
+  queued finalize events are still handled. The settle duration is a histogram of the metrics of
+  `P8-05` (`createAppMetrics`), with a test. `docs/architecture.md` updated, section 4.14 included.
 - **Depends on:** P1-07a. **Lane:** A.
 
 ### P1-08 Separate worker entry point
@@ -2767,7 +2768,10 @@ owner confirmed (D32, point 4).
   one tag, and a kind without one does not compile. A database
   constraint or trigger rejects an unbalanced transaction. Concurrency test: two transactions that
   post to the same system accounts do not deadlock. Players created before this item have no
-  wallet (section 3.8). `docs/database.md` and `docs/route.md` updated.
+  wallet (section 3.8). The money supply and the faucet and sink totals per entry kind are gauges
+  of the API's metrics (`P8-05`), read with the query above by a collector like the event
+  backlog's, with a test. `docs/database.md`, `docs/route.md` and `docs/architecture.md`
+  (section 4.14) updated.
 - **Depends on:** P6-01, P1-09, P0-11. **Lane:** D.
 
 ### P6-10a Price scale
@@ -2981,7 +2985,8 @@ owner confirmed (D32, point 4).
   `max_stock`, and a purchase line for more than the stock, return `hub_stock_limit` with the
   largest quantity that fits and change no row, also when another line of the same trip is
   valid. Test: a player who stays offline has the proceeds and the goods at the fixed times.
-  `docs/route.md` updated.
+  Committed trips and their traded units are counted in the metrics of `P8-05` (trade
+  throughput), with a test. `docs/route.md` and `docs/architecture.md` (section 4.14) updated.
 - **Depends on:** P6-13, P6-07, P1-10, P4-02 (the storage check of `storage_full`). **Lane:** E.
 
 ### P6-08 Price history
@@ -3714,6 +3719,26 @@ this a finished portfolio piece.
 - **Files:** `server.ts`, `routes/health.routes.ts`, worker, `README.md`.
 - **Acceptance:** Tests for the readiness cases. Metrics are documented.
 - **Depends on:** P1-08. **Lane:** D.
+- **As built:** it landed before Phases 1 to 6 were complete, so it measures what exists. Every
+  request gets an id (`http/request-observability.ts`): the `X-Request-Id` it sent when that is
+  safe (1 to 128 letters, digits, `-`, `_`, `.` or `:`), a new UUID otherwise, logged as `reqId`
+  and sent back as `X-Request-Id`. `GET /metrics` serves a small dependency-free registry
+  (`observability/`) in the Prometheus text format, behind `METRICS_TOKEN` (required in
+  production, at least 32 characters; network isolation is added by the deployment, not chosen
+  instead); the worker serves its own on `WORKER_METRICS_PORT`. No label holds a value a client
+  chose. The
+  metrics are HTTP requests and durations, domain event runs by type and result with their
+  duration and start lag, the event backlog read from the database by the API only (due events,
+  the age of the oldest one, which is the event lag, and parked events, which are the failed
+  events), pool connections and process memory. The processor logs `domain_event_processed` with
+  its lag and duration. `/ready` compares the latest migration of the journal with
+  `drizzle.__drizzle_migrations` and its `503` body names the reason (`database_unreachable`,
+  `migrations_pending`, `check_failed`). The settle duration, the money supply, the faucet and
+  sink totals and the trade throughput are not measured yet: `P1-07b`, `P6-02` and `P6-05` add
+  them, since the code they measure does not exist. A review finding is fixed with it: a database
+  connection lost outside a query (a PostgreSQL restart) crashed the API and the worker, and
+  `handlePoolErrors` (`db/client.ts`) now logs it and lets the pool reconnect. The metrics are
+  listed in `docs/architecture.md`, section 4.14.
 
 ### P8-06 Security pass
 

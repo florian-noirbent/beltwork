@@ -9,6 +9,7 @@ const webAppUrl = 'https://beltwork.example'
 const productionEnv = parseEnv({
   NODE_ENV: 'production',
   SESSION_COOKIE_SECRET: 'p'.repeat(32),
+  METRICS_TOKEN: 'm'.repeat(32),
   WEB_APP_URL: webAppUrl,
 })
 

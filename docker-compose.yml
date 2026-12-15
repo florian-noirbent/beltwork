@@ -14,6 +14,7 @@ x-api-image: &api-image
 # The API, the worker, migrate and bootstrap all validate the same environment at start
 # (apps/api/src/config.ts). The worker, migrate and bootstrap never sign a cookie or answer a
 # browser: they receive the session secret and WEB_APP_URL only so that this validation passes.
+# migrate and bootstrap receive METRICS_TOKEN for the same reason; the API and the worker use it.
 x-api-environment: &api-environment
   NODE_ENV: production
   DATABASE_URL: postgresql://postgres:postgres@postgres:5432/beltwork
@@ -23,6 +24,9 @@ x-api-environment: &api-environment
   SESSION_COOKIE_SECRET: ${SESSION_COOKIE_SECRET:-compose-local-only-session-secret-not-for-deployment}
   # The only origin CORS allows: where the `web` service is published.
   WEB_APP_URL: ${WEB_APP_URL:-http://localhost:5173}
+  # Bearer token of GET /metrics. Production requires one; this public fallback is acceptable for
+  # the same reason as the session secret's. Set METRICS_TOKEN before exposing the stack.
+  METRICS_TOKEN: ${METRICS_TOKEN:-compose-local-only-metrics-token-not-for-deployment}
 
 services:
   postgres:
@@ -80,8 +84,9 @@ services:
       - '127.0.0.1:3000:3000'
 
   # Runs the domain event agent alone: it finalizes upgrades and advances mining operations when
-  # they fall due. It has no port and no fixed container name, so it scales:
-  # `docker compose up --scale worker=2` runs two, and each event still runs once.
+  # they fall due. It publishes no port and has no fixed container name, so it scales:
+  # `docker compose up --scale worker=2` runs two, and each event still runs once. Each worker
+  # serves its metrics on port 9464 inside the Compose network, for a scraper in that network.
   worker:
     <<: *api-image
     command: ['node', 'apps/api/dist/worker.js']
@@ -89,7 +94,9 @@ services:
     depends_on:
       bootstrap:
         condition: service_completed_successfully
-    environment: *api-environment
+    environment:
+      <<: *api-environment
+      WORKER_METRICS_PORT: 9464
 
   # Static build served by nginx. VITE_* values are compiled into the bundle, so changing them
   # needs `docker compose build web`.

@@ -15,10 +15,12 @@ import {
   holdStationLock,
   waitUntilBlockedBy,
 } from '../test/rowLocks.js'
+import { buildTestServerWithServices } from '../test/testServer.js'
 import {
   prefetchDueEventsWindow,
   processDueDomainEventById,
   processDueDomainEventsOnce,
+  readDomainEventBacklog,
   type ProcessDomainEventResult,
 } from './domain-events.service.js'
 import {
@@ -822,6 +824,172 @@ describe('processDueDomainEventById claims', () => {
         { eventId, eventType },
         'domain_event_scope_mismatch',
       )
+    },
+  )
+})
+
+describe('domain event observability', () => {
+  it.runIf(process.env.RUN_DB_TESTS === '1')(
+    'counts each run by type and result, and logs a processed event with its lag',
+    async () => {
+      await clearTestDatabase()
+
+      const stationId = '00000000-0000-0000-0000-000000000190'
+      const playerId = '00000000-0000-0000-0000-000000000090'
+      const okEventId = '00000000-0000-0000-0000-000000000390'
+      const failingEventId = '00000000-0000-0000-0000-000000000391'
+      const okType = 'tests.domain-events.metrics-ok.v1'
+      const failingType = 'tests.domain-events.metrics-fails.v1'
+      await seedStation(stationId, playerId)
+
+      const dueAt = TEST_CLOCK_START
+      const clock = createTestClock(new Date(dueAt.getTime() + 30_000))
+      const logger = createTestLogger()
+      const testServices = createTestServices({
+        clock,
+        logger,
+        domainEventHandlers: {
+          [okType]: registerStationDomainEventHandler({
+            parsePayload: parseValuePayload,
+            async handle(input) {
+              await input.tx.delete(domainEvents).where(eq(domainEvents.id, input.eventId))
+            },
+          }),
+          [failingType]: registerStationDomainEventHandler({
+            parsePayload: parseValuePayload,
+            handle() {
+              return Promise.reject(new Error('boom'))
+            },
+          }),
+        },
+      })
+      await insertDomainEvent({
+        eventId: okEventId,
+        stationId,
+        eventType: okType,
+        payload: { value: 1 },
+        dueAt,
+      })
+      await insertDomainEvent({
+        eventId: failingEventId,
+        stationId,
+        eventType: failingType,
+        payload: { value: 1 },
+        dueAt,
+      })
+      const retryPolicy = { maxAttempts: 2, baseDelayMs: 1_000, maxDelayMs: 1_000 }
+
+      expect(await processDueDomainEventById(testServices, okEventId)).toBe('processed')
+      expect(await processDueDomainEventById(testServices, okEventId)).toBe('superseded')
+      expect(await processDueDomainEventById(testServices, failingEventId, { retryPolicy })).toBe(
+        'retry_scheduled',
+      )
+      expect(await processDueDomainEventById(testServices, failingEventId, { retryPolicy })).toBe(
+        'not_due',
+      )
+      clock.advance(1_000)
+      expect(await processDueDomainEventById(testServices, failingEventId, { retryPolicy })).toBe(
+        'failed',
+      )
+
+      const { domainEventRuns, domainEventDuration, domainEventStartLag } = testServices.metrics
+      expect(domainEventRuns.get({ event_type: okType, result: 'processed' })).toBe(1)
+      // The row was gone before it was read, so its type is unknown.
+      expect(domainEventRuns.get({ event_type: 'unknown', result: 'superseded' })).toBe(1)
+      expect(domainEventRuns.get({ event_type: failingType, result: 'retry_scheduled' })).toBe(1)
+      expect(domainEventRuns.get({ event_type: failingType, result: 'not_due' })).toBe(1)
+      expect(domainEventRuns.get({ event_type: failingType, result: 'failed' })).toBe(1)
+
+      // Duration and lag only for the runs that reached the handler.
+      expect(domainEventDuration.count({ event_type: okType, result: 'processed' })).toBe(1)
+      expect(
+        domainEventDuration.count({ event_type: failingType, result: 'retry_scheduled' }),
+      ).toBe(1)
+      expect(domainEventDuration.count({ event_type: failingType, result: 'failed' })).toBe(1)
+      expect(domainEventStartLag.count({ event_type: okType })).toBe(1)
+      expect(domainEventStartLag.count({ event_type: failingType })).toBe(2)
+      const rendered = await testServices.metrics.registry.render()
+      // 30 seconds late, by the services' clock.
+      expect(rendered).toContain(
+        `beltwork_domain_event_start_lag_seconds_sum{event_type="${okType}"} 30`,
+      )
+
+      expect(logger.info).toHaveBeenCalledWith(
+        {
+          eventId: okEventId,
+          eventType: okType,
+          previousAttempts: 0,
+          lagMs: 30_000,
+          durationMs: expect.any(Number) as number,
+        },
+        'domain_event_processed',
+      )
+      expect(logger.info).not.toHaveBeenCalledWith(
+        expect.objectContaining({ eventId: failingEventId }),
+        'domain_event_processed',
+      )
+    },
+  )
+
+  it.runIf(process.env.RUN_DB_TESTS === '1')(
+    'reads the backlog: due events, the age of the oldest, and parked events',
+    async () => {
+      await clearTestDatabase()
+
+      const stationId = '00000000-0000-0000-0000-000000000191'
+      const playerId = '00000000-0000-0000-0000-000000000091'
+      await seedStation(stationId, playerId)
+      const clock = createTestClock()
+      const now = clock.now().getTime()
+      const testServices = createTestServices({ clock })
+
+      expect(await readDomainEventBacklog(testServices)).toEqual({
+        dueCount: 0,
+        oldestDueAgeSeconds: 0,
+        failedCount: 0,
+      })
+
+      const events = [
+        // Due 60 seconds ago.
+        { id: '00000000-0000-0000-0000-000000000392', dueAt: new Date(now - 60_000) },
+        // Due in a minute: pending, not due.
+        { id: '00000000-0000-0000-0000-000000000393', dueAt: new Date(now + 60_000) },
+        // Parked.
+        { id: '00000000-0000-0000-0000-000000000394', dueAt: new Date(now - 600_000) },
+        // Failed once, next attempt 2 minutes ago: due since its next attempt, not its due time.
+        { id: '00000000-0000-0000-0000-000000000395', dueAt: new Date(now - 900_000) },
+      ]
+      for (const event of events) {
+        await insertDomainEvent({
+          eventId: event.id,
+          stationId,
+          // No handler is registered for this type: it still counts.
+          eventType: 'tests.domain-events.backlog.v1',
+          payload: {},
+          dueAt: event.dueAt,
+        })
+      }
+      await pool.query(`update domain_events set failed_at = $2, attempts = 5 where id = $1`, [
+        events[2]?.id,
+        new Date(now - 300_000),
+      ])
+      await pool.query(
+        `update domain_events set next_attempt_at = $2, attempts = 1 where id = $1`,
+        [events[3]?.id, new Date(now - 120_000)],
+      )
+
+      expect(await readDomainEventBacklog(testServices)).toEqual({
+        dueCount: 2,
+        oldestDueAgeSeconds: 120,
+        failedCount: 1,
+      })
+
+      // The API reports the backlog on GET /metrics.
+      const { app } = buildTestServerWithServices({ clock, checkReadiness: async () => {} })
+      const metrics = (await app.inject({ method: 'GET', url: '/metrics' })).body
+      expect(metrics).toContain('beltwork_domain_events_due 2\n')
+      expect(metrics).toContain('beltwork_domain_events_oldest_due_age_seconds 120\n')
+      expect(metrics).toContain('beltwork_domain_events_failed 1\n')
     },
   )
 })
