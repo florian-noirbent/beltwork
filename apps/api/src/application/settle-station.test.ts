@@ -33,6 +33,7 @@ function storageStation(overrides: Partial<StationState> = {}): StationState {
     id: 'station-1',
     playerId: 'player-1',
     position: { x: 0, y: 0 },
+    miningOperations: [],
     lastSimulatedAt: T0,
     buildings: [
       {
@@ -216,6 +217,54 @@ describe('settleStation', () => {
     expect(settled?.nextChangeAt).toBe(T0 + 90_000 + UPGRADE_MS)
     expect(store.wakeAt).toBe(T0 + 90_000 + UPGRADE_MS)
     expect(store.journal).toHaveLength(1)
+  })
+
+  it('prepares the command in the transaction from the settled state, before applying it', async () => {
+    const store: Store = { station: storageStation(), journal: [], wakeAt: null }
+    const { deps } = inMemoryDeps(store)
+    const tx: FakeTx = { calls: [] }
+    const prepared: Array<{ calls: string[]; level: number; at: number }> = []
+
+    const settled = await settleStation(deps, tx, {
+      stationId: 'station-1',
+      effectiveAt: T0 + 90_000,
+      trigger: 'command',
+      prepareCommand: (preparing, state) => {
+        prepared.push({
+          calls: [...preparing.calls],
+          level: state.buildings[0]?.level ?? 0,
+          at: state.lastSimulatedAt,
+        })
+        preparing.calls.push('read')
+        return Promise.resolve((current) => ({
+          ...current,
+          inventory: new Map([['metals', toQuantity(7)]]),
+        }))
+      },
+    })
+
+    // The preparation ran after the load, in the same transaction, and saw the completed upgrade.
+    expect(prepared).toEqual([{ calls: ['lock', 'load'], level: 2, at: T0 + 90_000 }])
+    expect(tx.calls).toEqual(['lock', 'load', 'read', 'save', 'journal', 'wake'])
+    expect(settled?.state.inventory).toEqual(new Map([['metals', toQuantity(7)]]))
+    expect(store.station?.inventory).toEqual(new Map([['metals', toQuantity(7)]]))
+  })
+
+  it('refuses a request with both a command and a command preparation, and reads nothing', async () => {
+    const store: Store = { station: storageStation(), journal: [], wakeAt: null }
+    const { deps } = inMemoryDeps(store)
+    const tx: FakeTx = { calls: [] }
+
+    await expect(
+      settleStation(deps, tx, {
+        stationId: 'station-1',
+        effectiveAt: T0,
+        trigger: 'command',
+        command: (state) => state,
+        prepareCommand: () => Promise.resolve((state) => state),
+      }),
+    ).rejects.toThrow('a settle request has a command or a command preparation, not both')
+    expect(tx.calls).toEqual([])
   })
 
   it('writes nothing and rethrows when the command rejects', async () => {

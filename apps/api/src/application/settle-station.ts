@@ -23,6 +23,24 @@ import { toStationJournalRecord } from './station-journal-records.js'
 export type StationCommand = (settled: StationState, at: number) => StationState
 
 /**
+ * Step 4 for a command that needs rows outside the station aggregate to decide: a mining launch
+ * reads and locks its asteroid, and a recall the asteroid of its operation (ADR-0010). It runs
+ * after step 3, in the settle's transaction, so it sees the settled station and may lock rows
+ * that come after the station in the lock order of ADR-0003, section 5. It only reads: it returns
+ * the pure command that decides, and writes nothing itself. Rows outside the aggregate that the
+ * command's decision changes are written by the caller after the settle (the `andThen` of
+ * `settleStationOfPlayer`). An error it throws fails the settle; a refusal belongs in the command.
+ *
+ * @param tx Transaction of the settle, holding the station lock.
+ * @param settled The station, simulated to the settle instant.
+ * @returns The command to apply to `settled`.
+ */
+export type StationCommandPreparation<TTx> = (
+  tx: TTx,
+  settled: StationState,
+) => Promise<StationCommand>
+
+/**
  * What started a settle, a label of `beltwork_station_settle_duration_seconds`: `read` for
  * `GET /v1/station` and `GET /v1/wallet`, `command` for a station or mining command, `event` for
  * an event handler.
@@ -61,8 +79,11 @@ export type SettleStationDeps<TTx> = {
   readonly observeSettle: (observation: SettleObservation) => void
 }
 
-/** One settle of one station. */
-export type SettleStationRequest = {
+/**
+ * One settle of one station. `TTx` is the adapters' transaction, which a command preparation
+ * receives; a request without one leaves it out.
+ */
+export type SettleStationRequest<TTx = never> = {
   readonly stationId: string
   /**
    * The instant the settle is for (ADR-0003, section 2), in whole milliseconds since the Unix
@@ -72,6 +93,11 @@ export type SettleStationRequest = {
   readonly trigger: SettleTrigger
   /** The command of step 4, or none for a read or a wake. */
   readonly command?: StationCommand
+  /**
+   * The command of step 4 when it needs to read rows outside the aggregate first. A request has a
+   * `command` or a `prepareCommand`, not both.
+   */
+  readonly prepareCommand?: StationCommandPreparation<TTx>
 }
 
 /** The outcome of a settle, as saved. */
@@ -107,16 +133,18 @@ class CommandRejection extends Error {
  *    ADR-0006, Known gaps), then simulates the station in the domain from its `lastSimulatedAt` to
  *    the settle instant, `max(lastSimulatedAt, effectiveAt)`, so a station never moves back in
  *    time;
- * 4. applies the command, if any, at the settle instant;
+ * 4. applies the command, if any, at the settle instant, after its preparation read what it needs
+ *    (`prepareCommand`);
  * 5. saves the difference with `stations.save` between the state as loaded and the new one, so
  *    the rows of a removed job are deleted, appends the journal entries of step 3, and keeps
  *    the station's one wake row due at `nextChangeAt` of the new state, or deletes it.
  *
- * Steps 2 and 5 are adjacent: nothing but pure code runs between the load and the save, which is
- * what the repository's `save` relies on. The caller may write other rows of the station after
- * this function returns, in the same transaction; a mining command does, for example. Such a
- * write must not change anything `nextChangeAt` reads, since the wake row would then be due at
- * the wrong instant.
+ * Between the load and the save, nothing writes: only pure code and the reads of a command
+ * preparation run, which is what the repository's `save` relies on. The caller may write rows
+ * outside the aggregate after this function returns, in the same transaction; a mining command
+ * writes its asteroid, for example. Such a write must not change anything `nextChangeAt` reads,
+ * since the wake row would then be due at the wrong instant: since roadmap item `P5-09` the
+ * mining operations are part of the aggregate, so no caller writes them directly.
  *
  * A command that throws rejects the settle: nothing is written here, and the error is thrown
  * again so that the caller's transaction rolls back. Every call is recorded with
@@ -132,7 +160,7 @@ class CommandRejection extends Error {
 export async function settleStation<TTx>(
   deps: SettleStationDeps<TTx>,
   tx: TTx,
-  request: SettleStationRequest,
+  request: SettleStationRequest<TTx>,
 ): Promise<SettledStation | null> {
   const elapsedSeconds = startStopwatch()
   const observe = (result: SettleResult) =>
@@ -155,8 +183,11 @@ export async function settleStation<TTx>(
 async function runSettleSteps<TTx>(
   deps: SettleStationDeps<TTx>,
   tx: TTx,
-  request: SettleStationRequest,
+  request: SettleStationRequest<TTx>,
 ): Promise<SettledStation | null> {
+  if (request.command && request.prepareCommand) {
+    throw new Error('a settle request has a command or a command preparation, not both')
+  }
   if (!(await deps.transactions.lockStation(tx, request.stationId))) {
     return null
   }
@@ -168,9 +199,10 @@ async function runSettleSteps<TTx>(
   const runnable = removeUnrunnableFactoryJobs(loaded, deps.stationRules)
   const settleAt = Math.max(loaded.lastSimulatedAt, request.effectiveAt)
   const simulation = simulateStation(runnable, loaded.lastSimulatedAt, settleAt, deps.stationRules)
-  const next = request.command
-    ? applyCommand(request.command, simulation.state, settleAt)
-    : simulation.state
+  const command = request.prepareCommand
+    ? await request.prepareCommand(tx, simulation.state)
+    : request.command
+  const next = command ? applyCommand(command, simulation.state, settleAt) : simulation.state
   const wakeAt = nextChangeAt(next, deps.stationRules)
 
   await deps.stations.save(tx, loaded, next)
@@ -202,9 +234,9 @@ function applyCommand(command: StationCommand, settled: StationState, at: number
 /**
  * The settle sequence for a player's station, in a transaction of its own: it finds the
  * player's station, runs {@link settleStation}, then `andThen` in the same transaction, while the
- * station lock is still held, and commits. A command that `andThen` applies with direct writes
- * (the mining commands until roadmap item `P5-09`) therefore commits or rolls back together with
- * the settle, and so does the read of a snapshot.
+ * station lock is still held, and commits. The rows outside the aggregate that `andThen` writes
+ * (the asteroid that a mining launch reserves on) therefore commit or roll back together with the
+ * settle, and so does the read of a snapshot.
  *
  * The station of a player never changes, so it is found before the lock without one; a station
  * deleted in between is reported like a missing one.
@@ -217,7 +249,7 @@ function applyCommand(command: StationCommand, settled: StationState, at: number
  */
 export async function settleStationOfPlayer<TTx, T>(
   deps: SettleStationDeps<TTx>,
-  request: Omit<SettleStationRequest, 'stationId'> & { readonly playerId: string },
+  request: Omit<SettleStationRequest<TTx>, 'stationId'> & { readonly playerId: string },
   andThen: (tx: TTx, settled: SettledStation) => Promise<T>,
 ): Promise<T | null> {
   const { playerId, ...settle } = request
