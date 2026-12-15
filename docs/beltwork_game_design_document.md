@@ -159,9 +159,9 @@ The refinery and the assembler are the station's factories. They run blueprints:
 - A job runs in cycles. A cycle takes all its inputs from the station inventory when it starts and adds its outputs when it ends. The next cycle starts at once if it can.
 - A cycle that cannot start waits, and the factory shows why: its inputs are missing, or storage is full. It starts by itself as soon as the reason is gone. Nothing is lost while it waits.
 - Low power or too much heat does not stop a factory. It makes new cycles slower (the D6 note under Radiators in section 6.2).
-- Levels make cycles faster. Refinery levels also raise the output of each cycle. The fraction of a unit that this gives is carried from cycle to cycle, so a refinery above level 1 sometimes adds one unit more.
+- Levels make cycles faster. Refinery levels also raise the output of each cycle. The fraction of a unit that this gives is carried from cycle to cycle, so a refinery above level 1 sometimes adds one unit more. The fraction left when a job ends or is stopped is dropped.
 - A factory keeps producing while it is being upgraded, at its old level. The new level applies from the next cycle.
-- Stopping a job returns the inputs of the cycle that was running.
+- Stopping a job returns the inputs of the cycle that was running. The cycle's outputs are not produced.
 - Production continues while the player is away, with the same result as if the player had watched.
 
 ---
