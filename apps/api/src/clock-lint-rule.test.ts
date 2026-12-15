@@ -16,10 +16,7 @@ async function loadClockConfig(): Promise<Linter.Config[]> {
   const clockBlocks = configModule.default.filter((block) =>
     block.name?.startsWith('beltwork/api-clock'),
   )
-  return [
-    { files: ['**/*.ts'], languageOptions: { parser: tseslint.parser as Linter.Parser } },
-    ...clockBlocks,
-  ]
+  return [{ files: ['**/*.ts'], languageOptions: { parser: tseslint.parser } }, ...clockBlocks]
 }
 
 /**

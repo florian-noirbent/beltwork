@@ -35,20 +35,20 @@
     "prepare": "husky"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.12.0"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.1",
-    "eslint": "^9.39.1",
-    "eslint-plugin-react-hooks": "^7.0.1",
-    "eslint-plugin-react-refresh": "^0.4.24",
-    "globals": "^16.5.0",
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
     "husky": "^9.1.7",
-    "lint-staged": "^16.2.1",
-    "openai": "^6.3.0",
-    "prettier": "^3.6.2",
-    "typescript": "~5.9.3",
-    "typescript-eslint": "^8.48.0"
+    "lint-staged": "^17.7.0",
+    "openai": "^7.74.1",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx,cjs,mjs,json,css,md,html,yml,yaml}": [

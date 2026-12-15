@@ -42,8 +42,7 @@ export type GameCatalog = {
 }
 
 export type GameCatalogResult =
-  | { success: true; catalog: GameCatalog }
-  | { success: false; issues: GameConfigIssue[] }
+  { success: true; catalog: GameCatalog } | { success: false; issues: GameConfigIssue[] }
 
 export type ParseGameCatalogOptions = {
   /** Reference rules to run after the schemas. Defaults to every rule. */

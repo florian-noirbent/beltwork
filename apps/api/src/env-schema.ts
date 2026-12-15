@@ -33,7 +33,8 @@ const trustedProxySchema = z.union([
  *
  * - Not set, empty or `false`: `false`, trust no proxy. `request.ip` is the socket address.
  * - `true`: trust every hop. Only safe when the API cannot be reached except through the proxy.
- * - A positive integer: trust that many hops from the API.
+ * - A hop count is refused: since 5.12 Fastify ignores one and trusts no proxy, so the setting
+ *   would silently do nothing. Name the proxy's addresses instead.
  * - A comma-separated list of IP addresses, CIDR ranges or `loopback`, `linklocal`,
  *   `uniquelocal`: trust the hops at those addresses.
  */
@@ -42,7 +43,7 @@ const trustProxySchema = z.preprocess(
   z
     .string()
     .optional()
-    .transform((value, context): boolean | number | string[] => {
+    .transform((value, context): boolean | string[] => {
       const trimmed = value?.trim().toLowerCase() ?? 'false'
       if (trimmed === 'false') {
         return false
@@ -51,19 +52,19 @@ const trustProxySchema = z.preprocess(
         return true
       }
       if (/^\d+$/.test(trimmed)) {
-        const hops = Number(trimmed)
-        if (hops === 0) {
-          context.addIssue({ code: 'custom', message: 'must be a positive hop count, or false' })
-          return z.NEVER
-        }
-        return hops
+        context.addIssue({
+          code: 'custom',
+          message:
+            'a hop count is not supported (Fastify trusts no proxy for one): list the proxy addresses or ranges instead',
+        })
+        return z.NEVER
       }
       const entries = trimmed.split(',').map((entry) => entry.trim())
       const invalid = entries.filter((entry) => !trustedProxySchema.safeParse(entry).success)
       if (invalid.length > 0) {
         context.addIssue({
           code: 'custom',
-          message: `must be true, false, a hop count, or a comma-separated list of IP addresses, CIDR ranges or ${PROXY_ADDRESS_PRESETS.join(', ')}; invalid: ${invalid.map((entry) => JSON.stringify(entry)).join(', ')}`,
+          message: `must be true, false, or a comma-separated list of IP addresses, CIDR ranges or ${PROXY_ADDRESS_PRESETS.join(', ')}; invalid: ${invalid.map((entry) => JSON.stringify(entry)).join(', ')}`,
         })
         return z.NEVER
       }

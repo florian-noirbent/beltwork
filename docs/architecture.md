@@ -359,7 +359,7 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   default no proxy is trusted and `request.ip`, the rate-limit key, is the socket address, so a
   client cannot choose its key with `X-Forwarded-For`. Behind a reverse proxy, set it to the
   proxy's address or range (a comma-separated list; `loopback`, `linklocal` and `uniquelocal` are
-  accepted), a hop count, or `true`; otherwise every client shares the proxy's budget. Trust only
+  accepted) or `true`; a hop count is refused, since Fastify no longer honours one; otherwise every client shares the proxy's budget. Trust only
   proxies that every request passes through: a client that reaches the API directly from a
   trusted address could set its own `X-Forwarded-For`.
 - Wiring: `buildServerWithServices` creates Fastify with the log serializers, `frameworkErrors`
