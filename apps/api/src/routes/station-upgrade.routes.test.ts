@@ -28,8 +28,13 @@ const STORAGE_LEVEL_2 = { cost: { metals: 78, carbon_materials: 39 }, durationMs
 const STORAGE_LEVEL_4 = { cost: { metals: 187, carbon_materials: 94 }, durationMs: 330_000 }
 /** Level 2 of the radiators: 55 * 1.5 = 82.5 metals and 40 * 1.5 = 60 water. */
 const RADIATORS_LEVEL_2_COST = { metals: 83, water: 60 }
-/** The starting kit of gameconfig/new-station.json. */
-const STARTING_KIT = { carbon_materials: 15, conductors: 25, metals: 50, water: 100 }
+/** The starting kit of gameconfig/new-station.json, by resource key. */
+const STARTING_KIT: Record<string, number> = Object.fromEntries(
+  testGameCatalog.config.newStation.startup_resources.map((line) => [
+    line.resource_key,
+    line.amount,
+  ]),
+)
 /** More of every solid resource than any upgrade of these tests costs. */
 const PLENTY = { carbon_materials: 5_000, conductors: 5_000, metals: 5_000 }
 

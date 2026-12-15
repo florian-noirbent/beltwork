@@ -507,8 +507,10 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   repository's `gameconfig/`), validates each against its schema, runs the cross-file reference
   rules, and builds the `GameCatalog`: its data is deeply frozen and its id indexes have no
   mutating methods. It then reads the settings the API looks up by name, which fails when one is
-  missing: `miningDockRigConfig` (`mining-config.service.ts`) gives the `mining_docks` rig and
-  rig slot scaling. Last, `stationRulesFromCatalog` of `@beltwork/domain` builds the
+  missing: `assertStartupBuildingSlots` checks that every startup building of
+  `new-station.json` stands in one of the `STATION_SLOT_COUNT` slots of the HTTP contract, and
+  `miningDockRigConfig` (`mining-config.service.ts`) gives the `mining_docks` rig and rig slot
+  scaling. Last, `stationRulesFromCatalog` of `@beltwork/domain` builds the
   `StationRules` that the station simulation reads (section 4.12).
 - Failure: any issue stops the process before it listens. Every issue is printed to standard
   error as `file at path: message`, and the process exits with code 1.
@@ -529,7 +531,10 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   RFC 9110) gets `304` with no body. A deploy that changes the config changes the tag, so clients
   get the new catalog on their next request. The route needs no session.
 - Tests: `apps/api/src/test/testGameConfig.ts` loads the repository config once per test file
-  with the same loader; `createTestServices` and `buildTestServer` inject it.
+  with the same loader, as `repositoryGameConfig`. `createTestServices` and `buildTestServer`
+  inject `testGameConfig`, the same config with no startup buildings, so a test station starts
+  bare and each test places the buildings its feature needs (`test/stationFixtures.ts`). The tests
+  of the starter station (`routes/starter-station.routes.test.ts`) pass `repositoryGameConfig`.
 - CLI: `npm run config:validate` runs the same validation without the API, with `tsx` on the
   package sources, so the CLI is not compiled into `dist/`. The API scripts that need the
   catalog (`world:bootstrap`, `db:reset`, `asteroids:generate`, section 4.8) load it the same way
@@ -1155,6 +1160,20 @@ constraints and the market to it.
   a test passes small rules of its own. The API builds it once at boot, next to the catalog, in
   `loadApiGameConfig`, and the settle use case passes it to the simulation
   (`SettleStationDeps.stationRules`).
+- Scenarios (`P2-07`, roadmap section 3.2): `packages/domain/test/scenarios/` holds scripted play
+  sessions that run the rules on the repository's config. They are the one place in the package
+  that reads files: they load the config with `@beltwork/game-config/loader`, so a config change
+  that breaks a pacing target fails them. The ESLint block `beltwork/domain-scenarios` allows that
+  import there and nowhere else, and keeps the purity rules otherwise. The folder has its own
+  `tsconfig.json` with the Node types, which `npm run typecheck -w @beltwork/domain` checks after
+  the package's own, and the package's Vitest config resolves the workspace sources with the
+  `@beltwork/source` condition, as the API's does. The build does not include them. The first
+  scenario, `first-hour.test.ts`, plays a new player from the station of
+  `gameconfig/new-station.json` until it has built a refinery (`first-hour.ts`): at every change of
+  the station it builds the next building of its plan when it can pay for it, sends every free rig
+  to the most frequent asteroid template at its expected nearest distance, and runs
+  `simulateStation` to the next change, so its mining income is the round trips of the mining
+  state machine. The refinery must be built within 20 minutes.
 - Errors: `DomainError` has no status. `registerContractRoute` turns one into the `ApiError` its
   code maps to in `DOMAIN_ERROR_API_CODES` (`apps/api/src/errors/domain-error.ts`). That table is
   typed over every `DomainErrorCode`, so a new domain code does not compile until the API decides
@@ -1489,10 +1508,15 @@ accounts of `P6-16` are shared rows like an asteroid. `infra/ledger.test.ts` che
 order waits for the lower one and holds no lock on the higher one, and concurrent posts in
 opposite orders all succeed.
 
-**A new player.** `createStationForPlayer` creates the station, its starting inventory, the
-player's wallet and transit account and the starting grant (`starting_credits` of
-`gameconfig/new-station.json`, paid from the treasury as one `starting_grant` transaction dated at
-the station's creation) in one database transaction. The grant locks the treasury, so concurrent
+**A new player.** `createStationForPlayer` creates the station, its startup buildings (the
+pre-built core of decision D14: `startup_buildings` of `gameconfig/new-station.json`, built and
+idle at their level in their slots, `P2-07`), its starting inventory, the player's wallet and
+transit account and the starting grant (`starting_credits` of `gameconfig/new-station.json`, paid
+from the treasury as one `starting_grant` transaction dated at the station's creation) in one
+database transaction. The startup buildings belong to the station from its creation instant, its
+first `last_simulated_at`, so the first settle burns the water of its reactor from then on and
+schedules its wake event; creation schedules none. Stations created before `P2-07` keep the
+buildings they had (roadmap section 3.8). The grant locks the treasury, so concurrent
 sign-ups queue on that row for the rest of their transactions, which are short. This follows the
 lock order of ADR-0003 (section 5): the transaction's first row lock is that of the station row it
 inserts, which no other transaction can see or settle before the commit, and the treasury comes

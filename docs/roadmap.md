@@ -1408,9 +1408,10 @@ sink, it needs only the kernel, and `buildings.json` already carries the numbers
   building with `placeBuilding` or `insertBuilding`, and sets amounts with
   `setStationInventory`; `buildStorage`, `buildReactor` and `buildLaunchSupport` (from `P4-03`)
   place built storage and a built reactor the same way, and the production route tests place
-  their refinery and assembler. Until `P2-07` gives new stations a starter kit that affords more,
-  the starting resources pay for life support only, so a new player cannot reach storage, a
-  reactor, mining docks or a refinery, and launches no rig.
+  their refinery and assembler. Until `P2-07` gave new stations their pre-built core, the starting
+  resources paid for life support only, so a new player could not reach storage, a reactor,
+  mining docks or a refinery, and launched no rig. Since `P2-07` the test server's new station
+  still starts bare (`test/testGameConfig.ts`), so these tests keep placing what they need.
 - **Files:** `packages/domain/src/station/commands/build.ts`, `routes/station.routes.ts`,
   `station.service.ts`, contracts.
 - **Acceptance:** Route tests for each error and the success path, including completion after the
@@ -1476,8 +1477,43 @@ level + 1)` later. It reads the definitions of every building of the catalog, so
   building. Only stations created after this item get the core (section 3.8). Add a scripted
   domain scenario: a new player who plays sensibly can build a refinery within a set time budget.
   The scenario models mining income as round trips computed with the duration, capacity and cargo
-  allocation functions that `P1-02` moved into the domain. It does not need the mining state
-  machine of `P5-01`, and it is updated when `P5-02` changes the haul formula.
+  allocation functions that `P1-02` moved into the domain, and it is updated when `P5-02` changes
+  the haul formula.
+- **As built:** `new-station.json` gains `startup_buildings`, each a `building_id`, a `slot_index`
+  and a `level`: the fusion reactor, storage, the scanner and the mining docks, at level 1 in slots
+  1 to 4. The schema refuses a building or a slot listed twice, and two reference rules check that
+  each startup building exists at a level it can reach (`startup-buildings-exist`) and that the
+  startup buildings meet each other's prerequisites (`startup-building-prerequisites-met`). The
+  API checks at boot that every slot is one of the `STATION_SLOT_COUNT` slots
+  (`assertStartupBuildingSlots` in `apps/api/src/game-config.ts`, which `loadApiGameConfig` runs
+  through the new `apiGameConfigFromCatalog`). `createStationForPlayer` inserts the startup
+  buildings, built and idle, in the station's creation transaction; it schedules no wake event,
+  which the first settle does. No migration: stations created before this item keep their
+  buildings (section 3.8). The starting water rises from 100 to 200, so the kit (still 50 metals,
+  25 conductors and 15 carbon materials) pays for life support, the prerequisite of the refinery
+  that the core lacks, and keeps the reactor and life support burning until the first rig comes
+  home; the other values are unchanged and remain working values for `P4-08` and `P7-12` (D33).
+  The scenario plays the mining state machine of `P5-01` through `simulateStation`, which did not
+  exist when this item was written, instead of computing round trips beside it: the player builds
+  the next building of its plan (the missing prerequisites of the refinery, then the refinery) as
+  soon as the station pays for it, sends every free rig to an asteroid of the most frequent
+  template at the expected distance to the nearest one (559 map units), and lets the station run
+  to its next change. The budget is 20 minutes, which `gameconfig/README.md` records as the
+  pacing target; with the current config the refinery is built after about 17 minutes, and a run
+  with a refinery three times as costly misses the budget. The target is not a config value,
+  since nothing in the game reads it: it is the constant `REFINERY_BUDGET_MS` of the scenario
+  test, stated in the README. Like the values it guards, it is a working value that the
+  balancing pass (`P7-12`) owns and may change with them. An item that retunes values before
+  that pass (`P4-08`, `P5-02`, `P3-09`) keeps the scenario within the target and does not move
+  it. The scenarios load the config with
+  `@beltwork/game-config/loader`, so `packages/domain/test` has its own `tsconfig.json` with the
+  Node types, the ESLint block `beltwork/domain-scenarios` allows that import there, and the
+  domain's Vitest config resolves the workspace sources as the API's does. The API test server
+  keeps a bare new station: `test/testGameConfig.ts` injects the repository config without startup
+  buildings, so the tests of other features still place exactly what they need, and
+  `routes/starter-station.routes.test.ts` runs on the repository config as it is: a new station
+  has its core and its kit, launches a rig at once, pays for life support, and from its first
+  read burns the water of its reactor since the creation instant and has its wake event.
 - **Files:** `gameconfig/new-station.json`, `packages/game-config`, `station.service.ts`
   (`createStationForPlayer`), `packages/domain/test/scenarios/first-hour.test.ts`.
 - **Acceptance:** The scenario test passes and fails if costs are raised beyond the budget. A
@@ -1848,10 +1884,10 @@ is what creates trade.
   refuses with `storage_full` after the rig and asteroid checks, and the mining command
   (`services/mining.service.ts`) passes `isStationOverCapacity` of the settled station. The
   contracts add `storage_full` (`409`) to the launch route. A station without storage has no
-  capacity, so until the starter station of `P2-07` a new player must build storage before the
-  first launch; the API tests that launch a rig build it first (`test/stationFixtures.ts`). The
-  web client's asteroid panel names the cause of a launch refused with `storage_full`, since that
-  is what a new player's first launch meets; the capacity itself is shown from `P4-06`. The
+  capacity, so until the starter station of `P2-07` a new player had to build storage before the
+  first launch. The API tests that launch a rig place it first (`test/stationFixtures.ts`), on a
+  test station that still starts bare after `P2-07`. The web client's asteroid panel names the
+  cause of a launch refused with `storage_full`; the capacity itself is shown from `P4-06`. The
   property tests use a small storage (3 m3 plus 1 m3 per level) so that about half of the stations
   are over capacity, and check that no cycle starts over capacity and that a delivery is never
   reduced; the benchmark station has a storage of 10 000 m3 and runs about as fast as before.
@@ -1915,8 +1951,9 @@ is what creates trade.
   roles, the baseline at most the level 1 generation, and the 61 045 W bound. The repository
   loads and saves each row's `consumption_remainder`. The launch refusal
   `insufficient_power` (`409`) comes after `storage_full`. A station without a reactor generates
-  nothing, so until the starter station of `P2-07` a new player builds a reactor before the first
-  launch, as they build storage; the API tests do (`buildLaunchSupport` and `seedMiningStation`).
+  nothing, so until the starter station of `P2-07` a new player had to build a reactor before the
+  first launch, as they built storage; the API tests, whose station still starts bare, place one
+  (`buildLaunchSupport` and `seedMiningStation`).
   A rig's return credits its cargo inside the simulation (`P5-09`), so the settle that brings it
   home writes the wake row at the dry and fits instants that the cargo moves, with no second
   settle. The web asteroid panel names the cause of the refusal. Tests:
@@ -1999,7 +2036,7 @@ is what creates trade.
   starter station runs one factory comfortably and a second one needs investment. The starter
   station of D14 has no radiators, and without them a factory runs at the efficiency floor
   (ADR-0007, example 1, row e), so the numbers or the first steps must account for it. Retune
-  water: today the reactor alone burns 180 water per hour against a 100-water kit and about 90
+  water: today the reactor alone burns 180 water per hour against a 200-water kit and about 90
   water per rig trip, so pick burn rates, the baseline output and the starting water such that
   normal play keeps the reactor fed with a fraction of the mining income. Encode all of this as
   scenario tests, including an offline one: a station left alone for 7 days with a continuous job

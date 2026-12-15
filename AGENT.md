@@ -21,11 +21,14 @@ documents that match the code matter as much as features.
   station and a session in one click. A guest can later add an email and password or link a
   Google account, and can rename themselves, without losing progress. Sign-in works with email
   and password or with Google.
-- **Station.** The station screen is a canvas scene with building slots. A player can place one
-  building of each type in a free slot and upgrade it up to its maximum level. Building or
-  upgrading takes the cost of the level it reaches from the station's inventory, needs the
-  building's prerequisites and a free construction queue (one job per station), and completes
-  after the time of that level in the config, when the station is next settled.
+- **Station.** The station screen is a canvas scene with building slots. A new station starts
+  with a pre-built core (a fusion reactor, storage, a scanner and mining docks at level 1, the
+  `startup_buildings` of `gameconfig/new-station.json`), so a new player can send a rig at once. A
+  player can place one building of each type in a free slot and upgrade it up to its maximum
+  level. Building or upgrading takes the cost of the level it reaches from the station's
+  inventory, needs the building's prerequisites and a free construction queue (one job per
+  station), and completes after the time of that level in the config, when the station is next
+  settled.
 - **Map and mining.** The shared map is a canvas scene of the belt, with every station and
   asteroid. A player can scan an asteroid, send mining rigs from the mining docks (the docks level
   sets how many rigs can be out at once), and recall a rig. A rig flies out, mines, flies back,
@@ -40,10 +43,8 @@ documents that match the code matter as much as features.
   takes its volume ([ADR-0007](docs/adr/0007-station-constraints.md), section 8). While the
   inventory takes more room than the capacity, no rig can be launched (`409 storage_full`) and the
   factory rules of the domain start no cycle, but nothing is lost: a rig's cargo arrives in full.
-  A station without storage has no capacity, and a new station has no buildings: its starting kit
-  pays for life support only, so a new player can build neither storage nor mining docks, and can
-  launch no rig, until the starter station of roadmap item `P2-07`. The web client does not show the
-  capacity yet (`P4-06`); its asteroid panel names the cause of a launch refused with
+  A station without storage has no capacity; a new station has storage from the start. The web
+  client does not show the capacity yet (`P4-06`); its asteroid panel names the cause of a launch refused with
   `storage_full`.
 - **Water and power.** A built fusion reactor and a built life support burn water all the time,
   exactly, whenever the station is settled ([ADR-0007](docs/adr/0007-station-constraints.md),
@@ -51,9 +52,8 @@ documents that match the code matter as much as features.
   lower baseline once it is dry. While `station_constraints.launch_power_check` of
   `gameconfig/buildings.json` is true, a rig is launched only when the station generates what its
   buildings other than the factories draw with the rig away (`409 insufficient_power`), so a
-  station needs a built reactor to launch. A new player cannot afford one from the starting kit
-  (nor storage, docks or a refinery) until the starter station of `P2-07`. Power
-  slows no factory yet (`P4-04`), and the web client does not show power or water use (`P4-06`);
+  station needs a built reactor to launch; a new station has one from the start. Power slows no
+  factory yet (`P4-04`), and the web client does not show power or water use (`P4-06`);
   its asteroid panel names the cause of a launch refused with `insufficient_power`.
 - **Credits.** Every new player gets a wallet with the starting credits of
   `gameconfig/new-station.json`, paid from the world's treasury through a double-entry ledger
@@ -69,8 +69,10 @@ documents that match the code matter as much as features.
   [ADR-0006](docs/adr/0006-factory-jobs.md)): a blueprint runs continuously or for a batch of
   cycles, each cycle takes its inputs at its start and adds its outputs at its end, and a factory
   that lacks inputs or storage waits. The station simulation replays the cycles, so production
-  goes on while the player is away. A new player cannot build a refinery from the starting kit
-  until `P2-07`. The web client has no factory panel yet (`P3-06`).
+  goes on while the player is away. A new player's starting kit pays for life support, which the
+  refinery requires, and the first rig home brings what the refinery costs: the first-hour scenario
+  (`packages/domain/test/scenarios/first-hour.test.ts`) checks that a refinery stands within 20
+  minutes. The web client has no factory panel yet (`P3-06`).
 
 Not built yet: the factory screens, the slowdown of factories by power, heat and a lack of water,
 trading with
@@ -131,7 +133,8 @@ plans each of them.
   rules of Phase 6 (not called yet), and
   the station simulation (`simulateStation` and `nextChangeAt`, `P1-07a`), which the settle use
   case of `P1-07b` (`apps/api/src/application/settle-station.ts`) calls, and the mining state
-  machine (`P5-01`), whose transitions the mining commands and event handlers call.
+  machine (`P5-01`), whose transitions the mining commands and event handlers call. Its
+  `test/scenarios` play scripted sessions of these rules on the repository's config (`P2-07`).
 
 There is no `packages/db`: only the API uses the database (ADR-0002). The target layering and its
 import rules are in section 3.1 of the roadmap.

@@ -335,6 +335,12 @@ repository stores whatever finish the station aggregate holds. The
 columns `upgrade_started_at` and `finish_at` serve a construction as well as an upgrade: their
 names were kept when construction got a time, rather than renamed in a second migration.
 
+Station creation inserts the startup buildings of `gameconfig/new-station.json` as `idle` rows at
+their level, with `created_at` and `updated_at` at the station's creation instant (roadmap item
+`P2-07`). The item has no migration, so a station created before it has no such rows and keeps the
+buildings it had (roadmap section 3.8): a development database gets the pre-built core for its
+existing players only through `npm run db:reset`, which wipes them.
+
 The row keeps its timer past `finish_at` until the next settle of the station completes the
 construction or upgrade: it raises `level` by 1, clears both instants and sets `status` to `idle`.
 Every read settles first, so no response shows such a row as `constructing` or `upgrading`. The

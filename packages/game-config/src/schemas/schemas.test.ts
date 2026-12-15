@@ -794,10 +794,44 @@ describe('newStationConfigSchema', () => {
     ])
   })
 
-  it('accepts an empty starting inventory and no starting credits', () => {
+  it('accepts no startup building, an empty starting inventory and no starting credits', () => {
     expect(
-      issuesOf(newStationConfigSchema, { startup_resources: [], starting_credits: 0 }),
+      issuesOf(newStationConfigSchema, {
+        startup_buildings: [],
+        startup_resources: [],
+        starting_credits: 0,
+      }),
     ).toEqual([])
+  })
+
+  it('rejects a startup building listed twice or two in one slot', () => {
+    const file = realFile('newStation')
+    setAt(file, ['startup_buildings', 1, 'building_id'], 'fusion_reactor')
+    setAt(file, ['startup_buildings', 3, 'slot_index'], 3)
+    expect(issuesOf(newStationConfigSchema, file)).toEqual([
+      'startup_buildings[1].building_id: duplicate building id "fusion_reactor" (first defined at index 0)',
+      'startup_buildings[3].slot_index: duplicate slot index "3" (first defined at index 2)',
+    ])
+  })
+
+  it('requires a whole slot index and level of at least 1 for a startup building', () => {
+    const file = realFile('newStation')
+    setAt(file, ['startup_buildings', 0, 'slot_index'], 0)
+    setAt(file, ['startup_buildings', 1, 'level'], 0)
+    setAt(file, ['startup_buildings', 2, 'level'], 1.5)
+    expect(issuesOf(newStationConfigSchema, file)).toEqual([
+      'startup_buildings[0].slot_index: Too small: expected number to be >0',
+      'startup_buildings[1].level: Too small: expected number to be >0',
+      'startup_buildings[2].level: Invalid input: expected int, received number',
+    ])
+  })
+
+  it('requires the startup buildings', () => {
+    const missing = realFile('newStation')
+    delete (missing as Record<string, unknown>).startup_buildings
+    expect(issuesOf(newStationConfigSchema, missing)).toEqual([
+      'startup_buildings: Invalid input: expected array, received undefined',
+    ])
   })
 
   it('requires starting credits as a whole number of at least zero', () => {

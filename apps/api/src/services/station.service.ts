@@ -31,6 +31,7 @@ import {
   asteroid,
   miningOperations,
   scannedAsteroids,
+  stationBuildings,
   stationInventory,
   stations,
 } from '../db/schema.js'
@@ -109,9 +110,14 @@ function findBuildableBuilding(
 
 /**
  * Creates the station of a new player with its starting kit, in one transaction: the station row,
- * the starting inventory of `gameconfig/new-station.json`, and the player's wallet and transit
- * accounts with the starting grant paid from the treasury (`openPlayerWallet`). A player has one
- * station: when theirs exists already, nothing is written and its id is returned.
+ * the startup buildings of `gameconfig/new-station.json` (the pre-built core of decision D14, each
+ * built and idle at its level in its slot), its starting inventory, and the player's wallet and
+ * transit accounts with the starting grant paid from the treasury (`openPlayerWallet`). A player
+ * has one station: when theirs exists already, nothing is written and its id is returned.
+ *
+ * The startup buildings are part of the station from its creation instant, which is also its
+ * `last_simulated_at`, so the first settle burns what they consume from that instant on. That
+ * settle also schedules the station's wake event (ADR-0003, section 3); creation schedules none.
  *
  * The station's rows are inserted without the station lock: no other transaction can see the
  * station before this one commits. The grant locks the treasury, so concurrent creations queue on
@@ -176,6 +182,20 @@ export async function createStationForPlayer(
 
     if (!insertedStation) {
       return null
+    }
+
+    if (newStation.startup_buildings.length > 0) {
+      await tx.insert(stationBuildings).values(
+        newStation.startup_buildings.map((building) => ({
+          stationId: insertedStation.id,
+          buildingType: building.building_id,
+          slotIndex: building.slot_index,
+          level: building.level,
+          status: 'idle' as const,
+          createdAt: spawnedAt,
+          updatedAt: spawnedAt,
+        })),
+      )
     }
 
     if (newStation.startup_resources.length > 0) {
