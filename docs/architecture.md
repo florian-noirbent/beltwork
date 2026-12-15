@@ -801,10 +801,13 @@ commands follow the same load, call and save steps with `launchMiningOperation` 
 `recallMiningOperation`, at the settle instant:
 
 1. Launch (`POST /v1/mining/operations`): the station must have a free rig (its active
-   operations are fewer than `mining_rig_capacity`, which the `mining_docks` level gives) and the
-   asteroid must exist and not be depleted. The request inserts an operation in
-   `flying_to_destination`, with the rig's cargo capacity and the player's latest scan of the
-   asteroid, and the arrival event, due after the travel time (distance over the rig speed).
+   operations are fewer than `mining_rig_capacity`, which the `mining_docks` level gives), the
+   asteroid must exist and not be depleted, and the settled station must not be over its storage
+   capacity (`409 storage_full`, `isStationOverCapacity`, ADR-0007, section 8). A rig that is
+   already out is never stopped by the capacity, and its cargo arrives in full. The request
+   inserts an operation in `flying_to_destination`, with the rig's cargo capacity and the
+   player's latest scan of the asteroid, and the arrival event, due after the travel time
+   (distance over the rig speed).
 2. Arrival, mining and return run in the handlers above. Mining lasts the time the rig needs to
    mine `quantity_target` at the rig's mining speed. The return lasts the full travel time.
 3. Recall (`PATCH /v1/mining/operations/:operationId` with `{ action: 'recall' }`), allowed in
@@ -830,9 +833,9 @@ The rig speeds and cargo come from `operational_rules.rig` of the `mining_docks`
 `P1-02` with the first rules extracted from the API services, `P1-06` added the station
 aggregate, `P1-07a` the station simulation (`simulateStation` and `nextChangeAt`), `P1-09` the
 quantity type, `P2-01` the construction rules, `P3-02` the factory cycles, `P6-11` the hub pricing,
-`P6-15` the delivery contracts and the Aldrin Cycler, `P6-02` the rules of the ledger, and `P5-01`
-the mining state machine. Later items add the station constraints
-and the market to it.
+`P6-15` the delivery contracts and the Aldrin Cycler, `P6-02` the rules of the ledger, `P5-01`
+the mining state machine, and `P4-02` the storage capacity. Later items add the other station
+constraints and the market to it.
 [ADR-0002](adr/0002-package-boundaries.md) sets its place in the layering.
 
 | Module                              | Contents                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -847,7 +850,7 @@ and the market to it.
 | `src/mining/cargo.ts`               | `allocateResourceBreakdown`: splits a haul into whole units per resource by the asteroid composition, with the largest remainder method.                                                                                                                                                                                                                                                                                  |
 | `src/mining/rig-capacity.ts`        | `miningRigCapacityForLevel`: rig slots of the mining docks at a level.                                                                                                                                                                                                                                                                                                                                                    |
 | `src/mining/operation.ts`           | `MiningOperation`, one rig's trip as an immutable value, its phases (`MINING_PHASES`), return reasons (`MINING_RETURN_REASONS`) and `MiningRig`; `assertMiningOperation` (throws `invalid_mining_operation`), `isMiningOperationActive` and `miningPhaseEndsAt`, the instant the operation changes by itself.                                                                                                             |
-| `src/mining/transitions.ts`         | The state machine of an operation (`P5-01`): `launchMiningOperation` (refusals `no_available_mining_rig`, `asteroid_not_found`), `arriveAtAsteroid`, `completeMining`, `returnHome` and `recallMiningOperation` (refusal `operation_not_recallable`, `miningRecallRefusal`). Each returns the new operation, the units taken from the asteroid, the return reason, the cargo and the journal entries.                     |
+| `src/mining/transitions.ts`         | The state machine of an operation (`P5-01`): `launchMiningOperation` (refusals `no_available_mining_rig`, `asteroid_not_found`, `storage_full`), `arriveAtAsteroid`, `completeMining`, `returnHome` and `recallMiningOperation` (refusal `operation_not_recallable`, `miningRecallRefusal`). Each returns the new operation, the units taken from the asteroid, the return reason, the cargo and the journal entries.     |
 | `src/mining/journal.ts`             | `MiningJournalEntry`: a rig arrived (with its outcome) or came home with cargo. `P5-09` adds these kinds to `StationJournalEntry`.                                                                                                                                                                                                                                                                                        |
 | `src/buildings/level.ts`            | `assertBuildingLevel`: the one check that a building level is a whole number of at least 1, shared by the rules that read a level.                                                                                                                                                                                                                                                                                        |
 | `src/buildings/level-scaling.ts`    | `evaluateStat`: value of a `level_scaling` entry of `buildings.json` at a level, for all three growth forms, and `findLevelScaling`, which finds the entry of a stat.                                                                                                                                                                                                                                                     |
@@ -859,9 +862,10 @@ and the market to it.
 | `src/station/next-change.ts`        | `nextChangeAt(state, rules)`: the earliest instant at which the station changes without a command, or `null`. The wake event of section 6 is due then.                                                                                                                                                                                                                                                                    |
 | `src/station/term.ts`               | `StationTerm`, one rule of the simulation, with its optional continuous part (`advance`) and fast path (`skipAhead`), and `STATION_INSTANT_STEPS`, the order of the steps at one instant (ADR-0006, section 6).                                                                                                                                                                                                           |
 | `src/station/station-terms.ts`      | `STATION_TERMS`, the list of terms that `simulateStation` and `nextChangeAt` run. A new rule is a module in `src/station/terms/` and one entry here.                                                                                                                                                                                                                                                                      |
-| `src/station/rules.ts`              | `StationRules`, the game config that the simulation reads (the blueprints, and the speed and efficiency `level_scaling` entries of each building that runs one), and `stationRulesFromCatalog`, which builds it from the catalog.                                                                                                                                                                                         |
+| `src/station/rules.ts`              | `StationRules`, the game config that the simulation reads (the blueprints, the speed and efficiency `level_scaling` entries of each building that runs one, and the storage rules), and `stationRulesFromCatalog`, which builds it from the catalog.                                                                                                                                                                      |
+| `src/station/storage.ts`            | The storage rules of ADR-0007, section 8 (`P4-02`): `StorageRules` (unit volumes in whole cm3 and the capacity stat of each building type that scales it), `cubicMetresToWholeCm3`, `storageCapacityCm3`, `storageUseCm3`, `exceedsCapacity` and `isStationOverCapacity`.                                                                                                                                                 |
 | `src/station/factory.ts`            | The factory job (`FactoryJob`: `pending`, `running` with its `FactoryCycle`, `blocked` with its reason, `completed`) and the rules of ADR-0006: `factoryCycleDurationMs`, `factoryOutputPermille`, `cycleOutput` (whole units and the remainder in thousandths), `factoryStartBlocker`, `assertFactoryJob` and `removeUnrunnableFactoryJobs`.                                                                             |
-| `src/station/factory-floor.ts`      | `FactoryFloor`, the mutable working copy of a station's jobs and inventory on which both factory terms and the fast path run the steps of an instant.                                                                                                                                                                                                                                                                     |
+| `src/station/factory-floor.ts`      | `FactoryFloor`, the mutable working copy of a station's jobs and inventory, with its storage capacity and the storage use of its amounts, on which both factory terms and the fast path run the steps of an instant.                                                                                                                                                                                                      |
 | `src/station/terms/*.ts`            | The terms: `upgradeCompletionTerm` (`upgrade-completion.ts`), which completes an upgrade at its `finishAt`; `factoryCycleEndTerm` (`factory-cycle-end.ts`), which adds the outputs of a cycle at its end and has the fast path; `factoryStartPassTerm` (`factory-start-pass.ts`), which starts or blocks factory jobs in slot order.                                                                                      |
 | `src/station/journal.ts`            | `StationJournalEntry`, what the simulation reports for the player's journal: today `building_upgrade_completed`, dated at the upgrade's finish.                                                                                                                                                                                                                                                                           |
 | `src/construction/blockers.ts`      | `constructionBlockers`: every reason a level may not start (`max_level_reached`, `prerequisite_not_met`, `construction_queue_full`). The build and upgrade commands of Phase 2 will call it.                                                                                                                                                                                                                              |
@@ -905,8 +909,13 @@ and the market to it.
   `amount * outputPermille + remainder` thousandths and keeps the rest as its remainder; a batch
   job that reaches its target becomes `completed` and drops its remainders, any other `pending`. The start pass (step
   `start_pass`) then goes through the buildings in ascending slot order: a `pending` or `blocked`
-  job whose inputs are all there takes them and starts a cycle at the instant, and any other is
-  `blocked` on `missing_inputs` (`storage_full` comes with `P4-02`). A cycle's duration,
+  job takes its inputs and starts a cycle at the instant when the station is not over capacity
+  and holds all of them, and any other is `blocked`, on `storage_full` when the station is over
+  capacity and on `missing_inputs` otherwise (`P4-02`, ADR-0007, section 8). The capacity is the
+  sum of the stat that `station_constraints.storage_capacity_stat` names over the buildings at
+  their level, rounded down to whole cubic centimetres, so a station without storage has none.
+  The use is the sum of `amount * volume` over the inventory, and exactly full is not over. A
+  cycle end adds its outputs in full, above capacity too. A cycle's duration,
   `ceil(base_duration_sec * 1000 / speed)` milliseconds, and its output efficiency,
   `round(1000 * efficiency)` thousandths, come from the building's level at its start and stay
   fixed until it ends. The start pass runs at every instant, so a blocked job retries at every
@@ -991,11 +1000,13 @@ and the market to it.
   catalog at boot (`miningDockRigConfig` keeps the docks' rig slot `level_scaling` entry for
   `miningRigCapacityForLevel`). The station simulation takes its config as one value,
   `StationRules`, which `stationRulesFromCatalog(catalog)` builds from the catalog's
-  `blueprints.json` and `buildings.json` (the stats named by `global_rules.speed_scaling_stat` and
-  `global_rules.efficiency_scaling_stat`). It is passed like the time, rather than built into the
-  terms, so `STATION_TERMS` is a list of constants and a test passes small rules of its own. The
-  API builds it once at boot, next to the catalog, in `loadApiGameConfig`, and the settle use
-  case passes it to the simulation (`SettleStationDeps.stationRules`).
+  `blueprints.json`, `buildings.json` and `resources.json` (the stats named by
+  `global_rules.speed_scaling_stat`, `global_rules.efficiency_scaling_stat` and
+  `station_constraints.storage_capacity_stat`, and the volume of each resource). It is passed
+  like the time, rather than built into the terms, so `STATION_TERMS` is a list of constants and
+  a test passes small rules of its own. The API builds it once at boot, next to the catalog, in
+  `loadApiGameConfig`, and the settle use case passes it to the simulation
+  (`SettleStationDeps.stationRules`).
 - Errors: `DomainError` has no status. `registerContractRoute` turns one into the `ApiError` its
   code maps to in `DOMAIN_ERROR_API_CODES` (`apps/api/src/errors/domain-error.ts`). That table is
   typed over every `DomainErrorCode`, so a new domain code does not compile until the API decides

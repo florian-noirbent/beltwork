@@ -9,6 +9,7 @@ import { testGameConfig } from '../test/testGameConfig.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
 import { processDueDomainEventsOnce } from './domain-events.service.js'
+import { buildStorage } from '../test/stationFixtures.js'
 
 /**
  * The times the mining commands write (roadmap item `P5-01`): a launch dates its operation at the
@@ -41,6 +42,7 @@ describe('mining command times', () => {
         headers,
         payload: { building_type: 'mining_docks', slot_index: 1 },
       })
+      await buildStorage(app, cookiePair)
       expect(buildResponse.statusCode).toBe(200)
 
       const [targetAsteroid] = await db

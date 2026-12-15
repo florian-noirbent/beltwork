@@ -18,6 +18,7 @@ import type { AppServices } from '../../types/api.js'
 import { processDueDomainEventsOnce } from '../domain-events.service.js'
 import { STATION_MINING_RIG_ARRIVED_EVENT_TYPE } from '../mining.service.js'
 import { BUILDING_UPGRADE_DURATION_MS } from '../station.service.js'
+import { buildStorage } from '../../test/stationFixtures.js'
 
 const TEN_MINUTES_MS = 10 * 60_000
 
@@ -53,6 +54,7 @@ async function launchMiningOperation(): Promise<LaunchedOperation> {
     headers: { cookie },
     payload: { building_type: 'mining_docks', slot_index: 1 },
   })
+  await buildStorage(app, cookie)
 
   const [targetAsteroid] = await db
     .insert(asteroid)

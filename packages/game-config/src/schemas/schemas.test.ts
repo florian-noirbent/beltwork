@@ -22,7 +22,11 @@ import {
 } from './hubs.js'
 import { mapConfigSchema } from './map.js'
 import { newStationConfigSchema } from './new-station.js'
-import { MIN_BASE_VALUE_CREDITS, resourcesConfigSchema } from './resources.js'
+import {
+  isWholeCubicCentimetres,
+  MIN_BASE_VALUE_CREDITS,
+  resourcesConfigSchema,
+} from './resources.js'
 
 /** A fresh copy of one real config file, as parsed JSON, for building broken variants. */
 function realFile(key: keyof typeof GAME_CONFIG_FILES): object {
@@ -129,11 +133,32 @@ describe('resourcesConfigSchema', () => {
     expect(issuesOf(resourcesConfigSchema, file)).toEqual([issue])
   })
 
-  it('rejects identical primary and secondary capacity metrics', () => {
+  it('gives every real resource a volume of a whole number of cubic centimetres', () => {
+    const { resources } = resourcesConfigSchema.parse(realFile('resources'))
+    for (const resource of resources) {
+      expect(isWholeCubicCentimetres(resource.base_volume_m3), resource.id).toBe(true)
+    }
+  })
+
+  it.each([0.0007, 0.0012, 0.000001, 2.5])('accepts a volume of %s m3', (volume) => {
     const file = realFile('resources')
-    setAt(file, ['inventory_model', 'secondary_metric'], 'volume_m3')
+    setAt(file, ['resources', 0, 'base_volume_m3'], volume)
+    expect(issuesOf(resourcesConfigSchema, file)).toEqual([])
+  })
+
+  it.each([0.0000015, 0.0000001, 0.00123456789])('rejects a volume of %s m3', (volume) => {
+    const file = realFile('resources')
+    setAt(file, ['resources', 0, 'base_volume_m3'], volume)
     expect(issuesOf(resourcesConfigSchema, file)).toEqual([
-      'inventory_model.secondary_metric: must differ from primary_capacity_metric',
+      'resources[0].base_volume_m3: must be a whole number of cubic centimetres (a multiple of 0.000001 m3)',
+    ])
+  })
+
+  it('refuses the deleted inventory_model block', () => {
+    const file = realFile('resources')
+    setAt(file, ['inventory_model'], { primary_capacity_metric: 'volume_m3' })
+    expect(issuesOf(resourcesConfigSchema, file)).toEqual([
+      '(root): Unrecognized key: "inventory_model"',
     ])
   })
 
@@ -158,6 +183,20 @@ describe('buildingsConfigSchema', () => {
     expect(issuesOf(buildingsConfigSchema, file)).toEqual([
       'buildings[1].id: duplicate building id "fusion_reactor" (first defined at index 0)',
       'buildings[0].level_scaling[1].stat: duplicate level_scaling stat "power_generation_kw" (first defined at index 0)',
+    ])
+  })
+
+  it('requires station_constraints with a storage capacity stat id', () => {
+    const missing = realFile('buildings')
+    deleteAt(missing, ['station_constraints'])
+    expect(issuesOf(buildingsConfigSchema, missing)).toEqual([
+      'station_constraints: Invalid input: expected object, received undefined',
+    ])
+
+    const malformed = realFile('buildings')
+    setAt(malformed, ['station_constraints', 'storage_capacity_stat'], 'Capacity')
+    expect(issuesOf(buildingsConfigSchema, malformed)).toEqual([
+      'station_constraints.storage_capacity_stat: must be a lowercase snake_case id (a-z, 0-9, _)',
     ])
   })
 

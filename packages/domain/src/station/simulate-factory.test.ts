@@ -6,6 +6,7 @@ import {
   factoryBuilding,
   pendingJob,
   runningJob,
+  storageBuilding,
 } from '../test-support/factory-jobs.js'
 import { quantityMap } from '../test-support/quantity-map.js'
 import { REPLAY_TERMS } from '../test-support/replay-terms.js'
@@ -22,6 +23,13 @@ function clock(hours: number, minutes: number, seconds: number, ms = 0): number 
   return DAY + ((hours * 60 + minutes) * 60 + seconds) * 1000 + ms
 }
 
+/** The slot of the storage building of every test station, after the factories. */
+const STORAGE_SLOT = 9
+
+/**
+ * A station with the given factories and a storage building at level 1 (60 m3) after them, so
+ * that its small inventory is within capacity.
+ */
 function station(
   buildings: readonly StationBuildingState[],
   inventory: Record<string, number>,
@@ -32,7 +40,7 @@ function station(
     playerId: 'player-1',
     position: { x: 0, y: 0 },
     lastSimulatedAt,
-    buildings,
+    buildings: [...buildings, storageBuilding(STORAGE_SLOT)],
     inventory: quantityMap(Object.entries(inventory)),
   }
 }
@@ -310,6 +318,7 @@ describe('factory cycles in simulateStation', () => {
       ...upgrading,
       buildings: [
         { ...upgrading.buildings[0]!, upgrade: { startedAt: START, finishAt: START + 30_000 } },
+        ...upgrading.buildings.slice(1),
       ],
     }
     const end = settle(withUpgrade, START + 60_000)
@@ -326,12 +335,14 @@ describe('factory cycles in simulateStation', () => {
       ...during,
       buildings: [
         { ...during.buildings[0]!, upgrade: { startedAt: START, finishAt: START + 60_000 } },
+        ...during.buildings.slice(1),
       ],
     }
     const finishingLater: StationState = {
       ...during,
       buildings: [
         { ...during.buildings[0]!, upgrade: { startedAt: START, finishAt: START + 60_001 } },
+        ...during.buildings.slice(1),
       ],
     }
     expect(jobOf(settle(finishingAtCycleEnd, START + 60_000), 'refinery')).toMatchObject({
@@ -481,6 +492,7 @@ describe('factory cycles in simulateStation', () => {
       ...base,
       buildings: [
         { ...base.buildings[0]!, upgrade: { startedAt: START, finishAt: START + 1_234_567 } },
+        ...base.buildings.slice(1),
       ],
     }
     const end = START + 6 * 3_600_000

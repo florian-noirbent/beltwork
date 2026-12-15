@@ -1,9 +1,4 @@
 {
-  "inventory_model": {
-    "primary_capacity_metric": "volume_m3",
-    "secondary_metric": "mass_kg",
-    "model": "list_quantity"
-  },
   "resources": [
     {
       "id": "water",

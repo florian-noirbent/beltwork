@@ -1707,9 +1707,41 @@ is what creates trade.
   `resources.json` `inventory_model`. The `storage_full` check goes into `factoryStartBlocker`
   (`factory.ts`), which both the start pass and its fast path on `FactoryFloor` call, so the floor
   must then know the storage use of its amounts. The capacity and volumes join `StationRules`.
+- **As built:** `StationRules.storage` (`StorageRules`, `station/storage.ts`) holds the volume of
+  every resource in whole cm3 and the `level_scaling` entry of the capacity stat of each building
+  type that scales it; `stationRulesFromCatalog` builds it from `resources.json` and
+  `station_constraints.storage_capacity_stat`. The capacity is the sum of that stat over the
+  station's buildings at their level, each rounded down to whole cm3 (only storage scales it, so
+  this is the storage level of ADR-0007, section 8), and a resource that the config no longer
+  defines takes no room. `isStationOverCapacity` compares the use with the capacity exactly, also
+  when a product leaves the safe integer range. `factoryStartBlocker` takes whether the station is
+  over capacity and returns `storage_full` first. `FactoryFloor` computes the capacity when it
+  opens (no factory step changes a level) and keeps the use of its amounts up to date on every
+  change, so the check of the start pass and of the fast path is one comparison; it checks once
+  per start pass, which gives the answer of a check at each job's turn, since a start only takes
+  units and nothing starts over capacity. The start pass term reports a stored `storage_full` job
+  that could start as overdue, as it does for `missing_inputs`. Until `P4-03` burns water, a
+  `storage_full` job starts at a storage level that completes or at a command that brings the
+  station back to capacity; the fits instant comes with `P4-03` (ADR-0007, Consequences). The
+  mining launch refusal is in the domain: `launchMiningOperation` takes `stationOverCapacity` and
+  refuses with `storage_full` after the rig and asteroid checks, and the mining command
+  (`services/mining.service.ts`) passes `isStationOverCapacity` of the settled station. The
+  contracts add `storage_full` (`409`) to the launch route. A station without storage has no
+  capacity, so until the starter station of `P2-07` a new player must build storage before the
+  first launch; the API tests that launch a rig build it first (`test/stationFixtures.ts`). The
+  web client's asteroid panel names the cause of a launch refused with `storage_full`, since that
+  is what a new player's first launch meets; the capacity itself is shown from `P4-06`. The
+  property tests use a small storage (3 m3 plus 1 m3 per level) so that about half of the stations
+  are over capacity, and check that no cycle starts over capacity and that a delivery is never
+  reduced; the benchmark station has a storage of 10 000 m3 and runs about as fast as before.
+  `apps/api/src/game-config-storage.test.ts` checks the rules and worked example 3 of ADR-0007
+  against the real config, and `routes/mining-storage.routes.test.ts` covers the refused launch, a
+  launch at exactly full and a cargo that arrives in full above capacity.
 - **Files:** `packages/domain/src/station/storage.ts`, `factory.ts`, `factory-floor.ts`,
-  `rules.ts`, mining command,
-  `gameconfig/buildings.json`, `gameconfig/resources.json`, `packages/game-config`.
+  `rules.ts`, `terms/factory-start-pass.ts`, `packages/domain/src/mining/transitions.ts`, the
+  mining command (`apps/api/src/services/mining.service.ts`), `packages/contracts`,
+  `gameconfig/buildings.json`, `gameconfig/resources.json`, `packages/game-config`,
+  `apps/web/src/pages/map/panels/AsteroidPanel.tsx`.
 - **Acceptance:** Unit and property tests (a delivery is never reduced). Route test for the refused
   launch.
 - **Depends on:** P4-01, P3-02. **Lane:** B.

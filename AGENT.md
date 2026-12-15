@@ -34,6 +34,14 @@ documents that match the code matter as much as features.
   `gameconfig/new-station.json`. Every amount is a whole number of units (D3,
   [ADR-0004](docs/adr/0004-quantities-and-data-policy.md)). A journal page lists the station's
   events, and banners announce completions.
+- **Storage capacity.** The storage building's level gives the station a capacity, and every unit
+  takes its volume ([ADR-0007](docs/adr/0007-station-constraints.md), section 8). While the
+  inventory takes more room than the capacity, no rig can be launched (`409 storage_full`) and the
+  factory rules of the domain start no cycle, but nothing is lost: a rig's cargo arrives in full.
+  A station without storage has no capacity, so a new player builds storage before their first
+  launch until the starter station of roadmap item `P2-07`. The web client does not show the
+  capacity yet (`P4-06`); its asteroid panel names the cause of a launch refused with
+  `storage_full`.
 - **Credits.** Every new player gets a wallet with the starting credits of
   `gameconfig/new-station.json`, paid from the world's treasury through a double-entry ledger
   ([ADR-0008](docs/adr/0008-currency-and-ledger.md)). `GET /v1/wallet` and
@@ -44,7 +52,7 @@ documents that match the code matter as much as features.
   `GET /v1/hubs` shows their stocks and price estimates. Nobody can trade with them yet, and the
   web client does not show them.
 
-Not built yet: factories and production, power, heat, water and storage limits, trading with
+Not built yet: factories and production, power, heat and water limits, trading with
 credits (trips, freighters, the Trade Dock), delivery contracts and the Aldrin Cycler. The roadmap
 plans each of them.
 
@@ -97,7 +105,8 @@ plans each of them.
 - `packages/contracts`: Zod schemas and types for every HTTP request, response and error body.
 - `packages/domain`: pure game rules, with no I/O, clock or random source of their own. It holds
   the construction rules of Phase 2 (cost, duration, prerequisites and queue, not yet called by a
-  route), the hub pricing of Phase 6 (called by the hub state of the API), the delivery contract
+  route), the storage capacity of Phase 4 (`P4-02`, called by the simulation and the mining
+  launch), the hub pricing of Phase 6 (called by the hub state of the API), the delivery contract
   rules of Phase 6 (not called yet), and
   the station simulation (`simulateStation` and `nextChangeAt`, `P1-07a`), which the settle use
   case of `P1-07b` (`apps/api/src/application/settle-station.ts`) calls, and the mining state
