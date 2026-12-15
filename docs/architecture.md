@@ -1638,5 +1638,6 @@ the same transaction.
 
 - Factory production for players: the domain runs factory cycles (`P3-02`) and the repository
   stores jobs (`P3-03`), but no route starts a job (`P3-04`).
-- Building costs, prerequisites, level caps and configured durations, replacing the free build
-  and the fixed 60-second upgrade.
+- Upgrade costs, level caps, configured upgrade durations and the construction queue for
+  upgrades, replacing the free, fixed 60-second upgrade (`P2-04`). The build command already
+  applies cost, time, prerequisites and queue (section 4.4).

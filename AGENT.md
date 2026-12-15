@@ -39,8 +39,9 @@ documents that match the code matter as much as features.
   takes its volume ([ADR-0007](docs/adr/0007-station-constraints.md), section 8). While the
   inventory takes more room than the capacity, no rig can be launched (`409 storage_full`) and the
   factory rules of the domain start no cycle, but nothing is lost: a rig's cargo arrives in full.
-  A station without storage has no capacity, so a new player builds storage before their first
-  launch until the starter station of roadmap item `P2-07`. The web client does not show the
+  A station without storage has no capacity, and a new station has no buildings: its starting kit
+  pays for life support only, so a new player can build neither storage nor mining docks, and can
+  launch no rig, until the starter station of roadmap item `P2-07`. The web client does not show the
   capacity yet (`P4-06`); its asteroid panel names the cause of a launch refused with
   `storage_full`.
 - **Credits.** Every new player gets a wallet with the starting credits of

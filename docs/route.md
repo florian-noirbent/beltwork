@@ -133,12 +133,13 @@ first, with `400 invalid_payload`.
 }
 ```
 
-The build starts the construction of the building at level 0 (ADR-0005). In the settle, at the
-clock time, the command (`buildStationBuilding` in `packages/domain/src/station/commands/build.ts`)
-checks, in this order:
+The build starts the construction of the building at level 0 (ADR-0005). The checks run in this
+order. The service makes the first before the settle; the others are made in the settle, at the
+clock time, by the command (`buildStationBuilding` in
+`packages/domain/src/station/commands/build.ts`):
 
 1. `building_type` is a building of `gameconfig/buildings.json` whose `enabled` flag is set, or
-   `400 unsupported_building_type` (checked before the settle);
+   `400 unsupported_building_type`;
 2. the station has no building of this type, built or under construction, or
    `409 building_type_already_exists`;
 3. no building stands in the slot, or `409 slot_occupied`;
