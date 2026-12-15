@@ -47,6 +47,7 @@ export {
   type ConstructionCurve,
   type ResourceQuantities,
 } from './construction/level-cost.js'
+export { allowedFactoryLevel, type FactoryGateScaling } from './construction/factory-gate.js'
 export {
   isPrerequisiteMet,
   parsePrerequisite,
@@ -129,6 +130,7 @@ export {
   upgradeStationBuilding,
   type UpgradeRefusal,
   type UpgradeResult,
+  type UpgradeRules,
 } from './station/commands/upgrade.js'
 export {
   buildingDrawW,
@@ -164,6 +166,11 @@ export {
   type StationEfficiency,
 } from './station/efficiency.js'
 export { coveragePermille, PERMILLE } from './station/permille.js'
+export {
+  isBuiltLifeSupport,
+  isLifeSupportDry,
+  type LifeSupportRules,
+} from './station/life-support.js'
 export {
   burnFor,
   burnRates,

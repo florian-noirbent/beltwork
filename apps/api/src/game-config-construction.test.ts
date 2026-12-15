@@ -1,8 +1,10 @@
 import {
+  allowedFactoryLevel,
   constructionBlockers,
   constructionCost,
   constructionDurationMs,
   parsePrerequisite,
+  type StationRules,
 } from '@beltwork/domain'
 import { parseBuildingRequirement, type GameCatalog } from '@beltwork/game-config'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -16,9 +18,12 @@ import { loadApiGameConfig } from './game-config.js'
  */
 describe('construction rules on the repository config', () => {
   let catalog: GameCatalog
+  let rules: StationRules
 
   beforeAll(async () => {
-    catalog = (await loadApiGameConfig()).catalog
+    const config = await loadApiGameConfig()
+    catalog = config.catalog
+    rules = config.stationRules
   })
 
   it('parses every prerequisite like the config package does', () => {
@@ -87,5 +92,20 @@ describe('construction rules on the repository config', () => {
         building.id,
       ).toEqual([{ code: 'max_level_reached', maxLevel: building.max_level }])
     }
+  })
+
+  it('lets a factory reach the level of life support and no higher (P4-05)', () => {
+    expect(catalog.config.buildings.station_constraints.factory_gate_stat).toBe(
+      'max_factory_level_gate',
+    )
+    expect([...rules.lifeSupport.gateScaling.keys()]).toEqual(['life_support'])
+    expect(allowedFactoryLevel(new Map(), rules.lifeSupport.gateScaling)).toBe(0)
+    const lifeSupport = catalog.buildingsById.get('life_support')
+    for (let level = 1; level <= (lifeSupport?.max_level ?? 0); level += 1) {
+      expect(
+        allowedFactoryLevel(new Map([['life_support', level]]), rules.lifeSupport.gateScaling),
+      ).toBe(level)
+    }
+    expect([...rules.factoryBuildings.keys()].sort()).toEqual(['assembler', 'refinery'])
   })
 })

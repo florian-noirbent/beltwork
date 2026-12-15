@@ -64,6 +64,7 @@ export class StationBuildError extends ApiError<
   | 'building_under_construction'
   | 'building_already_upgrading'
   | 'max_level_reached'
+  | 'life_support_level_too_low'
 > {}
 
 type CreateStationBuildingInput = {
@@ -455,7 +456,7 @@ function buildCommand(order: BuildOrder): StationCommand {
 /**
  * The upgrade command: `upgradeStationBuilding` of the domain at the settle instant (ADR-0005),
  * with the definitions of every building of the catalog, so a building whose type is no longer
- * `enabled` can still be upgraded. A refusal is thrown as a `StationBuildError` with its code, and
+ * `enabled` can still be upgraded, and the station rules, for the life support gate of a factory. A refusal is thrown as a `StationBuildError` with its code, and
  * the settle rolls back with it. An upgrade or a construction that finished by the settle instant
  * has completed in the simulation step of the settle, so the building may be upgraded at once.
  *
@@ -465,7 +466,13 @@ function buildCommand(order: BuildOrder): StationCommand {
  */
 function upgradeCommand(services: AppServices, buildingId: string): StationCommand {
   return (state, at) => {
-    const result = upgradeStationBuilding(state, at, buildingId, services.catalog.buildingsById)
+    const result = upgradeStationBuilding(
+      state,
+      at,
+      buildingId,
+      services.catalog.buildingsById,
+      services.stationRules,
+    )
     if (!result.ok) {
       throw new StationBuildError(result.refusal.code)
     }
@@ -541,7 +548,8 @@ export async function createStationBuildingForPlayer(
  * @param idempotency The idempotency key of the request, or `null` (`settleAndSnapshot`).
  * @returns The snapshot after the upgrade started, or the stored one of the key's first request.
  * @throws StationBuildError for a building that is not the station's, one under construction or
- *   upgrading, one at its `max_level`, an unmet prerequisite, a running construction or upgrade of
+ *   upgrading, one at its `max_level`, a factory whose next level is above the level that life
+ *   support allows, an unmet prerequisite, a running construction or upgrade of
  *   another building, a station that does not hold the cost, or a player without a station.
  */
 export async function upgradeStationBuildingForPlayer(

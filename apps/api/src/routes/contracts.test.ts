@@ -752,12 +752,15 @@ describe('route contracts', () => {
       )
       expect(upgrading.buildings[0]?.status).toBe('upgrading')
       expect(await upgradeRefusal(buildingId)).toEqual({ error: 'building_already_upgrading' })
-      // Scanner and Survey at its max_level; the assembler without the refinery it requires; idle
-      // storage while life support upgrades.
+      // Scanner and Survey at its max_level; a refinery at the level of life support, which keeps
+      // level 1 while it upgrades; the assembler without the refinery it requires; idle storage
+      // while life support upgrades.
       const scannerId = await insertBuilding(built.id, 'scanner_survey', 4, 8)
+      const refineryId = await insertBuilding(built.id, 'refinery', 7)
       const assemblerId = await insertBuilding(built.id, 'assembler', 5)
       const storageId = await insertBuilding(built.id, 'storage', 6)
       expect(await upgradeRefusal(scannerId)).toEqual({ error: 'max_level_reached' })
+      expect(await upgradeRefusal(refineryId)).toEqual({ error: 'life_support_level_too_low' })
       expect(await upgradeRefusal(assemblerId)).toEqual({ error: 'prerequisite_not_met' })
       expect(await upgradeRefusal(storageId)).toEqual({ error: 'construction_queue_full' })
       // The key of the build, sent with another route.

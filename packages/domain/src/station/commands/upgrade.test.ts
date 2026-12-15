@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { constructionCost, constructionDurationMs } from '../../construction/level-cost.js'
 import { expectDomainError } from '../../test-support/expect-domain-error.js'
 import { quantityMap } from '../../test-support/quantity-map.js'
+import { testStationRules as rules } from '../../test-support/station-rules.js'
 import { assertStationState, type StationBuildingState, type StationState } from '../state.js'
 import type { BuildingConstruction } from './build.js'
 import { upgradeStationBuilding } from './upgrade.js'
@@ -83,7 +84,7 @@ function refusalCode(result: ReturnType<typeof upgradeStationBuilding>): string 
 
 describe('upgradeStationBuilding', () => {
   it('starts the upgrade to the next level and takes its cost, keeping the level until it ends', () => {
-    const result = upgradeStationBuilding(station, AT, 'b-storage', definitions)
+    const result = upgradeStationBuilding(station, AT, 'b-storage', definitions, rules)
 
     // Storage level 2: 50 * 1.55 = 77.5 metals and 25 * 1.55 = 38.75 carbon materials, rounded
     // up; 120 * 1.4 = 168 seconds.
@@ -119,7 +120,7 @@ describe('upgradeStationBuilding', () => {
       ]),
     }
 
-    const result = upgradeStationBuilding(rich, AT, 'b-storage', definitions)
+    const result = upgradeStationBuilding(rich, AT, 'b-storage', definitions, rules)
 
     // Level 5: 50 * 1.55^4 = 288.6 metals, 25 * 1.55^4 = 144.3 carbon materials, and
     // 120 * 1.4^4 = 460.99 seconds, each rounded up.
@@ -133,14 +134,14 @@ describe('upgradeStationBuilding', () => {
 
   it('does not change the state it is given', () => {
     const inventoryBefore = new Map(station.inventory)
-    upgradeStationBuilding(station, AT, 'b-storage', definitions)
+    upgradeStationBuilding(station, AT, 'b-storage', definitions, rules)
 
     expect(station.buildings).toEqual([storage, lifeSupport])
     expect(station.inventory).toEqual(inventoryBefore)
   })
 
   it('refuses a building the station does not have', () => {
-    expect(upgradeStationBuilding(station, AT, 'b-other', definitions)).toEqual({
+    expect(upgradeStationBuilding(station, AT, 'b-other', definitions, rules)).toEqual({
       ok: false,
       refusal: { code: 'building_not_found' },
     })
@@ -164,6 +165,7 @@ describe('upgradeStationBuilding', () => {
           AT,
           'b-storage',
           definitions,
+          rules,
         ),
       ),
     ).toBe('building_under_construction')
@@ -174,6 +176,7 @@ describe('upgradeStationBuilding', () => {
           AT,
           'b-storage',
           definitions,
+          rules,
         ),
       ),
     ).toBe('building_already_upgrading')
@@ -191,7 +194,7 @@ describe('upgradeStationBuilding', () => {
       inventory: quantityMap([]),
     }
 
-    expect(upgradeStationBuilding(poor, AT, 'b-storage', definitions)).toEqual({
+    expect(upgradeStationBuilding(poor, AT, 'b-storage', definitions, rules)).toEqual({
       ok: false,
       refusal: { code: 'max_level_reached', maxLevel: 12 },
     })
@@ -211,12 +214,14 @@ describe('upgradeStationBuilding', () => {
       unlock_prereqs: { buildings_required: ['life_support:2'] },
     })
 
+    // The prerequisite comes before the life support gate (P4-05), which refuses level 2 too.
     expect(
       upgradeStationBuilding(
         { ...station, buildings: [storage, lifeSupport, refinery] },
         AT,
         'b-refinery',
         raised,
+        rules,
       ),
     ).toEqual({
       ok: false,
@@ -225,6 +230,100 @@ describe('upgradeStationBuilding', () => {
         requirement: { buildingId: 'life_support', level: 2 },
         currentLevel: 1,
       },
+    })
+  })
+
+  describe('the life support gate (P4-05)', () => {
+    const refineryAt = (level: number): StationBuildingState => ({
+      id: 'b-refinery',
+      buildingType: 'refinery',
+      slotIndex: 4,
+      level,
+      upgrade: null,
+      job: null,
+    })
+    const rich = (buildings: StationBuildingState[], water = 7): StationState => ({
+      ...station,
+      buildings,
+      inventory: quantityMap([
+        ['metals', 10_000],
+        ['conductors', 10_000],
+        ['carbon_materials', 10_000],
+        ['water', water],
+      ]),
+    })
+
+    it('refuses a factory level above the level of life support, and allows it at that level', () => {
+      expect(
+        upgradeStationBuilding(
+          rich([storage, lifeSupport, refineryAt(1)]),
+          AT,
+          'b-refinery',
+          definitions,
+          rules,
+        ),
+      ).toEqual({ ok: false, refusal: { code: 'life_support_level_too_low', allowedLevel: 1 } })
+
+      const lifeSupport2 = { ...lifeSupport, level: 2 }
+      expect(
+        upgradeStationBuilding(
+          rich([storage, lifeSupport2, refineryAt(1)]),
+          AT,
+          'b-refinery',
+          definitions,
+          rules,
+        ),
+      ).toMatchObject({ ok: true, level: 2 })
+    })
+
+    it('reads the level only: dry life support allows its level, and an upgrade counts at the current level', () => {
+      const lifeSupport3 = { ...lifeSupport, level: 3 }
+      const dry = rich([storage, lifeSupport3, refineryAt(2)], 0)
+      expect(upgradeStationBuilding(dry, AT, 'b-refinery', definitions, rules)).toMatchObject({
+        ok: true,
+        level: 3,
+      })
+
+      // Life support upgrading to level 3 still allows level 2, and the queue is full too: the
+      // gate comes first.
+      const upgrading = { ...lifeSupport, level: 2, upgrade: { startedAt: 0, finishAt: AT + 1 } }
+      expect(
+        upgradeStationBuilding(
+          rich([storage, upgrading, refineryAt(2)]),
+          AT,
+          'b-refinery',
+          definitions,
+          rules,
+        ),
+      ).toEqual({ ok: false, refusal: { code: 'life_support_level_too_low', allowedLevel: 2 } })
+    })
+
+    it('allows no factory level above 1 without built life support, and caps no other building', () => {
+      // A refinery without prerequisites, so that the gate is the only blocker.
+      const unrequired = new Map(definitions).set('refinery', {
+        ...refineryDefinition,
+        unlock_prereqs: { buildings_required: [] },
+      })
+      expect(
+        upgradeStationBuilding(rich([storage, refineryAt(1)]), AT, 'b-refinery', unrequired, rules),
+      ).toEqual({ ok: false, refusal: { code: 'life_support_level_too_low', allowedLevel: 0 } })
+      const storage5 = { ...storage, level: 5 }
+      expect(
+        upgradeStationBuilding(rich([storage5, lifeSupport]), AT, 'b-storage', definitions, rules),
+      ).toMatchObject({ ok: true, level: 6 })
+    })
+
+    it('comes after max_level_reached', () => {
+      const lifeSupport3 = { ...lifeSupport, level: 3 }
+      expect(
+        upgradeStationBuilding(
+          rich([storage, lifeSupport3, refineryAt(10)]),
+          AT,
+          'b-refinery',
+          definitions,
+          rules,
+        ),
+      ).toEqual({ ok: false, refusal: { code: 'max_level_reached', maxLevel: 10 } })
     })
   })
 
@@ -241,6 +340,7 @@ describe('upgradeStationBuilding', () => {
           AT,
           'b-storage',
           definitions,
+          rules,
         ),
       ).toEqual({ ok: false, refusal: { code: 'construction_queue_full', slots: 1 } })
     }
@@ -255,7 +355,7 @@ describe('upgradeStationBuilding', () => {
       ]),
     }
 
-    expect(upgradeStationBuilding(poor, AT, 'b-storage', definitions)).toEqual({
+    expect(upgradeStationBuilding(poor, AT, 'b-storage', definitions, rules)).toEqual({
       ok: false,
       refusal: { code: 'insufficient_resources', missing: { metals: 1 } },
     })
@@ -263,7 +363,7 @@ describe('upgradeStationBuilding', () => {
 
   it('throws invalid_station_state for a building whose type has no definition', () => {
     expectDomainError(
-      () => upgradeStationBuilding(station, AT, 'b-storage', new Map()),
+      () => upgradeStationBuilding(station, AT, 'b-storage', new Map(), rules),
       'invalid_station_state',
     )
   })
@@ -283,6 +383,7 @@ describe('upgradeStationBuilding', () => {
           AT,
           'b-storage',
           definitions,
+          rules,
         )
 
         if (currentLevel === storageDefinition.max_level) {

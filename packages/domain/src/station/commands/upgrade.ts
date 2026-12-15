@@ -1,10 +1,12 @@
 import { constructionBlockers, type ConstructionBlocker } from '../../construction/blockers.js'
+import { allowedFactoryLevel } from '../../construction/factory-gate.js'
 import {
   constructionCost,
   constructionDurationMs,
   type ResourceQuantities,
 } from '../../construction/level-cost.js'
 import { DomainError } from '../../errors.js'
+import type { StationRules } from '../rules.js'
 import {
   stationBuildingLevels,
   stationBuildingStatus,
@@ -26,6 +28,8 @@ import { debitCost, resourceShortfall } from './cost.js'
  * - `prerequisite_not_met`: the first unmet prerequisite, in config order. Prerequisites are
  *   checked for every level, so a building fails this only when the config raised them after it
  *   was built.
+ * - `life_support_level_too_low`: the building is a factory, and its next level is above the level
+ *   that the station's life support allows (roadmap item `P4-05`), given as `allowedLevel`.
  * - `construction_queue_full`: the station runs a construction or an upgrade of another building
  *   (D4).
  * - `insufficient_resources`: the station holds less than the cost of the next level, with the
@@ -37,6 +41,12 @@ export type UpgradeRefusal =
   | { readonly code: 'building_already_upgrading' }
   | ConstructionBlocker
   | { readonly code: 'insufficient_resources'; readonly missing: ResourceQuantities }
+
+/**
+ * The station rules that the upgrade command reads: which building types are factories, and the
+ * life support gate that caps their level.
+ */
+export type UpgradeRules = Pick<StationRules, 'factoryBuildings' | 'lifeSupport'>
 
 /** An upgrade, or why it is refused. */
 export type UpgradeResult =
@@ -63,16 +73,18 @@ export type UpgradeResult =
  *
  * The checks, in this order: the station has the building (`building_not_found`); the building
  * runs no job of its own (`building_under_construction` at level 0, `building_already_upgrading`
- * above); the next level is within the cap, the station meets every prerequisite and its
- * construction queue has a free slot, in the order of `constructionBlockers`
- * (`max_level_reached`, `prerequisite_not_met`, `construction_queue_full`); and the station holds
+ * above); the next level is within the cap, the station meets every prerequisite, the next level
+ * of a factory is within the level that life support allows (`allowedFactoryLevel`, which reads
+ * the levels only, never the water) and the construction queue has a free slot, in the order of
+ * `constructionBlockers` (`max_level_reached`, `prerequisite_not_met`,
+ * `life_support_level_too_low`, `construction_queue_full`); and the station holds
  * the cost (`insufficient_resources`). The checks of the building's own job come before the
  * queue, so a player who upgrades the building that fills the queue learns why. Credits are never
  * part of the cost (decision D8).
  *
  * @example
  * // A station with storage at level 1, 100 metals, 50 carbon materials and no running job.
- * upgradeStationBuilding(station, 60_000, 'b-storage', definitions)
+ * upgradeStationBuilding(station, 60_000, 'b-storage', definitions, rules)
  * // { ok: true, level: 2, cost: { metals: 78, carbon_materials: 39 },
  * //   building: { level: 1, upgrade: { startedAt: 60_000, finishAt: 228_000 }, ... }, state }
  *
@@ -80,6 +92,7 @@ export type UpgradeResult =
  * @param at The settle instant, in whole milliseconds since the Unix epoch.
  * @param buildingId Id of the building to upgrade.
  * @param definitions The cap, prerequisites, cost and time of each building type, by building id.
+ * @param rules The factory building types and the life support gate.
  * @returns The new state with the running upgrade and the debit, or the first refusal.
  * @throws DomainError `invalid_station_state` when `definitions` has no entry for the building's
  *   type: a stored building's type comes from the catalog, so this is a bug or a config that
@@ -91,6 +104,7 @@ export function upgradeStationBuilding(
   at: number,
   buildingId: string,
   definitions: ReadonlyMap<string, BuildingConstruction>,
+  rules: UpgradeRules,
 ): UpgradeResult {
   const building = state.buildings.find((existing) => existing.id === buildingId)
   if (building === undefined) {
@@ -112,9 +126,13 @@ export function upgradeStationBuilding(
     )
   }
   const level = building.level + 1
+  const levels = stationBuildingLevels(state)
   const [blocker] = constructionBlockers(definition, level, {
-    levels: stationBuildingLevels(state),
+    levels,
     statuses: state.buildings.map(stationBuildingStatus),
+    ...(rules.factoryBuildings.has(building.buildingType)
+      ? { factoryLevelGate: allowedFactoryLevel(levels, rules.lifeSupport.gateScaling) }
+      : {}),
   })
   if (blocker !== undefined) {
     return { ok: false, refusal: blocker }
