@@ -18,8 +18,9 @@
  *   the database, so this is a bug.
  * - `invalid_trade_input`: a trade line or a quote was given a quantity that is not a whole number
  *   of at least 1, a price limit that is not a whole number of at least zero, a commission rate
- *   outside `[0, 1)`, or the same commodity twice in one trip. The request contract rules these
- *   out, so this is a bug too.
+ *   outside `[0, 1)` (also when `saleCommissionRate` computes one from the Trade Dock rules), or the
+ *   same commodity twice in one trip. The request contract and the config checks rule these out,
+ *   so this is a bug too.
  * - `invalid_contract_input`: a contract or cycler rule was given an input out of range: an instant
  *   that is not a whole number of milliseconds or lies outside the week it is read in, an interval
  *   that is not a contract week, world bounds that are empty, an edge margin outside `[0, 500)`
