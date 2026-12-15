@@ -1239,10 +1239,16 @@ cycles in memory in time order, so no database event exists per cycle.
 
 ### P3-02 Factory simulation in the domain
 
-- **Scope:** Extend `simulateStation` with factory cycles: start, complete, block on
-  `missing_inputs` or `storage_full` (capacity stubbed until Phase 4), unblock when inputs arrive,
-  finish a batch target. Include speed and efficiency multipliers by building level.
-- **Files:** `packages/domain/src/station/factory.ts`, `simulate.ts`, tests.
+- **Scope:** Extend `simulateStation` with factory cycles as ADR-0006 specifies: start, complete,
+  block on `missing_inputs` or `storage_full` (capacity stubbed until Phase 4), unblock when inputs
+  arrive, finish a batch target, and the order of section 6 of the ADR at one instant. Include speed
+  and output efficiency by building level, with the remainder in thousandths. Provide the start
+  pass as one domain function that every command calls before it saves. In config, delete the
+  blueprint `mode` and `global_rules.continuous_blueprint_behavior` and `batch_blueprint_behavior`,
+  add `global_rules.efficiency_scaling_stat` with its cross-file check, and rewrite
+  `duration_formula` to the formula of the ADR.
+- **Files:** `packages/domain/src/station/factory.ts`, `simulate.ts`, tests,
+  `gameconfig/blueprints.json`, `packages/game-config`, `gameconfig/README.md`.
 - **Acceptance:** Unit tests for each transition, including the cases kept from P0-12. Property
   tests: conservation of inputs and outputs, split invariance with two chained factories, and no
   negative inventory. A benchmark shows 30 simulated days settle in well under 50 ms.
@@ -1250,9 +1256,10 @@ cycles in memory in time order, so no database event exists per cycle.
 
 ### P3-03 Factory job persistence
 
-- **Scope:** Reshape `factory_jobs` for the model (`status`, `blocked_reason`, `cycle_started_at`,
-  `cycle_duration_ms`, `cycles_completed`, `target_cycles`, `output_remainder`), one active job per
-  building. Extend the station repository.
+- **Scope:** Reshape `factory_jobs` for the model of ADR-0006 (`status`, `blocked_reason`,
+  `cycle_started_at`, `cycle_duration_ms`, `cycle_output_permille`, `cycles_completed`,
+  `target_cycles`, and `output_remainder` with one remainder in thousandths per output line), at
+  most one job per building. Extend the station repository.
 - **Files:** `db/schema.ts`, migration, `infra/station.repository.ts`.
 - **Acceptance:** Repository round-trip tests. `docs/database.md` lists every column.
 - **Depends on:** P3-02. **Lane:** B.
