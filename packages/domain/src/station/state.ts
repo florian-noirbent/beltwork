@@ -3,6 +3,7 @@ import type { BuildingStatus } from '../construction/queue.js'
 import { DomainError } from '../errors.js'
 import type { Point } from '../geometry/point.js'
 import { isQuantity, type Quantity } from '../quantity.js'
+import { assertFactoryJob, type FactoryJob } from './factory.js'
 
 /**
  * An upgrade in progress. The building reaches the next level at `finishAt`. Instants are whole
@@ -27,6 +28,11 @@ export interface StationBuildingState {
   readonly level: number
   /** The running upgrade, or `null` when the building is idle. */
   readonly upgrade: BuildingUpgrade | null
+  /**
+   * The building's factory job (ADR-0006), or `null`. Only a building that runs blueprints has one,
+   * and at most one. An upgrade does not stop it: its cycles use the level at their start.
+   */
+  readonly job: FactoryJob | null
 }
 
 /**
@@ -41,7 +47,7 @@ export type StationInventory = ReadonlyMap<string, Quantity>
 /**
  * The station aggregate (ADR-0003): every station-owned value that the settle sequence loads,
  * simulates, changes by a command and saves, in one immutable value. The station's timers are the
- * upgrades of its buildings.
+ * upgrades of its buildings and the cycles of its factory jobs.
  *
  * Mining operations are station-owned rows as well, but they are not part of the aggregate yet:
  * their deferred events change them until mining joins the simulation (roadmap item `P5-09`).
@@ -133,6 +139,9 @@ function assertBuilding(building: StationBuildingState): void {
       throw invalidState(`the upgrade of building ${building.id} finishes before it starts`)
     }
   }
+  if (building.job !== null) {
+    assertFactoryJob(building, building.job)
+  }
 }
 
 /**
@@ -144,7 +153,9 @@ function assertBuilding(building: StationBuildingState): void {
  * upgrade finishes after it starts; buildings are in strictly ascending slot order (so no two
  * share a slot), have distinct ids and distinct types, sit in a slot of at least 1 and have a
  * whole level of at least 1; every inventory amount is a `Quantity`, a whole number of at least
- * zero within the safe integer range.
+ * zero within the safe integer range; every factory job meets the invariants of
+ * `assertFactoryJob` (whole counts, a batch target not passed, remainders from 0 to 999, a running
+ * cycle of whole milliseconds, a known blocked reason, and no `pending` job).
  *
  * @param state The state to check.
  * @throws DomainError `invalid_station_state` naming the first invariant that does not hold.

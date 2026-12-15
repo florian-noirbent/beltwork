@@ -10,5 +10,5 @@
     "customConditions": []
   },
   "include": ["src"],
-  "exclude": ["src/**/*.test.ts", "src/test-support"]
+  "exclude": ["src/**/*.test.ts", "src/**/*.bench.ts", "src/test-support"]
 }

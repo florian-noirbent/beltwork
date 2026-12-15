@@ -1,3 +1,4 @@
+import { stationRulesFromCatalog } from '@beltwork/domain'
 import { GameConfigError } from '@beltwork/game-config'
 import { defaultGameConfigDir } from '@beltwork/game-config/loader'
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -30,10 +31,11 @@ describe('loadApiGameConfig', () => {
     await writeFile(file, JSON.stringify(buildings), 'utf8')
   }
 
-  it('loads the repository config by default, with the mining docks rig read once', async () => {
-    const { catalog, miningDockRig } = await loadApiGameConfig()
+  it('loads the repository config by default, with the rig and the station rules built once', async () => {
+    const { catalog, miningDockRig, stationRules } = await loadApiGameConfig()
     expect(catalog.buildingsById.has(MINING_DOCKS_BUILDING_ID)).toBe(true)
     expect(miningDockRig).toEqual(miningDockRigConfig(catalog))
+    expect(stationRules).toEqual(stationRulesFromCatalog(catalog))
   })
 
   it('rejects a config that fails validation, listing the issue', async () => {

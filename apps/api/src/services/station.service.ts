@@ -406,7 +406,7 @@ function buildCommand(building: {
       throw new StationBuildError('slot_occupied')
     }
 
-    const added: StationBuildingState = { ...building, level: 1, upgrade: null }
+    const added: StationBuildingState = { ...building, level: 1, upgrade: null, job: null }
     return {
       ...state,
       buildings: [...state.buildings, added].sort((a, b) => a.slotIndex - b.slotIndex),
