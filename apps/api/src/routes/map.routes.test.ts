@@ -192,13 +192,15 @@ describe('map routes', () => {
         .insert(players)
         .values({ displayName: 'Edge Pilot', authType: 'guest' })
         .returning({ id: players.id })
-      await db.insert(stations).values({ playerId: otherPlayer.id, x: -50, y: 75 })
+      // The box lies outside the world bounds, where no station spawns, so the reader's own
+      // station is never in it.
+      await db.insert(stations).values({ playerId: otherPlayer.id, x: -1050, y: 75 })
 
       const asteroidValues = [
-        { x: -50, y: 75, seed: 'corner' },
-        { x: 0, y: 0, seed: 'inside' },
-        { x: 51, y: 0, seed: 'outside-x' },
-        { x: 0, y: -1, seed: 'outside-y' },
+        { x: -1050, y: 75, seed: 'corner' },
+        { x: -1000, y: 0, seed: 'inside' },
+        { x: -949, y: 0, seed: 'outside-x' },
+        { x: -1000, y: -1, seed: 'outside-y' },
       ]
       await db.insert(asteroid).values(
         asteroidValues.map((value) => ({
@@ -211,7 +213,7 @@ describe('map routes', () => {
 
       const response = await app.inject({
         method: 'GET',
-        url: '/v1/map?bbox=-50,0,50,75',
+        url: '/v1/map?bbox=-1050,0,-950,75',
         headers: { cookie: cookiePair },
       })
 
@@ -220,8 +222,8 @@ describe('map routes', () => {
       expect(body.stations.map((station) => station.name)).toEqual(['Edge Pilot'])
       expect(body.asteroids.map(({ x, y }) => ({ x, y }))).toEqual(
         expect.arrayContaining([
-          { x: -50, y: 75 },
-          { x: 0, y: 0 },
+          { x: -1050, y: 75 },
+          { x: -1000, y: 0 },
         ]),
       )
       expect(body.asteroids).toHaveLength(2)
@@ -242,7 +244,13 @@ describe('map routes', () => {
     })
     const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
 
-    for (const query of ['bbox=10,0,0,10', 'bbox=0,0,10', 'bbox=0,0,1,1&bbox=0,0,2,2']) {
+    for (const query of [
+      'bbox=10,0,0,10',
+      'bbox=0,0,10',
+      'bbox=0,0,1,1&bbox=0,0,2,2',
+      // Outside the range of the `integer` position columns.
+      'bbox=0,0,3000000000,10',
+    ]) {
       const response = await app.inject({
         method: 'GET',
         url: `/v1/map?${query}`,
