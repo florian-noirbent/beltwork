@@ -1,0 +1,266 @@
+import fc from 'fast-check'
+import { describe, expect, it } from 'vitest'
+import { expectDomainError } from '../test-support/expect-domain-error.js'
+import {
+  constructionCost,
+  constructionDurationMs,
+  type ConstructionCurve,
+  type ResourceQuantities,
+} from './level-cost.js'
+
+/** A building's curve as in `gameconfig/buildings.json`, with values computed by hand from it. */
+type BuildingCase = {
+  id: string
+  curve: ConstructionCurve
+  /** Cost and duration in seconds at levels 1, 2, 3 and `max_level`. */
+  expected: { level: number; cost: ResourceQuantities; seconds: number }[]
+}
+
+function curve(
+  baseCost: Record<string, number>,
+  baseSeconds: number,
+  costMultiplier: number,
+  timeMultiplier: number,
+): ConstructionCurve {
+  return {
+    base_build_cost: baseCost,
+    base_build_time_sec: baseSeconds,
+    upgrade_curve: {
+      cost_multiplier_per_level: costMultiplier,
+      time_multiplier_per_level: timeMultiplier,
+    },
+  }
+}
+
+/**
+ * Every building of `gameconfig/buildings.json`. The expected values are the exact products,
+ * rounded up: for example the storage's metals at level 2 are 50 * 1.55 = 77.5, so 78, and the
+ * fusion reactor's metals at level 3 are 80 * 1.6^2 = 204.8, so 205.
+ */
+const BUILDINGS: BuildingCase[] = [
+  {
+    id: 'fusion_reactor',
+    curve: curve({ metals: 80, conductors: 30, carbon_materials: 20 }, 180, 1.6, 1.45),
+    expected: [
+      { level: 1, cost: { metals: 80, conductors: 30, carbon_materials: 20 }, seconds: 180 },
+      { level: 2, cost: { metals: 128, conductors: 48, carbon_materials: 32 }, seconds: 261 },
+      { level: 3, cost: { metals: 205, conductors: 77, carbon_materials: 52 }, seconds: 379 },
+      {
+        level: 10,
+        cost: { metals: 5498, conductors: 2062, carbon_materials: 1375 },
+        seconds: 5101,
+      },
+    ],
+  },
+  {
+    id: 'storage',
+    curve: curve({ metals: 50, carbon_materials: 25 }, 120, 1.55, 1.4),
+    expected: [
+      { level: 1, cost: { metals: 50, carbon_materials: 25 }, seconds: 120 },
+      { level: 2, cost: { metals: 78, carbon_materials: 39 }, seconds: 168 },
+      { level: 3, cost: { metals: 121, carbon_materials: 61 }, seconds: 236 },
+      { level: 12, cost: { metals: 6204, carbon_materials: 3102 }, seconds: 4860 },
+    ],
+  },
+  {
+    id: 'life_support',
+    curve: curve({ metals: 35, conductors: 20, water: 80 }, 140, 1.5, 1.35),
+    expected: [
+      { level: 1, cost: { metals: 35, conductors: 20, water: 80 }, seconds: 140 },
+      { level: 2, cost: { metals: 53, conductors: 30, water: 120 }, seconds: 189 },
+      { level: 3, cost: { metals: 79, conductors: 45, water: 180 }, seconds: 256 },
+      { level: 10, cost: { metals: 1346, conductors: 769, water: 3076 }, seconds: 2086 },
+    ],
+  },
+  {
+    id: 'scanner_survey',
+    curve: curve({ metals: 30, conductors: 35 }, 110, 1.52, 1.35),
+    expected: [
+      { level: 1, cost: { metals: 30, conductors: 35 }, seconds: 110 },
+      { level: 2, cost: { metals: 46, conductors: 54 }, seconds: 149 },
+      { level: 3, cost: { metals: 70, conductors: 81 }, seconds: 201 },
+      { level: 8, cost: { metals: 563, conductors: 657 }, seconds: 899 },
+    ],
+  },
+  {
+    id: 'refinery',
+    curve: curve({ metals: 70, conductors: 25, carbon_materials: 20 }, 200, 1.58, 1.42),
+    expected: [
+      { level: 1, cost: { metals: 70, conductors: 25, carbon_materials: 20 }, seconds: 200 },
+      { level: 2, cost: { metals: 111, conductors: 40, carbon_materials: 32 }, seconds: 284 },
+      { level: 3, cost: { metals: 175, conductors: 63, carbon_materials: 50 }, seconds: 404 },
+      {
+        level: 10,
+        cost: { metals: 4296, conductors: 1535, carbon_materials: 1228 },
+        seconds: 4695,
+      },
+    ],
+  },
+  {
+    id: 'assembler',
+    curve: curve({ metals: 90, conductors: 45, carbon_materials: 30 }, 260, 1.62, 1.46),
+    expected: [
+      { level: 1, cost: { metals: 90, conductors: 45, carbon_materials: 30 }, seconds: 260 },
+      { level: 2, cost: { metals: 146, conductors: 73, carbon_materials: 49 }, seconds: 380 },
+      { level: 3, cost: { metals: 237, conductors: 119, carbon_materials: 79 }, seconds: 555 },
+      {
+        level: 10,
+        cost: { metals: 6917, conductors: 3459, carbon_materials: 2306 },
+        seconds: 7837,
+      },
+    ],
+  },
+  {
+    id: 'mining_docks',
+    curve: curve({ metals: 85, conductors: 20, carbon_materials: 30 }, 220, 1.6, 1.43),
+    expected: [
+      { level: 1, cost: { metals: 85, conductors: 20, carbon_materials: 30 }, seconds: 220 },
+      { level: 2, cost: { metals: 136, conductors: 32, carbon_materials: 48 }, seconds: 315 },
+      { level: 3, cost: { metals: 218, conductors: 52, carbon_materials: 77 }, seconds: 450 },
+      {
+        level: 10,
+        cost: { metals: 5842, conductors: 1375, carbon_materials: 2062 },
+        seconds: 5502,
+      },
+    ],
+  },
+  {
+    id: 'radiators',
+    curve: curve({ metals: 55, water: 40 }, 130, 1.5, 1.34),
+    expected: [
+      { level: 1, cost: { metals: 55, water: 40 }, seconds: 130 },
+      { level: 2, cost: { metals: 83, water: 60 }, seconds: 175 },
+      { level: 3, cost: { metals: 124, water: 90 }, seconds: 234 },
+      { level: 10, cost: { metals: 2115, water: 1538 }, seconds: 1811 },
+    ],
+  },
+]
+
+const TABLE = BUILDINGS.flatMap(({ id, curve, expected }) =>
+  expected.map((row) => ({ id, curve, ...row })),
+)
+
+/**
+ * Curves with whole base amounts and multipliers of two decimals of at least 1, as the config
+ * writes them.
+ */
+const curveArbitrary: fc.Arbitrary<ConstructionCurve> = fc
+  .record({
+    metals: fc.integer({ min: 1, max: 1_000 }),
+    seconds: fc.integer({ min: 1, max: 3_600 }),
+    costHundredths: fc.integer({ min: 100, max: 300 }),
+    timeHundredths: fc.integer({ min: 100, max: 300 }),
+  })
+  .map(({ metals, seconds, costHundredths, timeHundredths }) =>
+    curve({ metals }, seconds, costHundredths / 100, timeHundredths / 100),
+  )
+
+const levelArbitrary = fc.integer({ min: 1, max: 14 })
+
+describe('constructionCost', () => {
+  it.each(TABLE)('costs what $id needs at level $level', ({ curve, level, cost }) => {
+    expect(constructionCost(curve, level)).toEqual(cost)
+  })
+
+  it('keeps the resources in config order', () => {
+    const reactor = BUILDINGS[0]?.curve
+    expect(reactor).toBeDefined()
+    expect(Object.keys(constructionCost(reactor as ConstructionCurve, 4))).toEqual([
+      'metals',
+      'conductors',
+      'carbon_materials',
+    ])
+  })
+
+  it('does not round a whole product up past itself because of floating point', () => {
+    // 100 * 1.1 ** 2 is 121.00000000000001 in floating point; the exact product is 121.
+    expect(constructionCost(curve({ metals: 100 }, 1, 1.1, 1), 3)).toEqual({ metals: 121 })
+  })
+
+  it('never decreases as the level grows', () => {
+    fc.assert(
+      fc.property(curveArbitrary, levelArbitrary, (anyCurve, level) => {
+        const lower = constructionCost(anyCurve, level).metals ?? 0
+        const higher = constructionCost(anyCurve, level + 1).metals ?? 0
+        expect(higher).toBeGreaterThanOrEqual(lower)
+      }),
+    )
+  })
+
+  it('grows with every level when base * (multiplier - 1) is at least one unit', () => {
+    fc.assert(
+      fc.property(curveArbitrary, levelArbitrary, (anyCurve, level) => {
+        const base = anyCurve.base_build_cost.metals ?? 0
+        const multiplier = anyCurve.upgrade_curve.cost_multiplier_per_level
+        fc.pre(base * (multiplier - 1) >= 1)
+        const lower = constructionCost(anyCurve, level).metals ?? 0
+        expect(constructionCost(anyCurve, level + 1).metals).toBeGreaterThan(lower)
+      }),
+    )
+  })
+
+  it('grows with every level for every building of the config', () => {
+    for (const { curve: buildingCurve } of BUILDINGS) {
+      for (let level = 1; level < 12; level += 1) {
+        const lower = constructionCost(buildingCurve, level)
+        const higher = constructionCost(buildingCurve, level + 1)
+        for (const [resourceId, amount] of Object.entries(lower)) {
+          expect(higher[resourceId]).toBeGreaterThan(amount)
+        }
+      }
+    }
+  })
+
+  it('throws invalid_level for a level that is not a whole number of at least 1', () => {
+    for (const level of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expectDomainError(
+        () => constructionCost(curve({ metals: 1 }, 1, 1, 1), level),
+        'invalid_level',
+      )
+    }
+  })
+})
+
+describe('constructionDurationMs', () => {
+  it.each(TABLE)('takes the right time for $id at level $level', ({ curve, level, seconds }) => {
+    expect(constructionDurationMs(curve, level)).toBe(seconds * 1000)
+  })
+
+  it('rounds up to a whole second', () => {
+    // 10 * 1.25 = 12.5 seconds.
+    expect(constructionDurationMs(curve({ metals: 1 }, 10, 1, 1.25), 2)).toBe(13_000)
+    // A fractional base time is rounded up too.
+    expect(constructionDurationMs(curve({ metals: 1 }, 0.2, 1, 1), 1)).toBe(1_000)
+  })
+
+  it('never decreases as the level grows, and grows when base * (multiplier - 1) >= 1 s', () => {
+    fc.assert(
+      fc.property(curveArbitrary, levelArbitrary, (anyCurve, level) => {
+        const lower = constructionDurationMs(anyCurve, level)
+        const higher = constructionDurationMs(anyCurve, level + 1)
+        expect(higher).toBeGreaterThanOrEqual(lower)
+        const { base_build_time_sec: base, upgrade_curve: growth } = anyCurve
+        if (base * (growth.time_multiplier_per_level - 1) >= 1) {
+          expect(higher).toBeGreaterThan(lower)
+        }
+      }),
+    )
+  })
+
+  it('grows with every level for every building of the config', () => {
+    for (const { curve: buildingCurve } of BUILDINGS) {
+      for (let level = 1; level < 12; level += 1) {
+        expect(constructionDurationMs(buildingCurve, level + 1)).toBeGreaterThan(
+          constructionDurationMs(buildingCurve, level),
+        )
+      }
+    }
+  })
+
+  it('throws invalid_level for a level that is not a whole number of at least 1', () => {
+    expectDomainError(
+      () => constructionDurationMs(curve({ metals: 1 }, 1, 1, 1), 0),
+      'invalid_level',
+    )
+  })
+})
