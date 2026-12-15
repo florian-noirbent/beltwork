@@ -8,14 +8,17 @@ import {
   type StationState,
 } from '@beltwork/domain'
 import { and, eq, isNull, sql } from 'drizzle-orm'
-import { settleStationOfPlayer } from '../application/settle-station.js'
+import {
+  settleStationOfPlayerIdempotently,
+  type IdempotentRequest,
+} from '../application/idempotent-command.js'
 import { asteroid, domainEvents, miningOperations, scannedAsteroids } from '../db/schema.js'
 import type { Tx } from '../db/client.js'
 import { lockAsteroidRow, lockMiningOperationRow } from '../db/row-locks.js'
 import { ApiError } from '../errors/api-error.js'
 import { MINING_DOCKS_BUILDING_ID, type MiningDockRigConfig } from './mining-config.service.js'
 import { readStationSnapshot } from './station.service.js'
-import { settleStationDeps } from './station-settlement.js'
+import { idempotentSettleDeps } from './station-settlement.js'
 import { stationEventScope } from './domain-events/event-scope.js'
 import type { AppServices } from '../types/api.js'
 
@@ -94,6 +97,9 @@ function miningRigCapacityOf(station: StationState, rigConfig: MiningDockRigConf
  * @param services Application services.
  * @param playerId Owner of the station.
  * @param input Asteroid to mine.
+ * @param idempotency The idempotency key of the request, or `null`. A launch repeated with the same
+ *   key sends no second rig: it answers with the stored snapshot of the first
+ *   (`settleStationOfPlayerIdempotently`).
  * @returns The snapshot after the launch.
  * @throws MiningOperationError when the player has no station, no free rig, or the asteroid is
  *   missing or depleted.
@@ -102,12 +108,13 @@ export async function startMiningOperationForPlayer(
   services: AppServices,
   playerId: string,
   input: StartMiningOperationInput,
+  idempotency: IdempotentRequest<StationSnapshotResponse> | null = null,
 ): Promise<StationSnapshotResponse> {
   const rigConfig = services.miningDockRig
 
-  const snapshot = await settleStationOfPlayer(
-    settleStationDeps(services),
-    { playerId, effectiveAt: services.clock.now().getTime(), trigger: 'command' },
+  const snapshot = await settleStationOfPlayerIdempotently(
+    idempotentSettleDeps(services),
+    { playerId, effectiveAt: services.clock.now().getTime(), trigger: 'command', idempotency },
     async (tx, { state: station }) => {
       const now = new Date(station.lastSimulatedAt)
       const capacity = miningRigCapacityOf(station, rigConfig)
@@ -265,6 +272,8 @@ async function decrementAsteroidRemainingUnits(
  * @param services Application services.
  * @param playerId Owner of the station.
  * @param input Operation to recall.
+ * @param idempotency The idempotency key of the request, or `null`. A recall repeated with the same
+ *   key answers with the stored snapshot of the first (`settleStationOfPlayerIdempotently`).
  * @returns The snapshot after the recall.
  * @throws MiningOperationError when the player has no station, the operation is not one of its
  *   active operations, is already returning, or its asteroid is gone.
@@ -273,12 +282,13 @@ export async function recallMiningOperationForPlayer(
   services: AppServices,
   playerId: string,
   input: RecallMiningOperationInput,
+  idempotency: IdempotentRequest<StationSnapshotResponse> | null = null,
 ): Promise<StationSnapshotResponse> {
   const rigConfig = services.miningDockRig
 
-  const snapshot = await settleStationOfPlayer(
-    settleStationDeps(services),
-    { playerId, effectiveAt: services.clock.now().getTime(), trigger: 'command' },
+  const snapshot = await settleStationOfPlayerIdempotently(
+    idempotentSettleDeps(services),
+    { playerId, effectiveAt: services.clock.now().getTime(), trigger: 'command', idempotency },
     async (tx, { state: station }) => {
       const now = new Date(station.lastSimulatedAt)
       await lockMiningOperationRow(tx, input.operationId, station.id)

@@ -29,19 +29,24 @@ export function registerStationRoutes(app: FastifyInstance, services: AppService
   const handleCreateBuilding: ContractRouteHandler<
     typeof routes.createBuilding,
     ResolvedAuthSession
-  > = (_request, _reply, { auth, body }) =>
-    createStationBuildingForPlayer(services, auth.playerId, {
-      buildingType: body.building_type,
-      slotIndex: body.slot_index,
-    })
+  > = (_request, _reply, { auth, body, idempotency }) =>
+    createStationBuildingForPlayer(
+      services,
+      auth.playerId,
+      { buildingType: body.building_type, slotIndex: body.slot_index },
+      idempotency,
+    )
 
   const handleUpgradeBuilding: ContractRouteHandler<
     typeof routes.upgradeBuilding,
     ResolvedAuthSession
-  > = (_request, _reply, { auth, params }) =>
-    upgradeStationBuildingForPlayer(services, auth.playerId, {
-      buildingId: params.buildingId,
-    })
+  > = (_request, _reply, { auth, params, idempotency }) =>
+    upgradeStationBuildingForPlayer(
+      services,
+      auth.playerId,
+      { buildingId: params.buildingId },
+      idempotency,
+    )
 
   const session = requireSession(services)
   registerContractRoute(app, routes.getStation, handleStation, session)

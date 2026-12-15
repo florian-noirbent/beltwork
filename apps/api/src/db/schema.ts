@@ -6,10 +6,12 @@ import {
   check,
   index,
   integer,
+  json,
   jsonb,
   numeric,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -411,6 +413,50 @@ export const sessions = pgTable(
     uniqueIndex('sessions_session_token_unique_idx').on(table.sessionToken),
     index('sessions_player_id_idx').on(table.playerId),
     index('sessions_expires_revoked_idx').on(table.expiresAt, table.revokedAt),
+  ],
+)
+
+/**
+ * Longest idempotency key, in characters: `IDEMPOTENCY_KEY_MAX_LENGTH` of `@beltwork/contracts`,
+ * written out because Drizzle Kit loads this file without the workspace packages;
+ * `idempotency-keys.test.ts` checks that the two are equal.
+ */
+export const MAX_IDEMPOTENCY_KEY_LENGTH = 255
+
+/**
+ * The response of each idempotent command a player ran with an `Idempotency-Key` (roadmap item
+ * `P1-10`, `docs/route.md`). The row is written in the transaction of the command, under the
+ * station lock, so it exists exactly when the command committed; a refused command rolls it back
+ * with everything else. A row older than `IDEMPOTENCY_KEY_RETENTION_HOURS` is deleted by the
+ * world-scoped event `world.idempotency_keys.cleanup.v1`, which `created_at_idx` serves.
+ */
+export const idempotencyKeys = pgTable(
+  'idempotency_keys',
+  {
+    playerId: uuid('player_id')
+      .references(() => players.id, { onDelete: 'cascade' })
+      .notNull(),
+    /** The key the client sent, unique per player. */
+    key: text('key').notNull(),
+    /** The route of the command, as `"<METHOD> <path pattern>"`, for diagnostics. */
+    route: text('route').notNull(),
+    /** SHA-256 (hex) of the route and the parsed inputs of the request; see `http/idempotency.ts`. */
+    requestHash: text('request_hash').notNull(),
+    /**
+     * The `200` body sent for the command. `json`, not `jsonb`, so that the text is kept as
+     * written and a replay sends its keys in the same order.
+     */
+    responseBody: json('response_body').notNull(),
+    /** `effectiveAt` of the command (ADR-0003, section 2): the clock time of the request. */
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    primaryKey({ name: 'idempotency_keys_pkey', columns: [table.playerId, table.key] }),
+    index('idempotency_keys_created_at_idx').on(table.createdAt),
+    check(
+      'idempotency_keys_key_length_chk',
+      sql`char_length(${table.key}) between 1 and ${sql.raw(String(MAX_IDEMPOTENCY_KEY_LENGTH))}`,
+    ),
   ],
 )
 

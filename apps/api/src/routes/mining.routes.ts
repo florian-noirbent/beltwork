@@ -14,18 +14,24 @@ export function registerMiningRoutes(app: FastifyInstance, services: AppServices
   const handleStartMiningOperation: ContractRouteHandler<
     typeof routes.startOperation,
     ResolvedAuthSession
-  > = (_request, _reply, { auth, body }) =>
-    startMiningOperationForPlayer(services, auth.playerId, {
-      asteroidId: body.asteroid_id,
-    })
+  > = (_request, _reply, { auth, body, idempotency }) =>
+    startMiningOperationForPlayer(
+      services,
+      auth.playerId,
+      { asteroidId: body.asteroid_id },
+      idempotency,
+    )
 
   const handleRecallMiningOperation: ContractRouteHandler<
     typeof routes.recallOperation,
     ResolvedAuthSession
-  > = (_request, _reply, { auth, params }) =>
-    recallMiningOperationForPlayer(services, auth.playerId, {
-      operationId: params.operationId,
-    })
+  > = (_request, _reply, { auth, params, idempotency }) =>
+    recallMiningOperationForPlayer(
+      services,
+      auth.playerId,
+      { operationId: params.operationId },
+      idempotency,
+    )
 
   const session = requireSession(services)
   registerContractRoute(app, routes.startOperation, handleStartMiningOperation, session)

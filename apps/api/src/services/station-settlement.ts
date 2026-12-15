@@ -1,3 +1,4 @@
+import type { IdempotentSettleDeps } from '../application/idempotent-command.js'
 import type { SettleStationDeps } from '../application/settle-station.js'
 import type { Tx } from '../db/client.js'
 import type { AppServices } from '../types/api.js'
@@ -20,4 +21,15 @@ export function settleStationDeps(services: AppServices): SettleStationDeps<Tx> 
     observeSettle: ({ trigger, result, seconds }) =>
       services.metrics.stationSettleDuration.observe({ trigger, result }, seconds),
   }
+}
+
+/**
+ * The dependencies of a station command that takes an idempotency key
+ * (`settleStationOfPlayerIdempotently`): those of `settleStationDeps` and the key store.
+ *
+ * @param services App services.
+ * @returns The dependencies of the idempotent command use case.
+ */
+export function idempotentSettleDeps(services: AppServices): IdempotentSettleDeps<Tx> {
+  return { ...settleStationDeps(services), idempotencyKeys: services.idempotencyKeys }
 }
