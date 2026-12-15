@@ -1,7 +1,8 @@
 # Beltwork Game Config
 
 This folder holds the content data of Beltwork: resources, buildings, blueprints, asteroids, the
-map, the trading hubs, the starting kit of a station, and the prompts of the generated images.
+map, the trading hubs, the delivery contracts, the starting kit of a station, and the prompts of
+the generated images.
 
 Purpose:
 
@@ -35,8 +36,8 @@ Validation runs in two steps:
    (world bounds not empty, asteroid composition sums to 1, prerequisite format, hub stock and
    price bounds, every resource volume a whole number of cubic centimetres, every
    `consumes_per_sec` rate a whole number of thousandths of a unit, every power and heat value
-   zero or more, and `station_constraints.efficiency_floor` a whole number of thousandths above 0
-   and at most 1).
+   zero or more, `station_constraints.efficiency_floor` a whole number of thousandths above 0
+   and at most 1, and the contract values of `contracts.json`).
 2. Cross-file references, once every schema passes:
    - starting inventory, build costs, upkeep, blueprint inputs and outputs, and asteroid
      compositions name resources from `resources.json`;
@@ -85,6 +86,15 @@ Validation runs in two steps:
      whole-number positions of the world, so placement has room away from the hubs. The check
      bounds the positions in a disk by the area of the disk widened by half a grid cell diagonal
      (about 0.71), and adds the disks up without removing their overlaps;
+   - the issuing hubs of `contracts.json` are hubs of `hubs.json`, and every template names a
+     resource with the tag `advanced_component`;
+   - every contract template has a price range that holds a whole number of credits, and its
+     `seed_price_credits` lies in it;
+   - the smallest budget of every template buys enough units at its highest price for a whole
+     demand to lie in the target band;
+   - `min_trade_dock_level` is a level the Trade Dock can reach;
+   - the Trade Dock freighter is faster than the fastest cycler that the map and the edge margin
+     allow, so a freighter always meets the cycler;
    - icon ids and generated asset ids are unique across all files, and so are asset output paths.
 
 "Used by" below names what reads a field today. "Descriptive" means the field is validated and
@@ -334,6 +344,96 @@ trades carbon materials, conductors, polymer parts, coolant cells and rig kits n
 reference value. Each base price lies between 0.8 and 1.4 times the `base_value_credits` of its
 resource. The default elasticity is 1 and the default spread 0.1. The advanced components use a
 spread of 0.15.
+
+### `contracts.json`: delivery contracts and the Aldrin Cycler
+
+Every week Mars and the Moon each open public delivery contracts that pay credits for advanced
+components, and the goods go to the Aldrin Cycler, which crosses the map once a week on a random
+straight path between opposite sides ([ADR-0011](../docs/adr/0011-delivery-contracts.md), roadmap
+section 12, "Delivery contracts design"). This file holds the values of the weekly controller, the
+gate, the cycler, and per issuing hub the resources it requests. The file is validated and typed.
+Descriptive: no code reads it yet. `P6-16` creates the contract weeks and the contracts from it,
+and stores the values each contract and each cycler path was made with, so a change of the file
+applies to the contracts created after it and never to a running one.
+
+The controller values (ADR-0011, section 4), all whole numbers:
+
+- `min_price_permille` (500) and `max_price_permille` (2000): the lowest and the highest reward
+  per unit, in thousandths of the template's reference value, the `base_value_credits` of its
+  resource in `resources.json`. The range of 0.5 to 2 times the reference value was decided by the
+  owner. In credits it is `p_min = ceil(reference * min_price_permille / 1000)` to
+  `p_max = floor(reference * max_price_permille / 1000)` (`templatePriceRange`): 1,500 to 6,000
+  for `station_parts` and 1,200 to 4,800 for `rig_kits`. Both above zero, and the minimum at most
+  the maximum.
+- `target_fill_permille` (850): the part of the week after which a contract should be full. A
+  contract filled earlier is followed by a larger one that pays less per unit, one not filled by a
+  smaller one that pays more, and one filled in the last 15 percent of the week is repeated
+  unchanged. From 500 to 900: 500 is the owner's "most of the week", and 900 keeps the target band
+  a tenth of the week wide, so that a whole reward lies on target (`P6-15` found that the reward
+  swings around a much narrower band).
+- `max_step_permille` (1250): the largest factor, in thousandths, by which the reward may rise
+  from one week to the next. It falls by at most the reciprocal. Above 1000.
+- `min_daily_active_players` (1): the floor under the average number of daily active players, so
+  an empty world still gets a contract. At least 1.
+- `min_trade_dock_level` (3): the Trade Dock level from which a station may deliver, so contracts
+  stay late-game content (decision D30). A level the Trade Dock can reach.
+
+The cycler (ADR-0011, section 2):
+
+- `cycler.seed`: a text that is not empty. With a week's `opens_at` it seeds the random path of that
+  week, so the path of any week can be named in advance.
+- `cycler.edge_margin_permille` (100): the part at each end of a map side where the cycler neither
+  enters nor leaves, a whole number in `[0, 500)`. It keeps the path away from the corners.
+- The cycler has no speed and no path length in the config: a path is drawn between two opposite
+  sides of `world_bounds` (`map.json`) and flown in exactly one week. `cyclerPathExtremes` gives
+  the shortest and the longest path a map allows and the matching speeds: with the current map and
+  margin, 10,000 to about 12,806 units, so 0.99 to 1.27 units per minute. The Trade Dock freighter
+  flies at 300 units per minute (`buildings.json`), and a reference rule requires it to be faster
+  than the fastest cycler, so a freighter always meets it.
+
+The optional `sink_faucet_target` holds `min_permille` and `max_permille`, whole numbers above zero
+with the minimum at most the maximum: a target range for the weekly ratio of the ledger's sink
+entries to its faucet entries, in thousandths. The owner made it a
+config value on 2026-12-15 ([ADR-0008](../docs/adr/0008-currency-and-ledger.md), amendment). No rule
+enforces it: the economy harness (`P7-06`) and the final balance pass (`P8-08`) measure the ratio
+against it. The current file leaves it out, and the balancing pass (`P7-12`) decides whether to set
+one.
+
+`issuers[]` lists each issuing hub once: `hub_id`, a hub of `hubs.json` whose contract account pays
+the rewards, and `templates[]`, at least one. A template opens one contract every week, so each
+contract's predecessor is the contract of the week before of the same hub and resource. A hub lists
+a resource at most once; two hubs may request the same resource, and a hub does not have to trade a
+resource to request it. Each template has:
+
+- `resource_id`: a resource of `resources.json` with the tag `advanced_component` (the owner
+  decided that contracts request advanced materials).
+- `seed_price_credits`: the reward per unit of the template's first contract, in its price range.
+- `base_budget_credits`: the credits one contract can pay per daily active player (the owner's
+  "base value"). A contract's budget is `floor(base_budget_credits * active_player_days / 7)` and
+  its demand is the budget divided by the reward, rounded down. The smallest budget,
+  `base_budget_credits * min_daily_active_players`, must buy at least
+  `ceil(1000 / (1000 - target_fill_permille))` units at `p_max` (7 units with a target of 850), so
+  that the smallest contract has a whole demand in the target band (ADR-0011, section 4).
+
+The current values are working values for the balancing pass (`P7-12`). The Ares Freight Depot
+(Mars) requests `station_parts` and the Tranquility Relay (the Moon) `rig_kits`, each seeded at its
+reference value (3,000 and 2,400 credits). Each `base_budget_credits` makes the first contract's
+demand per daily active player about what one station with a mid-level assembler makes of that
+resource in a week: an assembler at level 5 of 10 runs at a speed of `1.1^4 = 1.4641`, and at an
+efficiency factor of 1 it completes 4,919 cycles of `assemble_station_parts` (9,838 units) or 5,903
+cycles of `assemble_rig_kits` (11,806 units) in a week, with its inputs always at hand. So
+`station_parts` has 29,500,000 credits (9,833 units at 3,000) and `rig_kits` 28,300,000 (11,791
+units at 2,400). This is a ceiling of what such a station makes: it ignores the mining and the
+refining of the inputs, and one assembler makes only one of the two at a time.
+
+The contracts of one week can therefore pay at most 57,800,000 credits per daily active player,
+the sum of every `base_budget_credits` (`weeklyBudgetPerDailyActivePlayer`, checked by a test), times
+the average number of daily active players of the week before, at least `min_daily_active_players`.
+
+The config package may not import the domain, so it computes the price range and the cycler's
+extremes with its own copies of the formulas, and `apps/api/src/game-config-contracts.test.ts`
+checks that they agree with `@beltwork/domain` (`contractPriceRange`, `cyclerPathFromRandom`) and
+that the real freighter meets the fastest cycler.
 
 ### `new-station.json`: starting kit of a new station
 

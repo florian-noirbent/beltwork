@@ -3833,7 +3833,28 @@ owner confirmed (D32, point 4).
   of sinks to faucets of the owner's answer of 2026-12-15 (section 4); the first values leave it
   out, and `P7-12` decides whether to set it. This item closes D27, D29, D30 and D31 as far as they
   are config.
-- **Files:** `gameconfig/contracts.json`, `packages/game-config`, `gameconfig/README.md`.
+- **As built:** the schema is `packages/game-config/src/schemas/contracts.ts`, and the file is
+  registered as `contracts` in the config registry, so the catalog types it and
+  `npm run config:validate` counts its templates. The issuing hubs are the list `issuers`, each
+  with `hub_id` and `templates`. Mars is the Ares Freight Depot (`ares_depot`), which requests
+  `station_parts`, and the Moon is the Tranquility Relay (`tranquility_relay`), which requests
+  `rig_kits`. `cycler.seed` is `aldrin-cycler-1`. A mid-level assembler is read as level 5 of 10
+  (a speed of 1.4641) at an efficiency factor of 1 with its inputs always at hand, which makes
+  9,838 `station_parts` or 11,806 `rig_kits` in a week, so `base_budget_credits` is 29,500,000 and
+  28,300,000 credits: 57,800,000 per daily active player and week in all. That is a ceiling of what
+  such a station makes, and `P7-12` revisits it. The functions are `templatePriceRange`,
+  `cyclerPathExtremes` (shortest and longest path, lowest and highest speed),
+  `minUnitsInTargetBand` and `weeklyBudgetPerDailyActivePlayer`, with the constant
+  `CONTRACT_WEEK_MS`. The checks that need one file are in the schema; those that need another
+  file are six reference rules: `contract-issuers-exist`, `contract-resources-exist`,
+  `contract-seed-prices-in-range` (which also reports a price range that holds no whole number of
+  credits, since the domain's `contractPriceRange` throws on one), `contract-budgets-fill-target-band`,
+  `contract-gate-is-trade-dock-level` and `freighter-outruns-cycler`. The config package may not
+  import the domain, so `apps/api/src/game-config-contracts.test.ts` checks that its price range,
+  its path extremes and its week agree with the domain, and that the real freighter meets the
+  fastest cycler from a corner. No code reads the file yet; `P6-16` does.
+- **Files:** `gameconfig/contracts.json`, `packages/game-config`, `gameconfig/README.md`,
+  `apps/api/src/game-config-contracts.test.ts`.
 - **Acceptance:** Schema and cross-reference tests: every `hub_id` exists in `hubs.json` and appears
   once; every `resource_id` exists and carries the tag `advanced_component`; a hub lists a resource
   at most once; all numbers are whole and, but for the margin, positive;
@@ -3849,8 +3870,9 @@ owner confirmed (D32, point 4).
   `min_trade_dock_level` is a level the Trade Dock has; `0 <= cycler.edge_margin_permille < 500`;
   `cycler.seed` is not empty; `sink_faucet_target` may be absent, and when present its
   `min_permille` is at most its `max_permille`. A test checks the freighter against the cycler: the
-  freighter speed of every Trade Dock level is greater than the highest speed a cycler can have on
-  the configured map, so that a meeting always exists (point 6). A test computes the budget of one week per daily active
+  freighter speed of the Trade Dock (one value for every level, `operational_rules.freighter`) is
+  greater than the highest speed a cycler can have on the configured map, so that a meeting always
+  exists (point 6). A test computes the budget of one week per daily active
   player from the config (the sum of `base_budget_credits`) and the README states it. The README
   documents the file, the controller and the cycler.
 - **Depends on:** P6-10b, P6-07. **Lane:** C.

@@ -87,7 +87,9 @@ documents that match the code matter as much as features.
   minutes. The web client has no factory panel yet (`P3-06`).
 
 Not built yet: the factory screens, trading with credits (trips, freighters, the Trade Dock),
-delivery contracts and the Aldrin Cycler. The roadmap plans each of them.
+delivery contracts and the Aldrin Cycler. The roadmap plans each of them. The config of the
+contracts and the cycler (`gameconfig/contracts.json`, `P6-14`) is validated at boot, and no code
+reads it yet.
 
 ## Identity and Authentication
 
