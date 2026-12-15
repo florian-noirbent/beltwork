@@ -6,6 +6,7 @@ import { mapRoutes } from './map.js'
 import { miningRoutes } from './mining.js'
 import type { RouteContract } from './route.js'
 import { stationRoutes } from './station.js'
+import { walletRoutes } from './wallet.js'
 
 /**
  * Every route of the API, grouped by area. The API registers its handlers from these contracts,
@@ -19,6 +20,7 @@ export const apiRoutes = {
   mining: miningRoutes,
   journal: journalRoutes,
   catalog: catalogRoutes,
+  wallet: walletRoutes,
 } as const satisfies Record<string, Record<string, RouteContract>>
 
 /** Name of a route in `apiRoutes`, as `<area>.<route>`, for example `station.getStation`. */

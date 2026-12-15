@@ -5,6 +5,7 @@
  * `@beltwork/contracts`.
  */
 import type { FastifyBaseLogger } from 'fastify'
+import type { Ledger, LedgerQueries } from '../application/ports/ledger.js'
 import type { StationRepository } from '../application/ports/station-repository.js'
 import type { Clock } from '../clock.js'
 import type { Database, Tx } from '../db/client.js'
@@ -47,8 +48,9 @@ export type AppLogger = Pick<FastifyBaseLogger, 'debug' | 'info' | 'warn' | 'err
 /**
  * Services shared by routes and the domain events agent. `catalog` and `miningDockRig` come from
  * `loadApiGameConfig`, called once at boot (see `ApiGameConfig`). `clock` is the only source of
- * the current time (see `Clock`). `stationRepository` reads and writes the station aggregate
- * inside a transaction of `db`; it is stateless, so one instance serves every request.
+ * the current time (see `Clock`). `stationRepository` reads and writes the station aggregate, and
+ * `ledger` the accounts and entries of the double-entry ledger, inside a transaction of `db`; both
+ * are stateless, so one instance serves every request.
  */
 export type AppServices = ApiGameConfig & {
   db: Database
@@ -56,6 +58,7 @@ export type AppServices = ApiGameConfig & {
   clock: Clock
   env: typeof env
   stationRepository: StationRepository<Tx>
+  ledger: Ledger<Tx> & LedgerQueries<Tx>
   /**
    * Resolves when the process may receive traffic. Throws `NotReadyError` with the reason
    * `GET /ready` reports, or any other error for `check_failed`.

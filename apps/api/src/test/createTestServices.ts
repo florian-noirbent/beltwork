@@ -1,5 +1,6 @@
 import { env } from '../config.js'
 import { db } from '../db/client.js'
+import { DrizzleLedger } from '../infra/ledger.js'
 import { DrizzleStationRepository } from '../infra/station.repository.js'
 import { createAppMetrics } from '../observability/app-metrics.js'
 import { buildGameDomainEventHandlerRegistry } from '../services/domain-events/game-domain-event-registry.js'
@@ -14,7 +15,7 @@ import { createTestLogger } from './testLogger.js'
  *
  * Defaults: the shared test database client, the parsed env, a mock logger
  * (`createTestLogger`), a test clock standing at `TEST_CLOCK_START` (`createTestClock`), the Drizzle
- * station repository with the API's upgrade duration, a
+ * station repository with the API's upgrade duration, the Drizzle ledger, a
  * readiness check that passes, a Google verifier that rejects every token, fresh metrics without a
  * pool gauge, the repository's game config, and the game domain event registry.
  *
@@ -30,6 +31,7 @@ export function createTestServices(overrides: Partial<AppServices> = {}): AppSer
     stationRepository: new DrizzleStationRepository({
       upgradeDurationMs: BUILDING_UPGRADE_DURATION_MS,
     }),
+    ledger: new DrizzleLedger(),
     checkReadiness: () => Promise.resolve(),
     verifyGoogleIdToken: () => Promise.reject(new Error('invalid_google_token')),
     metrics: createAppMetrics(),

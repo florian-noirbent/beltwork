@@ -1,3 +1,4 @@
+import type { AccountKind, LedgerEntryKind } from '@beltwork/domain'
 import { sql } from 'drizzle-orm'
 import {
   bigint,
@@ -27,6 +28,33 @@ export const journalImportanceEnum = pgEnum('journal_importance', ['info', 'impo
  * none.
  */
 export const domainEventScopeTypeEnum = pgEnum('domain_event_scope_type', ['station', 'world'])
+
+/**
+ * Kind of a ledger account (ADR-0008, section 2): the values of `ACCOUNT_KINDS` of
+ * `@beltwork/domain`, in its order. They are written out because Drizzle Kit loads this file
+ * without the workspace packages; `ledger.test.ts` checks that the lists are equal.
+ */
+export const accountKindEnum = pgEnum('account_kind', [
+  'wallet',
+  'transit',
+  'hub',
+  'contract',
+  'treasury',
+] as const satisfies readonly AccountKind[])
+
+/**
+ * Kind of a ledger entry (ADR-0008, section 4): the values of `LEDGER_ENTRY_KINDS` of
+ * `@beltwork/domain`, written out like `account_kind`. Its tag (faucet, sink or transfer) is a
+ * constant of the domain and is not stored.
+ */
+export const ledgerEntryKindEnum = pgEnum('ledger_entry_kind', [
+  'starting_grant',
+  'hub_sale',
+  'contract_reward',
+  'hub_purchase',
+  'commission',
+  'transit_release',
+] as const satisfies readonly LedgerEntryKind[])
 
 /**
  * Player accounts and profile credentials.
@@ -408,5 +436,92 @@ export const playerIdentities = pgTable(
       table.providerUserId,
     ),
     index('player_identities_player_id_idx').on(table.playerId),
+  ],
+)
+
+/**
+ * Largest absolute balance or entry amount, in credits: `Number.MAX_SAFE_INTEGER`, so that the API
+ * reads every `bigint` amount of the ledger as an exact JavaScript number (ADR-0004, ADR-0008).
+ */
+export const MAX_CREDIT_AMOUNT = Number.MAX_SAFE_INTEGER
+
+const maxCreditAmount = sql.raw(String(MAX_CREDIT_AMOUNT))
+
+/**
+ * Ledger accounts (ADR-0008, section 2): one row per balance. A player has a `wallet` and a
+ * `transit` account, created with their station. The world bootstrap creates the `treasury`;
+ * roadmap items `P6-12` and `P6-16` add the `hub` and `contract` accounts. The balance is the sum of
+ * the account's `ledger_entries`, updated in the transaction that posts them (`infra/ledger.ts`).
+ */
+export const accounts = pgTable(
+  'accounts',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    kind: accountKindEnum('kind').notNull(),
+    /**
+     * Owner of a `wallet` or `transit` account; `null` for a system account. Deleting the player
+     * sets it to `null` and keeps the account, its balance and its entries, so the ledger stays
+     * whole.
+     */
+    playerId: uuid('player_id').references(() => players.id, { onDelete: 'set null' }),
+    /** Credits, a whole number. Only a system account may go below zero. */
+    balance: bigint('balance', { mode: 'number' }).default(0).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('accounts_player_kind_unique_idx')
+      .on(table.playerId, table.kind)
+      .where(sql`${table.playerId} is not null`),
+    uniqueIndex('accounts_treasury_unique_idx')
+      .on(table.kind)
+      .where(sql`${table.kind} = 'treasury'`),
+    check(
+      'accounts_system_account_has_no_player_chk',
+      sql`${table.kind} in ('wallet', 'transit') or ${table.playerId} is null`,
+    ),
+    check(
+      'accounts_balance_non_negative_chk',
+      sql`${table.balance} >= 0 or ${table.kind} in ('hub', 'contract', 'treasury')`,
+    ),
+    check(
+      'accounts_balance_safe_integer_chk',
+      sql`${table.balance} between -${maxCreditAmount} and ${maxCreditAmount}`,
+    ),
+  ],
+)
+
+/**
+ * The double-entry ledger (ADR-0008, section 3): one row per posting, append-only. Every movement of
+ * credits is two rows of one kind, a negative one on the account the credits leave and a positive
+ * one on the account they reach, and the rows of one `transaction_id` sum to zero. Two triggers of
+ * migration `0011_wallet_ledger` enforce both rules: `ledger_entries_append_only` refuses any
+ * `UPDATE` or `DELETE`, and the deferred constraint trigger `ledger_entries_balanced_transaction`
+ * refuses, at commit, a transaction whose rows do not sum to zero.
+ */
+export const ledgerEntries = pgTable(
+  'ledger_entries',
+  {
+    /** Order of insertion; the id of an entry in the wallet routes. */
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    /** The ledger transaction: every row written for one cause. */
+    transactionId: uuid('transaction_id').notNull(),
+    accountId: uuid('account_id')
+      .references(() => accounts.id)
+      .notNull(),
+    kind: ledgerEntryKindEnum('kind').notNull(),
+    /** Signed credits, never zero. */
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+    /** `effectiveAt` of the command or settle that wrote the entry (ADR-0003, section 2). */
+    effectiveAt: timestamp('effective_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('ledger_entries_transaction_id_idx').on(table.transactionId),
+    index('ledger_entries_account_effective_idx').on(table.accountId, table.effectiveAt, table.id),
+    index('ledger_entries_effective_at_idx').on(table.effectiveAt),
+    check(
+      'ledger_entries_amount_chk',
+      sql`${table.amount} <> 0 and ${table.amount} between -${maxCreditAmount} and ${maxCreditAmount}`,
+    ),
   ],
 )

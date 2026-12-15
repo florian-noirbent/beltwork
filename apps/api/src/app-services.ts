@@ -2,6 +2,7 @@ import { systemClock } from './clock.js'
 import { env } from './config.js'
 import { db, pool } from './db/client.js'
 import { createDatabaseReadinessCheck } from './db/readiness.js'
+import { DrizzleLedger } from './infra/ledger.js'
 import { DrizzleStationRepository } from './infra/station.repository.js'
 import { createAppMetrics } from './observability/app-metrics.js'
 import { buildGameDomainEventHandlerRegistry } from './services/domain-events/game-domain-event-registry.js'
@@ -30,6 +31,7 @@ export function createAppServices(options: BuildServerOptions, logger: AppLogger
     stationRepository: new DrizzleStationRepository({
       upgradeDurationMs: BUILDING_UPGRADE_DURATION_MS,
     }),
+    ledger: new DrizzleLedger(),
     checkReadiness: options.checkReadiness ?? createDatabaseReadinessCheck(pool),
     metrics: createAppMetrics({
       pool,

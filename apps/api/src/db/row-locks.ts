@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import type { Tx } from './client.js'
-import { asteroid, domainEvents, miningOperations, stations } from './schema.js'
+import { accounts, asteroid, domainEvents, miningOperations, stations } from './schema.js'
 
 /**
  * Row locks of the simulation, in one place so the lock mode and the lock order of ADR-0003 are
@@ -18,11 +18,14 @@ import { asteroid, domainEvents, miningOperations, stations } from './schema.js'
  * 1. the station row (`withStationLock`), at most one per transaction;
  * 2. `domain_events` rows of that station (`claimDomainEventRow`);
  * 3. mining operation rows (`lockMiningOperationRow`);
- * 4. asteroid rows (`lockAsteroidRow`).
+ * 4. asteroid rows (`lockAsteroidRow`);
+ * 5. the row of a trading hub or of a contract week (roadmap Phase 6, not built yet);
+ * 6. ledger account rows (`lockLedgerAccountRows`), in ascending id.
  *
  * The station lock covers every row the station owns: its buildings, inventory, mining
- * operations, events and journal entries. A transaction writes those rows only while it holds the
- * station lock, and may write them at any point once it does.
+ * operations, events and journal entries, and its player's wallet and transit accounts. A
+ * transaction writes those rows only while it holds the station lock, and may write them at any
+ * point once it does.
  */
 
 /**
@@ -166,4 +169,49 @@ export async function lockAsteroidRow(tx: Tx, asteroidId: string): Promise<boole
     .for('no key update')
 
   return lockedRows.length > 0
+}
+
+/** The columns of a locked `accounts` row that the ledger needs. */
+export type LockedLedgerAccountRow = {
+  id: string
+  kind: (typeof accounts.$inferSelect)['kind']
+  playerId: string | null
+  balance: number
+}
+
+/**
+ * Locks ledger account rows, one statement per account, in ascending id (ADR-0003, section 5, step
+ * 6), and reads them. Two transactions that post to the same system accounts therefore take them in
+ * the same order and cannot deadlock on them.
+ *
+ * Only the system accounts (`hub`, `contract`, `treasury`) can be contended. A player's wallet and
+ * transit accounts are covered by the lock of the player's station, so locking them here never
+ * waits; the ledger locks them anyway, with the rest, so that it reads their balance under a lock.
+ * Call it after every other lock of the transaction.
+ *
+ * @param tx Transaction that posts to the accounts.
+ * @param accountIds Accounts to lock, in any order, without duplicates.
+ * @returns The locked rows, in ascending id. An id with no row is left out.
+ */
+export async function lockLedgerAccountRows(
+  tx: Tx,
+  accountIds: readonly string[],
+): Promise<LockedLedgerAccountRow[]> {
+  const lockedRows: LockedLedgerAccountRow[] = []
+  for (const accountId of [...accountIds].sort()) {
+    const [row] = await tx
+      .select({
+        id: accounts.id,
+        kind: accounts.kind,
+        playerId: accounts.playerId,
+        balance: accounts.balance,
+      })
+      .from(accounts)
+      .where(eq(accounts.id, accountId))
+      .for('no key update')
+    if (row) {
+      lockedRows.push(row)
+    }
+  }
+  return lockedRows
 }
