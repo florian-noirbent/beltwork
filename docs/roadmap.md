@@ -1324,7 +1324,7 @@ sink, it needs only the kernel, and `buildings.json` already carries the numbers
 | ---- | ------------------- | -------------------------------------- |
 | A    | P2-01               | Pure domain. Start at once.            |
 | B    | P2-02, P2-03, P2-04 | Sequential. P2-02 has the migration.   |
-| C    | P2-05, P2-06        | After P2-04. API and web in parallel.  |
+| C    | P2-05, P2-06, P2-08 | After P2-04. API and web in parallel.  |
 | D    | P2-07               | Config and scenario test. After P2-03. |
 
 ### P2-01 Construction rules in the domain
@@ -1488,6 +1488,26 @@ level + 1)` later. It reads the definitions of every building of the catalog, so
 - **Scope:** `EmptySlotPanel` and `BuildingPanelShell` show cost per resource with owned amounts,
   duration, unmet prerequisites, next-level effect, countdown and cancel. The canvas shows a
   distinct state for buildings under construction.
+- **As built:** the web view models carry the snapshot's construction data: each buildable entry
+  its `cost`, `durationSec` and `unmetPrerequisites`, each building its `nextLevel`
+  (`snapshotMapping.ts`, `types/app.ts`). `pages/station/panels/construction/` holds the pure
+  helpers (`constructionOrder.ts`: cost lines with owned amounts, the blockers of one level in the
+  order the API checks them, the progress of a running job, duration format) and the components:
+  the shared `CostList`, `ConstructionRequirements`, `BuildableBuildingCard` (one per buildable
+  entry in `EmptySlotPanel`), `ConstructionProgress` (progress bar and countdown, ticked by the new
+  `useNowMs` hook) and `BuildingConstructionSection`, which `BuildingPanelShell` shows in place of
+  its old upgrade button. A build or upgrade button is enabled only when no prerequisite is
+  unmet, no construction job runs (D4) and the station holds the cost. A refusal (`409`) shows the
+  sentence of its code (`constructionErrors.ts`) and reloads the station snapshot, since it
+  carries only the code. The canvas draws a building under construction faded inside a dashed
+  amber outline with an amber progress bar. `CatalogIcon` (`components/catalog/`) replaces a
+  missing icon by its family's fallback. The due-event refresh of `useStationState` also waits for
+  constructions, and its known defect is fixed: a past finish time that a reload already ran for
+  is retried after one second instead of at once (`dueEventRefreshDelayMs`). Two parts of the
+  scope are not built. The cancel button: the cancel command of `P2-05` was built in parallel, so
+  the button is the follow-up item `P2-08`. The next-level effect: the snapshot carries no effect
+  of a level yet, so the panels name only the level (`Next level: 1 -> 2`); `P4-06` gives the
+  snapshot the station's figures and shows the effect of the next level in the panels.
 - **Files:** `apps/web/src/pages/station/panels/*`, `render/stationScene.ts`,
   `hooks/useStationState.ts`, a shared `CostList` component.
 - **Acceptance:** Component tests for affordable, unaffordable, blocked and in-progress states.
@@ -1546,6 +1566,23 @@ level + 1)` later. It reads the definitions of every building of the catalog, so
   route test shows a new station can launch a rig at once. `gameconfig/README.md` documents the
   file.
 - **Depends on:** P2-03, P1-02. **Lane:** D.
+
+### P2-08 Cancel button in the construction panels
+
+- **Scope:** Follow-up of `P2-06`, which was built in parallel with the cancel command of `P2-05`
+  and so left the button out. `ConstructionProgress` (the running construction or upgrade in
+  `BuildingPanelShell`) gains a cancel button that sends `PATCH ... { "action": "cancel" }` for
+  the building and applies the snapshot the API answers. It says that the full cost comes back. A
+  cancelled construction frees its slot, so the page then shows the empty slot's panel. A refusal
+  (`409`, the job completed in the meantime) shows the sentence of its code and reloads the
+  station snapshot, like the build and upgrade refusals (`constructionErrors.ts`).
+- **Files:** `apps/web/src/features/station/api.ts`, `hooks/useStationState.ts`,
+  `pages/station/StationHomePage.tsx`, `pages/station/panels/construction/*`.
+- **Acceptance:** Component tests: the button shows only while a construction or an upgrade runs,
+  a click sends the cancel for that building, a refusal shows its sentence and reloads the
+  snapshot, and the panel of a cancelled construction closes or shows the empty slot.
+  `docs/web_architecture.md` section 11.2 updated.
+- **Depends on:** P2-05, P2-06. **Lane:** C.
 
 ## 9. Phase 3: Production Chain
 

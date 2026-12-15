@@ -71,6 +71,8 @@ Hooks are the main unit of behavior:
 - `useSessionProfileState`: auth session lifecycle and account settings actions
 - `useStationState`: station/map snapshot loading, action handlers, selection state
 - `useAuthSession`, `useStation`, `useJournalNotifications`: safe context accessors
+- `useNowMs`: the current time, re-read at a fixed interval while a component shows a live
+  countdown (the construction countdown of section 11.2)
 
 ### 4.3 Context Providers
 
@@ -385,15 +387,16 @@ Important behavior:
 - Station actions (build, upgrade, start and recall mining) apply the station snapshot the API
   answers. The asteroid scan is called by the asteroid panel, which then calls
   `refreshMapSnapshot`.
-- Due-event refresh: an effect waits for the earliest building `upgradeFinishAt` or mining
-  `phaseFinishAt`, then reloads the station and map snapshots. A reload that fails is retried
-  one second later. A reload that succeeds stores new `buildings` and `activeMiningOperations`
-  arrays, which restarts the effect from the finish times of the new snapshot.
-- Known defect of the due-event refresh: when the new snapshot still holds a finish time that is
-  past (the API has not applied the event yet, or the browser clock is ahead of the server), the
-  restarted effect waits 0 ms, so the reloads follow each other with no delay, one pair of
-  requests per round trip, until the snapshot no longer holds that time. The one-second retry
-  does not apply to this case.
+- Due-event refresh: an effect waits for the earliest `upgradeFinishAt` of a building that is
+  constructing or upgrading, or `phaseFinishAt` of a mining operation, then reloads the station
+  and map snapshots. A reload that fails is retried one second later. A reload that succeeds
+  stores new `buildings` and `activeMiningOperations` arrays, which restarts the effect from the
+  finish times of the new snapshot.
+- A finish time that is already past is reloaded at once the first time only. The hook remembers
+  the finish time its last due-event reload ran for, and when the new snapshot still holds that
+  time or an earlier one (the API has not applied the event yet, or the browser clock is ahead of
+  the server), the restarted effect waits the one-second retry delay instead, so the reloads never
+  follow each other with no pause (`dueEventRefreshDelayMs`).
 - Live progress tick: while any mining operation is active, updates `uiNowMs` every 250 ms, so the
   mining cards and map overlays advance between snapshots
 - Increments a shared refresh revision after successful shell refreshes, due-event refreshes, and successful station actions
@@ -440,9 +443,15 @@ Core responsibilities:
 - Builds slot entities from fixed layout + `buildings[].slotIndex`
 - Camera through `useCanvasCamera`: starts centred at the scale where the station image covers
   the canvas, with clamped pan/zoom over it
-- Redraws the canvas every 250 ms while a building upgrades, so its progress bar advances; each
-  draw computes the progress for the time of that draw, between the building's `upgradeStartedAt`
-  and `upgradeFinishAt`
+- Redraws the canvas every 250 ms while a building is constructing or upgrading, so its progress
+  bar advances; each draw computes the progress for the time of that draw, between the building's
+  `upgradeStartedAt` and `upgradeFinishAt`. A building under construction is drawn apart from a
+  built one: its icon faded and desaturated inside a dashed amber outline, with an amber progress
+  bar (an upgrade has a blue one)
+- Shows why a build or an upgrade failed, in an alert over the canvas and in the open panel
+  (section 11.2). After a refusal (`409`) it reloads the
+  station snapshot, since the refusal carries only its code and the panel reads the details from
+  the snapshot
 - Slot hover/select hit detection
 - Build, upgrade and mining recall action dispatch (the mining docks panel lists the active
   operations)
@@ -479,6 +488,10 @@ would get at an asteroid: the docks' rate of the station snapshot (`docksMiningR
 times the asteroid's yield multiplier, rounded to the millionth as the server rounds it
 (roadmap item `P5-02`). The asteroid panel shows it under the yield multiplier of a scanned
 asteroid, so the player sees the rate the launch will store.
+
+`components/catalog/CatalogIcon.tsx` renders the icon of a catalog entry and replaces an icon that
+fails to load, once, by the fallback icon of its family (`iconFallbackPaths`). The construction
+panels use it for building and resource icons.
 
 ## 11. Renderer + Panel Pattern
 
@@ -536,6 +549,40 @@ graph LR
 carries the `presentation` of its building type (name and icon path, from the catalog), so the
 canvas draws the catalog icon and `BuildingPanelShell` titles every building panel with the
 catalog name (`BuildingPanelData.buildingName`); panels do not hard-code their title.
+
+### Construction panels
+
+`pages/station/panels/construction/` holds what the station panels show about construction. It
+reads only the station snapshot: each buildable entry and each building's `nextLevel` carry the
+cost, duration and unmet prerequisites the API computed (`docs/route.md`).
+
+- `EmptySlotPanel` lists one `BuildableBuildingCard` per buildable building: its catalog name and
+  icon, its cost, duration and blockers (`ConstructionRequirements`), and its build button.
+- `BuildingPanelShell` ends every building panel with `BuildingConstructionSection`. While the
+  building is constructing or upgrading, it shows `ConstructionProgress`: the level being reached,
+  a progress bar and a countdown that advances four times a second (`useNowMs`), then
+  `Finishing...` until the reload at the finish time applies it. At the maximum level
+  (`nextLevel` is `null`) it says so. Otherwise it shows the next level with its cost, duration
+  and blockers, and the upgrade button.
+- `CostList` is the shared cost component: each resource of a cost with its catalog name and icon,
+  the units the station holds and the units it takes, and the units missing on a line the station
+  cannot pay.
+- `constructionOrder.ts` holds the pure helpers. `assessConstructionOrder` lists the blockers of
+  one level in the order the API checks them: unmet prerequisites, a busy construction queue (a
+  building that is constructing or upgrading, since the API runs one job at a time, decision D4),
+  and missing resources. A build or upgrade button is enabled only when there is none and no
+  station action is pending. The queue and the affordability are read from the last snapshot,
+  which can be behind the server (the reactor burns water between snapshots), so the API may
+  still refuse an order the panel allows.
+- `constructionErrors.ts` gives the sentence of each refusal code of the build and upgrade routes
+  (`insufficient_resources`, `prerequisite_not_met`, `construction_queue_full`,
+  `max_level_reached`, `building_under_construction`, `building_already_upgrading`,
+  `slot_occupied`, `building_type_already_exists`) and a generic sentence for any other failure.
+  The panels show the message of the last failed action.
+
+No button cancels a running construction or upgrade yet: the cancel command is the roadmap item
+`P2-05` and its button the follow-up item `P2-08`. The panels do not show the effect of the next
+level either: the snapshot carries none until `P4-06`.
 
 ## 12. Data Flow: API to UI
 
@@ -644,6 +691,9 @@ Typed test doubles live in `src/test/fixtures/`:
 - `stationContext.ts` builds a complete `StationContextValue` (`buildStationContextValue(overrides)`)
   with spies for every action, so component tests do not use `any` and break at compile time when
   the context shape changes.
+- `stationRows.ts` builds station view models from contract bodies mapped with
+  `toStationSnapshot` (`buildBuildingRow`, `buildBuildableBuildingRow`), and the context of the
+  station panels (`buildStationPanelContext(overrides)`) with spies for every action.
 - `canvasContext.ts` builds the 2D canvas context double (`createCanvasContextDouble()`) used by
   `setup.ts` and by the canvas drawing tests. It returns the context and its typed spies, so tests
   assert on what was drawn without casting. Page tests call `captureCanvasDrawing()` to make every

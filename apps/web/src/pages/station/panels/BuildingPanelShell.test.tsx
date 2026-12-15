@@ -1,81 +1,202 @@
-import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import type { StationBuilding } from '@beltwork/contracts'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CatalogTestProvider } from '../../../test/fixtures/CatalogTestProvider'
+import { fixtureId } from '../../../test/fixtures/apiResponses'
+import { buildBuildingRow, buildStationPanelContext } from '../../../test/fixtures/stationRows'
 import { BuildingPanelShell } from './BuildingPanelShell'
 import type { StationPanelContext } from './types'
 
-function createContext(overrides: Partial<StationPanelContext> = {}): StationPanelContext {
-  return {
-    inventory: [],
-    buildableBuildings: [],
-    miningRigCapacity: 1,
-    activeMiningOperations: [],
-    uiNowMs: Date.now(),
-    isActionPending: false,
-    actionError: null,
-    onBuildBuilding: vi.fn(async () => {}),
-    onUpgradeBuilding: vi.fn(async () => {}),
-    onRecallMiningOperation: vi.fn(async () => {}),
-    onGoToMap: vi.fn(),
-    ...overrides,
-  }
+const NEXT_LEVEL = {
+  level: 2,
+  cost: [
+    { resource_key: 'metals', amount: 128 },
+    { resource_key: 'conductors', amount: 48 },
+  ],
+  duration_sec: 261,
+  unmet_prerequisites: [],
 }
 
-describe('BuildingPanelShell', () => {
-  it('titles the panel with the building name it is given', () => {
-    render(
+function renderShell(
+  building: Partial<StationBuilding>,
+  context: StationPanelContext = buildStationPanelContext(),
+  buildingName = 'Refinery',
+) {
+  const row = buildBuildingRow({ building_type: 'refinery', ...building })
+  return render(
+    <CatalogTestProvider>
       <BuildingPanelShell
         placeholder="Placeholder"
         data={{
-          buildingId: 'building-1',
-          buildingName: 'Survey Array',
-          slotIndex: 1,
-          level: 2,
-          status: 'idle',
+          buildingId: row.id,
+          buildingName,
+          slotIndex: row.slotIndex,
+          level: row.level,
+          status: row.status,
+          upgradeStartedAt: row.upgradeStartedAt,
+          upgradeFinishAt: row.upgradeFinishAt,
+          nextLevel: row.nextLevel,
         }}
-        context={createContext()}
-      />,
-    )
+        context={context}
+      />
+    </CatalogTestProvider>,
+  )
+}
+
+function costLine(name: string) {
+  const cost = screen.getByRole('list', { name: 'Cost' })
+  const line = within(cost)
+    .getAllByRole('listitem')
+    .find((item) => item.textContent?.includes(name))
+  if (!line) {
+    throw new Error(`cost_line_not_found: ${name}`)
+  }
+  return line
+}
+
+describe('BuildingPanelShell', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('titles the panel with the building name it is given', () => {
+    renderShell({}, buildStationPanelContext(), 'Survey Array')
 
     expect(screen.getByRole('heading', { name: 'Survey Array' })).toBeInTheDocument()
   })
 
-  it('disables upgrade action when building is already upgrading', () => {
-    render(
-      <BuildingPanelShell
-        placeholder="Placeholder"
-        data={{
-          buildingId: 'building-1',
-          buildingName: 'Refinery',
-          slotIndex: 1,
-          level: 1,
-          status: 'upgrading',
-        }}
-        context={createContext()}
-      />,
+  it('shows an affordable next level with owned amounts and duration, and upgrades on click', () => {
+    const onUpgradeBuilding = vi.fn(async () => {})
+    renderShell(
+      { next_level: NEXT_LEVEL },
+      buildStationPanelContext({
+        inventory: [
+          { resourceKey: 'metals', amount: 500 },
+          { resourceKey: 'conductors', amount: 48 },
+        ],
+        onUpgradeBuilding,
+      }),
     )
 
-    const button = screen.getByRole('button', { name: /upgrading/i })
-    expect(button).toBeDisabled()
+    expect(screen.getByText('Next level: 1 -> 2')).toBeInTheDocument()
+    expect(costLine('Metals')).toHaveTextContent('500 / 128')
+    expect(costLine('Metals')).toHaveAttribute('data-affordable', 'true')
+    expect(costLine('Conductors')).toHaveTextContent('48 / 48')
+    expect(screen.getByText('4m 21s')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Upgrade to level 2' }))
+    expect(onUpgradeBuilding).toHaveBeenCalledWith(fixtureId(201))
   })
 
-  it('triggers upgrade callback when building is idle', () => {
-    const onUpgradeBuilding = vi.fn(async () => {})
-
-    render(
-      <BuildingPanelShell
-        placeholder="Placeholder"
-        data={{
-          buildingId: 'building-1',
-          buildingName: 'Refinery',
-          slotIndex: 1,
-          level: 1,
-          status: 'idle',
-        }}
-        context={createContext({ onUpgradeBuilding })}
-      />,
+  it('marks the missing resources and disables the upgrade when the station cannot pay', () => {
+    renderShell(
+      { next_level: NEXT_LEVEL },
+      buildStationPanelContext({ inventory: [{ resourceKey: 'metals', amount: 100 }] }),
     )
 
-    fireEvent.click(screen.getByRole('button', { name: /^upgrade$/i }))
-    expect(onUpgradeBuilding).toHaveBeenCalledWith('building-1')
+    expect(costLine('Metals')).toHaveTextContent('100 / 128 (28 missing)')
+    expect(costLine('Metals')).toHaveAttribute('data-affordable', 'false')
+    expect(costLine('Conductors')).toHaveTextContent('0 / 48 (48 missing)')
+    expect(screen.getByText('Not enough resources.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Upgrade to level 2' })).toBeDisabled()
+  })
+
+  it('lists unmet prerequisites by catalog name and disables the upgrade', () => {
+    renderShell(
+      {
+        next_level: {
+          ...NEXT_LEVEL,
+          cost: [],
+          unmet_prerequisites: [{ building_type: 'life_support', level: 2, current_level: 1 }],
+        },
+      },
+      buildStationPanelContext(),
+    )
+
+    const prerequisites = screen.getByRole('list', { name: 'Unmet prerequisites' })
+    expect(prerequisites).toHaveTextContent('Life Support level 2 (current: 1)')
+    expect(screen.getByRole('button', { name: 'Upgrade to level 2' })).toBeDisabled()
+  })
+
+  it('disables the upgrade while another building uses the construction queue', () => {
+    const upgradingStorage = buildBuildingRow({
+      id: fixtureId(202),
+      building_type: 'storage',
+      status: 'upgrading',
+      upgrade_started_at: '2026-03-12T17:00:00.000Z',
+      upgrade_finish_at: '2026-03-12T17:05:00.000Z',
+      slot_index: 2,
+    })
+    renderShell(
+      { next_level: { ...NEXT_LEVEL, cost: [] } },
+      buildStationPanelContext({ buildings: [upgradingStorage] }),
+    )
+
+    expect(screen.getByText('Construction queue busy: Storage is upgrading.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Upgrade to level 2' })).toBeDisabled()
+  })
+
+  it('shows the running upgrade with a live countdown instead of the upgrade action', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-03-12T17:01:00.000Z'))
+    renderShell({
+      status: 'upgrading',
+      upgrade_started_at: '2026-03-12T17:00:00.000Z',
+      upgrade_finish_at: '2026-03-12T17:04:00.000Z',
+      next_level: NEXT_LEVEL,
+    })
+
+    expect(screen.getByText('Status: Upgrading')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'Upgrading to level 2' })).toHaveAttribute(
+      'aria-valuenow',
+      '25',
+    )
+    expect(screen.getByText('Time left: 3m 00s')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /upgrade/i })).not.toBeInTheDocument()
+
+    act(() => {
+      vi.advanceTimersByTime(60_000)
+    })
+    expect(screen.getByText('Time left: 2m 00s')).toBeInTheDocument()
+
+    act(() => {
+      vi.advanceTimersByTime(120_000)
+    })
+    expect(screen.getByText('Finishing...')).toBeInTheDocument()
+  })
+
+  it('shows a building under construction as such', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-03-12T17:00:30.000Z'))
+    renderShell({
+      level: 0,
+      status: 'constructing',
+      upgrade_started_at: '2026-03-12T17:00:00.000Z',
+      upgrade_finish_at: '2026-03-12T17:01:00.000Z',
+      next_level: { ...NEXT_LEVEL, level: 1 },
+    })
+
+    expect(screen.getByText('Status: Under construction')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'Under construction' })).toHaveAttribute(
+      'aria-valuenow',
+      '50',
+    )
+    expect(screen.getByText('Time left: 30s')).toBeInTheDocument()
+  })
+
+  it('says the maximum level is reached when there is no next level', () => {
+    renderShell({ level: 10, next_level: null })
+
+    expect(screen.getByText('Maximum level reached.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /upgrade/i })).not.toBeInTheDocument()
+  })
+
+  it('disables the upgrade while a station action is pending', () => {
+    renderShell(
+      { next_level: { ...NEXT_LEVEL, cost: [] } },
+      buildStationPanelContext({ isActionPending: true }),
+    )
+
+    expect(screen.getByRole('button', { name: 'Upgrading...' })).toBeDisabled()
   })
 })

@@ -53,6 +53,7 @@ export function createCanvasContextDouble(): {
     filter: 'none',
     shadowColor: '',
     shadowBlur: 0,
+    globalAlpha: 1,
   }
 
   // The double implements the members the app uses; the assertion covers the rest of the type.

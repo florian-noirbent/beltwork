@@ -131,7 +131,10 @@ Implemented building panel coverage:
 Panel actions:
 
 - `Upgrade` on building panels (takes the cost and the time of the next level; the canvas draws
-  its progress from the start and the finish). The panels do not show the cost yet (`P2-06`).
+  its progress from the start and the finish). The panel shows the cost with the owned amounts,
+  the duration and the unmet prerequisites of the next level, and enables the button only when
+  nothing blocks the order; while the job runs it shows a countdown instead
+  (`docs/web_architecture.md` section 11.2).
 - `Go to Map` on scanner/mining docks panels.
 - Mining docks panel lists the active mining operations, with their live progress and a recall
   action, and shows the used and total rigs.
@@ -172,10 +175,10 @@ State is managed through `StationProvider` / `useStationState`:
 - Map snapshot (`/v1/map`) drives map entities and bounds.
 - Station mutations (build, upgrade, start mining, recall mining) replace the station state with
   the snapshot the API answers. A scan refreshes the map snapshot.
-- When a building upgrade or a mining phase reaches its finish time, the hook reloads the station
-  and map snapshots, and keeps reloading while that finish time is past and still in the snapshot.
-  These reloads follow each other with no delay (known defect, `docs/web_architecture.md`
-  section 8.2).
+- When a building construction or upgrade or a mining phase reaches its finish time, the hook
+  reloads the station and map snapshots, and keeps reloading while that finish time is past and
+  still in the snapshot. The first reload for a past finish time runs at once and the next ones
+  wait one second each (`docs/web_architecture.md` section 8.2).
 - While a mining operation is active, a 250 ms tick (`uiNowMs`) advances its displayed progress.
 - Successful shell refreshes, due-event refreshes, and station actions increment a shared refresh revision.
 - Shell-wide completion banners poll the journal endpoint after those refreshes and show new journal entries for 8 seconds.
