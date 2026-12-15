@@ -183,6 +183,9 @@ Credits enter the game through a small starting grant, sales to hubs and planeta
 Credits leave the game through:
 
 - the bid/ask spread and the sales commission at hubs. The Trade Dock lowers the commission, but never below a floor of a few percent;
+
+  > **D22, open.** The roadmap lowers the commission with the Trade Dock level and lists a floor under the commission as possible and not planned (roadmap section 15, "Further credit sinks"). The floor is a question for the owner: it stays in this document until the owner settles it.
+
 - a few hub-exclusive goods, made by Mars or the Moon, that upper upgrades need and players cannot produce. Players buy them with credits at the hubs.
 
   > **D8, decided on 2026-12-14.** The roadmap names the spread and the commission as the only sinks of credits and plans no hub-exclusive goods (roadmap section 12, "Delivery contracts design", point 9). This sink is a question for the owner: it stays in this document until the owner settles it.
@@ -215,7 +218,7 @@ Mars and the Moon post delivery contracts for advanced materials, delivered to t
   - the reward always stays between 0.5× and 2× the base value.
 - **Scaled by players.** `weekly budget = base value × daily active users`, counted from the days each player connected. Guests are not counted.
 
-  > **D32, open in part.** Counting the daily active users from the days each player connected is decided. That guests are not counted, and that any authenticated request counts as a connection, are recommended defaults (roadmap section 4, contract questions 2 and 3).
+  > **D27 and D32, open in part.** That the daily active users multiply the base value, and that they are counted from each player's last connection date, are decided. Three points are recommended defaults: that the players multiply a budget in credits and not the reward per unit (the roadmap's reading of "base value"), that guests are not counted, and that any authenticated request counts as a connection (roadmap section 4, contract questions 2 and 3).
 
 - **Leaderboard.** Each contract shows a participation leaderboard. For the MVP the leaderboard is all there is. After the MVP, top contributors earn perks.
 
@@ -248,6 +251,8 @@ Outposts, player-to-player contracts and prestige resets are possible later, but
 ### 8.2 Indirect Interaction
 
 Players interact through shared markets, competing supply chains, infrastructure demand, market fluctuations, and leaderboards.
+
+> **D9 and D25, decided on 2026-12-14.** There is no market between players. Players affect each other through the prices of the trading hubs (section 7.2) and through the shared contracts and their leaderboards (section 7.4). `P6-01` rewords this sentence.
 
 ---
 
