@@ -14,7 +14,7 @@ import {
   type CyclerMeetingResult,
   type CyclerPath,
 } from './cycler.js'
-import { weekOf } from './week.js'
+import { WEEK_MS, weekOf } from './week.js'
 
 /** `world_bounds` of `map.json`. */
 const MAP: WorldBounds = { minX: 0, maxX: 10_000, minY: 0, maxY: 10_000 }
@@ -155,6 +155,21 @@ describe('meetCycler, ADR-0011 sections 14 and 15', () => {
   })
 })
 
+describe('meetCycler, the root without cancellation', () => {
+  it('gives the right millisecond for a freighter barely faster than a cycler that comes nearer', () => {
+    // The cycler moves towards the station (b < 0) and the freighter is 0.0003 percent faster
+    // than it, so `b + sqrt(b^2 + a * d)` is the difference of two nearly equal numbers: that
+    // form gives 180,746,177 ms here. The exact root of the quadratic with these coefficients,
+    // checked with whole-number arithmetic, lies between 180,746,177 and 180,746,178 ms.
+    const path: CyclerPath = { entry: { x: 0, y: 3_000 }, exit: { x: 10_000, y: 6_000 } }
+    const station = { x: 9_577, y: 2_641 }
+    const speed = 1.035_748_194_836_978_7
+    const at = WEEK.opensAt + 367_200_000
+    const meeting = met(meetCycler(path, WEEK, station, speed, at))
+    expect(meeting.outboundMs).toBe(180_746_178)
+  })
+})
+
 describe('meetCycler, one path and three stations worked out by hand', () => {
   // West to east along y = 5000. The cycler moves 1/60,480 units per millisecond, and at the
   // middle of the week, the commit time, it is at (5000, 5000).
@@ -203,6 +218,17 @@ describe('meetCycler, one path and three stations worked out by hand', () => {
     expect(closestApproach(path, WEEK, { x: 5_000, y: 6_000 })).toBe(at)
     expect(closestApproach(path, WEEK, { x: 0, y: 0 })).toBe(WEEK.opensAt)
     expect(closestApproach(path, WEEK, { x: 10_000, y: 0 })).toBe(WEEK.closesAt - 1)
+  })
+
+  it('closestApproach rounds to the nearest millisecond', () => {
+    // Stations on the path, where the cycler is 0.4 ms and 0.6 ms after the middle of the week.
+    const stationAfter = (ms: number) => ({ x: 5_000 + ms * 10_000 * (1 / WEEK_MS), y: 5_000 })
+    expect(closestApproach(path, WEEK, stationAfter(0.4))).toBe(at)
+    expect(closestApproach(path, WEEK, stationAfter(0.6))).toBe(at + 1)
+    const distanceAt = (instant: number) =>
+      portableDistanceUnits(cyclerPosition(path, WEEK, instant), stationAfter(0.6))
+    expect(distanceAt(at + 1)).toBeLessThan(distanceAt(at))
+    expect(distanceAt(at + 1)).toBeLessThan(distanceAt(at + 2))
   })
 
   it('refuses a commit outside the week and a freighter no faster than the cycler', () => {

@@ -44,6 +44,17 @@ describe('portableDistanceUnits', () => {
     expect(portableDistanceUnits({ x: 0, y: 0 }, { x: 1, y: 1 })).toBe(Math.sqrt(2))
   })
 
+  it('is the correctly rounded square root, where an engine may round Math.hypot otherwise', () => {
+    // The diagonal of the map: sqrt(2e8) rounds to 14142.13562373095, and V8's `Math.hypot`
+    // returns the next double, 14142.135623730952.
+    expect(portableDistanceUnits({ x: 0, y: 0 }, { x: 10_000, y: 10_000 })).toBe(
+      14_142.135_623_730_95,
+    )
+    expect(portableDistanceUnits({ x: 0, y: 0 }, { x: 1_234, y: 5_678 })).toBe(
+      5_810.545_585_399_017,
+    )
+  })
+
   it('agrees with distanceUnits to a few units in the last place and is symmetric', () => {
     fc.assert(
       fc.property(pointArbitrary, pointArbitrary, (from, to) => {
