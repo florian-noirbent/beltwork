@@ -176,11 +176,15 @@ Notes:
   `active_mining_operations` already holds that many.
 - `active_mining_operations` lists the operations whose `completed_at` is `null`, oldest launch
   first. `status` is `flying_to_destination`, `mining` or `returning`, and `phase_started_at` and
-  `phase_finish_at` bound the current phase. `quantity` is the units mined so far and
-  `quantity_target` the units the rig mines in this trip (`0` until it arrives).
-  `return_origin_progress` is set only while returning: the fraction of the full trip the rig
-  flies home, below 1 when it was recalled on the way out. The columns behind each field are in
-  `docs/database.md` (`mining_operations`).
+  `phase_finish_at` bound the current phase. `quantity_target` is the units the rig mines in this
+  trip (`0` until it arrives). `quantity` is the units already taken from the asteroid: it stays
+  `0` during the `mining` phase and is written at its end, or by a recall while mining; the web
+  app computes the live cargo from the phase times. `cargo_capacity` is the rig's cargo.
+  `estimated_asteroid_remaining_units` is the player's current scan of the asteroid, or without
+  one the scan stored at launch, or `null`. `asteroid_remaining_units_at_mining_start` is `null`
+  until mining starts. `return_origin_progress` is set only while returning: the fraction of the
+  full trip the rig flies home, below 1 when it was recalled on the way out. The columns behind
+  these fields are in `docs/database.md` (`mining_operations`).
 - Timestamps are UTC ISO 8601 strings as produced by `Date.prototype.toISOString()`.
 
 ## 1.4 Map and Asteroids

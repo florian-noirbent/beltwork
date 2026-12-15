@@ -86,6 +86,7 @@ Key constraints:
 - Primary key: `id`
 - Foreign key: `player_id -> players.id`
 - Unique provider identity: `(provider, provider_user_id)`
+- Index: `player_id`
 
 | Column             | Type           | Description                      |
 | ------------------ | -------------- | -------------------------------- |
@@ -259,11 +260,11 @@ Key constraints:
 | `status`                                   | `text`                | `flying_to_destination` (default), `mining` or `returning`. Not constrained by the database.               |
 | `started_at`                               | `timestamptz`         | Launch time.                                                                                               |
 | `phase_started_at`                         | `timestamptz`         | Start of the current phase. Also part of the payload and idempotency key of the phase's event.             |
-| `phase_finish_at`                          | `timestamptz \| null` | Planned end of the current phase. Every phase the API starts sets it.                                      |
+| `phase_finish_at`                          | `timestamptz \| null` | Planned end of the current phase; the completion time once complete. Every phase the API starts sets it.   |
 | `completed_at`                             | `timestamptz \| null` | Time the operation completed; `null` while it is active.                                                   |
 | `due_at`                                   | `timestamptz \| null` | Due time of the operation's pending event (the phase end); `null` once complete.                           |
 | `cargo_capacity`                           | `integer`             | Rig cargo in units, copied from the `mining_docks` rig config at launch. Default `0`.                      |
-| `quantity`                                 | `integer`             | Units mined so far. Default `0`.                                                                           |
+| `quantity`                                 | `integer`             | Units taken from the asteroid. Written at the end of mining or by a recall while mining; `0` before.       |
 | `quantity_target`                          | `integer`             | Units the rig mines in this trip, `min(cargo_capacity, asteroid remaining units)` at arrival. Default `0`. |
 | `estimated_asteroid_remaining_units`       | `integer \| null`     | The player's latest scan of the asteroid at launch, if any.                                                |
 | `asteroid_remaining_units_at_mining_start` | `integer \| null`     | The asteroid's remaining units when mining started.                                                        |
@@ -325,13 +326,16 @@ Key constraints:
 
 Current runtime behavior:
 
-- A command inserts a row for each change that happens later: an upgrade finalisation, a rig
-  arrival, the end of mining, a rig return.
+- A row is inserted for each change that happens later. Commands insert the upgrade finalisation,
+  the rig arrival and the rig return of a recall; the mining handlers insert the end of mining and
+  the other rig returns.
 - A row is processed only once its `due_at` is at or before the clock time.
 - A handler runs with the row's `due_at` as its effective time, not the time it is processed, and
   dates what it writes with it.
-- The handler deletes the row in the same transaction as its changes. Rows with no station, no
-  handler for their type or an invalid payload are logged and deleted too.
+- The handler deletes the row in the same transaction as its changes. A row with no station or an
+  invalid payload is logged and deleted too.
+- The agent only selects rows whose `event_type` has a registered handler. A row of any other type
+  is never processed and stays in the table.
 - A recall within 10 seconds of launch deletes the pending arrival row.
 
 ### `player_journal_entries`
@@ -361,8 +365,9 @@ Key constraints:
 Purpose: station lease locks taken by the event processor. Before it runs a handler that asks for
 one (`requiresStationLock`: the upgrade finalisation and the rig return), the processor inserts the
 station's row, or takes over a row whose `expires_at` has passed, and deletes it after the
-handler. The lease lasts 30 seconds by default. Commands do not use it: they lock the `stations`
-row with `SELECT ... FOR UPDATE`.
+handler. The lease lasts 30 seconds by default. Commands do not use it: the build and mining
+commands lock the `stations` row with `SELECT ... FOR UPDATE`, and the upgrade command locks its
+`station_buildings` row.
 
 Key constraints:
 
