@@ -77,6 +77,8 @@ demand)` and never stops or destroys anything. The game design document (section
 
 ### What is planned
 
+All of this is built: every item named here is merged (roadmap status of 2026-12-16).
+
 `P4-02` implements storage, `P4-03` power and water, `P4-04` heat and the floor, `P4-05` the life
 support gate and its water, `P4-06` the status in the API and the UI, `P4-07` the journal entries
 and `P4-08` the balance pass. `P5-07` adds a power draw per rig.

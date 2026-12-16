@@ -74,7 +74,9 @@ the snapshot still shows the finished phase. The mining progress bar is interpol
 from the phase timestamps. `stations.last_simulated_at` is written by the handlers but not read by
 any code.
 
-**Known gaps.** These are the parts of the model that are not built yet:
+**Known gaps.** These were the parts of the model that were not built when this record was
+written. Phase 1 of the roadmap closed all of them (Decision, last paragraph), and roadmap item
+`P0-12` removed the factory scaffolding:
 
 - There is no catch-up on request. Progress is applied only when the agent processes an event. If
   the agent is not running, upgrades and mining stop advancing. `processDueDomainEventsOnce` is

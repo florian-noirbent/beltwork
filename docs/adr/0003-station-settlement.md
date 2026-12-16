@@ -115,6 +115,8 @@ the worker processed their events. It cannot be computed from the station's own 
 
 ### What is planned
 
+All of this is built: every item named here is merged (roadmap status of 2026-12-16).
+
 Phase 1 of the roadmap builds the simulation kernel: a clock port and effective event time
 (`P1-03`), event retries and row claiming (`P1-04`), one station lock (`P1-05`), a station
 aggregate and repository (`P1-06`), the pure `simulateStation` and `nextChangeAt` (`P1-07a`) and
