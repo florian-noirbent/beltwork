@@ -176,7 +176,7 @@ describe('WalletLedger', () => {
             answerReload = resolve
           }),
       )
-      .mockImplementation(async () => page([]))
+      .mockImplementation(async () => page([])())
     const { rerenderWith } = renderLedger({
       wallet: { balanceCredits: 5_000, inTransitCredits: 897 },
     })
