@@ -45,9 +45,10 @@ App root:
 - `api/`: the HTTP client driven by the route contracts (`contractClient.ts`) and its error
   classes (`errors.ts`), shared by every feature (section 7.4)
 - `features/`: domain-facing modules (auth, catalog, station, journal, market, contracts, wallet,
-  leaderboard and objectives API, context and state)
+  leaderboard and objectives API, context and state, and the live update stream)
 - `hooks/`: state orchestration hooks (session and station state) and shared hooks such as the
-  clock (`useNowMs`) and polling (`usePollingFeed`)
+  clock (`useNowMs`), polling (`usePollingFeed`) and polling replaced by the live update stream
+  (`useLiveFeed`)
 - `pages/`: route-level screens and page-scoped submodules
 - `components/`: shared UI (`StationLayout`, `MiningOperationCard`), and the resilience and
   accessibility parts every page uses: the state messages (`feedback/`), the error boundaries
@@ -130,7 +131,8 @@ graph TD
 
     E --> F{hasSession}
     F -->|false| G["/login -> RouteErrorBoundary -> LoginPage"]
-    F -->|true| H[StationProvider]
+    F -->|true| LU[LiveUpdatesProvider]
+    LU --> H[StationProvider]
     H --> W[WalletProvider]
     W --> I[JournalNotificationsProvider]
     I --> J[StationLayout]
@@ -152,7 +154,9 @@ shell keeps working.
 
 Key point: `StationProvider` state is shared across station/map/account pages, while `/journal`
 uses the same authenticated shell but fetches its own page-local history data. Shell-wide
-completion banners are driven separately by journal polling after successful refreshes.
+completion banners are driven separately by journal polling after successful refreshes and at each
+`journal` event of the live update stream. `LiveUpdatesProvider` wraps the whole shell, so one
+stream serves every page (section 7.11).
 `CatalogProvider` sits inside `StationLayout`, so the shell (navigation, logout, banners) shows
 at once and the catalog loads in parallel with the station; only the page waits for it.
 `WalletProvider` sits inside `StationProvider`, because it loads the balances again each time the
@@ -343,8 +347,9 @@ Files:
   read and seen mark of the "While you were away" summary (section 6.6)
 - `journalMapping.ts`: maps the parsed journal page body to the view models of `types/app.ts`
 - `journalNotificationsContext.ts`: context object and value type for completion banners
-- `JournalNotificationsProvider.tsx`: detects new journal events after each shell refresh and
-  queues banners that dismiss themselves
+- `JournalNotificationsProvider.tsx`: detects new journal events after each shell refresh and at
+  each `journal` event of the live update stream (section 7.11), and queues banners that dismiss
+  themselves
 - `useJournalNotifications.ts`: context access hook
 - `journalBannerPresentation.ts`: banner theme and tagline per importance (`Needs attention` for a
   warning, `Completion registered` otherwise)
@@ -501,9 +506,11 @@ Files:
   a player without a station has no trip (`404 station_not_found`) and one created before the
   ledger no wallet (`404 wallet_not_found`). `fetchPriceHistory`, `requestQuote` and `commitTrip` call the price
   history, the quote and the commit; `commitTrip` sends the idempotency key of the confirmation.
-- `useMarketFeed.ts`: the hook that polls the snapshot every `MARKET_FEED_POLL_MS` (10 seconds)
-  while the page is visible, through `usePollingFeed` (section 8.3). `refresh()` loads at once and
-  restarts the interval, which the page calls after a commit.
+- `useMarketFeed.ts`: the hook of the snapshot, through `useLiveFeed` (section 8.3). While the
+  page is visible it polls every `MARKET_FEED_POLL_MS` (10 seconds) when the live update stream is
+  not open, and when it is open it loads after each `hub_prices` or `journal` event
+  (`MARKET_FEED_EVENTS`; every change of a trip writes a journal entry) instead. `refresh()` loads
+  at once and restarts the interval, which the page calls after a commit.
 - `tripEstimate.ts`: the live estimate of the trip builder. `estimateTrip` prices the filled lines
   with `quoteTrip` of `@beltwork/domain` on the stocks and parameters of the last snapshot, the
   same function the quote route calls, so the estimate needs no request per keystroke. It returns
@@ -673,6 +680,32 @@ The data of the guided first session (roadmap item `P8-01`), which the shell sho
   first snapshot instead of racing it and the list follows the station without a poll of its own. A failed load keeps the last list, and a response that arrives after a newer request
   or after the shell unmounted is dropped. It returns `null` until the first load succeeds.
 
+## 7.11 Live Updates Feature (`features/liveUpdates`)
+
+The browser side of the live update stream (roadmap item `P8-10`,
+[ADR-0014](adr/0014-live-updates-over-server-sent-events.md), `GET /v1/stream` in
+`docs/route.md`, section 1.15).
+
+- `LiveUpdatesProvider.tsx`: holds one `EventSource` on `liveUpdatesUrl()`, with credentials, for
+  the authenticated shell, while the page is visible: it opens it when it mounts and when the page
+  becomes visible, and closes it while the page is hidden and when it unmounts. Its status
+  (`unavailable` without `EventSource`, `closed`, `connecting`, `open`) is in the context. When an
+  open stream breaks, the browser opens it again after the API's `retry:` delay and the status is
+  `connecting` meanwhile; when the API refuses it (`401`, `429`, a `5xx`) the browser gives it up,
+  and the provider opens a new one after `LIVE_UPDATES_RETRY_DELAYS_MS` (5 s, 15 s, 1 min, then
+  5 min), a count that an open stream resets. Each event's data is parsed with its schema of
+  `streamEventSchemas` and handed to the listeners of its name; one that does not parse is written
+  to the console and dropped.
+- `liveUpdatesContext.ts`: the context object, `LiveUpdatesStatus` and the value type (`status`,
+  `subscribe`).
+- `useLiveUpdates.ts`: `useLiveUpdates()` reads the context, and answers `unavailable` with a
+  `subscribe` that delivers nothing outside the provider, so a feed works the same without it;
+  `useLiveUpdateEvents(names, onEvent)` subscribes for as long as the component is mounted.
+- `liveUpdatesTransport.ts`: the URL and the retry delays (`liveUpdatesRetryDelayMs`).
+
+The stream replaces polls, never the data's own routes: every state but `open` keeps the polling
+of decision D12 (`useLiveFeed`, section 8.3). The contracts page does not use it yet and polls.
+
 ## 8. Hooks Layer (Role of `hooks/`)
 
 ## 8.1 `useSessionProfileState`
@@ -756,7 +789,7 @@ Important behavior:
   between snapshots. The construction countdown has its own clock (`useNowMs`, section 11.2).
 - Increments a shared refresh revision after successful shell refreshes, due-event refreshes, and successful station actions
 
-## 8.3 `usePollingFeed`
+## 8.3 `usePollingFeed` and `useLiveFeed`
 
 The polling behind the feeds of the market page (`useMarketFeed`, section 7.6) and of the contracts
 (`useContractsFeed`, section 7.9), decision D12: polling behind one hook, so the transport can
@@ -766,6 +799,13 @@ page becomes visible again it loads at once. A period of `null` loads once, for 
 change: becoming visible again does not load it a second time. A failed poll keeps the last snapshot and marks it stale (`isStale`); a first load that
 fails gives the `error` status. An answer older than the last load started is dropped. `refresh()`
 loads at once and restarts the interval.
+
+`useLiveFeed(load, pollMs, events)` (`hooks/useLiveFeed.ts`) is `usePollingFeed` with the live
+update stream (section 7.11): while the stream is `open` it passes a period of `null`, so the
+interval stops, and it calls `refresh()` at each event of `events`. Each change of the stream's
+state restarts the feed, which loads at once: when the stream opens, the load catches a change made
+before the stream listened, and when it closes or breaks, the feed polls again from a fresh load.
+The market feed uses it (section 7.6); the contracts feed still uses `usePollingFeed`.
 
 ## 9. Page Layer (Role of `pages/`)
 
@@ -1465,6 +1505,11 @@ Typed test doubles live in `src/test/fixtures/`:
   (`buildMarketSnapshot`, `buildMarketFeed` with a `refresh` spy) and the context of a map panel
   (`buildMapPanelContext`), for the map panels and `AbstractPanel`, which take the market feed as a
   prop instead of polling it.
+
+- `eventSource.ts` (`stubEventSource()`) replaces the global `EventSource`, which jsdom lacks, for
+  one test, and records every stream the code opens; the test opens, refuses, breaks or sends events
+  on them (`open`, `refuse`, `drop`, `emit`). Without it, `LiveUpdatesProvider` is `unavailable`
+  and the feeds poll, as in a browser without `EventSource`.
 
 `src/test/fixtures/canvasViewport.ts` (`stubCanvasViewport(size)`) gives elements a fixed size and
 installs a `ResizeObserver` the test can trigger, for camera and hit-testing tests.

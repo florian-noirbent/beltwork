@@ -135,7 +135,8 @@ clock port (`P1-03`), the pure domain package (`P1-02`), event retries and dead-
 - Tests can drive time directly with an injected clock and property tests (split invariance,
   idempotence) instead of sleeping on real time.
 - The client keeps refreshing at known due times, which matches `AGENT.md` (no push updates).
-  Push transport is a separate decision (D12).
+  Push transport is a separate decision (D12), recorded since in ADR-0014: the API pushes change
+  notices only, and the client still reads the state at known due times.
 
 ## Alternatives considered
 

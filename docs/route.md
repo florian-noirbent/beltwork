@@ -12,8 +12,9 @@ with the contract schemas, and types each reply by status code. Every type below
 the schema of the same name (`stationSnapshotResponseSchema` gives `StationSnapshotResponse`).
 
 Every route handles a request in the same order. Before any of these steps, a `POST`, `PUT`,
-`PATCH` or `DELETE` whose `Origin` header is not the web app's answers `403 origin_not_allowed`
-(section 3.2), and every response carries the API's security headers ([`docs/security.md`](security.md)).
+`PATCH` or `DELETE`, or the opening of the live update stream (section 1.15), whose `Origin` header
+is not the web app's answers `403 origin_not_allowed` (section 3.2), and every response carries the
+API's security headers ([`docs/security.md`](security.md)).
 
 1. A route that returns `429 rate_limited` checks the request budget of the client first (section
    1.2). Over budget, it answers `429 rate_limited`, before the session or any input is read.
@@ -94,9 +95,9 @@ except the two routes that say otherwise.
 
 Rate limit: a route contract that names a rate-limit budget (`rateLimit`, `RATE_LIMIT_BUDGETS`)
 declares `429 rate_limited` (`rateLimitedErrorSchema`), and the API limits exactly those routes
-(`apps/api/src/http/rate-limit.ts`). Every route that changes state names one. There are three
-budgets, each counted per client IP address and apart from the others, in the memory of the API
-process:
+(`apps/api/src/http/rate-limit.ts`). Every route that changes state names one, and so does the
+live update stream. There are four budgets, each counted per client IP address and apart from the
+others, in the memory of the API process:
 
 - `auth`: the routes that sign in, create a guest or change credentials (every route of this table
   except `sessionBootstrap` and `logout`), `AUTH_RATE_LIMIT_MAX` requests (default 20) per
@@ -107,7 +108,9 @@ process:
 - `write`: every other route that changes state: `logout` above, the station commands (section
   1.3), the production commands (section 1.3a), the asteroid scan (section 1.4) and the mining
   commands (section 1.5), `WRITE_RATE_LIMIT_MAX` requests (default 300) per
-  `WRITE_RATE_LIMIT_WINDOW_MS` (default 60 000 ms).
+  `WRITE_RATE_LIMIT_WINDOW_MS` (default 60 000 ms);
+- `stream`: the opening of the live update stream (section 1.15), `STREAM_RATE_LIMIT_MAX` openings
+  (default 30) per `STREAM_RATE_LIMIT_WINDOW_MS` (default 60 000 ms).
 
 Every request counts, invalid and unauthenticated ones included. Responses of these routes carry
 `x-ratelimit-limit`, `x-ratelimit-remaining` and `x-ratelimit-reset` of their budget; a `429` also
@@ -1516,6 +1519,42 @@ back. The route reads no session and draws on no rate-limit budget: the clock be
 process. Every service of the process, and its domain event agent, reads the moved clock at once;
 a station shows the change on its next settle, such as the next `GET /v1/station`.
 
+## 1.15 Live Update Stream
+
+Contracts: `apiRoutes.stream` (`packages/contracts/src/stream.ts`), [ADR-0014](adr/0014-live-updates-over-server-sent-events.md).
+
+| Method | Path         | Contract | Purpose                                                                     | Input schemas | 200 body                                           | Errors                                                                                      |
+| ------ | ------------ | -------- | --------------------------------------------------------------------------- | ------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `GET`  | `/v1/stream` | `open`   | Open the session's live update stream: journal and hub price changes (SSE). | none          | `streamResponseSchema` (text, `text/event-stream`) | `401 unauthorized`, `429 rate_limited \| stream_limit_reached` (`streamRefusedErrorSchema`) |
+
+The route answers a Server-Sent Events stream that stays open (roadmap item `P8-10`); its contract
+is the one `stream` route of `apiRoutes`. Before it opens, the origin check refuses an `Origin`
+the API does not serve (`403 origin_not_allowed`, section 3.2), the opening draws on the `stream`
+rate-limit budget (section 1.2), and the session cookie is authenticated like on every route
+(`401 unauthorized`, which also records the request as a connection of the player). A player
+holds at most `STREAM_MAX_PER_PLAYER` open streams (default 4) and one API process at most
+`STREAM_MAX_TOTAL` (default 1000); a further opening answers `429 stream_limit_reached`.
+
+The response has the headers `Content-Type: text/event-stream; charset=utf-8`,
+`Cache-Control: no-cache, no-transform` and `X-Accel-Buffering: no`, besides the security and
+CORS headers of every response. The body is a sequence of messages, each ended by a blank line:
+
+- first `retry: 5000`, the delay before the browser opens the stream again after it ended or broke;
+- `event: journal` with `data: {}`: rows were added to the caller's journal, from any process
+  (a settle, a command, the worker's wake);
+- `event: hub_prices` with `data: {"hub_ids":[...]}`: the prices of these hubs moved (a trade
+  commit, or the world bootstrap's new parameters). Every stream receives it. The first change is
+  sent at once and the changes within `STREAM_HUB_PRICES_INTERVAL_MS` (default 2000 ms) after an
+  event are sent together when that time ends;
+- `: heartbeat`, a comment, every `STREAM_HEARTBEAT_MS` (default 25 000 ms).
+
+The data of each event follows `streamEventSchemas`. Events carry no game state: the client reads
+the journal (section 1.6), the hubs (section 1.9), the trips and the wallet through their routes.
+An event is sent only for a committed write. At every heartbeat the stream authenticates its
+cookie again; it ends once the session is gone or another session replaced it. It also ends when
+the API loses its `LISTEN` connection to the database, since changes may then have been missed,
+and when the API shuts down. A client that opens it again should load its data again.
+
 ## 2. Frontend Route Contract (Implemented)
 
 | Path           | Auth Required | Purpose                                                                                                                                                                                                             |
@@ -1566,7 +1605,8 @@ Error responses, from a route or not, use one envelope, `apiErrorResponseSchema`
 
 The only route that answers an error status without the envelope is `GET /ready`, whose `503` is
 `{ "status": "not_ready", "reason": "..." }`. The `200` of `GET /metrics` is text, not JSON; its
-`401` is the envelope.
+`401` is the envelope. The `200` of `GET /v1/stream` is an event stream (section 1.15); its errors
+are the envelope.
 
 ### 3.1 Status of Each Code
 
@@ -1586,7 +1626,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `invalid_credentials`                | `401`  | Unknown email, no password set, or wrong password                                                                 |
 | `invalid_google_token`               | `401`  | The Google ID token is rejected                                                                                   |
 | `google_email_not_verified`          | `401`  | The Google account's email is not verified                                                                        |
-| `origin_not_allowed`                 | `403`  | A `POST`, `PUT`, `PATCH` or `DELETE` comes from a browser origin the API does not serve (section 3.2)             |
+| `origin_not_allowed`                 | `403`  | A state-changing request or a stream opening comes from a browser origin the API does not serve (section 3.2)     |
 | `player_not_found`                   | `404`  | The player of the request no longer exists                                                                        |
 | `station_not_found`                  | `404`  | The player has no station                                                                                         |
 | `building_not_found`                 | `404`  | No building of the player's station has this id                                                                   |
@@ -1641,6 +1681,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `idempotency_key_reused`             | `422`  | The player used the `Idempotency-Key` for another request (section 1.10)                                          |
 | `payload_too_large`                  | `413`  | The body is larger than Fastify's body limit (1 MiB)                                                              |
 | `unsupported_media_type`             | `415`  | The body's content type has no parser (the API reads JSON and plain text)                                         |
+| `stream_limit_reached`               | `429`  | The player, or the API process, already holds as many live update streams as allowed (section 1.15)               |
 | `rate_limited`                       | `429`  | The client used the budget of the route's rate limit (section 1.2)                                                |
 | `request_header_too_large`           | `431`  | The request headers exceed the HTTP server's limit (16 KiB by default)                                            |
 | `internal_error`                     | `500`  | Any unexpected failure                                                                                            |
@@ -1672,9 +1713,10 @@ once, in `requestErrorResponses` (`packages/contracts/src/errors.ts`):
 - `400 invalid_payload` too when the HTTP server cannot parse the request at all (malformed HTTP,
   answered by `answerClientError`, Fastify's `clientErrorHandler`). Its one detail is
   `{ "code": "<parser code, such as HPE_INVALID_METHOD>", "message": "The request is not valid HTTP" }`.
-- `403 origin_not_allowed` for a `POST`, `PUT`, `PATCH` or `DELETE` whose `Origin` header is not
-  the origin CORS allows: in production `WEB_APP_URL`, outside production any origin, so the check
-  only refuses in production. A request without `Origin` is not refused. The origin check runs
+- `403 origin_not_allowed` for a `POST`, `PUT`, `PATCH` or `DELETE`, or a `GET` of a `stream` route
+  (the live update stream, section 1.15), whose `Origin` header is not the origin CORS allows: in
+  production `WEB_APP_URL`, outside production any origin, so the check only refuses in
+  production. A request without `Origin` is not refused. The origin check runs
   before the rate limit, the session and the input checks.
 - `404 not_found` for a method and path that no route serves.
 - `408 request_timeout` and `431 request_header_too_large`, as in the table above, also answered

@@ -105,6 +105,12 @@ documents that match the code matter as much as features.
   trips and the commission, and the storage panel has a "Sell" shortcut to the market. On the map,
   a hub's panel shows its prices, its distance and the round trip of a freighter and opens the
   trip builder of the hub, and the freighters on their trips are drawn like rigs.
+- **Live updates.** While a page of the shell is visible, the browser holds one Server-Sent Events
+  stream, `GET /v1/stream` ([ADR-0014](docs/adr/0014-live-updates-over-server-sent-events.md)):
+  the API tells it when the player's journal grew or a hub's prices moved, from PostgreSQL
+  `LISTEN/NOTIFY`, and the market page then loads again instead of polling every ten seconds. The
+  journal banners load at each journal event too. Whenever the stream is not open, the pages poll
+  as before (`P8-10`).
 - **Production.** The API starts and stops a factory job in the refinery or the assembler
   (`PUT` and `DELETE /v1/station/buildings/:buildingId/production`,
   [ADR-0006](docs/adr/0006-factory-jobs.md)): a blueprint runs continuously or for a batch of
@@ -180,8 +186,9 @@ station, and at the Trade Dock gate the week's contracts with their "Deliver" li
   lint rule forbids `Date.now()`, `new Date()` without arguments and the database clock.
 - The server never pushes state: updates reach the browser when a page loads, after a command,
   and when the web client refreshes at the station's next change (`next_change_at` of the
-  snapshot, `P3-08`). There is no WebSocket and no
-  server push.
+  snapshot, `P3-08`). The live update stream (ADR-0014) only tells the browser that the journal or
+  a hub's prices changed, and the browser reads the new state through the usual routes; polling
+  stays the fallback. There is no WebSocket.
 
 ## Stack
 
