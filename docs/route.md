@@ -1263,8 +1263,9 @@ The answer (`contractsResponseSchema`) has:
   contract.
 
 A leaderboard row (`leaderboardEntrySchema`) has `rank`, `player_id` and `display_name` (both
-`null` for a deleted player), `units` and `reached_at`, the commit time of the player's latest
-delivery to the contract. More units rank first; equal units rank by the earlier `reached_at`.
+`null` for a deleted player), `units`, `reached_at`, the commit time of the player's latest
+delivery to the contract, and `is_own`, which marks the caller's own row, here and on the pages
+of the contract's leaderboard. More units rank first; equal units rank by the earlier `reached_at`.
 
 ### Contract Leaderboard
 
@@ -1455,7 +1456,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `no_free_freighter`                  | `409`  | Every freighter of the Trade Dock is away on a trip                                                               |
 | `cargo_capacity_exceeded`            | `409`  | The units of one leg of the trip exceed the freighter's cargo                                                     |
 | `commodity_not_traded`               | `409`  | The hub does not trade the commodity, or does not buy it                                                          |
-| `insufficient_inventory`             | `409`  | The station does not hold the goods it sells                                                                      |
+| `insufficient_inventory`             | `409`  | The station does not hold the goods it sells or delivers                                                          |
 | `insufficient_funds`                 | `409`  | The net proceeds and the wallet together cannot pay the purchases                                                 |
 | `hub_stock_limit`                    | `409`  | A line would take the hub's stock above `max_stock` or below zero (with details)                                  |
 | `price_moved`                        | `409`  | A line's fresh price is worse than its `limit_total_credits` (with details)                                       |

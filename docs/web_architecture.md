@@ -676,7 +676,7 @@ The polling behind the feeds of the market page (`useMarketFeed`, section 7.6) a
 change. It takes a stable `load` function and a period. It loads at once and then every period
 while the page is visible, and sends nothing while it is hidden (Page Visibility API); when the
 page becomes visible again it loads at once. A period of `null` loads once, for data that does not
-change. A failed poll keeps the last snapshot and marks it stale (`isStale`); a first load that
+change: becoming visible again does not load it a second time. A failed poll keeps the last snapshot and marks it stale (`isStale`); a first load that
 fails gives the `error` status. An answer older than the last load started is dropped. `refresh()`
 loads at once and restarts the interval.
 
@@ -852,9 +852,9 @@ Contracts screen responsibilities (`pages/ContractsPage.tsx` and `pages/contract
   the contract (section 6.4); it is offered only when `canDeliver` holds, so never for a filled or
   closed contract, below the gate or after the station's last instant
 - `ContractBoardRows`: rows of a participation board in the API's order (more units first, equal
-  units by the earlier delivery), the player's own row, the one at the rank of their contribution,
-  marked (`aria-current`) and named "(you)". When the player's rank is below the top, the card adds
-  their row after a gap
+  units by the earlier delivery), the player's own row, the one the API marks with `is_own`,
+  marked (`aria-current`) and named "(you)". When the top holds no own row and the player has a
+  contribution, the card adds their row after a gap
 - `FullBoard`: the full board of one contract (`?board=<id>`), a page at a time
   (`useContractLeaderboard`), with a link back to the week
 

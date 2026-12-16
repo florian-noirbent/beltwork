@@ -107,7 +107,8 @@ documents that match the code matter as much as features.
   goes on while the player is away. A new player's starting kit pays for life support, which the
   refinery requires, and the first rig home brings what the refinery costs: the first-hour scenario
   (`packages/domain/test/scenarios/first-hour.test.ts`) checks that a refinery stands within 20
-  minutes. The web client has no factory panel yet (`P3-06`).
+  minutes. The refinery and the assembler share the station's factory panel, which starts and
+  stops a job and shows its cycles (`P3-06`).
 
 - **Contract weeks.** Every week has its delivery contracts and an Aldrin Cycler that crosses the
   map ([ADR-0011](docs/adr/0011-delivery-contracts.md)). The world bootstrap creates the current

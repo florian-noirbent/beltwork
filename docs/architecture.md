@@ -21,10 +21,10 @@ The reasons behind the main design choices are recorded as Architecture Decision
   config, and need the building's prerequisites and a free construction queue; an upgrade also
   stops at the building's `max_level` (section 4.4). The first settle of the station at or after
   the finish of either completes it (section 6).
-- Factory production has an API but no screen yet. The domain runs factory cycles in the station
-  simulation (section 4.12), the station repository stores each building's job in `factory_jobs`
-  (section 4.13), and the production routes start and stop a job (section 4.4a), but the web
-  client has no factory panel until roadmap item `P3-06`.
+- Factory production: the domain runs factory cycles in the station simulation (section 4.12),
+  the station repository stores each building's job in `factory_jobs` (section 4.13), the
+  production routes start and stop a job (section 4.4a), and the factory panel of the web client
+  calls them (roadmap item `P3-06`; `docs/web_architecture.md`, section 11.3).
 
 ## 2. Runtime Components
 
@@ -2302,5 +2302,5 @@ the same transaction.
 
 ## 7. Future Work (Not Implemented Yet)
 
-- Factory panels in the web client (`P3-06`): the production routes exist (section 4.4a), but no
-  screen calls them yet.
+- The hubs and the Aldrin Cycler on the map of the web client (`P7-09`, `P7-11`): `GET /v1/hubs`
+  serves the hubs and `GET /v1/contracts` the week's cycler path, but the map draws neither yet.
