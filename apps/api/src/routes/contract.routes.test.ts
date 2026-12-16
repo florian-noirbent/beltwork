@@ -675,16 +675,49 @@ describe.runIf(runDbTests)('contract routes', () => {
       expect(await db.select().from(tradeTripLines)).toHaveLength(1)
     })
 
+    it('counts both of two deliveries to one contract at the same instant that fit, one after the other under the cycler lock', async () => {
+      const world = await startWorld()
+      const bea = await joinDeliverer(world)
+      const cal = await joinDeliverer(world)
+      const held = await holdCyclerLock(world.contracts.contractWeekId)
+
+      const both = [
+        commitDelivery(world, bea, [deliver(world.contracts.marsContractId, 8)]),
+        commitDelivery(world, cal, [deliver(world.contracts.marsContractId, 5)]),
+      ]
+      await waitUntilBlockedBy(held.pid, 2)
+      await held.commit()
+      await Promise.all(both.map((response) => delivered(response)))
+
+      const [contract] = await db
+        .select({ committed: contracts.committedUnits, filledAt: contracts.filledAt })
+        .from(contracts)
+        .where(eq(contracts.id, world.contracts.marsContractId))
+      expect(contract).toEqual({ committed: 13, filledAt: null })
+      const contributions = await db
+        .select({ playerId: contractContributions.playerId, units: contractContributions.units })
+        .from(contractContributions)
+      expect(contributions).toHaveLength(2)
+      expect(new Map(contributions.map((row) => [row.playerId, row.units]))).toEqual(
+        new Map([
+          [bea.playerId, 8],
+          [cal.playerId, 5],
+        ]),
+      )
+      expect(await db.select().from(tradeTripLines)).toHaveLength(2)
+    })
+
     it('lets one player deliver the whole demand in several trips, writes filled_at once, and keeps it through later refusals', async () => {
       const world = await startWorld({ demandUnits: 30 })
       const trader = await joinDeliverer(world)
       const lines = [deliver(world.contracts.marsContractId, 10)]
 
+      let fillTime = 0
       for (let trip = 0; trip < 3; trip += 1) {
         const body = await delivered(commitDelivery(world, trader, lines))
+        fillTime = Date.parse(body.trip.launched_at)
         world.clock.set(new Date(Date.parse(body.trip.return_at)))
       }
-      const fillTime = WEDNESDAY_NOON
       const filled = async () =>
         (
           await db
@@ -694,7 +727,8 @@ describe.runIf(runDbTests)('contract routes', () => {
         )[0]
       const afterFill = await filled()
       expect(afterFill?.committed).toBe(30)
-      expect(afterFill?.filledAt?.getTime()).toBeGreaterThan(fillTime)
+      expect(afterFill?.filledAt?.getTime()).toBe(fillTime)
+      expect(fillTime).toBeGreaterThan(WEDNESDAY_NOON)
 
       const refusal = await refused(
         commitDelivery(world, trader, lines),
