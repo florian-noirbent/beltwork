@@ -24,6 +24,9 @@ describe('journal event types', () => {
     ['station.contract.delivery.returned.v1', 'Delivery return'],
     ['station.factory.batch.finished.v1', 'Batch finished'],
     ['station.factory.blocked.v1', 'Factory blocked'],
+    ['station.constraint.slowdown.v1', 'Slowdown'],
+    ['station.constraint.over_capacity.v1', 'Over capacity'],
+    ['station.constraint.supply.v1', 'Supply'],
     ['station.unknown.v1', 'Archive'],
     ['toString', 'Archive'],
   ])('labels %s as %s', (eventType, label) => {

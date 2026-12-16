@@ -289,6 +289,9 @@ describe('journal event type registry', () => {
       'station.contract.delivery.returned.v1',
       'station.factory.batch.finished.v1',
       'station.factory.blocked.v1',
+      'station.constraint.slowdown.v1',
+      'station.constraint.over_capacity.v1',
+      'station.constraint.supply.v1',
     ])
   })
 
