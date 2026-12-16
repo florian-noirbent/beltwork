@@ -23,6 +23,21 @@ describe('auth routes', () => {
     expect(response.json()).toEqual({ authenticated: false })
   })
 
+  it('ignores a cookie of the site whose percent-encoding is invalid', async () => {
+    const app = buildTestServer({
+      checkReadiness: async () => {},
+    })
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/v1/session/bootstrap',
+      headers: { cookie: 'other_app=%E0%A4%A' },
+    })
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({ authenticated: false })
+  })
+
   it('validates login payload', async () => {
     const app = buildTestServer({
       checkReadiness: async () => {},
