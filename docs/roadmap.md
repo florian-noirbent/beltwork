@@ -3963,7 +3963,9 @@ owner confirmed (D32, point 4).
   index of `P6-12` on `(hub_id, resource_id, occurred_at, id)` serves the rows of a range and the
   last row at or before an instant; finding the first `retune` needed a partial index on the `retune`
   rows, added by migration `0021_hub_trades_retune`. `infra/hub.repository.history.test.ts` checks
-  both with `EXPLAIN`.
+  both with `EXPLAIN`. The history is read in time order, so `appendTrades` now keeps the times of
+  a commodity's rows from going back: a commit that read the clock first and took the hub lock
+  second stores the time of the commodity's last row, and the last point is the current spot price.
 - **Depends on:** P6-05. **Lane:** E.
 
 ### P6-14 Contract config

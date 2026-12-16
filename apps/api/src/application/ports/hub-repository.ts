@@ -52,7 +52,10 @@ export interface HubTradeRecord {
    * parameters stored on the commodity, they give the parameters of every period of the history.
    */
   readonly previousParameters: StoredHubParameters | null
-  /** Effective time of the commit or of the bootstrap run that wrote the row. */
+  /**
+   * Effective time of the commit or of the bootstrap run that wrote the row. `appendTrades` stores
+   * the time of the commodity's last row instead when that one is later.
+   */
   readonly occurredAt: Date
 }
 
@@ -124,7 +127,11 @@ export interface HubRepository<TTx> {
   updateStock(tx: TTx, hubId: string, resourceId: string, stock: number): Promise<void>
 
   /**
-   * Appends rows to the hub history, in the order given. Call it under the hub lock.
+   * Appends rows to the hub history, in the order given. Call it under the hub lock. The times of
+   * a commodity's rows never go back: a row whose `occurredAt` is before the time of the
+   * commodity's last row is stored at that time. A writer reads the clock before it waits for the
+   * hub lock, so its clock time may be the earlier one, and the price history reads the rows in
+   * time order (`HubPriceHistory`).
    *
    * @param tx Transaction holding the hub lock.
    * @param records The rows.

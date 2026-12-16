@@ -92,6 +92,7 @@ export class DrizzleHubRepository implements HubRepository<Tx>, HubPriceHistory<
     for (const { previousParameters: previous, ...row } of records) {
       await tx.insert(hubTrades).values({
         ...row,
+        occurredAt: notBeforeLastRowSql(row.hubId, row.resourceId, row.occurredAt),
         previousTargetStock: previous?.targetStock ?? null,
         previousMaxStock: previous?.maxStock ?? null,
         previousBasePrice: previous?.basePrice ?? null,
@@ -154,6 +155,25 @@ export class DrizzleHubRepository implements HubRepository<Tx>, HubPriceHistory<
       })
       .from(hubCommodities)
   }
+}
+
+/**
+ * The time to store on a new row of the history: `occurredAt`, or the time of the commodity's last
+ * row when that is later. A commit reads the clock before it waits for the hub lock, so the commit
+ * that writes second may hold the earlier clock time. Without this, the history in time order
+ * would end at a price that is not the last one committed.
+ */
+function notBeforeLastRowSql(hubId: string, resourceId: string, occurredAt: Date): SQL<Date> {
+  return sql<Date>`greatest(
+    ${sql.param(occurredAt, hubTrades.occurredAt)}::timestamptz,
+    (
+      select last_row.occurred_at
+      from ${hubTrades} as last_row
+      where last_row.hub_id = ${hubId} and last_row.resource_id = ${resourceId}
+      order by last_row.occurred_at desc
+      limit 1
+    )
+  )`
 }
 
 /** Ties a subquery on `hub_trades` to the `hub_commodities` row of the outer query. */

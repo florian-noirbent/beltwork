@@ -824,6 +824,10 @@ Current runtime behavior:
   at its target stock: the `previous_base_price` of its first `retune`, or its `base_price` when it
   has none.
 - Only the trip commit of roadmap item `P6-05` changes a stock, under the hub lock, at the commit.
+- The `occurred_at` of a commodity's rows in `hub_trades` never goes back. A writer reads the clock
+  before it waits for the hub lock, so the one that writes second may hold the earlier clock time:
+  `appendTrades` then stores the time of the commodity's last row. Time order is therefore commit
+  order (`id`), and the last row in time order holds the current spot price.
 
 ### `hub_trades`
 
@@ -854,24 +858,24 @@ Key constraints:
 - Check `hub_trades_amounts_chk`: `quantity`, `total_credits` and `stock_after` at most
   `9007199254740991`, `stock_after` at least 0
 
-| Column                  | Type                       | Description                                                                       |
-| ----------------------- | -------------------------- | --------------------------------------------------------------------------------- |
-| `id`                    | `bigint`                   | Order of insertion, which is the order of the commits.                            |
-| `hub_id`                | `text`                     | The hub.                                                                          |
-| `resource_id`           | `text`                     | The commodity.                                                                    |
-| `kind`                  | `hub_trade_kind`           | `sale`, `purchase` or `retune`.                                                   |
-| `quantity`              | `bigint`                   | Units traded; 0 for a `retune`.                                                   |
-| `total_credits`         | `bigint`                   | Proceeds of a sale or cost of a purchase before commission; 0 for a `retune`.     |
-| `stock_after`           | `bigint`                   | The stock after the row; the unchanged stock for a `retune`.                      |
-| `spot_price_before`     | `double precision \| null` | The spot price before a `retune`, under the old parameters; `null` for a trade.   |
-| `spot_price_after`      | `double precision`         | The spot price at `stock_after` under the parameters in force after the row.      |
-| `previous_target_stock` | `bigint \| null`           | `target_stock` until a `retune`; `null` for a trade, like the five below.         |
-| `previous_max_stock`    | `bigint \| null`           | `max_stock` until a `retune`.                                                     |
-| `previous_base_price`   | `bigint \| null`           | `base_price` until a `retune`.                                                    |
-| `previous_elasticity`   | `double precision \| null` | `elasticity` until a `retune`.                                                    |
-| `previous_spread`       | `double precision \| null` | `spread` until a `retune`.                                                        |
-| `previous_hub_buys`     | `boolean \| null`          | `hub_buys` until a `retune`.                                                      |
-| `occurred_at`           | `timestamptz`              | Effective time of the commit or of the bootstrap run (the injected clock's time). |
+| Column                  | Type                       | Description                                                                                                                                   |
+| ----------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                    | `bigint`                   | Order of insertion, which is the order of the commits.                                                                                        |
+| `hub_id`                | `text`                     | The hub.                                                                                                                                      |
+| `resource_id`           | `text`                     | The commodity.                                                                                                                                |
+| `kind`                  | `hub_trade_kind`           | `sale`, `purchase` or `retune`.                                                                                                               |
+| `quantity`              | `bigint`                   | Units traded; 0 for a `retune`.                                                                                                               |
+| `total_credits`         | `bigint`                   | Proceeds of a sale or cost of a purchase before commission; 0 for a `retune`.                                                                 |
+| `stock_after`           | `bigint`                   | The stock after the row; the unchanged stock for a `retune`.                                                                                  |
+| `spot_price_before`     | `double precision \| null` | The spot price before a `retune`, under the old parameters; `null` for a trade.                                                               |
+| `spot_price_after`      | `double precision`         | The spot price at `stock_after` under the parameters in force after the row.                                                                  |
+| `previous_target_stock` | `bigint \| null`           | `target_stock` until a `retune`; `null` for a trade, like the five below.                                                                     |
+| `previous_max_stock`    | `bigint \| null`           | `max_stock` until a `retune`.                                                                                                                 |
+| `previous_base_price`   | `bigint \| null`           | `base_price` until a `retune`.                                                                                                                |
+| `previous_elasticity`   | `double precision \| null` | `elasticity` until a `retune`.                                                                                                                |
+| `previous_spread`       | `double precision \| null` | `spread` until a `retune`.                                                                                                                    |
+| `previous_hub_buys`     | `boolean \| null`          | `hub_buys` until a `retune`.                                                                                                                  |
+| `occurred_at`           | `timestamptz`              | Effective time of the commit or of the bootstrap run (the injected clock's time), or the time of the commodity's last row when that is later. |
 
 Current runtime behavior:
 

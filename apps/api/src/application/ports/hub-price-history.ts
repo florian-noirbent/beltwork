@@ -18,7 +18,11 @@ import type { HubTradeKind } from './hub-repository.js'
 /** A row of the hub history as the price history shows it. */
 export interface HubPriceStep {
   readonly kind: HubTradeKind
-  /** Effective time of the commit or of the bootstrap run that wrote the row. */
+  /**
+   * Time of the row: the effective time of the commit or of the bootstrap run that wrote it, never
+   * before the time of the commodity's row before it (`HubRepository.appendTrades`), so time order
+   * is commit order.
+   */
   readonly occurredAt: Date
   /** The spot price before a `retune`, under the old parameters; `null` for a trade. */
   readonly spotPriceBefore: number | null

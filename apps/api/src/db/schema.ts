@@ -803,7 +803,11 @@ export const hubTrades = pgTable(
     previousElasticity: doublePrecision('previous_elasticity'),
     previousSpread: doublePrecision('previous_spread'),
     previousHubBuys: boolean('previous_hub_buys'),
-    /** Effective time of the commit or of the bootstrap run that wrote the row. */
+    /**
+     * Effective time of the commit or of the bootstrap run that wrote the row, or the time of the
+     * commodity's last row when that is later, so the rows of a commodity are in time order in
+     * commit order.
+     */
     occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
   },
   (table) => [

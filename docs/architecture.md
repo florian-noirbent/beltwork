@@ -1725,7 +1725,9 @@ over time: no sampler, no scheduled event. `HubPriceHistory`, a port of its own 
 of the hub state do not depend on these reads, gives the price in force at an instant (that of the
 last row at or before it, or the seed price: a commodity is seeded at its target stock, where the
 spot price is the base price, which is the `previous_base_price` of its first `retune` or the stored
-`base_price`) and the rows of a range. `priceHistoryPoints` turns them into one point per trade, two
+`base_price`) and the rows of a range. Time order is commit order for these reads, because
+`appendTrades` never stores a row of a commodity before the time of its last row (a writer reads
+the clock before it waits for the hub lock). `priceHistoryPoints` turns them into one point per trade, two
 per retune and one per bucket boundary carrying the last price forward; the boundaries are the
 range's ends and the multiples of the bucket width between them (`bucketBoundaries`). The ranges
 and bucket widths are `HUB_PRICE_HISTORY_RANGES` of `@beltwork/contracts`, display choices and not

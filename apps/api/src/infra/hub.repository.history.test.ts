@@ -145,12 +145,30 @@ describe.runIf(runDbTests)('DrizzleHubRepository history reads', () => {
     await seedHub(['water'])
     await append([row('water', 'sale', at('11:00'), 91)])
     await append([row('water', 'sale', at('11:00'), 92)])
-    await append([row('water', 'sale', at('10:59'), 93)])
 
     const history = await readSteps('water', at('10:00'), at('12:00'))
 
-    expect(history?.steps.map((entry) => entry.spotPriceAfter)).toEqual([93, 91, 92])
+    expect(history?.steps.map((entry) => entry.spotPriceAfter)).toEqual([91, 92])
     expect(await readSteps('helium_3', at('10:00'), at('12:00'))).toBeNull()
+  })
+
+  it("stores a row written with an earlier clock time at the time of the commodity's last row, so the history ends at the last price committed", async () => {
+    await clearTestDatabase()
+    await seedHub(['water', 'metals'])
+    await append([row('water', 'sale', at('11:00'), 91)])
+    // A commit that read the clock first and took the hub lock second.
+    await append([row('water', 'sale', at('10:59'), 93), row('metals', 'sale', at('10:59'), 50)])
+
+    const water = await readSteps('water', at('10:00'), at('12:00'))
+    const metals = await readSteps('metals', at('10:00'), at('12:00'))
+    const windows = await db.transaction((tx) =>
+      repository.readMarketWindows(tx, at('11:00'), at('12:00')),
+    )
+
+    expect(water?.steps).toEqual([step('sale', at('11:00'), 91), step('sale', at('11:00'), 93)])
+    // The clock time stands for a commodity whose last row is not later.
+    expect(metals?.steps).toEqual([step('sale', at('10:59'), 50)])
+    expect(windows.find((window) => window.resourceId === 'water')?.openingSpotPrice).toBe(93)
   })
 
   it('reads the opening price and the traded units of every stored commodity in a window', async () => {
@@ -212,14 +230,21 @@ describe.runIf(runDbTests)('DrizzleHubRepository history reads', () => {
       await client.query('begin')
       // With sequential scans priced out, the plan shows whether an index can serve the query.
       await client.query('set local enable_seqscan = off')
-      for (const { sql, params } of reads) {
+      // The opening price, the rows of the range, and the windows, which read the history twice
+      // per commodity: its opening price and its traded units.
+      const historyScans = [1, 1, 2]
+      for (const [index, { sql, params }] of reads.entries()) {
         const plan = await client.query<{ 'QUERY PLAN': string }>(`explain ${sql}`, params)
         const text = plan.rows.map((line) => line['QUERY PLAN']).join('\n')
-        expect(text).toContain(HISTORY_INDEX)
+        expect(text.split(`using ${HISTORY_INDEX}`)).toHaveLength(historyScans[index] + 1)
         if (sql.includes(`= 'retune'`)) {
           expect(text).toContain(RETUNE_INDEX)
         }
         expect(text).not.toMatch(/Seq Scan on hub_trades/)
+        // The index gives the order and bounds the time: no read sorts, and none filters the time
+        // after reading every row of the commodity.
+        expect(text).not.toMatch(/Sort/)
+        expect(text).not.toMatch(/Filter:.*occurred_at/)
       }
     } finally {
       await client.query('rollback')
