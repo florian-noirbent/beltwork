@@ -224,8 +224,11 @@ query parameter.
   per kind (mining, construction, production, hub trips, deliveries, contracts closed, warnings,
   from `awaySummarySections` of `awaySummaryModel.ts`, in the catalog's names) and a link to the
   journal. An absence that left no journal entry and no closed contract shows nothing, and a failed
-  request shows nothing either. The completion banners seed their anchor with the newest entry when
-  the shell mounts, so the entries of the absence appear in the dialog and not as banners
+  request shows nothing either. The dialog reads only on mount: an absence that a tab left open records
+  later is shown at the next load of the page. The completion banners seed their anchor with the
+  newest entry when the shell mounts, so the entries of the absence already in the journal appear
+  in the dialog and not as banners; an entry that the settle of the first reads writes after that
+  seed can also appear as a banner
 - The station status bar (`StationStatusBar`, section 10)
 - Disconnect behavior and route return to `/login`
 

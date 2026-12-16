@@ -5253,8 +5253,11 @@ this a finished portfolio piece.
   once, which makes it shown once per return even across a reload, and shows a dialog with one
   section per kind, in the catalog's names, unless the absence left no journal entry and no closed
   contract. Continuous factory production writes no journal entry (ADR-0006), so "items produced"
-  counts the batches that finished and their cycles, not units. A tab left open keeps
-  `last_seen_at` fresh through its requests, so it shows no summary. Tests: the fixed journal set of
+  counts the batches that finished and their cycles, not units. A tab that keeps
+  sending requests (a visible market or contracts page polls) keeps `last_seen_at` fresh and
+  records no absence. A tab left open that sends nothing for longer than the minimum (a hidden
+  tab, or a station with no change due) records one at its next request, and the dialog, which
+  reads only when the shell mounts, shows that summary at the next load of the page. Tests: the fixed journal set of
   `routes/away-summary.routes.test.ts` (every kind, both edges of the period, another player's
   entries, a closed and an open contract, shown once, a second absence, a stale seen mark, and the
   settle on read), `infra/player-connections.test.ts` (when a return is recorded),

@@ -842,8 +842,11 @@ Roadmap item `P8-02`. A summary waits for the player after an absence: the authe
 (section 1, step 2) treats a request that comes more than `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` (1800
 by default) after the player's stored last connection as a return, and records that last connection
 as `players.away_since`. While a summary waits, a further return keeps the earlier start, so one
-summary covers both absences. A first connection is no return. A tab left open keeps the last
-connection fresh with its requests, so it gets no summary.
+summary covers both absences. A first connection is no return. A tab that keeps
+sending requests (a visible market or contracts page polls) keeps the last connection fresh, so it
+records no absence. A tab left open that sends nothing for longer than that (a hidden tab, or a
+station with no change due) records one at its next request; the web shell reads the summary only
+when it mounts, so it shows that summary at the next load of the page.
 
 `GET /v1/journal/away-summary` answers `{ "summary": null }` when no summary waits. Otherwise it
 settles the player's station up to the clock's time, as `GET /v1/station` does, so the entries of
