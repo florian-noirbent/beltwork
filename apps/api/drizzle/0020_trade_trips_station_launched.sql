@@ -1,0 +1,1 @@
+CREATE INDEX "trade_trips_station_launched_idx" ON "trade_trips" USING btree ("station_id","launched_at","id");
