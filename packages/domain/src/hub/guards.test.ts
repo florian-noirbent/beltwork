@@ -256,8 +256,11 @@ describe('the line cap bounds the move of the spot price', () => {
             0,
             guards({}, { ...rules, maxPlayerBuyRatio: 1 }),
           )
-          // A sale that pays nothing is refused; the cap has nothing to bound then.
-          fc.pre(result.ok)
+          if (!result.ok) {
+            // Only a sale that pays nothing is refused here; the cap has nothing to bound then.
+            expect(result.refusal.code).toBe('zero_proceeds')
+            return
+          }
           const after = result.quote.lines[0]!.spotPriceAfter
           const before = spotPrice(parameters, stock)
           const factor = Math.max(after / before, before / after)
