@@ -5,7 +5,7 @@ import type {
   TradeTripRequest,
   TradeTripsResponse,
 } from '@beltwork/contracts'
-import type { TradeTrip } from '@beltwork/domain'
+import type { HubTradeTrip } from '@beltwork/domain'
 import { randomUUID } from 'node:crypto'
 import type { IdempotentRequest } from '../application/idempotent-command.js'
 import { commitTradeTripForPlayer } from '../application/trade/commit-trade-trip.js'
@@ -44,7 +44,7 @@ export function tradeConfig(
  * @param metrics Metrics of the process.
  * @param trip The trip, as committed.
  */
-export function countCommittedTrip(metrics: AppMetrics, trip: TradeTrip): void {
+export function countCommittedTrip(metrics: AppMetrics, trip: HubTradeTrip): void {
   metrics.tradeTripsCommitted.inc({ hub_id: trip.hubId })
   for (const line of trip.lines) {
     metrics.tradeUnits.inc({ hub_id: trip.hubId, side: line.side }, line.quantity)

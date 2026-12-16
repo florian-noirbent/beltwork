@@ -1,4 +1,5 @@
 import { DomainError } from '../errors.js'
+import type { Point } from '../geometry/point.js'
 import { assertTradeQuantity, hubBuysCommodity, type HubCommodityParameters } from './parameters.js'
 import { quotePurchase, quoteSale, type LineQuoteResult } from './pricing.js'
 import { isDeliveryLine, type TradeLine, type TradeSide, type TripLine } from '../trip/lines.js'
@@ -280,12 +281,12 @@ function assertTripInput(lines: readonly TradeLine[], commissionRate: number): v
 }
 
 /**
- * Where a committed trade trip is (ADR-0009, section 5), in this order:
+ * Where a committed trip is (ADR-0009, section 5, and ADR-0011, section 7), in this order:
  *
- * - `outbound`: the freighter flies to the hub. The net proceeds it leaves in transit wait for
- *   `arriveAt`.
- * - `returning`: the freighter flies home, the proceeds released. The goods bought wait for
- *   `returnAt`.
+ * - `outbound`: the freighter flies to its destination, a hub or the week's cycler. The credits the
+ *   trip leaves in transit (net sale proceeds, or the delivery reward) wait for `arriveAt`.
+ * - `returning`: the freighter flies home, the credits released. The goods bought at a hub wait for
+ *   `returnAt`; a delivery trip flies home empty.
  * - `completed`: the goods bought are in the inventory and the freighter is free.
  */
 export const TRADE_TRIP_PHASES = ['outbound', 'returning', 'completed'] as const
@@ -293,8 +294,8 @@ export const TRADE_TRIP_PHASES = ['outbound', 'returning', 'completed'] as const
 /** A phase from `TRADE_TRIP_PHASES`. */
 export type TradeTripPhase = (typeof TRADE_TRIP_PHASES)[number]
 
-/** One line of a committed trip, with the price that the commit fixed for good (D19). */
-export interface TradeTripLine {
+/** One line of a committed trip to a hub, with the price that the commit fixed for good (D19). */
+export interface HubTradeTripLine {
   readonly resourceId: string
   readonly side: TradeSide
   /** Units, a whole number of at least 1. */
@@ -306,61 +307,140 @@ export interface TradeTripLine {
 }
 
 /**
- * A trip of one freighter from its station to one hub and back, committed and priced (ADR-0009,
- * section 5). Everything but the phase is fixed at commit: the times, the lines and their prices.
- * The station owns the trip, so its settle applies the two steps of the trip without reading or
- * locking the hub.
+ * One line of a committed trip to the cycler: goods delivered to one contract (ADR-0011, section
+ * 7). It is stored like a trade line, with the side `deliver`, so the release at `arriveAt` is
+ * computed from the lines alone like that of a sale.
  */
-export interface TradeTrip {
+export interface DeliveryTripLine {
+  readonly side: 'deliver'
+  /** The contract the goods were delivered to. */
+  readonly contractId: string
+  /** The resource the contract asks for. A resource appears at most once in a trip. */
+  readonly resourceId: string
+  /** Units, a whole number of at least 1. */
+  readonly quantity: number
+  /** The reward: `quantity * reward_per_unit` of the contract, exact, in whole credits. */
+  readonly totalCredits: number
+  /** Always zero: no commission is taken on a delivery. `assertStationState` checks it. */
+  readonly commissionCredits: number
+}
+
+/** Any line of a committed trip. A trip has the lines of its destination only. */
+export type TradeTripLine = HubTradeTripLine | DeliveryTripLine
+
+/** What every committed trip has, whatever its destination. */
+interface TradeTripBase {
   /** Row id. The trip commit gives it. */
   readonly id: string
-  /** Hub id in `hubs.json`. */
-  readonly hubId: string
   /** Instant of the commit, in whole milliseconds since the Unix epoch. */
   readonly launchedAt: number
-  /** Instant the freighter reaches the hub: `launchedAt` plus one leg. */
+  /** Instant the freighter reaches its destination. The credits in transit are released then. */
   readonly arriveAt: number
-  /** Instant the freighter is home again: `arriveAt` plus one leg. */
+  /** Instant the freighter is home again and free. */
   readonly returnAt: number
   readonly phase: TradeTripPhase
-  /** The lines, at least one, each commodity at most once. */
-  readonly lines: readonly TradeTripLine[]
 }
 
 /**
- * How the credits of a trip move at its commit (ADR-0009, sections 5 and 6), all in whole credits.
- * The commit posts them as one ledger transaction, in this order and only the amounts above zero:
+ * A trip of one freighter from its station to one hub and back, committed and priced (ADR-0009,
+ * section 5). Everything but the phase is fixed at commit: the times, the lines and their prices.
+ * The two legs last as long: `returnAt - arriveAt = arriveAt - launchedAt`.
+ */
+export interface HubTradeTrip extends TradeTripBase {
+  readonly destination: 'hub'
+  /** Hub id in `hubs.json`. */
+  readonly hubId: string
+  /** The lines, at least one, each commodity at most once. */
+  readonly lines: readonly HubTradeTripLine[]
+}
+
+/**
+ * A trip of one freighter from its station to the Aldrin Cycler of a contract week and back
+ * (ADR-0011, section 7). `arriveAt`, `returnAt` and the meeting point are the values of
+ * `meetCycler` at the commit, stored and never computed again: the outbound leg meets a moving
+ * cycler and the return leg starts at the meeting point, so the two legs differ in length.
+ */
+export interface DeliveryTrip extends TradeTripBase {
+  readonly destination: 'cycler'
+  /** Id of the contract week whose cycler the freighter meets. */
+  readonly contractWeekId: string
+  /** Where the freighter meets the cycler, at `arriveAt`. */
+  readonly meetingPoint: Point
+  /** The lines, at least one, each contract and each resource at most once. */
+  readonly lines: readonly DeliveryTripLine[]
+}
+
+/**
+ * A committed trip of a station's freighter. Both kinds use a freighter of the Trade Dock, and the
+ * settle applies both in the same two steps (`tradeTripTerm`) from the stored rows alone: it never
+ * reads or locks the hub, the contract or the contract week.
+ */
+export type TradeTrip = HubTradeTrip | DeliveryTrip
+
+/**
+ * Tells a delivery line from a line of a trip to a hub.
+ *
+ * @param line A line of a committed trip.
+ * @returns `true` for a delivery line.
+ */
+export function isDeliveryTripLine(line: TradeTripLine): line is DeliveryTripLine {
+  return line.side === 'deliver'
+}
+
+/**
+ * Tells a trip to the cycler from a trip to a hub.
+ *
+ * @param trip A committed trip.
+ * @returns `true` for a delivery trip.
+ */
+export function isDeliveryTrip(trip: TradeTrip): trip is DeliveryTrip {
+  return trip.destination === 'cycler'
+}
+
+/**
+ * How the credits of a trip move at its commit (ADR-0009, sections 5 and 6, and ADR-0011, section
+ * 7), all in whole credits. A trip to a hub posts, in this order and only the amounts above zero:
  * `hub_sale` of `grossProceedsCredits` from the hub to transit, `commission` of
  * `commissionCredits` from transit to the hub, `hub_purchase` of `purchaseFromTransitCredits` from
  * transit to the hub and `hub_purchase` of `purchaseFromWalletCredits` from the wallet to the hub.
+ * A delivery trip posts one `contract_reward` per line from the issuer's contract account to
+ * transit, `rewardCredits` in all.
  */
 export interface TradeTripCommitCredits {
   /** Sum of the sale totals, before commission. */
   readonly grossProceedsCredits: number
   /** Sum of the commissions of the sale lines. */
   readonly commissionCredits: number
+  /** Sum of the delivery rewards. */
+  readonly rewardCredits: number
   /** Sum of the purchase totals. */
   readonly purchaseCostCredits: number
-  /** The part of the purchase cost that the net proceeds pay: `min(net proceeds, purchase cost)`. */
+  /**
+   * The part of the purchase cost that the credits the trip brings to transit pay:
+   * `min(net proceeds + rewards, purchase cost)`. A trip never has both delivery and purchase
+   * lines, so in practice only net proceeds pay purchases.
+   */
   readonly purchaseFromTransitCredits: number
   /** The rest of the purchase cost, which the wallet pays at commit. */
   readonly purchaseFromWalletCredits: number
   /**
    * What the commit leaves in transit, which the settle moves to the wallet at `arriveAt`: the net
-   * proceeds minus `purchaseFromTransitCredits`, at least zero.
+   * proceeds plus the rewards minus `purchaseFromTransitCredits`, at least zero.
    */
   readonly transitCredits: number
 }
 
 /**
  * The credit movements of a trip's commit, computed from its lines alone: the net proceeds of the
- * sale lines pay the purchases first, and the wallet pays the rest (ADR-0009, section 5).
+ * sale lines pay the purchases first, the wallet pays the rest (ADR-0009, section 5), and the
+ * reward of a delivery line goes to transit whole (ADR-0011, section 7).
  *
  * @example
  * // ADR-0009, section 10: 46 332 of proceeds, 2 317 of commission, a purchase of 21 106.
  * tradeTripCommitCredits(trip.lines)
- * // { grossProceedsCredits: 46_332, commissionCredits: 2_317, purchaseCostCredits: 21_106,
- * //   purchaseFromTransitCredits: 21_106, purchaseFromWalletCredits: 0, transitCredits: 22_909 }
+ * // { grossProceedsCredits: 46_332, commissionCredits: 2_317, rewardCredits: 0,
+ * //   purchaseCostCredits: 21_106, purchaseFromTransitCredits: 21_106,
+ * //   purchaseFromWalletCredits: 0, transitCredits: 22_909 }
  *
  * @param lines The lines of a trip, priced.
  * @returns The amounts, whole credits of at least zero.
@@ -368,32 +448,41 @@ export interface TradeTripCommitCredits {
 export function tradeTripCommitCredits(lines: readonly TradeTripLine[]): TradeTripCommitCredits {
   let grossProceedsCredits = 0
   let commissionCredits = 0
+  let rewardCredits = 0
   let purchaseCostCredits = 0
   for (const line of lines) {
-    if (line.side === 'sale') {
-      grossProceedsCredits += line.totalCredits
-      commissionCredits += line.commissionCredits
-    } else {
-      purchaseCostCredits += line.totalCredits
+    switch (line.side) {
+      case 'sale':
+        grossProceedsCredits += line.totalCredits
+        commissionCredits += line.commissionCredits
+        break
+      case 'purchase':
+        purchaseCostCredits += line.totalCredits
+        break
+      case 'deliver':
+        rewardCredits += line.totalCredits
+        break
     }
   }
-  const netProceedsCredits = grossProceedsCredits - commissionCredits
-  const purchaseFromTransitCredits = Math.min(netProceedsCredits, purchaseCostCredits)
+  const creditedToTransit = grossProceedsCredits - commissionCredits + rewardCredits
+  const purchaseFromTransitCredits = Math.min(creditedToTransit, purchaseCostCredits)
   return {
     grossProceedsCredits,
     commissionCredits,
+    rewardCredits,
     purchaseCostCredits,
     purchaseFromTransitCredits,
     purchaseFromWalletCredits: purchaseCostCredits - purchaseFromTransitCredits,
-    transitCredits: netProceedsCredits - purchaseFromTransitCredits,
+    transitCredits: creditedToTransit - purchaseFromTransitCredits,
   }
 }
 
 /**
  * The credits a trip leaves in the player's transit account at commit, which the settle moves to
- * the wallet at `arriveAt` (ADR-0009, sections 5 and 6): the net proceeds of the sale lines minus
- * the part of the purchase cost that they paid, and zero when the purchases cost as much or more,
- * since the wallet then paid the rest. It is `transitCredits` of {@link tradeTripCommitCredits}.
+ * the wallet at `arriveAt` (ADR-0009, sections 5 and 6, and ADR-0011, section 7): for a trip to a
+ * hub, the net proceeds of the sale lines minus the part of the purchase cost that they paid, and
+ * zero when the purchases cost as much or more, since the wallet then paid the rest; for a delivery
+ * trip, the sum of its rewards. It is `transitCredits` of {@link tradeTripCommitCredits}.
  *
  * @example
  * // ADR-0009, section 10: 46 332 of proceeds, 2 317 of commission, a purchase of 21 106.
@@ -410,7 +499,8 @@ export function tradeTripTransitCredits(lines: readonly TradeTripLine[]): number
  * The goods a trip brings home at `returnAt`: the quantity of every purchase line.
  *
  * @param lines The lines of a committed trip.
- * @returns Units by resource id, in the order of the lines; empty for a trip that only sells.
+ * @returns Units by resource id, in the order of the lines; empty for a trip that only sells and
+ *   for a delivery trip.
  */
 export function tradeTripCargoHome(lines: readonly TradeTripLine[]): ReadonlyMap<string, number> {
   return new Map(

@@ -32,6 +32,11 @@ export interface JournalEventTypeDefinition {
  * - `station.trade.trip.committed.v1`: the player committed a trip to a hub, and a freighter left.
  * - `station.trade.trip.arrived.v1` and `station.trade.trip.returned.v1`: a freighter reached its
  *   hub, or came home with the goods it bought.
+ * - `station.contract.delivery.committed.v1`: the player committed a delivery trip to the week's
+ *   cycler, and a freighter left with the goods.
+ * - `station.contract.reward.received.v1`: a freighter met the cycler, and the reward of its
+ *   deliveries moved to the wallet.
+ * - `station.contract.delivery.returned.v1`: a freighter came home empty from the cycler.
  * - `station.factory.batch.finished.v1`: a factory job in batch mode ran its last cycle.
  * - `station.factory.blocked.v1`: a factory job became blocked, or its blocked reason changed.
  */
@@ -43,6 +48,9 @@ export const JOURNAL_EVENT_TYPE_REGISTRY = {
   'station.trade.trip.committed.v1': { label: 'Trade launch' },
   'station.trade.trip.arrived.v1': { label: 'Trade arrival' },
   'station.trade.trip.returned.v1': { label: 'Trade return' },
+  'station.contract.delivery.committed.v1': { label: 'Delivery launch' },
+  'station.contract.reward.received.v1': { label: 'Contract reward' },
+  'station.contract.delivery.returned.v1': { label: 'Delivery return' },
   'station.factory.batch.finished.v1': { label: 'Batch finished' },
   'station.factory.blocked.v1': { label: 'Factory blocked' },
 } as const satisfies Readonly<Record<string, JournalEventTypeDefinition>>

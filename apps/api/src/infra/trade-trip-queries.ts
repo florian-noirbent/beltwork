@@ -1,27 +1,19 @@
-import type { TradeTrip } from '@beltwork/domain'
-import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm'
+import { isDeliveryTrip, type HubTradeTrip } from '@beltwork/domain'
+import { and, asc, desc, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 import type { TradeTripQueries, TradingStation } from '../application/ports/trade-trips.js'
 import type { Tx } from '../db/client.js'
 import { stationBuildings, stations, tradeTripLines, tradeTrips } from '../db/schema.js'
 import {
+  STORED_TRIP_COLUMNS,
+  STORED_TRIP_LINE_COLUMNS,
   tradeTripFromRows,
   type StoredTradeTrip,
   type StoredTradeTripLine,
 } from './trade-trip-rows.js'
 
-/** The columns of a `trade_trips` row that a trip is built from. */
-const tripColumns = {
-  id: tradeTrips.id,
-  hubId: tradeTrips.hubId,
-  phase: tradeTrips.phase,
-  launchedAt: tradeTrips.launchedAt,
-  arriveAt: tradeTrips.arriveAt,
-  returnAt: tradeTrips.returnAt,
-}
-
 /**
  * `TradeTripQueries` over Drizzle: `stations` with the Trade Dock's row of `station_buildings`, and
- * `trade_trips` with `trade_trip_lines`. The active trips are read with the partial index
+ * the `trade_trips` to hubs with their `trade_trip_lines`. The active trips are read with the partial index
  * `trade_trips_station_active_idx`, the recent completed ones with `trade_trips_station_launched_idx`.
  * It is stateless, so one instance serves every request.
  */
@@ -58,17 +50,18 @@ export class DrizzleTradeTripQueries implements TradeTripQueries<Tx> {
     }
   }
 
-  async listTrips(tx: Tx, stationId: string, recentCompleted: number): Promise<TradeTrip[]> {
+  async listTrips(tx: Tx, stationId: string, recentCompleted: number): Promise<HubTradeTrip[]> {
+    const toHubs = and(eq(tradeTrips.stationId, stationId), isNotNull(tradeTrips.hubId))
     const active = await tx
-      .select(tripColumns)
+      .select(STORED_TRIP_COLUMNS)
       .from(tradeTrips)
-      .where(and(eq(tradeTrips.stationId, stationId), ne(tradeTrips.phase, 'completed')))
+      .where(and(toHubs, ne(tradeTrips.phase, 'completed')))
     const completed =
       recentCompleted > 0
         ? await tx
-            .select(tripColumns)
+            .select(STORED_TRIP_COLUMNS)
             .from(tradeTrips)
-            .where(and(eq(tradeTrips.stationId, stationId), eq(tradeTrips.phase, 'completed')))
+            .where(and(toHubs, eq(tradeTrips.phase, 'completed')))
             .orderBy(desc(tradeTrips.launchedAt), desc(tradeTrips.id))
             .limit(recentCompleted)
         : []
@@ -78,14 +71,7 @@ export class DrizzleTradeTripQueries implements TradeTripQueries<Tx> {
     }
 
     const lineRows = await tx
-      .select({
-        tripId: tradeTripLines.tripId,
-        resourceId: tradeTripLines.resourceId,
-        side: tradeTripLines.side,
-        quantity: tradeTripLines.quantity,
-        totalCredits: tradeTripLines.totalCredits,
-        commissionCredits: tradeTripLines.commissionCredits,
-      })
+      .select({ tripId: tradeTripLines.tripId, ...STORED_TRIP_LINE_COLUMNS })
       .from(tradeTripLines)
       .where(
         inArray(
@@ -98,7 +84,9 @@ export class DrizzleTradeTripQueries implements TradeTripQueries<Tx> {
     for (const { tripId, ...line } of lineRows) {
       linesByTrip.set(tripId, [...(linesByTrip.get(tripId) ?? []), line])
     }
-    return rows.map((row) => tradeTripFromRows(row, linesByTrip.get(row.id) ?? []))
+    return rows
+      .map((row) => tradeTripFromRows(row, linesByTrip.get(row.id) ?? []))
+      .filter((trip): trip is HubTradeTrip => !isDeliveryTrip(trip))
   }
 }
 

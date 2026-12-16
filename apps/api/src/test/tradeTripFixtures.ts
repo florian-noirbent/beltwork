@@ -1,4 +1,8 @@
-import { tradeTripTransitCredits, type TradeTripLine, type TradeTripPhase } from '@beltwork/domain'
+import {
+  tradeTripTransitCredits,
+  type HubTradeTripLine,
+  type TradeTripPhase,
+} from '@beltwork/domain'
 import { and, eq } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { randomUUID } from 'node:crypto'
@@ -27,7 +31,7 @@ export type TestTradeTrip = {
   readonly launchedAt: number
   /** Duration of one leg. */
   readonly legMs: number
-  readonly lines: readonly TradeTripLine[]
+  readonly lines: readonly HubTradeTripLine[]
   /**
    * Defaults to `outbound`. A trip in a later phase has had its release posted as well, as the
    * settle at its arrival would have.
