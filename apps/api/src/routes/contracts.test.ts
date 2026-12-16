@@ -1462,8 +1462,6 @@ describe('route contracts', () => {
       expectContractResponse(listTrips, 404, await list(cookie))
     })
 
-    // Must stay the last test of the file. It reads `exercisedResponses`, which every other test
-    // fills, and relies on Vitest running the tests of a file in order, in one worker.
     it('leaderboard routes', async () => {
       await clearTestDatabase()
       const app = buildContractTestServer()
@@ -1484,6 +1482,8 @@ describe('route contracts', () => {
       expect(body.own?.rank).toBe(1)
     })
 
+    // Must stay the last test of the file. It reads `exercisedResponses`, which every other test
+    // fills, and relies on Vitest running the tests of a file in order, in one worker.
     it('exercised every declared response that HTTP can produce', ({ task, skip }) => {
       const otherTests = listTests(task.file).filter((test) => test !== task)
       const notPassed = otherTests.filter((test) => test.result?.state !== 'pass')
