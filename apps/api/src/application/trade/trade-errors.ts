@@ -9,9 +9,11 @@ import { ApiError } from '../../errors/api-error.js'
 
 /**
  * The refusals of the trade routes (`POST /v1/hubs/:hubId/quotes`, `POST /v1/trade/trips`,
- * `GET /v1/trade/trips`) as `ApiError`s, which the error handler answers with their code. The
- * domain says why a trip is refused (`tradeTripStationRefusal`, `quoteTrip`, `commitTradeTrip`);
- * this module turns its refusal into the envelope of the route contract.
+ * `GET /v1/trade/trips`, and `GET /v1/hubs/:hubId/commodities/:resource/history` for its
+ * `hub_not_found` and `commodity_not_traded`) as `ApiError`s, which the error handler answers
+ * with their code. The domain says why a trip is refused (`tradeTripStationRefusal`,
+ * `quoteTrip`, `commitTradeTrip`); this module turns its refusal into the envelope of the route
+ * contract.
  */
 
 /** A code of the trade routes that is sent without `details`. */

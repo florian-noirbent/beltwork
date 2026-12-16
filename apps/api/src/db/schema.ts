@@ -803,7 +803,11 @@ export const hubTrades = pgTable(
     previousElasticity: doublePrecision('previous_elasticity'),
     previousSpread: doublePrecision('previous_spread'),
     previousHubBuys: boolean('previous_hub_buys'),
-    /** Effective time of the commit or of the bootstrap run that wrote the row. */
+    /**
+     * Effective time of the commit or of the bootstrap run that wrote the row, or the time of the
+     * commodity's last row when that is later, so the rows of a commodity are in time order in
+     * commit order.
+     */
     occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
   },
   (table) => [
@@ -812,12 +816,20 @@ export const hubTrades = pgTable(
       columns: [table.hubId, table.resourceId],
       foreignColumns: [hubCommodities.hubId, hubCommodities.resourceId],
     }),
+    /** The history of a commodity in time order: the price history of roadmap item `P6-08`. */
     index('hub_trades_hub_resource_occurred_idx').on(
       table.hubId,
       table.resourceId,
       table.occurredAt,
       table.id,
     ),
+    /**
+     * The `retune` rows of a commodity in time order, so that finding its first `retune` (whose
+     * `previous_base_price` gives the seed price) reads one entry, however many trades it has.
+     */
+    index('hub_trades_hub_resource_retune_idx')
+      .on(table.hubId, table.resourceId, table.occurredAt, table.id)
+      .where(sql`${table.kind} = 'retune'`),
     check(
       'hub_trades_quantity_chk',
       sql`case when ${table.kind} = 'retune' then ${table.quantity} = 0 and ${table.totalCredits} = 0 and ${table.spotPriceBefore} is not null else ${table.quantity} >= 1 and ${table.totalCredits} >= 0 and ${table.spotPriceBefore} is null end`,

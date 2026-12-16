@@ -14,14 +14,14 @@ export interface TradeConfig {
 
 /**
  * Finds a hub in the config. A hub that left the config is no destination, even when its rows
- * remain (ADR-0009, section 4).
+ * remain (ADR-0009, section 4), and has no price history to show.
  *
- * @param config The trade config.
+ * @param config The trade config, or any value that holds `hubs.json`.
  * @param hubId The hub of the request.
  * @returns The hub's config.
  * @throws TradeError `hub_not_found` when the config has no such hub.
  */
-export function requireConfiguredHub(config: TradeConfig, hubId: string): HubConfig {
+export function requireConfiguredHub(config: Pick<TradeConfig, 'hubs'>, hubId: string): HubConfig {
   const hub = config.hubs.hubs.find((candidate) => candidate.id === hubId)
   if (hub === undefined) {
     throw new TradeError('hub_not_found')

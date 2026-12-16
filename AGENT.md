@@ -82,7 +82,9 @@ documents that match the code matter as much as features.
   (below), and the web client does not show them.
 - **Hubs.** The world bootstrap creates the trading hubs of `gameconfig/hubs.json`, each with a
   ledger account and its commodities at their target stock ([ADR-0009](docs/adr/0009-hub-markets.md)).
-  `GET /v1/hubs` shows their stocks and price estimates, and the web client does not show them.
+  `GET /v1/hubs` shows their stocks, price estimates, 24-hour price change and traded volume, and
+  `GET /v1/hubs/:hubId/commodities/:resource/history` the price history of a commodity, from the
+  prices stored with each trade. The web client does not show them yet.
 - **Trade.** A station with a built Trade Dock sends a freighter to a hub and back
   (`POST /v1/trade/trips`): the trip sells goods of the station, buys goods of the hub, or both.
   The commit prices every line on the hub's stock, under the hub's lock, and moves the stock at

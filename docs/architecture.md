@@ -242,6 +242,7 @@ Hubs:
 
 - `GET /v1/hubs`
 - `POST /v1/hubs/:hubId/quotes`
+- `GET /v1/hubs/:hubId/commodities/:resource/history`
 
 Trade:
 
@@ -1703,14 +1704,14 @@ Roadmap item `P6-12`, as decided in [ADR-0009](adr/0009-hub-markets.md). A hub i
 market of `gameconfig/hubs.json`. Its state is the stock of each commodity, a whole number that
 only a committed trade changes (D21): there is no hub settle, no clock and no event.
 
-| Layer       | Where                                                                      | What                                                                                                                                                                |
-| ----------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Domain      | `packages/domain/src/hub`                                                  | The prices, the tradable quantities and `quoteTrip` (section 4.12).                                                                                                 |
-| Ports       | `application/ports/hub-repository.ts`, `application/ports/transactions.ts` | `HubRepository` (`ensureHub`, `lockHub`, `listCommodities`, `insertCommodity`, `updateParameters`, `updateStock`, `appendTrades`) and `Transactions` (`run`).       |
-| Application | `application/hub/`                                                         | `bootstrapHubs` (the bootstrap step), `readHubMarket` (the read model of `GET /v1/hubs`), and in `hub-commodities.ts` the mapping from the config and `hubStateOf`. |
-| Adapters    | `infra/hub.repository.ts`, `infra/transactions.ts`                         | `DrizzleHubRepository` over `hubs`, `hub_commodities`, `hub_trades` and the hub's row of `accounts` (`docs/database.md`), and `DrizzleTransactions`.                |
-| Services    | `services/hub.service.ts`                                                  | `hubPorts` (the Drizzle adapters of the ports, built from `services.db`) and `getHubMarketForPlayer` (reads the station position and calls `readHubMarket`).        |
-| HTTP        | `routes/hub.routes.ts`                                                     | `GET /v1/hubs` (`docs/route.md`, section 1.9) and `POST /v1/hubs/:hubId/quotes`.                                                                                    |
+| Layer       | Where                                                                                                                | What                                                                                                                                                                                                                                                                         |
+| ----------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Domain      | `packages/domain/src/hub`                                                                                            | The prices, the tradable quantities and `quoteTrip` (section 4.12).                                                                                                                                                                                                          |
+| Ports       | `application/ports/hub-repository.ts`, `application/ports/hub-price-history.ts`, `application/ports/transactions.ts` | `HubRepository` (`ensureHub`, `lockHub`, `listCommodities`, `insertCommodity`, `updateParameters`, `updateStock`, `appendTrades`), `HubPriceHistory` (`readPriceSteps`, `readMarketWindows`) and `Transactions` (`run`).                                                     |
+| Application | `application/hub/`                                                                                                   | `bootstrapHubs` (the bootstrap step), `readHubMarket` (the read model of `GET /v1/hubs`), `readHubPriceHistory` and its point builder in `price-history.ts` (the read model of the price history), and in `hub-commodities.ts` the mapping from the config and `hubStateOf`. |
+| Adapters    | `infra/hub.repository.ts`, `infra/transactions.ts`                                                                   | `DrizzleHubRepository`, which implements both hub ports over `hubs`, `hub_commodities`, `hub_trades` and the hub's row of `accounts` (`docs/database.md`), and `DrizzleTransactions`.                                                                                        |
+| Services    | `services/hub.service.ts`                                                                                            | `hubPorts` (the Drizzle adapters of the ports, built from `services.db`), `getHubMarketForPlayer` (reads the station position and calls `readHubMarket` at the clock time) and `getHubPriceHistory` (calls `readHubPriceHistory` at the clock time).                         |
+| HTTP        | `routes/hub.routes.ts`                                                                                               | `GET /v1/hubs` (`docs/route.md`, section 1.9), `POST /v1/hubs/:hubId/quotes` and `GET /v1/hubs/:hubId/commodities/:resource/history`.                                                                                                                                        |
 
 **Stored parameters.** Each commodity row stores the parameters last applied: `target_stock`,
 `max_stock`, `base_price`, `elasticity`, `spread` (the last two with the file's defaults applied)
@@ -1738,8 +1739,31 @@ locked hub does not wait (`infra/hub.repository.test.ts`).
 **Reading.** `GET /v1/hubs` reads the player's station position and every commodity row, with no
 lock and no write, and prices each traded commodity with the domain: spot, bid and ask at the stock,
 the price range (the bid at `max_stock`, the ask at zero), and the largest sale and purchase. A
-commodity whose `hub_buys` is false shows no bid and nothing the hub can still buy. The answer does
-not depend on the time: it stays the same until someone trades at that hub.
+commodity whose `hub_buys` is false shows no bid and nothing the hub can still buy. These prices do
+not depend on the time: they stay the same until someone trades at that hub. In the same
+transaction, after the commodity rows (which are never deleted, so the second read covers every row
+of the first), `readMarketWindows` reads the market statistics of the 24 hours before the clock
+time in one statement: the spot price in force at the start of the window and the units traded
+after it. Only these move with time, as trades leave the window.
+
+**Price history.** Roadmap item `P6-08`; `docs/route.md`, section 1.9, "Price History". A spot
+price changes only at a trade or a retune, so the history of a commodity is the rows of
+`hub_trades` with the spot price stored on each, never computed again, and nothing samples prices
+over time: no sampler, no scheduled event. `HubPriceHistory`, a port of its own so that the writers
+of the hub state do not depend on these reads, gives the price in force at an instant (that of the
+last row at or before it, or the seed price: a commodity is seeded at its target stock, where the
+spot price is the base price, which is the `previous_base_price` of its first `retune` or the stored
+`base_price`) and the rows of a range. Time order is commit order for these reads, because
+`appendTrades` never stores a row of a commodity before the time of its last row (a writer reads
+the clock before it waits for the hub lock). `priceHistoryPoints` turns them into one point per trade, two
+per retune and one per bucket boundary carrying the last price forward; the boundaries are the
+range's ends and the multiples of the bucket width between them (`bucketBoundaries`). The ranges
+and bucket widths are `HUB_PRICE_HISTORY_RANGES` of `@beltwork/contracts`, display choices and not
+game rules. Every query reads the rows of a commodity with the index
+`hub_trades_hub_resource_occurred_idx`, and the first `retune` with the partial index
+`hub_trades_hub_resource_retune_idx` (migration `0021_hub_trades_retune`), so no read grows with
+the trades outside its range; `infra/hub.repository.history.test.ts` checks the plans with
+`EXPLAIN`.
 
 **Trades.** `hubStateOf` gives `quoteTrip` the traded commodities of a hub. The quote and the
 trip commit of `P6-05` (`application/trade/`, below) use it; tests that only need a moved stock use

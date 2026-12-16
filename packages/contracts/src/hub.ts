@@ -1,10 +1,17 @@
 import { z } from 'zod'
-import { coordinateSchema, countSchema } from './common.js'
+import {
+  coordinateSchema,
+  countSchema,
+  isoDateTimeSchema,
+  singleQueryValueSchema,
+} from './common.js'
 import { apiErrorSchema, invalidPayloadErrorSchema, unauthorizedErrorSchema } from './errors.js'
 import type { RouteContract } from './route.js'
 import {
+  hubIdRequestSchema,
   hubQuoteParamsSchema,
   hubStockLimitErrorSchema,
+  resourceIdRequestSchema,
   tradeQuoteRequestSchema,
   tradeQuoteResponseSchema,
 } from './trade.js'
@@ -19,6 +26,42 @@ export const hubOperatorSchema = z.enum(HUB_OPERATOR_VALUES)
 
 /** A price in credits per unit: a finite number of at least zero, not rounded. */
 const unitPriceSchema = z.number().nonnegative()
+
+const HOUR_MS = 3_600_000
+
+/**
+ * The time ranges of the price history (`GET /v1/hubs/:hubId/commodities/:resource/history`), each
+ * with its length and the width of its buckets, in milliseconds. A range ends at the time of the
+ * request. Its bucket boundaries are the multiples of the bucket width since the Unix epoch, so the
+ * hourly boundaries of `24h` fall on the full UTC hours and the daily ones of `30d` at UTC midnight.
+ * These are display choices of the API, not game rules: the price itself never depends on time.
+ */
+export const HUB_PRICE_HISTORY_RANGES = {
+  '24h': { durationMs: 24 * HOUR_MS, bucketMs: HOUR_MS },
+  '7d': { durationMs: 7 * 24 * HOUR_MS, bucketMs: 6 * HOUR_MS },
+  '30d': { durationMs: 30 * 24 * HOUR_MS, bucketMs: 24 * HOUR_MS },
+} as const satisfies Readonly<
+  Record<string, { readonly durationMs: number; readonly bucketMs: number }>
+>
+
+/** A key of `HUB_PRICE_HISTORY_RANGES`. */
+export type HubPriceHistoryRange = keyof typeof HUB_PRICE_HISTORY_RANGES
+
+/** The values of the `range` query parameter, in the order of `HUB_PRICE_HISTORY_RANGES`. */
+export const HUB_PRICE_HISTORY_RANGE_VALUES = Object.keys(
+  HUB_PRICE_HISTORY_RANGES,
+) as readonly HubPriceHistoryRange[]
+
+/** The range the price history answers when the request names none. */
+export const DEFAULT_HUB_PRICE_HISTORY_RANGE = '24h' satisfies HubPriceHistoryRange
+
+/**
+ * The window of the market statistics of `GET /v1/hubs` (the price change and the traded volume):
+ * the 24 hours before the request, the same length as the `24h` range of the price history.
+ */
+export const HUB_MARKET_STATS_WINDOW_MS = HUB_PRICE_HISTORY_RANGES['24h'].durationMs
+
+export const hubPriceHistoryRangeSchema = z.enum(HUB_PRICE_HISTORY_RANGE_VALUES)
 
 /**
  * The prices a hub can ever pay or charge for a unit of a commodity under its current parameters:
@@ -57,6 +100,16 @@ export const hubCommoditySchema = z.strictObject({
   max_sale_units: countSchema,
   /** The most a player can still buy from the hub, in units: the whole stock. */
   max_purchase_units: countSchema,
+  /**
+   * The spot price at the start of the 24 hours before the request (`HUB_MARKET_STATS_WINDOW_MS`):
+   * the price stored with the last row of the hub's history before that instant, or the base price
+   * the commodity was seeded at when it has no such row.
+   */
+  spot_price_24h_ago_credits: unitPriceSchema,
+  /** `spot_price_credits` minus `spot_price_24h_ago_credits`: negative when the price fell. */
+  spot_price_change_24h_credits: z.number(),
+  /** The units sold to and bought from the hub in the 24 hours before the request, both sides together. */
+  traded_units_24h: countSchema,
 })
 
 export type HubCommodity = z.infer<typeof hubCommoditySchema>
@@ -86,6 +139,64 @@ export const hubsResponseSchema = z.strictObject({
 
 export type HubsResponse = z.infer<typeof hubsResponseSchema>
 
+/** `GET /v1/hubs/:hubId/commodities/:resource/history` path parameters. */
+export const hubPriceHistoryParamsSchema = z.object({
+  hubId: hubIdRequestSchema,
+  resource: resourceIdRequestSchema,
+})
+
+/** `GET /v1/hubs/:hubId/commodities/:resource/history` query string: `range`, `24h` by default. */
+export const hubPriceHistoryQuerySchema = z.object({
+  range: singleQueryValueSchema
+    .pipe(hubPriceHistoryRangeSchema)
+    .default(DEFAULT_HUB_PRICE_HISTORY_RANGE),
+})
+
+export type HubPriceHistoryQuery = z.infer<typeof hubPriceHistoryQuerySchema>
+
+/**
+ * What a point of the price history stands for: a `sale` or a `purchase` (a row of the hub's
+ * history, after the trade), a `retune` (a change of parameters, which gives two points at one
+ * instant: the price before it, then the price after it), or a `boundary` (a bucket boundary,
+ * which carries the last price forward).
+ */
+export const HUB_PRICE_POINT_SOURCES = ['sale', 'purchase', 'retune', 'boundary'] as const
+
+export const hubPricePointSourceSchema = z.enum(HUB_PRICE_POINT_SOURCES)
+
+export type HubPricePointSource = z.infer<typeof hubPricePointSourceSchema>
+
+/** One point of the price history: the spot price in force from `at` on. */
+export const hubPricePointSchema = z.strictObject({
+  at: isoDateTimeSchema,
+  spot_price_credits: unitPriceSchema,
+  source: hubPricePointSourceSchema,
+})
+
+export type HubPricePoint = z.infer<typeof hubPricePointSchema>
+
+/**
+ * `GET /v1/hubs/:hubId/commodities/:resource/history` body. The spot price is a step function of
+ * time: it changes only at a trade or at a change of parameters, and between two points it is the
+ * price of the earlier one. `points` is in time order, and at one instant the rows of the hub's
+ * history come before the boundary. The first point and the last are the boundaries at `from` and
+ * at `to`.
+ */
+export const hubPriceHistoryResponseSchema = z.strictObject({
+  hub_id: z.string(),
+  resource_id: z.string(),
+  range: hubPriceHistoryRangeSchema,
+  /** Start of the range: `to` minus the range's length. */
+  from: isoDateTimeSchema,
+  /** End of the range: the time of the request. */
+  to: isoDateTimeSchema,
+  /** Width of the buckets, in milliseconds. */
+  bucket_ms: z.int().positive(),
+  points: z.array(hubPricePointSchema).min(2),
+})
+
+export type HubPriceHistoryResponse = z.infer<typeof hubPriceHistoryResponseSchema>
+
 export const hubRoutes = {
   listHubs: {
     method: 'GET',
@@ -113,6 +224,21 @@ export const hubRoutes = {
         apiErrorSchema(['trade_dock_required', 'commodity_not_traded']),
         hubStockLimitErrorSchema,
       ]),
+    },
+  },
+  getPriceHistory: {
+    method: 'GET',
+    path: '/v1/hubs/:hubId/commodities/:resource/history',
+    summary:
+      'Return the spot price of one hub commodity over a time range: one point per stored trade or retune and one per bucket boundary.',
+    params: hubPriceHistoryParamsSchema,
+    query: hubPriceHistoryQuerySchema,
+    responses: {
+      200: hubPriceHistoryResponseSchema,
+      400: invalidPayloadErrorSchema,
+      401: unauthorizedErrorSchema,
+      404: apiErrorSchema(['hub_not_found']),
+      409: apiErrorSchema(['commodity_not_traded']),
     },
   },
 } as const satisfies Record<string, RouteContract>

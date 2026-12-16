@@ -9,6 +9,7 @@ import {
   hubsConfigWith,
   testHubsConfig,
 } from '../test/hubFixtures.js'
+import { createTestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { testGameCatalog } from '../test/testGameConfig.js'
 import { getHubMarketForPlayer } from './hub.service.js'
@@ -228,7 +229,11 @@ describe.runIf(runDbTests)('hub state bootstrap on the database', () => {
     const reader = '00000000-0000-4000-8000-000000000000'
     const marketOf = (hubs: typeof testHubsConfig) =>
       getHubMarketForPlayer(
-        { db, catalog: { ...testGameCatalog, config: { ...testGameCatalog.config, hubs } } },
+        {
+          db,
+          catalog: { ...testGameCatalog, config: { ...testGameCatalog.config, hubs } },
+          clock: createTestClock(T1),
+        },
         reader,
       )
 
@@ -297,7 +302,7 @@ describe.runIf(runDbTests)('hub state bootstrap on the database', () => {
     expect(report.retunedCommodities).toHaveLength(1)
     expect((await storedCommodity(HUB_ID, RESOURCE_ID)).hubBuys).toBe(false)
     const market = await getHubMarketForPlayer(
-      { db, catalog: testGameCatalog },
+      { db, catalog: testGameCatalog, clock: createTestClock(T1) },
       '00000000-0000-4000-8000-000000000000',
     )
     const water = market.hubs

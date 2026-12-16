@@ -35,7 +35,7 @@ const creditsSchema = countSchema
 const quantityRequestSchema = z.int().positive()
 
 /** A resource id of `gameconfig/resources.json`, as a client sends it. */
-const resourceIdRequestSchema = z.string().min(1).max(64)
+export const resourceIdRequestSchema = z.string().min(1).max(64)
 
 /** A hub id of `gameconfig/hubs.json`, as a client sends it. */
 export const hubIdRequestSchema = z.string().min(1).max(64)
