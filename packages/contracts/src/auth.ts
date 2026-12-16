@@ -53,6 +53,24 @@ export const logoutResponseSchema = z.strictObject({
 
 export type LogoutResponse = z.infer<typeof logoutResponseSchema>
 
+/** Shortest password the API accepts when a player saves one. */
+export const PASSWORD_MIN_LENGTH = 8
+
+/**
+ * Longest password the API accepts when a player saves one. It leaves room for a passphrase or a
+ * password manager's output and keeps the hashed input bounded.
+ */
+export const PASSWORD_MAX_LENGTH = 128
+
+/**
+ * A password a player saves: from `PASSWORD_MIN_LENGTH` to `PASSWORD_MAX_LENGTH` characters, of any
+ * kind, kept as typed (not trimmed). There is no rule on character classes: length is what makes
+ * a password hard to guess, and the sign-in routes are rate-limited. Sign-in itself checks only
+ * that a password is sent (`loginRequestSchema`), so a password saved before these rules still
+ * signs in.
+ */
+export const newPasswordSchema = z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH)
+
 /** `POST /v1/auth/login` body. The email is trimmed before it is checked. */
 export const loginRequestSchema = z.object({
   email: z.string().trim().email(),
@@ -69,14 +87,14 @@ export const googleIdTokenRequestSchema = z.object({
 export type GoogleIdTokenRequest = z.infer<typeof googleIdTokenRequestSchema>
 
 /**
- * `POST /v1/settings/account` body. Every field is optional. `email` and `password` must be sent
- * together; the route checks that rule after this schema and answers `400 invalid_payload` with
+ * `POST /v1/settings/account` body. Every field is optional. `password` follows the rules of
+ * `newPasswordSchema`. `email` and `password` must be sent together; the route checks that rule after this schema and answers `400 invalid_payload` with
  * one detail, `{ "message": "email and password must be provided together" }`.
  */
 export const accountSettingsRequestSchema = z.object({
   display_name: z.string().trim().min(1).max(100).optional(),
   email: z.string().trim().email().optional(),
-  password: z.string().min(1).optional(),
+  password: newPasswordSchema.optional(),
 })
 
 export type AccountSettingsRequest = z.infer<typeof accountSettingsRequestSchema>

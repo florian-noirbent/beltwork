@@ -26,7 +26,7 @@ import { createStationForPlayer } from '../services/station.service.js'
 import type { AppServices, GoogleIdentityClaims, ResolvedAuthSession } from '../types/api.js'
 import { serializeExpiredSessionCookie, serializeSessionCookie } from '../utils/cookies.js'
 import { googleTokenErrorCode } from '../utils/google.js'
-import { hashPassword, verifyPassword } from '../utils/passwords.js'
+import { hashPassword, verifySignInPassword } from '../utils/passwords.js'
 import { throwOnUniqueViolation } from '../utils/postgres-errors.js'
 
 const routes = apiRoutes.auth
@@ -125,8 +125,9 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
     { body },
   ) => {
     const player = await findPlayerByEmail(services, normalizeEmail(body.email))
-    const passwordHash = player?.password_hash
-    if (!player || !passwordHash || !(await verifyPassword(body.password, passwordHash))) {
+    // Hashes the password even when no player has the email, so the time does not tell.
+    const verified = await verifySignInPassword(body.password, player?.password_hash)
+    if (!player || !verified) {
       throw new ApiError('invalid_credentials')
     }
 

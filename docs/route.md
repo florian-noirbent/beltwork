@@ -108,7 +108,12 @@ empty strings when the player has none.
 
 `POST /v1/settings/account` takes `display_name`, `email` and `password`, all optional. `email`
 and `password` must be sent together; otherwise the route answers `400 invalid_payload` with the
-single detail `{ "message": "email and password must be provided together" }`.
+single detail `{ "message": "email and password must be provided together" }`. A saved password
+has `PASSWORD_MIN_LENGTH` (8) to `PASSWORD_MAX_LENGTH` (128) characters of any kind, kept as typed
+(`newPasswordSchema`); a shorter or longer one answers `400 invalid_payload`. Sign-in checks only
+that a password is sent, so a password saved before this rule still signs in. A sign-in with an
+email that has no account, or an account without a password, hashes the password all the same,
+so `401 invalid_credentials` takes as long in every case.
 
 Session rotation: a session token is never carried across a sign-in or a change of credentials.
 

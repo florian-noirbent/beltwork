@@ -492,7 +492,7 @@ describe('route contracts', () => {
           method: 'POST',
           url: routes.accountSettings.path,
           headers: { cookie },
-          payload: { email: 'not-an-email', password: 'secret' },
+          payload: { email: 'not-an-email', password: 'long secret' },
         }),
       )
       const pairRule = expectContractResponse(
@@ -508,16 +508,15 @@ describe('route contracts', () => {
       expect(pairRule.details).toEqual([
         { message: 'email and password must be provided together' },
       ])
-      expectContractResponse(
-        routes.accountSettings,
-        200,
-        await app.inject({
-          method: 'POST',
-          url: routes.accountSettings.path,
-          headers: { cookie },
-          payload: { display_name: 'Pilot', email: 'pilot@example.com', password: 'secret' },
-        }),
-      )
+      const saved = await app.inject({
+        method: 'POST',
+        url: routes.accountSettings.path,
+        headers: { cookie },
+        payload: { display_name: 'Pilot', email: 'pilot@example.com', password: 'long secret' },
+      })
+      expectContractResponse(routes.accountSettings, 200, saved)
+      // Saving credentials replaces the session (session rotation).
+      const accountCookie = getSessionCookiePair(saved.headers['set-cookie'])
       const otherCookie = await startGuestSession(app)
 
       // Login and its alias.
@@ -546,7 +545,7 @@ describe('route contracts', () => {
           await app.inject({
             method: 'POST',
             url: route.path,
-            payload: { email: ' Pilot@Example.com ', password: 'secret' },
+            payload: { email: ' Pilot@Example.com ', password: 'long secret' },
           }),
         )
         expect(login.profile).toMatchObject({ auth_type: 'local', email: 'pilot@example.com' })
@@ -626,7 +625,7 @@ describe('route contracts', () => {
         await app.inject({
           method: 'POST',
           url: routes.googleLink.path,
-          headers: { cookie },
+          headers: { cookie: accountCookie },
           payload: { id_token: 'linker' },
         }),
       )
@@ -634,7 +633,11 @@ describe('route contracts', () => {
       expectContractResponse(
         routes.logout,
         200,
-        await app.inject({ method: 'POST', url: routes.logout.path, headers: { cookie } }),
+        await app.inject({
+          method: 'POST',
+          url: routes.logout.path,
+          headers: { cookie: accountCookie },
+        }),
       )
     })
 
@@ -647,7 +650,7 @@ describe('route contracts', () => {
           method: 'POST',
           url: route.path,
           headers: { cookie },
-          payload: { email: 'taken@example.com', password: 'secret' },
+          payload: { email: 'taken@example.com', password: 'long secret' },
         })
 
       expectContractResponse(route, 200, await save(await startGuestSession(app)))
@@ -666,7 +669,7 @@ describe('route contracts', () => {
           method: 'POST',
           url: apiRoutes.auth.accountSettings.path,
           headers: { cookie: await startGuestSession(app) },
-          payload: { email: 'taken@example.com', password: 'secret' },
+          payload: { email: 'taken@example.com', password: 'long secret' },
         }),
       )
       const response = await app.inject({

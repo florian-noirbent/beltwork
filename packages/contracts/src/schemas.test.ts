@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   accountSettingsRequestSchema,
   loginRequestSchema,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
   sessionBootstrapResponseSchema,
   type AuthenticatedSessionResponse,
 } from './auth.js'
@@ -269,6 +271,22 @@ describe('request schemas', () => {
     expect(accountSettingsRequestSchema.safeParse({ display_name: 'x'.repeat(101) }).success).toBe(
       false,
     )
+  })
+
+  it('saves a password only within the length rules, and signs in with any', () => {
+    const save = (password: string) =>
+      accountSettingsRequestSchema.safeParse({ email: 'pilot@example.com', password }).success
+    expect(save('x'.repeat(PASSWORD_MIN_LENGTH - 1))).toBe(false)
+    expect(save('x'.repeat(PASSWORD_MIN_LENGTH))).toBe(true)
+    expect(save('x'.repeat(PASSWORD_MAX_LENGTH))).toBe(true)
+    expect(save('x'.repeat(PASSWORD_MAX_LENGTH + 1))).toBe(false)
+    // Kept as typed: the spaces count.
+    expect(accountSettingsRequestSchema.parse({ password: ' pass word ' }).password).toBe(
+      ' pass word ',
+    )
+    expect(
+      loginRequestSchema.safeParse({ email: 'pilot@example.com', password: 'x' }).success,
+    ).toBe(true)
   })
 
   it('bounds the building slot to the station slots', () => {

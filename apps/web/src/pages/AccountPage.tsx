@@ -1,3 +1,4 @@
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@beltwork/contracts'
 import { useCallback, useState } from 'react'
 import { apiErrorCodeOf } from '../api/errors'
 import { GoogleSignInButton } from '../features/auth/GoogleSignInButton'
@@ -82,10 +83,17 @@ export function AccountPage() {
           <input
             id="settings-password"
             type="password"
+            autoComplete="new-password"
+            minLength={PASSWORD_MIN_LENGTH}
+            maxLength={PASSWORD_MAX_LENGTH}
+            aria-describedby="settings-password-rule"
             value={settingsForm.password}
             onChange={(event) => setSettingsPassword(event.target.value)}
             className={stationFieldClassName}
           />
+          <p id="settings-password-rule" className="text-sm text-slate-300">
+            {PASSWORD_MIN_LENGTH} to {PASSWORD_MAX_LENGTH} characters.
+          </p>
 
           <button type="submit" className={stationButtonClassName}>
             Save settings
