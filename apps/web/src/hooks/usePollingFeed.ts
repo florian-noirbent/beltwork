@@ -28,9 +28,9 @@ function isDocumentVisible(): boolean {
  * Polls a snapshot while the page is visible (decision D12: polling behind one hook, so the
  * transport can change). It loads at once and then every `pollMs`, or only once when `pollMs` is
  * `null`, for data that does not change. While the page is hidden it sends no request; when it
- * becomes visible again it loads at once and polls again. A failed poll keeps the last snapshot
- * and marks it stale; the next poll tries again. An answer older than the last load started is
- * dropped.
+ * becomes visible again it loads at once and polls again, unless `pollMs` is `null` and the one
+ * load was already started. A failed poll keeps the last snapshot and marks it stale; the next
+ * poll tries again. An answer older than the last load started is dropped.
  *
  * `load` must be stable (wrapped in `useCallback` or defined at module level): a new function
  * starts the feed over, with a load at once. The snapshot of the previous function stays until the
@@ -69,6 +69,8 @@ export function usePollingFeed<T>(load: () => Promise<T>, pollMs: number | null)
 
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | null = null
+    /** Whether this run of the effect started a load: a feed that does not poll loads once. */
+    let hasLoaded = false
 
     const stop = () => {
       if (timer !== null) {
@@ -78,6 +80,7 @@ export function usePollingFeed<T>(load: () => Promise<T>, pollMs: number | null)
     }
     const start = () => {
       stop()
+      hasLoaded = true
       void loadOnce()
       if (pollMs !== null) {
         timer = setInterval(() => {
@@ -86,10 +89,10 @@ export function usePollingFeed<T>(load: () => Promise<T>, pollMs: number | null)
       }
     }
     const handleVisibilityChange = () => {
-      if (isDocumentVisible()) {
-        start()
-      } else {
+      if (!isDocumentVisible()) {
         stop()
+      } else if (pollMs !== null || !hasLoaded) {
+        start()
       }
     }
 
