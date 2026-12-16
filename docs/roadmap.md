@@ -2648,6 +2648,12 @@ multiplies its importance.
   reads), `mining/trip-preview.ts` (`previewMiningTrip`: the haul, its resources, the flight out,
   the mining and the round trip of a launch now, or `null` when it would reserve nothing) and
   `mining/home-at.ts` (`miningOperationHomeAt`: the instant a rig is home if nothing recalls it).
+  `mining/rate.ts` gains `miningRateAtAsteroid`, the docks' rate times a yield multiplier to the
+  millionth: `miningRateUnitsPerMin` now rounds the docks' rate first and then applies it, and the
+  web's `launchMiningRateUnitsPerMin` calls it on the docks' rate of the snapshot, so the rate of
+  a preview is the rate the launch stores. Before, the launch rounded the product of the three
+  exact factors, which is another millionth at some docks levels (level 5 at a yield of 1.15:
+  97.399131 against the client's 97.399132) and could move the end of the mining by a millisecond.
   The web app depends on `@beltwork/domain` (ADR-0002 allowed it for read-only maths), and its
   `components/mining/miningTrip.ts` maps the snapshot and the map to those two functions. The
   operation card, which the mining docks panel and the asteroid panel share, shows the phase, the

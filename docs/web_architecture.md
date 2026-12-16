@@ -24,8 +24,8 @@ The API remains authoritative. The web app does not simulate game state on its o
 - Vite (dev/build)
 - Tailwind CSS utilities
 - `@beltwork/contracts` + Zod (API route contracts; every response is parsed, section 7.4)
-- `@beltwork/domain` (pure game rules the client shares with the API: the mining trip preview
-  and the return time of a rig, section 10)
+- `@beltwork/domain` (pure game rules the client shares with the API: the mining trip preview,
+  the return time of a rig and the mining rate of a launch, section 10)
 - Vitest + Testing Library (unit/component tests)
 
 Entry point:
@@ -568,8 +568,9 @@ durations, and the factory panels' cycle times.
 
 `components/mining/miningRate.ts` holds `launchMiningRateUnitsPerMin`, the rate a rig sent now
 would get at an asteroid: the docks' rate of the station snapshot (`docksMiningRateUnitsPerMin`)
-times the asteroid's yield multiplier, rounded to the millionth as the server rounds it
-(roadmap item `P5-02`). The asteroid panel shows it under the yield multiplier of a scanned
+times the asteroid's yield multiplier, rounded to the millionth by `miningRateAtAsteroid` of
+`@beltwork/domain`, the function the launch applies to the same docks' rate (roadmap items
+`P5-02` and `P5-06`). The asteroid panel shows it under the yield multiplier of a scanned
 asteroid, so the player sees the rate the launch will store.
 
 `components/catalog/CatalogIcon.tsx` renders the icon of a catalog entry and replaces an icon that
