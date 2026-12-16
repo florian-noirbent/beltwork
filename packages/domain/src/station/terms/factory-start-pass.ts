@@ -41,7 +41,8 @@ function needsStartPass(state: StationState, rules: StationRules): boolean {
  * `storage_full` while the station is over capacity (ADR-0007, section 8), otherwise
  * `missing_inputs` while it lacks an input. A job that becomes blocked, or whose blocked reason
  * changes, writes a `factory_blocked` journal entry; a job that stays blocked for the same reason
- * writes none, so the retries below do not fill the journal.
+ * writes none, so the retries below do not fill the journal. The term is quiet
+ * (`StationTerm.quiet`): a start is no wake instant, a block is one through its journal entry.
  *
  * The simulation runs it at every instant that any term reports, so a blocked job tries again at
  * every later change of the station. A `storage_full` job starts at the first instant at which
@@ -58,6 +59,7 @@ function needsStartPass(state: StationState, rules: StationRules): boolean {
 export const factoryStartPassTerm: StationTerm = {
   name: 'factory_start_pass',
   step: 'start_pass',
+  quiet: true,
 
   nextChangeAt(state: StationState, rules: StationRules): number | null {
     return needsStartPass(state, rules) ? state.lastSimulatedAt : null

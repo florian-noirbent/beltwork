@@ -19,7 +19,9 @@ import { burnFor, nextConsumptionChangeAt } from '../water.js'
  * to capacity. The burn up to the instant already did everything there is to do, so `applyAt`
  * changes nothing: the other steps of the instant run, and the start pass starts a job that
  * `storage_full` blocked. A dry resource is not burned, and the instant is reported again only
- * once the resource arrives again.
+ * once the resource arrives again. The term is quiet (`StationTerm.quiet`): neither instant is seen
+ * outside the station or writes a journal entry, so neither is a wake instant by itself, and
+ * factory inputs and outputs move both, which a term that is not quiet must not allow.
  *
  * The fast path of the factory cycle end term replays this term itself between cycle ends, since
  * factory inputs and outputs move both instants (`FactoryFloor`).
@@ -27,6 +29,7 @@ import { burnFor, nextConsumptionChangeAt } from '../water.js'
 export const waterConsumptionTerm: StationTerm = {
   name: 'water_consumption',
   step: 'level_changes',
+  quiet: true,
 
   nextChangeAt(state: StationState, rules: StationRules): number | null {
     return nextConsumptionChangeAt(state, rules)

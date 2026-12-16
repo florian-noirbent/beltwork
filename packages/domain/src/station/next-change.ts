@@ -30,14 +30,14 @@ export function earliestChangeAt(
  * The earliest instant at which a station changes by itself, without a command: the minimum over
  * every term of `STATION_TERMS` (the finish of a running upgrade, the end of a running factory
  * cycle, the arrival or the return of a trade trip, the instant a burned resource runs dry, and the
- * instant burning brings an over-capacity station to capacity). The settle sequence keeps the
- * station's one wake event due at this instant, and deletes it when there is none (ADR-0003,
- * section 3).
+ * instant burning brings an over-capacity station to capacity). `simulateStation` stops at it,
+ * and the station snapshot of the API sends it as `next_change_at`: the instant at which what a
+ * client shows goes stale, so the web client refreshes then.
  *
- * Every cycle end counts, so a station with a running factory has a wake event at each of its
- * cycle ends. The wake may be due later than the next change when the changes before it are seen
- * by no one outside the station (ADR-0003, section 3): roadmap item `P3-08` reports such a later
- * wake instant apart from the instants at which `simulateStation` stops.
+ * Every cycle end counts. The station's wake event is a second instant, `nextWakeAt` (`wake.ts`,
+ * roadmap item `P3-08`): it is never earlier than this one, and may be later when the changes
+ * before it are seen by no one outside the station (ADR-0003, section 3), so a running factory
+ * does not wake its station at each cycle end.
  *
  * For a state that `simulateStation` returned, the instant is later than its `lastSimulatedAt`.
  * Simulating the station to any earlier instant changes nothing but `lastSimulatedAt` and the

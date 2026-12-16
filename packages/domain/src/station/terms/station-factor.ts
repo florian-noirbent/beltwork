@@ -23,7 +23,7 @@ function startedAt(building: StationBuildingState, at: number): boolean {
  * section 9), and it is read only here. Since `runStartPass` runs this step too, a command at an
  * instant fixes the cycles that start at that instant with the factor of the state after the
  * command, which also counts for a cycle that the settle before the command started at the same
- * instant.
+ * instant. It is quiet (`StationTerm.quiet`), like the factory terms whose cycles it times.
  *
  * The fast path of the factory cycle end term applies the same step on its working copy at every
  * cycle end it replays (`FactoryFloor.applyStationFactor`).
@@ -31,6 +31,7 @@ function startedAt(building: StationBuildingState, at: number): boolean {
 export const stationFactorTerm: StationTerm = {
   name: 'station_factor',
   step: 'station_factor',
+  quiet: true,
 
   nextChangeAt(): number | null {
     return null
