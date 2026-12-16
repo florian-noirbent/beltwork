@@ -221,6 +221,33 @@ describe('balance scenarios: the hubs', () => {
     }
   })
 
+  it('misses that target with the base prices of before the balancing pass for the advanced components', () => {
+    // 2,700 and 3,400 credits at the Ares Freight Depot, 2,300 at the Tranquility Relay: about a
+    // third of the reference values of the pass.
+    const changed = configCopy()
+    const before: Record<string, Record<string, number>> = {
+      ares_depot: { rig_kits: 2_700, station_parts: 3_400 },
+      tranquility_relay: { rig_kits: 2_300 },
+    }
+    for (const hub of changed.hubs.hubs) {
+      for (const commodity of hub.commodities) {
+        commodity.base_price = before[hub.id]?.[commodity.resource_id] ?? commodity.base_price
+      }
+    }
+
+    const ratios = hubCommodities(changed)
+      .filter((commodity) => before[commodity.hubId]?.[commodity.resourceId] !== undefined)
+      .map(
+        (commodity) =>
+          commodity.parameters.basePrice / referenceValue(changed, commodity.resourceId),
+      )
+
+    expect(ratios).toHaveLength(3)
+    for (const ratio of ratios) {
+      expect(ratio).toBeLessThan(HUB_BASE_PRICE_RATIO.min)
+    }
+  })
+
   it('sells no contract resource below the seed reward of its contract at the seed stock', () => {
     const seeds = new Map(
       contractTemplateValues(config).map((template) => [template.resourceId, template.seedCredits]),
@@ -307,7 +334,12 @@ describe('balance scenarios: the contracts', () => {
   })
 
   it('misses that target with the gate of before the balancing pass, level 3', () => {
-    expect(3).toBeLessThan(firstTradeDockLevelWithAdvancedCost(config) ?? 0)
+    const changed = configCopy()
+    changed.contracts.min_trade_dock_level = 3
+
+    expect(changed.contracts.min_trade_dock_level).toBeLessThan(
+      firstTradeDockLevelWithAdvancedCost(changed) ?? 0,
+    )
   })
 })
 
@@ -368,6 +400,14 @@ describe('balance scenarios: construction time', () => {
   it('keeps the construction queue busy for 80 to 160 hours over the whole station', () => {
     expect(totalHours(config)).toBeGreaterThanOrEqual(TOTAL_QUEUE_HOURS.min)
     expect(totalHours(config)).toBeLessThanOrEqual(TOTAL_QUEUE_HOURS.max)
+  })
+
+  it('misses the session with a time multiplier of 2.2: level 3 of the assembler takes 21 minutes', () => {
+    const assembler = constructionQueueHours(withTimeMultiplier(2.2)).find(
+      (entry) => entry.buildingId === 'assembler',
+    )
+
+    expect((assembler?.levels[IN_SESSION_LEVEL - 1] ?? 0) * 60).toBeGreaterThan(IN_SESSION_MINUTES)
   })
 
   it('misses the total with a time multiplier of 1.45, as before the balancing pass, and the night with 1.8', () => {
