@@ -78,11 +78,13 @@ describe('station api', () => {
           ],
           mining_rig_capacity: 2,
           docks_mining_rate_units_per_min: 65.4,
+          mining_rig: { cargo_units: 500, move_speed_units_per_min: 250 },
           active_mining_operations: [
             buildActiveMiningOperation({
               status: 'returning',
               return_origin_progress: 0.25,
               mining_rate_units_per_min: 75.21,
+              travel_ms: 240_000,
             }),
           ],
           next_change_at: '2026-03-12T17:05:00.000Z',
@@ -156,6 +158,7 @@ describe('station api', () => {
       ],
       miningRigCapacity: 2,
       docksMiningRateUnitsPerMin: 65.4,
+      miningRig: { cargoUnits: 500, moveSpeedUnitsPerMin: 250 },
       activeMiningOperations: [
         {
           id: fixtureId(301),
@@ -170,6 +173,7 @@ describe('station api', () => {
           estimatedAsteroidRemainingUnits: null,
           asteroidRemainingUnitsAtLaunch: null,
           miningRateUnitsPerMin: 75.21,
+          travelMs: 240_000,
         },
       ],
       status: {

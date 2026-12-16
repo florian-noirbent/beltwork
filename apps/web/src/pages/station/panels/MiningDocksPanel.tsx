@@ -2,8 +2,13 @@ import { MiningOperationCard } from '../../../components/mining/MiningOperationC
 import type { BuildingPanelProps } from './types'
 import { BuildingPanelShell } from './BuildingPanelShell'
 
+/**
+ * The mining docks: how many rigs are out of how many, and a card for each rig out with its
+ * phase, its cargo and when it arrives (`MiningOperationCard`).
+ */
 export function MiningDocksPanel({ data, context }: BuildingPanelProps) {
   const activeCount = context.activeMiningOperations.length
+  const dockedCount = Math.max(0, context.miningRigCapacity - activeCount)
 
   return (
     <BuildingPanelShell
@@ -14,6 +19,7 @@ export function MiningDocksPanel({ data, context }: BuildingPanelProps) {
     >
       <div className="grid gap-2 rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-100">
         <p className="m-0 text-slate-200">Mining Rigs</p>
+        <p className="m-0 text-xs text-slate-300">Docked: {dockedCount}</p>
         {context.activeMiningOperations.length === 0 ? (
           <p className="m-0 text-slate-300">No active mining operations.</p>
         ) : (
