@@ -184,7 +184,8 @@ a build. The checks run in this order, in the settle, at the clock time, by the 
    `station_constraints.factory_gate_stat` names at the level of life support, rounded down, which
    is the level of life support today. A station without built life support allows no factory
    level. The gate reads levels only, so dry life support still allows its level, and life support
-   that is upgrading allows the level it has;
+   that is upgrading allows the level it has. The snapshot names the gate before the request, in
+   the factory's `next_level.life_support_gate`;
 6. no construction or upgrade of another building runs on the station (decision D4), or
    `409 construction_queue_full`;
 7. the inventory holds the cost of the next level, or `409 insufficient_resources`.
@@ -269,13 +270,15 @@ first refunds: the second answers `404 building_not_found` for a cancelled const
           { "resource_key": "carbon_materials", "amount": 77 }
         ],
         "duration_sec": 450,
-        "unmet_prerequisites": []
+        "unmet_prerequisites": [],
+        "effects": [],
+        "life_support_gate": null
       }
     },
     {
-      "id": "building-uuid-2",
+      "id": "building-uuid-3",
       "building_type": "refinery",
-      "level": 10,
+      "level": 2,
       "status": "idle",
       "upgrade_started_at": null,
       "upgrade_finish_at": null,
@@ -287,10 +290,74 @@ first refunds: the second answers `404 building_not_found` for a cancelled const
         "target_cycles": null,
         "cycles_completed": 4,
         "cycle_started_at": "2026-01-01T00:03:11.328Z",
-        "cycle_finish_at": "2026-01-01T00:03:59.160Z",
+        "cycle_finish_at": "2026-01-01T00:04:50.535Z",
+        "slowdown_reason": "too_hot"
+      },
+      "next_level": {
+        "level": 3,
+        "cost": [
+          { "resource_key": "metals", "amount": 175 },
+          { "resource_key": "conductors", "amount": 63 },
+          { "resource_key": "carbon_materials", "amount": 50 }
+        ],
+        "duration_sec": 404,
+        "unmet_prerequisites": [],
+        "effects": [],
+        "life_support_gate": { "allowed_level": 2 }
+      }
+    },
+    {
+      "id": "building-uuid-4",
+      "building_type": "fusion_reactor",
+      "level": 1,
+      "status": "idle",
+      "upgrade_started_at": null,
+      "upgrade_finish_at": null,
+      "slot_index": 4,
+      "factory_job": null,
+      "next_level": {
+        "level": 2,
+        "cost": [
+          { "resource_key": "metals", "amount": 128 },
+          { "resource_key": "conductors", "amount": 48 },
+          { "resource_key": "carbon_materials", "amount": 32 }
+        ],
+        "duration_sec": 261,
+        "unmet_prerequisites": [],
+        "effects": [{ "kind": "power_generation_w", "current": 120000, "next": 153600 }],
+        "life_support_gate": null
+      }
+    },
+    {
+      "id": "building-uuid-2",
+      "building_type": "assembler",
+      "level": 2,
+      "status": "idle",
+      "upgrade_started_at": null,
+      "upgrade_finish_at": null,
+      "slot_index": 5,
+      "factory_job": {
+        "blueprint_id": "assemble_station_parts",
+        "status": "completed",
+        "blocked_reason": null,
+        "target_cycles": 5,
+        "cycles_completed": 5,
+        "cycle_started_at": null,
+        "cycle_finish_at": null,
         "slowdown_reason": null
       },
-      "next_level": null
+      "next_level": {
+        "level": 3,
+        "cost": [
+          { "resource_key": "metals", "amount": 237 },
+          { "resource_key": "conductors", "amount": 119 },
+          { "resource_key": "carbon_materials", "amount": 79 }
+        ],
+        "duration_sec": 555,
+        "unmet_prerequisites": [],
+        "effects": [],
+        "life_support_gate": { "allowed_level": 2 }
+      }
     }
   ],
   "buildable_buildings": [
@@ -323,9 +390,31 @@ first refunds: the second answers `404 building_not_found` for a cancelled const
       "asteroid_remaining_units_at_launch": 250,
       "mining_rate_units_per_min": 75.21
     }
-  ]
+  ],
+  "status": {
+    "power": { "generation_w": 120000, "demand_w": 37920, "factor_permille": 1000 },
+    "heat": { "production_mhps": 6660, "dissipation_mhps": 3600, "factor_permille": 540 },
+    "storage": { "used_cm3": 80000, "capacity_cm3": 60000000, "over_capacity": false },
+    "burned_resources": [
+      {
+        "resource_key": "water",
+        "rate_millionths_per_ms": 80,
+        "dry": false,
+        "dry_at": "2026-01-01T00:20:50.000Z"
+      }
+    ],
+    "life_support_dry": false,
+    "efficiency_permille": 540,
+    "slowdown_reason": "too_hot",
+    "allowed_factory_level": 2
+  }
 }
 ```
+
+The `status` of the example is illustrative: the example lists only some of the station's
+buildings, so its figures are not the sums of the buildings shown. The running cycle of the
+refinery at level 2 (a speed of 1.12) lasts `ceil(60 * 1000 * 1000 / (1.12 * 540)) = 99 207` ms at
+the station factor of 540.
 
 Notes:
 
@@ -340,8 +429,21 @@ Notes:
   fields of a buildable entry (`cost`, `duration_sec`, `unmet_prerequisites`). While the building
   is constructing or upgrading it is the level the running job reaches, whose cost was taken at
   the order; otherwise it is the level an upgrade would start. It is `null` when the building is at
-  its `max_level` (the refinery at level 10 in the example) or when its type is no longer in
-  `gameconfig/buildings.json`.
+  its `max_level` or when its type is no longer in `gameconfig/buildings.json`. It also carries:
+  - `effects`: each station constraint stat that the building gives
+    ([ADR-0007](adr/0007-station-constraints.md)), as `{ kind, current, next }`, at its current
+    level (0 while it is under construction) and at the next one, in this order of kinds:
+    `power_generation_w` (a generator's generation while supplied with water, in whole watts),
+    `heat_dissipation_mhps` (thousandths of a heat unit per second), `storage_capacity_cm3` (whole
+    cubic centimetres) and `factory_level_gate` (the highest factory level that life support
+    allows). Empty for a building that gives none, such as the docks or a factory. Today the
+    reactor, the radiators, storage and life support give one each.
+  - `life_support_gate`: `{ allowed_level }` when the building is a factory and the next level is
+    above the level that life support allows (check 5 of the upgrade above, which answers
+    `409 life_support_level_too_low`), and `null` otherwise. It is a field of the next level, like
+    `unmet_prerequisites`, because it is a condition of reaching that level: a building at its
+    maximum level has no next level and no gate to show, and the same field would serve any later
+    gate on a level.
 - `factory_job` is the building's factory job ([ADR-0006](adr/0006-factory-jobs.md)), or `null`
   when it has none. `status` is `running` (a cycle is in progress: its inputs are taken, and its
   outputs arrive at `cycle_finish_at`), `blocked` (the next cycle cannot start, for the
@@ -349,11 +451,10 @@ Notes:
   the job stays until it is replaced or stopped). `blocked_reason` is set only while `blocked`, and
   `cycle_started_at` and `cycle_finish_at` only while `running`. `target_cycles` is the number of
   cycles of a batch job, `null` for a continuous one, and `cycles_completed` counts the cycles
-  that ended. `slowdown_reason` names why the station runs its cycles below full speed
-  (`low_power`, `too_hot` or `no_water`, chosen as section 7 of
-  [ADR-0007](adr/0007-station-constraints.md) says); it is always `null` until roadmap item
-  `P4-06` fills it, although the station factor of `P4-04` already slows the cycles. Section 1.3a
-  starts and stops a job.
+  that ended. `slowdown_reason` is the `slowdown_reason` of `status` below for a `running` or
+  `blocked` job, and `null` for a `completed` one, which starts no cycle. It speaks of the job's
+  next cycle: a running cycle keeps the duration of the factor at its start, which may have had
+  another reason or none. Section 1.3a starts and stops a job.
 - `buildable_buildings` lists the buildings of `gameconfig/buildings.json` whose `enabled` flag is
   set and that the station does not have yet, in config order. Each entry carries what its
   construction takes: `cost` (the resources of level 1, `{ resource_key, amount }`, in the order
@@ -371,6 +472,28 @@ Notes:
   mining docks or while they are under construction. A launch multiplies it by the asteroid's
   `yield_multiplier` of `GET /v1/map` and rounds the product to the millionth: that is the
   operation's `mining_rate_units_per_min`.
+- `status` holds the station's constraint figures at the instant of the snapshot
+  ([ADR-0007](adr/0007-station-constraints.md), computed by `stationStatus` in
+  `packages/domain/src/station/status.ts`):
+  - `power`: `generation_w` and `demand_w` in whole watts, and `factor_permille`,
+    `min(1000, floor(1000 * generation / demand))` (section 4). A dry reactor generates its
+    baseline.
+  - `heat`: `production_mhps` and `dissipation_mhps` in thousandths of a heat unit per second, and
+    `factor_permille`, `min(1000, floor(1000 * dissipation / production))` (section 5).
+  - `storage`: `used_cm3` and `capacity_cm3` in whole cubic centimetres, and `over_capacity`
+    (section 8). Above capacity factory cycles do not start and a launch answers
+    `409 storage_full`. A use above `Number.MAX_SAFE_INTEGER` is sent as that bound, still over
+    capacity.
+  - `burned_resources`: each resource that the station's buildings burn (section 6), by
+    `resource_key`, with the total `rate_millionths_per_ms`, whether it is `dry`, and `dry_at`, the
+    instant it runs dry at that rate if nothing else takes or adds it, `null` while it is dry.
+  - `life_support_dry`: built life support lacks a resource it burns.
+  - `efficiency_permille`: the station efficiency factor of section 7, the share of full speed at
+    which a cycle that starts now runs, never below the configured floor.
+  - `slowdown_reason`: `null` at full speed, otherwise `no_water` while life support is dry,
+    `low_power` while the power factor is not above the heat factor, and `too_hot` while it is.
+  - `allowed_factory_level`: the highest level that life support allows a factory, 0 without built
+    life support.
 - `active_mining_operations` lists the operations whose `completed_at` is `null`, oldest launch
   first. `status` is `flying_to_destination`, `mining` or `returning`, and `phase_started_at` and
   `phase_finish_at` bound the current phase. `quantity_target` is the haul: the units the launch

@@ -2174,6 +2174,43 @@ is what creates trade.
   `allowedFactoryLevel`), so that the factory panel names the gate before the player asks for the
   upgrade and gets `409 life_support_level_too_low`. How the snapshot carries it (a field of
   `next_level` or of the building) is decided in this item.
+- **As built:** the domain gains `stationStatus` (`station/status.ts`): the balances and factors of
+  `stationEfficiency`, the slowdown reason, the storage use (capped at `Number.MAX_SAFE_INTEGER`,
+  which a sum of numbers would not give exactly) and capacity, every burned resource with its rate,
+  whether it is dry and its dry instant (`burnedResources` in `water.ts`), and the factory level
+  that life support allows. `stationSlowdownReason` (`efficiency.ts`) is the rule of ADR-0007,
+  section 7, with `SLOWDOWN_REASONS`. `buildingLevelEffects` (`station/level-effects.ts`) gives the
+  constraint stats that a building type gives at its current and next level (supplied generation,
+  dissipation, storage capacity and the factory level gate), computed by the functions the
+  station rules use (`buildingGenerationW`, `buildingDissipationMhps`, the new
+  `buildingCapacityCm3` and `buildingFactoryGate`). `factoryLevelGate` (`life-support.ts`) is the
+  gate of a building type on a station, which the upgrade command now reads too. The snapshot
+  gains `status` (`stationStatusSchema`), and each `next_level` gains `effects` and
+  `life_support_gate` (`{ allowed_level }` for a factory whose next level is above the level life
+  support allows, `null` otherwise). The gate is a field of `next_level`, not of the building,
+  because it is a condition of reaching that level, like `unmet_prerequisites`: a building at its
+  maximum level has no next level and no gate, and the web client's blocker list reads both from
+  the same place. Every `running` or `blocked` factory job carries the station's slowdown reason,
+  the reason of the factor that its next cycle starts at; a `completed` job carries none. A running
+  cycle keeps the duration of the factor at its start, which the snapshot does not keep, so the
+  reason speaks of the next cycle. The web client keeps the status as `stationStatus` in
+  `useStationState` and the panel context. `StationLayout` shows `StationStatusBar` (the power,
+  heat and storage gauges, the factories' speed with its reason, and alerts for dry life support
+  and storage over capacity), whose pure helpers are `components/station/stationStatusModel.ts`.
+  The reactor, radiators, life support and storage panels show the balance their building acts on
+  (`pages/station/panels/status/`), the reactor and life support panels the water burned and how
+  long it lasts, every next level its effects (`LevelEffectList` in the construction section), and
+  a factory's next level the gate as a blocker that disables the upgrade. This item found that a
+  storage under construction made `storageCapacityCm3` throw `invalid_level`, so a station that
+  burns water could not settle while it built storage; `buildingCapacityCm3` gives it no
+  capacity, as ADR-0007, section 2, says. Tests: `station/status.test.ts`,
+  `station/level-effects.test.ts`, `station/efficiency.test.ts`, the gate helpers, the storage and
+  water tests for a storage under construction, `application/station-snapshot.test.ts`,
+  `routes/station-status.routes.test.ts` (a running refinery at the level of life support, a dry
+  station and a station over capacity), the recorded bytes of `routes/station-snapshot.test.ts`,
+  and on the web `stationStatusModel.test.ts`, `StationStatusBar.test.tsx` (normal, throttled, dry
+  and over capacity), `statusPanels.test.tsx`, the gate in `constructionOrder.test.ts` and
+  `FactoryPanel.test.tsx`, whose slowdown reason test of `P3-06` covers the slowed factory.
 - **Files:** contracts, snapshot mapper, `apps/web/src/components/station/StationLayout.tsx`, the
   four panels, `FactoryPanel`.
 - **Acceptance:** Route test for the new fields, with a factory at the level of life support.
