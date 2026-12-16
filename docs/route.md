@@ -775,6 +775,13 @@ ran; the hourly cleanup event deletes it after that time (`docs/architecture.md`
 a key may be honoured for up to an hour longer, and for as long as the worker is stopped. A key sent again after it was deleted runs the
 command again.
 
+A stored body is checked against the `200` schema of the route before it is sent again
+(`idempotentRequest`). A deploy that adds a required field to a response therefore makes the replay
+of a key stored before it answer `500 internal_error`, until the cleanup deletes the key:
+`next_change_at` of the station snapshot (roadmap item `P3-08`) was such a change. This is accepted
+until the first public deployment, since no stored key outlives a development database; after it,
+a new response field must be optional for the retention of the keys, or the stored bodies migrated.
+
 The web client sends a new key with each command and repeats the request with the same key after
 a network failure or a `502`, `503` or `504` (`docs/web_architecture.md`, section 7.4).
 
