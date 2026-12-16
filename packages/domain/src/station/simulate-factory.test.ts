@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { blockedCondition, conditionRecord } from '../test-support/conditions.js'
 import { expectDomainError } from '../test-support/expect-domain-error.js'
 import {
   blockedJob,
@@ -11,6 +12,7 @@ import {
 import { quantityMap } from '../test-support/quantity-map.js'
 import { REPLAY_TERMS } from '../test-support/replay-terms.js'
 import { fullSpeedStationRules as rules } from '../test-support/station-rules.js'
+import { STATION_CONDITION_HOLD_MS } from './conditions.js'
 import type { FactoryBlockedReason, FactoryJob } from './factory.js'
 import type { StationJournalEntry } from './journal.js'
 import { nextChangeAt } from './next-change.js'
@@ -48,6 +50,7 @@ function station(
     walletCredits: 0,
     transitCredits: 0,
     consumptionRemainders: new Map(),
+    conditions: [],
   }
 }
 
@@ -245,7 +248,17 @@ describe('ADR-0006 worked example 2: two chained factories', () => {
         outputRemainders: new Map([['polymer_parts', 280]]),
       }),
     )
-    expect(nextChangeAt(state, rules)).toBeNull()
+    // The record of the assembler's one wait, which cleared when its first cycle started at
+    // 09:00:55.358, closes at the end of its hold without an entry (P4-07). The refinery's wait
+    // still holds.
+    const closeAt = clock(9, 0, 55, 358) + STATION_CONDITION_HOLD_MS
+    expect(nextChangeAt(state, rules)).toBe(closeAt)
+    const closed = simulateStation(state, state.lastSimulatedAt, closeAt, rules)
+    expect(closed.journal).toEqual([])
+    expect(closed.state.conditions).toEqual([
+      conditionRecord(blockedCondition('refinery', 'refine_polymer_parts'), clock(9, 1, 50, 716)),
+    ])
+    expect(nextChangeAt(closed.state, rules)).toBeNull()
   })
 })
 
@@ -649,32 +662,67 @@ describe('factory journal entries', () => {
     ])
   })
 
-  it('writes one entry per wait of a factory that a slower one feeds: a known gap until P4-07', () => {
+  it('summarises the waits of a factory that a slower one feeds in one entry when they stop', () => {
     // A level 10 assembler takes polymer parts faster than a level 1 refinery makes them, so it
-    // blocks after most of its cycles and resumes at the refinery's next cycle end. Each block is
-    // a change of the job, so each writes an entry: hundreds in 8 hours, not a handful. Roadmap
-    // item `P4-07` summarises an oscillating condition; this test states what it has to replace.
+    // blocks after most of its cycles and resumes at the refinery's next cycle end. Each wait
+    // comes back within the hold of the one before, so it continues the condition that the start
+    // pass opened, and the 8 hours write no entry per wait (P3-07 wrote 386 here). The last wait
+    // ends when the last cycle of the batch starts, 40 290 ms before it finishes, and the record
+    // closes at the end of the hold after it with the summary of the waits.
     const placed = station(
       [
         factoryBuilding('refinery', 3, 1, pendingJob('refine_polymer_parts')),
-        factoryBuilding('assembler', 4, 10, pendingJob('assemble_emergency_coolant_pack')),
+        factoryBuilding(
+          'assembler',
+          4,
+          10,
+          pendingJob('assemble_emergency_coolant_pack', { targetCycles: 300 }),
+        ),
       ],
       { carbon_materials: 6_000, water: 6_000 },
       START,
     )
-    const started = runStartPass(placed, rules).state
-    const { state: end, journal } = simulateStation(started, START, START + 8 * HOUR, rules)
-    const cycles = jobOf(end, 'assembler')?.cyclesCompleted ?? 0
-    expect(cycles).toBe(540)
-    expect(journal).toHaveLength(386)
-    expect(journal.every((entry) => entry.kind === 'factory_blocked')).toBe(true)
-    expect(
-      journal.every((entry) => 'buildingType' in entry && entry.buildingType === 'assembler'),
-    ).toBe(true)
+    const started = runStartPass(placed, rules)
+    expect(started.journal).toEqual([
+      blockedEntry('assembler', 'assemble_emergency_coolant_pack', START),
+    ])
+    const end = START + 8 * HOUR
+    const fast = simulateStation(started.state, START, end, rules)
+
+    const finished = fast.journal[0]
+    expect(finished).toMatchObject({ kind: 'factory_batch_finished', cyclesCompleted: 300 })
+    const finishedAt = finished?.occurredAt ?? 0
+    const lastWaitEnd = finishedAt - 40_290
+    const closeAt = lastWaitEnd + STATION_CONDITION_HOLD_MS
+    expect(fast.journal).toEqual([
+      finished,
+      {
+        kind: 'station_condition_cleared',
+        occurredAt: closeAt,
+        condition: blockedCondition('assembler', 'assemble_emergency_coolant_pack'),
+        openedAt: START,
+        clearedAt: lastWaitEnd,
+        occurrences: 216,
+      },
+    ])
+    expect(fast.state.conditions).toEqual([])
+
+    expect(simulateStationWithTerms(REPLAY_TERMS, started.state, START, end, rules)).toEqual(fast)
+    for (const middle of [START + HOUR, lastWaitEnd, finishedAt, closeAt - 1, closeAt]) {
+      const first = simulateStation(started.state, START, middle, rules)
+      const second = simulateStation(first.state, middle, end, rules)
+      expect([...first.journal, ...second.journal]).toEqual(fast.journal)
+      expect(second.state).toEqual(fast.state)
+    }
   })
 
   it('writes no second entry while a blocked job retries for the same reason', () => {
-    const base = refineryWith(blockedJob('refine_metal_plates'), 5)
+    const blocked = refineryWith(blockedJob('refine_metal_plates'), 5)
+    // A stored blocked job has the record of its condition, opened by the entry of its block.
+    const base: StationState = {
+      ...blocked,
+      conditions: [conditionRecord(blockedCondition('refinery', 'refine_metal_plates'), START)],
+    }
     // The upgrade completion is an instant at which the start pass tries the job again.
     const state: StationState = {
       ...base,

@@ -221,6 +221,7 @@ describe('stationTradeDockLevel', () => {
     walletCredits: 0,
     transitCredits: 0,
     consumptionRemainders: new Map(),
+    conditions: [],
     miningOperations: [],
   })
   const dock = (level: number, upgrading: boolean): StationBuildingState => ({

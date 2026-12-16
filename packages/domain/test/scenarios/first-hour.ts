@@ -321,6 +321,7 @@ export function newScenarioStation(config: DeepReadonly<GameConfig>): StationSta
     transitCredits: 0,
     consumptionRemainders: new Map(),
     miningOperations: [],
+    conditions: [],
   }
   assertStationState(station)
   return station

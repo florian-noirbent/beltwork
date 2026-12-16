@@ -29,6 +29,10 @@ const refinery: StationBuildingState = {
   job: null,
 }
 
+/**
+ * A station without storage that holds metals, so it is over capacity, as its stored record of
+ * the condition says: the upgrade it completes does not change that, and writes no entry of it.
+ */
 const station: StationState = {
   id: 'station-1',
   playerId: 'player-1',
@@ -41,6 +45,14 @@ const station: StationState = {
   walletCredits: 0,
   transitCredits: 0,
   consumptionRemainders: new Map(),
+  conditions: [
+    {
+      condition: { kind: 'storage_over_capacity' },
+      openedAt: 500,
+      clearedAt: null,
+      occurrences: 1,
+    },
+  ],
 }
 
 const upgradedRefinery: StationBuildingState = { ...refinery, level: 3, upgrade: null }

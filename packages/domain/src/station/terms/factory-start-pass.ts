@@ -39,9 +39,10 @@ function needsStartPass(state: StationState, rules: StationRules): boolean {
  * takes all inputs of one cycle at once and fixes the cycle's duration and output efficiency from
  * the building's level at that instant. A job that cannot start is `blocked` with its reason:
  * `storage_full` while the station is over capacity (ADR-0007, section 8), otherwise
- * `missing_inputs` while it lacks an input. A job that becomes blocked, or whose blocked reason
- * changes, writes a `factory_blocked` journal entry; a job that stays blocked for the same reason
- * writes none, so the retries below do not fill the journal. The term is quiet
+ * `missing_inputs` while it lacks an input. The term writes no journal entry itself: a blocked job
+ * is a `factory_blocked` condition, whose warning the station conditions term writes at the end of
+ * the instant when the condition begins (roadmap item `P4-07`), so a job that stays blocked for the
+ * same reason writes none and the retries below do not fill the journal. The term is quiet
  * (`StationTerm.quiet`): a start is no wake instant, a block is one through its journal entry.
  *
  * The simulation runs it at every instant that any term reports, so a blocked job tries again at

@@ -223,10 +223,23 @@ export type {
   FactoryBlockedEntry,
   DeliveryTripArrivedEntry,
   DeliveryTripReturnedEntry,
+  ResourceDryEntry,
+  StationConditionClearedEntry,
   StationJournalEntry,
+  StationThrottledEntry,
+  StorageOverCapacityEntry,
   TradeTripArrivedEntry,
   TradeTripReturnedEntry,
 } from './station/journal.js'
+export {
+  STATION_CONDITION_HOLD_MS,
+  STATION_CONDITION_KINDS,
+  stationConditionKey,
+  type StationCondition,
+  type StationConditionKind,
+  type StationConditionRecord,
+  type StationConditionRecords,
+} from './station/conditions.js'
 export type { StationSimulation } from './station/term.js'
 export { nextChangeAt } from './station/next-change.js'
 export { nextWakeAt, STATION_WAKE_WINDOW_MS, wakeWindowEnd } from './station/wake.js'
