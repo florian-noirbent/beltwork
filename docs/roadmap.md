@@ -1,7 +1,13 @@
 # Beltwork Roadmap: Proof of Concept to MVP
 
-This document plans the work that takes Beltwork from its current proof of concept to a playable
-MVP. It is grounded in the code as it exists today, not only in the other documents.
+This document plans the work that takes Beltwork from its proof of concept to a playable MVP. It
+was grounded in the code as it existed when the plan was written, not only in the other documents.
+
+**Status (2026-12-16).** Every item of the roadmap is merged, the optional `P8-10` included, and
+`P8-09` (final documentation) is the last. Section 1 is kept as the starting point the plan was
+written against; it no longer describes the code. What the game does today is in `AGENT.md`
+("What Is Built Today") and the "As built" line of each item. The questions that remain for the
+owner are gathered in section 16.
 
 How to read it:
 
@@ -11,6 +17,7 @@ How to read it:
   assume those defaults. Changing one changes the items that reference it.
 - Sections 5 to 14 are the phases. Each item is sized to be one pull request.
 - Section 15 lists what is deliberately left out of the MVP.
+- Section 16 lists the questions that remain open for the owner.
 
 Item ids have the form `P<phase>-<number>` (for example `P3-02`). Ids are stable. An item that
 was split keeps its number and gains a letter (`P0-06a`, `P0-06b`), and a new item takes the next
@@ -22,6 +29,11 @@ Each item names a **lane**. Within one phase, items in different lanes can be bu
 separate branches, as long as the dependencies listed on the item are already merged.
 
 ## 1. Current State Assessment
+
+This section records the proof of concept as the roadmap found it, before Phase 0. It is kept as
+the baseline that the phases answer, and every table below describes that starting point, not the
+code of today. The items of sections 6 to 14 were written to close these gaps, and their "As
+built" lines say what each one did.
 
 ### 1.1 What Exists and Works
 
@@ -5612,6 +5624,20 @@ this a finished portfolio piece.
 - **Files:** `README.md`, `docs/**`, `AGENT.md`, `CONTRIBUTING.md`.
 - **Acceptance:** A reader new to the project can run it, play the loop and find the reason for
   each major decision.
+- **As built:** the root `README.md` is now the front door: what Beltwork is, screenshots, a
+  five-minute tour of the play loop, a Mermaid diagram of the processes and packages, a table of the
+  major decisions with their ADRs, and the quick start, followed by the reference sections it held
+  before. The screenshots in `docs/images/` were taken from the local stack with the test clock of
+  `P8-04`, after a guest had played the first session; the game's art is stored in Git LFS and the
+  LFS server answered 404 for every object, so the canvas scenes and the icons show without their
+  images (a question in section 16). `CONTRIBUTING.md` gathers the setup, the checks, the database
+  tests, the commit and pull request conventions and the migration rules of section 3.8. The ADR
+  index (`docs/adr/README.md`) gains a table from each decision of section 4 to the record that
+  holds its reason. The GDD marks, section by section, what the MVP implements. Every file of
+  `docs/` was read against the code and corrected where it was no longer true, `AGENT.md` with it.
+  `HANDOFF.md`, a note between two agents from the middle of the project, was removed: its open
+  questions that still hold are in section 16 below, and the rest is either done or already in
+  this roadmap.
 - **Depends on:** all other items. **Lane:** F.
 
 ### P8-10 Optional: push updates with Server-Sent Events
@@ -5682,9 +5708,110 @@ Not in the MVP. Listed so that scope questions have a written answer.
 | Seasons, universe resets, several universes    | Operations features for a live game.                                                                                                                                                                                              |
 | Premium currency or any monetisation           | Excluded by D8.                                                                                                                                                                                                                   |
 | Chat and social features                       | Moderation cost.                                                                                                                                                                                                                  |
-| Email or browser push notifications            | Polling and the away summary cover the MVP.                                                                                                                                                                                       |
+| Email or browser push notifications            | Polling, the live update stream and the away summary cover the MVP.                                                                                                                                                               |
 | Mobile-first layout or native apps             | The canvas scenes target desktop and tablet.                                                                                                                                                                                      |
 | Localisation                                   | English only.                                                                                                                                                                                                                     |
-| Redis, message brokers, read replicas          | Postgres is enough at MVP scale. `AGENT.md` already defers Redis.                                                                                                                                                                 |
+| Redis, message brokers, read replicas          | Postgres is enough at MVP scale.                                                                                                                                                                                                  |
 | Admin console and live balancing tools         | Config changes ship through pull requests.                                                                                                                                                                                        |
 | Animated or generated art beyond icons         | The asset scripts stay as they are.                                                                                                                                                                                               |
+
+## 16. Open Questions for the Owner
+
+The MVP is built with a recommended answer for each of these, so none of them blocks play. They
+are gathered here so that the owner can answer them in one place. Each names where its detail
+lives.
+
+### 16.1 Records that await acceptance
+
+1. **ADR-0012, net worth leaderboard (`P7-08`), status Proposed.** Accept it, and say whether a
+   net worth board belongs in the MVP at all: MVP criterion 21 names only the contract
+   leaderboards. Two consequences of the record need the owner's view. Net worth counts goods at
+   their base value, so buying below it raises a player's net worth (water at Tranquility Relay was
+   asked about 84 against a base value of 100 when the board was built). And the board reads each
+   station as it was last settled, so a station whose owner is away can show factory output up to
+   about twelve hours late; the alternative, simulating every station at each refresh, is rejected
+   in the record for its cost.
+2. **ADR-0013, market abuse guards (`P7-07`), status Proposed.** Accept the threat model and the
+   guards, or name the ones to change.
+3. **ADR-0014, live updates over Server-Sent Events (`P8-10`), status Proposed.** Accept the stream
+   as the transport of D12, with polling kept as its fallback.
+
+### 16.2 Balance
+
+1. **The ten questions of the balancing passes.** `gameconfig/README.md` lists them as Q1 to Q10
+   ("Questions for the owner" of the review of `P7-12`, and "Findings that no value can fix" of
+   `P8-08`): whether hub stock should return towards its target (D21), whether the station scan
+   guarantee should be on (`map.json`, `station_scan_guarantee`, off today), whether a session
+   should hold two rig trips, the ratio of sinks to faucets that stays at 0 against
+   `sink_faucet_target`, the growth of the money supply, contractors that hold back as a group, a
+   storage full of goods that no hub buys, a reward that does not settle in its price range, the
+   corner stations' longer trips to the cycler, and the week it takes to reach the contract gate.
+2. **Contract budgets per template or together.** Each template has its own
+   `base_budget_credits` (`contracts.json`), so the station parts and the rig kits are sized and
+   paid apart; the two together pay 8,100,000 credits per daily active player and week. The
+   balancing pass recommends keeping a budget per template; the alternative is one budget shared
+   by both contracts.
+3. **The hold of a station condition.** A blocked factory job that clears and comes back within
+   30 minutes continues the same condition record and its journal warning (`P4-07`). The 30 minutes
+   are `STATION_CONDITION_HOLD_MS` in `packages/domain/src/station/conditions.ts`, a constant in
+   code. Should it move to the config, as the rule "no game number lives in code" asks?
+
+### 16.3 Player experience
+
+1. **The slowdown of a running factory cycle.** The factory panel and the snapshot describe the
+   station's efficiency now, which is the speed of the next cycle (`slowdown_reason`, ADR-0007,
+   section 7). A cycle that started at full speed keeps its duration, so the panel can say "not at
+   full speed" while the running cycle is at full speed. Showing the speed of the running cycle
+   means storing its factor or reason with the cycle.
+2. **Smaller points raised in reviews.** Cancelling a construction or an upgrade asks for no
+   confirmation (the refund is full). The "Sell" shortcut of the storage panel picks the hub with
+   the highest bid and ignores the distance. The shell reloads the wallet at every reload of the
+   station snapshot, one small request per factory cycle; carrying the balances in the snapshot
+   would remove it. The contract leaderboard pages with an offset cursor, which can shift by a row
+   while the contract is open. The delivery quote does not check the freighters, the cargo or the
+   inventory; the commit does (`docs/route.md`, "Delivery Quote").
+
+### 16.4 Engineering follow-ups
+
+These are known limits that no item of the roadmap covers. None of them is a design question, but
+each needs the owner's choice of whether and when to fix it.
+
+1. **The game art is missing from the Git LFS server.** Every image under `apps/web/public/assets/`
+   is stored with Git LFS (`AGENT.md`, "Git LFS Asset Policy"), and on 2026-12-16 the LFS server of
+   the repository answered 404 for all 36 objects, so a fresh clone gets text pointers instead of
+   images and the station and map canvases draw without their art. The objects need to be pushed
+   again from a machine that has them (`git lfs push --all origin`). The screenshots of the
+   `README.md` were taken without them and should be taken again once they are back.
+2. **A far-future wake instant.** `DrizzleStationWakeSchedule.schedule`
+   (`apps/api/src/infra/station-wake-schedule.ts`) builds `new Date(dueAt)` with no bound. A wake
+   instant beyond the range of a date (a very large water stock, for example) may fail the way
+   `dry_at` did before `toDryAt` sent `null` past that range. It is not tested.
+3. **The simulation benchmark is not a gate.** `npm run bench -w @beltwork/domain` measures 30 days
+   of simulation against a limit of 50 ms. It is not part of `npm run check`, and it misses the
+   limit on a loaded machine.
+4. **Two creations of adjacent contract weeks at once.** The creation of a week locks the week
+   before it (`ensureContractWeekInTransaction`), so two callers of the same week cannot both
+   create it. Two callers that create two adjacent weeks at the same time, which only clock skew
+   across a week boundary could cause, can in principle both succeed. Closing it needs one lock for
+   every creation, a new step in the lock order of ADR-0003.
+5. **The web bundle is above 500 kB.** `npm run build` prints Vite's warning about a chunk larger
+   than 500 kB. Splitting the routes into lazy chunks would remove it.
+6. **The web lint has no type-aware rules.** `apps/web` uses `typescript-eslint` recommended
+   without type information (`docs/style-guide.md`), while the API, the packages and `e2e` use the
+   type-checked rules.
+
+### 16.5 Security
+
+`docs/security.md` ("Known risks not handled yet") lists the risks that each need a product
+decision: sessions that are never extended, a password change that does not ask for the current
+password, emails that are not verified, `409 email_already_used` telling whether an email has an
+account, a Google link that can half-succeed, rate limits kept in the memory of one API process,
+free-text display names on the leaderboards, and the origin check that lets a request without
+`Origin` through.
+
+### 16.6 Deployment
+
+`docs/deployment.md` ("Open questions for the owner") lists the choices the production setup waits
+for: the host and the domain, a database in a container or a managed PostgreSQL, the visibility
+of the images on ghcr.io, where backups go and how long they are kept, and the Google client id of
+the chosen domain.
