@@ -175,9 +175,9 @@ The `e2e` workspace holds one Playwright spec, the golden path of the MVP
 asteroid and sends a rig from the map, builds life support, the radiators, the refinery and the
 Trade Dock, refines a batch of metal plates, sells them at a hub from the market page and sees the
 credits in the header. It plays through the web app. It reads the API only to decide what to do
-next (the nearest asteroid, whether the station can pay for a building) and to move the API clock
-forward instead of waiting (`POST /v1/test/clock/advance`, [`docs/route.md`](docs/route.md),
-section 1.14).
+next (the nearest asteroid, whether the station can pay for a building, a hub that buys the
+plates) and to move the API clock forward instead of waiting (`POST /v1/test/clock/advance`,
+[`docs/route.md`](docs/route.md), section 1.14).
 
 It runs against the `e2e` profile of `docker-compose.yml` (see [Docker](#docker)), which needs
 Docker, and a Chromium for Playwright:
@@ -216,10 +216,10 @@ Two more jobs are not part of `npm run check`. **End-to-end** needs Docker and a
 installs the Chromium of the pinned `@playwright/test`, starts the `e2e` profile of
 `docker-compose.yml` on an empty database (`npm run e2e:stack`), runs the golden path
 (`npm run e2e`), and on a failure prints the logs of the stack and uploads the Playwright report.
-**Dependency audit** asks the npm registry: it runs `npm run audit:deps`, which fails on any known vulnerability of a production
-dependency (`npm audit --omit=dev`) and on a high or critical one of any dependency
-(`npm audit --audit-level=high`). Development tools that never ship may carry a lower one until
-their maintainers publish a fix.
+**Dependency audit** asks the npm registry: it runs `npm run audit:deps`, which fails on any known
+vulnerability of a production dependency (`npm audit --omit=dev`) and on a high or critical one of
+any dependency (`npm audit --audit-level=high`). Development tools that never ship may carry a
+lower one until their maintainers publish a fix.
 
 ### Run the CI checks locally
 

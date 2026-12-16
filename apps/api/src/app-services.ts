@@ -63,9 +63,10 @@ export function selectClock(
  * builds it in `buildServerWithServices`, and the worker process (`worker.ts`) builds its own.
  *
  * The clock is the one `selectClock` picks: the API's routes and its in-process domain event
- * agent share it, offset included. Each call creates the metrics of its process (`createAppMetrics`), with a gauge of the shared
- * pool's connections; a collector that fails is logged as `metrics_collector_failed`. The default
- * readiness check is `createDatabaseReadinessCheck` on the shared pool.
+ * agent share it, offset included. Each call creates the metrics of its process
+ * (`createAppMetrics`), with a gauge of the shared pool's connections; a collector that fails is
+ * logged as `metrics_collector_failed`. The default readiness check is
+ * `createDatabaseReadinessCheck` on the shared pool.
  *
  * @param options The game config, and optional dependency overrides used by tests.
  * @param logger Logger for services: the Fastify logger in the API, a pino logger in the worker.

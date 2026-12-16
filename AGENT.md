@@ -211,9 +211,10 @@ station, and at the Trade Dock gate the week's contracts with their "Deliver" li
   they make (`P7-06`, `npm run economy:simulate`).
 
 - `e2e`: the Playwright end-to-end suite (`P8-04`). It drives the web app and reads the API over
-  HTTP. It imports only types from `@beltwork/contracts` and the import-free camera and layout
-  modules of the web client (`mapCamera.ts`, `slotLayout.ts`, `creditsFormat.ts`), so it clicks
-  the canvases where the pages draw.
+  HTTP. It imports only types from `@beltwork/contracts` and three import-free modules of the
+  web client: the camera and the layout (`mapCamera.ts`, `slotLayout.ts`), so it clicks the
+  canvases where the pages draw, and `creditsFormat.ts`, so it reads the credits as the header
+  writes them.
 
 There is no `packages/db`: only the API uses the database (ADR-0002). The target layering and its
 import rules are in section 3.1 of the roadmap.
