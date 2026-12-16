@@ -292,13 +292,18 @@ export default defineConfig([
 
   {
     // Event handlers date everything with the event's `effectiveAt` (its `due_at`), never with the
-    // clock time they happen to run at, so they may not reach the clock at all.
+    // clock time they happen to run at, so they may not reach the clock at all. The one exception is
+    // the handler that opens a contract week: it dates nothing, and the week it must ensure is the
+    // one of the current time, not of its `due_at` (ADR-0011, section 6).
     name: 'beltwork/api-clock-handlers',
     files: [
       'apps/api/src/services/domain-events/handlers/**/*.ts',
       'apps/api/src/services/domain-events/game-domain-event-utils.ts',
     ],
-    ignores: ['**/*.test.ts'],
+    ignores: [
+      '**/*.test.ts',
+      'apps/api/src/services/domain-events/handlers/contract-week-open.handler.ts',
+    ],
     rules: {
       'no-restricted-syntax': ['error', ...clockSyntaxRestrictions, ...handlerClockRestrictions],
     },

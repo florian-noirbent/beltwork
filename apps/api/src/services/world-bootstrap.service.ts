@@ -20,11 +20,16 @@ import {
   type SystemAccountsReport,
 } from './system-accounts.service.js'
 import type { AppServices } from '../types/api.js'
+import {
+  bootstrapContractWeeks,
+  describeContractBootstrapReport,
+  type ContractBootstrapReport,
+} from './contract.service.js'
 import { hubPorts } from './hub.service.js'
 
 /**
  * What `bootstrapWorld` needs: the database, the catalog and the clock, which dates the `retune`
- * rows of the hub step. Declared on its own, not as the services of one step, so a later step can
+ * rows of the hub step and names the current contract week. Declared on its own, not as the services of one step, so a later step can
  * need more without changing the others.
  */
 export type WorldBootstrapServices = Pick<AppServices, 'db' | 'catalog' | 'clock'>
@@ -39,13 +44,14 @@ export type WorldBootstrapReport = {
   asteroidBelt: AsteroidBeltReport
   systemAccounts: SystemAccountsReport
   hubs: BootstrapHubsReport
+  contracts: ContractBootstrapReport
   idempotencyKeys: IdempotencyKeysCleanupReport
 }
 
 /**
  * Brings a migrated database to a playable state. Each step creates only what is missing, so the
  * bootstrap is idempotent: running it twice leaves the same world as running it once. It never
- * deletes or changes player data, and never changes a hub stock.
+ * deletes or changes player data, and never changes a hub stock or an existing contract.
  *
  * Steps, in order:
  *
@@ -55,10 +61,12 @@ export type WorldBootstrapReport = {
  * 3. Hubs: create the missing hubs of `hubs.json` with their ledger account, and their missing
  *    commodities at `target_stock`; store the parameters of a commodity whose config changed, with a
  *    `retune` row, and leave its stock as it is (`bootstrapHubs`).
- * 4. Idempotency keys: create the world-scoped event that deletes old idempotency keys if it is
+ * 4. Contracts: create the missing `contract` account of every issuing hub of `contracts.json`,
+ *    ensure the contract week of the clock's time with its cycler path and its contracts, and create
+ *    the world-scoped event `contracts.week.open.v1`, due when that week closes, if it is missing
+ *    (`bootstrapContractWeeks`). It needs the hub rows of step 3.
+ * 5. Idempotency keys: create the world-scoped event that deletes old idempotency keys if it is
  *    missing (`ensureIdempotencyKeysCleanupScheduled`). Without it the keys are never deleted.
- *
- * A later roadmap item adds a step here (the current contract week in `P6-16`).
  *
  * @param services Database, catalog and clock.
  * @param options Randomness of the generated world, for tests.
@@ -74,8 +82,9 @@ export async function bootstrapWorld(
     hubs: services.catalog.config.hubs,
     effectiveAt: services.clock.now(),
   })
+  const contracts = await bootstrapContractWeeks(services)
   const idempotencyKeys = await ensureIdempotencyKeysCleanupScheduled(services)
-  return { asteroidBelt, systemAccounts, hubs, idempotencyKeys }
+  return { asteroidBelt, systemAccounts, hubs, contracts, idempotencyKeys }
 }
 
 /**
@@ -89,6 +98,7 @@ export function describeWorldBootstrapReport(report: WorldBootstrapReport): stri
     describeAsteroidBeltReport(report.asteroidBelt),
     describeSystemAccountsReport(report.systemAccounts),
     describeBootstrapHubsReport(report.hubs),
+    describeContractBootstrapReport(report.contracts),
     describeIdempotencyKeysCleanupReport(report.idempotencyKeys),
   ]
 }

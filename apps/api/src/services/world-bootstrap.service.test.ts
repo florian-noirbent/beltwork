@@ -1,12 +1,21 @@
 import { asc, eq, sql } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { db, pool } from '../db/client.js'
-import { accounts, asteroid, domainEvents, hubCommodities, hubTrades } from '../db/schema.js'
+import {
+  accounts,
+  asteroid,
+  contracts,
+  contractWeeks,
+  domainEvents,
+  hubCommodities,
+  hubTrades,
+} from '../db/schema.js'
 import { mapRules } from '../map/config.js'
-import { isFarEnoughFromPoints } from '@beltwork/domain'
+import { cyclerPath, isFarEnoughFromPoints, weekOf } from '@beltwork/domain'
 import { testGameCatalog } from '../test/testGameConfig.js'
 import { createTestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
+import { CONTRACT_WEEK_OPEN_EVENT_TYPE } from './contract.service.js'
 import { IDEMPOTENCY_KEYS_CLEANUP_EVENT_TYPE } from './idempotency-keys-cleanup.service.js'
 import { bootstrapWorld, describeWorldBootstrapReport } from './world-bootstrap.service.js'
 
@@ -39,6 +48,26 @@ function snapshotCleanupEvents() {
     .where(eq(domainEvents.eventType, IDEMPOTENCY_KEYS_CLEANUP_EVENT_TYPE))
 }
 
+/** Every contract week, contract and row of the week opening event, in a stable order. */
+async function snapshotContractState() {
+  return {
+    weeks: await db.select().from(contractWeeks).orderBy(asc(contractWeeks.opensAt)),
+    contracts: await db
+      .select()
+      .from(contracts)
+      .orderBy(asc(contracts.hubId), asc(contracts.resourceId)),
+    openEvents: await db
+      .select({
+        scopeType: domainEvents.scopeType,
+        stationId: domainEvents.stationId,
+        idempotencyKey: domainEvents.idempotencyKey,
+        dueAt: domainEvents.dueAt,
+      })
+      .from(domainEvents)
+      .where(eq(domainEvents.eventType, CONTRACT_WEEK_OPEN_EVENT_TYPE)),
+  }
+}
+
 /** Every hub commodity and hub history row, in a stable order. */
 async function snapshotHubState() {
   return {
@@ -50,6 +79,12 @@ async function snapshotHubState() {
   }
 }
 
+const contractsConfig = testGameCatalog.config.contracts
+const issuerCount = contractsConfig.issuers.length
+const templateCount = contractsConfig.issuers.reduce(
+  (count, issuer) => count + issuer.templates.length,
+  0,
+)
 const hubCount = testGameCatalog.config.hubs.hubs.length
 const commodityCount = testGameCatalog.config.hubs.hubs.reduce(
   (count, hub) => count + hub.commodities.length,
@@ -83,12 +118,53 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
       retunedCommodities: [],
     })
     expect(report.hubs.createdHubs).toHaveLength(hubCount)
+    const week = weekOf(services.clock.now().getTime())
+    expect(report.contracts).toEqual({
+      createdAccounts: contractsConfig.issuers.map((issuer) => issuer.hub_id),
+      currentWeek: 'created',
+      nextOpensAt: week.closesAt,
+      openEvent: 'created',
+    })
     expect(report.idempotencyKeys).toEqual({ cleanupEvent: 'created' })
     expect(describeWorldBootstrapReport(report)).toEqual([
       `Asteroid belt: generated ${target}, non-depleted ${target}/${target}.`,
       'System accounts: created the treasury.',
       `Hubs: created ${hubCount} hubs and ${commodityCount} commodities, retuned 0 commodities.`,
+      `Contracts: created ${issuerCount} contract accounts, created the current week, scheduled the week opening.`,
       'Idempotency keys: scheduled the cleanup event.',
+    ])
+    const contractState = await snapshotContractState()
+    const path = cyclerPath(
+      contractsConfig.cycler.seed,
+      week,
+      mapConfig.worldBounds,
+      contractsConfig.cycler.edge_margin_permille,
+    )
+    expect(contractState.weeks).toEqual([
+      expect.objectContaining({
+        opensAt: new Date(week.opensAt),
+        closesAt: new Date(week.closesAt),
+        entryX: path.entry.x,
+        entryY: path.entry.y,
+        exitX: path.exit.x,
+        exitY: path.exit.y,
+      }),
+    ])
+    expect(contractState.contracts).toHaveLength(templateCount)
+    for (const contract of contractState.contracts) {
+      const template = contractsConfig.issuers
+        .find((issuer) => issuer.hub_id === contract.hubId)
+        ?.templates.find((candidate) => candidate.resource_id === contract.resourceId)
+      expect(contract.rewardPerUnit).toBe(template?.seed_price_credits)
+      expect(contract.committedUnits).toBe(0)
+    }
+    expect(contractState.openEvents).toEqual([
+      {
+        scopeType: 'world',
+        stationId: null,
+        idempotencyKey: CONTRACT_WEEK_OPEN_EVENT_TYPE,
+        dueAt: new Date(week.closesAt),
+      },
     ])
     expect(await snapshotCleanupEvents()).toEqual([
       expect.objectContaining({
@@ -107,7 +183,13 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
         .map((account) => account.hubId)
         .sort(),
     ).toEqual(testGameCatalog.config.hubs.hubs.map((hub) => hub.id).sort())
-    expect(createdAccounts).toHaveLength(1 + hubCount)
+    expect(
+      createdAccounts
+        .filter((account) => account.kind === 'contract')
+        .map((account) => account.hubId)
+        .sort(),
+    ).toEqual(contractsConfig.issuers.map((issuer) => issuer.hub_id).sort())
+    expect(createdAccounts).toHaveLength(1 + hubCount + issuerCount)
     expect((await snapshotHubState()).commodities).toHaveLength(commodityCount)
     const rows = await snapshotAsteroids()
     expect(rows).toHaveLength(target)
@@ -134,6 +216,7 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
       asteroids: await snapshotAsteroids(),
       accounts: await snapshotAccounts(),
       hubs: await snapshotHubState(),
+      contracts: await snapshotContractState(),
       cleanupEvents: await snapshotCleanupEvents(),
     })
     const afterOnce = await snapshotWorld()
@@ -143,11 +226,17 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
     expect(second.asteroidBelt).toEqual({ target, before: target, generated: 0 })
     expect(second.systemAccounts).toEqual({ treasury: 'existing' })
     expect(second.hubs).toEqual({ createdHubs: [], createdCommodities: 0, retunedCommodities: [] })
+    expect(second.contracts).toMatchObject({
+      createdAccounts: [],
+      currentWeek: 'existing',
+      openEvent: 'existing',
+    })
     expect(second.idempotencyKeys).toEqual({ cleanupEvent: 'existing' })
     expect(describeWorldBootstrapReport(second)).toEqual([
       `Asteroid belt: nothing to generate, non-depleted ${target}/${target}.`,
       'System accounts: nothing to create, the treasury exists.',
       'Hubs: nothing to create or retune.',
+      'Contracts: no contract account to create, the current week exists, the week opening is scheduled.',
       'Idempotency keys: nothing to schedule, the cleanup event exists.',
     ])
     expect(afterTwice).toEqual(afterOnce)
@@ -171,7 +260,7 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
     expect(await countNonDepleted()).toBe(target)
   })
 
-  it('does not overfill the belt nor create two treasuries, two hubs or two cleanup events when two runs overlap', async () => {
+  it('does not overfill the belt nor create two treasuries, two hubs, two contract weeks or two events of a kind when two runs overlap', async () => {
     await clearToEmptyDatabase()
     // Open a second idle connection first, so both runs start at once instead of the second
     // waiting for a new connection while the first finishes.
@@ -189,7 +278,7 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
       'created',
       'existing',
     ])
-    expect(await snapshotAccounts()).toHaveLength(1 + hubCount)
+    expect(await snapshotAccounts()).toHaveLength(1 + hubCount + issuerCount)
     expect(reports.flatMap((report) => report.hubs.createdHubs)).toHaveLength(hubCount)
     expect(reports.reduce((count, report) => count + report.hubs.createdCommodities, 0)).toBe(
       commodityCount,
@@ -200,5 +289,17 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
       'existing',
     ])
     expect(await snapshotCleanupEvents()).toHaveLength(1)
+    expect(reports.map((report) => report.contracts.currentWeek).sort()).toEqual([
+      'created',
+      'existing',
+    ])
+    expect(reports.map((report) => report.contracts.openEvent).sort()).toEqual([
+      'created',
+      'existing',
+    ])
+    const contractState = await snapshotContractState()
+    expect(contractState.weeks).toHaveLength(1)
+    expect(contractState.contracts).toHaveLength(templateCount)
+    expect(contractState.openEvents).toHaveLength(1)
   })
 })

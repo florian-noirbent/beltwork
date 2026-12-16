@@ -109,6 +109,17 @@ describe('beltwork/api-clock lint rule', () => {
       ).toEqual([])
     })
 
+    it('allows services.clock in the handler that opens a contract week, and only there, but still rejects Date.now()', async () => {
+      const contractWeekOpenPath =
+        'apps/api/src/services/domain-events/handlers/contract-week-open.handler.ts'
+      const readClock = 'declare const services: any\nconst at = services.clock.now()'
+      expect(await lint(readClock, contractWeekOpenPath)).toEqual([])
+      expect(await lint('const ms = Date.now()', contractWeekOpenPath)).toEqual([
+        'no-restricted-syntax',
+      ])
+      expect(await lint(readClock, handlerPath)).toEqual(['no-restricted-syntax'])
+    })
+
     it('leaves services.clock allowed elsewhere', async () => {
       expect(await lint('declare const services: any\nconst at = services.clock.now()')).toEqual([])
     })
