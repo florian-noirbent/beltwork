@@ -13,7 +13,11 @@ export function registerMapRoutes(app: FastifyInstance, services: AppServices): 
     _reply,
     { auth, query },
   ) => {
-    return getMapSnapshot(services, { playerId: auth.playerId, area: query.bbox ?? null })
+    return getMapSnapshot(services, {
+      playerId: auth.playerId,
+      area: query.bbox ?? null,
+      at: services.clock.now().getTime(),
+    })
   }
 
   const handleScanAsteroid: ContractRouteHandler<

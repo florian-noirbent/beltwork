@@ -1,14 +1,30 @@
-import { and, eq } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
+import type { FastifyInstance } from 'fastify'
 import { describe, expect, it } from 'vitest'
 import { db } from '../db/client.js'
-import { asteroid, players, scannedAsteroids, stations } from '../db/schema.js'
-import { buildTestServer } from '../test/testServer.js'
+import {
+  asteroid,
+  contracts,
+  contractWeeks,
+  players,
+  scannedAsteroids,
+  stations,
+} from '../db/schema.js'
+import { buildTestServer, buildTestServerWithServices } from '../test/testServer.js'
 import type {
   AuthenticatedSessionResponse,
   MapSnapshotResponse,
   StationSnapshotResponse,
 } from '@beltwork/contracts'
-import { clearTestDatabase } from '../test/testDatabase.js'
+import {
+  clearTestDatabaseWithIssuingHubs,
+  configPathOf,
+  insertWeekRow,
+  testContractRules,
+  weekAfter,
+} from '../test/contractFixtures.js'
+import { DELIVERY_TEST_WEEK, EXAMPLE_CYCLER_PATH } from '../test/deliveryTripFixtures.js'
+import { createTestClock, type TestClock } from '../test/testClock.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { placeBuilding } from '../test/stationFixtures.js'
 import { testGameCatalog } from '../test/testGameConfig.js'
@@ -31,7 +47,7 @@ describe('map routes', () => {
   it.runIf(process.env.RUN_DB_TESTS === '1')(
     'returns all stations and non-depleted asteroids with scan-safe visibility',
     async () => {
-      await clearTestDatabase()
+      await clearTestDatabaseWithIssuingHubs()
 
       const app = buildTestServer({
         checkReadiness: async () => {},
@@ -186,7 +202,7 @@ describe('map routes', () => {
   it.runIf(process.env.RUN_DB_TESTS === '1')(
     'contains every configured hub with its name, operator and position',
     async () => {
-      await clearTestDatabase()
+      await clearTestDatabaseWithIssuingHubs()
 
       const app = buildTestServer({
         checkReadiness: async () => {},
@@ -216,7 +232,7 @@ describe('map routes', () => {
   it.runIf(process.env.RUN_DB_TESTS === '1')(
     'returns only the hubs inside the bounding box, bounds included',
     async () => {
-      await clearTestDatabase()
+      await clearTestDatabaseWithIssuingHubs()
 
       const app = buildTestServer({
         checkReadiness: async () => {},
@@ -244,7 +260,7 @@ describe('map routes', () => {
   it.runIf(process.env.RUN_DB_TESTS === '1')(
     'returns only the stations and asteroids inside the bounding box',
     async () => {
-      await clearTestDatabase()
+      await clearTestDatabaseWithIssuingHubs()
 
       const app = buildTestServer({
         checkReadiness: async () => {},
@@ -302,7 +318,7 @@ describe('map routes', () => {
   )
 
   it.runIf(process.env.RUN_DB_TESTS === '1')('rejects an invalid bounding box', async () => {
-    await clearTestDatabase()
+    await clearTestDatabaseWithIssuingHubs()
 
     const app = buildTestServer({
       checkReadiness: async () => {},
@@ -349,7 +365,7 @@ describe('map routes', () => {
   it.runIf(process.env.RUN_DB_TESTS === '1')(
     'scans asteroid immediately and updates existing player scan snapshot',
     async () => {
-      await clearTestDatabase()
+      await clearTestDatabaseWithIssuingHubs()
 
       const app = buildTestServer({
         checkReadiness: async () => {},
@@ -450,4 +466,121 @@ describe('map routes', () => {
       expect(secondScanRows[0]?.remainingUnits).toBe(111)
     },
   )
+
+  describe.runIf(process.env.RUN_DB_TESTS === '1')('the Aldrin Cycler', () => {
+    const WEEK = DELIVERY_TEST_WEEK
+    /** Wednesday of {@link WEEK} at noon UTC. */
+    const WEDNESDAY_NOON = Date.parse('2027-01-06T12:00:00.000Z')
+
+    type CyclerWorld = { app: FastifyInstance; clock: TestClock; cookie: string }
+
+    /** A server whose agent does not run (the worker is stopped), its clock at `at`, and a guest. */
+    async function startCyclerWorld(at: number): Promise<CyclerWorld> {
+      const clock = createTestClock(new Date(at))
+      const { app } = buildTestServerWithServices({ checkReadiness: async () => {}, clock })
+      const startNowResponse = await app.inject({ method: 'POST', url: '/v1/session/start-now' })
+      return {
+        app,
+        clock,
+        cookie: getSessionCookiePair(startNowResponse.headers['set-cookie']),
+      }
+    }
+
+    async function readMap({ app, cookie }: CyclerWorld): Promise<MapSnapshotResponse> {
+      const response = await app.inject({ method: 'GET', url: '/v1/map', headers: { cookie } })
+      expect(response.statusCode).toBe(200)
+      return response.json<MapSnapshotResponse>()
+    }
+
+    /** Every contract week row and every contract row, in a fixed order. */
+    async function contractRows() {
+      return {
+        weeks: await db.select().from(contractWeeks).orderBy(asc(contractWeeks.opensAt)),
+        contracts: await db.select().from(contracts).orderBy(asc(contracts.id)),
+      }
+    }
+
+    it('contains the cycler of the current week with its stored path, for a guest whose station has no Trade Dock', async () => {
+      await clearTestDatabaseWithIssuingHubs()
+      const weekId = await insertWeekRow(WEEK, EXAMPLE_CYCLER_PATH)
+      const world = await startCyclerWorld(WEDNESDAY_NOON)
+
+      const body = await readMap(world)
+
+      expect(body.cycler).toEqual({
+        week_id: weekId,
+        opens_at: new Date(WEEK.opensAt).toISOString(),
+        closes_at: new Date(WEEK.closesAt).toISOString(),
+        path: EXAMPLE_CYCLER_PATH,
+      })
+      // A bounding box does not cut the cycler: it crosses the whole map.
+      const boxed = await world.app.inject({
+        method: 'GET',
+        url: '/v1/map?bbox=0,0,1,1',
+        headers: { cookie: world.cookie },
+      })
+      expect(boxed.json<MapSnapshotResponse>().cycler).toEqual(body.cycler)
+    })
+
+    it('changes no row on a second read of a week that has its row', async () => {
+      await clearTestDatabaseWithIssuingHubs()
+      const world = await startCyclerWorld(WEDNESDAY_NOON)
+      const first = await readMap(world)
+      const before = await contractRows()
+      expect(before.weeks).toHaveLength(1)
+
+      world.clock.advance(3_600_000)
+      const second = await readMap(world)
+
+      expect(second.cycler).toEqual(first.cycler)
+      expect(await contractRows()).toEqual(before)
+    })
+
+    it('creates the week of a new week on its first read, with the worker stopped, and returns its cycler', async () => {
+      await clearTestDatabaseWithIssuingHubs()
+      await insertWeekRow(WEEK, EXAMPLE_CYCLER_PATH)
+      const next = weekAfter(WEEK, 1)
+      const world = await startCyclerWorld(next.opensAt + 2 * 86_400_000)
+      expect(
+        await db
+          .select()
+          .from(contractWeeks)
+          .where(eq(contractWeeks.opensAt, new Date(next.opensAt))),
+      ).toEqual([])
+
+      const body = await readMap(world)
+
+      const [created] = await db
+        .select({ id: contractWeeks.id })
+        .from(contractWeeks)
+        .where(eq(contractWeeks.opensAt, new Date(next.opensAt)))
+      // The path the config draws for the week, whoever creates it and whenever.
+      const drawn = configPathOf(next)
+      expect(body.cycler).toEqual({
+        week_id: created?.id,
+        opens_at: new Date(next.opensAt).toISOString(),
+        closes_at: new Date(next.closesAt).toISOString(),
+        path: { entry: drawn.entry, exit: drawn.exit },
+      })
+      expect(
+        await db
+          .select()
+          .from(contracts)
+          .where(eq(contracts.contractWeekId, created?.id ?? '')),
+      ).toHaveLength(testContractRules.templates.length)
+    })
+
+    it('no longer returns the cycler of a week from its closes_at on', async () => {
+      await clearTestDatabaseWithIssuingHubs()
+      const weekId = await insertWeekRow(WEEK, EXAMPLE_CYCLER_PATH)
+      const world = await startCyclerWorld(WEEK.closesAt - 1)
+      expect((await readMap(world)).cycler?.week_id).toBe(weekId)
+
+      world.clock.set(new Date(WEEK.closesAt))
+      const body = await readMap(world)
+
+      expect(body.cycler?.week_id).not.toBe(weekId)
+      expect(body.cycler?.opens_at).toBe(new Date(WEEK.closesAt).toISOString())
+    })
+  })
 })

@@ -5,6 +5,7 @@ import {
   idempotencyKeyReusedErrorSchema,
   invalidPayloadErrorSchema,
   unauthorizedErrorSchema,
+  rateLimitedErrorSchema,
 } from './errors.js'
 import type { RouteContract } from './route.js'
 
@@ -445,6 +446,7 @@ export const stationRoutes = {
       'Start the construction of a building in an empty slot: takes its cost and starts its timer.',
     body: createStationBuildingRequestSchema,
     idempotent: true,
+    rateLimit: 'write',
     responses: {
       200: stationSnapshotResponseSchema,
       400: z.union([
@@ -461,6 +463,7 @@ export const stationRoutes = {
         'insufficient_resources',
       ]),
       422: idempotencyKeyReusedErrorSchema,
+      429: rateLimitedErrorSchema,
     },
   },
   updateBuilding: {
@@ -471,6 +474,7 @@ export const stationRoutes = {
     params: stationBuildingParamsSchema,
     body: updateStationBuildingRequestSchema,
     idempotent: true,
+    rateLimit: 'write',
     responses: {
       200: stationSnapshotResponseSchema,
       400: invalidPayloadErrorSchema,
@@ -487,6 +491,7 @@ export const stationRoutes = {
         'construction_not_running',
       ]),
       422: idempotencyKeyReusedErrorSchema,
+      429: rateLimitedErrorSchema,
     },
   },
 } as const satisfies Record<string, RouteContract>

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   accountSettingsRequestSchema,
   loginRequestSchema,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
   sessionBootstrapResponseSchema,
   type AuthenticatedSessionResponse,
 } from './auth.js'
@@ -270,6 +272,22 @@ describe('request schemas', () => {
     expect(accountSettingsRequestSchema.safeParse({ display_name: 'x'.repeat(101) }).success).toBe(
       false,
     )
+  })
+
+  it('saves a password only within the length rules, and signs in with any', () => {
+    const save = (password: string) =>
+      accountSettingsRequestSchema.safeParse({ email: 'pilot@example.com', password }).success
+    expect(save('x'.repeat(PASSWORD_MIN_LENGTH - 1))).toBe(false)
+    expect(save('x'.repeat(PASSWORD_MIN_LENGTH))).toBe(true)
+    expect(save('x'.repeat(PASSWORD_MAX_LENGTH))).toBe(true)
+    expect(save('x'.repeat(PASSWORD_MAX_LENGTH + 1))).toBe(false)
+    // Kept as typed: the spaces count.
+    expect(accountSettingsRequestSchema.parse({ password: ' pass word ' }).password).toBe(
+      ' pass word ',
+    )
+    expect(
+      loginRequestSchema.safeParse({ email: 'pilot@example.com', password: 'x' }).success,
+    ).toBe(true)
   })
 
   it('bounds the building slot to the station slots', () => {
@@ -614,6 +632,7 @@ describe('response schemas', () => {
         },
       ],
       scan_area: { x: 1, y: 2, range_units: 1200 },
+      cycler: null,
     }
     expect(mapSnapshotResponseSchema.parse(map)).toEqual(map)
 
@@ -640,6 +659,7 @@ describe('response schemas', () => {
       hubs: [{ id: 'ares_depot', name: 'Ares Freight Depot', operator: 'mars', x: 8400, y: 1800 }],
       asteroids: [],
       scan_area: null,
+      cycler: null,
     }
     expect(mapSnapshotResponseSchema.parse(map)).toEqual(map)
     expect(
@@ -658,6 +678,7 @@ describe('response schemas', () => {
       hubs: [],
       asteroids: [{ id: stationSnapshot.id, x: 3, y: 4, is_scanned: false, in_scan_range: false }],
       scan_area: null,
+      cycler: null,
     }
     expect(mapSnapshotResponseSchema.parse(map)).toEqual(map)
     expect(
@@ -670,6 +691,28 @@ describe('response schemas', () => {
         asteroids: [{ ...map.asteroids[0], in_scan_range: undefined }],
       }).success,
     ).toBe(false)
+  })
+
+  it("carries the week's cycler with its path and times, and refuses a cycler with a position", () => {
+    const map: MapSnapshotResponse = {
+      world_bounds: { min_x: 0, max_x: 10_000, min_y: 0, max_y: 10_000 },
+      stations: [],
+      hubs: [],
+      asteroids: [],
+      scan_area: null,
+      cycler: {
+        week_id: stationSnapshot.id,
+        opens_at: '2027-01-04T00:00:00.000Z',
+        closes_at: '2027-01-11T00:00:00.000Z',
+        path: { entry: { x: 0, y: 3000.5 }, exit: { x: 10_000, y: 6000 } },
+      },
+    }
+    expect(mapSnapshotResponseSchema.parse(map)).toEqual(map)
+    expect(
+      mapSnapshotResponseSchema.safeParse({ ...map, cycler: { ...map.cycler, x: 1, y: 2 } })
+        .success,
+    ).toBe(false)
+    expect(mapSnapshotResponseSchema.safeParse({ ...map, cycler: undefined }).success).toBe(false)
   })
 
   it('accepts both session bootstrap variants', () => {

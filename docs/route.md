@@ -11,7 +11,9 @@ contract (`registerContractRoute`, `apps/api/src/http/contract-route.ts`), valid
 with the contract schemas, and types each reply by status code. Every type below is inferred from
 the schema of the same name (`stationSnapshotResponseSchema` gives `StationSnapshotResponse`).
 
-Every route handles a request in the same order:
+Every route handles a request in the same order. Before any of these steps, a `POST`, `PUT`,
+`PATCH` or `DELETE` whose `Origin` header is not the web app's answers `403 origin_not_allowed`
+(section 3.2), and every response carries the API's security headers ([`docs/security.md`](security.md)).
 
 1. A route that returns `429 rate_limited` checks the request budget of the client first (section
    1.2). Over budget, it answers `429 rate_limited`, before the session or any input is read.
@@ -84,19 +86,24 @@ except the two routes that say otherwise.
 | `POST` | `/v1/auth/google`                  | `googleSignIn`     | Google sign-in, creating the player if needed.    | `googleIdTokenRequestSchema`   | `400 invalid_payload`, `401 invalid_google_token \| google_email_not_verified`, `404 player_not_found`, `429 rate_limited`                                                                     |
 | `POST` | `/v1/settings/account`             | `accountSettings`  | Rename, or save email and password.               | `accountSettingsRequestSchema` | `400 invalid_payload`, `401 unauthorized`, `404 player_not_found`, `409 email_already_used`, `429 rate_limited`                                                                                |
 | `POST` | `/v1/settings/account/google-link` | `googleLink`       | Link a Google identity to the current account.    | `googleIdTokenRequestSchema`   | `400 invalid_payload`, `401 unauthorized \| invalid_google_token \| google_email_not_verified`, `404 player_not_found`, `409 google_identity_in_use \| email_already_used`, `429 rate_limited` |
-| `POST` | `/v1/session/logout`               | `logout`           | Revoke the session, if any, and clear the cookie. | none                           | none. `200` body: `logoutResponseSchema` (`{ "ok": true }`)                                                                                                                                    |
+| `POST` | `/v1/session/logout`               | `logout`           | Revoke the session, if any, and clear the cookie. | none                           | `429 rate_limited`. `200` body: `logoutResponseSchema` (`{ "ok": true }`)                                                                                                                      |
 
 Rate limit: a route contract that names a rate-limit budget (`rateLimit`, `RATE_LIMIT_BUDGETS`)
 declares `429 rate_limited` (`rateLimitedErrorSchema`), and the API limits exactly those routes
-(`apps/api/src/http/rate-limit.ts`). There are two budgets, each counted per client IP address and
-apart from the other, in the memory of the API process:
+(`apps/api/src/http/rate-limit.ts`). Every route that changes state names one. There are three
+budgets, each counted per client IP address and apart from the others, in the memory of the API
+process:
 
 - `auth`: the routes that sign in, create a guest or change credentials (every route of this table
   except `sessionBootstrap` and `logout`), `AUTH_RATE_LIMIT_MAX` requests (default 20) per
   `AUTH_RATE_LIMIT_WINDOW_MS` (default 60 000 ms);
 - `trade`: the hub quote and the trip commit (section 1.9) and the delivery quote (section 1.12),
   `TRADE_RATE_LIMIT_MAX` requests (default 120) per `TRADE_RATE_LIMIT_WINDOW_MS` (default
-  60 000 ms) ([ADR-0013](adr/0013-market-abuse-guards.md), section 5).
+  60 000 ms) ([ADR-0013](adr/0013-market-abuse-guards.md), section 5);
+- `write`: every other route that changes state: `logout` above, the station commands (section
+  1.3), the production commands (section 1.3a), the asteroid scan (section 1.4) and the mining
+  commands (section 1.5), `WRITE_RATE_LIMIT_MAX` requests (default 300) per
+  `WRITE_RATE_LIMIT_WINDOW_MS` (default 60 000 ms).
 
 Every request counts, invalid and unauthenticated ones included. Responses of these routes carry
 `x-ratelimit-limit`, `x-ratelimit-remaining` and `x-ratelimit-reset` of their budget; a `429` also
@@ -108,7 +115,22 @@ empty strings when the player has none.
 
 `POST /v1/settings/account` takes `display_name`, `email` and `password`, all optional. `email`
 and `password` must be sent together; otherwise the route answers `400 invalid_payload` with the
-single detail `{ "message": "email and password must be provided together" }`.
+single detail `{ "message": "email and password must be provided together" }`. A saved password
+has `PASSWORD_MIN_LENGTH` (8) to `PASSWORD_MAX_LENGTH` (128) characters of any kind, kept as typed
+(`newPasswordSchema`); a shorter or longer one answers `400 invalid_payload`. Sign-in checks only
+that a password is sent, so a password saved before this rule still signs in. A sign-in with an
+email that has no account, or an account without a password, hashes the password all the same,
+so `401 invalid_credentials` takes as long in every case.
+
+Session rotation: a session token is never carried across a sign-in or a change of credentials.
+
+- `start-now`, `login`, its alias and `google` sign the browser in with a new session and revoke the
+  session its cookie held before, if any. The player of that old session is kept.
+- `accountSettings` with an email and a password answers with a new session cookie and revokes
+  every other session of the player, on every device. A rename alone keeps the session and sends
+  no cookie.
+- `googleLink` answers with a new session cookie and revokes the request's session when it links
+  the identity, and keeps the session when the identity was already the player's.
 
 ## 1.3 Station
 
@@ -117,11 +139,11 @@ Contracts: `apiRoutes.station` (`packages/contracts/src/station.ts`). Every rout
 commands, `createBuilding` and `updateBuilding`, are idempotent: they take an optional
 `Idempotency-Key` header and also return `422 idempotency_key_reused` (section 1.10).
 
-| Method  | Path                                | Contract         | Purpose                                                                              | Input schemas                                                                   | Errors                                                                                                                                                                                                                                                                                                                          |
-| ------- | ----------------------------------- | ---------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`   | `/v1/station`                       | `getStation`     | Settle the station and return its snapshot.                                          | none                                                                            | `404 station_not_found`                                                                                                                                                                                                                                                                                                         |
-| `POST`  | `/v1/station/buildings`             | `createBuilding` | Start a construction in an empty slot.                                               | body `createStationBuildingRequestSchema`                                       | `400 invalid_payload \| unsupported_building_type \| invalid_slot_index`, `404 station_not_found`, `409 slot_occupied \| building_type_already_exists \| prerequisite_not_met \| construction_queue_full \| insufficient_resources`, `422 idempotency_key_reused`                                                               |
-| `PATCH` | `/v1/station/buildings/:buildingId` | `updateBuilding` | Upgrade a building to its next level, or cancel its running construction or upgrade. | params `stationBuildingParamsSchema`, body `updateStationBuildingRequestSchema` | `400 invalid_payload`, `404 station_not_found \| building_not_found`, `409 building_under_construction \| building_already_upgrading \| max_level_reached \| prerequisite_not_met \| life_support_level_too_low \| construction_queue_full \| insufficient_resources \| construction_not_running`, `422 idempotency_key_reused` |
+| Method  | Path                                | Contract         | Purpose                                                                              | Input schemas                                                                   | Errors                                                                                                                                                                                                                                                                                                                                              |
+| ------- | ----------------------------------- | ---------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`   | `/v1/station`                       | `getStation`     | Settle the station and return its snapshot.                                          | none                                                                            | `404 station_not_found`                                                                                                                                                                                                                                                                                                                             |
+| `POST`  | `/v1/station/buildings`             | `createBuilding` | Start a construction in an empty slot.                                               | body `createStationBuildingRequestSchema`                                       | `400 invalid_payload \| unsupported_building_type \| invalid_slot_index`, `404 station_not_found`, `409 slot_occupied \| building_type_already_exists \| prerequisite_not_met \| construction_queue_full \| insufficient_resources`, `422 idempotency_key_reused`, `429 rate_limited`                                                               |
+| `PATCH` | `/v1/station/buildings/:buildingId` | `updateBuilding` | Upgrade a building to its next level, or cancel its running construction or upgrade. | params `stationBuildingParamsSchema`, body `updateStationBuildingRequestSchema` | `400 invalid_payload`, `404 station_not_found \| building_not_found`, `409 building_under_construction \| building_already_upgrading \| max_level_reached \| prerequisite_not_met \| life_support_level_too_low \| construction_queue_full \| insufficient_resources \| construction_not_running`, `422 idempotency_key_reused`, `429 rate_limited` |
 
 Every route of this section settles the station before it answers (ADR-0003): in one transaction
 it locks the station, brings it to the clock time, applies the command if there is one, saves the
@@ -570,10 +592,10 @@ Contracts: `apiRoutes.production` (`packages/contracts/src/production.ts`). Both
 [ADR-0006](adr/0006-factory-jobs.md), section 7, in the settle sequence of section 1.3, and the
 settle then runs the factory start pass at the same instant.
 
-| Method   | Path                                           | Contract          | Purpose                                                             | Input schemas                                                             | Errors                                                                                                                                                                                                                                              |
-| -------- | ---------------------------------------------- | ----------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PUT`    | `/v1/station/buildings/:buildingId/production` | `startProduction` | Start a factory job, replacing the building's job.                  | params `stationBuildingParamsSchema`, body `startProductionRequestSchema` | `400 invalid_payload \| invalid_batch_count`, `404 station_not_found \| building_not_found \| blueprint_not_found`, `409 blueprint_not_runnable_in_building \| building_under_construction \| building_level_too_low`, `422 idempotency_key_reused` |
-| `DELETE` | `/v1/station/buildings/:buildingId/production` | `stopProduction`  | Stop the building's job and return the inputs of its running cycle. | params `stationBuildingParamsSchema`                                      | `400 invalid_payload`, `404 station_not_found \| building_not_found \| factory_job_not_found`, `422 idempotency_key_reused`                                                                                                                         |
+| Method   | Path                                           | Contract          | Purpose                                                             | Input schemas                                                             | Errors                                                                                                                                                                                                                                                                  |
+| -------- | ---------------------------------------------- | ----------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUT`    | `/v1/station/buildings/:buildingId/production` | `startProduction` | Start a factory job, replacing the building's job.                  | params `stationBuildingParamsSchema`, body `startProductionRequestSchema` | `400 invalid_payload \| invalid_batch_count`, `404 station_not_found \| building_not_found \| blueprint_not_found`, `409 blueprint_not_runnable_in_building \| building_under_construction \| building_level_too_low`, `422 idempotency_key_reused`, `429 rate_limited` |
+| `DELETE` | `/v1/station/buildings/:buildingId/production` | `stopProduction`  | Stop the building's job and return the inputs of its running cycle. | params `stationBuildingParamsSchema`                                      | `400 invalid_payload`, `404 station_not_found \| building_not_found \| factory_job_not_found`, `422 idempotency_key_reused`, `429 rate_limited`                                                                                                                         |
 
 A `buildingId` that is not a UUID answers `404 building_not_found`, like a building of another
 station.
@@ -614,10 +636,10 @@ come back may let another `blocked` job start in the same request.
 Contracts: `apiRoutes.map` (`packages/contracts/src/map.ts`). Both routes return
 `401 unauthorized` without a session.
 
-| Method | Path                     | Contract       | Purpose                                                                                                         | Input schemas                 | 200 body                     | Errors                                                                                                       |
-| ------ | ------------------------ | -------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `GET`  | `/v1/map`                | `getMap`       | World bounds, stations, hubs and asteroids for the map view.                                                    | query `mapQuerySchema`        | `mapSnapshotResponseSchema`  | `400 invalid_payload`                                                                                        |
-| `POST` | `/v1/asteroids/:id/scan` | `scanAsteroid` | Store or refresh the player's scan snapshot of an asteroid that the map lists, within the station's scan range. | params `asteroidParamsSchema` | `asteroidScanResponseSchema` | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found`, `409 scanner_required \| out_of_range` |
+| Method | Path                     | Contract       | Purpose                                                                                                         | Input schemas                 | 200 body                     | Errors                                                                                                                           |
+| ------ | ------------------------ | -------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/v1/map`                | `getMap`       | World bounds, stations, hubs, asteroids and the week's Aldrin Cycler for the map view.                          | query `mapQuerySchema`        | `mapSnapshotResponseSchema`  | `400 invalid_payload`                                                                                                            |
+| `POST` | `/v1/asteroids/:id/scan` | `scanAsteroid` | Store or refresh the player's scan snapshot of an asteroid that the map lists, within the station's scan range. | params `asteroidParamsSchema` | `asteroidScanResponseSchema` | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found`, `409 scanner_required \| out_of_range`, `429 rate_limited` |
 
 ### Map Query
 
@@ -655,11 +677,25 @@ the station, so it reads the scanner level of the station's last settle: an upgr
 finished since shows at the next settle (`GET /v1/station`, any station command, the station's
 wake event). The scan settles first, so it is never refused for that lag.
 
+`cycler` is the Aldrin Cycler of the contract week that contains the request's clock time
+(ADR-0011, section 2): `week_id`, the week's `opens_at` and `closes_at`, and `path`, its stored
+`entry` and `exit` points (`cyclerPathSchema`, the `cycler_path` of `GET /v1/contracts`). It has no
+position: the cycler is at `entry` at `opens_at`, at `exit` at `closes_at` and moves in a straight
+line at constant speed in between, so a client computes where it is at any instant with
+`cyclerPosition` of `@beltwork/domain`. The `bbox` does not cut it. Every player sees it, a guest
+and a station without a Trade Dock too. From `closes_at` on, the route answers the cycler of the
+next week. When the week of the current time has no row yet, the route first creates the week, its
+cycler and its contracts, as `GET /v1/contracts` does (section 1.12), so a stopped worker does not
+hide them. `cycler` is `null` only when that week has no row and a later week has one, which only a
+server whose clock is behind another's can meet.
+
 The route reads the map with one query for the stations, joined to their owners' names, one query
-for the asteroids, joined to the reader's own scans, and one query for the reader's station and
-its scanner buildings, and takes the hubs from the game config (`getMapSnapshot` in
-`apps/api/src/services/map.service.ts`). The number of queries does not grow with the number of
-stations, players, hubs or asteroids, and the route takes no lock.
+for the asteroids, joined to the reader's own scans, one query for the reader's station and its
+scanner buildings, and one short transaction that reads the current week's row, and takes the
+hubs from the game config (`getMapSnapshot` in `apps/api/src/services/map.service.ts`). The number
+of queries does not grow with the number of stations, players, hubs or asteroids. The route takes
+no lock and writes nothing, except the creation of a week that has no row, in a transaction of its
+own.
 
 ### Asteroid Scan
 
@@ -675,7 +711,7 @@ the scan, not the range.
 
 ### Map Snapshot Response Shape
 
-`mapSnapshotResponseSchema`. A hub is `mapHubSchema`. An asteroid is either `unscannedMapAsteroidSchema` (position and
+`mapSnapshotResponseSchema`. A hub is `mapHubSchema`, and the cycler `mapCyclerSchema`. An asteroid is either `unscannedMapAsteroidSchema` (position and
 `in_scan_range` only) or `scannedMapAsteroidSchema`, told apart by `is_scanned`. A scanned asteroid adds `template_id`,
 `scanned_remaining_units`, `scanned_at`, and `name`, `yield_multiplier` and `composition` from the
 asteroid template (left out when the template is no longer in the config).
@@ -689,6 +725,9 @@ asteroid template (left out when the template is no longer in the config).
     "max_y": 10000
   },
   "stations": [{ "id": "station-uuid", "name": "Commander", "x": 1234, "y": 5678 }],
+  "hubs": [
+    { "id": "ares_depot", "name": "Ares Freight Depot", "operator": "mars", "x": 8400, "y": 1800 }
+  ],
   "asteroids": [
     { "id": "ast-uuid", "x": 2222, "y": 3333, "is_scanned": false, "in_scan_range": false },
     {
@@ -705,7 +744,13 @@ asteroid template (left out when the template is no longer in the config).
       "scanned_at": "2026-01-01T00:00:00.000Z"
     }
   ],
-  "scan_area": { "x": 1234, "y": 5678, "range_units": 1200 }
+  "scan_area": { "x": 1234, "y": 5678, "range_units": 1200 },
+  "cycler": {
+    "week_id": "week-uuid",
+    "opens_at": "2027-01-04T00:00:00.000Z",
+    "closes_at": "2027-01-11T00:00:00.000Z",
+    "path": { "entry": { "x": 0, "y": 3000 }, "exit": { "x": 10000, "y": 6000 } }
+  }
 }
 ```
 
@@ -729,10 +774,10 @@ Contracts: `apiRoutes.mining` (`packages/contracts/src/mining.ts`). Both routes 
 idempotent: they take an optional `Idempotency-Key` header and also return
 `422 idempotency_key_reused` (section 1.10).
 
-| Method  | Path                                 | Contract          | Purpose                                    | Input schemas                                                                   | Errors                                                                                                                                                                                                         |
-| ------- | ------------------------------------ | ----------------- | ------------------------------------------ | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST`  | `/v1/mining/operations`              | `startOperation`  | Send a mining rig to an asteroid.          | body `startMiningOperationRequestSchema`                                        | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found`, `409 no_available_mining_rig \| scan_required \| asteroid_exhausted \| storage_full \| insufficient_power`, `422 idempotency_key_reused` |
-| `PATCH` | `/v1/mining/operations/:operationId` | `recallOperation` | Recall a rig that is flying out or mining. | params `miningOperationParamsSchema`, body `recallMiningOperationRequestSchema` | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found \| operation_not_found`, `409 operation_not_recallable`, `422 idempotency_key_reused`                                                      |
+| Method  | Path                                 | Contract          | Purpose                                    | Input schemas                                                                   | Errors                                                                                                                                                                                                                             |
+| ------- | ------------------------------------ | ----------------- | ------------------------------------------ | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST`  | `/v1/mining/operations`              | `startOperation`  | Send a mining rig to an asteroid.          | body `startMiningOperationRequestSchema`                                        | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found`, `409 no_available_mining_rig \| scan_required \| asteroid_exhausted \| storage_full \| insufficient_power`, `422 idempotency_key_reused`, `429 rate_limited` |
+| `PATCH` | `/v1/mining/operations/:operationId` | `recallOperation` | Recall a rig that is flying out or mining. | params `miningOperationParamsSchema`, body `recallMiningOperationRequestSchema` | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found \| operation_not_found`, `409 operation_not_recallable`, `422 idempotency_key_reused`, `429 rate_limited`                                                      |
 
 `POST /v1/mining/operations` takes `{ "asteroid_id": "<uuid>" }`. A launch checks, in this order,
 that the station has a free rig (`409 no_available_mining_rig`), that the asteroid exists
@@ -1471,6 +1516,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `invalid_credentials`                | `401`  | Unknown email, no password set, or wrong password                                                                 |
 | `invalid_google_token`               | `401`  | The Google ID token is rejected                                                                                   |
 | `google_email_not_verified`          | `401`  | The Google account's email is not verified                                                                        |
+| `origin_not_allowed`                 | `403`  | A `POST`, `PUT`, `PATCH` or `DELETE` comes from a browser origin the API does not serve (section 3.2)             |
 | `player_not_found`                   | `404`  | The player of the request no longer exists                                                                        |
 | `station_not_found`                  | `404`  | The player has no station                                                                                         |
 | `building_not_found`                 | `404`  | No building of the player's station has this id                                                                   |
@@ -1556,6 +1602,10 @@ once, in `requestErrorResponses` (`packages/contracts/src/errors.ts`):
 - `400 invalid_payload` too when the HTTP server cannot parse the request at all (malformed HTTP,
   answered by `answerClientError`, Fastify's `clientErrorHandler`). Its one detail is
   `{ "code": "<parser code, such as HPE_INVALID_METHOD>", "message": "The request is not valid HTTP" }`.
+- `403 origin_not_allowed` for a `POST`, `PUT`, `PATCH` or `DELETE` whose `Origin` header is not
+  the origin CORS allows: in production `WEB_APP_URL`, outside production any origin, so the check
+  only refuses in production. A request without `Origin` is not refused. The origin check runs
+  before the rate limit, the session and the input checks.
 - `404 not_found` for a method and path that no route serves.
 - `408 request_timeout` and `431 request_header_too_large`, as in the table above, also answered
   by `answerClientError`. After these and after malformed HTTP, the connection is closed.

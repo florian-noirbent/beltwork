@@ -1,10 +1,17 @@
-import { gt, and, eq, isNull } from 'drizzle-orm'
+import { gt, and, eq, exists, isNull, ne, not, sql, type SQL } from 'drizzle-orm'
 import { randomBytes } from 'node:crypto'
-import { sessions, players } from '../db/schema.js'
+import { playerIdentities, sessions, players } from '../db/schema.js'
 import type { AppServices } from '../types/api.js'
 
 const SESSION_DURATION_MS = 30 * 24 * 60 * 60 * 1000
 
+/**
+ * Creates a session of a player that lasts `SESSION_DURATION_MS` from the clock's time.
+ *
+ * @param services App services.
+ * @param playerId Player the session signs in.
+ * @returns The new session's token, to sign into the cookie.
+ */
 export async function createSessionForPlayer(
   services: AppServices,
   playerId: string,
@@ -40,6 +47,56 @@ export async function findActiveSessionByToken(services: AppServices, sessionTok
   return sessionRow ?? null
 }
 
+/**
+ * Revokes the session of a token, if it exists and is not revoked yet. Its player is kept.
+ *
+ * @param services App services.
+ * @param sessionToken Token of the session.
+ */
+export async function revokeSessionByToken(
+  services: AppServices,
+  sessionToken: string,
+): Promise<void> {
+  await services.db
+    .update(sessions)
+    .set({ revokedAt: services.clock.now() })
+    .where(and(eq(sessions.sessionToken, sessionToken), isNull(sessions.revokedAt)))
+}
+
+/** Which sessions of the player `replaceSession` revokes. */
+export type SessionReplacement = 'current' | 'all'
+
+/**
+ * Gives a player a new session in place of the current one, so that a session token seen before a
+ * change of the account's credentials is worth nothing after it (session rotation). The new
+ * session is created first, then the old ones are revoked:
+ *
+ * - `current`: only the request's session, when Google is linked;
+ * - `all`: every other session of the player, on every device, when an email and a password are
+ *   saved, so that whoever knew the old password or held another session loses it.
+ *
+ * @param services App services.
+ * @param session The request's session.
+ * @param revoke Which sessions to revoke.
+ * @returns The new session's token, to sign into the cookie.
+ */
+export async function replaceSession(
+  services: AppServices,
+  session: { sessionId: string; playerId: string },
+  revoke: SessionReplacement,
+): Promise<string> {
+  const sessionToken = await createSessionForPlayer(services, session.playerId)
+  const revoked =
+    revoke === 'current'
+      ? eq(sessions.id, session.sessionId)
+      : and(eq(sessions.playerId, session.playerId), ne(sessions.sessionToken, sessionToken))
+  await services.db
+    .update(sessions)
+    .set({ revokedAt: services.clock.now() })
+    .where(and(revoked, isNull(sessions.revokedAt)))
+  return sessionToken
+}
+
 export async function touchSessionLastSeen(
   services: AppServices,
   sessionId: string,
@@ -53,15 +110,43 @@ export async function touchSessionLastSeen(
 }
 
 /**
- * Revokes a session, and deletes its player when they are a guest without an email or a
- * password, who could never sign in again.
+ * The condition that makes a player a guest without credentials: no sign-in route leads to them,
+ * so only a live session reaches what they own. They are a guest (`auth_type = 'guest'`) with no
+ * email, no password and no linked identity. A guest keeps `auth_type` `guest` with a linked
+ * Google identity when the link stopped at `409 email_already_used` (`docs/security.md`); Google
+ * sign-in still leads to that player, so they are not one of these.
+ *
+ * @returns A condition on `players`.
+ */
+export function guestWithoutCredentialsCondition(): SQL {
+  const condition = and(
+    eq(players.authType, 'guest'),
+    isNull(players.email),
+    isNull(players.passwordHash),
+    not(
+      exists(
+        sql`(select 1 from ${playerIdentities} where ${playerIdentities.playerId} = ${players.id})`,
+      ),
+    ),
+  )
+  // `and` of defined conditions is always defined; the check satisfies its type.
+  if (condition === undefined) {
+    throw new Error('guestWithoutCredentialsCondition: empty condition')
+  }
+  return condition
+}
+
+/**
+ * Revokes a session, and deletes its player when they are a guest without credentials
+ * (`guestWithoutCredentialsCondition`), who could never sign in again.
  *
  * The deletion cascades to the player's station and to every row of it, and sets `player_id` to
  * `null` on their wallet and transit accounts (ADR-0008). It runs in a transaction that first
  * takes the station lock (ADR-0003, sections 4 and 5), so it waits for a settle of that station
  * in progress and never deadlocks with one: without it, the `DELETE` would lock the player's row
  * and then wait for the station row, while a settle holding the station lock waits for the
- * player's row to insert a journal entry that references it.
+ * player's row to insert a journal entry that references it. The condition is checked again under
+ * the lock, so a guest who saved credentials in between is kept.
  *
  * @param services Application services.
  * @param sessionToken Token of the session to revoke.
@@ -90,34 +175,43 @@ export async function revokeSessionAndDeleteEphemeralGuestIfNeeded(
     })
     .where(eq(sessions.id, sessionRow.id))
 
-  const [player] = await services.db
-    .select({
-      id: players.id,
-      authType: players.authType,
-      email: players.email,
-      passwordHash: players.passwordHash,
-    })
+  const isGuestWithoutCredentials = and(
+    eq(players.id, sessionRow.playerId),
+    guestWithoutCredentialsCondition(),
+  )
+  const [guest] = await services.db
+    .select({ id: players.id })
     .from(players)
-    .where(eq(players.id, sessionRow.playerId))
+    .where(isGuestWithoutCredentials)
     .limit(1)
-
-  const isGuestWithoutCredentials =
-    player?.authType === 'guest' && !player.email && !player.passwordHash
-  if (isGuestWithoutCredentials) {
-    await deletePlayerUnderStationLock(services, player.id)
+  if (guest) {
+    await deletePlayerUnderStationLock(services, guest.id, guestWithoutCredentialsCondition())
   }
 }
 
 /**
  * Deletes a player in a transaction that holds their station's lock first, if they have a
  * station, so that the cascade to the station's rows follows the lock order of ADR-0003.
+ *
+ * @param services The station ports.
+ * @param playerId Player to delete.
+ * @param onlyIf A condition on `players` the row must still meet under the lock, if any.
+ * @returns Whether the player was deleted.
  */
-async function deletePlayerUnderStationLock(services: AppServices, playerId: string) {
-  await services.stationTransactions.run(async (tx) => {
+export async function deletePlayerUnderStationLock(
+  services: Pick<AppServices, 'stationTransactions' | 'stationRepository'>,
+  playerId: string,
+  onlyIf?: SQL,
+): Promise<boolean> {
+  return services.stationTransactions.run(async (tx) => {
     const stationId = await services.stationRepository.findStationIdOfPlayer(tx, playerId)
     if (stationId !== null) {
       await services.stationTransactions.lockStation(tx, stationId)
     }
-    await tx.delete(players).where(eq(players.id, playerId))
+    const deleted = await tx
+      .delete(players)
+      .where(and(eq(players.id, playerId), onlyIf))
+      .returning({ id: players.id })
+    return deleted.length > 0
   })
 }

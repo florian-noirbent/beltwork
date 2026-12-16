@@ -21,6 +21,7 @@ function buildLimitedApp(max: number, tradeMax = 10): FastifyInstance {
     budgets: {
       auth: { max, timeWindowMs: 60_000 },
       trade: { max: tradeMax, timeWindowMs: 60_000 },
+      write: { max: 10, timeWindowMs: 60_000 },
     },
     routes: new Map<string, RateLimitBudget>([
       [`${limitedA.method} ${limitedA.path}`, 'auth'],
@@ -48,7 +49,9 @@ describe('rateLimitedRoutes', () => {
     expect(routes.get(`POST ${apiRoutes.contract.createQuote.path}`)).toBe('trade')
     expect(routes.get(`POST ${apiRoutes.trade.commitTrip.path}`)).toBe('trade')
     expect(routes.has(`GET ${apiRoutes.auth.sessionBootstrap.path}`)).toBe(false)
-    expect(routes.has(`POST ${apiRoutes.auth.logout.path}`)).toBe(false)
+    expect(routes.get(`POST ${apiRoutes.auth.logout.path}`)).toBe('write')
+    expect(routes.get(`POST ${apiRoutes.station.createBuilding.path}`)).toBe('write')
+    expect(routes.get(`DELETE ${apiRoutes.production.stopProduction.path}`)).toBe('write')
     expect(routes.has(`GET ${apiRoutes.station.getStation.path}`)).toBe(false)
     expect(routes.has(`GET ${apiRoutes.trade.listTrips.path}`)).toBe(false)
   })

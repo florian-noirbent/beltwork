@@ -1,14 +1,18 @@
+import { weekOf } from '@beltwork/domain'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { describe, expect, it } from 'vitest'
 import { pool } from '../db/client.js'
 import { asteroid, players, scannedAsteroids, stations } from '../db/schema.js'
+import { ensureTestWeek, insertIssuingHubs } from '../test/contractFixtures.js'
 import { createTestServices } from '../test/createTestServices.js'
+import { TEST_CLOCK_START } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { testGameCatalog, testGameConfig } from '../test/testGameConfig.js'
 import {
   getMapSnapshot,
   readMapHubs,
   toMapAsteroid,
+  toMapCycler,
   type MapAsteroidRow,
   type MapReadServices,
 } from './map.service.js'
@@ -86,7 +90,7 @@ describe('readMapHubs', () => {
   const configuredHubs = testGameCatalog.config.hubs.hubs
   // The hubs come from the config: the reader touches no other service.
   const services = { catalog: testGameCatalog } as MapReadServices
-  const scope = { playerId: '00000000-0000-4000-8000-000000000001' }
+  const scope = { playerId: '00000000-0000-4000-8000-000000000001', at: TEST_CLOCK_START.getTime() }
 
   it('reads every configured hub in config order, with its name, operator and position', async () => {
     const hubs = await readMapHubs(services, { ...scope, area: null })
@@ -105,6 +109,20 @@ describe('readMapHubs', () => {
       (await readMapHubs(services, { ...scope, area: edgeArea })).map((hub) => hub.id),
     ).toEqual([first.id])
     expect(await readMapHubs(services, { ...scope, area: pastEdgeArea })).toEqual([])
+  })
+})
+
+describe('toMapCycler', () => {
+  it("states the week's id, times and stored path, and no position", () => {
+    const week = weekOf(Date.parse('2027-01-06T12:00:00.000Z'))
+    const path = { entry: { x: 0, y: 3000.25 }, exit: { x: 10_000, y: 6000 } }
+
+    expect(toMapCycler({ id: 'week-1', ...week, path })).toEqual({
+      week_id: 'week-1',
+      opens_at: '2027-01-04T00:00:00.000Z',
+      closes_at: '2027-01-11T00:00:00.000Z',
+      path,
+    })
   })
 })
 
@@ -200,15 +218,39 @@ async function seedLargeWorld(): Promise<string> {
   return reader.id
 }
 
+/**
+ * Creates the contract week of the test clock, as the bootstrap would, so that the map's cycler
+ * reader finds its row and creates nothing.
+ */
+async function seedCurrentWeek(): Promise<void> {
+  await insertIssuingHubs()
+  await ensureTestWeek(weekOf(TEST_CLOCK_START.getTime()))
+}
+
+/**
+ * The statements of a map read whose contract week has a row: one query each for the stations, the
+ * asteroids and the scan area, and for the cycler the `begin`, the read of the week and the
+ * `commit` of its transaction.
+ */
+const QUERIES_PER_MAP_READ = 6
+
 describe.runIf(process.env.RUN_DB_TESTS === '1')('getMapSnapshot at scale', () => {
-  it('reads 500 stations, 2,000 asteroids and the scan area with one query each, and the hubs with none', async () => {
+  it('reads 500 stations, 2,000 asteroids and the scan area with one query each, the cycler in one transaction, and the hubs with none', async () => {
     await clearTestDatabase()
     const playerId = await seedLargeWorld()
+    await seedCurrentWeek()
     const { services, queryCount } = countingServices()
 
-    const snapshot = await getMapSnapshot(services, { playerId, area: null })
+    const snapshot = await getMapSnapshot(services, {
+      playerId,
+      area: null,
+      at: TEST_CLOCK_START.getTime(),
+    })
 
-    expect(queryCount()).toBe(3)
+    expect(queryCount()).toBe(QUERIES_PER_MAP_READ)
+    expect(snapshot.cycler?.opens_at).toBe(
+      new Date(weekOf(TEST_CLOCK_START.getTime()).opensAt).toISOString(),
+    )
     expect(snapshot.hubs).toHaveLength(testGameCatalog.config.hubs.hubs.length)
     expect(snapshot.stations).toHaveLength(STATION_COUNT)
     expect(new Set(snapshot.stations.map((station) => station.name)).size).toBe(STATION_COUNT)
@@ -222,11 +264,18 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('getMapSnapshot at scale', () =
     await clearTestDatabase()
     const playerId = await seedLargeWorld()
     const { services, queryCount } = countingServices()
+    await seedCurrentWeek()
     const area = { min_x: 100, max_x: 200, min_y: 0, max_y: 50 }
 
-    const snapshot = await getMapSnapshot(services, { playerId, area })
+    const snapshot = await getMapSnapshot(services, {
+      playerId,
+      area,
+      at: TEST_CLOCK_START.getTime(),
+    })
 
-    expect(queryCount()).toBe(3)
+    expect(queryCount()).toBe(QUERIES_PER_MAP_READ)
+    // The box does not cut the cycler, which crosses the whole map.
+    expect(snapshot.cycler).not.toBeNull()
     // x in {100, 150, 200} and y in {0, 50}: six grid points, each with a station and an asteroid.
     const expectedPoints = [100, 150, 200].flatMap((x) => [0, 50].map((y) => `${x},${y}`))
     const pointsOf = (entries: { x: number; y: number }[]) =>

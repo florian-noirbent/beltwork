@@ -198,7 +198,7 @@ describe('station api', () => {
     })
   })
 
-  it('maps the stations, the hubs and the scanned and unscanned asteroids of the map body', async () => {
+  it("maps the stations, the hubs, the scanned and unscanned asteroids and the week's cycler of the map body", async () => {
     vi.spyOn(window, 'fetch').mockResolvedValue(
       routeResponse(
         apiRoutes.map.getMap,
@@ -219,6 +219,12 @@ describe('station api', () => {
             buildUnscannedAsteroid({ id: fixtureId(402), in_scan_range: false }),
             buildScannedAsteroid(),
           ],
+          cycler: {
+            week_id: fixtureId(900),
+            opens_at: '2027-01-04T00:00:00.000Z',
+            closes_at: '2027-01-11T00:00:00.000Z',
+            path: { entry: { x: 0, y: 3000.5 }, exit: { x: 10_000, y: 6000 } },
+          },
         }),
       ),
     )
@@ -247,6 +253,12 @@ describe('station api', () => {
         },
       ],
       scanArea: { x: 140, y: -25, rangeUnits: 1200 },
+      cycler: {
+        id: fixtureId(900),
+        opensAtMs: Date.parse('2027-01-04T00:00:00.000Z'),
+        closesAtMs: Date.parse('2027-01-11T00:00:00.000Z'),
+        path: { entry: { x: 0, y: 3000.5 }, exit: { x: 10_000, y: 6000 } },
+      },
     })
   })
 

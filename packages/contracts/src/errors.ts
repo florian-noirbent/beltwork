@@ -18,8 +18,9 @@ export type ApiErrorDetail = z.infer<typeof apiErrorDetailSchema>
  * from this list (`apiErrorSchema`), so a new code is added here first, with its status in
  * `API_ERROR_STATUS`.
  *
- * The last six codes belong to no route contract: the API sends them for errors raised outside
- * a handler (`not_found`, `unsupported_media_type`, `payload_too_large`, and `request_timeout`
+ * The last seven codes belong to no route contract: the API sends them for errors raised outside
+ * a handler (`origin_not_allowed` for a state-changing request from a browser origin the API does
+ * not serve, `not_found`, `unsupported_media_type`, `payload_too_large`, and `request_timeout`
  * and `request_header_too_large` for a request the HTTP server cannot read) and for unexpected
  * failures (`internal_error`). See `requestErrorResponses`. `rate_limited`, before them, is
  * declared by the contracts of the rate-limited routes, but no handler sends it: the API's
@@ -85,6 +86,7 @@ export const API_ERROR_CODES = [
   'cycler_out_of_reach',
   'idempotency_key_reused',
   'rate_limited',
+  'origin_not_allowed',
   'not_found',
   'unsupported_media_type',
   'payload_too_large',
@@ -97,7 +99,7 @@ export const API_ERROR_CODES = [
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
 
 /** HTTP status of an error response. */
-export type ApiErrorStatus = 400 | 401 | 404 | 408 | 409 | 413 | 415 | 422 | 429 | 431 | 500
+export type ApiErrorStatus = 400 | 401 | 403 | 404 | 408 | 409 | 413 | 415 | 422 | 429 | 431 | 500
 
 /**
  * The HTTP status of each error code. A code always answers with the same status, whatever the
@@ -116,6 +118,7 @@ export const API_ERROR_STATUS = {
   invalid_credentials: 401,
   invalid_google_token: 401,
   google_email_not_verified: 401,
+  origin_not_allowed: 403,
   player_not_found: 404,
   station_not_found: 404,
   building_not_found: 404,
@@ -228,6 +231,13 @@ export const UNAUTHORIZED_ERROR_CODE = 'unauthorized' satisfies ApiErrorCode
 export const RATE_LIMITED_ERROR_CODE = 'rate_limited' satisfies ApiErrorCode
 
 /**
+ * Error code returned with status 403 when a state-changing request (`POST`, `PUT`, `PATCH`,
+ * `DELETE`) carries an `Origin` header that is not an origin of the web app. The API's origin
+ * check sends it before the route runs. See `requestErrorResponses`.
+ */
+export const ORIGIN_NOT_ALLOWED_ERROR_CODE = 'origin_not_allowed' satisfies ApiErrorCode
+
+/**
  * Error code returned with status 422 when a command reuses an idempotency key that the player
  * already sent with a different request. See `idempotencyKeyReusedErrorSchema`.
  */
@@ -301,6 +311,10 @@ export const idempotencyKeyReusedErrorSchema = apiErrorSchema([IDEMPOTENCY_KEY_R
  *   with `content-type: application/json`, a body that does not match its `content-length`) or
  *   the URL (an invalid percent-encoding). `details` holds one entry whose `code` is the Fastify
  *   error code, such as `FST_ERR_CTP_INVALID_JSON_BODY`.
+ * - `403 origin_not_allowed` when a `POST`, `PUT`, `PATCH` or `DELETE` request carries an `Origin`
+ *   header that is not an origin the API serves (in production, only `WEB_APP_URL`). A request
+ *   without the header is not refused for it: browsers send it with every such request, so a
+ *   request without it does not come from a page in a browser, which is what the check guards.
  * - `404 not_found` when no route matches the method and path.
  * - `400 invalid_payload` too when the HTTP server cannot parse the request at all (malformed
  *   HTTP); the `code` of its one detail is the parser's, such as `HPE_INVALID_METHOD`.
@@ -313,6 +327,7 @@ export const idempotencyKeyReusedErrorSchema = apiErrorSchema([IDEMPOTENCY_KEY_R
  */
 export const requestErrorResponses = {
   400: invalidPayloadErrorSchema,
+  403: apiErrorSchema([ORIGIN_NOT_ALLOWED_ERROR_CODE]),
   404: apiErrorSchema(['not_found']),
   408: apiErrorSchema(['request_timeout']),
   413: apiErrorSchema(['payload_too_large']),

@@ -4,6 +4,7 @@ import {
   idempotencyKeyReusedErrorSchema,
   invalidPayloadErrorSchema,
   unauthorizedErrorSchema,
+  rateLimitedErrorSchema,
 } from './errors.js'
 import type { RouteContract } from './route.js'
 import { stationBuildingParamsSchema, stationSnapshotResponseSchema } from './station.js'
@@ -37,6 +38,7 @@ export const productionRoutes = {
     params: stationBuildingParamsSchema,
     body: startProductionRequestSchema,
     idempotent: true,
+    rateLimit: 'write',
     responses: {
       200: stationSnapshotResponseSchema,
       400: z.union([invalidPayloadErrorSchema, apiErrorSchema(['invalid_batch_count'])]),
@@ -48,6 +50,7 @@ export const productionRoutes = {
         'building_level_too_low',
       ]),
       422: idempotencyKeyReusedErrorSchema,
+      429: rateLimitedErrorSchema,
     },
   },
   stopProduction: {
@@ -57,12 +60,14 @@ export const productionRoutes = {
       "Stop a building's factory job and return the inputs of its running cycle. Answers with the station snapshot.",
     params: stationBuildingParamsSchema,
     idempotent: true,
+    rateLimit: 'write',
     responses: {
       200: stationSnapshotResponseSchema,
       400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
       404: apiErrorSchema(['station_not_found', 'building_not_found', 'factory_job_not_found']),
       422: idempotencyKeyReusedErrorSchema,
+      429: rateLimitedErrorSchema,
     },
   },
 } as const satisfies Record<string, RouteContract>

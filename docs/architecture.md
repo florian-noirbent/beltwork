@@ -346,8 +346,9 @@ each status code it sends. `docs/route.md` names the contract and schemas of eve
   compile in an `ApiError`: those only the error handler sends (`not_found`, `payload_too_large`,
   `unsupported_media_type`, `request_timeout`, `request_header_too_large`, `internal_error`), and
   `rate_limited`, which the contracts of the rate-limited routes declare but only the rate-limit
-  hook (`http/rate-limit.ts`) sends, before the handler, through the error handler's send path
-  (`sendErrorCode`). `registerContractRoute`
+  hook (`http/rate-limit.ts`) sends, and `origin_not_allowed`, which only the origin check
+  (`http/security.ts`) sends; both answer before the handler, through the error handler's send
+  path (`sendErrorCode`). `registerContractRoute`
   rethrows an `ApiError` its route's contract does not declare as an `UndeclaredApiError`, which
   answers `500`, so a route never sends an undeclared error. `registerErrorHandler`
   (`http/error-handler.ts`, installed by `buildServer`, which also passes `sendErrorResponse` as
@@ -573,15 +574,21 @@ blocked job start. A start is never refused for missing inputs. Both routes take
   and `y`; their prices are served by `GET /v1/hubs`
 - `asteroids[]`, each with `in_scan_range`
 - `scan_area { x, y, range_units }` of the reader's station, or `null` without a built scanner
+- `cycler { week_id, opens_at, closes_at, path }`: the Aldrin Cycler of the week that contains the
+  request's clock time, with its stored path and no position (ADR-0011, section 2), or `null` in
+  the one case of a server whose clock is behind another's
 
 Asteroids can be scanned per player; scanned rows include additional details such as
 `name`, `yield_multiplier`, `composition`, and scanned snapshot metadata. An optional `bbox` query
-parameter limits `stations`, `hubs` and `asteroids` to a rectangle (`docs/route.md` section 1.4).
+parameter limits `stations`, `hubs` and `asteroids` to a rectangle (`docs/route.md` section 1.4);
+it does not cut the scan area or the cycler.
 
 Read model (`services/map.service.ts`):
 
-- `getMapSnapshot(services, scope)` builds the response for a `MapReadScope`: the reading player
-  and an area, or `null` for the whole world. It takes no lock and writes nothing.
+- `getMapSnapshot(services, scope)` builds the response for a `MapReadScope`: the reading player,
+  an area, or `null` for the whole world, and the clock time of the request. It takes no lock and
+  writes nothing, except the creation of the current contract week when that week has no row
+  (`readMapCycler` below).
 - Each part of the map comes from one reader, a `MapReader<Part>`: `readMapStations` joins
   `stations` to `players` for the names, `readMapAsteroidRows` reads the asteroids of the map
   (`isOnMap` of `infra/map-asteroids.ts`: not depleted, or depleted while an operation that has
@@ -589,11 +596,16 @@ Read model (`services/map.service.ts`):
   `scanned_asteroids`, and `readMapScanArea` reads the reader's station with its built scanner
   buildings (a left join to `station_buildings`) and computes the scan area with
   `stationScanArea` of `@beltwork/domain` (decision D18). Each reader selects only the columns it
-  returns, and the first two filter by the area in SQL (both tables have an index on `x, y`). The
-  three readers run together, so a map read costs three queries, whatever the number of rows.
+  returns, and the first two filter by the area in SQL (both tables have an index on `x, y`).
   `readMapHubs` takes the hubs from the game config and keeps those in the area, without a query.
-  The map does not settle the station, so the scan area uses the scanner level of the last
-  settle.
+  `readMapCycler` reads the week of the scope's time with `currentContractWeek`, the read path of
+  the contract routes (section 4.18): one short transaction that reads the week's row without a
+  lock, and only when the row is missing the creation of the week with its path and its contracts
+  (`ensureContractWeek`) in a transaction of its own, so a new week's cycler shows with the worker
+  stopped. `toMapCycler` turns the row into the response's `cycler`. The readers run together, so
+  a map read of a week that has its row costs six statements (three queries, and the `begin`, the
+  read and the `commit` of the cycler's transaction), whatever the number of rows. The map does not
+  settle the station, so the scan area uses the scanner level of the last settle.
 - `scanAsteroidForPlayer` runs the use case `scanAsteroid` (`application/scan-asteroid.ts`)
   behind `POST /v1/asteroids/:id/scan` on the Drizzle adapter `DrizzleAsteroidScans`
   (`infra/asteroid-scans.ts`, port `application/ports/asteroid-scans.ts`). The scan is a station
@@ -603,7 +615,7 @@ Read model (`services/map.service.ts`):
 - `toMapAsteroid` is the pure projection of an asteroid row, its scan and the reader's scan area
   into the contract's scanned or unscanned entry.
 - A new part of the map is one more reader and one more field of the contract. Roadmap item
-  P7-09 added the hubs this way, and P7-11 adds the Aldrin Cycler.
+  P7-09 added the hubs this way, and P7-11 the Aldrin Cycler.
 
 ### 4.6 Game Config
 
@@ -684,14 +696,24 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
 - CORS (`corsOrigin`, `http/plugins.ts`): production allows only `WEB_APP_URL` (reduced to its
   origin), with credentials. Development and test reflect any origin, so the Vite dev server, a
   preview build or a LAN address work without configuration.
+- Security headers and origin check (`securityPlugin`, `http/security.ts`): an `onRequest` hook
+  adds `securityHeaders` to every response that reaches routing, errors included
+  (`Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `X-Content-Type-Options`,
+  `X-Frame-Options`, `Referrer-Policy`, `Cross-Origin-Resource-Policy`, and
+  `Strict-Transport-Security` in production only), and refuses a `POST`, `PUT`, `PATCH` or
+  `DELETE` whose `Origin` header is not the origin CORS allows with `403 origin_not_allowed`
+  (`isAllowedRequestOrigin`). A request without `Origin` is not refused, and outside production
+  every origin is allowed, as for CORS. [`docs/security.md`](security.md) lists the threats these
+  controls answer.
 - Rate limit (`rateLimitPlugin`, `http/rate-limit.ts`, built on `@fastify/rate-limit`): a route
   contract names its budget (`rateLimit`) and then declares `429 rate_limited`
-  (`rateLimitedRoutes` lists them; `docs/route.md` section 1.2). The `auth` budget (sign-in, guest
-  creation and credential changes) allows `AUTH_RATE_LIMIT_MAX` requests per
-  `AUTH_RATE_LIMIT_WINDOW_MS`, and the `trade` budget (the hub and delivery quotes and the trip
-  commit, [ADR-0013](adr/0013-market-abuse-guards.md)) `TRADE_RATE_LIMIT_MAX` per
-  `TRADE_RATE_LIMIT_WINDOW_MS`. Each budget has a limiter and a store of its own, so the two are
-  counted apart, each per client IP address. The check is an `onRequest`
+  (`rateLimitedRoutes` lists them; `docs/route.md` section 1.2), and every route that changes
+  state names one. The `auth` budget (sign-in, guest creation and credential changes) allows
+  `AUTH_RATE_LIMIT_MAX` requests per `AUTH_RATE_LIMIT_WINDOW_MS`, the `trade` budget (the hub and
+  delivery quotes and the trip commit, [ADR-0013](adr/0013-market-abuse-guards.md))
+  `TRADE_RATE_LIMIT_MAX` per `TRADE_RATE_LIMIT_WINDOW_MS`, and the `write` budget (every other
+  `POST`, `PUT`, `PATCH` and `DELETE`) `WRITE_RATE_LIMIT_MAX` per `WRITE_RATE_LIMIT_WINDOW_MS`. Each budget has a limiter and a store of its own, so the budgets
+  are counted apart, each per client IP address. The check is an `onRequest`
   hook, so it runs before the body is read and before the session and input checks of
   `registerContractRoute`. Over budget it answers `429 rate_limited` with `retry-after` and
   `x-ratelimit-*` headers, sent with `sendErrorCode` (`http/error-handler.ts`), the error
@@ -710,8 +732,8 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   `httpServerOptions(env)`, and builds the services with `createAppServices` (`app-services.ts`),
   which the worker calls too. It adds the event backlog collector to the metrics, installs the
   error handler (`registerErrorHandler`) and the request hooks (`registerRequestObservability`,
-  section 4.14), and `registerHttpPlugins(app, env)` (`http/plugins.ts`) registers both plugins,
-  before the routes.
+  section 4.14), and `registerHttpPlugins(app, env)` (`http/plugins.ts`) registers CORS, the security plugin and
+  the rate limit, in that order, before the routes.
 
 ### 4.8 Database Lifecycle and World Bootstrap
 
@@ -724,7 +746,7 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
 - World bootstrap: `bootstrapWorld` (`services/world-bootstrap.service.ts`) runs each step that
   makes the world playable. Each step creates only what is missing and never changes player data,
   so running it twice leaves the same world as running it once (`world-bootstrap.service.test.ts`).
-  It has six steps. The first, `topUpAsteroidBelt` (`services/asteroid-belt.service.ts`), tops the
+  It has seven steps. The first, `topUpAsteroidBelt` (`services/asteroid-belt.service.ts`), tops the
   non-depleted asteroids up to `target_non_depleted_asteroids` of `gameconfig/map.json` at the
   clock time (see "Belt replenishment" below). The second, `ensureAsteroidBeltTopUpScheduled`
   (same file), inserts the repeating row of the world-scoped event `world.asteroid_belt.top_up.v1`
@@ -744,9 +766,19 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
   needs the hub rows of the fourth step. The sixth, `ensureIdempotencyKeysCleanupScheduled`
   (`services/idempotency-keys-cleanup.service.ts`), inserts the row of the world-scoped event that
   deletes old idempotency keys (section 4.17) when it is missing; its fixed `idempotency_key` keeps
-  the world at one. The bootstrap takes the database, the catalog and the clock, which seeds and
+  the world at one. The seventh, `ensureGuestCleanupScheduled`
+  (`services/guest-cleanup.service.ts`), does the same for the event that deletes abandoned
+  guests (below). The bootstrap takes the database, the catalog and the clock, which seeds and
   dates the new asteroids, dates the `retune` rows and names the current contract week
   (`Pick<AppServices, 'db' | 'catalog' | 'clock'>`); the commands pass the system clock.
+- Guest cleanup (roadmap item `P8-06`): the world-scoped event `world.guests.cleanup.v1`
+  (`handlers/guest-cleanup.handler.ts`) runs every hour. It deletes up to
+  `GUEST_CLEANUP_BATCH_SIZE` (100) guests that nobody can sign in as any more
+  (`abandonedGuestCondition`: no email, no password, no linked identity, no live session, created
+  at least a day before the event's `due_at`) and moves its row one hour later. Its own
+  transaction locks no station; each deletion runs in a transaction of its own that takes the
+  guest's station lock first and checks the condition again (`deletePlayerUnderStationLock`,
+  `services/session.service.ts`), like the deletion at logout.
 - Belt replenishment (roadmap item `P5-04`): a top-up, `topUpAsteroidBeltInTransaction`
   (`services/asteroid-belt.service.ts`), takes the `asteroidBeltTopUp` advisory lock, so two
   top-ups never overlap and cannot overfill the belt, reads the stations and the asteroids without
@@ -836,9 +868,15 @@ unprivileged user on port 8080 (`apps/web/nginx.conf`, published on 5173):
 - Configuration: Vite compiles `VITE_API_URL` and `VITE_GOOGLE_CLIENT_ID` into the bundle, so they
   are build arguments of the image (Compose passes them from the shell or the root `.env`), not
   run-time variables. Changing the API URL means rebuilding the web image.
-- Not done yet: nginx sends no security headers (`Content-Security-Policy`, `X-Frame-Options`,
-  `Referrer-Policy` and the like). They are deferred to roadmap item P8-06, with the deployment
-  they protect.
+- Security headers (`apps/web/security-headers.conf`, which every location of `nginx.conf`
+  includes, because an `add_header` in a location replaces those of the server block):
+  `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: strict-origin-when-cross-origin`, a `Permissions-Policy` that turns off the
+  camera, microphone, geolocation and payment, and a `Content-Security-Policy` limited to
+  `frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'`. It does not
+  restrict scripts, styles or connections yet: the app loads Google Identity Services and calls
+  the API on the origin of `VITE_API_URL`, a build argument, so that policy is left to the
+  deployment (roadmap item P8-07, [`docs/security.md`](security.md)).
 
 ### 4.10 Time and Deferred Events
 
@@ -889,8 +927,9 @@ no station lock and must never take one (ADR-0003, section 5): `withStationLock`
 transaction that claimed a world-scoped event, and the throw counts as a failed attempt. Inserts
 take their scope columns from `stationEventScope(stationId)` or `WORLD_EVENT_SCOPE`
 (`services/domain-events/event-scope.ts`).
-Three world-scoped event types exist today: the cleanup of idempotency keys,
-`world.idempotency_keys.cleanup.v1` (section 4.17), the belt top-up,
+Four world-scoped event types exist today: the cleanup of idempotency keys,
+`world.idempotency_keys.cleanup.v1` (section 4.17), the cleanup of abandoned guests,
+`world.guests.cleanup.v1` (section 4.8), the belt top-up,
 `world.asteroid_belt.top_up.v1` (section 4.8), and the opening of a contract week,
 `contracts.week.open.v1` (section 4.18). Every other event type is station-scoped. A row whose
 handler has the other scope is
@@ -1819,7 +1858,7 @@ last, at step 6. A settle never locks the treasury, so the two never wait for ea
 Players created before migration `0011_wallet_ledger` have no wallet: the wallet routes answer
 `404 wallet_not_found` for them (roadmap section 3.8).
 
-**A deleted player.** Logout deletes a guest who has no email and no password (`docs/database.md`,
+**A deleted player.** Logout deletes a guest who has no email, no password and no linked identity (`docs/database.md`,
 section "Foreign Keys"). Their wallet and transit account are kept, with `player_id` set to
 `null`, and so are their entries: the ledger is append-only and its sums must still hold. Their
 balance stays in the money supply, and no movement may touch an account without an owner. The
@@ -2397,5 +2436,4 @@ the same transaction.
 
 ## 7. Future Work (Not Implemented Yet)
 
-- The Aldrin Cycler on the map of the web client (`P7-11`): `GET /v1/contracts` serves the week's
-  cycler path, but the map does not draw it yet. The map draws the hubs since `P7-09`.
+The work that is not built yet is planned in [`roadmap.md`](roadmap.md).
