@@ -563,20 +563,18 @@ describe.runIf(runDbTests)('trade routes', () => {
         [{ resourceId: 'metal_plates', side: 'sale', quantity: 100 }],
         floor,
       )
+      // Priced on the same stock, before the commit moves it, so only the rate differs.
+      const atLevelRate = await expectedQuote(
+        [{ resourceId: 'metal_plates', side: 'sale', quantity: 100 }],
+        rateAt(10),
+      )
 
       const estimate = await quoted(quote(world, trader, [sale('metal_plates', 100)]))
       const body = await committed(commit(world, trader, [sale('metal_plates', 100)]))
 
       expect(estimate.commission_rate).toBe(floor)
       expect(body.trip.lines[0]?.commission_credits).toBe(expected.commissionCredits)
-      expect(expected.commissionCredits).toBeGreaterThan(
-        (
-          await expectedQuote(
-            [{ resourceId: 'metal_plates', side: 'sale', quantity: 100 }],
-            rateAt(10),
-          )
-        ).commissionCredits,
-      )
+      expect(expected.commissionCredits).toBeGreaterThan(atLevelRate.commissionCredits)
     })
 
     it('charges the rate of the Trade Dock level when it is above the floor', async () => {
@@ -684,6 +682,31 @@ describe.runIf(runDbTests)('trade routes', () => {
         expectStatus(response, 404)
         expect(response.json()).toEqual({ error: 'hub_not_found' })
       }
+      expect(await tradeRows()).toEqual(rows)
+    })
+
+    it('refuses a configured hub that the world bootstrap has not created yet', async () => {
+      const created = testHubsConfig.hubs.filter((hub) => hub.id === HUB_ID)
+      const missing = testHubsConfig.hubs.find((hub) => hub.id !== HUB_ID)
+      if (!missing) {
+        throw new Error('the test config needs a second hub')
+      }
+      const resourceId = missing.commodities[0]?.resource_id ?? ''
+      const world = await startWorld({ hubs: { ...testHubsConfig, hubs: created } })
+      const trader = await joinTrader(world.app)
+      const rows = await tradeRows()
+
+      const refused = await commit(world, trader, [purchase(resourceId, 1)], {
+        hubId: missing.id,
+        key: 'early',
+      })
+      const estimate = await quote(world, trader, [purchase(resourceId, 1)], missing.id)
+
+      expectStatus(refused, 404)
+      expect(refused.json()).toEqual({ error: 'hub_not_found' })
+      // The quote takes no lock and reads no hub row: it finds no stored commodity to price.
+      expectStatus(estimate, 409)
+      expect(estimate.json()).toEqual({ error: 'commodity_not_traded' })
       expect(await tradeRows()).toEqual(rows)
     })
 
@@ -833,6 +856,88 @@ describe.runIf(runDbTests)('trade routes', () => {
 
       expectStatus(twice, 400)
       expectStatus(noLimit, 400)
+    })
+  })
+
+  describe('concurrency', () => {
+    /** The ledger invariants of ADR-0008 that a commit must keep, read from the rows. */
+    async function expectLedgerConsistent(): Promise<void> {
+      const unbalanced = await pool.query(
+        'select transaction_id from ledger_entries group by transaction_id having sum(amount) <> 0',
+      )
+      expect(unbalanced.rows).toEqual([])
+      const drifted = await pool.query(
+        `select a.id from accounts a
+         left join ledger_entries e on e.account_id = a.id
+         group by a.id, a.balance having a.balance <> coalesce(sum(e.amount), 0)`,
+      )
+      expect(drifted.rows).toEqual([])
+    }
+
+    it('prices two sellers who commit at one hub at the same instant one after the other', async () => {
+      const world = await startWorld()
+      const first = await joinTrader(world.app, { inventory: { metal_plates: 300 } })
+      const second = await joinTrader(world.app, { inventory: { metal_plates: 300 } })
+      const line: TradeLine = { resourceId: 'metal_plates', side: 'sale', quantity: 300 }
+      const atSeed = await expectedQuote([line], rateAt(1))
+
+      const [one, other] = await Promise.all([
+        committed(commit(world, first, [sale('metal_plates', 300)])),
+        committed(commit(world, second, [sale('metal_plates', 300)])),
+      ])
+
+      // Whoever got the hub lock first sold at the seeded stock, and the other on the stock the
+      // first left: no stock update is lost and nobody gets the same price twice.
+      expect(await stockOf('metal_plates')).toBe(5_600)
+      const totals = [one, other].map((body) => body.trip.lines[0]?.total_credits ?? 0)
+      expect(Math.max(...totals)).toBe(atSeed.grossProceedsCredits)
+      expect(Math.min(...totals)).toBeLessThan(atSeed.grossProceedsCredits)
+      const history = await pool.query<{ total: string; stock_after: string }>(
+        `select total_credits::text as total, stock_after::text from hub_trades
+         where kind = 'sale' order by id`,
+      )
+      expect(history.rows).toEqual([
+        { total: String(Math.max(...totals)), stock_after: '5300' },
+        { total: String(Math.min(...totals)), stock_after: '5600' },
+      ])
+      await expectLedgerConsistent()
+    })
+
+    it('commits one trip for two requests with one key sent at the same instant', async () => {
+      const world = await startWorld()
+      const trader = await joinTrader(world.app, {
+        tradeDockLevel: 3,
+        inventory: { metals: 100 },
+      })
+
+      const [one, other] = await Promise.all([
+        committed(commit(world, trader, [sale('metals', 50)], { key: 'trip-1' })),
+        committed(commit(world, trader, [sale('metals', 50)], { key: 'trip-1' })),
+      ])
+
+      expect(other).toEqual(one)
+      expect((await listTrips(world, trader)).trips).toHaveLength(1)
+      expect(await stockOf('metals')).toBe(20_050)
+      expect(await inventoryOf(world, trader, 'metals')).toBe(50)
+      await expectLedgerConsistent()
+    })
+
+    it('gives the one freighter of a station to one of two commits sent at the same instant', async () => {
+      const world = await startWorld()
+      const trader = await joinTrader(world.app, { inventory: { metals: 100 } })
+
+      const answers = await Promise.all([
+        commit(world, trader, [sale('metals', 50)]),
+        commit(world, trader, [sale('metals', 50)]),
+      ])
+
+      expect(answers.map((answer) => answer.statusCode).sort()).toEqual([200, 409])
+      expect(answers.find((answer) => answer.statusCode === 409)?.json()).toEqual({
+        error: 'no_free_freighter',
+      })
+      expect(await stockOf('metals')).toBe(20_050)
+      expect(await inventoryOf(world, trader, 'metals')).toBe(50)
+      await expectLedgerConsistent()
     })
   })
 
