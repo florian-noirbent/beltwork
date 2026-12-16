@@ -1,6 +1,7 @@
 import type {
   AdvanceTestClockResponse,
   CatalogResponse,
+  HubsResponse,
   MapSnapshotResponse,
   ObjectivesResponse,
   StationSnapshotResponse,
@@ -41,6 +42,11 @@ export class GameApi {
   /** `GET /v1/objectives`: the guided first session with the player's progress. */
   objectives(): Promise<ObjectivesResponse> {
     return this.get('/v1/objectives')
+  }
+
+  /** `GET /v1/hubs`: the hubs with their commodities, as the market page lists them. */
+  hubs(): Promise<HubsResponse> {
+    return this.get('/v1/hubs')
   }
 
   /** `GET /v1/wallet`: the player's balance. */

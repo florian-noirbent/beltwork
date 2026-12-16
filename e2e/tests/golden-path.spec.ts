@@ -8,6 +8,7 @@ import {
   constructionCost,
   cycleInputs,
   holds,
+  hubBuying,
   isBuilt,
   nameOf,
   nearestAsteroidInScanRange,
@@ -172,9 +173,10 @@ test('a new player mines, refines, sells at a hub and sees the credits', async (
 
   await test.step('send a freighter to sell the plates at a hub', async () => {
     const platesHeld = unitsHeld(await api.station(), plates.resource_id)
+    // Not every hub buys every good, so the test picks one that buys the plates.
+    const hub = hubBuying(await api.hubs(), plates.resource_id, platesHeld)
     await page.goto('/market')
-    const hub = page.getByRole('region', { name: 'Hubs' }).getByRole('button').first()
-    await hub.click()
+    await page.getByRole('region', { name: 'Hubs' }).getByRole('button', { name: hub.name }).click()
     await page.getByRole('button', { name: `Sell ${platesName}` }).click()
 
     const builder = page.getByRole('region', { name: 'Trip builder' })

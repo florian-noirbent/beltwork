@@ -5402,7 +5402,8 @@ this a finished portfolio piece.
   session (`P8-01`) that the path completes. It clicks the canvases where the pages draw, with
   the pages' own camera functions, which moved to import-free modules for it
   (`pages/map/render/mapCamera.ts`, `getCoveringView` in `pages/station/slotLayout.ts`). It
-  reads the API only to choose (the nearest asteroid, whether the station can pay) and to move the
+  reads the API only to choose (the nearest asteroid, whether the station can pay, a hub that
+  buys the plates) and to move the
   clock, in steps until the awaited change is there. The CI job `End-to-end` installs Chromium,
   starts the stack, runs the suite, and on a failure prints the logs and uploads the Playwright
   report. Locally the golden path takes about ten seconds against a running stack and passed

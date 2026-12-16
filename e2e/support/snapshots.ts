@@ -1,5 +1,6 @@
 import type {
   CatalogResponse,
+  HubsResponse,
   MapSnapshotResponse,
   StationSnapshotResponse,
 } from '@beltwork/contracts'
@@ -116,4 +117,30 @@ export function nearestAsteroidInScanRange(
     throw new Error('no asteroid lies within the scan range of the station')
   }
   return nearest
+}
+
+/**
+ * The first hub of the market that can still buy the units of a resource.
+ *
+ * @param resourceId The resource to sell.
+ * @param units Units to sell in one trip.
+ * @throws Error when no hub buys that many units of the resource.
+ */
+export function hubBuying(
+  market: HubsResponse,
+  resourceId: string,
+  units: number,
+): HubsResponse['hubs'][number] {
+  const hub = market.hubs.find((candidate) =>
+    candidate.commodities.some(
+      (commodity) =>
+        commodity.resource_id === resourceId &&
+        commodity.hub_buys &&
+        commodity.max_sale_units >= units,
+    ),
+  )
+  if (hub === undefined) {
+    throw new Error(`no hub buys ${units} units of ${resourceId}`)
+  }
+  return hub
 }
