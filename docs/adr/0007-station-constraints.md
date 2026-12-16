@@ -5,7 +5,8 @@
 - **Amended:** 2026-12-15 (the owner made the power check on a mining launch a config rule, D34,
   section 10), 2026-12-16 (the draw of each rig away of roadmap item `P5-07`, sections 4, 10, 11
   and 12), 2026-12-16 (the values were retuned by roadmap item `P4-08`; see the note after the
-  worked examples)
+  worked examples), 2026-12-16 (the balancing pass `P7-12` retuned them again and decided the
+  launch check; see the second note after the worked examples)
 - **Roadmap decision:** D6 (power and heat model), D7 (storage overflow), D17 (reactor and life
   support without water), and D34 (power check on a mining launch), which this record added as a
   recommended default and which the owner then decided as a config rule. It also fixes the unit of
@@ -586,6 +587,15 @@ draw per rig of `P5-07` (`D` = 203 954 W).
 The API tests that read the real config (`apps/api/src/game-config-*.test.ts`) state those
 figures. The generation, the baseline, the floor and the storage capacity are unchanged.
 `gameconfig/README.md` records the pacing targets that the new values serve.
+
+**Note of 2026-12-16 on the balancing pass.** Roadmap item `P7-12` retuned the same values once
+more and changed no rule, so the figures of the note above are those of the constraint pass and not
+of the current config. The reactor and life support now burn 0.002 and 0.001 water per second
+(3 millionths per millisecond together), the reactor output grows by 1.1 per level and the radiators
+by 1.15 per level, so the radiators at level 10 dissipate `round(7 500 * 1.15^9) = 26 384` mhps. The
+pass also decided the config rule of section 10: `launch_power_check` stays true, so a rig launch
+needs power. The dry baseline of 80 kW still carries the Mining Docks at level 1 with their rig,
+which the config validation checks. The reasons are in `gameconfig/README.md`.
 
 ## Consequences
 

@@ -4,7 +4,8 @@
 - **Date:** 2026-12-15
 - **Amended:** 2026-12-15 (the owner made a floor under the commission, goods that only hubs sell
   and a target ratio of sinks to faucets config values: "What the owner decided", section 7 and
-  the consequences)
+  the consequences), 2026-12-16 (what the balancing pass `P7-12` decided for the three values:
+  the note before the consequences)
 - **Roadmap decision:** D8 (currency model)
 - **Supersedes:** none
 - **Superseded by:** none
@@ -224,6 +225,14 @@ the ratio of sinks to faucets is optional config that `P7-12` decides (`sink_fau
 harness reports the ratio against it, and no test asserts a balance of sinks and faucets. A larger
 money supply does not raise a single hub price, because hub prices follow the stock and not the
 money in the game (ADR-0009).
+
+**Note of 2026-12-16: what the balancing pass decided.** Roadmap item `P7-12` set the three config
+values. The floor under the commission is 3 percent (`min_commission_rate` 0.03). No goods are sold
+only by hubs: under D21 such a stock never comes back, so the sink would end with the seed and a
+late player would find the good gone. The target ratio of sinks to faucets is 40 to 100 percent
+(`sink_faucet_target` 400 to 1000 permille). The spread and the commission therefore stay the only
+sinks. The reasons, and the recommendation to the owner about a renewable sink, are in
+`gameconfig/README.md`.
 
 ## Consequences
 

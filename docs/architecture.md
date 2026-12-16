@@ -1349,10 +1349,11 @@ constraints and the market to it.
   and runs `simulateStation` to the next change, so its mining income is the round trips of the mining
   state machine, each launch storing its mining rate (docks multiplier and yield multiplier,
   `P5-02`). The refinery must be built within 20 minutes. A second run takes a list of targets
-  (`P6-07`): it plays the first session (`FIRST_SESSION_TARGETS`), the refinery, then the
-  radiators that the constraint pass (`P4-08`) made one of the first steps, then the Trade Dock,
-  which must be built within 25 minutes, so a new player reaches level 1 of the dock in the first
-  session (D22), and the station must not run dry of water on the way. The constraint scenarios
+  (`P6-07`): it plays the first session (`FIRST_SESSION_TARGETS`), the refinery, before it the
+  life support and the radiators that it requires (the balancing pass, `P7-12`, made the radiators
+  a prerequisite) and that the starting kit must pay for while the first rig is away, then the
+  Trade Dock, which must be built within 22 minutes, so a new player reaches level 1 of the dock
+  in the first session (D22), and the station must not run dry of water on the way. The constraint scenarios
   of `P4-08` build on it. `constraints.ts` holds pure tools that compute the figures of the pacing
   targets of `gameconfig/README.md` from a config: the rig loads that storage holds, the water
   burned per hour, one rig trip played to its return, the station at the end of the first
@@ -1361,7 +1362,13 @@ constraints and the market to it.
   `offline-week.test.ts` (`offline-week.ts`) leaves the first-session station alone for a week
   with a continuous job, then checks that nothing was lost, that the reactor is on its baseline
   and that one rig trip restores full power. Each target also has a test that a config which
-  misses it fails.
+  misses it fails. The balance scenarios of `P7-12` work the same way for the economy and the
+  progression: `balance.ts` computes, from a config, the value each blueprint adds, the figures
+  that size each contract template, the price move of a full freighter at each hub commodity, the
+  time of every level in the construction queue, the hours of refinery work in a rig load, and the
+  station efficiency of the busiest station at the highest levels, and `balance.test.ts` holds the
+  config to the targets of `gameconfig/README.md` ("Pacing targets of the economy and the
+  progression").
 - Errors: `DomainError` has no status. `registerContractRoute` turns one into the `ApiError` its
   code maps to in `DOMAIN_ERROR_API_CODES` (`apps/api/src/errors/domain-error.ts`). That table is
   typed over every `DomainErrorCode`, so a new domain code does not compile until the API decides

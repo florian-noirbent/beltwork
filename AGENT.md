@@ -68,7 +68,8 @@ documents that match the code matter as much as features.
   the heat factor (removal against heat), in thousandths, never below the floor
   `station_constraints.efficiency_floor` (0.25). A station without a reactor or without radiators
   therefore runs its factories at a quarter of their speed; the starter station has a reactor but
-  no radiators, so a new player builds radiators right after the first refinery, and radiators at
+  no radiators, so the refinery requires them and a new player builds them from the starting kit
+  before the first refinery (the balancing pass, `P7-12`), and radiators at
   level 1 cool one running factory (the pacing targets of `gameconfig/README.md`, checked by the
   constraint scenarios of `P4-08`). A running cycle keeps its duration, and
   construction is not slowed. While life support is dry, factories run at the floor whatever the

@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-15
 - **Amended:** 2026-12-15 (a target ratio of sinks to faucets becomes optional config, sections 3
-  and 10)
+  and 10), 2026-12-16 (the values of the balancing pass `P7-12`: the note at the end of section 3)
 - **Roadmap decision:** D23 (source of credits and sink of goods), D24 (who can fill a contract),
   D25 (contract leaderboard and perks), D26 (how a delivery is made and counted), D27 (size and
   reward of a contract), D28 (limit per player), D29 (demand left at the end of the week), D30 (when
@@ -241,6 +241,15 @@ p_max = floor(reference * max_price_permille / 1000)
 speed and no path length in the config. The map stays in `map.json`. The first values other than the
 owner's are working values: the balancing pass (`P7-12`) and the final balance pass (`P8-08`) may
 replace them.
+
+**Note of 2026-12-16 on the values.** The balancing pass (`P7-12`) replaced the working values and
+changed no rule. The reference values are 9,000 credits for `station_parts` and 7,200 for
+`rig_kits`, so the price ranges are 4,500 to 18,000 and 3,600 to 14,400 credits. The base budgets
+are 4,500,000 and 3,600,000 credits per daily active player, `min_trade_dock_level` is 5, and
+`sink_faucet_target` is set to 400 to 1000 permille. The table above and the worked examples of
+sections 14 to 18 keep the values at the date of this record: read their prices as three times
+lower than today's, and the Trade Dock at level 3 of section 14 as a dock at the gate. The reasons
+are in `gameconfig/README.md`.
 
 ### 4. Daily active players (D32)
 
@@ -625,7 +634,7 @@ world-scoped event that opens a week and the connection rows.
 Contracts are late game, and a new player should focus on upgrading the station. Three things follow.
 First, contracts ask only for advanced materials, which need the whole production chain and which a
 young station needs for its own upgrades. Second, a station may deliver only when its Trade Dock is
-at least at `min_trade_dock_level` (first value 3). The commit already reads the Trade Dock level for
+at least at `min_trade_dock_level` (first value 3, and 5 since the balancing pass `P7-12`). The commit already reads the Trade Dock level for
 the freighters, so the gate is one more check against the station and needs no new state. A gate on
 the mere presence of a Trade Dock would be simpler, but the Trade Dock is built in the first session
 (ADR-0009, section 7), so it would not keep contracts out of the early game. Third, the web client

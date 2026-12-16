@@ -3,7 +3,9 @@
 - **Status:** Accepted
 - **Date:** 2026-12-15
 - **Amended:** 2026-12-15 (the wake instant is apart from the instants of `nextChangeAt`,
-  Consequences; the wake instant as built by `P3-08`, Context, section 1 and Consequences)
+  Consequences; the wake instant as built by `P3-08`, Context, section 1 and Consequences),
+  2026-12-16 (the recipes were retuned by roadmap item `P7-12`; see the note after the worked
+  examples)
 - **Roadmap decision:** none. This record fixes the production rules that roadmap item `P3-01` asks
   for. It applies the refinery part of D3 (one remainder per job) and the MVP limit of one active
   blueprint per factory building (roadmap section 2.2).
@@ -324,6 +326,13 @@ pass the refinery comes first: it takes 14 water and 4 metals and runs for
 `ceil(90000 / 1.12) = 80 358` ms. Six water are left, and the assembler, which needs 10, stays
 blocked. At 12:01:20.358 the refinery adds `floor(6 * 1020 / 1000) = 6` coolant cells and becomes
 `completed`. Its remainder of 120 is dropped with the job.
+
+**Note of 2026-12-16 on the values.** The examples keep the recipes at the date of this record. The
+balancing pass (`P7-12`) changed no rule. It doubled every cycle time, so Coolant Cell Filling now
+takes 180 seconds, and it retuned Emergency Coolant Pack to 3 polymer and 8 water in, 6 coolant
+cells out, in 160 seconds. On the current config, the assembler of example 3 would start with the
+6 water that are left only if it needed no more than 6, and it needs 8, so it stays blocked as in
+the example. The reasons for the values are in `gameconfig/README.md`.
 
 ## Consequences
 
