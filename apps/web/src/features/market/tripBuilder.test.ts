@@ -50,7 +50,8 @@ describe('tripBuilderReducer', () => {
 
   it('goes back to editing on hub_stock_limit with the largest quantity that fits, until the line changes', () => {
     const refused = tripBuilderReducer(confirming(), {
-      type: 'stockLimitRefused',
+      type: 'quantityLimitRefused',
+      code: 'hub_stock_limit',
       details: [
         {
           message: 'water: the hub can take at most 4',
@@ -65,6 +66,7 @@ describe('tripBuilderReducer', () => {
 
     expect(refused.step).toEqual({ kind: 'editing' })
     expect(refused.refusedMaxQuantities).toEqual({ water: 4 })
+    expect(refused.refusedBy).toBe('hub_stock_limit')
     expect(
       tripBuilderReducer(refused, { type: 'setQuantity', key: 1, quantity: 4 })
         .refusedMaxQuantities,

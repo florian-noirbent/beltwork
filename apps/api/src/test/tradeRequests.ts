@@ -15,8 +15,17 @@ import { expect } from 'vitest'
 /** Anything that holds the test server. */
 export type TradeRequestTarget = { readonly app: FastifyInstance }
 
-/** A player who sends requests: the `cookie` of their session. */
-export type TradeRequestSender = { readonly cookie: string }
+/**
+ * A player who sends requests: the `cookie` of their session and, optionally, the IP address the
+ * requests come from. The trade routes are rate-limited per address (the `trade` budget), so a
+ * test that plays several clients gives each its own address, as real players have.
+ */
+export type TradeRequestSender = { readonly cookie: string; readonly remoteAddress?: string }
+
+/** The `remoteAddress` option of `inject` for a sender, or none for the default address. */
+function addressOf(sender: TradeRequestSender): { remoteAddress?: string } {
+  return sender.remoteAddress === undefined ? {} : { remoteAddress: sender.remoteAddress }
+}
 
 /** A sale line of a request, which accepts any proceeds by default. */
 export function sale(resourceId: string, quantity: number, limit = 0) {
@@ -57,6 +66,7 @@ export function quoteTrade(
   lines: readonly Omit<TradeLineBody, 'limit_total_credits'>[],
 ): Promise<LightMyRequestResponse> {
   return target.app.inject({
+    ...addressOf(sender),
     method: 'POST',
     url: `/v1/hubs/${hubId}/quotes`,
     headers: { cookie: sender.cookie },
@@ -84,6 +94,7 @@ export function commitTrade(
   key?: string,
 ): Promise<LightMyRequestResponse> {
   return target.app.inject({
+    ...addressOf(sender),
     method: 'POST',
     url: '/v1/trade/trips',
     headers: { cookie: sender.cookie, ...(key === undefined ? {} : { 'idempotency-key': key }) },
@@ -108,6 +119,7 @@ export function commitDelivery(
   key?: string,
 ): Promise<LightMyRequestResponse> {
   return target.app.inject({
+    ...addressOf(sender),
     method: 'POST',
     url: '/v1/trade/trips',
     headers: { cookie: sender.cookie, ...(key === undefined ? {} : { 'idempotency-key': key }) },
@@ -129,6 +141,7 @@ export function quoteDelivery(
   lines: readonly { contract_id: string; quantity: number }[],
 ): Promise<LightMyRequestResponse> {
   return target.app.inject({
+    ...addressOf(sender),
     method: 'POST',
     url: '/v1/contracts/quotes',
     headers: { cookie: sender.cookie },

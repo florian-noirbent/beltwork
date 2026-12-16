@@ -1,6 +1,7 @@
-import type { HubStockLimitDetail, PriceMovedDetail, TradeQuoteResponse } from '@beltwork/contracts'
+import type { PriceMovedDetail, QuantityLimitDetail, TradeQuoteResponse } from '@beltwork/contracts'
 import type { MarketCommitLine, MarketTradeLine } from './api'
 import type { MarketTrip } from './marketModels'
+import type { QuantityLimitCode } from './tradeErrors'
 import { limitTotalCredits } from './tripEstimate'
 
 /**
@@ -14,8 +15,9 @@ import { limitTotalCredits } from './tripEstimate'
  * 4. `committing`: the commit route prices the lines again under the hub lock.
  * 5. `committed`: the trip is sent at the prices the commit fixed.
  *
- * A `409 hub_stock_limit` of the quote or the commit goes back to `editing`, with the largest
- * quantity that fits each refused line. A `409 price_moved` of the commit stays in `confirming`
+ * A refusal by a quantity cap of the quote or the commit (`409 hub_stock_limit`,
+ * `trade_size_limit` or `player_buy_limit`) goes back to `editing`, with the largest quantity that
+ * the cap allows for each refused line. A `409 price_moved` of the commit stays in `confirming`
  * with the fresh prices of the refusal, flagged as moved, and asks again.
  */
 
@@ -64,10 +66,15 @@ export type TripBuilderState = {
   tolerancePermille: number
   step: TripBuilderStep
   /**
-   * The largest quantity that fits, by resource id, for the lines the API refused with
-   * `hub_stock_limit`. A change of the line clears its entry.
+   * The largest quantity that fits, by resource id, for the lines the API refused with a quantity
+   * cap. A change of the line clears its entry.
    */
   refusedMaxQuantities: Readonly<Record<string, number>>
+  /**
+   * The cap that refused the lines of `refusedMaxQuantities`, so that the builder can say why a
+   * line does not fit. One refusal names one cap. `null` before any refusal.
+   */
+  refusedBy: QuantityLimitCode | null
   /** The message of the last failed request, cleared by the next action. */
   error: string | null
 }
@@ -81,7 +88,11 @@ export type TripBuilderAction =
   | { type: 'setTolerance'; tolerancePermille: number }
   | { type: 'quoteStarted' }
   | { type: 'quoteSucceeded'; quote: ConfirmedQuote; idempotencyKey: string }
-  | { type: 'stockLimitRefused'; details: readonly HubStockLimitDetail[] }
+  | {
+      type: 'quantityLimitRefused'
+      code: QuantityLimitCode
+      details: readonly QuantityLimitDetail[]
+    }
   | { type: 'requestFailed'; message: string }
   | { type: 'commitStarted' }
   | { type: 'priceMoved'; details: readonly PriceMovedDetail[]; idempotencyKey: string }
@@ -102,6 +113,7 @@ export function initialTripBuilderState(tolerancePermille: number): TripBuilderS
     tolerancePermille,
     step: { kind: 'editing' },
     refusedMaxQuantities: {},
+    refusedBy: null,
     error: null,
   }
 }
@@ -308,14 +320,16 @@ export function tripBuilderReducer(
           priceMoved: false,
         },
         refusedMaxQuantities: {},
+        refusedBy: null,
       }
-    case 'stockLimitRefused':
+    case 'quantityLimitRefused':
       return {
         ...state,
         step: { kind: 'editing' },
         refusedMaxQuantities: Object.fromEntries(
           action.details.map((detail) => [detail.resource_id, detail.max_quantity]),
         ),
+        refusedBy: action.code,
         error: null,
       }
     case 'requestFailed':

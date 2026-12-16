@@ -94,6 +94,7 @@ export const playerNotFoundErrorSchema = apiErrorSchema(['player_not_found'])
 
 /** Input and responses shared by `POST /v1/auth/login` and its alias `POST /auth/login`. */
 const loginExchange = {
+  rateLimit: 'auth',
   body: loginRequestSchema,
   responses: {
     200: authenticatedSessionResponseSchema,
@@ -117,6 +118,7 @@ export const authRoutes = {
     method: 'POST',
     path: '/v1/session/start-now',
     summary: 'Create a guest player, their station and a session.',
+    rateLimit: 'auth',
     responses: {
       200: authenticatedSessionResponseSchema,
       404: playerNotFoundErrorSchema,
@@ -139,6 +141,7 @@ export const authRoutes = {
     method: 'POST',
     path: '/v1/auth/google',
     summary: 'Sign in with a Google ID token, creating the player and station on first use.',
+    rateLimit: 'auth',
     body: googleIdTokenRequestSchema,
     responses: {
       200: authenticatedSessionResponseSchema,
@@ -152,6 +155,7 @@ export const authRoutes = {
     method: 'POST',
     path: '/v1/settings/account/google-link',
     summary: 'Link a Google identity to the current player.',
+    rateLimit: 'auth',
     body: googleIdTokenRequestSchema,
     responses: {
       200: authenticatedSessionResponseSchema,
@@ -166,6 +170,7 @@ export const authRoutes = {
     method: 'POST',
     path: '/v1/settings/account',
     summary: 'Rename the player, or save email and password (upgrades a guest to local).',
+    rateLimit: 'auth',
     body: accountSettingsRequestSchema,
     responses: {
       200: authenticatedSessionResponseSchema,

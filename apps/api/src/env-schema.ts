@@ -116,10 +116,17 @@ const envSchema = z
         .transform((url) => new URL(url).origin)
         .optional(),
     ),
-    /** Requests one client (IP address) may send to the rate-limited routes per window. */
+    /** Requests one client (IP address) may send to the routes of the `auth` budget per window. */
     AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
-    /** Length of the rate-limit window, in milliseconds. */
+    /** Length of the window of the `auth` budget, in milliseconds. */
     AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
+    /**
+     * Requests one client (IP address) may send to the routes of the `trade` budget per window: the
+     * hub and delivery quotes and the trip commit (ADR-0013).
+     */
+    TRADE_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(120),
+    /** Length of the window of the `trade` budget, in milliseconds. */
+    TRADE_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
     /** Reverse proxies whose `X-Forwarded-For` is trusted (`trustProxySchema`). Default: none. */
     TRUST_PROXY: trustProxySchema,
     GOOGLE_CLIENT_ID: z.string().default(''),

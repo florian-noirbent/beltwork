@@ -10,6 +10,7 @@ import {
   apiErrorSchema,
   apiErrorWithDetailsSchema,
   invalidPayloadErrorSchema,
+  rateLimitedErrorSchema,
   unauthorizedErrorSchema,
 } from './errors.js'
 import type { RouteContract } from './route.js'
@@ -382,12 +383,14 @@ export const contractRoutes = {
     summary:
       'Estimate a delivery trip to the cycler: the reward of each line and the meeting for a commit now.',
     body: deliveryQuoteRequestSchema,
+    rateLimit: 'trade',
     responses: {
       200: deliveryQuoteResponseSchema,
       400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
       404: apiErrorSchema(['station_not_found', 'contract_not_found']),
       409: z.union(deliveryConflictErrorSchemas),
+      429: rateLimitedErrorSchema,
     },
   },
 } as const satisfies Record<string, RouteContract>

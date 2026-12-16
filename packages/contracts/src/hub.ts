@@ -5,12 +5,17 @@ import {
   isoDateTimeSchema,
   singleQueryValueSchema,
 } from './common.js'
-import { apiErrorSchema, invalidPayloadErrorSchema, unauthorizedErrorSchema } from './errors.js'
+import {
+  apiErrorSchema,
+  invalidPayloadErrorSchema,
+  rateLimitedErrorSchema,
+  unauthorizedErrorSchema,
+} from './errors.js'
 import type { RouteContract } from './route.js'
 import {
   hubIdRequestSchema,
   hubQuoteParamsSchema,
-  hubStockLimitErrorSchema,
+  hubLimitErrorSchemas,
   resourceIdRequestSchema,
   tradeQuoteRequestSchema,
   tradeQuoteResponseSchema,
@@ -250,6 +255,7 @@ export const hubRoutes = {
       "Price exact trade lines at a hub for the player's station, read without a lock: an estimate that binds nobody.",
     params: hubQuoteParamsSchema,
     body: tradeQuoteRequestSchema,
+    rateLimit: 'trade',
     responses: {
       200: tradeQuoteResponseSchema,
       400: invalidPayloadErrorSchema,
@@ -257,8 +263,9 @@ export const hubRoutes = {
       404: apiErrorSchema(['station_not_found', 'hub_not_found']),
       409: z.union([
         apiErrorSchema(['trade_dock_required', 'commodity_not_traded']),
-        hubStockLimitErrorSchema,
+        ...hubLimitErrorSchemas,
       ]),
+      429: rateLimitedErrorSchema,
     },
   },
   getPriceHistory: {

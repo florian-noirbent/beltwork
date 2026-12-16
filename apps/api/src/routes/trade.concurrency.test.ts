@@ -174,6 +174,9 @@ const TRADER_INVENTORY: Readonly<Record<string, number>> = {
 }
 
 /** A guest whose station has a Trade Dock at the delivery gate and {@link TRADER_INVENTORY}. */
+/** A trader of the random run, which sends its requests from an address of its own. */
+type ClientTrader = TestTrader & { readonly remoteAddress: string }
+
 function joinFullTrader(world: World): Promise<TestTrader> {
   return joinTrader(world.app, { tradeDockLevel: GATE, inventory: TRADER_INVENTORY })
 }
@@ -294,9 +297,12 @@ describe.runIf(runDbTests)('trade and delivery concurrency', () => {
       const world = await startWorld(START)
       const firstWeek = await openFirstWeek(world, FIRST_WEEK_DEMAND)
       await insertDailyPlayers(NEXT_WEEK, DAILY_PLAYERS)
-      const traders: TestTrader[] = []
+      // Each trader sends from its own address, as real players do: the trade routes are
+      // rate-limited per address (the `trade` budget of P7-07), and one shared address would spend
+      // the budget of all eight.
+      const traders: ClientTrader[] = []
       for (let index = 0; index < TRADERS; index += 1) {
-        traders.push(await joinFullTrader(world))
+        traders.push({ ...(await joinFullTrader(world)), remoteAddress: `10.0.0.${index + 1}` })
       }
       const unitsBefore = await trackedUnits()
       const outcomes: Outcome[] = []
@@ -316,54 +322,58 @@ describe.runIf(runDbTests)('trade and delivery concurrency', () => {
       }
       const hubIds = testHubsConfig.hubs.map((hub) => hub.id)
 
-      const operations: Record<string, (trader: TestTrader) => Promise<LightMyRequestResponse>> = {
-        quote: (trader) => {
-          const hubId = draw.pick(hubIds)
-          return quoteTrade(world, trader, hubId, tradeLines(hubId))
-        },
-        trade: (trader) => {
-          const hubId = draw.pick(hubIds)
-          return commitTrade(world, trader, hubId, tradeLines(hubId))
-        },
-        delivery: async (trader) => {
-          // Draw before the read, so the draws do not depend on the order the reads end in. A
-          // line either takes what its contract still needs, up to 120 units, so that contracts
-          // fill and parallel clients race for the last units, or a random quantity.
-          const picked = draw.some(
-            testContractRules.templates.map((_, index) => index),
-            2,
-          )
-          const draws = picked.map(() => ({
-            quantity: draw.int(1, 60),
-            takeTheRest: draw.chance(400),
-          }))
-          const contracts = await currentContracts(world, trader)
-          const lines = picked.map((contractIndex, index) => {
-            const { id, left } = contracts[contractIndex]
-            const { quantity, takeTheRest } = draws[index]
-            return deliver(id, takeTheRest && left > 0 ? Math.min(left, 120) : quantity)
-          })
-          return commitDelivery(world, trader, lines)
-        },
-        station: (trader) =>
-          world.app.inject({
-            method: 'GET',
-            url: '/v1/station',
-            headers: { cookie: trader.cookie },
-          }),
-        wallet: (trader) =>
-          world.app.inject({
-            method: 'GET',
-            url: '/v1/wallet',
-            headers: { cookie: trader.cookie },
-          }),
-        contracts: (trader) =>
-          world.app.inject({
-            method: 'GET',
-            url: '/v1/contracts',
-            headers: { cookie: trader.cookie },
-          }),
-      }
+      const operations: Record<string, (trader: ClientTrader) => Promise<LightMyRequestResponse>> =
+        {
+          quote: (trader) => {
+            const hubId = draw.pick(hubIds)
+            return quoteTrade(world, trader, hubId, tradeLines(hubId))
+          },
+          trade: (trader) => {
+            const hubId = draw.pick(hubIds)
+            return commitTrade(world, trader, hubId, tradeLines(hubId))
+          },
+          delivery: async (trader) => {
+            // Draw before the read, so the draws do not depend on the order the reads end in. A
+            // line either takes what its contract still needs, up to 120 units, so that contracts
+            // fill and parallel clients race for the last units, or a random quantity.
+            const picked = draw.some(
+              testContractRules.templates.map((_, index) => index),
+              2,
+            )
+            const draws = picked.map(() => ({
+              quantity: draw.int(1, 60),
+              takeTheRest: draw.chance(400),
+            }))
+            const contracts = await currentContracts(world, trader)
+            const lines = picked.map((contractIndex, index) => {
+              const { id, left } = contracts[contractIndex]
+              const { quantity, takeTheRest } = draws[index]
+              return deliver(id, takeTheRest && left > 0 ? Math.min(left, 120) : quantity)
+            })
+            return commitDelivery(world, trader, lines)
+          },
+          station: (trader) =>
+            world.app.inject({
+              method: 'GET',
+              url: '/v1/station',
+              headers: { cookie: trader.cookie },
+              remoteAddress: trader.remoteAddress,
+            }),
+          wallet: (trader) =>
+            world.app.inject({
+              method: 'GET',
+              url: '/v1/wallet',
+              headers: { cookie: trader.cookie },
+              remoteAddress: trader.remoteAddress,
+            }),
+          contracts: (trader) =>
+            world.app.inject({
+              method: 'GET',
+              url: '/v1/contracts',
+              headers: { cookie: trader.cookie },
+              remoteAddress: trader.remoteAddress,
+            }),
+        }
       const weighted = [
         ...Array<string>(3).fill('quote'),
         ...Array<string>(5).fill('trade'),

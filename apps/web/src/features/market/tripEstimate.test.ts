@@ -48,7 +48,7 @@ describe('estimateTrip', () => {
 
     const estimate = estimateTrip(hub, lines, 0.05)
 
-    const expected = quoteTrip(hubStateOf(hub), lines, 0.05)
+    const expected = quoteTrip(hubStateOf(hub), lines, 0.05, null)
     expect(expected.ok).toBe(true)
     expect(estimate).toEqual({ kind: 'priced', quote: expected.ok ? expected.quote : null })
   })
@@ -95,6 +95,32 @@ describe('estimateTrip', () => {
     expect(estimateTrip(sellOnly, [{ resourceId: 'water', side: 'sale', quantity: 1 }], 0)).toEqual(
       { kind: 'not_traded', resourceIds: ['water'] },
     )
+  })
+})
+
+describe('estimateTrip and the market guards', () => {
+  it('refuses a sale that would pay nothing once the commission is taken', () => {
+    const [water] = hub.commodities
+    if (water === undefined) {
+      throw new Error('the fixture hub trades water')
+    }
+    const worthless = {
+      ...hub,
+      commodities: [{ ...water, parameters: { ...water.parameters, basePrice: 0.001 } }],
+    }
+
+    expect(
+      estimateTrip(worthless, [{ resourceId: 'water', side: 'sale', quantity: 1 }], 0.05),
+    ).toEqual({ kind: 'zero_proceeds', resourceIds: ['water'] })
+  })
+
+  it('leaves the line cap and the buy cap to the quote route', () => {
+    const [water] = hub.commodities
+    // A line of the whole target stock: far above any cap of max_trade_ratio below 1.
+    const quantity = water?.parameters.targetStock ?? 0
+    const estimate = estimateTrip(hub, [{ resourceId: 'water', side: 'purchase', quantity }], 0)
+    expect(estimate.kind).not.toBe('stock_limit')
+    expect(estimate.kind).toBe('priced')
   })
 })
 

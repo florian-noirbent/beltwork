@@ -11,7 +11,11 @@ import {
 } from '../../features/market/marketModels'
 import { formatCredits } from '../../features/wallet/creditsFormat'
 import type { Wallet } from '../../features/wallet/walletModels'
-import { hubStockLimitDetailsOf, priceMovedDetailsOf } from '../../features/market/tradeErrors'
+import {
+  priceMovedDetailsOf,
+  quantityLimitRefusalOf,
+  type QuantityLimitCode,
+} from '../../features/market/tradeErrors'
 import {
   commitLinesOf,
   confirmedQuoteOf,
@@ -33,7 +37,7 @@ import {
 import { useNowMs } from '../../hooks/useNowMs'
 import { stationButtonClassName, stationFieldClassName, stationLabelClassName } from '../styles'
 import { formatClockTime, formatDurationMs, formatRate, formatUnits } from './marketFormat'
-import { tradeErrorMessage, tripLineVerb } from './marketPresentation'
+import { quantityLimitMessage, tradeErrorMessage, tripLineVerb } from './marketPresentation'
 
 type TripBuilderProps = {
   hub: MarketHub
@@ -56,16 +60,30 @@ const smallButtonClassName =
   'rounded border border-slate-300/30 px-2 py-0.5 text-xs text-slate-100 transition hover:bg-slate-700/40 disabled:cursor-not-allowed disabled:opacity-50'
 const disabledButtonClassName = 'disabled:cursor-not-allowed disabled:opacity-60'
 
+/** The largest quantity of a line that does not fit, and the cap that sets it. */
+type LineLimit = { readonly cap: QuantityLimitCode; readonly maxQuantity: number }
+
 /**
- * The largest quantity of each line that fits the hub, from the API's refusal or the estimate.
+ * The largest quantity of each line that fits and the cap that sets it, from the API's refusal by
+ * a quantity cap or from the estimate's stock limits. The API's refusal wins for a line in both.
  *
  * @param state The builder state.
  * @param estimate The live estimate.
- * @returns The largest quantity, by resource id, of the lines that do not fit.
+ * @returns The limit, by resource id, of the lines that do not fit.
  */
-function maxQuantitiesOf(state: TripBuilderState, estimate: TripEstimate): Map<string, number> {
-  const fromEstimate = estimate.kind === 'stock_limit' ? estimate.maxQuantities : new Map()
-  return new Map([...fromEstimate, ...Object.entries(state.refusedMaxQuantities)])
+function lineLimitsOf(state: TripBuilderState, estimate: TripEstimate): Map<string, LineLimit> {
+  const limits = new Map<string, LineLimit>()
+  if (estimate.kind === 'stock_limit') {
+    for (const [resourceId, maxQuantity] of estimate.maxQuantities) {
+      limits.set(resourceId, { cap: 'hub_stock_limit', maxQuantity })
+    }
+  }
+  if (state.refusedBy !== null) {
+    for (const [resourceId, maxQuantity] of Object.entries(state.refusedMaxQuantities)) {
+      limits.set(resourceId, { cap: state.refusedBy, maxQuantity })
+    }
+  }
+  return limits
 }
 
 /**
@@ -116,9 +134,9 @@ export function TripBuilder({
         idempotencyKey: newIdempotencyKey(),
       })
     } catch (error) {
-      const stockLimits = hubStockLimitDetailsOf(error)
-      if (stockLimits !== null) {
-        dispatch({ type: 'stockLimitRefused', details: stockLimits })
+      const quantityLimit = quantityLimitRefusalOf(error)
+      if (quantityLimit !== null) {
+        dispatch({ type: 'quantityLimitRefused', ...quantityLimit })
         return
       }
       dispatch({ type: 'requestFailed', message: tradeErrorMessage(error) })
@@ -141,9 +159,9 @@ export function TripBuilder({
         dispatch({ type: 'priceMoved', details: moved, idempotencyKey: newIdempotencyKey() })
         return
       }
-      const stockLimits = hubStockLimitDetailsOf(error)
-      if (stockLimits !== null) {
-        dispatch({ type: 'stockLimitRefused', details: stockLimits })
+      const quantityLimit = quantityLimitRefusalOf(error)
+      if (quantityLimit !== null) {
+        dispatch({ type: 'quantityLimitRefused', ...quantityLimit })
         return
       }
       dispatch({ type: 'requestFailed', message: tradeErrorMessage(error) })
@@ -259,8 +277,8 @@ export function TripBuilder({
     )
   }
 
-  const maxQuantities =
-    estimate === null ? new Map<string, number>() : maxQuantitiesOf(state, estimate)
+  const lineLimits =
+    estimate === null ? new Map<string, LineLimit>() : lineLimitsOf(state, estimate)
   const load = cargoLoad(lines)
   const overCargo =
     load.outboundUnits > tradeDock.cargoUnits || load.returnUnits > tradeDock.cargoUnits
@@ -270,7 +288,7 @@ export function TripBuilder({
       : new Map()
   const canReview =
     estimate?.kind === 'priced' &&
-    maxQuantities.size === 0 &&
+    lineLimits.size === 0 &&
     !overCargo &&
     hasFreeFreighter &&
     step.kind === 'editing'
@@ -289,7 +307,7 @@ export function TripBuilder({
           {state.lines.map((line) => {
             const name = resources.name(line.resourceId)
             const priced = pricedLines.get(line.resourceId)
-            const maxQuantity = maxQuantities.get(line.resourceId)
+            const limit = lineLimits.get(line.resourceId)
             return (
               <li
                 key={line.key}
@@ -342,20 +360,22 @@ export function TripBuilder({
                     Your station holds {formatUnits(heldUnits.get(line.resourceId) ?? 0)}.
                   </span>
                 ) : null}
-                {maxQuantity === undefined ? null : (
+                {limit === undefined ? null : (
                   <span role="alert" className="flex items-center gap-2 text-xs text-amber-200">
-                    {maxQuantity > 0
-                      ? `The hub can take at most ${formatUnits(maxQuantity)} now.`
-                      : `The hub takes none now.`}
-                    {maxQuantity > 0 ? (
+                    {quantityLimitMessage(limit.cap, limit.maxQuantity)}
+                    {limit.maxQuantity > 0 ? (
                       <button
                         type="button"
                         className={smallButtonClassName}
                         onClick={() =>
-                          dispatch({ type: 'setQuantity', key: line.key, quantity: maxQuantity })
+                          dispatch({
+                            type: 'setQuantity',
+                            key: line.key,
+                            quantity: limit.maxQuantity,
+                          })
                         }
                       >
-                        Use {formatUnits(maxQuantity)}
+                        Use {formatUnits(limit.maxQuantity)}
                       </button>
                     ) : null}
                   </span>
@@ -391,6 +411,11 @@ export function TripBuilder({
       ) : null}
       {estimate?.kind === 'not_traded' ? (
         <p className="text-xs text-amber-200">The hub does not take one of these lines.</p>
+      ) : null}
+      {estimate?.kind === 'zero_proceeds' ? (
+        <p className="text-xs text-amber-200">
+          A sale would pay nothing once the commission is taken. Sell more or elsewhere.
+        </p>
       ) : null}
       {!hasFreeFreighter ? (
         <p className="text-xs text-amber-200">Every freighter is away.</p>
