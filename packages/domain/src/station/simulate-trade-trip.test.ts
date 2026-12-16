@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { TradeTrip, TradeTripLine } from '../hub/trip.js'
+import type { HubTradeTripLine, TradeTrip } from '../hub/trip.js'
 import { blockedJob, factoryBuilding, storageBuilding } from '../test-support/factory-jobs.js'
 import { quantityMap } from '../test-support/quantity-map.js'
 import { testStationRules as rules } from '../test-support/station-rules.js'
@@ -158,8 +158,8 @@ describe('trade trips in simulateStation', () => {
   })
 
   it('releases nothing for a trip that only buys, and brings nothing home for one that only sells', () => {
-    const purchase = EXAMPLE_TRIP_LINES[1] as TradeTripLine
-    const sale = EXAMPLE_TRIP_LINES[0] as TradeTripLine
+    const purchase = EXAMPLE_TRIP_LINES[1] as HubTradeTripLine
+    const sale = EXAMPLE_TRIP_LINES[0] as HubTradeTripLine
     const buyer = tradeTrip({ id: 'trip-1', launchedAt: START, legMs: LEG_MS, lines: [purchase] })
     const seller = tradeTrip({ id: 'trip-2', launchedAt: START, legMs: LEG_MS, lines: [sale] })
 
@@ -224,7 +224,7 @@ describe('trade trips in simulateStation', () => {
   })
 
   it('delivers before the start pass of its instant, so a job waiting for the goods starts then', () => {
-    const metals: TradeTripLine = {
+    const metals: HubTradeTripLine = {
       resourceId: 'metals',
       side: 'purchase',
       quantity: 10,

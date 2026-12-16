@@ -111,8 +111,10 @@ documents that match the code matter as much as features.
   cycler's path is drawn from `gameconfig/contracts.json`, and each contract is sized from the
   previous one of its template and the daily active players of the week before. Every
   authenticated request records the player's connection (`players.last_seen_at` and one row per
-  UTC day), which is what counts the daily active players. No route shows contracts yet, and no
-  delivery is possible yet (`P6-17`, `P6-18`).
+  UTC day), which is what counts the daily active players. The station settle already applies a
+  delivery trip to the cycler from its stored rows (`P6-17`): the reward moves to the wallet at the
+  meeting and the freighter is free at its return. No route shows contracts or commits a delivery
+  yet (`P6-18`), so no such trip exists outside the tests.
 
 Not built yet: the factory screens, the trade screens, the contract routes and deliveries, and the
 cycler on the map. The roadmap plans each of them.

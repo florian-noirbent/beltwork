@@ -38,10 +38,12 @@ export interface StationRepository<TTx> {
    * Writes the difference between two states of one station: only the rows whose values changed
    * are inserted, updated or deleted, and nothing is written when the states are equal. The
    * balances are ledger accounts, so a change of them is posted to the ledger. It accepts two:
-   * the release of the credits a trade trip left in transit, dated at the trip's arrival, and the
-   * commit of a trade trip that `next` adds (`commitTradeTrip`), whose rows it inserts and whose
-   * ledger transaction it posts, dated at the trip's launch. That transaction writes the hub's
-   * account, so a caller that adds a trip holds the lock of its hub (`HubRepository.lockHub`).
+   * the release of the credits a trip left in transit, dated at the trip's arrival, and the commit
+   * of a trip that `next` adds, whose rows it inserts and whose ledger transaction it posts, dated
+   * at the trip's launch. For a trip to a hub (`commitTradeTrip`) that transaction writes the hub's
+   * account, so a caller that adds one holds the lock of its hub (`HubRepository.lockHub`). For a
+   * delivery trip to the cycler it pays each line's reward from the contract account of the
+   * contract's issuer (ADR-0011, sections 7 and 10).
    *
    * It trusts `loaded` and does not read the rows again. So between the `load` and the `save`,
    * nothing else may write the station's rows in this transaction: a row written directly in

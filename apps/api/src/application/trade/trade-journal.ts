@@ -1,4 +1,4 @@
-import { tradeTripTransitCredits, type TradeTrip } from '@beltwork/domain'
+import { tradeTripTransitCredits, type HubTradeTrip } from '@beltwork/domain'
 import type { GameCatalog } from '@beltwork/game-config'
 import { formatJournalResourceList, resolveHubDisplayName } from '../catalog-names.js'
 import type { StationJournalRecord } from '../ports/station-journal.js'
@@ -18,7 +18,7 @@ import type { StationJournalRecord } from '../ports/station-journal.js'
  * @returns The journal row.
  */
 export function tradeTripCommittedJournalRecord(
-  trip: TradeTrip,
+  trip: HubTradeTrip,
   catalog: GameCatalog,
 ): StationJournalRecord {
   const hub = resolveHubDisplayName(catalog, trip.hubId)
@@ -49,7 +49,7 @@ export function tradeTripCommittedJournalRecord(
   }
 }
 
-function sideQuantities(trip: TradeTrip, side: 'sale' | 'purchase'): [string, number][] {
+function sideQuantities(trip: HubTradeTrip, side: 'sale' | 'purchase'): [string, number][] {
   return trip.lines
     .filter((line) => line.side === side)
     .map((line) => [line.resourceId, line.quantity])

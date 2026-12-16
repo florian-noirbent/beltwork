@@ -4349,6 +4349,33 @@ owner confirmed (D32, point 4).
   row or a contract week row, and it computes no position: the times are stored. This item delivers
   the columns, the repository functions, the settle step and the journal entry kinds (delivery
   committed, reward received). `P6-18` writes the rows.
+- **As built:** migration `0023_delivery_trips` (the next free number when this item was built; a
+  migration merged in parallel may renumber it). The entry kind `contract_reward` (faucet, from a
+  `contract` account to transit) already existed since `P6-02`, so `packages/domain/src/ledger/**`
+  is unchanged. `trade_side` gains `deliver` (`TRIP_LINE_SIDES` in `trip/lines.ts`), and
+  `trade_trips_legs_chk` keeps two legs of one duration only for a trip to a hub. The check that
+  ties `contract_id` to `deliver` is written with the two older values, because PostgreSQL refuses
+  a literal of an enum value added in the same transaction. In the domain, `TradeTrip` is the union
+  of `HubTradeTrip` (destination `hub`) and `DeliveryTrip` (destination `cycler`, with
+  `contractWeekId` and `meetingPoint`), with `HubTradeTripLine` and `DeliveryTripLine`
+  (`contractId`); `isDeliveryTrip` and `isDeliveryTripLine` tell them apart, and
+  `tradeTripCommitCredits` gains `rewardCredits`, which stays in transit whole. The settle step is
+  the existing `tradeTripTerm`: a delivery trip writes the journal entries `delivery_trip_arrived`
+  (with the reward released) and `delivery_trip_returned`. The journal registry gains
+  `station.contract.delivery.committed.v1` (its record is `deliveryTripCommittedJournalRecord` in
+  `application/contract/delivery-journal.ts`, for `P6-18` to write),
+  `station.contract.reward.received.v1` and `station.contract.delivery.returned.v1`: the empty
+  return writes an entry too, as every step of a trip to a hub does. The station repository loads,
+  saves and inserts both kinds through `infra/trade-trip-rows.ts`, and posts the commit of an added
+  delivery trip as one `contract_reward` per line from the contract account of the contract's
+  issuer, which the new `Ledger.findContractAccountIds` finds, so `P6-18` only adds the trip to the
+  state. No domain command adds a delivery trip to a station yet: that is the station side of the
+  commit of `P6-18`. `GET /v1/trade/trips` keeps listing trips to hubs only (`listTrips` filters
+  on `hub_id`). Tests insert delivery trips with `test/deliveryTripFixtures.ts`;
+  `services/delivery-trip-settle.test.ts` holds the acceptance tests with the API,
+  `infra/station.repository.delivery-trips.test.ts` the repository and table checks, and
+  `station/simulate.property.test.ts` the split invariance with a delivery trip, a sale trip and an
+  upgrade, its other trip properties now drawing trips to both destinations.
 - **Files:** `db/schema.ts`, migration, station repository, `packages/domain/src/station/**`,
   `packages/domain/src/hub/trip.ts`, `packages/domain/src/ledger/**`, journal registry.
 - **Acceptance:** Tests with rows inserted by the test: the reward is in the wallet on the first

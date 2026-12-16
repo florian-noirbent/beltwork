@@ -34,31 +34,32 @@ This document describes the current PostgreSQL schema implemented in
 
 The schema in `apps/api/src/db/schema.ts` is the result of these migrations, applied in order:
 
-| Migration                               | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0000_fair_shinobi_shaw.sql`            | Creates `auth_type` (`guest`, `local`) and the tables `players`, `sessions`, `stations`, `station_buildings`, `station_inventory`, `asteroid`, `mining_operations`, `factory_jobs`, `domain_events` and `simulation_locks`.                                                                                                                                                                                                                                                                                     |
-| `0001_vivid_google_identity.sql`        | Adds `google` to `auth_type` and creates `player_identities`.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `0002_adorable_sheva_callister.sql`     | Creates `scanned_asteroids`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `0003_fancy_blueprint_rename.sql`       | Renames `factory_jobs.recipe_key` to `blueprint_key`.                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `0004_stormy_mimic.sql`                 | Adds `stations.building_layout` (`jsonb`), a temporary slot layout.                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `0005_lumpy_lilandra.sql`               | Adds `station_buildings.slot_index`, fills it from `building_layout`, adds the slot index and check, and drops `stations.building_layout`.                                                                                                                                                                                                                                                                                                                                                                      |
-| `0006_restful_mining_operations.sql`    | Adds the mining phase columns of `mining_operations` and their checks, and replaces the open-operation index with the active-mining index (section `mining_operations`).                                                                                                                                                                                                                                                                                                                                        |
-| `0007_naive_ma_gnuci.sql`               | Creates `journal_importance` and `player_journal_entries`.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `0008_drop_simulation_locks.sql`        | Drops `simulation_locks`. The station lock is now a row lock on `stations` (section "Row locks").                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `0009_event_scheduler_hardening.sql`    | Creates `domain_event_scope_type` (`station`, `world`) and adds the scope and retry columns of `domain_events` (section `domain_events`). Existing rows take their scope from `station_id`. Replaces the `(due_at, processed_at)` index with the pending-attempt index.                                                                                                                                                                                                                                         |
-| `0010_integer_quantities.sql`           | Turns `station_inventory.amount` into a `bigint` of whole units (ADR-0004) and adds `consumption_remainder` and the two checks of section `station_inventory`. Existing amounts are truncated to whole units and lowered to `9007199254740991` if above it; every remainder starts at 0. No wipe is needed.                                                                                                                                                                                                     |
-| `0011_wallet_ledger.sql`                | Creates `account_kind`, `ledger_entry_kind`, `accounts` and `ledger_entries` ([ADR-0008](adr/0008-currency-and-ledger.md)), with the triggers `ledger_entries_append_only` and `ledger_entries_balanced_transaction` and their functions. Existing players get no wallet (roadmap section 3.8): the wallet routes answer `404 wallet_not_found` for them. No wipe is needed; a database that should give every player a wallet is reset with `npm run db:reset`.                                                |
-| `0012_hub_state.sql`                    | Creates `hub_trade_kind`, `hubs`, `hub_commodities` and `hub_trades` ([ADR-0009](adr/0009-hub-markets.md)), and adds `accounts.hub_id` with the index `accounts_hub_kind_unique_idx` and the check `accounts_hub_account_has_hub_chk`. Existing accounts are a treasury and player accounts, which keep `hub_id` null. No wipe is needed: the next run of the world bootstrap creates the hubs.                                                                                                                 |
-| `0013_idempotency_keys.sql`             | Creates `idempotency_keys` (section `idempotency_keys`). No wipe is needed. The cleanup event is created by the next `npm run world:bootstrap`; until then no key is deleted.                                                                                                                                                                                                                                                                                                                                   |
-| `0014_building_lifecycle.sql`           | Creates `building_status` and adds `station_buildings.status` and `finish_at` with the checks `station_buildings_level_status_chk` and `station_buildings_timer_status_chk` (section `station_buildings`). Existing rows are filled from `upgrade_started_at`: a row without one is `idle`, and a row with one is `upgrading` and finishes 60 seconds after it, the fixed duration every upgrade had until then. No wipe is needed.                                                                             |
-| `0015_factory_job_persistence.sql`      | Creates `factory_job_status` and `factory_blocked_reason`, and reshapes `factory_jobs` for [ADR-0006](adr/0006-factory-jobs.md) (section `factory_jobs`): adds the job columns and their checks, makes `factory_building_id` and `blueprint_key` required, allows one job per building, and drops `selected_at`, `due_at`, `completed_at`, `idempotency_key` and their indexes. It first deletes every existing row: no code ever wrote the table, and a row of the old shape has no status. No wipe is needed. |
-| `0016_mining_reservation.sql`           | Fixes the mining haul at launch ([ADR-0010](adr/0010-mining-reservation.md)): adds `mining_operations.travel_ms` and `asteroid_remaining_units_at_launch`, drops `asteroid_remaining_units_at_mining_start` and the one-miner index `mining_operations_active_asteroid_mining_unique_idx`. Active operations reserve their units now: the rig in phase `mining` first, then the rigs flying out in launch order, and `travel_ms` is read back from the phase times. No wipe is needed.                          |
-| `0017_mining_settle.sql`                | Mining joins the station simulation (roadmap item `P5-09`): adds `mining_operations.return_reason` with its check, copied from the payload of each queued `station.mining.rig.returned.v1` event of a rig flying home, and the partial index `mining_operations_active_asteroid_idx` on `asteroid_id` of the active operations, which the map reads. The queued mining events stay; their handler only settles the station.                                                                                     |
-| `0018_trade_trips.sql`                  | Creates `trade_trip_phase`, `trade_side`, `trade_trips` and `trade_trip_lines` ([ADR-0009](adr/0009-hub-markets.md), section 5; sections `trade_trips` and `trade_trip_lines`). No wipe is needed: no trip exists before the trip commit of roadmap item `P6-05`.                                                                                                                                                                                                                                               |
-| `0019_mining_rate.sql`                  | Fixes the mining rate of an operation at launch (roadmap item `P5-02`): adds `mining_operations.mining_rate_units_per_min` with its check, `60` for existing rows (the rate the code applied to them), and drops the unused `rig_power`, `distance_multiplier` and `idempotency_key` with its index. No wipe is needed.                                                                                                                                                                                         |
-| `0020_trade_trips_station_launched.sql` | Adds the index `trade_trips_station_launched_idx` on `trade_trips (station_id, launched_at, id)` for the trip list of `GET /v1/trade/trips` (roadmap item `P6-05`). No wipe is needed.                                                                                                                                                                                                                                                                                                                          |
-| `0021_hub_trades_retune.sql`            | Adds the partial index `hub_trades_hub_resource_retune_idx` on `hub_trades (hub_id, resource_id, occurred_at, id)` where `kind = 'retune'`, with which the price history and the 24-hour market statistics find the first `retune` of a commodity (roadmap item `P6-08`). No wipe is needed.                                                                                                                                                                                                                    |
-| `0022_contract_weeks.sql`               | Creates `contract_weeks`, `contracts`, `contract_contributions` and `player_connection_days`, and adds `players.last_seen_at` ([ADR-0011](adr/0011-delivery-contracts.md); roadmap item `P6-16`). Existing players start with no last connection and no connection day: their next authenticated request records them. No wipe is needed: the next run of the world bootstrap creates the contract accounts and the current week.                                                                               |
+| Migration                               | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0000_fair_shinobi_shaw.sql`            | Creates `auth_type` (`guest`, `local`) and the tables `players`, `sessions`, `stations`, `station_buildings`, `station_inventory`, `asteroid`, `mining_operations`, `factory_jobs`, `domain_events` and `simulation_locks`.                                                                                                                                                                                                                                                                                                                                                             |
+| `0001_vivid_google_identity.sql`        | Adds `google` to `auth_type` and creates `player_identities`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `0002_adorable_sheva_callister.sql`     | Creates `scanned_asteroids`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `0003_fancy_blueprint_rename.sql`       | Renames `factory_jobs.recipe_key` to `blueprint_key`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `0004_stormy_mimic.sql`                 | Adds `stations.building_layout` (`jsonb`), a temporary slot layout.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `0005_lumpy_lilandra.sql`               | Adds `station_buildings.slot_index`, fills it from `building_layout`, adds the slot index and check, and drops `stations.building_layout`.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `0006_restful_mining_operations.sql`    | Adds the mining phase columns of `mining_operations` and their checks, and replaces the open-operation index with the active-mining index (section `mining_operations`).                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `0007_naive_ma_gnuci.sql`               | Creates `journal_importance` and `player_journal_entries`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `0008_drop_simulation_locks.sql`        | Drops `simulation_locks`. The station lock is now a row lock on `stations` (section "Row locks").                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `0009_event_scheduler_hardening.sql`    | Creates `domain_event_scope_type` (`station`, `world`) and adds the scope and retry columns of `domain_events` (section `domain_events`). Existing rows take their scope from `station_id`. Replaces the `(due_at, processed_at)` index with the pending-attempt index.                                                                                                                                                                                                                                                                                                                 |
+| `0010_integer_quantities.sql`           | Turns `station_inventory.amount` into a `bigint` of whole units (ADR-0004) and adds `consumption_remainder` and the two checks of section `station_inventory`. Existing amounts are truncated to whole units and lowered to `9007199254740991` if above it; every remainder starts at 0. No wipe is needed.                                                                                                                                                                                                                                                                             |
+| `0011_wallet_ledger.sql`                | Creates `account_kind`, `ledger_entry_kind`, `accounts` and `ledger_entries` ([ADR-0008](adr/0008-currency-and-ledger.md)), with the triggers `ledger_entries_append_only` and `ledger_entries_balanced_transaction` and their functions. Existing players get no wallet (roadmap section 3.8): the wallet routes answer `404 wallet_not_found` for them. No wipe is needed; a database that should give every player a wallet is reset with `npm run db:reset`.                                                                                                                        |
+| `0012_hub_state.sql`                    | Creates `hub_trade_kind`, `hubs`, `hub_commodities` and `hub_trades` ([ADR-0009](adr/0009-hub-markets.md)), and adds `accounts.hub_id` with the index `accounts_hub_kind_unique_idx` and the check `accounts_hub_account_has_hub_chk`. Existing accounts are a treasury and player accounts, which keep `hub_id` null. No wipe is needed: the next run of the world bootstrap creates the hubs.                                                                                                                                                                                         |
+| `0013_idempotency_keys.sql`             | Creates `idempotency_keys` (section `idempotency_keys`). No wipe is needed. The cleanup event is created by the next `npm run world:bootstrap`; until then no key is deleted.                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `0014_building_lifecycle.sql`           | Creates `building_status` and adds `station_buildings.status` and `finish_at` with the checks `station_buildings_level_status_chk` and `station_buildings_timer_status_chk` (section `station_buildings`). Existing rows are filled from `upgrade_started_at`: a row without one is `idle`, and a row with one is `upgrading` and finishes 60 seconds after it, the fixed duration every upgrade had until then. No wipe is needed.                                                                                                                                                     |
+| `0015_factory_job_persistence.sql`      | Creates `factory_job_status` and `factory_blocked_reason`, and reshapes `factory_jobs` for [ADR-0006](adr/0006-factory-jobs.md) (section `factory_jobs`): adds the job columns and their checks, makes `factory_building_id` and `blueprint_key` required, allows one job per building, and drops `selected_at`, `due_at`, `completed_at`, `idempotency_key` and their indexes. It first deletes every existing row: no code ever wrote the table, and a row of the old shape has no status. No wipe is needed.                                                                         |
+| `0016_mining_reservation.sql`           | Fixes the mining haul at launch ([ADR-0010](adr/0010-mining-reservation.md)): adds `mining_operations.travel_ms` and `asteroid_remaining_units_at_launch`, drops `asteroid_remaining_units_at_mining_start` and the one-miner index `mining_operations_active_asteroid_mining_unique_idx`. Active operations reserve their units now: the rig in phase `mining` first, then the rigs flying out in launch order, and `travel_ms` is read back from the phase times. No wipe is needed.                                                                                                  |
+| `0017_mining_settle.sql`                | Mining joins the station simulation (roadmap item `P5-09`): adds `mining_operations.return_reason` with its check, copied from the payload of each queued `station.mining.rig.returned.v1` event of a rig flying home, and the partial index `mining_operations_active_asteroid_idx` on `asteroid_id` of the active operations, which the map reads. The queued mining events stay; their handler only settles the station.                                                                                                                                                             |
+| `0018_trade_trips.sql`                  | Creates `trade_trip_phase`, `trade_side`, `trade_trips` and `trade_trip_lines` ([ADR-0009](adr/0009-hub-markets.md), section 5; sections `trade_trips` and `trade_trip_lines`). No wipe is needed: no trip exists before the trip commit of roadmap item `P6-05`.                                                                                                                                                                                                                                                                                                                       |
+| `0019_mining_rate.sql`                  | Fixes the mining rate of an operation at launch (roadmap item `P5-02`): adds `mining_operations.mining_rate_units_per_min` with its check, `60` for existing rows (the rate the code applied to them), and drops the unused `rig_power`, `distance_multiplier` and `idempotency_key` with its index. No wipe is needed.                                                                                                                                                                                                                                                                 |
+| `0020_trade_trips_station_launched.sql` | Adds the index `trade_trips_station_launched_idx` on `trade_trips (station_id, launched_at, id)` for the trip list of `GET /v1/trade/trips` (roadmap item `P6-05`). No wipe is needed.                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `0021_hub_trades_retune.sql`            | Adds the partial index `hub_trades_hub_resource_retune_idx` on `hub_trades (hub_id, resource_id, occurred_at, id)` where `kind = 'retune'`, with which the price history and the 24-hour market statistics find the first `retune` of a commodity (roadmap item `P6-08`). No wipe is needed.                                                                                                                                                                                                                                                                                            |
+| `0022_contract_weeks.sql`               | Creates `contract_weeks`, `contracts`, `contract_contributions` and `player_connection_days`, and adds `players.last_seen_at` ([ADR-0011](adr/0011-delivery-contracts.md); roadmap item `P6-16`). Existing players start with no last connection and no connection day: their next authenticated request records them. No wipe is needed: the next run of the world bootstrap creates the contract accounts and the current week.                                                                                                                                                       |
+| `0023_delivery_trips.sql`               | Delivery trips to the Aldrin Cycler join the trip tables ([ADR-0011](adr/0011-delivery-contracts.md), section 7; roadmap item `P6-17`): adds `deliver` to `trade_side`, makes `trade_trips.hub_id` nullable, adds `trade_trips.contract_week_id`, `meet_x` and `meet_y` with the checks `trade_trips_destination_chk` and `trade_trips_meeting_point_chk`, relaxes `trade_trips_legs_chk` for trips to the cycler, and adds `trade_trip_lines.contract_id` with the check `trade_trip_lines_contract_chk`. Existing trips go to a hub and keep their rows unchanged. No wipe is needed. |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -76,8 +77,9 @@ these:
   `trade_trips.hub_id` and `contracts.hub_id` have no `ON DELETE` action: a hub and a hub commodity are never deleted (the world bootstrap keeps a hub
   or a commodity that left the config), and the history and the ledger that reference them stay
   whole.
-- `contracts.contract_week_id` and `contract_contributions.contract_id` have no `ON DELETE`
-  action: contract weeks, contracts and contributions are never deleted, so the leaderboard of every
+- `contracts.contract_week_id`, `contract_contributions.contract_id`,
+  `trade_trips.contract_week_id` and `trade_trip_lines.contract_id` have no `ON DELETE` action:
+  contract weeks, contracts and contributions are never deleted, so the leaderboard of every
   past week stays readable (ADR-0011, section 8).
 - `contract_contributions.player_id` is `ON DELETE SET NULL`: a deleted player's contributions stay,
   so the contributions of a contract still sum to its `committed_units`.
@@ -211,13 +213,16 @@ The kind of a ledger entry (ADR-0008, section 4), the values of `LEDGER_ENTRY_KI
 
 - `starting_grant` (faucet): treasury to wallet, when a player is created
 - `hub_sale` (faucet): hub to transit, at the commit of a sale (roadmap item `P6-05`)
-- `contract_reward` (faucet): contract account to transit, at the commit of a delivery (`P6-18`)
+- `contract_reward` (faucet): the contract account of the issuer to transit, one per delivery line,
+  at the commit of a delivery trip (`P6-18`)
 - `hub_purchase` (sink): transit or wallet to hub, at the commit of a purchase (`P6-05`)
 - `commission` (sink): transit to hub, at the commit of a sale (`P6-05`)
-- `transit_release` (transfer): transit to wallet, when a trip arrives: the settle posts it for a
-  trade trip at its `arrive_at` (`P6-13`), and `P6-17` for a delivery trip
+- `transit_release` (transfer): transit to wallet, when a trip arrives: the settle posts it at the
+  trip's `arrive_at`, for a trip to a hub (`P6-13`) and for a delivery trip that met the cycler
+  (`P6-17`)
 
-`contract_reward` is not written yet: the contract items of roadmap Phase 6 write it.
+The station repository posts `contract_reward` when it inserts a delivery trip that a commit added
+(`P6-17`); no route commits one before `P6-18`.
 
 ### `hub_trade_kind`
 
@@ -229,21 +234,26 @@ The kind of a `hub_trades` row ([ADR-0009](adr/0009-hub-markets.md), sections 2 
 
 ### `trade_trip_phase`
 
-Where a trade trip is (`trade_trips.phase`, [ADR-0009](adr/0009-hub-markets.md), section 5), the
-values of `TRADE_TRIP_PHASES` in `@beltwork/domain`;
-`apps/api/src/infra/station.repository.trips.test.ts` checks that they match.
+Where a trip is (`trade_trips.phase`, [ADR-0009](adr/0009-hub-markets.md), section 5, and
+[ADR-0011](adr/0011-delivery-contracts.md), section 7), the values of `TRADE_TRIP_PHASES` in
+`@beltwork/domain`; `apps/api/src/infra/station.repository.trips.test.ts` checks that they match.
 
-- `outbound`: the freighter flies to the hub; the proceeds it left in transit wait for `arrive_at`
-- `returning`: the proceeds were released at `arrive_at`; the goods bought wait for `return_at`
+- `outbound`: the freighter flies to the hub or to the cycler; the credits the trip left in transit
+  (net sale proceeds or the delivery reward) wait for `arrive_at`
+- `returning`: the credits were released at `arrive_at`; the goods bought wait for `return_at`, and
+  a delivery trip flies home empty
 - `completed`: the goods bought entered the inventory at `return_at`, and the freighter is free
 
 ### `trade_side`
 
-The side of a trade trip line, seen from the player (`trade_trip_lines.side`), the values of
-`TradeSide` in `@beltwork/domain`.
+The side of a trip line, seen from the player (`trade_trip_lines.side`), the values of
+`TRIP_LINE_SIDES` in `@beltwork/domain`, in its order;
+`apps/api/src/infra/station.repository.trips.test.ts` checks that they match.
 
 - `sale`: goods sold to the hub, carried on the outbound leg
 - `purchase`: goods bought from the hub, carried on the return leg
+- `deliver`: goods delivered to a contract, carried to the cycler and consumed there (added by
+  `0023_delivery_trips`)
 
 ### `building_status`
 
@@ -766,14 +776,15 @@ Current runtime behavior:
 
 - The world bootstrap inserts the treasury when it is missing, the `hub` account of each hub
   with the hub, and the `contract` account of each issuing hub of `gameconfig/contracts.json` after
-  the hubs. No entry posts to a contract account yet: the rewards come with roadmap items `P6-17` and
-  `P6-18`.
+  the hubs. The station repository posts the `contract_reward` of a delivery trip that a commit
+  added from the contract account of each contract's issuer (`Ledger.findContractAccountIds`);
+  the delivery commit of roadmap item `P6-18` is the first to add one.
 - `createStationForPlayer` opens a player's `wallet` and `transit` rows at zero, in the
   transaction that creates the station, and posts the starting grant into the wallet.
 - Only `DrizzleLedger.post` (`apps/api/src/infra/ledger.ts`) changes a balance, in the
   transaction that appends the entries. The station repository reads the `wallet` and `transit`
-  balances into the station aggregate and posts through it the `transit_release` of a trade trip
-  that arrived. No code deletes an account.
+  balances into the station aggregate and posts through it the `transit_release` of a trip that
+  arrived, at a hub or at the cycler. No code deletes an account.
 
 ### `ledger_entries`
 
@@ -945,65 +956,88 @@ Current runtime behavior:
 
 ### `trade_trips`
 
-Purpose: the trade trips of a station ([ADR-0009](adr/0009-hub-markets.md), section 5): one
-freighter from the station to one hub and back, committed and priced. The rows are station-owned:
-the station lock covers them, and the trip commit of roadmap item `P6-05` inserts them. Everything
-but `phase` is fixed at commit. The station repository
+Purpose: the freighter trips of a station: one freighter from the station to one destination and
+back. The destination is a hub ([ADR-0009](adr/0009-hub-markets.md), section 5), with trade lines
+priced at commit, or the Aldrin Cycler of a contract week
+([ADR-0011](adr/0011-delivery-contracts.md), section 7), with delivery lines and the meeting point.
+The rows are station-owned: the station lock covers them. The trip commit of roadmap item `P6-05`
+inserts the trips to hubs, and the delivery commit of `P6-18` will insert the trips to the cycler.
+Everything but `phase` is fixed at commit. The station repository
 (`apps/api/src/infra/station.repository.ts`) loads every trip of the station that is not
 `completed`, with its lines, into the station aggregate, and its save writes `phase` when the
 settle moves it: to `returning` at `arrive_at`, when it posts the `transit_release` of what the
-trip left in transit, dated `arrive_at`, and to `completed` at `return_at`, when the goods bought
-enter the inventory. A trip is never deleted while its station exists: there is no recall (D20),
-and a completed trip stays as history.
+trip left in transit (net sale proceeds or the delivery reward), dated `arrive_at`, and to
+`completed` at `return_at`, when the goods bought enter the inventory and the freighter is free.
+The settle reads only these rows and the player's accounts: never the hub, the contract or the
+contract week, and it never computes where the cycler is. A trip is never deleted while its station
+exists: there is no recall (D20), and a completed trip stays as history.
 
 Key constraints:
 
 - Primary key: `id`
-- Foreign keys: `station_id -> stations.id` (`ON DELETE CASCADE`), `hub_id -> hubs.id` (no
-  `ON DELETE` action)
+- Foreign keys: `station_id -> stations.id` (`ON DELETE CASCADE`), `hub_id -> hubs.id` and
+  `contract_week_id -> contract_weeks.id` (no `ON DELETE` action)
 - Index `trade_trips_station_active_idx` on `(station_id)` where `phase <> 'completed'`, by which
   the repository loads the active trips of a station
 - Index `trade_trips_station_launched_idx` on `(station_id, launched_at, id)`, by which
   `GET /v1/trade/trips` reads the latest completed trips of a station
-- Check `trade_trips_legs_chk`: `arrive_at >= launched_at` and
-  `return_at - arrive_at = arrive_at - launched_at`, two legs of one duration
+- Check `trade_trips_destination_chk`: exactly one of `hub_id` and `contract_week_id` is set
+- Check `trade_trips_meeting_point_chk`: `meet_x` and `meet_y` are set exactly when
+  `contract_week_id` is
+- Check `trade_trips_legs_chk`: `arrive_at >= launched_at`, `return_at >= arrive_at`, and for a trip
+  to a hub `return_at - arrive_at = arrive_at - launched_at`, two legs of one duration. The return
+  leg of a trip to the cycler starts at the meeting point and may differ from its outbound leg,
+  which met a moving cycler.
 
-| Column        | Type               | Description                                                                                                |
-| ------------- | ------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `id`          | `uuid`             | Trip id.                                                                                                   |
-| `station_id`  | `uuid`             | Owning station.                                                                                            |
-| `hub_id`      | `text`             | Destination hub.                                                                                           |
-| `phase`       | `trade_trip_phase` | `outbound`, `returning` or `completed`.                                                                    |
-| `launched_at` | `timestamptz`      | Effective time of the commit.                                                                              |
-| `arrive_at`   | `timestamptz`      | The freighter reaches the hub: `launched_at` plus one leg. The proceeds left in transit are released then. |
-| `return_at`   | `timestamptz`      | The freighter is home: `arrive_at` plus one leg. The goods bought enter the inventory then.                |
-| `created_at`  | `timestamptz`      | Creation timestamp.                                                                                        |
-| `updated_at`  | `timestamptz`      | Last update timestamp: the instant the station was settled to when the phase was last written.             |
+| Column             | Type               | Description                                                                                                                                                                  |
+| ------------------ | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`               | `uuid`             | Trip id.                                                                                                                                                                     |
+| `station_id`       | `uuid`             | Owning station.                                                                                                                                                              |
+| `hub_id`           | `text`             | Destination hub of a trip to a hub; null for a trip to the cycler.                                                                                                           |
+| `contract_week_id` | `uuid`             | The contract week whose cycler a delivery trip meets; null for a trip to a hub.                                                                                              |
+| `meet_x`           | `double precision` | Where a delivery trip meets the cycler, at `arrive_at` (`meetCycler`); null for a trip to a hub.                                                                             |
+| `meet_y`           | `double precision` |                                                                                                                                                                              |
+| `phase`            | `trade_trip_phase` | `outbound`, `returning` or `completed`.                                                                                                                                      |
+| `launched_at`      | `timestamptz`      | Effective time of the commit.                                                                                                                                                |
+| `arrive_at`        | `timestamptz`      | The freighter reaches its destination: `launched_at` plus one leg for a hub, the meeting time of `meetCycler` for the cycler. The credits left in transit are released then. |
+| `return_at`        | `timestamptz`      | The freighter is home and free: `arrive_at` plus one leg for a hub, plus the flight from the meeting point for the cycler. The goods bought enter the inventory then.        |
+| `created_at`       | `timestamptz`      | Creation timestamp.                                                                                                                                                          |
+| `updated_at`       | `timestamptz`      | Last update timestamp: the instant the station was settled to when the phase was last written.                                                                               |
 
 ### `trade_trip_lines`
 
-Purpose: the lines of a trade trip, one per commodity, with the price that the commit fixed (D19).
-What the trip leaves in transit, and so releases at `arrive_at`, follows from them alone: the
-total minus the commission of the sale lines, minus the totals of the purchase lines, and zero if
-that is negative (ADR-0009, section 6). The goods of the purchase lines enter the inventory at
-`return_at`, above the storage capacity too (D7). The rows never change after the commit.
+Purpose: the lines of a trip, one per resource, with the amount that the commit fixed (D19): the
+price of a sale or a purchase at a hub, or the reward of a delivery to a contract. What the trip
+leaves in transit, and so releases at `arrive_at`, follows from them alone: the total minus the
+commission of the sale lines, plus the rewards of the delivery lines, minus the totals of the
+purchase lines, and zero if that is negative (ADR-0009, section 6, and ADR-0011, section 7). The
+goods of the purchase lines enter the inventory at `return_at`, above the storage capacity too
+(D7). The domain keeps the sale and purchase lines on trips to a hub and the delivery lines on
+trips to the cycler; the checks below do not compare a line with its trip. The rows never change
+after the commit.
 
 Key constraints:
 
-- Primary key: `(trip_id, resource_id)`: a commodity appears at most once in a trip
-- Foreign key: `trip_id -> trade_trips.id` (`ON DELETE CASCADE`)
+- Primary key: `(trip_id, resource_id)`: a resource appears at most once in a trip
+- Foreign keys: `trip_id -> trade_trips.id` (`ON DELETE CASCADE`), `contract_id -> contracts.id`
+  (no `ON DELETE` action)
 - Check `trade_trip_lines_amounts_chk`: `quantity` from 1 to `9007199254740991`, `total_credits`
   from 0 to `9007199254740991`, and `commission_credits` from 0 to `total_credits`
-- Check `trade_trip_lines_purchase_commission_chk`: a `purchase` line has no commission
+- Check `trade_trip_lines_purchase_commission_chk`: only a `sale` line has a commission
+- Check `trade_trip_lines_contract_chk`: `contract_id` is set exactly on a `deliver` line. It is
+  written as "`side` is `sale` or `purchase` exactly when `contract_id` is null", because
+  `0023_delivery_trips` adds `deliver` in the transaction that adds the check, and PostgreSQL
+  refuses a literal of an enum value added in the same transaction.
 
-| Column               | Type         | Description                                                                          |
-| -------------------- | ------------ | ------------------------------------------------------------------------------------ |
-| `trip_id`            | `uuid`       | The trip.                                                                            |
-| `resource_id`        | `text`       | The commodity.                                                                       |
-| `side`               | `trade_side` | `sale` or `purchase`.                                                                |
-| `quantity`           | `bigint`     | Whole units.                                                                         |
-| `total_credits`      | `bigint`     | Final proceeds of a sale or cost of a purchase, before commission, in whole credits. |
-| `commission_credits` | `bigint`     | Commission of a sale in whole credits; 0 for a purchase.                             |
+| Column               | Type         | Description                                                                                                                                      |
+| -------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `trip_id`            | `uuid`       | The trip.                                                                                                                                        |
+| `resource_id`        | `text`       | The commodity, or the resource a contract asks for.                                                                                              |
+| `side`               | `trade_side` | `sale` or `purchase` on a trip to a hub, `deliver` on a trip to the cycler.                                                                      |
+| `contract_id`        | `uuid`       | The contract a `deliver` line delivered to; null for a sale or a purchase.                                                                       |
+| `quantity`           | `bigint`     | Whole units.                                                                                                                                     |
+| `total_credits`      | `bigint`     | Final proceeds of a sale or cost of a purchase, before commission, or the reward of a delivery (`quantity * reward_per_unit`), in whole credits. |
+| `commission_credits` | `bigint`     | Commission of a sale in whole credits; 0 for a purchase and a delivery.                                                                          |
 
 ### `player_connection_days`
 

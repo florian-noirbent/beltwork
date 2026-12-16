@@ -3,11 +3,16 @@ import { describe, expect, it } from 'vitest'
 import type { HubCommodityParameters } from './parameters.js'
 import { quotePurchase, quoteSale, spotPrice } from './pricing.js'
 import {
+  deliveryTrip,
+  EXAMPLE_DELIVERY_LINES,
+  EXAMPLE_DELIVERY_REWARD_CREDITS,
   EXAMPLE_TRIP_LINES,
   EXAMPLE_TRIP_TRANSIT_CREDITS,
   tradeTrip,
 } from '../test-support/trade-trips.js'
 import {
+  isDeliveryTrip,
+  isDeliveryTripLine,
   quoteTrip,
   saleCommission,
   tradeTripCargoHome,
@@ -337,6 +342,7 @@ describe('tradeTripCommitCredits', () => {
     expect(tradeTripCommitCredits(EXAMPLE_TRIP_LINES)).toEqual({
       grossProceedsCredits: 46_332,
       commissionCredits: 2_317,
+      rewardCredits: 0,
       purchaseCostCredits: 21_106,
       purchaseFromTransitCredits: 21_106,
       purchaseFromWalletCredits: 0,
@@ -348,12 +354,26 @@ describe('tradeTripCommitCredits', () => {
     expect(tradeTripCommitCredits([SALE, { ...PURCHASE, totalCredits: 50_000 }])).toEqual({
       grossProceedsCredits: 46_332,
       commissionCredits: 2_317,
+      rewardCredits: 0,
       purchaseCostCredits: 50_000,
       purchaseFromTransitCredits: 44_015,
       purchaseFromWalletCredits: 5_985,
       transitCredits: 0,
     })
     expect(tradeTripCommitCredits([PURCHASE]).purchaseFromWalletCredits).toBe(21_106)
+  })
+
+  it('leaves the whole reward of a delivery trip in transit, as in ADR-0011, section 14', () => {
+    expect(tradeTripCommitCredits(EXAMPLE_DELIVERY_LINES)).toEqual({
+      grossProceedsCredits: 0,
+      commissionCredits: 0,
+      rewardCredits: EXAMPLE_DELIVERY_REWARD_CREDITS,
+      purchaseCostCredits: 0,
+      purchaseFromTransitCredits: 0,
+      purchaseFromWalletCredits: 0,
+      transitCredits: EXAMPLE_DELIVERY_REWARD_CREDITS,
+    })
+    expect(tradeTripTransitCredits(EXAMPLE_DELIVERY_LINES)).toBe(42_000)
   })
 
   it('moves exactly the net of the trip, split between the wallet and transit', () => {
@@ -397,6 +417,22 @@ describe('tradeTripCargoHome', () => {
     expect(tradeTripCargoHome(EXAMPLE_TRIP_LINES)).toEqual(new Map([['water', 200]]))
     expect(tradeTripCargoHome([SALE])).toEqual(new Map())
   })
+
+  it('brings nothing home from the cycler', () => {
+    expect(tradeTripCargoHome(EXAMPLE_DELIVERY_LINES)).toEqual(new Map())
+  })
+})
+
+describe('isDeliveryTrip and isDeliveryTripLine', () => {
+  it('tell a trip to the cycler and its lines from a trip to a hub and its lines', () => {
+    const delivery = deliveryTrip({ id: 'trip-2', launchedAt: 0, outMs: 10, backMs: 9 })
+    const trade = tradeTrip({ id: 'trip-1', launchedAt: 0, legMs: 10 })
+
+    expect(isDeliveryTrip(delivery)).toBe(true)
+    expect(isDeliveryTrip(trade)).toBe(false)
+    expect(delivery.lines.every(isDeliveryTripLine)).toBe(true)
+    expect(trade.lines.some(isDeliveryTripLine)).toBe(false)
+  })
 })
 
 describe('tradeTripNextChangeAt', () => {
@@ -406,5 +442,13 @@ describe('tradeTripNextChangeAt', () => {
     expect(tradeTripNextChangeAt(trip)).toBe(1_900)
     expect(tradeTripNextChangeAt({ ...trip, phase: 'returning' })).toBe(2_800)
     expect(tradeTripNextChangeAt({ ...trip, phase: 'completed' })).toBeNull()
+  })
+
+  it('reads the stored times of a delivery trip, whose legs differ', () => {
+    const delivery = deliveryTrip({ id: 'trip-2', launchedAt: 1_000, outMs: 900, backMs: 700 })
+
+    expect(tradeTripNextChangeAt(delivery)).toBe(1_900)
+    expect(tradeTripNextChangeAt({ ...delivery, phase: 'returning' })).toBe(2_600)
+    expect(tradeTripNextChangeAt({ ...delivery, phase: 'completed' })).toBeNull()
   })
 })
