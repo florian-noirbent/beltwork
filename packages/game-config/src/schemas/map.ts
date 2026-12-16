@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { nonNegativeNumberSchema, positiveIntSchema } from './common.js'
+import { nonNegativeNumberSchema, positiveIntSchema, textSchema } from './common.js'
 
 /** Rectangle that holds every station and asteroid, in world units. */
 export const worldBoundsSchema = z
@@ -36,19 +36,31 @@ export const stationSpawnRulesSchema = z.strictObject({
   avoid_overlap_radius: nonNegativeNumberSchema,
 })
 
+/**
+ * The station scan guarantee (roadmap item `P5-04`, an open question for the owner): when
+ * `enabled`, every belt top-up first places new asteroids so that each station has at least
+ * `min_asteroids` asteroids that are not depleted within the level 1 scan range of the scanner.
+ */
+export const stationScanGuaranteeSchema = z.strictObject({
+  /** Whether the top-up keeps the guarantee. */
+  enabled: z.boolean(),
+  /** Asteroids that are not depleted that each station keeps within its level 1 scan range. */
+  min_asteroids: positiveIntSchema,
+})
+
 export const asteroidSpawnRulesSchema = z.strictObject({
   template_selection: z.literal('weighted_random'),
   /**
-   * Descriptive: no code reads it. The game has no in-game replenishment of depleted asteroids
-   * (roadmap item P5-04 adds it and removes this field), but the world bootstrap
-   * (`npm run world:bootstrap`) tops the belt up to `target_non_depleted_asteroids` on every run,
-   * so asteroids depleted since the last run are replaced then.
+   * Number of asteroids that are not depleted that every belt top-up (the world bootstrap and the
+   * world-scoped event `world.asteroid_belt.top_up.v1`) brings the belt up to.
    */
-  spawn_once: z.boolean(),
-  /** Number of live asteroids that the world bootstrap (`npm run world:bootstrap`) tops up to. */
   target_non_depleted_asteroids: positiveIntSchema,
+  /** With the instant of a top-up, it seeds the random source that places its new asteroids. */
+  seed: textSchema,
+  /** Time between two scheduled top-ups, in seconds. A depletion also triggers one at once. */
+  top_up_interval_sec: positiveIntSchema,
+  station_scan_guarantee: stationScanGuaranteeSchema,
 })
-
 /** Schema of `gameconfig/map.json`: shared world bounds and spawn constraints. */
 export const mapConfigSchema = z.strictObject({
   coordinate_system: z.literal('cartesian_2d'),
@@ -62,4 +74,5 @@ export type WorldBoundsConfig = z.infer<typeof worldBoundsSchema>
 export type SpawnConstraints = z.infer<typeof spawnConstraintsSchema>
 export type StationSpawnRules = z.infer<typeof stationSpawnRulesSchema>
 export type AsteroidSpawnRules = z.infer<typeof asteroidSpawnRulesSchema>
+export type StationScanGuarantee = z.infer<typeof stationScanGuaranteeSchema>
 export type MapConfig = z.infer<typeof mapConfigSchema>

@@ -84,6 +84,9 @@ Validation runs in two steps:
      names, and every building that scales it gives a scan range above 0 at level 1 that never
      falls with the level (decision D18), so a station can always scan and an upgrade never
      shrinks its range;
+   - while `map.json` `asteroid_spawn_rules.station_scan_guarantee.enabled` is true, the smallest
+     scan range at level 1 of those buildings is above `min_station_to_asteroid_distance`, so the
+     disk that the guarantee fills around a station leaves room for an asteroid;
    - hub commodities name resources, and every hub lies inside the world bounds of `map.json`;
    - the disks of radius `min_hub_distance` (`map.json`) around the hubs hold at most half of the
      whole-number positions of the world, so placement has room away from the hubs. The check
@@ -235,7 +238,7 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
   (the rigs a station can have out at once) and `mining_rate_stat` (the multiplier of the rig's
   mining speed at the docks' level, which must be finite and above 0 at every level of the docks).
 - `asteroid_templates[]`: `id`, `name`, `icon`, `icon_visual_description`, `spawn_weight` and
-  `depletion_units` (used by the world bootstrap, `npm run world:bootstrap`), `yield_multiplier`
+  `depletion_units` (used by the belt top-up, `asteroid_spawn_rules` of `map.json`), `yield_multiplier`
   (multiplies the mining rate of a rig at an asteroid of the template, and is shown on scanned
   asteroids), `composition` (resource id to fraction, sums to 1, used to split a haul into
   resources).
@@ -258,8 +261,9 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
   level, to 3300 at level 8. With the 200 asteroids of `map.json` spread evenly over the world, a
   station away from the edge of the world has about 9 asteroids within 1200 units on average
   (200 times the share of the world's area that the disk covers, less the 250 units around the
-  station where no asteroid spawns). The values are working values for the
-  balancing pass (`P7-12`).
+  station where no asteroid spawns). Nothing guarantees one while
+  `map.json` `asteroid_spawn_rules.station_scan_guarantee` is off. The values are working values
+  for the balancing pass (`P7-12`).
 - `icon_master_prompt`, `icon_output_background`: icon generation.
 
 Asteroid config defines templates only. Runtime asteroid instances carry positions and depletion
@@ -282,11 +286,30 @@ state in the database.
   development database is reset (`npm run db:reset`). The current 500 is a working value for the
   balancing pass (`P7-12`).
 - `station_spawn_rules`: `mode` (`random`), `avoid_overlap_radius`. Used by: station placement.
-- `asteroid_spawn_rules`: `template_selection` (`weighted_random`), `spawn_once`,
-  `target_non_depleted_asteroids` (the world bootstrap, `npm run world:bootstrap`, tops the
-  non-depleted asteroids up to it). `spawn_once` is descriptive, no code reads it: nothing
-  replenishes asteroids during play (roadmap item P5-04 adds that and removes the field), but
-  every run of the world bootstrap replaces the asteroids depleted since the previous run.
+- `asteroid_spawn_rules` (roadmap item `P5-04`): the belt replenishment. A top-up brings the
+  asteroids that are not depleted up to `target_non_depleted_asteroids`, placing new ones with
+  full deposits at the spawn distances above. The world bootstrap runs one, and during play the
+  world-scoped event `world.asteroid_belt.top_up.v1` runs one whenever a mining launch takes the
+  last units of an asteroid and every `top_up_interval_sec`. Depleted asteroids stay in the
+  database and keep new ones at a distance.
+  - `template_selection` (`weighted_random`): each new asteroid draws its template with a
+    probability proportional to the template's `spawn_weight` (`asteroids.json`).
+  - `target_non_depleted_asteroids`: the number of asteroids that are not depleted that a top-up
+    restores.
+  - `seed`: with the top-up's instant (`<seed>:<milliseconds since the epoch>`), it seeds the
+    random source of the top-up (`seededRandom01` of `packages/domain`), so the same instant on the
+    same map places the same asteroids.
+  - `top_up_interval_sec`: time between two scheduled top-ups, a whole number of seconds above 0.
+    The scheduled top-up refills what the launch-triggered ones did not, such as the target after
+    a config change. 3600 is a working value.
+  - `station_scan_guarantee` (`enabled`, `min_asteroids`): while `enabled` is true, every top-up
+    first places asteroids so that each station has at least `min_asteroids` asteroids that are
+    not depleted within the level 1 scan range of the scanner (the smallest `scan_range_stat` at
+    level 1 of the buildings that scale it, `asteroids.json`), and the creation of a station
+    triggers a top-up. Those asteroids count towards the target, and the guarantee can leave the
+    belt above it. A station whose range has no room left is logged and stays short. It is off
+    today (`false`, `1`): the scan range alone decides what a new station can mine, and the
+    owner decides whether to turn it on (roadmap item `P5-04`, open question from `P5-03`).
 
 ### `hubs.json`: NPC trading hubs
 
