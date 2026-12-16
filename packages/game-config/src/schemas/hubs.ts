@@ -183,7 +183,8 @@ export const priceTolerancePermilleSchema = z.int().nonnegative().lt(1000, 'must
  *   `floor(max_player_buy_ratio * target_stock)` units of one hub commodity within any
  *   `buy_window_hours` hours, whatever the number of trips. Sales have no such cap.
  *
- * Both ratios are in `(0, 1]`. The first values are placeholders that the tuning item `P8-08` sets.
+ * Both ratios are in `(0, 1]`. The final balance pass (`P8-08`) kept the first values (0.2, 0.5
+ * and 24 hours) and froze them with two targets of the balance scenarios.
  */
 export const marketGuardsSchema = z.strictObject({
   max_trade_ratio: z.number().positive().max(1),

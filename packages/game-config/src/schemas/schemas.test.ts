@@ -824,7 +824,7 @@ describe('hubsConfigSchema', () => {
     ])
   })
 
-  it('sets placeholder market guards (P7-07) that P8-08 tunes', () => {
+  it('sets the market guards of P7-07, which P8-08 kept and froze', () => {
     expect(hubsConfigSchema.parse(realFile('hubs')).market_guards).toEqual({
       max_trade_ratio: 0.2,
       max_player_buy_ratio: 0.5,

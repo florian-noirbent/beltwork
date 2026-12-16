@@ -1,6 +1,7 @@
 import type { GameConfig } from '@beltwork/game-config'
 import { loadGameCatalog } from '@beltwork/game-config/loader'
 import { describe, expect, it } from 'vitest'
+import { marketGuardRulesFromConfig, maxLineUnits, playerBuyCapUnits } from '../../src/index.js'
 import {
   blueprintValueRatios,
   busiestStation,
@@ -18,7 +19,7 @@ import {
   seedAskPrice,
   weeklyContractBudgetPerPlayer,
 } from './balance.js'
-import { blueprintsAtLevel } from './constraints.js'
+import { blueprintsAtLevel, HOUR_MS } from './constraints.js'
 import { scenarioRules } from './first-hour.js'
 
 /**
@@ -28,9 +29,11 @@ import { scenarioRules } from './first-hour.js'
  * target is a constant of this file, not a config value, since nothing in the game reads it. Each
  * also has a test that a config which misses it fails, most of them with the values of before the
  * pass, so that the check is known to bite. The review of the pass (`P7-13`) changed the rig kit
- * recipe and added the target of the raw resources (`RAW_SUPPLY_TO_DEMAND`), and the final balance
- * pass (`P8-08`) may move a target together with the values; a config change that breaks one is
- * fixed in the same pull request (roadmap section 3.2).
+ * recipe and added the target of the raw resources (`RAW_SUPPLY_TO_DEMAND`). The final balance
+ * pass (`P8-08`) moved the seed demands with the contract budgets and added the two targets of the
+ * market guards; its target that needs a run of the economy harness is in
+ * `test/harness/tuning.test.ts`. A config change that breaks a target is fixed in the same pull
+ * request (roadmap section 3.2).
  */
 
 /**
@@ -63,6 +66,20 @@ const WEEKLY_BUDGET_IN_RIG_WEEKS = { min: 1, max: 3 }
  * factory at level 1 makes of the resource in a week without a pause.
  */
 const SEED_DEMAND_SHARE_OF_FACTORY_WEEK = { min: 0.1, max: 1 / 3 }
+/**
+ * The units a first contract asks for per daily active player, by resource: the template's budget
+ * at its seed. The final balance pass (`P8-08`) moved them from 500 each to the shares that the
+ * bots of the economy harness deliver (`test/harness/tuning.test.ts`).
+ */
+const SEED_DEMAND_PER_PLAYER: Readonly<Record<string, number>> = {
+  station_parts: 555,
+  rig_kits: 430,
+}
+/**
+ * One player needs at least this many days to buy as many units of a hub commodity as its seed
+ * stock holds, whatever the number of trips (`market_guards` of `hubs.json`, frozen by `P8-08`).
+ */
+const MIN_DAYS_TO_BUY_A_SEED_STOCK = 2
 /** One rig load keeps a refinery at level 1 working for this many hours. */
 const REFINERY_HOURS_PER_RIG_LOAD = { min: 1.5, max: 3 }
 /** The first levels are built within a session: up to this level, in at most this many minutes. */
@@ -365,6 +382,66 @@ describe('balance scenarios: the hubs', () => {
   })
 })
 
+describe('balance scenarios: the market guards', () => {
+  /** The guards of a config with the given ratios in place of its own. */
+  function guardsWith(ratios: { maxTradeRatio?: number; maxPlayerBuyRatio?: number }) {
+    return { ...marketGuardRulesFromConfig(config.hubs.market_guards), ...ratios }
+  }
+
+  /** The days one player needs to buy the seed stock of a commodity under the guards. */
+  function daysToBuySeedStock(
+    commodity: ReturnType<typeof hubCommodities>[number],
+    guards: ReturnType<typeof guardsWith>,
+  ): number {
+    const windowsPerDay = (24 * HOUR_MS) / guards.buyWindowMs
+    return (
+      commodity.parameters.targetStock /
+      (playerBuyCapUnits(commodity.parameters, guards) * windowsPerDay)
+    )
+  }
+
+  it('let a full freighter trade one line of any commodity', () => {
+    // The smallest markets seed 3,000 units, a fifth of which is 600, above the cargo of 500.
+    const guards = guardsWith({})
+    const cargo = freighterCargoUnits(config)
+
+    for (const commodity of hubCommodities(config)) {
+      expect(
+        maxLineUnits(commodity.parameters, guards),
+        `${commodity.hubId} ${commodity.resourceId}`,
+      ).toBeGreaterThanOrEqual(cargo)
+    }
+  })
+
+  it('miss that target with a trade size cap of a tenth, which refuses a freighter of rig kits', () => {
+    const guards = guardsWith({ maxTradeRatio: 0.1 })
+    const refused = hubCommodities(config).filter(
+      (commodity) => maxLineUnits(commodity.parameters, guards) < freighterCargoUnits(config),
+    )
+
+    expect(refused.map((commodity) => commodity.resourceId)).toContain('rig_kits')
+  })
+
+  it('keep one player from buying a seed stock in less than two days', () => {
+    const guards = guardsWith({})
+
+    for (const commodity of hubCommodities(config)) {
+      expect(
+        daysToBuySeedStock(commodity, guards),
+        `${commodity.hubId} ${commodity.resourceId}`,
+      ).toBeGreaterThanOrEqual(MIN_DAYS_TO_BUY_A_SEED_STOCK)
+    }
+  })
+
+  it('miss that target with a purchase cap of the whole seed stock a day', () => {
+    const guards = guardsWith({ maxPlayerBuyRatio: 1 })
+
+    for (const commodity of hubCommodities(config)) {
+      expect(daysToBuySeedStock(commodity, guards)).toBeLessThan(MIN_DAYS_TO_BUY_A_SEED_STOCK)
+    }
+  })
+})
+
 describe('balance scenarios: the contracts', () => {
   /** The weekly budget per daily active player, in weeks of one rig's haul at reference value. */
   function budgetInRigWeeks(changed: GameConfig): number {
@@ -382,10 +459,13 @@ describe('balance scenarios: the contracts', () => {
   })
 
   it('asks per daily active player for a tenth to a third of the week of a factory at level 1', () => {
+    // 5,000,000 and 3,100,000 credits at the seeds of 9,000 and 7,200 (`P8-08`).
     for (const template of contractTemplateValues(config)) {
       const share = template.seedDemandPerPlayer / template.levelOneWeeklyUnits
 
-      expect(template.seedDemandPerPlayer, template.resourceId).toBe(500)
+      expect(template.seedDemandPerPlayer, template.resourceId).toBe(
+        SEED_DEMAND_PER_PLAYER[template.resourceId],
+      )
       expect(share, template.resourceId).toBeGreaterThanOrEqual(
         SEED_DEMAND_SHARE_OF_FACTORY_WEEK.min,
       )
