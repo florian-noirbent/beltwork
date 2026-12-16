@@ -9,6 +9,7 @@ import { CatalogProvider } from './features/catalog/CatalogProvider'
 import { StationProvider } from './features/station/StationProvider'
 import { AccountPage } from './pages/AccountPage'
 import { JournalPage } from './pages/JournalPage'
+import { LeaderboardPage } from './pages/LeaderboardPage'
 import { LoginPage } from './pages/LoginPage'
 import { MapPage } from './pages/MapPage'
 import { MarketPage } from './pages/MarketPage'
@@ -30,6 +31,7 @@ function AppRoutes() {
     location.pathname.startsWith('/journal') ||
     location.pathname.startsWith('/map') ||
     location.pathname.startsWith('/market') ||
+    location.pathname.startsWith('/leaderboard') ||
     location.pathname.startsWith('/account')
       ? 'station'
       : 'login'
@@ -109,6 +111,7 @@ function AppRoutes() {
             <Route path="/journal" element={<JournalPage />} />
             <Route path="/map" element={<MapPage />} />
             <Route path="/market" element={<MarketPage />} />
+            <Route path="/leaderboard" element={<LeaderboardPage />} />
             <Route path="/account" element={<AccountPage />} />
           </Route>
           <Route path="*" element={<Navigate replace to={hasSession ? '/station' : '/login'} />} />
