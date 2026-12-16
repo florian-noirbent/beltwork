@@ -6,7 +6,7 @@
       "icon": "res_water",
       "tags": ["raw"],
       "base_mass_kg": 1,
-      "base_volume_m3": 0.001,
+      "base_volume_m3": 0.01,
       "base_value_credits": 100,
       "icon_visual_description": "a sealed translucent water canister with soft blue liquid, subtle condensation, rounded industrial design."
     },
@@ -16,7 +16,7 @@
       "icon": "res_metals",
       "tags": ["raw"],
       "base_mass_kg": 2,
-      "base_volume_m3": 0.0008,
+      "base_volume_m3": 0.008,
       "base_value_credits": 200,
       "icon_visual_description": "stacked refined metal ingots with rounded corners, brushed steel texture, tiny warm reflection."
     },
@@ -26,7 +26,7 @@
       "icon": "res_conductors",
       "tags": ["raw"],
       "base_mass_kg": 1.2,
-      "base_volume_m3": 0.0007,
+      "base_volume_m3": 0.007,
       "base_value_credits": 300,
       "icon_visual_description": "bundled copper-gold conductive rods and wire coil, clean polished look, bright conductive glint."
     },
@@ -36,7 +36,7 @@
       "icon": "res_carbon",
       "tags": ["raw"],
       "base_mass_kg": 0.8,
-      "base_volume_m3": 0.0012,
+      "base_volume_m3": 0.012,
       "base_value_credits": 200,
       "icon_visual_description": "matte black carbon pellets and composite sheets, lightweight texture, subtle blue-gray highlights."
     },
@@ -46,7 +46,7 @@
       "icon": "cmp_metal_plates",
       "tags": ["component"],
       "base_mass_kg": 1.8,
-      "base_volume_m3": 0.001,
+      "base_volume_m3": 0.01,
       "base_value_credits": 500,
       "icon_visual_description": "layered machined metal plates with bolt holes, clean edges, practical industrial finish."
     },
@@ -56,7 +56,7 @@
       "icon": "cmp_wire_spools",
       "tags": ["component"],
       "base_mass_kg": 1,
-      "base_volume_m3": 0.001,
+      "base_volume_m3": 0.01,
       "base_value_credits": 600,
       "icon_visual_description": "compact spool of insulated wire, teal and copper accents, neat winding pattern."
     },
@@ -66,7 +66,7 @@
       "icon": "cmp_polymer_parts",
       "tags": ["component"],
       "base_mass_kg": 0.9,
-      "base_volume_m3": 0.0012,
+      "base_volume_m3": 0.012,
       "base_value_credits": 500,
       "icon_visual_description": "molded polymer brackets and housings, smooth finish, friendly rounded geometry."
     },
@@ -76,7 +76,7 @@
       "icon": "cmp_coolant_cells",
       "tags": ["component"],
       "base_mass_kg": 1.5,
-      "base_volume_m3": 0.0015,
+      "base_volume_m3": 0.015,
       "base_value_credits": 800,
       "icon_visual_description": "compact cylindrical coolant cartridges with pale cyan core glow and safety cap."
     },
@@ -86,7 +86,7 @@
       "icon": "adv_rig_kits",
       "tags": ["component", "advanced_component"],
       "base_mass_kg": 4,
-      "base_volume_m3": 0.003,
+      "base_volume_m3": 0.03,
       "base_value_credits": 2400,
       "icon_visual_description": "organized kit case with mini drill head, clamps, and tool modules, high-tech but cozy."
     },
@@ -96,7 +96,7 @@
       "icon": "adv_station_parts",
       "tags": ["component", "advanced_component"],
       "base_mass_kg": 5,
-      "base_volume_m3": 0.004,
+      "base_volume_m3": 0.04,
       "base_value_credits": 3000,
       "icon_visual_description": "modular station panel with ports and soft indicator lights, sturdy and premium."
     }

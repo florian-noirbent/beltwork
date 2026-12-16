@@ -7,6 +7,7 @@ import type {
 import {
   assertStationState,
   buildStationBuilding,
+  burnedResources,
   findBuiltStationBuilding,
   findStationBuilding,
   isLaunchUnderpowered,
@@ -26,8 +27,11 @@ import {
   unmetPrerequisites,
   withMiningOperation,
   type MiningLaunchRefusal,
+  type MiningLaunchResult,
   type MiningLaunchTarget,
   type MiningRig,
+  type ScannerRules,
+  type StationRules,
   type StationState,
 } from '../../src/index.js'
 
@@ -53,8 +57,20 @@ import {
  * mining rate (`P5-02`): the rig's speed times the docks' rate multiplier at their level times the
  * asteroid's yield multiplier (`miningRateUnitsPerMin`), and the mining phase lasts as that rate
  * gives. The scenario does not
- * trade and does not upgrade: it measures how soon the plan completes with mining alone.
+ * trade and does not upgrade: it measures how soon the plan completes with mining alone. It also
+ * records the first instant at which the station has run dry of a resource it burns (roadmap item
+ * `P4-08`), so that a test can check that this play keeps the reactor fed.
  */
+
+/**
+ * The buildings of the first session, in the order a new player builds them: the refinery, then
+ * radiators, then the Trade Dock. The refinery is the first factory, and the Trade Dock is reached
+ * in the first session (roadmap decision D22, item `P6-07`). The starter station of D14 has no
+ * radiators, and a factory without them runs at the efficiency floor (ADR-0007, example 1, row e),
+ * so the constraint pass (`P4-08`) made radiators one of the first steps: the radiators at level 1
+ * cool one running factory (`constraints.test.ts`).
+ */
+export const FIRST_SESSION_TARGETS: readonly string[] = ['refinery', 'radiators', 'trade_dock']
 
 /**
  * The instant the scenario starts at, in milliseconds since the Unix epoch (2026-01-01T00:00:00Z).
@@ -99,6 +115,12 @@ export interface ScenarioResult {
   readonly actions: readonly ScenarioAction[]
   /** Launches the station refused, by code, for a report that explains a slow run. */
   readonly refusedLaunches: readonly MiningLaunchRefusal['code'][]
+  /**
+   * Milliseconds from the start until the first station change at which a resource that the
+   * station burns was dry (`burnedResources`), so its reactor gave only its baseline, or `null`
+   * when that never happened within the run.
+   */
+  readonly firstDryAfterMs: number | null
   /** The station at the end of the run. */
   readonly station: StationState
 }
@@ -152,6 +174,80 @@ export function scenarioRigDock(config: DeepReadonly<GameConfig>): {
     slotScaling,
     rateScaling,
   }
+}
+
+/** The rules the scripted player plays by, built once from the config. */
+export interface ScenarioRules {
+  /** The rig dock, its rig and its scalings (`scenarioRigDock`). */
+  readonly docks: ReturnType<typeof scenarioRigDock>
+  /** The station rules (`stationRulesFromCatalog`). */
+  readonly station: StationRules
+  /** The scanner rules (`scannerRulesFromCatalog`). */
+  readonly scanner: ScannerRules
+}
+
+/**
+ * The rules of a scenario, from the config.
+ *
+ * @param config The game config.
+ * @returns The rig dock, the station rules and the scanner rules.
+ * @throws Error when the config has no rig dock (`scenarioRigDock`).
+ */
+export function scenarioRules(config: DeepReadonly<GameConfig>): ScenarioRules {
+  return {
+    docks: scenarioRigDock(config),
+    station: stationRulesFromCatalog({ config }),
+    scanner: scannerRulesFromCatalog({ config }),
+  }
+}
+
+/**
+ * Sends a rig of the station to an asteroid, as the mining command does: the station scans the
+ * asteroid first, which succeeds only within the range of its scanner (decision D18), and the
+ * launch reads the station's rig slots, the docks' rate at their level, its storage use and its
+ * power (ADR-0007, sections 8 and 10).
+ *
+ * @param rules The scenario's rules.
+ * @param station The station, settled to `at`.
+ * @param asteroid The asteroid, with the units it holds at `at`.
+ * @param at The instant of the launch.
+ * @param id The id of the new mining operation.
+ * @returns The launch, or the refusal.
+ */
+export function launchRig(
+  rules: ScenarioRules,
+  station: StationState,
+  asteroid: MiningLaunchTarget,
+  at: number,
+  id: string,
+): MiningLaunchResult {
+  const scanned = scanRefusal(stationScanArea(station, rules.scanner), asteroid.position) === null
+  return launchMiningOperation({
+    id,
+    at,
+    rig: rules.docks.rig,
+    rigSlots: rigSlots(station, rules.docks),
+    docksRateMultiplier: docksRateMultiplier(station, rules.docks),
+    activeOperations: stationRigsAway(station),
+    stationPosition: station.position,
+    asteroid,
+    estimatedAsteroidRemainingUnits: scanned ? asteroid.remainingUnits : null,
+    stationOverCapacity: isStationOverCapacity(station, rules.station),
+    launchUnderpowered: isLaunchUnderpowered(station, rules.station),
+  })
+}
+
+/**
+ * Whether a resource that the station burns is dry (ADR-0007, section 6): its reactor then gives
+ * only its baseline and its life support holds the factories at the floor.
+ *
+ * @param station The station.
+ * @param rules The station rules.
+ * @returns `true` when a burned resource is dry, `false` when every one is supplied or nothing
+ *   burns.
+ */
+export function isStationDry(station: StationState, rules: StationRules): boolean {
+  return burnedResources(station, rules).some((resource) => resource.dry)
 }
 
 /**
@@ -287,9 +383,7 @@ export function playFirstHour(
   config: DeepReadonly<GameConfig>,
   options: ScenarioOptions,
 ): ScenarioResult {
-  const docks = scenarioRigDock(config)
-  const rules = stationRulesFromCatalog({ config })
-  const scannerRules = scannerRulesFromCatalog({ config })
+  const rules = scenarioRules(config)
   const target = sensibleAsteroid(config)
   const end = SCENARIO_START_MS + options.horizonMs
 
@@ -301,9 +395,13 @@ export function playFirstHour(
   let asteroidCount = 1
   let asteroid = freshAsteroid(target, asteroidCount)
   let launchCount = 0
+  let firstDryAfterMs: number | null = null
 
   for (;;) {
     const at = station.lastSimulatedAt
+    if (firstDryAfterMs === null && isStationDry(station, rules.station)) {
+      firstDryAfterMs = at - SCENARIO_START_MS
+    }
     for (const buildingType of plan) {
       if (!builtAfterMs.has(buildingType) && findBuiltStationBuilding(station, buildingType)) {
         builtAfterMs.set(buildingType, at - SCENARIO_START_MS)
@@ -315,6 +413,7 @@ export function playFirstHour(
         builtAfterMs,
         actions,
         refusedLaunches,
+        firstDryAfterMs,
         station,
       }
     }
@@ -333,21 +432,7 @@ export function playFirstHour(
         asteroidCount += 1
         asteroid = freshAsteroid(target, asteroidCount)
       }
-      const scanned =
-        scanRefusal(stationScanArea(station, scannerRules), asteroid.position) === null
-      const launch = launchMiningOperation({
-        id: `scenario-trip-${launchCount + 1}`,
-        at,
-        rig: docks.rig,
-        rigSlots: rigSlots(station, docks),
-        docksRateMultiplier: docksRateMultiplier(station, docks),
-        activeOperations: stationRigsAway(station),
-        stationPosition: station.position,
-        asteroid,
-        estimatedAsteroidRemainingUnits: scanned ? asteroid.remainingUnits : null,
-        stationOverCapacity: isStationOverCapacity(station, rules),
-        launchUnderpowered: isLaunchUnderpowered(station, rules),
-      })
+      const launch = launchRig(rules, station, asteroid, at, `scenario-trip-${launchCount + 1}`)
       if (!launch.ok) {
         if (launch.refusal.code !== 'no_available_mining_rig') {
           refusedLaunches.push(launch.refusal.code)
@@ -365,19 +450,32 @@ export function playFirstHour(
       })
     }
 
-    const next = nextChangeAt(station, rules)
+    const next = nextChangeAt(station, rules.station)
     if (next === null || next > end) {
-      return { targetBuiltAfterMs: null, builtAfterMs, actions, refusedLaunches, station }
+      return {
+        targetBuiltAfterMs: null,
+        builtAfterMs,
+        actions,
+        refusedLaunches,
+        firstDryAfterMs,
+        station,
+      }
     }
     if (next <= at) {
       throw new Error(`the station reports a change at ${next}, not after ${at}`)
     }
-    station = simulateStation(station, at, next, rules).state
+    station = simulateStation(station, at, next, rules.station).state
   }
 }
 
-/** A fresh asteroid of the scenario's template, at its distance east of the station. */
-function freshAsteroid(asteroid: ScenarioAsteroid, index: number): MiningLaunchTarget {
+/**
+ * A fresh asteroid of the scenario's template, at its distance east of the station.
+ *
+ * @param asteroid The scenario's asteroid.
+ * @param index A number that makes the asteroid's id unique within a run.
+ * @returns The asteroid with the template's full units.
+ */
+export function freshAsteroid(asteroid: ScenarioAsteroid, index: number): MiningLaunchTarget {
   return {
     id: `scenario-asteroid-${index}`,
     templateId: asteroid.templateId,

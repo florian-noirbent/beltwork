@@ -266,7 +266,8 @@ function powerRulesFromCatalog(
   const constraints = catalog.config.buildings.station_constraints
   const buildings = new Map<string, BuildingPowerRules>()
   for (const building of catalog.config.buildings.buildings) {
-    const { idle_kw, active_kw, active_kw_scale_per_level } = building.power_rules
+    const { idle_kw, active_kw, active_kw_per_rig, active_kw_scale_per_level } =
+      building.power_rules
     const missing = (key: string): Error => missingRoleKey(building.id, key)
     let role: BuildingPowerRole
     switch (roles.get(building.id) ?? 'passive') {
@@ -277,12 +278,17 @@ function powerRulesFromCatalog(
         role = { kind: 'factory', activeScalePerLevel: active_kw_scale_per_level }
         break
       case 'rig_dock':
-        if (active_kw === undefined || active_kw_scale_per_level === undefined) {
-          throw missing('power_rules.active_kw or active_kw_scale_per_level')
+        if (
+          active_kw === undefined ||
+          active_kw_per_rig === undefined ||
+          active_kw_scale_per_level === undefined
+        ) {
+          throw missing('power_rules.active_kw, active_kw_per_rig or active_kw_scale_per_level')
         }
         role = {
           kind: 'rig_dock',
           activeKw: active_kw,
+          activeKwPerRig: active_kw_per_rig,
           activeScalePerLevel: active_kw_scale_per_level,
         }
         break

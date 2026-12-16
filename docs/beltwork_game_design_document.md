@@ -137,7 +137,7 @@ Constructing a building and upgrading it cost resources and time, and both grow 
 
 - Storage - station inventory - level up: more space. Above capacity, nothing is lost: deliveries still arrive, but factories wait and no rig can be launched until the station is back within capacity (decision D7)
 
-- Life support - caps the level of every factory at its own level (`max_factory_level_gate`, 1 plus 1 per level) - consume water at a constant rate (0.03 per second today), from the same water as the reactor. Without water it holds every factory at its slowest speed (the efficiency floor, a quarter of full speed today), whatever the power and heat, and stops nothing; the cap is unchanged (decision D17)
+- Life support - caps the level of every factory at its own level (`max_factory_level_gate`, 1 plus 1 per level) - consume water at a constant rate (0.003 per second today), from the same water as the reactor. Without water it holds every factory at its slowest speed (the efficiency floor, a quarter of full speed today), whatever the power and heat, and stops nothing; the cap is unchanged (decision D17)
 
 - Scanner and survey - scans the asteroids within its range, revealing their composition, yield and units left; a rig can be sent only to an asteroid the player has scanned - level up: longer scan range. Every player sees every asteroid of the shared belt, so the scanner decides what a player knows and where they can mine, not which asteroids exist (decision D18)
 
@@ -145,7 +145,7 @@ Constructing a building and upgrading it cost resources and time, and both grow 
 
 - Assembler (factory) - convert component into advanced components - level up: faster cycles - consume energy
 
-- Mining Docks - send mining operation - Level up: Increase the max mining rig and mining efficiency - consume power while a rig is out, and for each active rig. Whether a launch needs the power to carry the docks and its rig is a config rule, `launch_power_check`, that the balancing pass decides (decision D34, decided by the owner on 2026-12-15)
+- Mining Docks - send mining operation - Level up: Increase the max mining rig and mining efficiency; a level that adds a rig slot also costs rig kits, the assembler's first product - consume power while a rig is out, and more for each active rig. Whether a launch needs the power to carry the docks and its rig is a config rule, `launch_power_check`, that the balancing pass decides (decision D34, decided by the owner on 2026-12-15)
 
 - Trade Dock - sends freighters to the trading hubs and to the Aldrin Cycler - level up: more freighters, lower commission (down to a floor), and from a set level deliveries to planetary contracts (section 7.4)
 
@@ -171,12 +171,13 @@ The refinery and the assembler are the station's factories. They run blueprints:
 
 These four limits decide what a station can run at full speed. They never destroy anything and never stop anything that is running. The rules are recorded in [ADR-0007](adr/0007-station-constraints.md).
 
-- Every building draws power and makes heat. A building that works draws and heats more: a factory while it runs a cycle (how much depends on the blueprint), the mining docks while a rig is out, and the reactor while it has water.
+- Every building draws power and makes heat. A building that works draws and heats more: a factory while it runs a cycle (how much depends on the blueprint), the mining docks while a rig is out (they draw more power with each rig out), and the reactor while it has water.
 - The reactor generates power and the radiators remove heat. When the station needs more power than it generates, or makes more heat than it removes, its factories run slower in proportion to the shortfall, down to a floor, so a factory always finishes its cycle. The larger of the two shortfalls sets the speed.
 - The speed of a cycle is fixed when it starts. A change of power or heat applies from the next cycle.
-- The reactor and life support burn water all the time. Without water the station keeps a baseline of power and its factories run at the floor, until water arrives again. Power never keeps the station from sending a rig to fetch it.
+- The reactor and life support burn water all the time. Without water the station keeps a baseline of power and its factories run at the floor, until water arrives again. Power never keeps the station from sending one rig to fetch it, though, while the launch check of decision D34 is on, it may refuse a dry station a second rig.
 - Storage capacity is a volume. When the station holds more than its capacity, nothing is lost, but factories wait and no new rig can leave. As soon as the station is back within capacity, the factories start again by themselves, even when it is the burning of water that brought it back.
 - The station screen shows power generation against demand, heat against cooling, water, and storage use against capacity, and a slow factory names its reason: low power, too hot, or no water.
+- The first values pace these limits for the first days of play: the radiators built in the first session cool one running factory, a second factory needs more radiators, one rig load of water keeps the reactor and life support running for about three hours, and storage at its first level holds about ten rig loads. The targets and the values that meet them are in `gameconfig/README.md`, and the balancing pass may replace them.
 
 ---
 

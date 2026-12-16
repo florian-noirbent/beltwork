@@ -80,6 +80,7 @@ describe('loadApiGameConfig', () => {
       delete docks.operational_rules
       // Without a rig the docks are no rig dock: a valid config gives them no active draw or heat.
       delete docks.power_rules.active_kw
+      delete docks.power_rules.active_kw_per_rig
       delete docks.power_rules.active_kw_scale_per_level
       delete docks.heat_rules.active_hps
       delete docks.heat_rules.active_hps_scale_per_level

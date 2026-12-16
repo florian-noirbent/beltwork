@@ -24,6 +24,8 @@ The API remains authoritative. The web app does not simulate game state on its o
 - Vite (dev/build)
 - Tailwind CSS utilities
 - `@beltwork/contracts` + Zod (API route contracts; every response is parsed, section 7.4)
+- `@beltwork/domain` (pure game rules the client shares with the API: the mining trip preview,
+  the return time of a rig and the mining rate of a launch, section 10)
 - Vitest + Testing Library (unit/component tests)
 
 Entry point:
@@ -313,14 +315,15 @@ rejected use `unvalidatedJsonResponse`; they call `captureContractErrorLog()` fi
 logged error out of the test output and to assert on it.
 
 `@beltwork/contracts` and `@beltwork/domain` export their TypeScript sources under the
-`@beltwork/source` condition. `vite.config.ts` resolves that condition first (`resolve.conditions`)
-for the dev server, the production build and Vitest, and `tsconfig.app.json` declares it in
-`customConditions` for the type checker. The web app therefore bundles the package sources and
-does not need the packages to be built first, which the web Docker image relies on. The type
-checker reads the domain sources, and the types of `@beltwork/game-config` that the domain
-imports, with the web settings, so these packages keep to the erasable syntax that
-`erasableSyntaxOnly` allows. The web app imports the domain for read-only maths only (ADR-0002):
-the market page prices trade lines with its hub pricing (section 7.6).
+`@beltwork/source` condition. `vite.config.ts` resolves that condition first
+(`resolve.conditions`) for the dev server, the production build and Vitest, and
+`tsconfig.app.json` declares it in `customConditions` for the type checker. The web app therefore
+bundles the package sources and does not need the packages to be built first, which the web
+Docker image relies on. The type checker reads those sources with the web app's options, so the
+packages use no syntax that `erasableSyntaxOnly` refuses, such as constructor parameter
+properties. The web app imports the domain for
+read-only maths only (ADR-0002): the mining panels preview a trip with its mining rules, and the
+market page prices trade lines with its hub pricing (section 7.6).
 
 ## 7.5 Catalog Feature (`features/catalog`)
 
@@ -452,7 +455,8 @@ This hook is the gameplay read-model orchestrator.
 Owns:
 
 - Station data: `inventory`, `buildings`, `buildableBuildings`, `playerStation` (also exposed as
-  `playerAnchor`), `miningRigCapacity`, `docksMiningRateUnitsPerMin`, `activeMiningOperations`,
+  `playerAnchor`), `miningRigCapacity`, `docksMiningRateUnitsPerMin`, `miningRig`,
+  `activeMiningOperations`,
   `stationStatus` (the constraint figures of the snapshot, `null` before the first one)
 - Map data: `mapSnapshot`, `mapEntities`, selection refs
 - Loading/error state for map/station actions: `inventoryError`, `mapError`, `isMapLoading`,
@@ -534,14 +538,21 @@ Core responsibilities:
   position is known, clamped to API `world_bounds`
 - Pointer and wheel interactions (pan/zoom/select/hover)
 - Canvas rendering using renderer registry + canvas utility functions
+- Scan range: the player's `scanArea` drawn as a disk around the station under the entities, and
+  a ring around every asteroid that is `inScanRange` (`drawScanArea` and `drawScanRangeMarkers` of
+  `pages/map/render/scanArea.ts`); the asteroid tooltip says whether it is in range
 - Mining overlays: each active mining operation drawn between the player station and its asteroid
   for `uiNowMs` (`drawMiningOperationOverlays`)
 - Right-side panel rendering via `AbstractPanel`; the asteroid panel scans, sends a rig when one
   is free, and recalls the player's operations on that asteroid. It disables the scan when the
-  map snapshot has no `scanArea` or the asteroid is not `inScanRange`, and the launch until the
-  asteroid is scanned, each with a line that says why, and names the cause when the API refuses
-  a scan (`scanner_required`, `out_of_range`) or a launch (`scan_required`, `storage_full`,
-  `insufficient_power`)
+  map snapshot has no `scanArea` or the asteroid is not `inScanRange`. It disables the launch
+  without built docks (`miningRig` is `null`), while every rig is out, until the asteroid is
+  scanned, and when the last scan found no units left, in that order, with a button label and a
+  line that say why. It names the cause when the API refuses a scan (`scanner_required`,
+  `out_of_range`) or a launch (`scan_required`, `asteroid_exhausted`, `storage_full`,
+  `insufficient_power`). For a scanned asteroid it previews the trip of a rig sent now
+  (`previewTripToAsteroid`, section 10): the haul per resource and the time of each part of the
+  trip
 
 ## 9.4 `StationHomePage`
 
@@ -565,8 +576,8 @@ Core responsibilities:
   cancelled construction, so the slot's entity becomes an empty slot and the panel becomes the
   empty slot's panel, with the cancelled type buildable again
 - Slot hover/select hit detection
-- Build, upgrade, cancel and mining recall action dispatch (the mining docks panel lists the active
-  operations)
+- Build, upgrade, cancel and mining recall action dispatch (the mining docks panel counts the
+  docked rigs and lists the active operations)
 - Right-side contextual panel rendering via station renderer registry
 
 ## 9.5 `JournalPage`
@@ -638,13 +649,27 @@ effect of a next level. They change units and words only: every figure is the AP
 in the mining docks panel and the asteroid panel. While the rig mines, it shows the units the
 asteroid had left just after the launch reserved its haul (`asteroidRemainingUnitsAtLaunch`),
 which mining does not lower, and always the mining rate its launch fixed
-(`miningRateUnitsPerMin`). Its progress maths (phase progress, live cargo, status label) lives
-in `components/mining/miningOperationProgress.ts`.
+(`miningRateUnitsPerMin`), when the current phase ends and when the rig is home, each as a
+countdown from `uiNowMs` and a clock time. Its progress maths (phase progress, live cargo, status
+label) lives in `components/mining/miningOperationProgress.ts`.
+
+`components/mining/miningTrip.ts` (roadmap item `P5-06`) holds the trip maths, read from
+`@beltwork/domain` so the client and the server compute them with the same functions:
+`operationHomeAtMs` maps an operation row to `miningOperationHomeAt`, the instant the rig is home
+if nothing recalls it; `previewTripToAsteroid` maps the station's rig (`miningRig`), the rate of
+`launchMiningRateUnitsPerMin`, the station's position and a scanned asteroid to
+`previewMiningTrip`, the haul the launch would reserve, its resources and the time of each part of
+the trip, or says why there is no preview (the inputs are unknown, or the last scan found no
+units left). The units are those of the player's last scan, so the preview is as current as that
+scan. `apps/api/src/routes/mining-preview.routes.test.ts` checks that a preview made from the
+station and map responses equals the launch. `components/formatDuration.ts` formats the trip's
+durations, and the factory panels' cycle times.
 
 `components/mining/miningRate.ts` holds `launchMiningRateUnitsPerMin`, the rate a rig sent now
 would get at an asteroid: the docks' rate of the station snapshot (`docksMiningRateUnitsPerMin`)
-times the asteroid's yield multiplier, rounded to the millionth as the server rounds it
-(roadmap item `P5-02`). The asteroid panel shows it under the yield multiplier of a scanned
+times the asteroid's yield multiplier, rounded to the millionth by `miningRateAtAsteroid` of
+`@beltwork/domain`, the function the launch applies to the same docks' rate (roadmap items
+`P5-02` and `P5-06`). The asteroid panel shows it under the yield multiplier of a scanned
 asteroid, so the player sees the rate the launch will store.
 
 `components/catalog/CatalogIcon.tsx` renders the icon of a catalog entry and replaces an icon that
@@ -849,6 +874,8 @@ Defined in `pages/map/render/mapCanvas.ts`:
 - `clampMapCameraOffset(...)` enforces world-bound camera limits
 - `drawBackgroundAndWorldBorder(...)` paints the world border rectangle
 - `drawEntity(...)` draws icon + selection ring
+- `drawScanArea(...)` and `drawScanRangeMarkers(...)` (`scanArea.ts`) draw the scan disk and the
+  rings of the asteroids in range
 - `findNearestEntityHit(...)` performs hit-test in world coordinates
 
 ## 13.3 Station Camera
@@ -925,7 +952,7 @@ installs a `ResizeObserver` the test can trigger, for camera and hit-testing tes
 Typical tests include:
 
 - Route/auth flow behavior (`App.test.tsx`)
-- Map canvas utility behavior (`mapCanvas.test.ts`)
+- Map canvas utility behavior (`mapCanvas.test.ts`, `scanArea.test.ts`)
 - Panel rendering contracts (map and station panel tests)
 - Station interaction behavior (`StationHomePage.test.tsx`)
 

@@ -28,8 +28,8 @@ import { buildTestServerWithServices } from '../test/testServer.js'
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
-/** Metals that fill storage at level 1 on their own: 75 000 * 800 cm3 = 60 000 000 cm3. */
-const METALS_FILLING_STORAGE = 75_000
+/** Metals that fill storage at level 1 on their own: 7 500 * 8 000 cm3 = 60 000 000 cm3. */
+const METALS_FILLING_STORAGE = 7_500
 
 type Pilot = { cookie: string; station: StationSnapshotResponse }
 
@@ -198,8 +198,9 @@ describe('storage capacity on a mining launch', () => {
       expect(operation?.quantity).toBe(300)
 
       const after = await inventoryOf(app, pilot)
-      // The reactor burns 0.05 water per second over the 1 260 seconds of the trip.
-      const burned = new Map([['water', 63]])
+      // The reactor burns 0.005 water per second over the 1 260 seconds of the trip, 6.3 units.
+      // The unit that has started to burn has left the inventory (ADR-0007, section 6), so 7.
+      const burned = new Map([['water', 7]])
       for (const [resourceKey, units] of cargo) {
         expect(after.get(resourceKey), resourceKey).toBe(
           (before.get(resourceKey) ?? 0) + units - (burned.get(resourceKey) ?? 0),

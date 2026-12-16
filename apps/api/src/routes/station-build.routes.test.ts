@@ -23,10 +23,10 @@ const LIFE_SUPPORT_COST = { metals: 35, conductors: 20, water: 80 }
 const LIFE_SUPPORT_DURATION_MS = 140_000
 const STARTING_KIT = { carbon_materials: 15, conductors: 25, metals: 50, water: 200 }
 /**
- * How long built life support takes to burn the 120 water the build leaves, at 0.03 units per
- * second (`operational_rules.consumes_per_sec`, ADR-0007, section 6): 4 000 seconds.
+ * How long built life support takes to burn the 120 water the build leaves, at 0.003 units per
+ * second (`operational_rules.consumes_per_sec`, ADR-0007, section 6): 40 000 seconds.
  */
-const LIFE_SUPPORT_DRY_AFTER_MS = 4_000_000
+const LIFE_SUPPORT_DRY_AFTER_MS = 40_000_000
 
 type Pilot = {
   app: FastifyInstance
@@ -207,7 +207,8 @@ describe('POST /v1/station/buildings', () => {
         },
       ])
       // The construction's wake is used. The next change is the instant life support runs dry,
-      // which the snapshot names; the burn is quiet (roadmap item P3-08), so no wake waits for it.
+      // which the snapshot names; the burn is quiet (roadmap item P3-08) and the instant lies
+      // within the wake look-ahead (`wakeWindowEnd`), so no wake waits for it.
       expect(station.next_change_at).toBe(
         new Date(finishAt.getTime() + LIFE_SUPPORT_DRY_AFTER_MS).toISOString(),
       )

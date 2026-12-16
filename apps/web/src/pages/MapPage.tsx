@@ -11,6 +11,7 @@ import {
   findNearestEntityHit,
   type CameraState,
 } from './map/render/mapCanvas'
+import { drawScanArea, drawScanRangeMarkers } from './map/render/scanArea'
 import { useCanvasCamera, type CameraOffset, type CanvasSize } from './render/useCanvasCamera'
 
 const MIN_SCALE = 0.1
@@ -133,6 +134,8 @@ export function MapPage() {
       camera,
       mapSnapshot.worldBounds,
     )
+    drawScanArea(context, camera, mapSnapshot.scanArea)
+    drawScanRangeMarkers(context, camera, mapSnapshot.asteroids)
 
     for (const entity of mapEntities) {
       drawEntity(
@@ -160,6 +163,8 @@ export function MapPage() {
     canvasSize,
     imageVersion,
     mapEntities,
+    mapSnapshot.asteroids,
+    mapSnapshot.scanArea,
     mapSnapshot.worldBounds,
     offset,
     playerAnchor,

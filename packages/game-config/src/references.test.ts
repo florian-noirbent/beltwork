@@ -33,6 +33,7 @@ import {
   MAX_HUB_EXCLUSION_SHARE,
   REFERENCE_RULES,
   scanRangeGrows,
+  statIncreaseCostsArePaid,
   startupBuildingPrerequisitesMet,
   startupBuildingsExist,
   stationScanGuaranteeFits,
@@ -193,6 +194,19 @@ describe(buildingResourcesExist.name, () => {
       ),
     ).toEqual([
       `buildings.json at buildings[2].level_extra_costs[1].cost.hull_plates: unknown resource "hull_plates" (not defined in resources.json; known: ${KNOWN_RESOURCES})`,
+    ])
+  })
+
+  it('reports unknown resources in stat increase costs', () => {
+    expect(
+      issuesAfter(buildingResourcesExist, (config) =>
+        setAt(config, ['buildings', 'buildings', 6, 'stat_increase_costs', 0, 'cost'], {
+          rig_kits: 1,
+          drill_heads: 2,
+        }),
+      ),
+    ).toEqual([
+      `buildings.json at buildings[6].stat_increase_costs[0].cost.drill_heads: unknown resource "drill_heads" (not defined in resources.json; known: ${KNOWN_RESOURCES})`,
     ])
   })
 })
@@ -406,6 +420,8 @@ describe(buildingPowerKeysMatchRole.name, () => {
         setAt(config, ['buildings', 'buildings', 4, 'power_rules', 'active_kw'], 24)
         deleteAt(config, ['buildings', 'buildings', 5, 'power_rules', 'active_kw_scale_per_level'])
         deleteAt(config, ['buildings', 'buildings', 6, 'power_rules', 'active_kw'])
+        deleteAt(config, ['buildings', 'buildings', 6, 'power_rules', 'active_kw_per_rig'])
+        setAt(config, ['buildings', 'buildings', 7, 'power_rules', 'active_kw_per_rig'], 2)
       }),
     ).toEqual([
       'buildings.json at buildings[0].power_rules.active_kw: a generator has no active_kw (ADR-0007, section 11)',
@@ -413,6 +429,8 @@ describe(buildingPowerKeysMatchRole.name, () => {
       'buildings.json at buildings[4].power_rules.active_kw: a factory has no active_kw (ADR-0007, section 11)',
       'buildings.json at buildings[5].power_rules.active_kw_scale_per_level: a factory needs active_kw_scale_per_level (ADR-0007, section 11)',
       'buildings.json at buildings[6].power_rules.active_kw: a rig_dock needs active_kw (ADR-0007, section 11)',
+      'buildings.json at buildings[6].power_rules.active_kw_per_rig: a rig_dock needs active_kw_per_rig (ADR-0007, section 11)',
+      'buildings.json at buildings[7].power_rules.active_kw_per_rig: a building without a power role has no active_kw_per_rig (ADR-0007, section 11)',
     ])
   })
 
@@ -510,8 +528,15 @@ describe(generatorsConsumeAboveBaseline.name, () => {
 
 describe(launchBaselineCoversEssentialDemand.name, () => {
   it('computes the essential demand of ADR-0007, section 10, from the real config', () => {
-    // 2 + 6 + 4 + 3 + 3 + 0 kW of idle draw, and the docks at level 10: round(18 000 * 1.11^9) W.
-    expect(largestEssentialDemandWatts(readRealConfig())).toBe(18_000 + 46_045)
+    // 2 + 6 + 4 + 3 + 3 + 0 kW of idle draw, and the docks at level 10 with one rig away:
+    // round((18 + 6) * 1.11^9 * 1000) W.
+    expect(largestEssentialDemandWatts(readRealConfig())).toBe(18_000 + 61_393)
+  })
+
+  it('counts the draw of the one rig away (P5-07)', () => {
+    const config = readRealConfig()
+    setAt(config, ['buildings', 'buildings', 6, 'power_rules', 'active_kw_per_rig'], 0)
+    expect(largestEssentialDemandWatts(config)).toBe(18_000 + 46_045)
   })
 
   it('counts a rig dock whose draw falls with the level at level 1, where it draws most', () => {
@@ -522,20 +547,20 @@ describe(launchBaselineCoversEssentialDemand.name, () => {
       ['buildings', 'buildings', docks, 'power_rules', 'active_kw_scale_per_level'],
       0.9,
     )
-    expect(largestEssentialDemandWatts(config)).toBe(18_000 + 18_000)
+    expect(largestEssentialDemandWatts(config)).toBe(18_000 + 24_000)
   })
 
   it('reports a baseline below the essential demand, and accepts one equal to it', () => {
     expect(
       issuesAfter(launchBaselineCoversEssentialDemand, (config) =>
-        setAt(config, ['buildings', 'buildings', 0, 'operational_rules', 'dry_power_kw'], 64.044),
+        setAt(config, ['buildings', 'buildings', 0, 'operational_rules', 'dry_power_kw'], 79.392),
       ),
     ).toEqual([
-      'buildings.json at buildings[0].operational_rules.dry_power_kw: is 64044 W, below the 64045 W that the buildings other than the factories draw with a rig away and each rig dock at the level of its largest draw, while station_constraints.launch_power_check is true (ADR-0007, section 10)',
+      'buildings.json at buildings[0].operational_rules.dry_power_kw: is 79392 W, below the 79393 W that the buildings other than the factories draw with a rig away and each rig dock at the level of its largest draw, while station_constraints.launch_power_check is true (ADR-0007, section 10)',
     ])
     expect(
       issuesAfter(launchBaselineCoversEssentialDemand, (config) =>
-        setAt(config, ['buildings', 'buildings', 0, 'operational_rules', 'dry_power_kw'], 64.045),
+        setAt(config, ['buildings', 'buildings', 0, 'operational_rules', 'dry_power_kw'], 79.393),
       ),
     ).toEqual([])
   })
@@ -567,6 +592,32 @@ describe(blueprintBuildingsScaleSpeed.name, () => {
 function tradeDockIndex(config: GameConfig): number {
   return config.buildings.buildings.findIndex((building) => building.id === 'trade_dock')
 }
+
+describe(statIncreaseCostsArePaid.name, () => {
+  it('reports a stat that never rises up to max_level, and accepts one that rises once', () => {
+    // max_active_rigs adds 1 every 2 levels: it first rises at level 3.
+    expect(
+      issuesAfter(statIncreaseCostsArePaid, (config) =>
+        setAt(config, ['buildings', 'buildings', 6, 'max_level'], 2),
+      ),
+    ).toEqual([
+      'buildings.json at buildings[6].stat_increase_costs[0].stat: max_active_rigs never rises from level 1 to max_level 2, so no level would pay this cost',
+    ])
+    expect(
+      issuesAfter(statIncreaseCostsArePaid, (config) =>
+        setAt(config, ['buildings', 'buildings', 6, 'max_level'], 3),
+      ),
+    ).toEqual([])
+  })
+
+  it('leaves a stat that the building does not scale to the buildings schema', () => {
+    expect(
+      issuesAfter(statIncreaseCostsArePaid, (config) =>
+        setAt(config, ['buildings', 'buildings', 6, 'stat_increase_costs', 0, 'stat'], 'speed'),
+      ),
+    ).toEqual([])
+  })
+})
 
 describe(buildingCostsHoldNoCredits.name, () => {
   it('reports a building cost that names credits', () => {

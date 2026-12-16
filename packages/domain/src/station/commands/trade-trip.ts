@@ -9,8 +9,8 @@ import {
 import {
   tradeTripCargoHome,
   tradeTripCommitCredits,
-  type TradeTrip,
-  type TradeTripLine,
+  type HubTradeTrip,
+  type HubTradeTripLine,
   type TripQuote,
 } from '../../hub/trip.js'
 import { travelDurationMs } from '../../mining/durations.js'
@@ -88,7 +88,7 @@ export type TradeTripCommitResult =
       /** The station with the trip added, the goods sold taken and the credits moved. */
       readonly state: StationState
       /** The new trip, `outbound`. */
-      readonly trip: TradeTrip
+      readonly trip: HubTradeTrip
     }
   | { readonly ok: false; readonly refusal: TradeTripCommitRefusal }
 
@@ -179,7 +179,7 @@ export function commitTradeTrip(
   if (stationRefusal !== null) {
     return { ok: false, refusal: stationRefusal }
   }
-  const lines = order.quote.lines.map((line): TradeTripLine => ({
+  const lines = order.quote.lines.map((line): HubTradeTripLine => ({
     resourceId: line.resourceId,
     side: line.side,
     quantity: line.quantity,
@@ -197,8 +197,9 @@ export function commitTradeTrip(
     }
   }
 
-  const trip: TradeTrip = {
+  const trip: HubTradeTrip = {
     id: order.id,
+    destination: 'hub',
     hubId: order.hubId,
     launchedAt: at,
     arriveAt: at + order.legMs,

@@ -22,11 +22,12 @@ import type {
 } from '../application/ports/ledger.js'
 import type { Tx } from '../db/client.js'
 import { lockLedgerAccountRows } from '../db/row-locks.js'
-import { accounts, ledgerEntries } from '../db/schema.js'
+import { accounts, contracts, ledgerEntries } from '../db/schema.js'
 
 /**
  * Drizzle adapter of the ledger ports (`application/ports/ledger.ts`) over `accounts` and
- * `ledger_entries` (ADR-0008). It is stateless, so one instance serves every request.
+ * `ledger_entries` (ADR-0008), which reads `contracts` only to find the issuer of a contract
+ * (`findContractAccountIds`). It is stateless, so one instance serves every request.
  *
  * `post` is the only code that writes `ledger_entries` or changes a balance. It writes both in the
  * caller's transaction, so at every committed instant every balance equals the sum of its
@@ -101,6 +102,21 @@ export class DrizzleLedger implements Ledger<Tx>, LedgerQueries<Tx> {
       .where(and(eq(accounts.kind, 'hub'), eq(accounts.hubId, hubId)))
       .limit(1)
     return row?.id ?? null
+  }
+
+  async findContractAccountIds(
+    tx: Tx,
+    contractIds: readonly string[],
+  ): Promise<ReadonlyMap<string, string>> {
+    if (contractIds.length === 0) {
+      return new Map()
+    }
+    const rows = await tx
+      .select({ contractId: contracts.id, accountId: accounts.id })
+      .from(contracts)
+      .innerJoin(accounts, and(eq(accounts.kind, 'contract'), eq(accounts.hubId, contracts.hubId)))
+      .where(inArray(contracts.id, [...contractIds]))
+    return new Map(rows.map((row) => [row.contractId, row.accountId]))
   }
 
   async findTreasuryAccountId(tx: Tx): Promise<string | null> {

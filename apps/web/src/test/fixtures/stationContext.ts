@@ -45,6 +45,7 @@ export function buildStationContextValue(
     buildableBuildings: [],
     miningRigCapacity: 1,
     docksMiningRateUnitsPerMin: 60,
+    miningRig: { cargoUnits: 600, moveSpeedUnitsPerMin: 300 },
     activeMiningOperations: [],
     stationStatus: null,
     uiNowMs: Date.now(),

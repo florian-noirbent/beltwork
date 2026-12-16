@@ -33,6 +33,23 @@ describe('entityRenderers', () => {
 
     expect(result.getByText('Icy Rare Body')).toBeInTheDocument()
     expect(result.getByText('X: 1 | Y: 2')).toBeInTheDocument()
+    expect(result.getByText('Within scan range')).toBeInTheDocument()
+  })
+
+  it('says in the tooltip when an asteroid is beyond the scan range', () => {
+    const result = render(
+      <div>
+        {entityRenderers.asteroid.renderTooltip({
+          id: 'ast-3',
+          x: 9000,
+          y: 9000,
+          isScanned: false,
+          inScanRange: false,
+        })}
+      </div>,
+    )
+
+    expect(result.getByText('Beyond scan range')).toBeInTheDocument()
   })
 
   it('provides draw and hit configuration for each entity renderer', () => {

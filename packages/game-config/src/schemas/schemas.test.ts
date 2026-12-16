@@ -399,6 +399,54 @@ describe('buildingsConfigSchema', () => {
     ])
   })
 
+  it('accepts a building without stat_increase_costs, and the rig kits of the mining docks', () => {
+    const file = realFile('buildings')
+    expect(getAt(file, ['buildings', 6, 'stat_increase_costs'])).toEqual([
+      { stat: 'max_active_rigs', cost: { rig_kits: 4 }, cost_multiplier_per_increase: 1.5 },
+    ])
+    deleteAt(file, ['buildings', 6, 'stat_increase_costs'])
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([])
+  })
+
+  it('refuses a stat increase cost that is empty, fractional, shrinking or with an unknown key', () => {
+    const file = realFile('buildings')
+    setAt(
+      file,
+      ['buildings', 6, 'stat_increase_costs'],
+      [
+        { stat: 'max_active_rigs', cost: {}, cost_multiplier_per_increase: 1 },
+        { stat: 'max_active_rigs', cost: { rig_kits: 1.5 }, cost_multiplier_per_increase: 0.9 },
+        { stat: 'max_active_rigs', cost: { rig_kits: 1 }, cost_multiplier_per_increase: 1, x: 1 },
+      ],
+    )
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([
+      'buildings[6].stat_increase_costs[0].cost: must name at least one resource',
+      'buildings[6].stat_increase_costs[1].cost.rig_kits: Invalid input: expected int, received number',
+      'buildings[6].stat_increase_costs[1].cost_multiplier_per_increase: Too small: expected number to be >=1',
+      'buildings[6].stat_increase_costs[2]: Unrecognized key: "x"',
+    ])
+  })
+
+  it('refuses a stat increase cost on a stat that its building does not scale', () => {
+    const file = realFile('buildings')
+    setAt(
+      file,
+      ['buildings', 0, 'stat_increase_costs'],
+      [{ stat: 'max_active_rigs', cost: { rig_kits: 1 }, cost_multiplier_per_increase: 1 }],
+    )
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([
+      'buildings[0].stat_increase_costs[0].stat: max_active_rigs is not in the level_scaling of fusion_reactor, so no level would pay this cost',
+    ])
+  })
+
+  it('refuses a negative draw per rig', () => {
+    const file = realFile('buildings')
+    setAt(file, ['buildings', 6, 'power_rules', 'active_kw_per_rig'], -1)
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([
+      'buildings[6].power_rules.active_kw_per_rig: Too small: expected number to be >=0',
+    ])
+  })
+
   it('rejects an invalid rig', () => {
     const file = realFile('buildings')
     expect(getAt(file, ['buildings', 6, 'id'])).toBe('mining_docks')

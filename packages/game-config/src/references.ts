@@ -206,9 +206,10 @@ export const asteroidCompositionResourcesExist: ReferenceRule = {
 
 /**
  * Every resource map that a level of a building can cost, with its issue path: the
- * `base_build_cost` of level 1, which `upgrade_curve` scales for every level, and the `cost` of
- * each `level_extra_costs` entry, which the levels from its `from_level` add (roadmap item
- * `P3-09`).
+ * `base_build_cost` of level 1, which `upgrade_curve` scales for every level, the `cost` of each
+ * `level_extra_costs` entry, which the levels from its `from_level` add (roadmap item `P3-09`), and
+ * the `cost` of each `stat_increase_costs` entry, which the levels at which its stat rises add
+ * (roadmap item `P5-07`).
  *
  * @param building A building of `buildings.json`.
  * @param index Its index in `buildings`.
@@ -223,6 +224,10 @@ function buildingCostMaps(
     ...(building.level_extra_costs ?? []).map((extraCost, extraIndex) => ({
       path: ['buildings', index, 'level_extra_costs', extraIndex, 'cost'],
       cost: extraCost.cost,
+    })),
+    ...(building.stat_increase_costs ?? []).map((increaseCost, increaseIndex) => ({
+      path: ['buildings', index, 'stat_increase_costs', increaseIndex, 'cost'],
+      cost: increaseCost.cost,
     })),
   ]
 }
@@ -522,7 +527,7 @@ function wholeWatts(kilowatts: number): number {
 export const buildingPowerKeysMatchRole: ReferenceRule = {
   name: 'building-power-keys-match-role',
   description:
-    'Every building has at most one power role and exactly the power keys of that role: a factory has active_kw_scale_per_level and no active_kw, a rig dock has both, and a generator or any other building has neither; only a generator has dry_power_kw.',
+    'Every building has at most one power role and exactly the power keys of that role: a factory has active_kw_scale_per_level and no active_kw, a rig dock has both and active_kw_per_rig, and a generator or any other building has none of them; only a generator has dry_power_kw.',
   check(config) {
     const roles = buildingPowerRoles(config)
     return config.buildings.buildings.flatMap((building, index): GameConfigIssue[] => {
@@ -541,10 +546,11 @@ export const buildingPowerKeysMatchRole: ReferenceRule = {
       const roleName = role === 'none' ? 'a building without a power role' : `a ${role}`
       const expected = {
         active_kw: role === 'rig_dock',
+        active_kw_per_rig: role === 'rig_dock',
         active_kw_scale_per_level: role === 'rig_dock' || role === 'factory',
       }
       const issues: GameConfigIssue[] = []
-      for (const key of ['active_kw', 'active_kw_scale_per_level'] as const) {
+      for (const key of ['active_kw', 'active_kw_per_rig', 'active_kw_scale_per_level'] as const) {
         const present = building.power_rules[key] !== undefined
         if (present !== expected[key]) {
           issues.push({
@@ -646,9 +652,9 @@ export const generatorsConsumeAboveBaseline: ReferenceRule = {
 /**
  * The largest essential demand that one rig away can cause, in whole watts (ADR-0007, section 10):
  * the idle draw of every building that is neither a factory nor a rig dock, plus the active draw of
- * every rig dock at the level at which it draws most: its maximum level, or level 1 when its scale
- * per level is below 1. Each building's draw is rounded to whole watts on its own, as the domain
- * rounds it.
+ * every rig dock with one rig away (`active_kw + active_kw_per_rig`, roadmap item `P5-07`) at the
+ * level at which it draws most: its maximum level, or level 1 when its scale per level is below 1.
+ * Each building's draw is rounded to whole watts on its own, as the domain rounds it.
  *
  * @param config A schema-valid config.
  * @returns Whole watts.
@@ -660,11 +666,13 @@ export function largestEssentialDemandWatts(config: GameConfig): number {
     if (buildingRoles.includes('factory')) {
       return sum
     }
-    const { idle_kw, active_kw, active_kw_scale_per_level } = building.power_rules
+    const { idle_kw, active_kw, active_kw_per_rig, active_kw_scale_per_level } =
+      building.power_rules
     if (buildingRoles.includes('rig_dock')) {
       // The draw is monotonic in the level, so it is largest at level 1 or at the maximum level.
       const scale = Math.max(1, (active_kw_scale_per_level ?? 1) ** (building.max_level - 1))
-      return sum + wholeWatts((active_kw ?? 0) * scale)
+      const oneRigAwayKw = (active_kw ?? 0) + (active_kw_per_rig ?? 0)
+      return sum + wholeWatts(oneRigAwayKw * scale)
     }
     return sum + wholeWatts(idle_kw)
   }, 0)
@@ -757,6 +765,35 @@ export const factoryLevelsWithinGate: ReferenceRule = {
             },
           ]
         : [],
+    )
+  },
+}
+
+export const statIncreaseCostsArePaid: ReferenceRule = {
+  name: 'stat-increase-costs-are-paid',
+  description:
+    'The stat of every stat_increase_costs entry rises at some level of its building from 2 to max_level, so some level pays the cost.',
+  check(config) {
+    return config.buildings.buildings.flatMap((building, index): GameConfigIssue[] =>
+      (building.stat_increase_costs ?? []).flatMap((increaseCost, increaseIndex) => {
+        const scaling = building.level_scaling.find((entry) => entry.stat === increaseCost.stat)
+        if (scaling === undefined) {
+          // The buildings schema reports a stat that the building does not scale.
+          return []
+        }
+        // Every form of level_scaling is monotonic, so the stat rises at some level exactly when
+        // it is larger at max_level than at level 1.
+        if (statAtLevel(scaling, building.max_level) > scaling.base) {
+          return []
+        }
+        return [
+          {
+            file: FILE.buildings,
+            path: ['buildings', index, 'stat_increase_costs', increaseIndex, 'stat'],
+            message: `${increaseCost.stat} never rises from level 1 to max_level ${String(building.max_level)}, so no level would pay this cost`,
+          },
+        ]
+      }),
     )
   },
 }
@@ -1374,6 +1411,7 @@ export const REFERENCE_RULES: readonly ReferenceRule[] = [
   generatorsConsumeAboveBaseline,
   launchBaselineCoversEssentialDemand,
   factoryLevelsWithinGate,
+  statIncreaseCostsArePaid,
   buildingCostsHoldNoCredits,
   tradeDockDefined,
   tradeDockScalesItsStats,

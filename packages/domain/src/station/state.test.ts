@@ -4,11 +4,21 @@ import { expectDomainError } from '../test-support/expect-domain-error.js'
 import { blockedJob } from '../test-support/factory-jobs.js'
 import { rigsAwayOperations } from '../test-support/mining-operations.js'
 import {
+  deliveryTrip,
+  EXAMPLE_DELIVERY_LINES,
+  EXAMPLE_DELIVERY_REWARD_CREDITS,
   EXAMPLE_TRIP_LINES,
   EXAMPLE_TRIP_TRANSIT_CREDITS,
   tradeTrip,
 } from '../test-support/trade-trips.js'
-import type { TradeTrip, TradeTripLine } from '../hub/trip.js'
+import type {
+  DeliveryTrip,
+  DeliveryTripLine,
+  HubTradeTrip,
+  HubTradeTripLine,
+  TradeTrip,
+  TradeTripLine,
+} from '../hub/trip.js'
 import {
   assertStationState,
   findBuiltStationBuilding,
@@ -75,10 +85,10 @@ function withRefinery(changes: Partial<StationBuildingState>): StationState {
 }
 
 /** An outbound trip of the fixture, launched before its `lastSimulatedAt` and arriving after it. */
-const outbound: TradeTrip = tradeTrip({ id: 'trip-1', launchedAt: 100, legMs: 900 })
+const outbound: HubTradeTrip = tradeTrip({ id: 'trip-1', launchedAt: 100, legMs: 900 })
 
 /** The fixture with one trip and transit credits that cover its release. */
-function withTrip(changes: Partial<TradeTrip>): StationState {
+function withTrip(changes: Partial<HubTradeTrip>): StationState {
   return withState({
     tradeTrips: [{ ...outbound, ...changes }],
     transitCredits: EXAMPLE_TRIP_TRANSIT_CREDITS,
@@ -86,9 +96,31 @@ function withTrip(changes: Partial<TradeTrip>): StationState {
 }
 
 /** The fixture's trip with its first line replaced. */
-function withTripLine(changes: Partial<TradeTripLine>): StationState {
-  const [first, ...others] = EXAMPLE_TRIP_LINES as [TradeTripLine, ...TradeTripLine[]]
+function withTripLine(changes: Partial<HubTradeTripLine>): StationState {
+  const [first, ...others] = EXAMPLE_TRIP_LINES as [HubTradeTripLine, ...HubTradeTripLine[]]
   return withTrip({ lines: [{ ...first, ...changes }, ...others] })
+}
+
+/** An outbound delivery trip of the fixture, whose return leg is shorter than its outbound leg. */
+const delivery: DeliveryTrip = deliveryTrip({
+  id: 'trip-2',
+  launchedAt: 100,
+  outMs: 900,
+  backMs: 300,
+})
+
+/** The fixture with one delivery trip and transit credits that cover its reward. */
+function withDelivery(changes: Partial<DeliveryTrip>): StationState {
+  return withState({
+    tradeTrips: [{ ...delivery, ...changes }],
+    transitCredits: EXAMPLE_DELIVERY_REWARD_CREDITS,
+  })
+}
+
+/** The fixture's delivery trip with its first line replaced. */
+function withDeliveryLine(changes: Partial<DeliveryTripLine>): StationState {
+  const [first, ...others] = EXAMPLE_DELIVERY_LINES as [DeliveryTripLine, ...DeliveryTripLine[]]
+  return withDelivery({ lines: [{ ...first, ...changes }, ...others] })
 }
 
 /** The refinery of the fixture under construction: level 0 with its timer running. */
@@ -200,6 +232,19 @@ describe('assertStationState', () => {
     ).not.toThrow()
   })
 
+  it('accepts a delivery trip whose two legs differ, beside a trip to a hub', () => {
+    expect(() => assertStationState(withDelivery({}))).not.toThrow()
+    expect(() => assertStationState(withDelivery({ returnAt: 5_000 }))).not.toThrow()
+    expect(() =>
+      assertStationState(
+        withState({
+          tradeTrips: [outbound, delivery],
+          transitCredits: EXAMPLE_TRIP_TRANSIT_CREDITS + EXAMPLE_DELIVERY_REWARD_CREDITS,
+        }),
+      ),
+    ).not.toThrow()
+  })
+
   it.each([
     ['a fractional lastSimulatedAt', withState({ lastSimulatedAt: 1.5 })],
     ['an unsafe lastSimulatedAt', withState({ lastSimulatedAt: Number.MAX_SAFE_INTEGER + 1 })],
@@ -256,7 +301,7 @@ describe('assertStationState', () => {
       'a trip with two lines of one commodity',
       withTrip({ lines: [...EXAMPLE_TRIP_LINES, { ...EXAMPLE_TRIP_LINES[1]!, side: 'sale' }] }),
     ],
-    ['an unknown side', withTripLine({ side: 'gift' as TradeTripLine['side'] })],
+    ['an unknown side', withTripLine({ side: 'gift' as HubTradeTripLine['side'] })],
     ['a line of zero units', withTripLine({ quantity: 0 })],
     ['a fractional line quantity', withTripLine({ quantity: 1.5 })],
     ['a negative line total', withTripLine({ totalCredits: -1, commissionCredits: 0 })],
@@ -265,6 +310,39 @@ describe('assertStationState', () => {
     [
       'a purchase with a commission',
       withTrip({ lines: [{ ...EXAMPLE_TRIP_LINES[1]!, commissionCredits: 1 }] }),
+    ],
+    [
+      'a transit balance below the reward of an outbound delivery trip',
+      withState({ tradeTrips: [delivery], transitCredits: EXAMPLE_DELIVERY_REWARD_CREDITS - 1 }),
+    ],
+    ['a delivery trip home before it meets the cycler', withDelivery({ returnAt: 999 })],
+    ['a delivery trip that meets the cycler before it leaves', withDelivery({ arriveAt: 99 })],
+    ['a delivery trip without a contract week', withDelivery({ contractWeekId: '' })],
+    [
+      'a delivery trip with a meeting point that is not finite',
+      withDelivery({ meetingPoint: { x: Number.NaN, y: 0 } }),
+    ],
+    ['a delivery line without a contract', withDeliveryLine({ contractId: '' })],
+    ['a delivery line with a commission', withDeliveryLine({ commissionCredits: 1 })],
+    [
+      'a delivery trip with two lines for one contract',
+      withDeliveryLine({ contractId: EXAMPLE_DELIVERY_LINES[1]!.contractId }),
+    ],
+    [
+      'a sale line on a delivery trip',
+      withDelivery({
+        lines: [
+          ...EXAMPLE_DELIVERY_LINES,
+          EXAMPLE_TRIP_LINES[0] as TradeTripLine as DeliveryTripLine,
+        ],
+      }),
+    ],
+    [
+      'a delivery line on a trip to a hub',
+      withTrip({
+        lines: [EXAMPLE_DELIVERY_LINES[0] as TradeTripLine as HubTradeTripLine],
+        phase: 'outbound',
+      }),
     ],
     [
       'a remainder of a resource without a row',

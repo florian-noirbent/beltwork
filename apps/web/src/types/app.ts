@@ -224,6 +224,16 @@ export type ActiveMiningOperationRow = {
   asteroidRemainingUnitsAtLaunch: number | null
   /** Units the rig mines in one minute, fixed at launch (roadmap item `P5-02`). */
   miningRateUnitsPerMin: number
+  /** One-way flight time between the station and the asteroid, fixed at launch, in milliseconds. */
+  travelMs: number
+}
+
+/** The rig of the station's mining docks: what it carries and how fast it flies. */
+export type MiningRigRow = {
+  /** Units the rig carries at most. */
+  cargoUnits: number
+  /** Flight speed in map units per minute. */
+  moveSpeedUnitsPerMin: number
 }
 
 /**
@@ -306,6 +316,8 @@ export type StationSnapshot = {
    * without built mining docks (`launchMiningRateUnitsPerMin` adds the yield multiplier).
    */
   docksMiningRateUnitsPerMin: number | null
+  /** The rig the docks send out, or `null` without built mining docks. */
+  miningRig: MiningRigRow | null
   activeMiningOperations: ActiveMiningOperationRow[]
   /** The station's constraint figures. */
   status: StationStatusRow

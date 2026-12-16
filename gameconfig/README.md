@@ -38,9 +38,11 @@ Validation runs in two steps:
    `consumes_per_sec` rate a whole number of thousandths of a unit, every power and heat value
    zero or more, `station_constraints.efficiency_floor` a whole number of thousandths above 0
    and at most 1, every `level_extra_costs[].from_level` from 2 to its building's `max_level`,
-   and the contract values of `contracts.json`).
+   every `stat_increase_costs[].stat` a stat of its building's own `level_scaling`, and the
+   contract values of `contracts.json`).
 2. Cross-file references, once every schema passes:
-   - starting inventory, build costs, extra level costs, upkeep, blueprint inputs and outputs,
+   - starting inventory, build costs, extra level costs, stat increase costs, upkeep, blueprint
+     inputs and outputs,
      and asteroid compositions name resources from `resources.json`;
    - startup buildings name buildings from `buildings.json`, at a level each can reach, and meet
      the prerequisites of each other at their levels;
@@ -55,7 +57,8 @@ Validation runs in two steps:
    - each building has at most one power role and the power keys of that role only (ADR-0007,
      section 11): a factory
      (a building that runs a blueprint) has `power_rules.active_kw_scale_per_level` and no
-     `active_kw`, the rig dock (a building with `operational_rules.rig`) has both, a generator (a
+     `active_kw`, the rig dock (a building with `operational_rules.rig`) has both and
+     `active_kw_per_rig` (roadmap item `P5-07`), a generator (a
      building that scales `power_generation_stat`) has neither, consumes something and has
      `operational_rules.dry_power_kw`, and any other building has neither and no `dry_power_kw`;
    - each building has the heat keys of its role only: a factory has
@@ -66,16 +69,20 @@ Validation runs in two steps:
    - while `station_constraints.launch_power_check` is true, the `dry_power_kw` of every generator
      is at least the largest essential demand that one rig away can cause (ADR-0007, section 10):
      the idle draw of every building that is not a factory or a rig dock, plus the active draw of
-     each rig dock at its `max_level` (at level 1 when its scale per level is below 1). With the
-     current config that is 64 045 W against 80 000 W. While the check is false, the bound is not
+     each rig dock with one rig away (`active_kw + active_kw_per_rig`) at its `max_level` (at
+     level 1 when its scale per level is below 1). With the current config that is 79 393 W
+     against 80 000 W. While the check is false, the bound is not
      checked;
    - the `max_level` of every factory is at most the largest level that the life support gate
      allows: the stat that `station_constraints.factory_gate_stat` names, at the maximum level of
      life support and rounded down, so every factory level can be reached (10 against 10 today);
    - no resource is named `credits` and no building cost names it: buildings and upgrades cost
      resources and time, never credits (decision D8, ADR-0008). A level costs the resources of
-     level 1 and those of the extra level costs it has reached, so the check reads
-     `base_build_cost` and every `level_extra_costs[].cost`;
+     level 1, those of the extra level costs it has reached and those of the stat increase costs
+     of the stats it raises, so the check reads `base_build_cost`, every `level_extra_costs[].cost`
+     and every `stat_increase_costs[].cost`;
+   - the stat of every `stat_increase_costs` entry rises at some level of its building from 2 to
+     `max_level`, so some level pays the cost (roadmap item `P5-07`);
    - exactly one building has `operational_rules.freighter`: the Trade Dock
      ([ADR-0009](../docs/adr/0009-hub-markets.md), section 7);
    - the Trade Dock, and no other building, scales the two stats that `hubs.json` names:
@@ -114,7 +121,9 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
 
 - `resources[]`: `id`, `name`, `icon`, `icon_visual_description`, `tags` (`raw`, `component`,
   `advanced_component`), `base_mass_kg`, `base_volume_m3` (the room one unit takes in storage, a
-  whole number of cubic centimetres written in m3, such as `0.0007` for 700 cm3),
+  whole number of cubic centimetres written in m3, such as `0.007` for 7 000 cm3; the constraint
+  pass, roadmap item `P4-08`, set them at 7 to 40 litres a unit, see "Pacing targets of the station
+  constraints" below),
   `base_value_credits` (reference value of one unit, in whole credits, at least 100 so that the
   cheapest unit is worth about 100 credits and the rounding of the price of a trade line, at most
   one credit, is at most one percent of the reference value of one unit; the base prices of
@@ -171,14 +180,25 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
     make every resource of an extra cost, and the inputs of its blueprint in turn, before any
     building level it needs on the way asks for it: the assembler makes `station_parts` from
     level 2, which needs life support and the refinery at level 2 only, and the refinery makes
-    the inputs by level 2. The domain computes
+    the inputs by level 2. Optional `stat_increase_costs[]` (roadmap item `P5-07`) adds resources
+    that only the levels at which a stat rises need: each entry has `stat` (a stat of the
+    building's own `level_scaling` that rises at some level up to `max_level`), `cost` (resource
+    id to whole units, at least one resource, never credits) and `cost_multiplier_per_increase`
+    (at least 1). The `k`-th level from 2 on at which the stat is larger than at the level below
+    adds `cost * cost_multiplier_per_increase ^ (k - 1)` per resource, rounded up to a whole unit;
+    every other level adds nothing for it, so a level may cost less of that resource than the
+    level below. Today the mining docks pay 4 `rig_kits` at level 3, the first level that adds a
+    rig slot (`max_active_rigs`), growing by 1.5 per slot, so 6, 9 and 14 at levels 5, 7 and 9;
+    the assembler makes `rig_kits` from level 1. These are working values for `P7-12`, and the
+    same API test covers them. The domain computes
     these values (`packages/domain/src/construction/`). The build route takes the cost and the time
     of level 1 and the upgrade route those of the next level; both check the prerequisites, and
     the upgrade route also `max_level` and, for a factory, the life support gate. The station snapshot shows them for every building the
     station can build and for the next level of every building it has;
   - power: `power_rules`, with `idle_kw` (the draw of the building while it is idle, zero or more)
     on every building, `active_kw_scale_per_level` on the factories and the rig dock, and
-    `active_kw` on the rig dock only. Used by the power rules of the domain, as "Power, heat,
+    `active_kw` and `active_kw_per_rig` (the draw that each rig away adds, roadmap item `P5-07`)
+    on the rig dock only. Used by the power rules of the domain, as "Power, heat,
     water and storage" below lists;
   - heat: `heat_rules`, with `idle_hps` (the heat of the building while it is idle, zero or more)
     on every building, `active_hps_scale_per_level` on the factories, the rig dock and the
@@ -262,8 +282,8 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
   resources).
 - The mining rate (roadmap item `P5-02`): a rig launched at an asteroid mines
   `mining_speed_units_per_min` (the docks' `operational_rules.rig`) times the docks'
-  `mining_rate_stat` at their level times the template's `yield_multiplier` units per minute,
-  rounded to the millionth. The launch fixes the rate on the operation. It sets how long the rig
+  `mining_rate_stat` at their level, rounded to the millionth, times the template's
+  `yield_multiplier` units per minute, rounded to the millionth again. The launch fixes the rate on the operation. It sets how long the rig
   mines its haul, not the haul, which is `min(cargo_units, units left on the asteroid)`
   ([ADR-0010](../docs/adr/0010-mining-reservation.md)). With the values of this file and of
   `buildings.json`, a 600 unit haul takes 10 minutes at a common chondrite from docks at level 1,
@@ -517,8 +537,9 @@ that the real freighter meets the fastest cycler.
   item `P2-07` get it (roadmap section 3.8).
 - `startup_resources[]`: `resource_key` (resource id) and whole `amount`. Used by: station
   creation. The kit pays for life support, the one building the refinery requires that the core
-  lacks, and its 200 water keep the reactor and life support burning until the first rig comes
-  home.
+  lacks. Its 200 water pay the 80 of life support and the 40 of the radiators of the first session,
+  and the 80 left keep the reactor and life support burning for almost three hours, long after the
+  first rig comes home with 90 more.
 - `starting_credits`: the starting grant, a whole number of credits of at least zero (10 000 by
   default). The treasury pays it into the wallet of every new player, as one `starting_grant`
   ledger transaction (ADR-0008). Zero opens the wallet with nothing in it and posts nothing. Used
@@ -533,8 +554,12 @@ it builds life support at once from the kit, keeps its rig mining the most frequ
 template at the expected distance to the nearest one (559 map units for the common chondrite of
 the current belt), and builds the refinery as soon as it can pay for it. With the current values
 the refinery is ordered when the first rig comes home, about 13.7 minutes in, and built about 17
-minutes in. The station factor of `P4-04` does not change this: construction is not slowed, and
-the starter station, which has no radiators, runs its first factories at the efficiency floor.
+minutes in. The station factor of `P4-04` does not change this: construction is not slowed. The
+starter station has no radiators, and a factory without them runs at the efficiency floor, so the
+first session (`FIRST_SESSION_TARGETS` of `first-hour.ts`) builds radiators right after the
+refinery, about 19 minutes in, and the Trade Dock after them, about 22 minutes in, within its
+budget of 25 minutes (`TRADE_DOCK_BUDGET_MS`). The scenario also checks that the station never runs
+dry of water during the first session.
 The target is the constant `REFINERY_BUDGET_MS` of that test and not a value of
 these files, since nothing in the game reads it. The kit and the target are a first iteration.
 The balancing pass (`P7-12`) owns both and may replace them. An earlier item that changes these
@@ -568,7 +593,10 @@ Water and power work in whole units too. Every built building with `consumes_per
 resource continuously, in millionths of a unit per millisecond (the rate per second times 1 000),
 and the part of a unit already burned is the inventory row's consumption remainder. The reactor
 generates its `power_generation_kw` at its level while it has water and its `dry_power_kw` once
-the water is gone. Draws are in whole watts. The power factor is
+the water is gone. While `n` rigs are away, at least one, the mining docks draw
+`(active_kw + n * active_kw_per_rig) * active_kw_scale_per_level ^ (level - 1)` kW (roadmap item
+`P5-07`, working value 6 kW per rig for `P7-12`), and their idle draw while no rig is away. Draws
+are in whole watts. The power factor is
 `min(1000, floor(1000 * generation / demand))` in thousandths.
 
 Heat works in whole thousandths of a heat unit per second. Every building makes its `idle_hps`,
@@ -590,6 +618,7 @@ speed.
 | Idle draw and idle heat                  | `power_rules.idle_kw` and `heat_rules.idle_hps` of every building                                                                                        | `P4-03`, `P4-04` |
 | Active draw and heat of a factory        | blueprint `base_power_kw` and `base_heat_hps`, times the factory's `active_kw_scale_per_level` and `active_hps_scale_per_level` to the power `level - 1` | `P4-03`, `P4-04` |
 | Active draw and heat of the mining docks | its `power_rules.active_kw` and `heat_rules.active_hps`, scaled the same way                                                                             | `P4-03`, `P4-04` |
+| Draw of each rig away                    | mining docks `power_rules.active_kw_per_rig`, scaled the same way (added by `P5-07`)                                                                     | `P5-07`          |
 | Heat of the reactor while it has water   | its `heat_rules.active_hps`, scaled the same way                                                                                                         | `P4-04`          |
 | Heat dissipation                         | the stat named by `station_constraints.heat_dissipation_stat`: radiators `level_scaling` stat `heat_dissipation_hps`                                     | `P4-04`          |
 | Efficiency floor                         | `station_constraints.efficiency_floor` (added by `P4-04`)                                                                                                | `P4-04`          |
@@ -608,6 +637,47 @@ the radiators' negative idle heat became 0, because their dissipation is the sta
 `rig_slot_stat` and `speed_scaling_stat` do; `P4-02` added it with `storage_capacity_stat`,
 `P4-03` added `power_generation_stat` and `launch_power_check`, `P4-04` added
 `heat_dissipation_stat` and `efficiency_floor`, and `P4-05` added `factory_gate_stat`.
+
+### Pacing targets of the station constraints
+
+The constraint pass (roadmap item `P4-08`) set the storage volumes, the water burn and the
+radiators' dissipation so that storage, power, heat and water pace the first days of play as
+follows. Each target is a constant of a scenario test in `packages/domain/test/scenarios/`, not a
+value of these files, since nothing in the game reads it, and each has a test that a config which
+misses it fails. The tools that compute the figures (`constraints.ts`) are pure functions of a
+config, so the balancing pass (`P7-12`) can run them on the values it tries. The targets and the
+values that meet them are working values that `P7-12` owns and may change together, with the
+scenarios in the same pull request.
+
+| Target                                                                                                                                                                                                                    | Figure with these files                                                                                                                                       | Scenario               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Storage at level 1 holds between 8 and 15 full rig loads of the most frequent asteroid (`STORAGE_RIG_LOADS`).                                                                                                             | 10.8 loads: 60 m3 against 600 units of common chondrite of 9 250 cm3 on average (5.55 m3).                                                                    | `constraints.test.ts`  |
+| The station of the first session (the core, life support, a refinery, radiators and the Trade Dock at level 1) runs its refinery at full speed with a rig away, at level 1 or 2 and with any blueprint.                   | Heat of at most 7.19 hps (a refinery at level 2 filling coolant cells) against the 7.5 hps of the radiators at level 1. Power at most 62.2 kW against 120 kW. | `constraints.test.ts`  |
+| A second factory (the assembler at level 1, with the refinery and life support at level 2 that it requires) slows the station by heat with a rig away, and radiators at level 3 restore full speed. Power is never short. | Station factor from 807 to 900 with every pair of blueprints at radiators level 1, up to 1000 at level 2 for some pairs, and 1000 for all at level 3.         | `constraints.test.ts`  |
+| The reactor and life support burn at most a tenth of the water that one rig brings home per hour of mining (`MAX_BURN_SHARE_OF_RIG_WATER`).                                                                               | 28.8 water an hour (0.005 and 0.003 per second) against about 393: a load of 90 water every 13.7 minutes.                                                     | `constraints.test.ts`  |
+| One full rig load keeps the reactor and life support supplied for at least 3 hours (`MIN_HOURS_PER_RIG_LOAD`).                                                                                                            | 3.1 hours.                                                                                                                                                    | `constraints.test.ts`  |
+| The first session never runs dry of water.                                                                                                                                                                                | The station holds 247 water when its last rig of the session is home. The rates before the pass met this target too; a kit of 80 water misses it.             | `first-hour.test.ts`   |
+| A station left alone for 7 days with a continuous job comes back with nothing lost and its reactor on its baseline, and one rig launch restores full power within one trip.                                               | The 80 kW baseline carries the launch, and the trip of 13.7 minutes brings 90 water, enough for 3 hours. With a baseline of 0 the launch is refused.          | `offline-week.test.ts` |
+
+The values that serve these targets:
+
+- `resources.json` `base_volume_m3`: ten times the values before `P4-08` (from 7 000 cm3 for
+  conductors to 40 000 cm3 for station parts), so a unit is a crate of 7 to 40 litres. The storage
+  capacity is unchanged, and before the pass storage at level 1 held more than a hundred loads.
+- `buildings.json` `consumes_per_sec`: water at 0.005 per second in the reactor and 0.003 in life
+  support, a tenth of the rates before the pass, which burned 288 water an hour, more than half
+  of what a rig brings home, and ran through a rig load in under 20 minutes. Water stays an input
+  that matters through the coolant blueprints, which take 10 to 14 water a cycle.
+- `buildings.json` radiators `heat_dissipation_hps`: 7.5 at level 1 (3.6 before the pass), still
+  growing by 1.18 per level. With 3.6, one refinery was slowed to 72 percent with the rig home and
+  55 percent with it away (ADR-0007, example 1, rows a and b).
+- Unchanged and checked by the scenarios: the reactor's `power_generation_kw` (120 kW at level 1)
+  and `dry_power_kw` (80 kW, above the 79 393 W bound of the launch check), the
+  `efficiency_floor` (0.25), the storage capacity and the starting water (200).
+
+The pre-built core of decision D14 still has no radiators: the first session builds them (see
+`new-station.json` above). Putting them in the core instead would change D14, which is the
+owner's decision; the roadmap records it as an input for `P7-12`.
 
 ## Notes
 

@@ -433,7 +433,7 @@ there, "adds" means it fixes a rule the GDD leaves open, "no" means it is an eng
 | D31 | The Aldrin Cycler                        | (a) One cycler per week collects the deliveries for the contracts of both issuers. (b) One cycler per issuer and week. (c) One cycler per contract.                                                                                                                            | (a). The concept was decided by the owner on 2026-12-14: an Aldrin Cycler crosses the map over the week on a random linear trajectory between opposite sides. Recommended detail (section 12, point 2): each contract week has one cycler. It enters the map on one side at the week's `opens_at` and leaves it on the opposite side at `closes_at`, on a straight line at constant speed. The entry and exit points are drawn from a seeded generator when the week is created and stored on the week's row, so the position is a closed form of the time and nothing ever moves the cycler: no tick, no event and no write. Its speed is the path length divided by the week. The week's row is the lock that covers the week's contracts, in the place of the hub row in the lock order of ADR-0003, so a trip goes to one hub or to the cycler and never to both. Option (a) is what "a cycler" says, lets one freighter carry deliveries for both issuers, and gives the map one path to read. Stations near the week's path have shorter trips, and the path changes every week.                                                                                                                                           | adds (the GDD has no carrier and no moving map entity)                                                      | Concept decided. The rest is a recommended default. Recorded in ADR-0011 (`P6-01`). `P6-14` to `P6-18`, `P7-11`                        |
 | D32 | Who counts as a daily active player      | (a) A registered player with at least one command on that UTC day. (b) A registered player whose last connection fell in that UTC day, recorded per day. (c) A snapshot of the last connection dates, taken once a day.                                                        | (b). Decided by the owner on 2026-12-14: count the daily active users properly, from the last connection date, and count every registered player, also below the Trade Dock gate. It replaces the earlier default (a). Recommended detail (section 12, point 4): a connection is an authenticated request. It sets `players.last_seen_at` to the clock's time, at most once every few minutes. One timestamp per player cannot say how many players were connected on each of seven past days, so the first connection of a player in a UTC day also inserts one row for that player and day, and the count is the number of those rows over the seven UTC days before the week, divided by seven. Option (c) needs a job that runs exactly at the end of each day and loses a day when it runs late, so it is a tick. Guests are not counted: the roadmap's default, which the owner's answer does not mention (question 2 below).                                                                                                                                                                                                                                                                                              | no                                                                                                          | Decided. What a connection is and the guest rule are recommended defaults. Recorded in ADR-0011 (`P6-01`). `P6-16`                     |
 | D33 | Who sets the first content values        | (a) Each item tunes the numbers it touches. (b) One balancing pass over the whole catalog, then an independent review against published game design references.                                                                                                                | (b). Decided by the owner on 2026-12-14, in the owner's words: "it should decide the first iteration of all items, quantities, cost, crafts, upgrades, contracts, asteroid and trade hubs values. Making the game interesting without being too complex. another agent should review these using online game design resources and references." A Fable balancing agent decides the first iteration of all items, quantities, costs, recipes, upgrades, contracts, asteroid values and trade hub values, making the game interesting without being too complex, and another agent reviews it using online game design resources and references. The config files in `gameconfig/` are the reference; there is no separate content document. Recommended detail: the pass runs once every value it decides has a config home (after `P6-14`, `P6-10c`, `P6-12`, `P4-08` and the Phase 5 config items), and before the harness (`P7-06`), which then measures and tunes from it. Values set by earlier items (`P2-07`, `P4-08`) are working values that this pass may replace, with the scenario tests updated in the same PR.                                                                                                      | no                                                                                                          | Decided. The placement is a recommended default. `P7-12`, `P7-13`                                                                      |
-| D34 | Power check on a mining launch           | (a) A launch is refused with `insufficient_power` when generation is below the demand of the buildings that are not factories, with the new rig away. (b) Power refuses nothing and only slows factories.                                                                      | A config rule. Added by ADR-0007 (`P4-01`) on 2026-12-15 with (a) as the recommendation, because D6 names only factories. Decided by the owner on 2026-12-15: the choice is the boolean `station_constraints.launch_power_check` of `buildings.json`, true for (a) and false for (b), which `P4-03` adds with the check and the balancing pass (`P7-12`) decides. Its working value is true. The reactor and life support burn the same water, so they run dry together, and a dry life support holds factories at the floor whatever the reactor gives. Under (b) the D17 baseline therefore changes nothing in play while life support is built. Under (a) the baseline is what lets a dry station launch a rig: a config check, which applies while the rule is on, keeps it above the demand of the docks with one rig away. The check refuses nothing until rigs draw power of their own (`P5-07`), and from then on it can refuse a second rig to a dry station.                                                                                                                                                                                                                                                           | adds                                                                                                        | Decided. Recorded in ADR-0007 (`P4-01`, amended 2026-12-15). The key comes with `P4-03`, its value with `P7-12`.                       |
+| D34 | Power check on a mining launch           | (a) A launch is refused with `insufficient_power` when generation is below the demand of the buildings that are not factories, with the new rig away. (b) Power refuses nothing and only slows factories.                                                                      | A config rule. Added by ADR-0007 (`P4-01`) on 2026-12-15 with (a) as the recommendation, because D6 names only factories. Decided by the owner on 2026-12-15: the choice is the boolean `station_constraints.launch_power_check` of `buildings.json`, true for (a) and false for (b), which `P4-03` adds with the check and the balancing pass (`P7-12`) decides. Its working value is true. The reactor and life support burn the same water, so they run dry together, and a dry life support holds factories at the floor whatever the reactor gives. Under (b) the D17 baseline therefore changes nothing in play while life support is built. Under (a) the baseline is what lets a dry station launch a rig: a config check, which applies while the rule is on, keeps it above the demand of the docks with one rig away. The check refused nothing until rigs drew power of their own (`P5-07`), and since then it can refuse a second rig to a dry station.                                                                                                                                                                                                                                                             | adds                                                                                                        | Decided. Recorded in ADR-0007 (`P4-01`, amended 2026-12-15). The key comes with `P4-03`, its value with `P7-12`.                       |
 
 **The owner's answers on the hub market (2026-12-14).** The design of section 12 applies them and
 ADR-0009 (`P6-01`) records them.
@@ -2308,8 +2308,51 @@ is what creates trade.
   scenario tests, including an offline one: a station left alone for 7 days with a continuous job
   comes back with nothing lost, the reactor on its baseline, and a rig launch that restores full
   power within one trip.
-- **Files:** `gameconfig/resources.json`, `gameconfig/buildings.json`,
-  `gameconfig/new-station.json`, scenario tests (`offline-week.test.ts` among them).
+- **As built:** Three groups of values changed and no rule. Every `base_volume_m3` of
+  `resources.json` is ten times larger (7 000 to 40 000 cm3 a unit), so storage at level 1 (60 m3,
+  unchanged) holds 10.8 full rig loads of the common chondrite instead of 108. The reactor and life
+  support burn 0.005 and 0.003 water per second (a tenth of before): 28.8 water an hour, about 7
+  percent of the water one rig brings home while it mines, and one load of 90 water lasts 3.1
+  hours. The radiators dissipate 7.5 heat units per second at level 1 (3.6 before), still scaled
+  by 1.18 per level. The starter station has no radiators (D14 is unchanged), so the first steps
+  account for them: the first session of the first-hour scenario (`FIRST_SESSION_TARGETS`) builds
+  the refinery, then radiators, then the Trade Dock, which stays within its 25-minute budget (about
+  22 minutes), and the refinery's 20-minute budget is unchanged. The generation (120 kW), the
+  baseline (80 kW, above the 64 045 W bound of the launch check, 79 393 W since the draw per rig of
+  `P5-07`), the floor (0.25), the storage capacity and the starting water (200, which pays life support and the radiators and leaves
+  almost three hours of burn) are unchanged, so `new-station.json` did not change. With these
+  values the station of the first session runs its refinery at full speed with a rig away at level
+  1 or 2 and any blueprint (at most 7.19 heat units against 7.5), a second factory (the assembler,
+  with the refinery and life support at level 2) slows it by heat to a factor of 807 to 900 while
+  power stays at full, and radiators at level 3 restore full speed. The pacing targets are
+  constants of the scenario tests and are recorded in `gameconfig/README.md` ("Pacing targets of
+  the station constraints"). Tools: `packages/domain/test/scenarios/constraints.ts` computes the
+  figures from any config (rig loads per storage, water burned per hour, a rig trip played to its
+  return, the first-session station, and that station with buildings at given levels, factories
+  running and a rig away); `first-hour.ts` now exports its rig launch (`launchRig`), its rules
+  (`scenarioRules`) and `isStationDry`, and records the first instant the station ran dry. Tests:
+  `constraints.test.ts` (storage, one factory, every pair of two factories, water income and
+  supply), `offline-week.test.ts` (`offline-week.ts`: the first-session station leaves with a
+  continuous Metal Plating job and comes back after 7 days with every unit accounted for, the job
+  blocked on missing inputs, the reactor on its baseline and life support dry, and one rig trip of
+  13.7 minutes restores the generation of the departure, full power and full speed for at least 3
+  hours; with `dry_power_kw` at 0 the launch is refused with `insufficient_power`), and the
+  first-hour scenario's new check that the first session never runs dry. Each target also has a
+  test that a config which misses it fails: the volumes, the burn rates and the dissipation of
+  before the pass miss the storage, water, one-factory, two-factory and offline targets, and
+  radiators that dissipate twice as much miss the two-factory target from the other side. The burn
+  rates of before the pass do not miss the first-session target (the first rig came home before
+  the kit's water was burned), so its failing config is a kit of 80 water, all of which life
+  support takes. The API tests that check the worked examples of ADR-0007 against the real
+  config (`game-config-power`, `-heat` and `-storage`) and the route tests that depended on the old
+  rates or volumes (mining, mining power and storage, station build and status, trade, the
+  snapshot mapper) state the new figures, and ADR-0007 has a note on the retuned values. One route
+  test (`mining.routes.test.ts`) now expects a wake row at the reactor's dry instant: with the
+  slower burn that instant lies beyond the wake look-ahead, so the wake waits for it
+  (`nextWakeAt`).
+- **Files:** `gameconfig/resources.json`, `gameconfig/buildings.json`, scenario tests and tools
+  under `packages/domain/test/scenarios/` (`constraints.ts`, `constraints.test.ts`,
+  `offline-week.ts`, `offline-week.test.ts`, `first-hour.ts`, `first-hour.test.ts`).
 - **Acceptance:** Scenarios pass, and the offline scenario fails if the baseline is set to zero. `gameconfig/README.md` records the intended pacing targets.
 - **Depends on:** P4-06. **Lane:** E.
 
@@ -2635,11 +2678,45 @@ multiplies its importance.
   panel previews the expected haul per resource and the round-trip time, and explains why a launch
   is disabled.
 - **Files:** `MiningDocksPanel.tsx`, `AsteroidPanel.tsx`, `MiningOperationCard.tsx`, a web import of
-  the domain duration and allocation functions.
-- **Open from `P5-03`:** The map canvas does not draw the scan range: the asteroid panel alone
-  says that an asteroid is out of range, after the player selects it. This item draws the
+  the domain duration and allocation functions, the station snapshot contract.
+- **From `P5-03`:** The map canvas did not draw the scan range: the asteroid panel alone said
+  that an asteroid is out of range, after the player selected it. This item draws the
   `scan_area` of `GET /v1/map` around the player's station (a renderer in
   `apps/web/src/pages/map/render/`) and tells the asteroids in range from the others.
+- **As built:** The client did not know the rig's cargo and speed, nor a trip's flight time, so
+  the item also changes the station snapshot: it gains `mining_rig` (`cargo_units` and
+  `move_speed_units_per_min` of the docks' rig, `null` without built docks) and each active
+  operation its `travel_ms`, the one-way flight time its launch fixed. The domain gains
+  `mining/haul.ts` (`miningHaulUnits`, the reservation rule, which `launchMiningOperation` now
+  reads), `mining/trip-preview.ts` (`previewMiningTrip`: the haul, its resources, the flight out,
+  the mining and the round trip of a launch now, or `null` when it would reserve nothing) and
+  `mining/home-at.ts` (`miningOperationHomeAt`: the instant a rig is home if nothing recalls it).
+  `mining/rate.ts` gains `miningRateAtAsteroid`, the docks' rate times a yield multiplier to the
+  millionth: `miningRateUnitsPerMin` now rounds the docks' rate first and then applies it, and the
+  web's `launchMiningRateUnitsPerMin` calls it on the docks' rate of the snapshot, so the rate of
+  a preview is the rate the launch stores. Before, the launch rounded the product of the three
+  exact factors, which is another millionth at some docks levels (level 5 at a yield of 1.15:
+  97.399131 against the client's 97.399132) and could move the end of the mining by a millisecond.
+  The web app depends on `@beltwork/domain` (ADR-0002 allowed it for read-only maths), and its
+  `components/mining/miningTrip.ts` maps the snapshot and the map to those two functions. The
+  operation card, which the mining docks panel and the asteroid panel share, shows the phase, the
+  cargo, when the current phase ends and when the rig is home, each as a countdown and a clock
+  time; the docks panel also counts the docked rigs. The asteroid panel previews the trip of a rig
+  sent now for a scanned asteroid, from the player's last scan, and disables the launch with a
+  label and a reason in this order: no built docks, every rig out, no scan, no units left at the
+  last scan; it names the new `asteroid_exhausted` refusal too. The map draws the scan disk under
+  the entities and rings every asteroid in range (`pages/map/render/scanArea.ts`), and the
+  asteroid tooltip says whether it is in range. Two engineering changes came with the import: the
+  web type checker reads the domain sources with `erasableSyntaxOnly`, so `FactoryFloor` and the
+  game-config `IdSet` declare their fields instead of using constructor parameter properties, and
+  `formatDuration` moved from the factory panel model to `components/formatDuration.ts`, shared by
+  both panels. Tests: `haul.test.ts`, `trip-preview.test.ts` and `home-at.test.ts` (each against
+  the transitions, with properties), `routes/mining-preview.routes.test.ts` (a preview made from
+  the station and map responses equals the launch, and the return instant holds in every phase),
+  the snapshot and contract tests for the two new fields, `miningTrip.test.ts`,
+  `MiningOperationCard.test.tsx`, `MiningDocksPanel.test.tsx`, the trip preview and launch
+  readiness cases of `AsteroidPanel.test.tsx`, `scanArea.test.ts`, the map page drawing test and
+  the tooltip test.
 - **Acceptance:** Component tests. The preview equals the server result for the same inputs (shared
   domain function).
 - **Depends on:** P5-02, P5-03, P4-06. **Lane:** D.
@@ -2650,6 +2727,36 @@ multiplies its importance.
   config bound on the reactor's `dry_power_kw` count the rig's draw (ADR-0007, section 10). Both
   still apply only while `station_constraints.launch_power_check` is true. Dock
   levels that add a rig slot cost `rig_kits`, which gives the assembler's first product a purpose.
+- **As built:** The mining docks gain `power_rules.active_kw_per_rig`, which the power keys rule
+  requires on a rig dock and refuses elsewhere. While `n` rigs are away the docks draw
+  `(active_kw + n * active_kw_per_rig) * active_kw_scale_per_level ^ (level - 1)`, rounded to
+  whole watts once (`buildingDrawW` in `packages/domain/src/station/power.ts`, which now takes
+  the rigs away). The station demand, the factory floor's loads, the essential demand of a launch
+  (with the new rig counted) and the config bound on `dry_power_kw` all read it, and ADR-0007 is
+  amended (sections 4, 10, 11 and 12). Rig kits are a new optional list of `buildings.json`,
+  `stat_increase_costs`: each entry names a stat of the building's own `level_scaling` (the
+  buildings schema checks it) and a `cost` with a `cost_multiplier_per_increase`, and only the
+  levels at which that stat rises pay it, the `k`-th such level `cost * multiplier ^ (k - 1)`.
+  A reference rule refuses a stat that never rises up to `max_level`, and the resource and
+  credits rules read these costs too. `constructionCost` applies them, so the build, upgrade and
+  cancel commands and the snapshot needed no change, and ADR-0005 is amended (section 3). Unlike
+  `level_extra_costs`, such a level may cost less of that resource than the level below. The
+  owner made every amount a config value for `P7-12`; the placeholders are 6 kW per rig, which
+  keeps the bound at 79 393 W under the 80 kW baseline and refuses a dry station with docks at
+  level 10 a second rig, and 4 `rig_kits` at level 3 of the docks, growing by 1.5 per new slot
+  (6, 9 and 14 at levels 5, 7 and 9). Tests: the draw with 0, 1 and 2 rigs and the launch check
+  with the check on and off (domain), the upgrade costs (domain table and an API test on the
+  repository config, which also checks that the assembler makes `rig_kits` before a level needs
+  them), and a route test in which a dry station launches a first rig and is refused a second
+  with `409 insufficient_power`, and launches both while the check is off. The first-hour
+  scenario passes unchanged. The constraint and offline scenarios came with `P4-08`, which was
+  merged after this item was built, and pass unchanged with the draw per rig: the station of the
+  first session draws at most 62.2 kW with a rig away (56.2 kW without the draw per rig) against
+  120 kW, the factors of two factories (807 to 900 at radiators level 1) do not move because heat
+  binds them, and the 80 kW baseline still carries the launch of the offline week. The API tests
+  on the repository config combine both items: rows b and c of example 1 of ADR-0007 draw
+  55 000 W and run at full speed, and row g draws 203 954 W for a station factor of 588, set by
+  power alone since its radiators now dissipate 33 266 mhps.
 - **Files:** `gameconfig/buildings.json`, `packages/domain/src/station/power.ts`, construction costs.
 - **Acceptance:** Tests for demand with 0, 1 and 2 rigs and for the upgrade cost. Tests that a dry
   station is refused a second rig with `insufficient_power` while `launch_power_check` is true and
@@ -4306,6 +4413,33 @@ owner confirmed (D32, point 4).
   row or a contract week row, and it computes no position: the times are stored. This item delivers
   the columns, the repository functions, the settle step and the journal entry kinds (delivery
   committed, reward received). `P6-18` writes the rows.
+- **As built:** migration `0023_delivery_trips` (the next free number when this item was built; a
+  migration merged in parallel may renumber it). The entry kind `contract_reward` (faucet, from a
+  `contract` account to transit) already existed since `P6-02`, so `packages/domain/src/ledger/**`
+  is unchanged. `trade_side` gains `deliver` (`TRIP_LINE_SIDES` in `trip/lines.ts`), and
+  `trade_trips_legs_chk` keeps two legs of one duration only for a trip to a hub. The check that
+  ties `contract_id` to `deliver` is written with the two older values, because PostgreSQL refuses
+  a literal of an enum value added in the same transaction. In the domain, `TradeTrip` is the union
+  of `HubTradeTrip` (destination `hub`) and `DeliveryTrip` (destination `cycler`, with
+  `contractWeekId` and `meetingPoint`), with `HubTradeTripLine` and `DeliveryTripLine`
+  (`contractId`); `isDeliveryTrip` and `isDeliveryTripLine` tell them apart, and
+  `tradeTripCommitCredits` gains `rewardCredits`, which stays in transit whole. The settle step is
+  the existing `tradeTripTerm`: a delivery trip writes the journal entries `delivery_trip_arrived`
+  (with the reward released) and `delivery_trip_returned`. The journal registry gains
+  `station.contract.delivery.committed.v1` (its record is `deliveryTripCommittedJournalRecord` in
+  `application/contract/delivery-journal.ts`, for `P6-18` to write),
+  `station.contract.reward.received.v1` and `station.contract.delivery.returned.v1`: the empty
+  return writes an entry too, as every step of a trip to a hub does. The station repository loads,
+  saves and inserts both kinds through `infra/trade-trip-rows.ts`, and posts the commit of an added
+  delivery trip as one `contract_reward` per line from the contract account of the contract's
+  issuer, which the new `Ledger.findContractAccountIds` finds, so `P6-18` only adds the trip to the
+  state. No domain command adds a delivery trip to a station yet: that is the station side of the
+  commit of `P6-18`. `GET /v1/trade/trips` keeps listing trips to hubs only (`listTrips` filters
+  on `hub_id`). Tests insert delivery trips with `test/deliveryTripFixtures.ts`;
+  `services/delivery-trip-settle.test.ts` holds the acceptance tests with the API,
+  `infra/station.repository.delivery-trips.test.ts` the repository and table checks, and
+  `station/simulate.property.test.ts` the split invariance with a delivery trip, a sale trip and an
+  upgrade, its other trip properties now drawing trips to both destinations.
 - **Files:** `db/schema.ts`, migration, station repository, `packages/domain/src/station/**`,
   `packages/domain/src/hub/trip.ts`, `packages/domain/src/ledger/**`, journal registry.
 - **Acceptance:** Tests with rows inserted by the test: the reward is in the wallet on the first
@@ -4587,6 +4721,21 @@ the harness also reports how fast the money supply grows.
   `P6-12` applies: no stock is reset by hand. Values set earlier by `P2-07`, `P4-03`, `P4-08` and
   `P6-07` are working values and may be replaced; their scenario tests are updated in this item's
   PR. Values added later by `P7-07` (purchase caps) are tuned in `P8-08`.
+- **Input from `P4-08`:** the constraint pass set working values and the pacing targets they serve
+  (`gameconfig/README.md`, "Pacing targets of the station constraints"), and left these choices to
+  this item. The pre-built core of D14 has no radiators, so radiators became a first step built
+  right after the refinery; putting them in the core instead changes D14, the owner's decision. A
+  second factory needs investment in cooling, not power: the reactor at level 1 (120 kW) carries
+  two factories at levels 1 and 2 with a rig away (78 to 86 kW with the draw per rig of `P5-07`),
+  and power binds only at high factory levels (ADR-0007, example 1, row g). Making power the investment would need a lower
+  generation, but the baseline must lie between the 79 393 W bound of the launch check (64 045 W
+  before `P5-07` counted the rig's draw) and the generation at level 1. The efficiency floor (0.25)
+  and the starting water (200) are unchanged. The reactor's water is now a small upkeep, and the
+  coolant blueprints (10 to 14 water a cycle) are what makes water scarce. Storage at level 1 holds
+  about ten rig loads; a freighter of 500 `station_parts` takes 20 m3 of it, and a seed contract
+  demand of 9 833 `station_parts` would take 393 m3 if a station held it at once. The targets
+  themselves (constants of `constraints.test.ts` and `offline-week.test.ts`) are this item's to
+  move together with the values.
 - **Input from `P6-14`:** the first `base_budget_credits` follow the formula of `P6-14` (one
   level 5 assembler running the whole week for each template), and the review of `P6-14` found the
   result large next to the rest of the economy. The two contracts can pay 57,800,000 credits per
@@ -4794,6 +4943,10 @@ this a finished portfolio piece.
   player should focus on upgrading the station and that contracts are late game (D30). So the list
   leads to station upgrades, with the hub sale as the way to turn a surplus into credits. No
   objective mentions a contract, and the shell shows a new player no contract (`P7-10`).
+- **Input from `P4-08`:** the starter station has no radiators, and a factory without them runs
+  at the efficiency floor, so the first session of the scenarios builds radiators right after the
+  refinery (`FIRST_SESSION_TARGETS`). An objective list that has the player refine plates before
+  building radiators shows a factory at a quarter of its speed.
 - **Files:** `gameconfig/objectives.json`, `packages/game-config`, a small objectives read model,
   a web component.
 - **Acceptance:** Tests for completion detection. A test of the config: no objective refers to a

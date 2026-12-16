@@ -1,5 +1,5 @@
 import type { StationSnapshotResponse, WalletResponse } from '@beltwork/contracts'
-import { isStationOverCapacity, type TradeTripLine } from '@beltwork/domain'
+import { isStationOverCapacity, type HubTradeTripLine } from '@beltwork/domain'
 import type { FastifyInstance } from 'fastify'
 import { describe, expect, it } from 'vitest'
 import { pool } from '../db/client.js'
@@ -30,7 +30,7 @@ const STARTING_CREDITS = 10_000
 const STARTING_WATER = 200
 
 /** The lines of ADR-0009, section 10: they leave 22 909 credits in transit and buy 200 water. */
-const LINES: readonly TradeTripLine[] = [
+const LINES: readonly HubTradeTripLine[] = [
   {
     resourceId: 'metal_plates',
     side: 'sale',

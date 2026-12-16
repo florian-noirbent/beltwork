@@ -3,7 +3,8 @@ import { evaluateStat } from '../buildings/level-scaling.js'
 
 /**
  * The mining rate (roadmap item `P5-02`): how many units a rig mines in one minute at an asteroid.
- * It is the product of three config values:
+ * It is the product of three config values (the docks' rate, the first two, is rounded to the
+ * millionth before the third multiplies it, `miningRateUnitsPerMin`):
  *
  * - the rig's `mining_speed_units_per_min` (`buildings.json`, the docks' `operational_rules.rig`);
  * - the docks' rate multiplier at their level, the stat that `asteroids.json`
@@ -49,10 +50,40 @@ export interface MiningRateFactors {
 /** Millionths in one unit: the precision of a mining rate. */
 const MILLIONTHS = 1_000_000
 
+/** Rounds a rate to the nearest millionth of a unit. */
+function toMillionths(rate: number): number {
+  return Math.round(rate * MILLIONTHS) / MILLIONTHS
+}
+
 /**
- * Units a rig mines in one minute: rig speed times docks multiplier times yield multiplier,
- * rounded to the nearest millionth of a unit, so that the rate an operation stores and the API
- * shows is a short decimal (`71.286`, not the `71.28600000000002` of the floating point product).
+ * Units a rig launched from docks mines in one minute at an asteroid: the docks' rate times the
+ * asteroid's yield multiplier, rounded to the nearest millionth of a unit.
+ *
+ * The docks' rate is the one the station snapshot shows (`docks_mining_rate_units_per_min`),
+ * itself rounded to the millionth. The launch and a client that previews it both multiply that
+ * rounded rate here, so they get the same rate to the last digit: the product of the three exact
+ * factors can round to another millionth (docks at level 5 and a yield of 1.15 give 97.399131
+ * that way, and 97.399132 from the docks' rate 84.694897).
+ *
+ * @param docksRateUnitsPerMin The docks' rate: `miningRateUnitsPerMin` with a yield multiplier
+ *   of 1.
+ * @param yieldMultiplier The `yield_multiplier` of the asteroid's template, or `null` when the
+ *   config no longer has the template, which counts as 1.
+ * @returns The rate in units per minute.
+ */
+export function miningRateAtAsteroid(
+  docksRateUnitsPerMin: number,
+  yieldMultiplier: number | null,
+): number {
+  return toMillionths(docksRateUnitsPerMin * (yieldMultiplier ?? 1))
+}
+
+/**
+ * Units a rig mines in one minute: the docks' rate (rig speed times docks multiplier, rounded to
+ * the nearest millionth of a unit) times the yield multiplier, rounded to the millionth again
+ * (`miningRateAtAsteroid`). The rate an operation stores and the API shows is therefore a short
+ * decimal (`71.286`, not the `71.28600000000002` of the floating point product), and it is the
+ * rate a client computes from the docks' rate the station snapshot shows.
  *
  * @example
  * // A 60 units per minute rig, docks at level 3 (1.09 ^ 2), at a metal-rich fragment (1.15):
@@ -64,7 +95,8 @@ const MILLIONTHS = 1_000_000
  *   is at least half a millionth.
  */
 export function miningRateUnitsPerMin(factors: MiningRateFactors): number {
-  const exact =
-    factors.rigSpeedUnitsPerMin * factors.docksRateMultiplier * (factors.yieldMultiplier ?? 1)
-  return Math.round(exact * MILLIONTHS) / MILLIONTHS
+  return miningRateAtAsteroid(
+    toMillionths(factors.rigSpeedUnitsPerMin * factors.docksRateMultiplier),
+    factors.yieldMultiplier,
+  )
 }

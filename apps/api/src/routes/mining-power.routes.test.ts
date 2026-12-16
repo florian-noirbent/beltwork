@@ -1,4 +1,5 @@
 import type { StationSnapshotResponse } from '@beltwork/contracts'
+import { parseGameCatalog } from '@beltwork/game-config'
 import { and, eq } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { describe, expect, it } from 'vitest'
@@ -15,15 +16,18 @@ import {
   placeBuilding,
 } from '../test/stationFixtures.js'
 import { createTestClock } from '../test/testClock.js'
+import { testGameCatalog } from '../test/testGameConfig.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
+import { apiGameConfigFromCatalog } from '../game-config.js'
 
 /**
  * Power and water on a mining launch (roadmap item `P4-03`, ADR-0007, sections 4, 6 and 10): while
  * `station_constraints.launch_power_check` is on, as in the repository config, a launch is refused
  * with `409 insufficient_power` when the station generates less than its buildings other than the
  * factories draw with the new rig away. A reactor burns water, and a dry reactor gives its baseline,
- * which carries the launch. The domain tests cover the check while it is off.
+ * which carries the launch. Each rig away draws power of its own (roadmap item `P5-07`), so a dry
+ * station may be refused a second rig while the check is on, and is not while it is off.
  */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
@@ -88,7 +92,82 @@ async function countRows(sql: string, ...params: string[]): Promise<number> {
   return result.rows[0]?.count ?? 0
 }
 
+/**
+ * A dry station that can run two rigs: the docks at their highest level, which has several rig
+ * slots and draws most, with storage, a reactor, life support and the scanner at level 1, and no
+ * water, so the reactor gives its baseline. Two scanned asteroids at the station.
+ */
+async function dryStationWithTwoTargets(app: FastifyInstance): Promise<{
+  pilot: Pilot
+  targets: [string, string]
+}> {
+  const pilot = await startPilot(app)
+  const targets: [string, string] = [
+    await insertAsteroidAt(pilot, 'power-seed-1'),
+    await insertAsteroidAt(pilot, 'power-seed-2'),
+  ]
+  const docks = testGameCatalog.buildingsById.get('mining_docks')
+  await placeBuilding(app, pilot.cookie, 'mining_docks', 1, docks?.max_level ?? 1)
+  await buildLaunchSupport(app, pilot.cookie)
+  await placeBuilding(app, pilot.cookie, 'life_support', 4)
+  await placeBuilding(app, pilot.cookie, 'scanner_survey', 5)
+  await db
+    .delete(stationInventory)
+    .where(
+      and(
+        eq(stationInventory.stationId, pilot.station.id),
+        eq(stationInventory.resourceKey, 'water'),
+      ),
+    )
+  return { pilot, targets }
+}
+
 describe('power and water on a mining launch', () => {
+  it.runIf(runDbTests)(
+    'refuses a dry station a second rig with 409 insufficient_power, from the draw of each rig (P5-07)',
+    async () => {
+      await clearTestDatabase()
+      const { app } = buildTestServerWithServices({ checkReadiness: async () => {} })
+      const { pilot, targets } = await dryStationWithTwoTargets(app)
+
+      expect((await launch(app, pilot, targets[0])).statusCode).toBe(200)
+      const refused = await launch(app, pilot, targets[1])
+      expect(refused.statusCode).toBe(409)
+      expect(refused.json()).toEqual({ error: 'insufficient_power' })
+      expect(
+        await countRows(
+          'select count(*)::integer as count from mining_operations where station_id = $1',
+          pilot.station.id,
+        ),
+      ).toBe(1)
+    },
+  )
+
+  it.runIf(runDbTests)(
+    'launches the second rig of a dry station while launch_power_check is false (P5-07)',
+    async () => {
+      await clearTestDatabase()
+      const config = testGameCatalog.config
+      const unchecked = apiGameConfigFromCatalog(
+        parseGameCatalog({
+          ...config,
+          buildings: {
+            ...config.buildings,
+            station_constraints: {
+              ...config.buildings.station_constraints,
+              launch_power_check: false,
+            },
+          },
+        }),
+      )
+      const { app } = buildTestServerWithServices({ checkReadiness: async () => {}, ...unchecked })
+      const { pilot, targets } = await dryStationWithTwoTargets(app)
+
+      expect((await launch(app, pilot, targets[0])).statusCode).toBe(200)
+      expect((await launch(app, pilot, targets[1])).statusCode).toBe(200)
+    },
+  )
+
   it.runIf(runDbTests)(
     'refuses a launch with 409 insufficient_power while the station has no reactor, and sends no rig',
     async () => {
@@ -122,8 +201,8 @@ describe('power and water on a mining launch', () => {
     await buildLaunchSupport(app, pilot.cookie)
     const before = (await inventoryOf(app, pilot)).get('water') ?? 0
 
-    // 0.05 units per second for 100 seconds.
-    clock.advance(100_000)
+    // 0.005 units per second for 1 000 seconds.
+    clock.advance(1_000_000)
     expect((await inventoryOf(app, pilot)).get('water')).toBe(before - 5)
   })
 
@@ -182,7 +261,7 @@ describe('power and water on a mining launch', () => {
       ).toEqual([launched?.phaseFinishAt?.getTime()])
 
       // Arrival, end of mining, return: the trip ends within 10 minutes, and its 45 units of water
-      // last 15 minutes from the return on. Each run settles at the due time of the wake row, which
+      // last 2.5 hours from the return on. Each run settles at the due time of the wake row, which
       // then moves to the next phase end, so the worker runs until the rig is home.
       clock.advance(600_000)
       const completedOperation = async () => {
@@ -209,10 +288,10 @@ describe('power and water on a mining launch', () => {
         throw new Error('the rig did not come home with water')
       }
       expect(water.amount).toBeGreaterThan(0)
-      // The reactor burns 0.05 water per second from the return on: 20 000 ms per unit. The
+      // The reactor burns 0.005 water per second from the return on: 200 000 ms per unit. The
       // station's next change is that dry instant, which a read sends. The burn is quiet (roadmap
       // item P3-08): the return used the last wake and none waits for the dry instant.
-      const dryAt = operation.completedAt.getTime() + water.amount * 20_000
+      const dryAt = operation.completedAt.getTime() + water.amount * 200_000
       const station = await app.inject({
         method: 'GET',
         url: '/v1/station',

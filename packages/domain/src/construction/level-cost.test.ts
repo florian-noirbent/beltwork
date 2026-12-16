@@ -342,6 +342,95 @@ describe('constructionCost with level_extra_costs (P3-09)', () => {
   })
 })
 
+/**
+ * The mining docks curve of `P2-01` with the rig slots and rig kits of `P5-07`: one slot at level
+ * 1 and one more every 2 levels, so a slot is added at levels 3, 5, 7 and 9, and each new slot
+ * costs 4 rig kits, growing by 1.5 per slot.
+ */
+const docksWithRigKits: ConstructionCurve = {
+  ...curve({ metals: 85, conductors: 20, carbon_materials: 30 }, 220, 1.6, 1.43),
+  level_scaling: [
+    { stat: 'max_active_rigs', base: 1, per_level_add_every_n_levels: 2, add_value: 1 },
+    { stat: 'mining_rate_multiplier', base: 1, per_level_multiplier: 1.09 },
+  ],
+  stat_increase_costs: [
+    { stat: 'max_active_rigs', cost: { rig_kits: 4 }, cost_multiplier_per_increase: 1.5 },
+  ],
+}
+
+describe('constructionCost with stat_increase_costs (P5-07)', () => {
+  const docksAlone: ConstructionCurve = { ...docksWithRigKits, stat_increase_costs: undefined }
+
+  // Hand-computed: 4 * 1.5 ^ (k - 1) rig kits at the k-th level that adds a rig slot, rounded up:
+  // 4, 6, 9 and 13.5 so 14.
+  it.each([
+    { level: 1, rigKits: undefined },
+    { level: 2, rigKits: undefined },
+    { level: 3, rigKits: 4 },
+    { level: 4, rigKits: undefined },
+    { level: 5, rigKits: 6 },
+    { level: 6, rigKits: undefined },
+    { level: 7, rigKits: 9 },
+    { level: 8, rigKits: undefined },
+    { level: 9, rigKits: 14 },
+    { level: 10, rigKits: undefined },
+  ])('costs the docks $rigKits rig kits at level $level', ({ level, rigKits }) => {
+    const curveCost = constructionCost(docksAlone, level)
+    expect(constructionCost(docksWithRigKits, level)).toEqual(
+      rigKits === undefined ? curveCost : { ...curveCost, rig_kits: rigKits },
+    )
+  })
+
+  it('gives the upgrade to level 3 its curve cost and the rig kits of the new slot', () => {
+    expect(constructionCost(docksWithRigKits, 3)).toEqual({
+      metals: 218,
+      conductors: 52,
+      carbon_materials: 77,
+      rig_kits: 4,
+    })
+  })
+
+  it('charges every level of a stat that rises at every level', () => {
+    const building: ConstructionCurve = {
+      ...docksWithRigKits,
+      stat_increase_costs: [
+        {
+          stat: 'mining_rate_multiplier',
+          cost: { station_parts: 2 },
+          cost_multiplier_per_increase: 2,
+        },
+      ],
+    }
+    expect(constructionCost(building, 1).station_parts).toBeUndefined()
+    expect(constructionCost(building, 2).station_parts).toBe(2)
+    expect(constructionCost(building, 4).station_parts).toBe(8)
+  })
+
+  it('sums a resource that the curve also names, each part rounded up alone', () => {
+    const building: ConstructionCurve = {
+      ...docksWithRigKits,
+      stat_increase_costs: [
+        { stat: 'max_active_rigs', cost: { metals: 3 }, cost_multiplier_per_increase: 1.5 },
+      ],
+    }
+    // Level 5: 85 * 1.6 ^ 4 = 557.056 so 558, and the second slot 3 * 1.5 = 4.5 so 5.
+    expect(constructionCost(building, 5).metals).toBe(563)
+  })
+
+  it('throws when the building does not scale the stat, which the config schema refuses', () => {
+    const building: ConstructionCurve = { ...docksWithRigKits, level_scaling: undefined }
+    expect(() => constructionCost(building, 3)).toThrow(/max_active_rigs/)
+  })
+
+  it('leaves the duration to the time curve alone', () => {
+    for (let level = 1; level <= 10; level += 1) {
+      expect(constructionDurationMs(docksWithRigKits, level)).toBe(
+        constructionDurationMs(docksAlone, level),
+      )
+    }
+  })
+})
+
 describe('constructionDurationMs', () => {
   it.each(TABLE)('takes the right time for $id at level $level', ({ curve, level, seconds }) => {
     expect(constructionDurationMs(curve, level)).toBe(seconds * 1000)

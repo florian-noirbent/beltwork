@@ -221,6 +221,8 @@ export type {
   BuildingUpgradeCompletedEntry,
   FactoryBatchFinishedEntry,
   FactoryBlockedEntry,
+  DeliveryTripArrivedEntry,
+  DeliveryTripReturnedEntry,
   StationJournalEntry,
   TradeTripArrivedEntry,
   TradeTripReturnedEntry,
@@ -231,7 +233,15 @@ export { nextWakeAt, STATION_WAKE_WINDOW_MS, wakeWindowEnd } from './station/wak
 export { runStartPass, simulateStation } from './station/simulate.js'
 export { allocateResourceBreakdown } from './mining/cargo.js'
 export { minedQuantityByElapsedMs, miningDurationMs, travelDurationMs } from './mining/durations.js'
+export { miningHaulUnits } from './mining/haul.js'
+export { miningOperationHomeAt, type MiningHomeAtInput } from './mining/home-at.js'
 export {
+  previewMiningTrip,
+  type MiningTripPreview,
+  type MiningTripPreviewInput,
+} from './mining/trip-preview.js'
+export {
+  miningRateAtAsteroid,
   miningRateMultiplierForLevel,
   miningRateUnitsPerMin,
   type MiningRateFactors,
@@ -312,6 +322,8 @@ export {
   type TradableQuantities,
 } from './hub/pricing.js'
 export {
+  isDeliveryTrip,
+  isDeliveryTripLine,
   quoteTrip,
   saleCommission,
   TRADE_TRIP_PHASES,
@@ -323,6 +335,10 @@ export {
   type HubState,
   type QuotedTradeLine,
   type StockLimitBreach,
+  type DeliveryTrip,
+  type DeliveryTripLine,
+  type HubTradeTrip,
+  type HubTradeTripLine,
   type TradeTrip,
   type TradeTripCommitCredits,
   type TradeTripLine,
@@ -344,10 +360,12 @@ export {
 } from './hub/trade-dock.js'
 export {
   isDeliveryLine,
+  TRIP_LINE_SIDES,
   type DeliveryLine,
   type TradeLine,
   type TradeSide,
   type TripLine,
+  type TripLineSide,
 } from './trip/lines.js'
 export { seededRandom01 } from './random/seeded.js'
 export {

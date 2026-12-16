@@ -200,8 +200,10 @@ the flag only governs new buildings. The cost and the time of level `n` are `bas
 `base_build_time_sec` times `upgrade_curve.cost_multiplier_per_level ^ (n - 1)` and
 `upgrade_curve.time_multiplier_per_level ^ (n - 1)`, each rounded up to a whole unit or second.
 From the `from_level` of each of its `level_extra_costs` on, the cost also holds that entry's
-resources, such as `station_parts` from level 5 of most buildings (`gameconfig/README.md`), and
-the station must hold them too. The snapshot shows the cost and the time as the building's
+resources, such as `station_parts` from level 5 of most buildings (`gameconfig/README.md`). A
+level that raises a stat named by one of its `stat_increase_costs` also holds that entry's
+resources, such as the `rig_kits` of each level of the mining docks that adds a rig slot (levels
+3, 5, 7 and 9, roadmap item `P5-07`). The station must hold them too. The snapshot shows the cost and the time as the building's
 `next_level`. On
 success the cost leaves the inventory at once, and the building keeps its level until the
 finish. The first settle at or after that instant raises the level by one and writes a journal
@@ -383,6 +385,7 @@ first refunds: the second answers `404 building_not_found` for a cancelled const
   ],
   "mining_rig_capacity": 1,
   "docks_mining_rate_units_per_min": 65.4,
+  "mining_rig": { "cargo_units": 600, "move_speed_units_per_min": 300 },
   "active_mining_operations": [
     {
       "id": "operation-uuid",
@@ -396,7 +399,8 @@ first refunds: the second answers `404 building_not_found` for a cancelled const
       "cargo_capacity": 600,
       "estimated_asteroid_remaining_units": 850,
       "asteroid_remaining_units_at_launch": 250,
-      "mining_rate_units_per_min": 75.21
+      "mining_rate_units_per_min": 75.21,
+      "travel_ms": 240000
     }
   ],
   "status": {
@@ -437,7 +441,9 @@ Notes:
 - `next_level` is the level after the building's `level`, with what reaching it takes, in the
   fields of a buildable entry (`cost`, `duration_sec`, `unmet_prerequisites`). Its `cost` lists
   the resources of `base_build_cost` first, then those that only the building's
-  `level_extra_costs` add at that level, such as `station_parts`. While the building
+  `level_extra_costs` add at that level, such as `station_parts`, then those that only its
+  `stat_increase_costs` add because that level raises their stat, such as the `rig_kits` of a
+  mining docks level that adds a rig slot. While the building
   is constructing or upgrading it is the level the running job reaches, whose cost was taken at
   the order; otherwise it is the level an upgrade would start. It is `null` when the building is at
   its `max_level` or when its type is no longer in `gameconfig/buildings.json`. It also carries:
@@ -483,6 +489,17 @@ Notes:
   mining docks or while they are under construction. A launch multiplies it by the asteroid's
   `yield_multiplier` of `GET /v1/map` and rounds the product to the millionth: that is the
   operation's `mining_rate_units_per_min`.
+- `mining_rig` is the rig the docks send out, from the docks' `operational_rules.rig` in
+  `gameconfig/buildings.json`: `cargo_units`, the units it carries at most, and
+  `move_speed_units_per_min`, its flight speed in map units per minute. `null` without mining
+  docks or while they are under construction. With the rate above, the position of the station
+  and an asteroid of `GET /v1/map`, a client previews a launch with `previewMiningTrip` of
+  `@beltwork/domain`, which gives what the launch reserves and how long the trip takes (roadmap
+  item `P5-06`).
+- Each of `active_mining_operations` carries `travel_ms`, the one-way flight time between the
+  station and the asteroid in whole milliseconds, fixed at launch. With `phase_finish_at`,
+  `quantity_target` and `mining_rate_units_per_min` it dates the instant the rig is home if
+  nothing recalls it (`miningOperationHomeAt` of `@beltwork/domain`).
 - `status` holds the station's constraint figures at the instant of the snapshot
   ([ADR-0007](adr/0007-station-constraints.md), computed by `stationStatus` in
   `packages/domain/src/station/status.ts`):
@@ -713,9 +730,11 @@ section 8): its inventory takes more room than its storage building holds, and a
 storage has no room at all. Last, while `station_constraints.launch_power_check` is true in
 `buildings.json`, it checks that the settled station generates at least the power that its
 buildings other than the factories would draw with the new rig away (`409 insufficient_power`,
-ADR-0007, section 10). A reactor generates power while it has water and a lower baseline once it
-is dry, and config keeps that baseline above the draw of those buildings with one rig away, so
-today the check refuses only the launch of a station without a built reactor. The asteroid checks come before the capacity, so an asteroid that can give no haul is
+ADR-0007, section 10). The docks draw more for each rig away, the new one included (roadmap item
+`P5-07`). A reactor generates power while it has water and a lower baseline once it is dry, and
+config keeps that baseline above the draw of those buildings with one rig away, so the check
+refuses the first rig only to a station without a built reactor. It can refuse a dry station a
+further rig: with the current config, a second rig of docks at level 10. The asteroid checks come before the capacity, so an asteroid that can give no haul is
 reported as such whatever the station holds. A rig that is already out is never stopped by the
 capacity or by power, and its cargo arrives in full. The launch reserves its haul on the
 asteroid, `min(rig cargo, units left)`, and the asteroid's units drop at once
@@ -752,7 +771,8 @@ Query parameters, all optional and each given at most once:
   `station.building.construction.completed.v1`, `station.building.upgrade.finalize.v1`,
   `station.mining.rig.arrived.v1`, `station.mining.rig.returned.v1`,
   `station.trade.trip.committed.v1`, `station.trade.trip.arrived.v1`,
-  `station.trade.trip.returned.v1`,
+  `station.trade.trip.returned.v1`, `station.contract.delivery.committed.v1`,
+  `station.contract.reward.received.v1`, `station.contract.delivery.returned.v1`,
   `station.factory.batch.finished.v1` and `station.factory.blocked.v1`. Any other value answers
   `400 invalid_payload`.
 - `cursor`: the `next_cursor` of a previous page. A cursor that cannot be decoded answers
@@ -1070,8 +1090,9 @@ Refusals, the first that applies, in this order; none changes any row:
 ### Trade Trips
 
 `GET /v1/trade/trips` settles the station, as `GET /v1/station` does, and answers
-`{ "trips": [...] }`: every trip of the player's station that is not `completed`, and the 20 most
-recent completed ones, newest launch first.
+`{ "trips": [...] }`: every trip of the player's station to a hub that is not `completed`, and
+the 20 most recent completed ones, newest launch first. A delivery trip to the Aldrin Cycler uses a
+freighter too, but this route does not list it.
 
 ## 1.10 Idempotent Commands
 

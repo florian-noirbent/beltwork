@@ -51,7 +51,7 @@
       },
       "operational_rules": {
         "consumes_per_sec": {
-          "water": 0.05
+          "water": 0.005
         },
         "dry_power_kw": 80
       },
@@ -144,7 +144,7 @@
       },
       "operational_rules": {
         "consumes_per_sec": {
-          "water": 0.03
+          "water": 0.003
         }
       },
       "level_scaling": [
@@ -326,9 +326,19 @@
           "cost_multiplier_per_level": 1.5
         }
       ],
+      "stat_increase_costs": [
+        {
+          "stat": "max_active_rigs",
+          "cost": {
+            "rig_kits": 4
+          },
+          "cost_multiplier_per_increase": 1.5
+        }
+      ],
       "power_rules": {
         "idle_kw": 4,
         "active_kw": 18,
+        "active_kw_per_rig": 6,
         "active_kw_scale_per_level": 1.11
       },
       "heat_rules": {
@@ -395,7 +405,7 @@
       "level_scaling": [
         {
           "stat": "heat_dissipation_hps",
-          "base": 3.6,
+          "base": 7.5,
           "per_level_multiplier": 1.18
         }
       ],
