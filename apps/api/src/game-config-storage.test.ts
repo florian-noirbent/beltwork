@@ -14,7 +14,9 @@ import { loadApiGameConfig } from './game-config.js'
  * The storage rules of `@beltwork/domain` built from the repository's `gameconfig/`. The domain
  * tests use fixed copies of the volumes and of the storage capacity, because the domain may not
  * load the config. These tests read the real files: a config change that moves the numbers of
- * worked example 3 of ADR-0007 fails here.
+ * worked example 3 of ADR-0007 fails here. The capacity is that of the record. The unit volumes are
+ * those of the constraint pass (roadmap item `P4-08`), ten times the record's, so the example holds
+ * a tenth of the record's units here.
  */
 describe('storage rules on the repository config', () => {
   let catalog: GameCatalog
@@ -59,12 +61,14 @@ describe('storage rules on the repository config', () => {
     expect(storageCapacityCm3([storageAt(2)], rules.storage)).toBe(100_000_000)
   })
 
-  it('gives the numbers of worked example 3 of ADR-0007', () => {
+  it('gives the numbers of worked example 3 of ADR-0007 with a tenth of its units', () => {
+    // 4 000 metals of 8 000 cm3 and 2 801 water of 10 000 cm3, against 40 000 and 28 010 units
+    // of 800 and 1 000 cm3 in the record.
     const over = new Map([
-      ['metals', toQuantity(40_000)],
-      ['water', toQuantity(28_010)],
+      ['metals', toQuantity(4_000)],
+      ['water', toQuantity(2_801)],
     ])
-    const full = new Map([...over, ['water', toQuantity(28_000)]])
+    const full = new Map([...over, ['water', toQuantity(2_800)]])
 
     expect(storageUseCm3(over, rules.storage)).toBe(60_010_000)
     expect(isStationOverCapacity({ buildings: [storageAt(1)], inventory: over }, rules)).toBe(true)

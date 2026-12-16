@@ -282,6 +282,9 @@ describe('journal event type registry', () => {
       'station.trade.trip.committed.v1',
       'station.trade.trip.arrived.v1',
       'station.trade.trip.returned.v1',
+      'station.contract.delivery.committed.v1',
+      'station.contract.reward.received.v1',
+      'station.contract.delivery.returned.v1',
       'station.factory.batch.finished.v1',
       'station.factory.blocked.v1',
     ])

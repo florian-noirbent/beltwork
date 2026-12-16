@@ -92,6 +92,20 @@ export interface Ledger<TTx> {
   findHubAccountId(tx: TTx, hubId: string): Promise<string | null>
 
   /**
+   * Finds the account that pays the reward of each contract: the `contract` account of the hub
+   * that issued it (ADR-0011, section 10), which the contract bootstrap creates.
+   *
+   * @param tx Transaction of the caller.
+   * @param contractIds Contracts.
+   * @returns The account id by contract id. A contract that does not exist, or whose issuer has no
+   *   contract account, is missing from the map.
+   */
+  findContractAccountIds(
+    tx: TTx,
+    contractIds: readonly string[],
+  ): Promise<ReadonlyMap<string, string>>
+
+  /**
    * Finds the treasury, which the world bootstrap creates.
    *
    * @param tx Transaction of the caller.

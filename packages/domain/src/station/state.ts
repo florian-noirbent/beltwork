@@ -3,6 +3,8 @@ import type { BuildingStatus } from '../construction/queue.js'
 import { DomainError } from '../errors.js'
 import type { Point } from '../geometry/point.js'
 import {
+  isDeliveryTrip,
+  isDeliveryTripLine,
   TRADE_TRIP_PHASES,
   tradeTripTransitCredits,
   type TradeTrip,
@@ -96,8 +98,8 @@ export interface StationState {
   /** Resources held by the station. */
   readonly inventory: StationInventory
   /**
-   * The station's trade trips that were not completed when it was loaded (ADR-0009, section 5), in
-   * any order. A trip that the simulation completes stays here in phase `completed` until the
+   * The station's freighter trips, to a hub or to the week's cycler, that were not completed when
+   * it was loaded (ADR-0009, section 5, and ADR-0011, section 7), in any order. A trip that the simulation completes stays here in phase `completed` until the
    * state is saved; the repository loads no completed trip, and no rule removes a trip (D20).
    */
   readonly tradeTrips: readonly TradeTrip[]
@@ -300,10 +302,13 @@ function assertCredits(value: number, name: string): void {
   }
 }
 
-function assertTradeTripLine(tripId: string, line: TradeTripLine): void {
-  const where = `line ${line.resourceId} of trade trip ${tripId}`
-  if (line.side !== 'sale' && line.side !== 'purchase') {
-    throw invalidState(`${where} has the unknown side ${String(line.side)}`)
+function assertTradeTripLine(trip: TradeTrip, line: TradeTripLine): void {
+  const where = `line ${line.resourceId} of trade trip ${trip.id}`
+  const sides: readonly string[] = isDeliveryTrip(trip) ? ['deliver'] : ['sale', 'purchase']
+  if (!sides.includes(line.side)) {
+    throw invalidState(
+      `${where} has the side ${String(line.side)}, which a trip to ${isDeliveryTrip(trip) ? 'the cycler' : 'a hub'} does not carry`,
+    )
   }
   if (!Number.isSafeInteger(line.quantity) || line.quantity < 1) {
     throw invalidState(`${where} has ${line.quantity} units, not a whole number of at least 1`)
@@ -313,8 +318,37 @@ function assertTradeTripLine(tripId: string, line: TradeTripLine): void {
   if (line.commissionCredits > line.totalCredits) {
     throw invalidState(`${where} has a commission above its total`)
   }
-  if (line.side === 'purchase' && line.commissionCredits !== 0) {
-    throw invalidState(`${where} is a purchase with a commission`)
+  if (line.side !== 'sale' && line.commissionCredits !== 0) {
+    throw invalidState(`${where} is a ${line.side} with a commission`)
+  }
+  if (isDeliveryTripLine(line) && line.contractId === '') {
+    throw invalidState(`${where} names no contract`)
+  }
+}
+
+/**
+ * The legs of a trip: a trip to a hub has two legs of one duration (ADR-0009, section 5); a
+ * delivery trip has a meeting point, and its return leg, which starts there, may differ from its
+ * outbound leg, which met a moving cycler (ADR-0011, section 7).
+ */
+function assertTradeTripLegs(trip: TradeTrip): void {
+  if (trip.arriveAt < trip.launchedAt) {
+    throw invalidState(`trade trip ${trip.id} arrives before it leaves`)
+  }
+  if (!isDeliveryTrip(trip)) {
+    if (trip.returnAt - trip.arriveAt !== trip.arriveAt - trip.launchedAt) {
+      throw invalidState(`trade trip ${trip.id} does not have two legs of one duration`)
+    }
+    return
+  }
+  if (trip.returnAt < trip.arriveAt) {
+    throw invalidState(`delivery trip ${trip.id} is home before it meets the cycler`)
+  }
+  if (trip.contractWeekId === '') {
+    throw invalidState(`delivery trip ${trip.id} names no contract week`)
+  }
+  if (!Number.isFinite(trip.meetingPoint.x) || !Number.isFinite(trip.meetingPoint.y)) {
+    throw invalidState(`delivery trip ${trip.id} has a meeting point that is not finite`)
   }
 }
 
@@ -325,12 +359,7 @@ function assertTradeTrip(trip: TradeTrip, lastSimulatedAt: number): void {
   assertInstant(trip.launchedAt, `launch of trade trip ${trip.id}`)
   assertInstant(trip.arriveAt, `arrival of trade trip ${trip.id}`)
   assertInstant(trip.returnAt, `return of trade trip ${trip.id}`)
-  if (
-    trip.arriveAt < trip.launchedAt ||
-    trip.returnAt - trip.arriveAt !== trip.arriveAt - trip.launchedAt
-  ) {
-    throw invalidState(`trade trip ${trip.id} does not have two legs of one duration`)
-  }
+  assertTradeTripLegs(trip)
   if (trip.phase === 'returning' && trip.arriveAt > lastSimulatedAt) {
     throw invalidState(`trade trip ${trip.id} is returning before its arrival`)
   }
@@ -341,12 +370,19 @@ function assertTradeTrip(trip: TradeTrip, lastSimulatedAt: number): void {
     throw invalidState(`trade trip ${trip.id} has no line`)
   }
   const resources = new Set<string>()
+  const contracts = new Set<string>()
   for (const line of trip.lines) {
     if (resources.has(line.resourceId)) {
       throw invalidState(`trade trip ${trip.id} has two lines of ${line.resourceId}`)
     }
     resources.add(line.resourceId)
-    assertTradeTripLine(trip.id, line)
+    assertTradeTripLine(trip, line)
+    if (isDeliveryTripLine(line)) {
+      if (contracts.has(line.contractId)) {
+        throw invalidState(`delivery trip ${trip.id} has two lines for contract ${line.contractId}`)
+      }
+      contracts.add(line.contractId)
+    }
   }
 }
 
@@ -388,11 +424,14 @@ function assertTradeTrips(state: StationState): void {
  * cycle of whole milliseconds, a known blocked reason, and no `pending` job); every mining
  * operation meets the invariants of `assertMiningOperation`, and the operations have distinct ids
  * and are in ascending launch order (launch instant, then id); trade trips have
- * distinct ids, a known phase, instants of whole milliseconds with two legs of one duration, a
- * phase that the station has reached (a `returning` trip has arrived by `lastSimulatedAt`, a
+ * distinct ids, a known phase, instants of whole milliseconds that do not arrive before the launch,
+ * a phase that the station has reached (a `returning` trip has arrived by `lastSimulatedAt`, a
  * `completed` one has returned), and at least one line, each commodity once, with a whole quantity
  * of at least 1, whole credits of at least zero and a commission at most the total, zero on a
- * purchase; the two balances are whole credits of at least zero, and the transit balance covers
+ * purchase and on a delivery; a trip to a hub has two legs of one duration and only sale and
+ * purchase lines; a delivery trip returns no earlier than it arrives, names a contract week, has a
+ * finite meeting point and only delivery lines, each naming a contract, each contract once; the two
+ * balances are whole credits of at least zero, and the transit balance covers
  * what the `outbound` trips release (`tradeTripTransitCredits`).
  *
  * @param state The state to check.

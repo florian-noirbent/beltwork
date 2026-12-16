@@ -486,4 +486,51 @@ describe.runIf(runDbTests)('migrations over existing rows', () => {
       ])
     })
   })
+
+  describe('0023_delivery_trips', () => {
+    it('keeps the existing trips to hubs and their lines, which name no contract (roadmap section 3.8)', async () => {
+      await migrateOverSeededRows('0022_contract_weeks', async () => {
+        await pool.query(`insert into players (id, display_name) values ($1, 'Trader')`, [
+          PLAYER_ID,
+        ])
+        await pool.query(`insert into stations (id, player_id, x, y) values ($1, $2, 0, 0)`, [
+          STATION_ID,
+          PLAYER_ID,
+        ])
+        await pool.query(`insert into hubs (id) values ('old_hub')`)
+        await pool.query(
+          `insert into trade_trips (id, station_id, hub_id, phase, launched_at, arrive_at, return_at)
+           values ('00000000-0000-4000-8000-00000000d001', $1, 'old_hub', 'returning',
+                   '2026-12-15T10:00:00Z', '2026-12-15T10:15:00Z', '2026-12-15T10:30:00Z')`,
+          [STATION_ID],
+        )
+        await pool.query(
+          `insert into trade_trip_lines (trip_id, resource_id, side, quantity, total_credits,
+             commission_credits)
+           values ('00000000-0000-4000-8000-00000000d001', 'metals', 'sale', 10, 900, 45),
+                  ('00000000-0000-4000-8000-00000000d001', 'water', 'purchase', 5, 400, 0)`,
+        )
+      })
+
+      const trips = await pool.query(
+        'select hub_id, contract_week_id, meet_x, meet_y, phase from trade_trips',
+      )
+      expect(trips.rows).toEqual([
+        {
+          hub_id: 'old_hub',
+          contract_week_id: null,
+          meet_x: null,
+          meet_y: null,
+          phase: 'returning',
+        },
+      ])
+      const lines = await pool.query(
+        'select resource_id, side, contract_id from trade_trip_lines order by resource_id',
+      )
+      expect(lines.rows).toEqual([
+        { resource_id: 'metals', side: 'sale', contract_id: null },
+        { resource_id: 'water', side: 'purchase', contract_id: null },
+      ])
+    })
+  })
 })

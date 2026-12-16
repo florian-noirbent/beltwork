@@ -1,8 +1,9 @@
 import {
   TRADE_TRIP_PHASES,
+  TRIP_LINE_SIDES,
+  type HubTradeTrip,
+  type HubTradeTripLine,
   type StationState,
-  type TradeTrip,
-  type TradeTripLine,
 } from '@beltwork/domain'
 import { sql } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
@@ -33,7 +34,7 @@ const LEG_MS = 900_000
 const STARTING_CREDITS = 10_000
 
 /** The lines of ADR-0009, section 10: they leave 22 909 credits in transit. */
-const LINES: readonly TradeTripLine[] = [
+const LINES: readonly HubTradeTripLine[] = [
   {
     resourceId: 'metal_plates',
     side: 'sale',
@@ -113,9 +114,10 @@ function arrived(state: StationState): StationState {
 }
 
 /** A trip that a commit at `at` adds: outbound, with the lines of ADR-0009, section 10. */
-function committedTrip(at: number): TradeTrip {
+function committedTrip(at: number): HubTradeTrip {
   return {
     id: '00000000-0000-4000-8000-00000000d201',
+    destination: 'hub',
     hubId: '',
     phase: 'outbound',
     launchedAt: at,
@@ -142,9 +144,9 @@ async function tripRows() {
 }
 
 describe('DrizzleStationRepository with trade trips', () => {
-  it('stores the trip phases of the domain, in its order, and the two sides', () => {
+  it('stores the trip phases and the line sides of the domain, in its order', () => {
     expect(tradeTripPhaseEnum.enumValues).toEqual([...TRADE_TRIP_PHASES])
-    expect(tradeSideEnum.enumValues).toEqual(['sale', 'purchase'])
+    expect(tradeSideEnum.enumValues).toEqual([...TRIP_LINE_SIDES])
   })
 
   it.runIf(runDbTests)(
@@ -159,6 +161,7 @@ describe('DrizzleStationRepository with trade trips', () => {
       expect(state?.tradeTrips).toEqual([
         {
           id: tripId,
+          destination: 'hub',
           hubId,
           phase: 'outbound',
           launchedAt: T0,
@@ -299,10 +302,17 @@ describe('DrizzleStationRepository with trade trips', () => {
           'a changed line',
           (loaded) => ({
             ...loaded,
-            tradeTrips: loaded.tradeTrips.map((trip) => ({
-              ...trip,
-              lines: trip.lines.map((line) => ({ ...line, totalCredits: line.totalCredits + 1 })),
-            })),
+            tradeTrips: loaded.tradeTrips.map((trip) =>
+              trip.destination === 'hub'
+                ? {
+                    ...trip,
+                    lines: trip.lines.map((line) => ({
+                      ...line,
+                      totalCredits: line.totalCredits + 1,
+                    })),
+                  }
+                : trip,
+            ),
           }),
           /only its phase changes/,
         ],
@@ -369,7 +379,7 @@ describe('DrizzleStationRepository with trade trips', () => {
     await insertTrip(hubId)
     const at = T0 + LEG_MS
     // A purchase of 30 000 credits: the wallet holds 10 000 until the first trip releases 22 909.
-    const purchase: TradeTripLine = {
+    const purchase: HubTradeTripLine = {
       resourceId: 'water',
       side: 'purchase',
       quantity: 100,

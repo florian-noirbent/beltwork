@@ -22,6 +22,10 @@ import type { StationJournalRecord } from './ports/station-journal.js'
  * trip left nothing in transit, so every step of a trip is in the journal; the return is
  * `important`, like the return of a mining rig. A hub that left the config is named by its id.
  *
+ * A delivery trip writes `station.contract.reward.received.v1` (`info`) when its freighter meets
+ * the cycler, with the reward moved from transit to the wallet, and
+ * `station.contract.delivery.returned.v1` (`info`) when the freighter is home, empty and free.
+ *
  * A completed upgrade keeps the journal event type `station.building.upgrade.finalize.v1`, the
  * value of the journal filter and of the entries written before the settle sequence existed,
  * although no event of that type schedules it any more. The arrival and the return of a mining
@@ -100,6 +104,26 @@ export function toStationJournalRecord(
         },
       }
     }
+    case 'delivery_trip_arrived':
+      return {
+        eventType: 'station.contract.reward.received.v1',
+        importance: 'info',
+        description: `Freighter met the Aldrin Cycler: ${entry.rewardCredits} credits of contract rewards moved to the wallet.`,
+        occurredAt: entry.occurredAt,
+        metadata: {
+          trip_id: entry.tripId,
+          contract_week_id: entry.contractWeekId,
+          reward_credits: entry.rewardCredits,
+        },
+      }
+    case 'delivery_trip_returned':
+      return {
+        eventType: 'station.contract.delivery.returned.v1',
+        importance: 'info',
+        description: 'Freighter returned from the Aldrin Cycler.',
+        occurredAt: entry.occurredAt,
+        metadata: { trip_id: entry.tripId, contract_week_id: entry.contractWeekId },
+      }
     case 'mining_rig_arrived':
     case 'mining_rig_returned':
       return toMiningJournalRecord(entry, catalog)

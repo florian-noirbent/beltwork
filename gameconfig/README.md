@@ -114,7 +114,9 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
 
 - `resources[]`: `id`, `name`, `icon`, `icon_visual_description`, `tags` (`raw`, `component`,
   `advanced_component`), `base_mass_kg`, `base_volume_m3` (the room one unit takes in storage, a
-  whole number of cubic centimetres written in m3, such as `0.0007` for 700 cm3),
+  whole number of cubic centimetres written in m3, such as `0.007` for 7 000 cm3; the constraint
+  pass, roadmap item `P4-08`, set them at 7 to 40 litres a unit, see "Pacing targets of the station
+  constraints" below),
   `base_value_credits` (reference value of one unit, in whole credits, at least 100 so that the
   cheapest unit is worth about 100 credits and the rounding of the price of a trade line, at most
   one credit, is at most one percent of the reference value of one unit; the base prices of
@@ -509,8 +511,9 @@ that the real freighter meets the fastest cycler.
   item `P2-07` get it (roadmap section 3.8).
 - `startup_resources[]`: `resource_key` (resource id) and whole `amount`. Used by: station
   creation. The kit pays for life support, the one building the refinery requires that the core
-  lacks, and its 200 water keep the reactor and life support burning until the first rig comes
-  home.
+  lacks. Its 200 water pay the 80 of life support and the 40 of the radiators of the first session,
+  and the 80 left keep the reactor and life support burning for almost three hours, long after the
+  first rig comes home with 90 more.
 - `starting_credits`: the starting grant, a whole number of credits of at least zero (10 000 by
   default). The treasury pays it into the wallet of every new player, as one `starting_grant`
   ledger transaction (ADR-0008). Zero opens the wallet with nothing in it and posts nothing. Used
@@ -525,8 +528,12 @@ it builds life support at once from the kit, keeps its rig mining the most frequ
 template at the expected distance to the nearest one (559 map units for the common chondrite of
 the current belt), and builds the refinery as soon as it can pay for it. With the current values
 the refinery is ordered when the first rig comes home, about 13.7 minutes in, and built about 17
-minutes in. The station factor of `P4-04` does not change this: construction is not slowed, and
-the starter station, which has no radiators, runs its first factories at the efficiency floor.
+minutes in. The station factor of `P4-04` does not change this: construction is not slowed. The
+starter station has no radiators, and a factory without them runs at the efficiency floor, so the
+first session (`FIRST_SESSION_TARGETS` of `first-hour.ts`) builds radiators right after the
+refinery, about 19 minutes in, and the Trade Dock after them, about 22 minutes in, within its
+budget of 25 minutes (`TRADE_DOCK_BUDGET_MS`). The scenario also checks that the station never runs
+dry of water during the first session.
 The target is the constant `REFINERY_BUDGET_MS` of that test and not a value of
 these files, since nothing in the game reads it. The kit and the target are a first iteration.
 The balancing pass (`P7-12`) owns both and may replace them. An earlier item that changes these
@@ -600,6 +607,47 @@ the radiators' negative idle heat became 0, because their dissipation is the sta
 `rig_slot_stat` and `speed_scaling_stat` do; `P4-02` added it with `storage_capacity_stat`,
 `P4-03` added `power_generation_stat` and `launch_power_check`, `P4-04` added
 `heat_dissipation_stat` and `efficiency_floor`, and `P4-05` added `factory_gate_stat`.
+
+### Pacing targets of the station constraints
+
+The constraint pass (roadmap item `P4-08`) set the storage volumes, the water burn and the
+radiators' dissipation so that storage, power, heat and water pace the first days of play as
+follows. Each target is a constant of a scenario test in `packages/domain/test/scenarios/`, not a
+value of these files, since nothing in the game reads it, and each has a test that a config which
+misses it fails. The tools that compute the figures (`constraints.ts`) are pure functions of a
+config, so the balancing pass (`P7-12`) can run them on the values it tries. The targets and the
+values that meet them are working values that `P7-12` owns and may change together, with the
+scenarios in the same pull request.
+
+| Target                                                                                                                                                                                                                    | Figure with these files                                                                                                                                       | Scenario               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Storage at level 1 holds between 8 and 15 full rig loads of the most frequent asteroid (`STORAGE_RIG_LOADS`).                                                                                                             | 10.8 loads: 60 m3 against 600 units of common chondrite of 9 250 cm3 on average (5.55 m3).                                                                    | `constraints.test.ts`  |
+| The station of the first session (the core, life support, a refinery, radiators and the Trade Dock at level 1) runs its refinery at full speed with a rig away, at level 1 or 2 and with any blueprint.                   | Heat of at most 7.19 hps (a refinery at level 2 filling coolant cells) against the 7.5 hps of the radiators at level 1. Power at most 56.2 kW against 120 kW. | `constraints.test.ts`  |
+| A second factory (the assembler at level 1, with the refinery and life support at level 2 that it requires) slows the station by heat with a rig away, and radiators at level 3 restore full speed. Power is never short. | Station factor from 807 to 900 with every pair of blueprints at radiators level 1, up to 1000 at level 2 for some pairs, and 1000 for all at level 3.         | `constraints.test.ts`  |
+| The reactor and life support burn at most a tenth of the water that one rig brings home per hour of mining (`MAX_BURN_SHARE_OF_RIG_WATER`).                                                                               | 28.8 water an hour (0.005 and 0.003 per second) against about 393: a load of 90 water every 13.7 minutes.                                                     | `constraints.test.ts`  |
+| One full rig load keeps the reactor and life support supplied for at least 3 hours (`MIN_HOURS_PER_RIG_LOAD`).                                                                                                            | 3.1 hours.                                                                                                                                                    | `constraints.test.ts`  |
+| The first session never runs dry of water.                                                                                                                                                                                | The station holds 247 water when its last rig of the session is home. The rates before the pass met this target too; a kit of 80 water misses it.             | `first-hour.test.ts`   |
+| A station left alone for 7 days with a continuous job comes back with nothing lost and its reactor on its baseline, and one rig launch restores full power within one trip.                                               | The 80 kW baseline carries the launch, and the trip of 13.7 minutes brings 90 water, enough for 3 hours. With a baseline of 0 the launch is refused.          | `offline-week.test.ts` |
+
+The values that serve these targets:
+
+- `resources.json` `base_volume_m3`: ten times the values before `P4-08` (from 7 000 cm3 for
+  conductors to 40 000 cm3 for station parts), so a unit is a crate of 7 to 40 litres. The storage
+  capacity is unchanged, and before the pass storage at level 1 held more than a hundred loads.
+- `buildings.json` `consumes_per_sec`: water at 0.005 per second in the reactor and 0.003 in life
+  support, a tenth of the rates before the pass, which burned 288 water an hour, more than half
+  of what a rig brings home, and ran through a rig load in under 20 minutes. Water stays an input
+  that matters through the coolant blueprints, which take 10 to 14 water a cycle.
+- `buildings.json` radiators `heat_dissipation_hps`: 7.5 at level 1 (3.6 before the pass), still
+  growing by 1.18 per level. With 3.6, one refinery was slowed to 72 percent with the rig home and
+  55 percent with it away (ADR-0007, example 1, rows a and b).
+- Unchanged and checked by the scenarios: the reactor's `power_generation_kw` (120 kW at level 1)
+  and `dry_power_kw` (80 kW, above the 64 045 W bound of the launch check), the
+  `efficiency_floor` (0.25), the storage capacity and the starting water (200).
+
+The pre-built core of decision D14 still has no radiators: the first session builds them (see
+`new-station.json` above). Putting them in the core instead would change D14, which is the
+owner's decision; the roadmap records it as an input for `P7-12`.
 
 ## Notes
 

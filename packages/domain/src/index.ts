@@ -221,6 +221,8 @@ export type {
   BuildingUpgradeCompletedEntry,
   FactoryBatchFinishedEntry,
   FactoryBlockedEntry,
+  DeliveryTripArrivedEntry,
+  DeliveryTripReturnedEntry,
   StationJournalEntry,
   TradeTripArrivedEntry,
   TradeTripReturnedEntry,
@@ -320,6 +322,8 @@ export {
   type TradableQuantities,
 } from './hub/pricing.js'
 export {
+  isDeliveryTrip,
+  isDeliveryTripLine,
   quoteTrip,
   saleCommission,
   TRADE_TRIP_PHASES,
@@ -331,6 +335,10 @@ export {
   type HubState,
   type QuotedTradeLine,
   type StockLimitBreach,
+  type DeliveryTrip,
+  type DeliveryTripLine,
+  type HubTradeTrip,
+  type HubTradeTripLine,
   type TradeTrip,
   type TradeTripCommitCredits,
   type TradeTripLine,
@@ -352,10 +360,12 @@ export {
 } from './hub/trade-dock.js'
 export {
   isDeliveryLine,
+  TRIP_LINE_SIDES,
   type DeliveryLine,
   type TradeLine,
   type TradeSide,
   type TripLine,
+  type TripLineSide,
 } from './trip/lines.js'
 export { seededRandom01 } from './random/seeded.js'
 export {

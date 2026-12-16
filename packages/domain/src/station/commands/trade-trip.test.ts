@@ -122,6 +122,7 @@ describe('commitTradeTrip', () => {
       ok: true,
       trip: {
         id: 'trip-1',
+        destination: 'hub',
         hubId: 'moon_relay',
         launchedAt: AT,
         arriveAt: AT + LEG_MS,
