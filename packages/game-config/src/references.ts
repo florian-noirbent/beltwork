@@ -43,12 +43,12 @@ const FILE = {
 /** Ids that a reference may point at, with a readable name for messages. */
 class IdSet {
   private readonly ids: ReadonlySet<string>
+  private readonly label: string
+  private readonly sourceFile: string
 
-  constructor(
-    private readonly label: string,
-    private readonly sourceFile: string,
-    ids: Iterable<string>,
-  ) {
+  constructor(label: string, sourceFile: string, ids: Iterable<string>) {
+    this.label = label
+    this.sourceFile = sourceFile
     this.ids = new Set(ids)
   }
 
