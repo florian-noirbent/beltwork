@@ -10,7 +10,7 @@ import {
   stopProduction,
   upgradeStationBuilding,
 } from '../features/station/api'
-import { findMapElement, selectionOnMap, toMapElements } from '../features/station/mapElements'
+import { selectionOnMap, toMapElements } from '../features/station/mapElements'
 import type {
   ActiveMiningOperationRow,
   BuildableBuildingRow,
@@ -133,13 +133,6 @@ export function useStationState() {
   const lastDueRefreshStartedAtMsRef = useRef<number | null>(null)
 
   const mapEntities = useMemo<MapElement[]>(() => toMapElements(mapSnapshot), [mapSnapshot])
-
-  // The cycler is not among these elements: the map page places it at its own clock and resolves
-  // a selection of it itself.
-  const selectedElement = useMemo<MapElement | null>(
-    () => findMapElement(mapEntities, selectedElementRef),
-    [mapEntities, selectedElementRef],
-  )
 
   function clearSelectedElement() {
     setSelectedElementRef(null)
@@ -448,7 +441,6 @@ export function useStationState() {
     isBuildingPending: isStationActionPending,
     isShellRefreshPending,
     snapshotRefreshRevision,
-    selectedElement,
     selectedElementRef,
     setSelectedElementRef,
     clearSelectedElement,

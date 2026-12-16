@@ -56,7 +56,6 @@ export function buildStationContextValue(
     isBuildingPending: false,
     isShellRefreshPending: false,
     snapshotRefreshRevision: 0,
-    selectedElement: null,
     selectedElementRef: null,
     setSelectedElementRef: vi.fn(),
     clearSelectedElement: vi.fn(),
