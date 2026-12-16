@@ -1,19 +1,27 @@
 import {
   BUILDING_STATUSES,
   FACTORY_BLOCKED_REASONS,
+  STATION_CONDITION_KINDS,
   isDomainError,
   toQuantity,
   type FactoryJob,
   type MiningOperation,
   type Quantity,
   type StationBuildingState,
+  type StationConditionRecord,
   type StationState,
 } from '@beltwork/domain'
+import { readFileSync } from 'node:fs'
 import { sql } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { db, pool } from '../db/client.js'
 import { withStationLock } from '../db/row-locks.js'
-import { buildingStatusEnum, factoryBlockedReasonEnum, factoryJobStatusEnum } from '../db/schema.js'
+import {
+  buildingStatusEnum,
+  factoryBlockedReasonEnum,
+  factoryJobStatusEnum,
+  stationConditionKindEnum,
+} from '../db/schema.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { DrizzleLedger } from './ledger.js'
 import { DrizzleStationRepository } from './station.repository.js'
@@ -154,7 +162,8 @@ async function rowVersions(): Promise<Map<string, string>> {
     `select 'station:' || id as key, xmin::text as xmin from stations
      union all select 'building:' || id, xmin::text from station_buildings
      union all select 'job:' || factory_building_id, xmin::text from factory_jobs
-     union all select 'inventory:' || station_id || ':' || resource_key, xmin::text from station_inventory`,
+     union all select 'inventory:' || station_id || ':' || resource_key, xmin::text from station_inventory
+     union all select 'condition:' || id, xmin::text from station_conditions`,
   )
   return new Map(result.rows.map((row) => [row.key, row.xmin]))
 }
@@ -241,6 +250,10 @@ describe('DrizzleStationRepository', () => {
   it('stores every status of a job but pending, and every blocked reason of the domain', () => {
     expect(factoryJobStatusEnum.enumValues).toEqual(['running', 'blocked', 'completed'])
     expect(factoryBlockedReasonEnum.enumValues).toEqual([...FACTORY_BLOCKED_REASONS])
+  })
+
+  it('stores every condition kind of the domain, in its order', () => {
+    expect(stationConditionKindEnum.enumValues).toEqual([...STATION_CONDITION_KINDS])
   })
 
   describe.runIf(runDbTests)('with the database', () => {
@@ -1094,6 +1107,126 @@ describe('DrizzleStationRepository', () => {
             [STATION_ID, REFINERY_ID],
           ),
         ).rejects.toThrow(/factory_jobs_building_unique_idx/)
+      })
+    })
+
+    describe('condition records', () => {
+      /** One record of each kind, in key order, as `StationState.conditions` keeps them. */
+      const records: StationConditionRecord[] = [
+        {
+          condition: {
+            kind: 'factory_blocked',
+            buildingId: REFINERY_ID,
+            buildingType: 'refinery',
+            blueprintId: 'refine_metal_plates',
+            reason: 'missing_inputs',
+          },
+          openedAt: SPAWNED_AT,
+          clearedAt: LAST_SIMULATED_AT - 60_000,
+          occurrences: 12,
+        },
+        {
+          condition: { kind: 'resource_dry', resourceKey: 'water' },
+          openedAt: LAST_SIMULATED_AT - 1,
+          clearedAt: null,
+          occurrences: 1,
+        },
+        {
+          condition: { kind: 'station_throttled' },
+          openedAt: SPAWNED_AT + 1,
+          clearedAt: null,
+          occurrences: 3,
+        },
+        {
+          condition: { kind: 'storage_over_capacity' },
+          openedAt: LAST_SIMULATED_AT,
+          clearedAt: LAST_SIMULATED_AT,
+          occurrences: 1,
+        },
+      ]
+
+      it('stores a record of every kind and loads them in key order', async () => {
+        await seedStations()
+
+        await saveChange((loaded) => ({ ...loaded, conditions: records }))
+
+        expect((await loadStation(STATION_ID))?.conditions).toEqual(records)
+        expect((await loadStation(OTHER_STATION_ID))?.conditions).toEqual([])
+      })
+
+      it('writes no condition row when the records are equal, and replaces them when one changes', async () => {
+        await seedStations()
+        await saveChange((loaded) => ({ ...loaded, conditions: records }))
+        const before = await rowVersions()
+
+        await saveChange((loaded) => ({ ...loaded, conditions: [...records] }))
+        expect(changedRows(before, await rowVersions())).toEqual([])
+
+        const continued = records.map((record, index) =>
+          index === 2 ? { ...record, occurrences: 4 } : record,
+        )
+        await saveChange((loaded) => ({ ...loaded, conditions: continued.slice(1) }))
+        expect((await loadStation(STATION_ID))?.conditions).toEqual(continued.slice(1))
+      })
+
+      it('deletes the record of a blocked job with its building', async () => {
+        await seedStations()
+        await saveChange((loaded) => ({ ...loaded, conditions: records }))
+
+        await saveChange((loaded) => ({
+          ...loaded,
+          buildings: loaded.buildings.filter((building) => building.id !== REFINERY_ID),
+        }))
+
+        expect((await loadStation(STATION_ID))?.conditions).toEqual(records.slice(1))
+      })
+
+      it('the table refuses a record without the subject of its kind, or two records of one subject', async () => {
+        await seedStations()
+        const insert = (kind: string, resourceKey: string | null) =>
+          pool.query(
+            `insert into station_conditions (station_id, kind, resource_key, opened_at, occurrences)
+             values ($1, $2, $3, $4, 1)`,
+            [STATION_ID, kind, resourceKey, new Date(SPAWNED_AT)],
+          )
+
+        await expect(insert('resource_dry', null)).rejects.toThrow(/station_conditions_subject_chk/)
+        await expect(insert('station_throttled', 'water')).rejects.toThrow(
+          /station_conditions_subject_chk/,
+        )
+        await insert('station_throttled', null)
+        await expect(insert('station_throttled', null)).rejects.toThrow(
+          /station_conditions_subject_unique/,
+        )
+      })
+
+      it('migration 0024 opens a record for every job already blocked', async () => {
+        await seedStations()
+        const migration = readFileSync(
+          new URL('../../drizzle/0024_station_conditions.sql', import.meta.url),
+          'utf8',
+        )
+        const backfill = migration.slice(migration.indexOf('INSERT INTO "station_conditions"'))
+
+        await pool.query(backfill)
+
+        // The other station's refinery is the only blocked job. Its row was last written at the
+        // spawn instant, before the station was last settled.
+        expect((await loadStation(OTHER_STATION_ID))?.conditions).toEqual([
+          {
+            condition: {
+              kind: 'factory_blocked',
+              buildingId: '00000000-0000-4000-8000-00000000c009',
+              buildingType: 'refinery',
+              blueprintId: 'refine_metal_plates',
+              reason: 'missing_inputs',
+            },
+            openedAt: SPAWNED_AT,
+            clearedAt: null,
+            occurrences: 1,
+          },
+        ])
+        expect((await loadStation(STATION_ID))?.conditions).toEqual([])
       })
     })
 
