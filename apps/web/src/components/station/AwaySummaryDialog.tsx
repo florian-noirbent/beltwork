@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import { fetchAwaySummary, markAwaySummarySeen } from '../../features/journal/api'
+import { useDialogFocus } from '../../hooks/useDialogFocus'
 import { formatDurationMs, formatUnits } from '../../pages/market/marketFormat'
 import { stationButtonClassName, stationSectionTitleClassName } from '../../pages/styles'
 import { awaySummarySections, isAwaySummaryEmpty } from './awaySummaryModel'
@@ -15,10 +16,15 @@ import { awaySummarySections, isAwaySummaryEmpty } from './awaySummaryModel'
  * is reloaded before the dialog is closed, and it shows the dialog unless the absence left no
  * trace. A failed request shows nothing: the journal page still lists every entry. It sits inside
  * `CatalogProvider`, for the names.
+ *
+ * The dialog is modal for the keyboard (`useDialogFocus`, roadmap item `P8-03`): it takes the focus
+ * when it opens, Tab stays inside it, Escape closes it, and the focus then returns where it was.
  */
 export function AwaySummaryDialog() {
   const catalog = useCatalog()
   const [summary, setSummary] = useState<AwaySummary | null>(null)
+  const close = () => setSummary(null)
+  const dialogFocusProps = useDialogFocus<HTMLElement>({ isOpen: summary !== null, onClose: close })
 
   useEffect(() => {
     let isMounted = true
@@ -45,7 +51,6 @@ export function AwaySummaryDialog() {
 
   const awayMs = Date.parse(summary.until) - Date.parse(summary.since)
   const sections = awaySummarySections(summary, catalog)
-  const close = () => setSummary(null)
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/70 p-4">
@@ -53,7 +58,8 @@ export function AwaySummaryDialog() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="away-summary-title"
-        className="grid max-h-full w-full max-w-lg gap-3 overflow-y-auto rounded-2xl border border-slate-300/30 bg-slate-900/95 p-5 shadow-2xl"
+        {...dialogFocusProps}
+        className="grid max-h-full w-full max-w-lg gap-3 overflow-y-auto rounded-2xl outline-none border border-slate-300/30 bg-slate-900/95 p-5 shadow-2xl"
       >
         <header>
           <h2 id="away-summary-title" className={stationSectionTitleClassName}>

@@ -2,6 +2,7 @@ import { apiRoutes, type AwaySummary } from '@beltwork/contracts'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
+import { expectNoAxeViolations } from '../../test/axe'
 import { requestErrorResponse, routeResponse } from '../../test/fixtures/apiResponses'
 import { buildEmptyAwaySummary } from '../../test/fixtures/awaySummary'
 import { CatalogTestProvider } from '../../test/fixtures/CatalogTestProvider'
@@ -63,6 +64,37 @@ describe('AwaySummaryDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(seen).toHaveLength(1)
+  })
+
+  it('takes the focus, keeps Tab inside, closes on Escape and gives the focus back', async () => {
+    stubAwaySummary(
+      buildEmptyAwaySummary({
+        entry_count: 1,
+        resources_mined: [{ resource_key: 'metals', amount: 10 }],
+      }),
+    )
+    const outside = document.createElement('button')
+    outside.textContent = 'Outside'
+    document.body.append(outside)
+    outside.focus()
+    const { container } = renderDialog()
+
+    const dialog = await screen.findByRole('dialog', { name: 'While you were away' })
+    expect(dialog).toHaveFocus()
+    await expectNoAxeViolations(container)
+
+    const journalLink = screen.getByRole('link', { name: 'Open the journal' })
+    const closeButton = screen.getByRole('button', { name: 'Close' })
+    closeButton.focus()
+    fireEvent.keyDown(closeButton, { key: 'Tab' })
+    expect(journalLink).toHaveFocus()
+    fireEvent.keyDown(journalLink, { key: 'Tab', shiftKey: true })
+    expect(closeButton).toHaveFocus()
+
+    fireEvent.keyDown(closeButton, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(outside).toHaveFocus()
+    outside.remove()
   })
 
   it('shows nothing and marks nothing when no summary waits', async () => {
