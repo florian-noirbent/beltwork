@@ -13,7 +13,7 @@ export type SystemAccountsReport = {
 /**
  * Creates the system accounts of the ledger that are missing (ADR-0008, section 2). Today that is
  * the treasury, which pays the starting grant. The hub and contract accounts come with the hubs
- * (`P6-12`) and the contracts (`P6-16`). It never changes or deletes an account, so running it
+ * (`bootstrapHubs`) and the contracts (`bootstrapContracts`). It never changes or deletes an account, so running it
  * again changes nothing.
  *
  * The unique index `accounts_treasury_unique_idx` keeps the world at one treasury: when two runs

@@ -12,9 +12,12 @@ This document describes the current PostgreSQL schema implemented in
   the world-scoped event that tops the belt up during play, creates the `treasury` row of
   `accounts`, which pays every new player's starting grant, creates the hubs of
   `gameconfig/hubs.json` (`hubs`, one `hub` row of `accounts` each, and `hub_commodities` at
-  `target_stock`), and creates the row of the world-scoped event that deletes old
-  `idempotency_keys`. It only adds what is missing, so it is safe to run again; each run replaces
-  the asteroids depleted since the last top-up. It never changes a hub stock: when the configured
+  `target_stock`), creates the `contract` row of `accounts` of each issuing hub of
+  `gameconfig/contracts.json`, the contract week of the current time with its contracts, and the
+  row of the world-scoped event that opens the next week, and creates the row of the world-scoped
+  event that deletes old `idempotency_keys`. It only adds what is missing, so it is safe to run
+  again; each run replaces the asteroids depleted since the last top-up. It never changes a hub
+  stock: when the configured
   parameters of a hub commodity changed, it stores the new ones and writes a `retune` row to
   `hub_trades` (section `hub_commodities`). Before it has run, creating a player fails.
 - `npm run db:reset` drops the `public` and `drizzle` schemas, applies every migration and runs
@@ -55,6 +58,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0019_mining_rate.sql`                  | Fixes the mining rate of an operation at launch (roadmap item `P5-02`): adds `mining_operations.mining_rate_units_per_min` with its check, `60` for existing rows (the rate the code applied to them), and drops the unused `rig_power`, `distance_multiplier` and `idempotency_key` with its index. No wipe is needed.                                                                                                                                                                                         |
 | `0020_trade_trips_station_launched.sql` | Adds the index `trade_trips_station_launched_idx` on `trade_trips (station_id, launched_at, id)` for the trip list of `GET /v1/trade/trips` (roadmap item `P6-05`). No wipe is needed.                                                                                                                                                                                                                                                                                                                          |
 | `0021_hub_trades_retune.sql`            | Adds the partial index `hub_trades_hub_resource_retune_idx` on `hub_trades (hub_id, resource_id, occurred_at, id)` where `kind = 'retune'`, with which the price history and the 24-hour market statistics find the first `retune` of a commodity (roadmap item `P6-08`). No wipe is needed.                                                                                                                                                                                                                    |
+| `0022_contract_weeks.sql`               | Creates `contract_weeks`, `contracts`, `contract_contributions` and `player_connection_days`, and adds `players.last_seen_at` ([ADR-0011](adr/0011-delivery-contracts.md); roadmap item `P6-16`). Existing players start with no last connection and no connection day: their next authenticated request records them. No wipe is needed: the next run of the world bootstrap creates the contract accounts and the current week.                                                                               |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -68,17 +72,23 @@ these:
   references, completed or not, cannot be deleted.
 - `ledger_entries.account_id` has no `ON DELETE` action: an account that has entries cannot be
   deleted, since the ledger is append-only.
-- `hub_commodities.hub_id`, `hub_trades (hub_id, resource_id)`, `accounts.hub_id` and
-  `trade_trips.hub_id` have no `ON DELETE` action: a hub and a hub commodity are never deleted (the world bootstrap keeps a hub
+- `hub_commodities.hub_id`, `hub_trades (hub_id, resource_id)`, `accounts.hub_id`,
+  `trade_trips.hub_id` and `contracts.hub_id` have no `ON DELETE` action: a hub and a hub commodity are never deleted (the world bootstrap keeps a hub
   or a commodity that left the config), and the history and the ledger that reference them stay
   whole.
+- `contracts.contract_week_id` and `contract_contributions.contract_id` have no `ON DELETE`
+  action: contract weeks, contracts and contributions are never deleted, so the leaderboard of every
+  past week stays readable (ADR-0011, section 8).
+- `contract_contributions.player_id` is `ON DELETE SET NULL`: a deleted player's contributions stay,
+  so the contributions of a contract still sum to its `committed_units`.
 - `accounts.player_id` is `ON DELETE SET NULL`: a deleted player's wallet and transit account stay,
   with their balance and entries, so every ledger transaction still sums to zero. Their balance is
   still part of the money supply, and the ledger refuses any movement on an account without an
   owner.
 
-Deleting a player therefore deletes their station, sessions, identities, scans, journal entries
-and idempotency keys, and everything that belongs to the station, and keeps their accounts. Logout deletes a
+Deleting a player therefore deletes their station, sessions, identities, scans, journal entries,
+idempotency keys and connection days, and everything that belongs to the station, and keeps their
+accounts and their contract contributions. Logout deletes a
 guest player that has no email and no password this way, in a transaction that takes the station
 lock first (see "Row locks").
 
@@ -115,10 +125,12 @@ clause.
 - **Lock order.** A transaction takes its locks in this order and never goes back up the list:
   the station row (at most one), that station's `domain_events` rows (`claimDomainEventRow`),
   `mining_operations` rows, then `asteroid` rows (`lockAsteroidRow`),
-  then one `hubs` row (`withHubLock`) or, from roadmap item `P6-16`, one contract week row, then
-  `accounts` rows (`lockLedgerAccountRows`), several of them in ascending id. Operation, asteroid,
-  hub and account locks are `FOR NO KEY UPDATE` too, so inserting a row that references them
-  does not wait. Since roadmap item `P5-09` no code locks an operation row on its own: a station's
+  then one `hubs` row (`withHubLock`) or one `contract_weeks` row (`withCyclerLock`), never both,
+  then `accounts` rows (`lockLedgerAccountRows`), several of them in ascending id. Operation,
+  asteroid, hub, contract week and account locks are `FOR NO KEY UPDATE` too, so inserting a row
+  that references them does not wait. The creation of a contract week is the one transaction that
+  locks two contract week rows: it holds no station lock and no hub lock, and takes them in the
+  order of their `opens_at` (below). Since roadmap item `P5-09` no code locks an operation row on its own: a station's
   operations are part of its aggregate, covered by the station lock. Rows covered by a lock the
   transaction already holds may be written at any point: a mining command's settle writes the
   station's wake row after the command has locked the asteroid.
@@ -140,6 +152,20 @@ clause.
   transaction for each hub, before it stores changed parameters. No read of a hub takes it:
   `GET /v1/hubs` reads `hub_commodities` and `hub_trades` without a lock, and so does the price
   history.
+- **Cycler lock.** `withCyclerLock(tx, contractWeekId)` runs `SELECT ... FOR NO KEY UPDATE` on the
+  `contract_weeks` row ([ADR-0011](adr/0011-delivery-contracts.md), section 10). It is the only way
+  to lock a contract week. It covers the week's `contracts` rows and their `contract_contributions`
+  rows: they are changed only under it, so the deliveries of one week (roadmap item `P6-18`) run
+  one after the other, each after its station lock. `ensureContractWeek`, which creates a week,
+  takes it on the predecessor week, the latest week that opened before, as the first lock of its
+  own transaction, or right after the claim of the world-scoped event `contracts.week.open.v1`; it
+  then inserts the new week's row and its contracts. A delivery to the predecessor week therefore
+  commits either before the creation reads its progress or after the successor exists. The path on
+  the row never changes, so no read takes the lock.
+- **Connection rows.** `players.last_seen_at` and `player_connection_days` are outside the lock
+  order. The authentication step writes them for the player who makes the request, in one
+  statement of its own, before the request's transaction starts and while no lock is held. The
+  count of a new contract reads the connection days without a lock.
 - **Ledger accounts.** `lockLedgerAccountRows` locks the accounts of a ledger transaction one
   row at a time in ascending id, and the ledger posts only after it. Two transactions that post to
   the same `contract` accounts or the treasury therefore wait for each other instead of
@@ -172,7 +198,8 @@ they match.
   player
 - `hub`: the account of a trading hub; one per hub (`accounts.hub_id`), created by the world
   bootstrap with the hub
-- `contract`: the account that pays the contracts of one hub (created by roadmap item `P6-16`)
+- `contract`: the account that pays the contracts of one issuing hub; one per hub of
+  `gameconfig/contracts.json` (`accounts.hub_id`), created by the world bootstrap
 - `treasury`: pays the starting grant; one, created by the world bootstrap
 
 ### `ledger_entry_kind`
@@ -263,15 +290,26 @@ Key constraints:
 - Primary key: `id`
 - Unique email when present (`email IS NOT NULL`)
 
-| Column          | Type           | Description                      |
-| --------------- | -------------- | -------------------------------- |
-| `id`            | `uuid`         | Player id.                       |
-| `display_name`  | `text`         | Display name.                    |
-| `email`         | `text \| null` | Email for local/google accounts. |
-| `password_hash` | `text \| null` | Password hash for local auth.    |
-| `auth_type`     | `auth_type`    | `guest`, `local`, or `google`.   |
-| `created_at`    | `timestamptz`  | Creation timestamp.              |
-| `updated_at`    | `timestamptz`  | Last update timestamp.           |
+| Column          | Type                  | Description                                                        |
+| --------------- | --------------------- | ------------------------------------------------------------------ |
+| `id`            | `uuid`                | Player id.                                                         |
+| `display_name`  | `text`                | Display name.                                                      |
+| `email`         | `text \| null`        | Email for local/google accounts.                                   |
+| `password_hash` | `text \| null`        | Password hash for local auth.                                      |
+| `auth_type`     | `auth_type`           | `guest`, `local`, or `google`.                                     |
+| `last_seen_at`  | `timestamptz \| null` | The player's last connection (below); `null` before the first one. |
+| `created_at`    | `timestamptz`         | Creation timestamp.                                                |
+| `updated_at`    | `timestamptz`         | Last update timestamp.                                             |
+
+Current runtime behavior:
+
+- `last_seen_at` is the last connection date of D32 ([ADR-0011](adr/0011-delivery-contracts.md),
+  section 5). A connection is a request with a valid session, a read as much as a command, for a
+  guest too. The authentication step (`resolveAuth`, through `recordPlayerConnection` of
+  `apps/api/src/infra/player-connections.ts`) sets it to the injected clock's time of the request,
+  with `greatest`, when it is `null`, older than `LAST_SEEN_THROTTLE_SECONDS` (300 by default) or in
+  an earlier UTC day. So it never moves back, and it is written at most once per throttle on one
+  day but always on the first connection of a day. The worker never writes it.
 
 ### `player_identities`
 
@@ -585,22 +623,22 @@ Key constraints:
   `scope_id`; a `world` row has neither
 - Check `domain_events_attempts_non_negative_chk`: `attempts >= 0`
 
-| Column            | Type                      | Description                                                                                                                                                                                                                                                                                                                                                                                        |
-| ----------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`              | `uuid`                    | Event id.                                                                                                                                                                                                                                                                                                                                                                                          |
-| `station_id`      | `uuid \| null`            | Station of a station-scoped event, `null` for a world-scoped one. Deletes the event with its station.                                                                                                                                                                                                                                                                                              |
-| `scope_type`      | `domain_event_scope_type` | `station` or `world`: which lock the processor takes before it claims the row.                                                                                                                                                                                                                                                                                                                     |
-| `scope_id`        | `uuid \| null`            | Id of the row the scope names: the station id, or `null` for the world scope.                                                                                                                                                                                                                                                                                                                      |
-| `event_type`      | `text`                    | Versioned event type, such as `station.mining.rig.arrived.v1`.                                                                                                                                                                                                                                                                                                                                     |
-| `payload_json`    | `jsonb`                   | Event payload. Default `{}`.                                                                                                                                                                                                                                                                                                                                                                       |
-| `idempotency_key` | `text`                    | Unique key: `station.wake.v1:<station id>` for a wake row, the event type for the one row of `world.idempotency_keys.cleanup.v1` and for the repeating row of `world.asteroid_belt.top_up.v1`, `world.asteroid_belt.top_up.v1:<trigger>:<asteroid or station id>:<instant in ms>` for a top-up that runs once, otherwise built from the change, the target row id and the start time of its phase. |
-| `due_at`          | `timestamptz`             | Time at which the event applies. Every attempt runs with it as its effective time.                                                                                                                                                                                                                                                                                                                 |
-| `processed_at`    | `timestamptz \| null`     | Never set yet. The processor only runs rows where it is `null`, and the wake upsert resets it.                                                                                                                                                                                                                                                                                                     |
-| `attempts`        | `integer`                 | Failed attempts so far. Default `0`.                                                                                                                                                                                                                                                                                                                                                               |
-| `last_error`      | `text \| null`            | Message of the last failure, cut to 2000 characters.                                                                                                                                                                                                                                                                                                                                               |
-| `next_attempt_at` | `timestamptz \| null`     | Time of the next attempt after a failure. `null` means at `due_at`.                                                                                                                                                                                                                                                                                                                                |
-| `failed_at`       | `timestamptz \| null`     | Time at which the event was parked after its last allowed attempt failed.                                                                                                                                                                                                                                                                                                                          |
-| `created_at`      | `timestamptz`             | Creation timestamp.                                                                                                                                                                                                                                                                                                                                                                                |
+| Column            | Type                      | Description                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ----------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`              | `uuid`                    | Event id.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `station_id`      | `uuid \| null`            | Station of a station-scoped event, `null` for a world-scoped one. Deletes the event with its station.                                                                                                                                                                                                                                                                                                                                           |
+| `scope_type`      | `domain_event_scope_type` | `station` or `world`: which lock the processor takes before it claims the row.                                                                                                                                                                                                                                                                                                                                                                  |
+| `scope_id`        | `uuid \| null`            | Id of the row the scope names: the station id, or `null` for the world scope.                                                                                                                                                                                                                                                                                                                                                                   |
+| `event_type`      | `text`                    | Versioned event type, such as `station.mining.rig.arrived.v1`.                                                                                                                                                                                                                                                                                                                                                                                  |
+| `payload_json`    | `jsonb`                   | Event payload. Default `{}`.                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `idempotency_key` | `text`                    | Unique key: `station.wake.v1:<station id>` for a wake row, the event type for the one row of `world.idempotency_keys.cleanup.v1`, for the repeating row of `world.asteroid_belt.top_up.v1` and for the one row of `contracts.week.open.v1`, `world.asteroid_belt.top_up.v1:<trigger>:<asteroid or station id>:<instant in ms>` for a top-up that runs once, otherwise built from the change, the target row id and the start time of its phase. |
+| `due_at`          | `timestamptz`             | Time at which the event applies. Every attempt runs with it as its effective time.                                                                                                                                                                                                                                                                                                                                                              |
+| `processed_at`    | `timestamptz \| null`     | Never set yet. The processor only runs rows where it is `null`, and the wake upsert resets it.                                                                                                                                                                                                                                                                                                                                                  |
+| `attempts`        | `integer`                 | Failed attempts so far. Default `0`.                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `last_error`      | `text \| null`            | Message of the last failure, cut to 2000 characters.                                                                                                                                                                                                                                                                                                                                                                                            |
+| `next_attempt_at` | `timestamptz \| null`     | Time of the next attempt after a failure. `null` means at `due_at`.                                                                                                                                                                                                                                                                                                                                                                             |
+| `failed_at`       | `timestamptz \| null`     | Time at which the event was parked after its last allowed attempt failed.                                                                                                                                                                                                                                                                                                                                                                       |
+| `created_at`      | `timestamptz`             | Creation timestamp.                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 Current runtime behavior:
 
@@ -626,7 +664,7 @@ Current runtime behavior:
   `station.mining.rig.returned.v1`, which the mining commands and handlers inserted before roadmap
   item `P5-09`, are still handled until none is left: their handler settles the station at their
   `due_at` and deletes them. Nothing inserts them any more. All of these are station-scoped.
-- The world-scoped rows are of two types. `world.idempotency_keys.cleanup.v1` has one row, whose
+- The world-scoped rows are of three types. `world.idempotency_keys.cleanup.v1` has one row, whose
   `idempotency_key` is its event type. The world bootstrap inserts it with `ON CONFLICT DO NOTHING`,
   due at once. Its handler deletes the old `idempotency_keys` and moves the row one hour after its
   `due_at` (section `idempotency_keys`). Its payload is `{}`.
@@ -641,11 +679,16 @@ Current runtime behavior:
   `ON CONFLICT DO NOTHING` in the command's transaction, and the handler deletes them after the
   top-up. The new row waits for no lock, so the command's lock order is unchanged (ADR-0003,
   section 5).
+- `contracts.week.open.v1` has one row, whose `idempotency_key` is its event type and payload `{}`.
+  The world bootstrap inserts it with `ON CONFLICT DO NOTHING`, due at the `closes_at` of the
+  contract week of the bootstrap's time. Its handler ensures the contract week of the clock's
+  current time and moves the row to that week's `closes_at` (section `contract_weeks`).
 - A row is pending while `processed_at` and `failed_at` are both `null`. A pending row is
   processed once its next attempt (`next_attempt_at`, or `due_at` before any failure) is at or
   before the clock time.
 - A handler runs with the row's `due_at` as its effective time, not the time it is processed, and
-  dates what it writes with it.
+  dates what it writes with it. The handler of `contracts.week.open.v1` dates nothing and is the
+  one that reads the clock, to know which week is current.
 - The processor reads the row's scope and `station_id` without a lock, then opens the handler's
   transaction. For a station-scoped row it takes the station lock (section "Row locks") and then
   claims the row; a world-scoped row is claimed directly. A row that is gone, no longer pending or
@@ -721,8 +764,10 @@ Key constraints:
 
 Current runtime behavior:
 
-- The world bootstrap inserts the treasury when it is missing, and the `hub` account of each hub
-  with the hub. Contract accounts come with roadmap item `P6-16`.
+- The world bootstrap inserts the treasury when it is missing, the `hub` account of each hub
+  with the hub, and the `contract` account of each issuing hub of `gameconfig/contracts.json` after
+  the hubs. No entry posts to a contract account yet: the rewards come with roadmap items `P6-17` and
+  `P6-18`.
 - `createStationForPlayer` opens a player's `wallet` and `transit` rows at zero, in the
   transaction that creates the station, and posts the starting grant into the wallet.
 - Only `DrizzleLedger.post` (`apps/api/src/infra/ledger.ts`) changes a balance, in the
@@ -959,6 +1004,153 @@ Key constraints:
 | `quantity`           | `bigint`     | Whole units.                                                                         |
 | `total_credits`      | `bigint`     | Final proceeds of a sale or cost of a purchase, before commission, in whole credits. |
 | `commission_credits` | `bigint`     | Commission of a sale in whole credits; 0 for a purchase.                             |
+
+### `player_connection_days`
+
+Purpose: one row per player and UTC day on which the player connected (D32,
+[ADR-0011](adr/0011-delivery-contracts.md), section 5). The last connection date alone cannot be
+counted per day, since each connection overwrites it; these rows are written at the moment of the
+connection and never change, so the seven days before a contract week are complete when its
+contracts are created.
+
+Key constraints:
+
+- Primary key: `(player_id, day)`: one row per player and day
+- Foreign key: `player_id -> players.id` (`ON DELETE CASCADE`)
+- Index `player_connection_days_day_idx` on `day`, for the count of a week
+
+| Column      | Type   | Description                  |
+| ----------- | ------ | ---------------------------- |
+| `player_id` | `uuid` | The player.                  |
+| `day`       | `date` | The UTC day of a connection. |
+
+Current runtime behavior:
+
+- The authentication step inserts the row of the request's day, with `ON CONFLICT DO NOTHING`, in
+  the statement that moves `players.last_seen_at`, when the stored `last_seen_at` was `null` or lay
+  in an earlier UTC day (section `players`). So a row for a player and a day exists exactly when the
+  player's last connection date lay in that day at some moment. Guests get rows too.
+- The creation of a contract week counts the rows of the seven UTC days before its `opens_at` whose
+  player is not a guest (`DrizzlePlayerActivity`, `apps/api/src/infra/player-connections.ts`). The
+  count joins the player's current `auth_type`, so a guest who registers is counted with all their
+  earlier days.
+
+### `contract_weeks`
+
+Purpose: the contract weeks ([ADR-0011](adr/0011-delivery-contracts.md), section 2), one row per ISO
+week in UTC that has contracts, with the path of its Aldrin Cycler. The row is what the cycler lock
+locks (section "Row locks"). Rows are never changed or deleted.
+
+Key constraints:
+
+- Primary key: `id`
+- Unique index `contract_weeks_opens_at_unique_idx` on `opens_at`: one row per week
+- Check `contract_weeks_iso_week_chk`: `opens_at` is a Monday at 00:00 UTC and `closes_at` is
+  `opens_at` plus seven days
+
+| Column       | Type               | Description                                                |
+| ------------ | ------------------ | ---------------------------------------------------------- |
+| `id`         | `uuid`             | Week id.                                                   |
+| `opens_at`   | `timestamptz`      | Monday at 00:00 UTC.                                       |
+| `closes_at`  | `timestamptz`      | `opens_at` plus seven days, the next week's `opens_at`.    |
+| `entry_x`    | `double precision` | Where the cycler is at `opens_at`, on one side of the map. |
+| `entry_y`    | `double precision` |                                                            |
+| `exit_x`     | `double precision` | Where the cycler is at `closes_at`, on the opposite side.  |
+| `exit_y`     | `double precision` |                                                            |
+| `created_at` | `timestamptz`      | Insert timestamp: when a caller first needed the week.     |
+
+Current runtime behavior:
+
+- `ensureContractWeek` (`apps/api/src/application/contract/ensure-contract-week.ts`) creates a
+  week and its contracts in one transaction: it reads the week without a lock and stops when it
+  exists; it locks the predecessor week with the cycler lock; it stops, creating nothing, when a
+  later week exists; it inserts the row with `ON CONFLICT DO NOTHING` on `opens_at`, with the path
+  that `cyclerPath` of `@beltwork/domain` draws from `cycler.seed`, `cycler.edge_margin_permille`,
+  the map bounds and `opens_at`; and it inserts one contract per template (section `contracts`).
+  Two callers for one week therefore create one row and one set of contracts.
+- Three callers use it: the world bootstrap, for the week of its time; the handler of
+  `contracts.week.open.v1`, for the week of the clock's time; and, from roadmap items `P6-18` and
+  `P7-11`, the read routes of the current week, through `currentContractWeek`, when the week has no
+  row. A week in which no caller ran has no row.
+- The path is stored, never recomputed: a later change of the seed, the margin or the map moves no
+  cycler. The cycler's position is a function of the row and the time (`cyclerPosition`), and
+  nothing writes it.
+
+### `contracts`
+
+Purpose: the delivery contracts ([ADR-0011](adr/0011-delivery-contracts.md), section 1): one row per
+template (issuing hub and resource) and contract week. The reward, the demand, the budget and the
+count they were sized from are fixed when the row is created. Rows are never deleted.
+
+Key constraints:
+
+- Primary key: `id`
+- Foreign keys: `contract_week_id -> contract_weeks.id` and `hub_id -> hubs.id` (no `ON DELETE`
+  action)
+- Unique index `contracts_week_hub_resource_unique_idx` on `(contract_week_id, hub_id, resource_id)`
+- Index `contracts_hub_resource_idx` on `(hub_id, resource_id)`, for the predecessor of a template
+- Check `contracts_terms_chk`: `reward_per_unit` and `demand_units` at least 1, `budget_credits` at
+  least `reward_per_unit`, `active_player_days` at least 1, and the amounts at most
+  `9007199254740991`
+- Check `contracts_committed_units_chk`: `committed_units` between 0 and `demand_units`
+- Check `contracts_filled_at_chk`: `filled_at` is set exactly when `committed_units` equals
+  `demand_units`
+
+| Column               | Type                  | Description                                                                                                 |
+| -------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `id`                 | `uuid`                | Contract id.                                                                                                |
+| `contract_week_id`   | `uuid`                | The week, which gives `opens_at` and `closes_at`.                                                           |
+| `hub_id`             | `text`                | The issuing hub, whose `contract` account pays the reward.                                                  |
+| `resource_id`        | `text`                | The resource requested, an id of `resources.json`.                                                          |
+| `reward_per_unit`    | `bigint`              | Whole credits per unit delivered, in the price range of the template.                                       |
+| `demand_units`       | `bigint`              | Whole units requested: `floor(budget_credits / reward_per_unit)`.                                           |
+| `budget_credits`     | `bigint`              | `floor(base_budget_credits * active_player_days / 7)`.                                                      |
+| `active_player_days` | `integer`             | Connection days of registered players over the seven UTC days before the week, at least the config's floor. |
+| `committed_units`    | `bigint`              | Whole units delivered so far, the sum of the contributions. Default `0`.                                    |
+| `filled_at`          | `timestamptz \| null` | Commit time of the delivery that reached the demand; `null` while the contract is not full.                 |
+| `created_at`         | `timestamptz`         | Insert timestamp.                                                                                           |
+
+Current runtime behavior:
+
+- `ensureContractWeek` inserts the contracts of a new week. For each template of
+  `gameconfig/contracts.json` it reads the predecessor, the template's latest contract in a week
+  that opened earlier however old, and sizes the new one with `sizeContract` of `@beltwork/domain`
+  from the predecessor's reward, demand, progress and fill time and the count of active player days
+  (section `player_connection_days`). All of them are final once the week before is over, but for
+  the two small exceptions of ADR-0011, section 6: a guest who registers later is then counted, and
+  a connection of the last instant of Sunday can commit after a creation at the boundary. A
+  template without a predecessor starts at its `seed_price_credits`. A change of the config alters no existing row.
+- Nothing changes `committed_units` or `filled_at` yet. The delivery commit of roadmap item `P6-18`
+  will, under the cycler lock of the contract's week.
+
+### `contract_contributions`
+
+Purpose: what one player has delivered to one contract, the rows of its leaderboard
+([ADR-0011](adr/0011-delivery-contracts.md), section 8). Rows are never deleted.
+
+Key constraints:
+
+- Foreign keys: `contract_id -> contracts.id` (no `ON DELETE` action) and
+  `player_id -> players.id` (`ON DELETE SET NULL`)
+- Unique index `contract_contributions_contract_player_unique_idx` on `(contract_id, player_id)`
+- Index `contract_contributions_leaderboard_idx` on `contract_id`, `units` descending,
+  `reached_at` and `player_id`: the order of the leaderboard
+- Check `contract_contributions_units_chk`: `units` from 1 to `9007199254740991`
+
+| Column        | Type           | Description                                                  |
+| ------------- | -------------- | ------------------------------------------------------------ |
+| `contract_id` | `uuid`         | The contract.                                                |
+| `player_id`   | `uuid \| null` | The contributor; `null` once the player was deleted.         |
+| `units`       | `bigint`       | Whole units the player has delivered to the contract.        |
+| `reached_at`  | `timestamptz`  | Commit time of the player's latest delivery to the contract. |
+
+Current runtime behavior:
+
+- Nothing writes a row yet: the delivery commit of roadmap item `P6-18` will, for its own player
+  only, under the cycler lock of the contract's week.
+- `DrizzleContractRepository.readLeaderboard` reads a page of a contract's board in the order of
+  `rankContributions` of `@beltwork/domain`: more units first, then the earlier `reached_at`, then
+  the player id, with the rows of deleted players last among equals.
 
 ### `sessions`
 

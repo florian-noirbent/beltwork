@@ -103,10 +103,17 @@ documents that match the code matter as much as features.
   (`packages/domain/test/scenarios/first-hour.test.ts`) checks that a refinery stands within 20
   minutes. The web client has no factory panel yet (`P3-06`).
 
-Not built yet: the factory screens, the trade screens, delivery contracts and the Aldrin Cycler.
-The roadmap plans each of them.
-The config of the contracts and the cycler (`gameconfig/contracts.json`, `P6-14`) is validated at
-boot, and no code reads it yet.
+- **Contract weeks.** Every week has its delivery contracts and an Aldrin Cycler that crosses the
+  map ([ADR-0011](docs/adr/0011-delivery-contracts.md)). The world bootstrap creates the current
+  week, and a world-scoped event (`contracts.week.open.v1`) opens the next one at its boundary: the
+  cycler's path is drawn from `gameconfig/contracts.json`, and each contract is sized from the
+  previous one of its template and the daily active players of the week before. Every
+  authenticated request records the player's connection (`players.last_seen_at` and one row per
+  UTC day), which is what counts the daily active players. No route shows contracts yet, and no
+  delivery is possible yet (`P6-17`, `P6-18`).
+
+Not built yet: the factory screens, the trade screens, the contract routes and deliveries, and the
+cycler on the map. The roadmap plans each of them.
 
 ## Identity and Authentication
 
@@ -160,7 +167,8 @@ boot, and no code reads it yet.
   the construction rules of Phase 2 (cost, duration, prerequisites, level cap and queue, called by
   the build and upgrade commands), the storage capacity of Phase 4 (`P4-02`, called by the simulation and the mining
   launch), the hub pricing of Phase 6 (called by the hub state of the API), the delivery contract
-  rules of Phase 6 (not called yet), and
+  rules of Phase 6 (the week, the cycler path and the sizing are called by the creation of a
+  contract week; the delivery rules are not called yet), and
   the station simulation (`simulateStation` and `nextChangeAt`, `P1-07a`, and the wake instant
   `nextWakeAt`, `P3-08`), which the settle use
   case of `P1-07b` (`apps/api/src/application/settle-station.ts`) calls, and the mining state
@@ -180,7 +188,8 @@ import rules are in section 3.1 of the roadmap.
 - No game number lives in code: it belongs in `gameconfig/`, with a schema entry and a line in
   `gameconfig/README.md`. The config files are the reference for every content value.
 - Add tests for every behaviour, and test the economy maths and the time-based rules first.
-- Put world setup (the asteroid belt, the ledger's system accounts, the hubs) in the idempotent world bootstrap
+- Put world setup (the asteroid belt, the ledger's system accounts, the hubs, the current contract
+  week) in the idempotent world bootstrap
   (`npm run world:bootstrap`, `apps/api/src/services/world-bootstrap.service.ts`), not in routes
   or migrations.
 - Section 3 of the roadmap lists the standards every pull request follows. `npm run check` must

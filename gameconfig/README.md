@@ -118,9 +118,11 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
   `base_value_credits` (reference value of one unit, in whole credits, at least 100 so that the
   cheapest unit is worth about 100 credits and the rounding of the price of a trade line, at most
   one credit, is at most one percent of the reference value of one unit; the base prices of
-  `hubs.json` are set around it, and contract rewards will be). Used by: journal text (`name`), the catalog route `GET /v1/catalog` (`id`,
-  `name`, `icon`, `tags`, which the web client shows), and the storage rules of the domain
-  (`base_volume_m3`, see "Power, heat, water and storage" below). The rest is descriptive: mass is
+  `hubs.json` are set around it, and so are contract rewards). Used by: journal text (`name`), the catalog route `GET /v1/catalog` (`id`,
+  `name`, `icon`, `tags`, which the web client shows), the storage rules of the domain
+  (`base_volume_m3`, see "Power, heat, water and storage" below), and the creation of a contract
+  week (`base_value_credits`, the reference value that bounds a template's reward, see
+  `contracts.json` below). The rest is descriptive: mass is
   not a storage constraint. Volume is the only capacity metric
   ([ADR-0007](../docs/adr/0007-station-constraints.md), section 8), so the file has no
   `inventory_model` block any more.
@@ -409,9 +411,11 @@ components, and the goods go to the Aldrin Cycler, which crosses the map once a 
 straight path between opposite sides ([ADR-0011](../docs/adr/0011-delivery-contracts.md), roadmap
 section 12, "Delivery contracts design"). This file holds the values of the weekly controller, the
 gate, the cycler, and per issuing hub the resources it requests. The file is validated and typed.
-Descriptive: no code reads it yet. `P6-16` creates the contract weeks and the contracts from it,
-and stores the values each contract and each cycler path was made with, so a change of the file
-applies to the contracts created after it and never to a running one.
+The world bootstrap and the event that opens each week create the contract weeks and the contracts
+from it (`ensureContractWeek`, `docs/architecture.md`, section 4.18), and store the values each
+contract and each cycler path was made with, so a change of the file applies to the contracts
+created after it and never to an existing one. No route shows contracts yet and no delivery is
+possible yet (`P6-17`, `P6-18`).
 
 The controller values (ADR-0011, section 5), all whole numbers:
 

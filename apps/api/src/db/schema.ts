@@ -12,6 +12,7 @@ import {
   bigint,
   boolean,
   check,
+  date,
   doublePrecision,
   foreignKey,
   index,
@@ -120,6 +121,13 @@ export const players = pgTable(
     email: text('email'),
     passwordHash: text('password_hash'),
     authType: authTypeEnum('auth_type').default('guest').notNull(),
+    /**
+     * The player's last connection (ADR-0011, section 5): the injected clock's time of an
+     * authenticated request, written by the authentication step at most once per
+     * `LAST_SEEN_THROTTLE_SECONDS` unless the UTC day changed, and never moved back. `null` until
+     * the first authenticated request after roadmap item `P6-16`.
+     */
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -618,8 +626,8 @@ const maxCreditAmount = sql.raw(String(MAX_CREDIT_AMOUNT))
 /**
  * Ledger accounts (ADR-0008, section 2): one row per balance. A player has a `wallet` and a
  * `transit` account, created with their station. The world bootstrap creates the `treasury` and one
- * `hub` account per hub (`hub_id`); roadmap item `P6-16` adds the `contract` accounts, one per
- * issuing hub. The balance is the sum of the account's `ledger_entries`, updated in the transaction
+ * `hub` account per hub (`hub_id`) and one `contract` account per issuing hub of
+ * `gameconfig/contracts.json` (`hub_id`, ADR-0011, section 10). The balance is the sum of the account's `ledger_entries`, updated in the transaction
  * that posts them (`infra/ledger.ts`).
  */
 export const accounts = pgTable(
@@ -634,7 +642,7 @@ export const accounts = pgTable(
      */
     playerId: uuid('player_id').references(() => players.id, { onDelete: 'set null' }),
     /**
-     * The hub of a `hub` account, or of a `contract` account (`P6-16`); `null` for every other kind.
+     * The hub of a `hub` account, or of a `contract` account; `null` for every other kind.
      * A hub has at most one account of each kind.
      */
     hubId: text('hub_id').references(() => hubs.id),
@@ -917,5 +925,151 @@ export const tradeTripLines = pgTable(
       'trade_trip_lines_purchase_commission_chk',
       sql`${table.side} = 'sale' or ${table.commissionCredits} = 0`,
     ),
+  ],
+)
+
+/**
+ * One row per player and UTC day on which the player connected (ADR-0011, section 5, D32). The
+ * authentication step inserts the row of the request's day when the player's `last_seen_at` lay in
+ * an earlier day, or was unset, in the statement that moves `last_seen_at`. Rows are never changed
+ * and are deleted only with their player. The count of the rows of registered players over the seven
+ * UTC days before a contract week sizes that week's contracts.
+ */
+export const playerConnectionDays = pgTable(
+  'player_connection_days',
+  {
+    playerId: uuid('player_id')
+      .references(() => players.id, { onDelete: 'cascade' })
+      .notNull(),
+    /** The UTC day of the connection. */
+    day: date('day', { mode: 'string' }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.playerId, table.day] }),
+    // The count of a week reads a range of days.
+    index('player_connection_days_day_idx').on(table.day),
+  ],
+)
+
+/**
+ * Contract weeks (ADR-0011, section 2): one row per ISO week in UTC that has contracts, created by
+ * `ensureContractWeek` and never changed or deleted. `closes_at` is `opens_at` plus seven days. The
+ * entry and exit points are the path of the week's Aldrin Cycler, drawn from the config when the row
+ * was created, so a later change of the seed, the margin or the map moves no cycler. The row is what
+ * the cycler lock locks (`withCyclerLock`, step 5 of the lock order of ADR-0003), and it covers the
+ * week's contracts and their contributions.
+ */
+export const contractWeeks = pgTable(
+  'contract_weeks',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    /** Monday at 00:00 UTC. */
+    opensAt: timestamp('opens_at', { withTimezone: true }).notNull(),
+    /** `opens_at` plus seven days, the next week's `opens_at`. */
+    closesAt: timestamp('closes_at', { withTimezone: true }).notNull(),
+    /** Where the cycler is at `opens_at`, on one side of the map. */
+    entryX: doublePrecision('entry_x').notNull(),
+    entryY: doublePrecision('entry_y').notNull(),
+    /** Where the cycler is at `closes_at`, on the opposite side. */
+    exitX: doublePrecision('exit_x').notNull(),
+    exitY: doublePrecision('exit_y').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('contract_weeks_opens_at_unique_idx').on(table.opensAt),
+    check(
+      'contract_weeks_iso_week_chk',
+      sql`date_trunc('week', ${table.opensAt} at time zone 'UTC') = ${table.opensAt} at time zone 'UTC' and ${table.closesAt} = ${table.opensAt} + interval '7 days'`,
+    ),
+  ],
+)
+
+/**
+ * Delivery contracts (ADR-0011, section 1): one row per template (issuing hub and resource) and
+ * contract week, created with its week by `ensureContractWeek` and never deleted. The reward, the
+ * demand, the budget and the active player days it was sized from are fixed at creation. Only a
+ * delivery commit (roadmap item `P6-18`) changes `committed_units` and `filled_at`, under the cycler
+ * lock of the contract's week. `filled_at` is set exactly when the demand is reached.
+ */
+export const contracts = pgTable(
+  'contracts',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    contractWeekId: uuid('contract_week_id')
+      .references(() => contractWeeks.id)
+      .notNull(),
+    /** The issuing hub, whose `contract` account pays the reward. */
+    hubId: text('hub_id')
+      .references(() => hubs.id)
+      .notNull(),
+    resourceId: text('resource_id').notNull(),
+    /** Whole credits paid per unit delivered, in the price range of the template. */
+    rewardPerUnit: bigint('reward_per_unit', { mode: 'number' }).notNull(),
+    /** Whole units the contract asks for: `floor(budget_credits / reward_per_unit)`. */
+    demandUnits: bigint('demand_units', { mode: 'number' }).notNull(),
+    /** Whole credits: `floor(base_budget_credits * active_player_days / 7)`. */
+    budgetCredits: bigint('budget_credits', { mode: 'number' }).notNull(),
+    /** Connection days of registered players over the seven UTC days before the week, at least the floor. */
+    activePlayerDays: integer('active_player_days').notNull(),
+    /** Whole units delivered so far, the sum of the contributions. */
+    committedUnits: bigint('committed_units', { mode: 'number' }).default(0).notNull(),
+    /** Commit time of the delivery that reached the demand; `null` while the contract is not full. */
+    filledAt: timestamp('filled_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('contracts_week_hub_resource_unique_idx').on(
+      table.contractWeekId,
+      table.hubId,
+      table.resourceId,
+    ),
+    // The predecessor of a template: its latest contract in an earlier week.
+    index('contracts_hub_resource_idx').on(table.hubId, table.resourceId),
+    check(
+      'contracts_terms_chk',
+      sql`${table.rewardPerUnit} between 1 and ${maxCreditAmount} and ${table.demandUnits} between 1 and ${maxHubStock} and ${table.budgetCredits} between ${table.rewardPerUnit} and ${maxCreditAmount} and ${table.activePlayerDays} >= 1`,
+    ),
+    check(
+      'contracts_committed_units_chk',
+      sql`${table.committedUnits} between 0 and ${table.demandUnits}`,
+    ),
+    check(
+      'contracts_filled_at_chk',
+      sql`(${table.filledAt} is not null) = (${table.committedUnits} = ${table.demandUnits})`,
+    ),
+  ],
+)
+
+/**
+ * What one player has delivered to one contract (ADR-0011, section 8): the leaderboard rows. A row
+ * is written only by its own player's delivery commit (roadmap item `P6-18`), under the cycler lock
+ * of the contract's week, and never deleted. Deleting the player sets `player_id` to `null` and
+ * keeps the row, so the contributions of a contract still sum to its `committed_units`.
+ */
+export const contractContributions = pgTable(
+  'contract_contributions',
+  {
+    contractId: uuid('contract_id')
+      .references(() => contracts.id)
+      .notNull(),
+    playerId: uuid('player_id').references(() => players.id, { onDelete: 'set null' }),
+    /** Whole units this player has delivered to the contract, at least 1. */
+    units: bigint('units', { mode: 'number' }).notNull(),
+    /** Commit time of this player's latest delivery to the contract. */
+    reachedAt: timestamp('reached_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex('contract_contributions_contract_player_unique_idx').on(
+      table.contractId,
+      table.playerId,
+    ),
+    // The leaderboard order: more units first, then the earlier `reached_at`, then the player id.
+    index('contract_contributions_leaderboard_idx').on(
+      table.contractId,
+      table.units.desc(),
+      table.reachedAt,
+      table.playerId,
+    ),
+    check('contract_contributions_units_chk', sql`${table.units} between 1 and ${maxHubStock}`),
   ],
 )

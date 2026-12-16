@@ -16,7 +16,11 @@ Every route handles a request in the same order:
 1. A route that returns `429 rate_limited` checks the request budget of the client first (section
    1.2). Over budget, it answers `429 rate_limited`, before the session or any input is read.
 2. A route that returns `401 unauthorized` checks the session cookie next. Without a valid
-   session it answers `401 unauthorized`, even when the inputs are also invalid.
+   session it answers `401 unauthorized`, even when the inputs are also invalid. With one, the
+   request counts as a connection of its player, for the daily active players that size the
+   delivery contracts (D32): the player's last connection date and the row of the UTC day are
+   recorded before the route does its own work, at most once every `LAST_SEEN_THROTTLE_SECONDS`
+   (300 by default) on one day (`docs/database.md`, `players` and `player_connection_days`).
 3. The inputs the contract declares are validated in the order path parameters, query, body,
    then, on an idempotent command (section 1.10), the `Idempotency-Key` header. When any is invalid
    the route answers `400 invalid_payload`, and `details` lists the issues of every invalid input,

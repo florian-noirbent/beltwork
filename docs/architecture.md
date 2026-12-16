@@ -273,7 +273,9 @@ each status code it sends. `docs/route.md` names the contract and schemas of eve
   1. Session, for routes registered with `requireSession(services)` (`http/session.ts`): no
      valid session cookie throws `ApiError('unauthorized')` (`401`), before any input is read.
      The type of `registerContractRoute` only accepts this option on a contract that declares
-     that response. The handler gets the session as `input.auth`, typed and never `null`.
+     that response. The handler gets the session as `input.auth`, typed and never `null`. The
+     lookup, `resolveAuth` (`services/auth.service.ts`), also records the request as a connection
+     of its player (section 4.18).
   2. Input: `parseRouteInputs` (`http/validation.ts`) parses the inputs the contract declares, in
      the order `params`, `query`, `body`, and on a contract marked `idempotent`,
      `readIdempotencyKey` (`http/idempotency.ts`) then reads the `Idempotency-Key` header
@@ -627,6 +629,8 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   `DOMAIN_EVENTS_POLL_INTERVAL_MS` (default 10000) is the agent's poll interval, wherever it runs.
   `IDEMPOTENCY_KEY_RETENTION_HOURS` (a whole number of hours, default 24) is how long the response
   of an idempotent command is kept for its key (section 4.17).
+  `LAST_SEEN_THROTTLE_SECONDS` (a whole number of seconds, default 300) is the least time between
+  two writes of a player's last connection date on one UTC day (section 4.18).
   `METRICS_TOKEN` is the bearer token of `GET /metrics`, and `WORKER_METRICS_PORT` (1 to 65535,
   unset by default) turns on the worker's metrics server (section 4.14).
 - Production refusals (`NODE_ENV=production`): the default `SESSION_COOKIE_SECRET` (it is public),
@@ -672,7 +676,7 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
 - World bootstrap: `bootstrapWorld` (`services/world-bootstrap.service.ts`) runs each step that
   makes the world playable. Each step creates only what is missing and never changes player data,
   so running it twice leaves the same world as running it once (`world-bootstrap.service.test.ts`).
-  It has five steps. The first, `topUpAsteroidBelt` (`services/asteroid-belt.service.ts`), tops the
+  It has six steps. The first, `topUpAsteroidBelt` (`services/asteroid-belt.service.ts`), tops the
   non-depleted asteroids up to `target_non_depleted_asteroids` of `gameconfig/map.json` at the
   clock time (see "Belt replenishment" below). The second, `ensureAsteroidBeltTopUpScheduled`
   (same file), inserts the repeating row of the world-scoped event `world.asteroid_belt.top_up.v1`
@@ -685,12 +689,16 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
   the bootstrap has not run cannot create players. The fourth step, `bootstrapHubs`
   (`application/hub/bootstrap-hubs.ts`), creates the hubs of `gameconfig/hubs.json` with their
   ledger accounts and commodities, and stores changed parameters with a `retune` row, never
-  changing a stock (section 4.16). The fifth, `ensureIdempotencyKeysCleanupScheduled`
+  changing a stock (section 4.16). The fifth, `bootstrapContractWeeks`
+  (`services/contract.service.ts`), creates the `contract` ledger account of each issuing hub of
+  `gameconfig/contracts.json`, the contract week of the clock's time with its cycler path and its
+  contracts, and the row of the world-scoped event `contracts.week.open.v1` (section 4.18); it
+  needs the hub rows of the fourth step. The sixth, `ensureIdempotencyKeysCleanupScheduled`
   (`services/idempotency-keys-cleanup.service.ts`), inserts the row of the world-scoped event that
   deletes old idempotency keys (section 4.17) when it is missing; its fixed `idempotency_key` keeps
   the world at one. The bootstrap takes the database, the catalog and the clock, which seeds and
-  dates the new asteroids and dates the `retune` rows (`Pick<AppServices, 'db' | 'catalog' |
-'clock'>`); the commands pass the system clock.
+  dates the new asteroids, dates the `retune` rows and names the current contract week
+  (`Pick<AppServices, 'db' | 'catalog' | 'clock'>`); the commands pass the system clock.
 - Belt replenishment (roadmap item `P5-04`): a top-up, `topUpAsteroidBeltInTransaction`
   (`services/asteroid-belt.service.ts`), takes the `asteroidBeltTopUp` advisory lock, so two
   top-ups never overlap and cannot overfill the belt, reads the stations and the asteroids without
@@ -833,9 +841,11 @@ no station lock and must never take one (ADR-0003, section 5): `withStationLock`
 transaction that claimed a world-scoped event, and the throw counts as a failed attempt. Inserts
 take their scope columns from `stationEventScope(stationId)` or `WORLD_EVENT_SCOPE`
 (`services/domain-events/event-scope.ts`).
-Two world-scoped event types exist today: the cleanup of idempotency keys,
-`world.idempotency_keys.cleanup.v1` (section 4.17), and the belt top-up,
-`world.asteroid_belt.top_up.v1` (section 4.8); the weekly contract opening (`P6-16`) will follow. Every other event type is station-scoped. A row whose handler has the other scope is
+Three world-scoped event types exist today: the cleanup of idempotency keys,
+`world.idempotency_keys.cleanup.v1` (section 4.17), the belt top-up,
+`world.asteroid_belt.top_up.v1` (section 4.8), and the opening of a contract week,
+`contracts.week.open.v1` (section 4.18). Every other event type is station-scoped. A row whose
+handler has the other scope is
 logged and deleted.
 
 **Claiming an event.** The processor reads the event's scope and `station_id` without a lock: they
@@ -898,7 +908,10 @@ Tests call it after moving the test clock; the API process does not use it.
 **Effective time.** A handler receives `effectiveAt`, the event's `due_at`, and no processing time.
 ESLint (`beltwork/api-clock-handlers`) forbids any `clock` member access in
 `services/domain-events/handlers/` and `game-domain-event-utils.ts`, so `effectiveAt` is the only
-time a handler can use. The simulation dates every change with the change's own instant: an
+time a handler can use. The one exception is `handlers/contract-week-open.handler.ts`, which the
+rule's block ignores: it dates nothing, and the week it must ensure is the one of the clock's time,
+so that a worker that was stopped for weeks creates only the current week (section 4.18);
+`clock-lint-rule.test.ts` checks that the exception covers that file alone. The simulation dates every change with the change's own instant: an
 upgrade's finish, a mining phase end, the journal entry's `occurred_at`, and the `updated_at` of
 the rows the settle changes follow it. An event that the worker reaches late therefore gives the
 same timeline as one processed on time. For example, a rig that arrives at 12:00 starts mining at
@@ -1259,8 +1272,9 @@ constraints and the market to it.
   (`quantity * rewardPerUnit`, no commission), the progress before and after, whether the line
   fills the contract, and the meeting. `quoteTrip` refuses any delivery line with
   `trip_mixed_destination`. The station checks (Trade Dock level, free freighter, cargo,
-  inventory) stay with the caller; `deliveryAllowed` is the first. Nothing outside the package
-  calls these functions yet.
+  inventory) stay with the caller; `deliveryAllowed` is the first. The creation of a contract week
+  in the API (section 4.18) calls `weekOf`, `cyclerPath` and `sizeContract`; the delivery functions
+  are not called yet.
 - Ledger (`P6-02`, ADR-0008): the rule of each entry kind is a value of a mapped type over
   `LEDGER_ENTRY_KINDS`, so a kind without a rule does not compile, and the type of a rule ties its
   directions to its tag: a faucet leaves a system account and reaches a player account, a sink the
@@ -1654,7 +1668,7 @@ them in ascending id, so two transactions that post to the same system accounts 
 other instead of deadlocking. A player's wallet and transit accounts are covered by the lock of
 their station: no other transaction writes them, so locking them never waits. A hub account is
 covered in the same way by the lock of its hub (section 4.16). The treasury and the contract
-accounts of `P6-16` are shared rows like an asteroid. `infra/ledger.test.ts` checks both: a post that lists two system accounts in the other
+accounts (section 4.18) are shared rows like an asteroid. `infra/ledger.test.ts` checks both: a post that lists two system accounts in the other
 order waits for the lower one and holds no lock on the higher one, and concurrent posts in
 opposite orders all succeed.
 
@@ -1843,6 +1857,77 @@ after its `due_at`, with its processing columns reset. It reads no clock (sectio
 worker outage the missed runs follow one another on the next polls. It holds no station lock and
 waits for no command, since no command locks or writes an old key.
 
+### 4.18 Contract Weeks and Connections
+
+Roadmap item `P6-16`, as decided in [ADR-0011](adr/0011-delivery-contracts.md), sections 2, 5, 6
+and 10. A contract week is the ISO week in UTC with its Aldrin Cycler and one delivery contract per
+template of `gameconfig/contracts.json`. It is created without a tick, by whichever caller first
+needs it, and the result does not depend on the caller or the time, but for the two small
+exceptions of ADR-0011, section 6 (a guest who registered in between, and a connection of the last
+instant of Sunday that commits after a creation at the boundary).
+
+| Layer       | Where                                                                                                                       | What                                                                                                                                                                                                                                |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Domain      | `packages/domain/src/contract`                                                                                              | `weekOf`, `cyclerPath` and `sizeContract` (section 4.12).                                                                                                                                                                           |
+| Ports       | `application/ports/contract-repository.ts`, `application/ports/player-activity.ts`                                          | `ContractRepository` (the contract accounts, the cycler lock, the weeks, the contracts, the predecessor of a template and a page of a leaderboard) and `PlayerActivity` (`countRegisteredPlayerDays`).                              |
+| Application | `application/contract/`                                                                                                     | `contractWeekRulesFromCatalog` (the config in the domain's units), `ensureContractWeek` and `ensureContractWeekInTransaction`, `currentContractWeek` (the read path of the routes of `P6-18` and `P7-11`) and `bootstrapContracts`. |
+| Adapters    | `infra/contract.repository.ts`, `infra/player-connections.ts`                                                               | `DrizzleContractRepository`, `DrizzlePlayerActivity` and `recordPlayerConnection`.                                                                                                                                                  |
+| Services    | `services/contract.service.ts`, `services/domain-events/handlers/contract-week-open.handler.ts`, `services/auth.service.ts` | `contractPorts`, the bootstrap step `bootstrapContractWeeks`, the handler of `contracts.week.open.v1`, and `resolveAuth`, which records a connection.                                                                               |
+
+**Connections (D32).** A connection is a request with a valid session, a read as much as a
+command. `resolveAuth` runs before the route's own work and, after it has found the session, calls
+`recordPlayerConnection` with the clock's time: one statement of its own, outside any transaction
+of the request and while no lock is held. It sets `players.last_seen_at` to
+`greatest(last_seen_at, now)` when the stored value is unset, older than
+`LAST_SEEN_THROTTLE_SECONDS` or in an earlier UTC day, and in the same statement inserts the
+`player_connection_days` row of the request's UTC day when the stored value was unset or in an
+earlier day (`ON CONFLICT DO NOTHING`). So `last_seen_at` never moves back, it is written at most
+once per throttle on one day, and every player has one row per UTC day on which they connected. A
+guest is recorded like everyone else. A request without a valid session, and the worker's settle of
+a station, write nothing.
+
+**Creation.** `ensureContractWeekInTransaction(tx, store, rules, week)` reads the week without a
+lock and returns it when it exists. Otherwise it reads the predecessor week, the latest that
+opened earlier, and takes its cycler lock; it creates nothing when a later week exists (a caller
+whose clock is behind another's); it inserts the week with `ON CONFLICT DO NOTHING` on `opens_at`,
+with the path that `cyclerPath` draws from `cycler.seed`, `cycler.edge_margin_permille`, the map
+bounds and `opens_at`; it counts the connection days of registered players over the seven UTC days
+before `opens_at` once; and for each template it reads the predecessor contract, the latest of the
+template in an earlier week, sizes the new contract with `sizeContract` and inserts it with the
+reward, the demand, the budget and the active player days. `ensureContractWeek` runs the same in a
+transaction of its own. Two callers for one week serialize on the predecessor's lock, or on the
+unique index for the first week of a world, and the second finds the week. The lock of the
+predecessor is the one every delivery to it takes (`P6-18`), so the progress the creation reads is
+final. A config change alters no existing row: the path, the reward and the demand are stored.
+
+**Callers.**
+
+- The world bootstrap (section 4.8): `bootstrapContractWeeks` creates the contract account of each
+  issuing hub, ensures the week of the clock's time and inserts the row of
+  `contracts.week.open.v1`, due at that week's `closes_at`, with its event type as its fixed
+  `idempotency_key` and `ON CONFLICT DO NOTHING`.
+- The world-scoped event `contracts.week.open.v1`: its handler ensures, in the processor's
+  transaction, the week of the clock's current time, and moves its own row to that week's
+  `closes_at` with its processing columns reset. It locks contract week rows and never a station or
+  a hub. A worker that was stopped for three weeks therefore creates only the current week, sized
+  from the latest contracts that exist, and two workers run the event once (section 4.10).
+- The read routes of the current week (`P6-18`, `P7-11`), through `currentContractWeek`, which reads
+  the week without a lock and calls `ensureContractWeek` only when it has no row.
+
+**Locks.** `withCyclerLock` (`db/row-locks.ts`), `SELECT ... FOR NO KEY UPDATE` on the
+`contract_weeks` row, is the only way to lock a contract week, and stands at step 5 of the lock
+order of ADR-0003, where the hub lock stands. It covers the week's contracts and contributions.
+Inserting a row that references a locked week does not wait (`infra/contract.repository.test.ts`),
+and the event handler and a delivery that holds the cycler lock at the boundary run one after the
+other without a deadlock (`services/contract-week-open.test.ts`). The connection rows are outside
+the lock order, and the count reads them without a lock.
+
+**Tests.** `application/contract/ensure-contract-week.test.ts` checks the order of the steps
+against an in-memory store; `services/contract-week.test.ts` the sizing, the path, the
+independence from the caller and the time, and the concurrency on Postgres;
+`services/contract-week-open.test.ts` the event; `infra/player-connections.test.ts` and
+`routes/player-connection.routes.test.ts` the connections and the count.
+
 ## 5. Persistence and Data Ownership
 
 Current ownership summary:
@@ -1863,6 +1948,11 @@ Current ownership summary:
 - Hub state: `hubs` (one row per configured hub), `hub_commodities` (stock and parameters last
   applied) and `hub_trades` (what moved a stock or its price); names, operators and positions stay
   in `gameconfig/hubs.json`
+- Contract state: `contract_weeks` (one row per week, with its cycler path), `contracts` (one per
+  template and week) and `contract_contributions` (the leaderboards); the templates and the
+  controller values stay in `gameconfig/contracts.json`
+- Connections: `players.last_seen_at` and `player_connection_days` (one row per player and UTC day
+  on which they connected)
 
 Event processing ownership:
 
@@ -1977,8 +2067,10 @@ Rules that go with the sequence:
   rows, then asteroid rows. A transaction locks at most one station. The event processor
   therefore locks the station first and claims the event row second, and treats an event that is
   gone or no longer due as superseded. Phase 6 adds two kinds of row at the end of this order: the
-  row of a trading hub (`withHubLock`, section 4.16) or of a contract week (`P6-16`), at most one
-  of them per transaction, then system account rows of the ledger. [ADR-0008](adr/0008-currency-and-ledger.md) defines the ledger,
+  row of a trading hub (`withHubLock`, section 4.16) or of a contract week (`withCyclerLock`,
+  section 4.18), at most one of them per transaction that holds a station lock, then system account
+  rows of the ledger. The creation of a contract week, which holds no station lock and no hub lock,
+  is the one transaction that locks two contract week rows, in the order of their `opens_at`. [ADR-0008](adr/0008-currency-and-ledger.md) defines the ledger,
   [ADR-0009](adr/0009-hub-markets.md) the hub market and
   [ADR-0011](adr/0011-delivery-contracts.md) the delivery contracts within it. The order governs acquiring a lock that the
   transaction does not hold yet. Rows covered by the station lock it already holds (the station

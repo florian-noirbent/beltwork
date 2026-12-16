@@ -322,7 +322,8 @@ event with no station (the world-scoped events that `P1-04` makes possible) has 
 take. Its row is claimed directly with `FOR UPDATE SKIP LOCKED`, and its handler must not lock a
 station row afterwards. It may lock rows further down the list. The event that opens a contract week
 is of this kind: it is world-scoped, claims its own row and then locks contract week rows, and never
-a station or a hub.
+a station or a hub. The belt top-up is of this kind too, and takes only an advisory lock (see "Belt
+top-up" below).
 
 **Hub and account rows.** The market is a set of NPC trading hubs on the map (roadmap decisions D9,
 D10 and D11, decided on 2026-12-14). A trade is between one station and one hub: the command holds
