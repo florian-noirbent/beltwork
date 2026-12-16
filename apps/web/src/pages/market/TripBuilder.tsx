@@ -8,8 +8,8 @@ import {
   type MarketHub,
   type MarketTradeDock,
   type MarketTrip,
-  type MarketWallet,
 } from '../../features/market/marketModels'
+import type { Wallet } from '../../features/wallet/walletModels'
 import { hubStockLimitDetailsOf, priceMovedDetailsOf } from '../../features/market/tradeErrors'
 import {
   commitLinesOf,
@@ -45,7 +45,7 @@ type TripBuilderProps = {
   /** The player's Trade Dock; the builder is closed without one. */
   tradeDock: MarketTradeDock | null
   trips: readonly MarketTrip[]
-  wallet: MarketWallet | null
+  wallet: Wallet | null
   /** Units of each resource the station holds, by resource id. */
   heldUnits: ReadonlyMap<string, number>
   state: TripBuilderState

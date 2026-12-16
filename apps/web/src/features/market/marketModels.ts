@@ -6,9 +6,9 @@ import type {
   TradeSideValue,
   TradeTripPhaseValue,
   TradeTripResponse,
-  WalletResponse,
 } from '@beltwork/contracts'
 import type { HubCommodityParameters } from '@beltwork/domain'
+import type { Wallet } from '../wallet/walletModels'
 
 /**
  * The view models of the market page (`/market`) and their mapping from the API bodies of
@@ -85,12 +85,6 @@ export type MarketTrip = {
   lines: MarketTripLine[]
 }
 
-/** The player's balances. */
-export type MarketWallet = {
-  balanceCredits: number
-  inTransitCredits: number
-}
-
 /** What the market feed polls: the hubs, the Trade Dock, the trips and the wallet. */
 export type MarketSnapshot = {
   hubs: MarketHub[]
@@ -99,7 +93,7 @@ export type MarketSnapshot = {
   /** Active trips and the latest completed ones, newest launch first. */
   trips: MarketTrip[]
   /** `null` when the player has no wallet (a player created before the ledger). */
-  wallet: MarketWallet | null
+  wallet: Wallet | null
 }
 
 /**
@@ -207,14 +201,4 @@ export function toMarketTrip(trip: TradeTripResponse): MarketTrip {
       commissionCredits: line.commission_credits,
     })),
   }
-}
-
-/**
- * Maps `GET /v1/wallet`.
- *
- * @param wallet The parsed body.
- * @returns The view model.
- */
-export function toMarketWallet(wallet: WalletResponse): MarketWallet {
-  return { balanceCredits: wallet.balance_credits, inTransitCredits: wallet.in_transit_credits }
 }

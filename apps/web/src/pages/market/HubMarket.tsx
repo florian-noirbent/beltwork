@@ -1,13 +1,9 @@
 import { useMemo, useReducer, useState } from 'react'
 import { useCatalog } from '../../features/catalog/useCatalog'
-import type {
-  MarketHub,
-  MarketTradeDock,
-  MarketTrip,
-  MarketWallet,
-} from '../../features/market/marketModels'
+import type { MarketHub, MarketTradeDock, MarketTrip } from '../../features/market/marketModels'
 import { initialTripBuilderState, tripBuilderReducer } from '../../features/market/tripBuilder'
 import { useStation } from '../../features/station/useStation'
+import type { Wallet } from '../../features/wallet/walletModels'
 import { stationSectionTitleClassName, stationSectionWrapperClassName } from '../styles'
 import { CommodityTable } from './CommodityTable'
 import { PriceChart } from './PriceChart'
@@ -17,7 +13,7 @@ type HubMarketProps = {
   hub: MarketHub
   tradeDock: MarketTradeDock | null
   trips: readonly MarketTrip[]
-  wallet: MarketWallet | null
+  wallet: Wallet | null
   /** Called once a trip is committed. */
   onCommitted: () => void
 }
