@@ -2,7 +2,7 @@ import { loadGameCatalog } from '@beltwork/game-config/loader'
 import { parseArgs } from 'node:util'
 import { formatReport } from './format.js'
 import { economyReport } from './report.js'
-import { runEconomy, type RunOptions } from './run.js'
+import { DAY_MS, runEconomy, type RunOptions } from './run.js'
 
 /**
  * The long run of the economy harness (roadmap item `P7-06`): `npm run economy:simulate` plays the
@@ -22,7 +22,6 @@ import { runEconomy, type RunOptions } from './run.js'
 
 const DEFAULT_WEEKS = 26
 const DEFAULT_PLAYERS = 10
-const DAY_MS = 86_400_000
 
 const { values } = parseArgs({
   options: {
@@ -59,7 +58,10 @@ function playersOption(): RunOptions['players'] {
   if (change === undefined) {
     return { initial, changesAtWeek: null, changed: initial }
   }
-  const [week, changed] = change.split(':')
+  const [week, changed, ...rest] = change.split(':')
+  if (week === undefined || changed === undefined || rest.length > 0) {
+    throw new Error(`--players-change must be <week>:<n>, got ${change}`)
+  }
   return {
     initial,
     changesAtWeek: wholeNumber('players-change', week, 1, 1) - 1,

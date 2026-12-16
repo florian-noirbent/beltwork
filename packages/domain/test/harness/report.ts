@@ -5,18 +5,20 @@ import {
   netWorthCalculator,
   spotPrice,
   stationBuildingStatus,
+  targetFillMs,
   type LedgerEntryKind,
   type NetWorth,
   type Point,
 } from '../../src/index.js'
 import type { HarnessContract, HarnessWeek } from './board.js'
+import { walletAccountId } from './ledger.js'
 import { isDeliveringBot, HOUR_MS, type EconomyRun } from './run.js'
 import { add, type GoodsFlows, type Units } from './world.js'
 
 /**
  * The report of the economy harness (roadmap item `P7-06`): every figure of a finished run that
- * the roadmap item names, computed from the world's books, and its text form. The format is
- * documented in `README.md` next to this file. Nothing here changes the run.
+ * the roadmap item names, computed from the world's books. `format.ts` gives it its text form, which
+ * `README.md` next to this file documents. Nothing here changes the run.
  */
 
 /** A commodity counts as full when a full freighter of it no longer fits below `max_stock`. */
@@ -287,7 +289,6 @@ function contractLine(
       top = { botId, share }
     }
   }
-  const targetMs = (template.controller.targetFillPermille * (week.closesAt - week.opensAt)) / 1000
   return {
     hubId: template.hubId,
     resourceId: template.resourceId,
@@ -297,7 +298,7 @@ function contractLine(
     deliveredUnits: contract.committedUnits,
     fillRatio: contract.committedUnits / terms.demandUnits,
     filledAfterHours: filledAfterMs === null ? null : filledAfterMs / HOUR_MS,
-    filledOnTarget: filledAfterMs !== null && filledAfterMs >= Math.floor(targetMs),
+    filledOnTarget: filledAfterMs !== null && filledAfterMs >= targetFillMs(template.controller),
     stepPermille:
       before === undefined
         ? null
@@ -496,7 +497,10 @@ function botLines(run: EconomyRun): BotLine[] {
 function joinInstant(run: EconomyRun, botId: string): number {
   const grant = run.world.ledger
     .postings()
-    .find((posting) => posting.kind === 'starting_grant' && posting.accountId === `wallet:${botId}`)
+    .find(
+      (posting) =>
+        posting.kind === 'starting_grant' && posting.accountId === walletAccountId(botId),
+    )
   return grant?.at ?? run.startAt
 }
 
