@@ -4725,6 +4725,28 @@ the harness also reports how fast the money supply grows.
   once. The page says that a delivery counts when the freighter leaves and is paid when it meets the
   cycler. Empty, loading and error states exist. `docs/route.md` and `docs/web_architecture.md`
   updated.
+- **As built:** computing the trip times in the browser needed data the API did not serve, so the
+  item also changes the API, as `P7-04` did: the `station` object of `GET /v1/contracts` gains the
+  station's `position` and `freighter_speed_units_per_min`, and a route test checks that
+  `meetCycler` on them gives the times of the quote route at the same clock time. The web files are
+  `pages/ContractsPage.tsx`, `pages/contracts/**`, `features/contracts/*`, and in the market page
+  `pages/MarketPage.tsx`, `pages/market/CyclerTrip.tsx` and `pages/market/DeliveryBuilder.tsx`.
+  The trip builder for the cycler is a second builder of the market page, opened by
+  `/market?destination=cycler&contract=<id>`, with its own reducer whose lines are delivery lines
+  only (`features/contracts/deliveryBuilder.ts`), so no builder can hold both kinds of line. It
+  reuses the market feed (Trade Dock, trips and wallet), the trip list, the error messages and the
+  cargo bar, which moved to `pages/market/CargoBar.tsx`. The polling of `useMarketFeed` moved to a
+  generic `hooks/usePollingFeed.ts`, which the contracts feed (`useContractsFeed`) also uses; a
+  past week is loaded once. The live estimate uses `quoteDeliveryTrip` and the cycler summary
+  `meetCycler`, `closestApproach` and `lastDeliveryInstant` of `@beltwork/domain`. The navigation
+  entry comes from `useContractsUnlocked`, which loads the gate's level from `GET /v1/contracts`
+  once the station has a built Trade Dock and compares it with the Trade Dock level of the station
+  snapshot; the page counts the gate with the higher of that level and the stored level of the
+  API's answer. The full board is `/contracts?board=<id>`, and a past week `/contracts?week=<date>`;
+  the selector offers the eight weeks before the current one. The player's row on a board is the
+  one at the rank of their contribution, since a board row does not say which row is the caller's.
+  `docs/web_architecture.md` (sections 6.4, 6.7, 7.9, 8.3, 9.6 and 9.8), `docs/route.md`,
+  `docs/architecture.md` and `AGENT.md` describe them.
 - **Depends on:** P6-18, P7-04. **Lane:** A.
 
 ### P7-11 The Aldrin Cycler on the map

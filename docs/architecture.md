@@ -85,6 +85,10 @@ Authenticated routes are mounted under one shell (`StationLayout` + `StationProv
 - `/map`: map canvas
 - `/market`: hub market and trip builder (`?hub=<id>` opens one hub, `?sell=<resourceId>` opens a
   sale of one resource; `docs/web_architecture.md`, sections 6.4 and 9.6)
+- `/contracts`: the delivery contracts of the week with the Aldrin Cycler and their leaderboards
+  (`?week=<date>` shows a past week, `?board=<id>` a full board; the navigation entry appears only
+  at the Trade Dock gate; `docs/web_architecture.md`, sections 6.7 and 9.8). Its "Deliver" link
+  opens the market's trip to the cycler (`/market?destination=cycler&contract=<id>`)
 - `/leaderboard`: net worth leaderboard of all players (`docs/web_architecture.md`, section 9.7)
 - `/account`: account settings, the wallet balances and the ledger entries
 

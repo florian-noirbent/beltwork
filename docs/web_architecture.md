@@ -25,7 +25,8 @@ The API remains authoritative. The web app does not simulate game state on its o
 - Tailwind CSS utilities
 - `@beltwork/contracts` + Zod (API route contracts; every response is parsed, section 7.4)
 - `@beltwork/domain` (pure game rules the client shares with the API: the mining trip preview,
-  the return time of a rig and the mining rate of a launch, section 10)
+  the return time of a rig and the mining rate of a launch, section 10; the hub pricing of the
+  trip builder, section 7.6; the cycler and the delivery pricing of the contracts, section 7.9)
 - Vitest + Testing Library (unit/component tests)
 
 Entry point:
@@ -42,8 +43,8 @@ App root:
 
 - `api/`: the HTTP client driven by the route contracts (`contractClient.ts`) and its error
   classes (`errors.ts`), shared by every feature (section 7.4)
-- `features/`: domain-facing modules (auth, catalog, station, journal, market, wallet and
-  leaderboard API, context and state)
+- `features/`: domain-facing modules (auth, catalog, station, journal, market, contracts, wallet
+  and leaderboard API, context and state)
 - `hooks/`: state orchestration hooks (session and station state) and shared hooks such as the
   clock (`useNowMs`) and polling (`usePollingFeed`)
 - `pages/`: route-level screens and page-scoped submodules
@@ -131,6 +132,7 @@ graph TD
     O --> L["/journal -> JournalPage"]
     O --> M["/map -> MapPage"]
     O --> P["/market -> MarketPage"]
+    O --> R["/contracts -> ContractsPage"]
     O --> Q["/leaderboard -> LeaderboardPage"]
     O --> N["/account -> AccountPage"]
 ```
@@ -188,6 +190,12 @@ sale, moves the highest bid to another hub. When no hub buys the resource now, t
 opened and written. With a Trade Dock, the trip section of a hub that does not buy the resource
 now says so. Choosing a hub in the list drops `sell`.
 
+With `destination=cycler` (`/market?destination=cycler`) the trip goes to the week's Aldrin Cycler
+instead of a hub: no hub is selected and the page shows the delivery builder (section 9.6). The
+query parameter `contract` names the contract of its first delivery line
+(`/market?destination=cycler&contract=<id>`), which the "Deliver" link of the contracts page opens
+(`contractDeliveryPath`, section 7.9). Choosing a hub in the list drops both.
+
 ### 6.5 Leaderboard Route Surface
 
 `/leaderboard` renders `LeaderboardPage` under the authenticated shell (section 9.7). It takes no
@@ -197,7 +205,10 @@ query parameter.
 
 `StationLayout` provides:
 
-- Sidebar navigation: `/station`, `/journal`, `/map`, `/market`, `/leaderboard`, `/account`
+- Sidebar navigation: `/station`, `/journal`, `/map`, `/market`, `/contracts`, `/leaderboard`,
+  `/account`. The contracts entry appears only when the station's Trade Dock has reached the level
+  from which contracts open (decision D30, ADR-0011, section 12), from `useContractsUnlocked`
+  (section 7.9): contracts are late game, so a station below the gate sees no entry
 - Commander/account summary
 - The player's credits and credits in transit (`WalletBalance`, section 10), with a link to the
   ledger on the account page
@@ -206,6 +217,15 @@ query parameter.
 - Shell-wide completion banner overlay for newly detected journal events
 - The station status bar (`StationStatusBar`, section 10)
 - Disconnect behavior and route return to `/login`
+
+### 6.7 Contracts Route Surface
+
+`/contracts` renders `ContractsPage` under the authenticated shell (section 9.8). Without a query
+it shows the current contract week. The query parameter `week` names a past week by a UTC date of
+it (`/contracts?week=2026-12-28`), which the week selector writes; the page then shows that week's
+final boards, read-only. The query parameter `board` names a contract of the week whose full
+leaderboard is open (`/contracts?board=<id>`, with `week` kept). The page is open to every player by
+its address, but the shell links to it only at the Trade Dock gate (section 6.6).
 
 ## 7. Feature Modules (Role of `features/`)
 
@@ -505,6 +525,70 @@ which `GET /v1/contracts/:contractId/leaderboard` serves.
   `error` or `ready` with the board. It does not poll: the API keeps one board for
   `LEADERBOARD_CACHE_SECONDS`, so a poll would mostly fetch the same board again.
 
+## 7.9 Contracts Feature (`features/contracts`)
+
+The data, the rules the page states and the delivery state of the contracts page (`/contracts`,
+section 9.8) and of the trip to the Aldrin Cycler on the market page (section 9.6), from the
+delivery contracts design of ADR-0011. A delivery counts for a contract when the freighter leaves
+(at commit) and is paid when it meets the cycler.
+
+Files:
+
+- `contractModels.ts`: the view models (`ContractWeekView`, `ContractStationView`,
+  `DeliveryGateView`, `ContractView`, `LeaderboardRow`, `ContractIssuer`, `ContractsSnapshot`,
+  `LeaderboardPage`) and their mapping from `GET /v1/contracts`, the leaderboard route and
+  `GET /v1/hubs`, whose hubs give the issuers their names. `deliveryWeekOf` gives the week as the
+  delivery pricing of `@beltwork/domain` reads it.
+- `api.ts`: the calls through `callRoute` (section 7.4). `fetchContractsSnapshot(week)` loads a
+  week and the hubs in parallel, and gives `null` for a week the API does not have
+  (`404 contract_week_not_found`). `fetchContractsGateLevel` reads the gate's
+  `min_trade_dock_level`. `fetchLeaderboardPage`, `requestDeliveryQuote` and `commitDeliveryTrip`
+  call the board, the quote and the commit (`POST /v1/trade/trips` with the destination `cycler`
+  and the idempotency key of the confirmation).
+- `useContractsFeed.ts`: the feed of a week through `usePollingFeed` (section 8.3). The current
+  week is polled every `CONTRACTS_FEED_POLL_MS` (10 seconds) while the page is visible, so the
+  progress of other players shows; a past week never changes and is loaded once. A caller that
+  changes the week mounts it again with the week as key.
+- `cyclerReach.ts`: `cyclerReach(week, station, nowMs)`, computed in the browser with
+  `meetCycler`, `closestApproach` and `lastDeliveryInstant` of `@beltwork/domain` from the week's
+  stored path, the station's `position` and the freighter's speed (served by `GET /v1/contracts`)
+  and the clock: the trip that leaves now (out and back, or `null` when it comes too late), when
+  the cycler passes nearest to the station and the trip then, and the last instant for a
+  delivery. These are the functions the quote and the commit routes call, so for the same clock
+  time the times are the route's, and they move with the clock without a request.
+- `deliveryEstimate.ts`: `estimateDelivery`, the live estimate of the delivery builder with
+  `quoteDeliveryTrip` of `@beltwork/domain` on the progress of the last poll and the clock: the
+  fixed reward and the meeting, or the largest quantity that fits each line over the demand left,
+  or that the cycler is out of reach, or that the week is over, or that two lines are for
+  contracts of one resource. `deliveryCargoUnits` sums the units, which one leg carries.
+- `contractStatus.ts`: the rules the page states. `contractState` (open, filled or closed),
+  `weekTimeLeftMs`, `contractChange` (the reward and the demand of the week before, each with its
+  direction, `null` for a first contract), `contractsUnlocked` (the gate, `deliveryAllowed` of
+  `@beltwork/domain`), `stationGate` (the gate counted with the higher of the stored Trade Dock
+  level of the API and the level of the station's snapshot, since a level only rises and either
+  may be newer) and `canDeliver` (an open contract, the gate, and an instant no later than the
+  station's last one).
+- `deliveryBuilder.ts`: the reducer of the delivery builder. Its lines are delivery lines only (a
+  contract and a quantity), and the hub trip builder's lines are trade lines only
+  (`features/market/tripBuilder.ts`), so no builder holds both kinds. Its steps are those of the
+  hub builder (`editing`, `quoting`, `confirming`, `committing`, `committed`) without the price
+  tolerance and without `price_moved`, since the reward of a contract is fixed for its week. A
+  `409 contract_demand_limit` of the quote or the commit goes back to `editing` with the largest
+  quantity each refused line can still take; a `409 cycler_out_of_reach` goes back to `editing`
+  with the station's last instant.
+- `deliveryErrors.ts`: reads the `details` of those two refusals from the `body` of an
+  `ApiRequestError` with the schemas of `@beltwork/contracts`.
+- `useContractLeaderboard.ts`: the full board of one contract, a page at a time (`loadMore`), and
+  the retry of a failed page.
+- `useContractsUnlocked.ts`: whether the shell shows the contracts entry. It loads the gate's level
+  once, and only once the station has a built Trade Dock, and compares it with the Trade Dock level
+  of the station's snapshot, so the entry appears as soon as an upgrade reaches the gate. While the
+  level is unknown or its load failed, the entry is hidden.
+- `contractLinks.ts`: the addresses and query parameters of sections 6.4 and 6.7,
+  `contractDeliveryPath`, `contractWeekParam` (the UTC date of a week's Monday) and
+  `pastWeekOpenings`, the `PAST_WEEKS_OFFERED` (8) weeks the selector offers, a setting of the page
+  and not a game rule.
+
 ## 8. Hooks Layer (Role of `hooks/`)
 
 ## 8.1 `useSessionProfileState`
@@ -587,7 +671,8 @@ Important behavior:
 
 ## 8.3 `usePollingFeed`
 
-The polling behind the feed of the market page (`useMarketFeed`, section 7.6), decision D12: polling behind one hook, so the transport can
+The polling behind the feeds of the market page (`useMarketFeed`, section 7.6) and of the contracts
+(`useContractsFeed`, section 7.9), decision D12: polling behind one hook, so the transport can
 change. It takes a stable `load` function and a period. It loads at once and then every period
 while the page is visible, and sends nothing while it is hidden (Page Visibility API); when the
 page becomes visible again it loads at once. A period of `null` loads once, for data that does not
@@ -714,8 +799,19 @@ Market screen responsibilities (`pages/MarketPage.tsx` and `pages/market/`):
   and gives `HubMarket` the resource, whose trip builder then starts with a sale line of it
   (section 7.6). The line's quantity comes from the inventory, so the page shows its loading state
   until the first station snapshot has answered (or failed)
+- With `?destination=cycler` it shows `CyclerTrip` in place of `HubMarket` (section 6.4), mounted
+  with the contract of `?contract=` as key. It reads the current week through `useContractsFeed`
+  and lists the open contracts of both issuers, each of which can be added as a delivery line.
+  Below the Trade Dock gate it names the level that opens contracts and offers no delivery.
+  `DeliveryBuilder` is its trip builder: delivery lines only, one cargo bar (the freighter carries
+  the goods out and comes back empty, `CargoBar`, shared with `TripBuilder`), the fixed reward and
+  the times at which the freighter meets the cycler and is back, estimated in the browser
+  (`estimateDelivery`) and confirmed by the quote route; a line over the demand left offers the
+  largest quantity that fits, and when the cycler leaves the map before a freighter that leaves now
+  can reach it the builder says so and offers no review. A hub's `TripBuilder` offers no delivery
+  line
 - After a commit it refreshes the feed, the station snapshot, whose inventory the trip changed,
-  and the shell's wallet (`useWallet().refresh`)
+  and the shell's wallet (`useWallet().refresh`); a delivery also refreshes the contracts feed
 
 ## 9.7 `LeaderboardPage`
 
@@ -730,6 +826,37 @@ Leaderboard screen responsibilities (`pages/LeaderboardPage.tsx`):
   goods on freighters, buildings), shown when the player is on the board
 - A note that values are base values, not hub prices, and that a station counts as it stood at its
   last update, so recent factory output can take a while to show (ADR-0012, section 4)
+
+## 9.8 `ContractsPage`
+
+Contracts screen responsibilities (`pages/ContractsPage.tsx` and `pages/contracts/`):
+
+- `ContractsPage` reads `week` and `board` from the URL (section 6.7) and mounts `ContractsWeek`
+  with the week as key
+- `ContractsWeek` reads its data from `useContractsFeed` (section 7.9) and shows a loading state, a
+  failure with a retry, a note when a poll failed, a message for a week the API does not have and
+  an empty state for a week without contracts. It has the week selector (`WeekSelector`, the
+  current week and `PAST_WEEKS_OFFERED` weeks before it) and says when the week closes, or that a
+  past week is read-only with its final boards. It says that a delivery counts when the freighter
+  leaves and is paid when it meets the cycler. Below the Trade Dock gate (`stationGate`) it names
+  the level that opens contracts and the station's level, and offers no delivery
+- `CyclerSummary`, for the current week and a player with a station: the trip that leaves now (out
+  and back), the cycler's nearest pass and the trip then, and the last instant for a delivery,
+  from `cyclerReach` with a clock of one second (`useNowMs`), so they move without a request
+- The contracts grouped by issuer, in the order of the hubs, each a `ContractCard`: the resource
+  and the reward per unit, a progress bar of the units delivered against the demand, the time left
+  (or when it was filled, or that the week is over), the player's own contribution, for the current
+  week how the reward and the demand changed from the week before (or that a first contract has no
+  week before) with the rule of the controller in one sentence, and the top of its board with a
+  link to the full board. "Deliver" opens the delivery builder of the market page with a line for
+  the contract (section 6.4); it is offered only when `canDeliver` holds, so never for a filled or
+  closed contract, below the gate or after the station's last instant
+- `ContractBoardRows`: rows of a participation board in the API's order (more units first, equal
+  units by the earlier delivery), the player's own row, the one at the rank of their contribution,
+  marked (`aria-current`) and named "(you)". When the player's rank is below the top, the card adds
+  their row after a gap
+- `FullBoard`: the full board of one contract (`?board=<id>`), a page at a time
+  (`useContractLeaderboard`), with a link back to the week
 
 ## 10. Components Layer (Role of `components/`)
 
@@ -1026,7 +1153,8 @@ Defined in `pages/station/render/stationScene.ts`:
 - Credits ownership: `WalletProvider` (balances) and `useWalletEntries` (ledger pages)
 - Route ownership: `App.tsx`
 - Shell/layout ownership: `StationLayout`
-- Screen interaction ownership: page components (`MapPage`, `StationHomePage`, `JournalPage`)
+- Screen interaction ownership: page components (`MapPage`, `StationHomePage`, `JournalPage`,
+  `MarketPage`, `ContractsPage`)
 - API transport/parsing ownership: `features/*/api.ts`
 
 This separation keeps domain logic centralized while pages remain focused on interaction and rendering.

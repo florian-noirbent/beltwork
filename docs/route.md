@@ -1350,21 +1350,22 @@ and `closes_at`.
 
 ## 2. Frontend Route Contract (Implemented)
 
-| Path           | Auth Required | Purpose                                                                                  |
-| -------------- | ------------- | ---------------------------------------------------------------------------------------- |
-| `/`            | Conditional   | Redirects to `/station` (auth) or `/login` (no auth).                                    |
-| `/login`       | No            | Sign in / Start now entry page.                                                          |
-| `/station`     | Yes           | Station canvas home page.                                                                |
-| `/station/*`   | Yes           | Station-area not-found for unknown station subpaths.                                     |
-| `/journal`     | Yes           | Player journal history.                                                                  |
-| `/map`         | Yes           | World map canvas page.                                                                   |
-| `/market`      | Yes           | Hub market and trip builder; `?hub=<id>` opens a hub, `?sell=<resourceId>` opens a sale. |
-| `/leaderboard` | Yes           | Net worth leaderboard of all players.                                                    |
-| `/account`     | Yes           | Account settings page, with the wallet balances and the ledger entries.                  |
-| `*`            | Conditional   | Any other path redirects like `/`.                                                       |
+| Path           | Auth Required | Purpose                                                                                                                                                                                                             |
+| -------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`            | Conditional   | Redirects to `/station` (auth) or `/login` (no auth).                                                                                                                                                               |
+| `/login`       | No            | Sign in / Start now entry page.                                                                                                                                                                                     |
+| `/station`     | Yes           | Station canvas home page.                                                                                                                                                                                           |
+| `/station/*`   | Yes           | Station-area not-found for unknown station subpaths.                                                                                                                                                                |
+| `/journal`     | Yes           | Player journal history.                                                                                                                                                                                             |
+| `/map`         | Yes           | World map canvas page.                                                                                                                                                                                              |
+| `/market`      | Yes           | Hub market and trip builder; `?hub=<id>` opens a hub, `?sell=<resourceId>` opens a sale; `?destination=cycler` (with `&contract=<id>`) opens the delivery builder for the Aldrin Cycler.                            |
+| `/contracts`   | Yes           | Delivery contracts of the week with the cycler and their leaderboards; `?week=<date>` shows a past week read-only, `?board=<id>` a contract's full board. The navigation entry appears only at the Trade Dock gate. |
+| `/leaderboard` | Yes           | Net worth leaderboard of all players.                                                                                                                                                                               |
+| `/account`     | Yes           | Account settings page, with the wallet balances and the ledger entries.                                                                                                                                             |
+| `*`            | Conditional   | Any other path redirects like `/`.                                                                                                                                                                                  |
 
-Canonical authenticated routes are `/station`, `/journal`, `/map`, `/market`, `/leaderboard`,
-`/account`. An authenticated route without a session redirects to `/login`, and `/login` with a
+Canonical authenticated routes are `/station`, `/journal`, `/map`, `/market`, `/contracts`,
+`/leaderboard`, `/account`. An authenticated route without a session redirects to `/login`, and `/login` with a
 session redirects to `/station`.
 
 Legacy path notes:
