@@ -4619,13 +4619,17 @@ owner confirmed (D32, point 4).
   the world bootstrap retunes one commodity beside one of them. The clock starts seven hours
   before the boundary and moves 20 to 50 minutes after each round. Every operation must answer
   `200` or `409`, and no domain event may record a failure, so a deadlock fails the run either in a
-  request or in a handler. The checks read the rows: `test/invariants.ts` holds them, each
+  request or in a handler. The checks run after every round and once more when every freighter is
+  home. They read the rows: `test/invariants.ts` holds them, each
   returning its violations as sentences, and `expectLedgerConsistent` of `trade.routes.test.ts`
   moved there. Beyond the list of the scope, they check that every contract's reward lies in its
   template's price range, that each contract account paid what its contracts' delivery lines say,
   that every week's path is the one the config draws, that each delivery trip's freighter can
   reach its meeting point by `arrive_at`, that the trip lines to each hub equal its trade rows,
-  and that the units in inventories, hub stocks, purchases on their way home and deliveries do not
+  that each hub account's `hub_sale`, `commission` and `hub_purchase` entries equal the credits of
+  those lines, that every transit balance is what the player's trips on their outbound leg will
+  release (so the ledger moved the amounts the trades were priced at, which a balanced ledger
+  alone does not show), and that the units in inventories, hub stocks, purchases on their way home and deliveries do not
   change (`trackedUnits`): a trade creates and removes no unit, and a delivery removes exactly what
   it delivered. The second week's contracts must equal `sizeContract` of the first week's final
   rows, with the connection days of two registered players. The seed is in the message of a
@@ -4649,7 +4653,13 @@ owner confirmed (D32, point 4).
   stay with the property tests of the domain, which state them for every input; the suite checks
   the rows the API wrote. The request helpers shared with the route tests are in
   `test/tradeRequests.ts`, and the loop that runs the due events in `test/dueEvents.ts`. The suite
-  takes about ten seconds; each test has a time budget of two minutes. No bug was found.
+  takes about ten seconds. The random run and the property test each have a time budget of two
+  minutes; the targeted tests keep Vitest's default of five seconds, and release their held lock
+  when the commits do not come to wait for it in three (`releaseOnceBlocked`). The review of the
+  item broke the code on purpose to see the suite fail: without the hub lock, without the cycler
+  lock, with a second hub locked out of order (a deadlock), without the ledger transaction of a
+  commit, and with a wrong `hub_sale` or `commission` amount. The last two passed at first, which
+  is why the checks of the hub accounts and of the transit balances were added. No bug was found.
 - **Depends on:** P6-08, P6-18, P5-09. **Lane:** F.
 
 ## 13. Phase 7: Trade UI and Economy Tuning

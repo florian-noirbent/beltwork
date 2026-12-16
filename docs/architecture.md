@@ -1929,9 +1929,11 @@ run sends 360 operations in 30 rounds of 12 at one clock instant each (quotes, t
 deliveries, station, wallet and contract reads), with the worker running beside about a third of
 the rounds and a retune of one commodity beside one, and moves the clock 20 to 50 minutes after
 each round, across the boundary of a contract week. Every operation must answer `200` or `409`,
-so a deadlock, which would answer `500`, fails the run, and so does a handler that failed. Each operation is drawn from `seededRandom01` of a seed that the failure
-message names; `BELTWORK_INVARIANT_SEED` draws the same operations again, though Postgres may
-grant the locks in another order. Three targeted tests hold the commits behind a held lock
+so a deadlock, which would answer `500`, fails the run, and so does a handler that failed. The
+checks run after every round, with freighters on their way and credits in transit, and once more
+when every freighter is home. Each operation is drawn from `seededRandom01` of a seed that the
+failure message names; `BELTWORK_INVARIANT_SEED` draws the same operations again, though Postgres
+may grant the locks in another order. Three targeted tests hold the commits behind a held lock
 (`test/rowLocks.ts`) so that they meet at one instant: two trips at one hub, two deliveries for
 the last units of a contract, and the creation of the next week beside six deliveries. A property
 test commits a trade trip, a delivery, a mining launch and an upgrade through the routes, settles
@@ -1943,10 +1945,12 @@ The checks are in `test/invariants.ts`, each returning one sentence per violatio
 balance, the account kinds each entry kind may move between, and the money supply equal to the
 faucet entries minus the sink entries), `hubViolations` (every `hub_trades` row replayed through
 `quoteSale` and `quotePurchase` in commit order, from the seed and with the parameters of each
-period, to the stored totals and stocks, and the trip lines to each hub equal to its trade rows),
-`contractViolations` (paths, progress, `filled_at`, terms, rewards, budgets and the contract
-accounts), `tripViolations` (one destination per trip, and the meeting of each delivery trip with
-the cycler), `eventViolations` (no handler failed) and `trackedUnits` (the units in inventories,
+period, to the stored totals and stocks, the trip lines to each hub equal to its trade rows, and
+the `hub_sale`, `commission` and `hub_purchase` entries of each hub account equal to the credits
+of those lines), `contractViolations` (paths, progress, `filled_at`, terms, rewards, budgets and
+the contract accounts), `tripViolations` (one destination per trip, the meeting of each delivery
+trip with the cycler, and every transit balance equal to what the player's trips on their
+outbound leg will release), `eventViolations` (no handler failed) and `trackedUnits` (the units in inventories,
 hub stocks, purchases on their way and deliveries, which trades and deliveries never change). The
 requests are in `test/tradeRequests.ts`, shared with the route tests, and `test/dueEvents.ts` runs
 the due events as a worker would.
