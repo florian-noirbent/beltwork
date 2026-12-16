@@ -64,6 +64,8 @@ rule adds no event type.
 
 ### What is planned
 
+All of this is built: every item named here is merged (roadmap status of 2026-12-16).
+
 `P3-02` adds factory cycles to `simulateStation`, `P3-03` reshapes `factory_jobs`, `P3-04` adds the
 production commands and routes, `P3-06` the factory panels, `P3-07` the journal entries and `P3-08`
 the wake instant of the factory changes (`nextWakeAt`). Phase 4 adds storage capacity and the station efficiency

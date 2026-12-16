@@ -66,6 +66,8 @@ entry kind of its own still comes with a new record that amends this one.
 
 ### What is planned
 
+All of this is built: every item named here is merged (roadmap status of 2026-12-16).
+
 `P6-02` builds the tables, the `Ledger` port and the wallet routes. `P6-05` and `P6-13` post the
 trade entries, `P6-16` adds the contract accounts, and `P6-17` and `P6-18` post the contract
 rewards. `P6-09` checks the invariants under concurrency, and the harness of `P7-06` reports the

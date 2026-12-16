@@ -49,8 +49,9 @@ race the hubs, account farming for contract budgets) has its own threat model in
 
 ## Known risks not handled yet
 
-These are open, either because they need a decision of the owner or because they belong to a
-later item. Each one says why it is not fixed here.
+These are open because each needs a decision of the owner; no roadmap item is left to fix them.
+Each one says what fixing it would take. The roadmap's section 16 gathers them with the other open
+questions.
 
 - **A session lasts 30 days from its creation and is never extended.** A guest who plays every day
   is signed out after 30 days and, having no credentials, can never come back; the guest cleanup

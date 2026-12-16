@@ -37,9 +37,9 @@
 
 `@typescript-eslint/no-explicit-any` is an error in every TypeScript block.
 
-The web block has no type-aware rules yet: it uses `typescript-eslint` recommended without type
-information. Turning on recommended-type-checked for `apps/web` is deferred to a later roadmap
-item, now that the web lint work (P0-02a, P0-02b) has made web lint pass.
+The web block has no type-aware rules: it uses `typescript-eslint` recommended without type
+information. No roadmap item turned on recommended-type-checked for `apps/web`; it is a possible
+next step, since web lint passes (P0-02a, P0-02b).
 
 ## Command Usage
 

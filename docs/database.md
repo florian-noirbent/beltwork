@@ -318,6 +318,16 @@ values of `STATION_CONDITION_KINDS` in `@beltwork/domain`, in its order;
 - `important`: positive or notable player-facing event
 - `warning`: blocked or problematic player-facing event
 
+### `domain_event_scope_type`
+
+The scope of a domain event, which decides the lock its processor takes (section
+`domain_events`).
+
+- `station`: an event of one station; the processor takes the station lock before it claims the
+  row
+- `world`: an event of the whole world (the belt top-up, the opening of a contract week, the
+  cleanups); the processor claims the row directly (`docs/architecture.md`, "Claiming an event")
+
 ## Tables
 
 ### `players`

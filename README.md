@@ -2,17 +2,200 @@
 
 [![CI](https://github.com/florian-noirbent/beltwork/actions/workflows/ci.yml/badge.svg)](https://github.com/florian-noirbent/beltwork/actions/workflows/ci.yml)
 
-Monorepo for the Beltwork web client and API. Beltwork is a cozy, browser-based automation and
-trading game set in the asteroid belt: players run a station, mine shared asteroids and build up a
-supply chain at their own pace.
+Beltwork is an online, real-time trading and crafting management game set in the asteroid belt.
+Like OGame, it is a persistent browser game: every action takes real time (a rig's round trip
+takes a quarter of an hour, a freighter's trip to a hub most of an hour), the world keeps running while the player is away, and a session is
+a short visit of 5 to 15 minutes. Like Offworld Trading Company, it is an economic game without
+combat: players compete through shared markets, where every trade moves the price for everyone,
+and through shared weekly contracts.
+
+Each player runs one station. They send mining rigs to a shared asteroid belt, refine the ore into
+components, assemble components into advanced goods, and then reinvest them in the station, sell
+them at the trading hubs of Mars and the Moon, or deliver them to the weekly contracts of the
+Aldrin Cycler. The tone is cozy: nothing is ever destroyed, and no player can cause another a loss.
+
+It is also a portfolio project. The code is a TypeScript monorepo (React, Fastify, PostgreSQL)
+built through a [roadmap](docs/roadmap.md) of 98 items, each one a reviewed pull request, with a pure,
+deterministic game engine, contracts shared by the client and the server, a double-entry ledger,
+architecture decision records for every major choice, and documents kept true to the code.
+
+## Screenshots
+
+| A factory panel, with the reason it runs slow                              | The market of a hub, with stock-driven prices  |
+| -------------------------------------------------------------------------- | ---------------------------------------------- |
+| ![Station with the refinery panel](docs/images/station-refinery-panel.png) | ![Market page](docs/images/market.png)         |
+| **The shared map, with a trading hub's panel**                             | **The weekly contracts and the Aldrin Cycler** |
+| ![Map with a hub panel](docs/images/map-hub-panel.png)                     | ![Contracts page](docs/images/contracts.png)   |
+
+![The "While you were away" summary after three hours](docs/images/while-you-were-away.png)
+
+These were taken from the local stack after a guest had played the first session. The game's art
+(the station buildings, the asteroids, the icons and the backgrounds) is stored in Git LFS, and it
+was missing from the LFS server when they were taken, so the canvas scenes and the icons show
+without their images ([roadmap](docs/roadmap.md), section 16.4).
+
+## A five-minute tour
+
+The sidebar of the game lists the objectives of the first session, each with a hint that names the
+buttons to press. A first session goes like this:
+
+1. **Start.** On the login page, **Start now** creates a guest account and a station in one click.
+   The station starts with a fusion reactor, storage, a scanner and mining docks, a starting kit of
+   resources and 10,000 credits. A guest can later add an email and password or a Google account
+   and keep everything.
+2. **Mine.** On the **Map**, select an asteroid inside the scanner's range, press **Scan** to see
+   its composition and the units left, then **Deploy mining rig**. The asteroid panel previews the
+   haul and the round trip, about 10 to 16 minutes. The haul is reserved on the asteroid at launch,
+   so the belt is shared fairly, and it is split into water, metals, conductors and carbon by the
+   asteroid's composition.
+3. **Build while the rig flies.** On the **Station**, select an empty slot and build **Life
+   Support** and then **Radiators**. Each building costs resources and takes a few minutes, one at
+   a time. The panels of the reactor, the radiators, life support and storage show the station's
+   power, heat, water and storage.
+4. **Refine.** Once the rig is home, build the **Refinery**, pick a blueprint such as Metal Plating,
+   and start it for a batch of cycles or continuously. A factory without enough power or cooling
+   runs slower and says why; nothing ever breaks.
+5. **Upgrade.** Raise a building to level 2. Higher levels mine more, refine faster, store more,
+   and later cost the advanced goods of the assembler.
+6. **Trade.** Build a **Trade Dock**, open the **Market**, choose a hub, press **Sell** on a
+   surplus, then **Review trip** and **Confirm trip**. The price is fixed when the freighter leaves,
+   and the credits reach the wallet in the header when it reaches the hub, about twenty minutes
+   later.
+7. **Come back later.** Production, mining and freighters go on while the player is away. The next
+   visit opens with a "While you were away" summary, and the **Journal** keeps the whole history.
+
+Beyond the first session, the assembler turns components into rig kits and station parts, which the
+higher building levels need. A Trade Dock at level 5 opens the weekly contracts of Mars and the
+Moon: every player delivers to the same contracts by meeting the Aldrin Cycler on its path across
+the map, and each contract has a leaderboard. A net worth leaderboard ranks all players.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Browser
+        Web["Web client<br/>React, canvas scenes"]
+    end
+    subgraph Server["Production stack (deploy/compose.yml)"]
+        Proxy["Caddy<br/>TLS, routing"]
+        Static["nginx<br/>static web app"]
+        API["API<br/>Fastify"]
+        Worker["Worker<br/>domain event agent"]
+        DB[("PostgreSQL")]
+    end
+    subgraph Packages["Shared packages"]
+        Contracts["@beltwork/contracts<br/>Zod schemas of every route"]
+        Domain["@beltwork/domain<br/>pure game rules"]
+        GameConfig["@beltwork/game-config<br/>schemas and loader"]
+    end
+    Config[["gameconfig/*.json"]]
+
+    Web -- "HTTPS" --> Proxy
+    Proxy -- "/" --> Static
+    Proxy -- "/v1/*" --> API
+    API -- "Server-Sent Events" --> Web
+    API -- "settle on request" --> DB
+    Worker -- "due events" --> DB
+    DB -. "LISTEN/NOTIFY" .-> API
+    Web --> Contracts
+    Web --> Domain
+    API --> Contracts
+    API --> Domain
+    API --> GameConfig
+    Worker --> Domain
+    Domain --> GameConfig
+    GameConfig --> Config
+```
+
+- **No game tick.** The server does work only on a request or when a scheduled event falls due.
+  Every read or command first settles the station: a pure function of `@beltwork/domain` replays
+  what happened since its last update (mining, construction, factory cycles, water, trips), in one
+  locked transaction, and the station keeps one wake event for its next change
+  ([ADR-0001](docs/adr/0001-tick-less-event-simulation.md),
+  [ADR-0003](docs/adr/0003-station-settlement.md)).
+- **Pure rules.** `@beltwork/domain` has no I/O, clock or random source of its own, so the same
+  rules run in the API, in the browser's previews, in scripted scenarios and in an economy harness
+  that plays bot players for simulated weeks.
+- **One contract per route.** `@beltwork/contracts` holds the Zod schema of every request,
+  response and error. The API validates with it and a test checks every real response against it;
+  the web client types its calls with it.
+- **Content is data.** Every game number lives in `gameconfig/*.json`, validated at boot.
+- **Money is a ledger.** Credits move only through a double-entry ledger
+  ([ADR-0008](docs/adr/0008-currency-and-ledger.md)), so the money supply and every faucet and sink
+  can be measured.
+
+[`docs/architecture.md`](docs/architecture.md) describes the API and
+[`docs/web_architecture.md`](docs/web_architecture.md) the web client.
+
+## Why it is built this way
+
+Each major decision has an architecture decision record with its context and the alternatives it
+rejected. The full index, with the design decision each one closes, is
+[`docs/adr/README.md`](docs/adr/README.md).
+
+| Question                                               | Decision                                                                                                   |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| How does the world advance without a server loop?      | [ADR-0001](docs/adr/0001-tick-less-event-simulation.md): tick-less simulation with catch-up                |
+| How do concurrent commands and events stay consistent? | [ADR-0003](docs/adr/0003-station-settlement.md): settle on request under one station lock and a lock order |
+| Why whole numbers everywhere?                          | [ADR-0004](docs/adr/0004-quantities-and-data-policy.md): integer quantities                                |
+| How do power, heat, water and storage interact?        | [ADR-0007](docs/adr/0007-station-constraints.md)                                                           |
+| Where do credits come from and go?                     | [ADR-0008](docs/adr/0008-currency-and-ledger.md): double-entry ledger                                      |
+| Why NPC hubs and not an order book?                    | [ADR-0009](docs/adr/0009-hub-markets.md): stock-driven prices, priced at commit                            |
+| Why is a mining haul fixed at launch?                  | [ADR-0010](docs/adr/0010-mining-reservation.md)                                                            |
+| What takes goods out of the game?                      | [ADR-0011](docs/adr/0011-delivery-contracts.md): weekly contracts and the Aldrin Cycler                    |
+| Why Server-Sent Events and not WebSockets?             | [ADR-0014](docs/adr/0014-live-updates-over-server-sent-events.md)                                          |
+
+## Quick start
+
+You need Node.js 26 and Docker. The game's art is stored in Git LFS, and its objects are missing
+from the LFS server today ([roadmap](docs/roadmap.md), section 16.4). The game runs without them:
+the canvas scenes and the icons show without their images, as in the screenshots above. Until the
+objects are uploaded, a clone on a machine where Git LFS is installed fails at checkout ("smudge
+filter lfs failed"), so clone without downloading them:
+
+```bash
+GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/florian-noirbent/beltwork.git
+cd beltwork
+```
+
+In PowerShell, run `$env:GIT_LFS_SKIP_SMUDGE = '1'` first. A machine without Git LFS clones with a
+plain `git clone`. Once the objects are on the server, `git lfs install` and `git lfs pull` fetch
+the art.
+
+The whole stack in containers, from an empty database:
+
+```bash
+docker compose up --build
+```
+
+Then open [http://localhost:5173](http://localhost:5173) and press **Start now**.
+
+For development, with the API and the web app reloading on change:
+
+```bash
+npm ci
+docker compose up -d postgres
+cp apps/api/.env.example apps/api/.env
+cp apps/web/.env.example apps/web/.env
+npm run db:migrate
+npm run world:bootstrap
+npm run dev:api   # in one terminal
+npm run dev:web   # in another; then open http://localhost:5173
+```
+
+[`CONTRIBUTING.md`](CONTRIBUTING.md) explains the checks, the tests and the conventions of a pull
+request. The rest of this file is the reference for every command.
 
 ## Documentation
 
 - [`AGENT.md`](AGENT.md): the entry point for contributors, with what is built today and the rules
   of the code.
-- [`docs/beltwork_game_design_document.md`](docs/beltwork_game_design_document.md): the game design.
-- [`docs/roadmap.md`](docs/roadmap.md): the plan from the current proof of concept to the MVP, and
-  the open design decisions.
+- [`CONTRIBUTING.md`](CONTRIBUTING.md): setup, checks, tests, commits, pull requests and
+  migrations.
+- [`docs/beltwork_game_design_document.md`](docs/beltwork_game_design_document.md): the game design,
+  marked with what the MVP implements.
+- [`docs/roadmap.md`](docs/roadmap.md): how the MVP was planned and built, the design decisions,
+  and the questions that remain open for the owner.
 - [`docs/architecture.md`](docs/architecture.md), [`docs/web_architecture.md`](docs/web_architecture.md),
   [`docs/route.md`](docs/route.md), [`docs/database.md`](docs/database.md): how the API and the web
   client are built, every route, every table.
@@ -20,7 +203,7 @@ supply chain at their own pace.
 - [`docs/deployment.md`](docs/deployment.md): the production stack, releases, rollback and backups.
 - [`docs/security.md`](docs/security.md): threats, controls and the risks left open.
 - [`docs/style-guide.md`](docs/style-guide.md): lint and formatting rules.
-- [`gameconfig/README.md`](gameconfig/README.md): the game config files.
+- [`gameconfig/README.md`](gameconfig/README.md): the game config files, and the balancing passes.
 
 ## Stack
 

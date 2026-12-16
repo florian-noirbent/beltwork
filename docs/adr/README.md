@@ -45,7 +45,8 @@ reverses a decision of the record still needs a new ADR that supersedes it.
 - Files are named `NNNN-short-title.md`: a four-digit number, then a lowercase, hyphenated title
   (for example `0003-station-settlement.md`).
 - Numbers are assigned in order and never reused, including for rejected records. The roadmap
-  reserves some numbers for planned records (for example ADR-0003 for station settlement).
+  reserved some numbers for records it planned (ADR-0003 for station settlement, for example), and
+  every one of them now exists.
 - The heading of the file is `# ADR-NNNN: Title`.
 
 ## How to add one
@@ -75,3 +76,29 @@ reverses a decision of the record still needs a new ADR that supersedes it.
 | [0012](0012-net-worth-leaderboard.md)                | Net worth leaderboard                                   | Proposed | none                                  |
 | [0013](0013-market-abuse-guards.md)                  | Market abuse guards and threat model                    | Proposed | none                                  |
 | [0014](0014-live-updates-over-server-sent-events.md) | Live updates over Server-Sent Events                    | Proposed | D12                                   |
+
+ADR-0012, ADR-0013 and ADR-0014 are Proposed: the code follows them, and they wait for the owner's
+acceptance ([roadmap](../roadmap.md), section 16.1).
+
+## Where each design decision is recorded
+
+Section 4 of the [roadmap](../roadmap.md) lists the design decisions `D1` to `D34`. This table
+says where the reason for each one is written. Most are in an ADR; the few that only set a content
+value or a rule of the config are recorded in the roadmap row and in the config they set.
+
+| Decision                   | Subject                                                                             | Reason recorded in                                                                                                                                           |
+| -------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| D1                         | Tick-less simulation with catch-up                                                  | [ADR-0001](0001-tick-less-event-simulation.md)                                                                                                               |
+| D2                         | Station locking                                                                     | [ADR-0003](0003-station-settlement.md), section 4                                                                                                            |
+| D3, D16                    | Integer quantities, and the policy for existing data                                | [ADR-0004](0004-quantities-and-data-policy.md)                                                                                                               |
+| D4, D5                     | One construction queue slot, no station level                                       | [ADR-0005](0005-construction-rules.md)                                                                                                                       |
+| D6, D7, D17, D34           | Power, heat, water and storage; the power check on a mining launch                  | [ADR-0007](0007-station-constraints.md)                                                                                                                      |
+| D8                         | Currency and double-entry ledger                                                    | [ADR-0008](0008-currency-and-ledger.md)                                                                                                                      |
+| D9 to D11, D13, D19 to D22 | NPC hub markets, their geography, trips, guests, prices fixed at commit, Trade Dock | [ADR-0009](0009-hub-markets.md)                                                                                                                              |
+| D12                        | Real-time transport                                                                 | [ADR-0014](0014-live-updates-over-server-sent-events.md)                                                                                                     |
+| D14                        | The pre-built core of a new station                                                 | Roadmap row D14 and item `P2-07`; the core is `startup_buildings` of `gameconfig/new-station.json`                                                           |
+| D15                        | The mining haul is fixed at launch                                                  | [ADR-0010](0010-mining-reservation.md)                                                                                                                       |
+| D18                        | What the scanner level gives (range only)                                           | Roadmap row D18 and item `P5-03`; the range is the scanner stat that `scan_rules` of `gameconfig/asteroids.json` names                                       |
+| D23 to D32                 | Delivery contracts, their sizing, the gate and the Aldrin Cycler                    | [ADR-0011](0011-delivery-contracts.md)                                                                                                                       |
+| D33                        | Who sets the first content values                                                   | Roadmap row D33, items `P7-12` and `P7-13`, and `gameconfig/README.md`                                                                                       |
+| none                       | Package boundaries; factory jobs; leaderboard; abuse guards                         | [ADR-0002](0002-package-boundaries.md), [ADR-0006](0006-factory-jobs.md), [ADR-0012](0012-net-worth-leaderboard.md), [ADR-0013](0013-market-abuse-guards.md) |

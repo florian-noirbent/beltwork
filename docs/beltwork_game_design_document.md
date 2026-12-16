@@ -2,10 +2,30 @@
 
 ## A Cozy Automation & Trade Game in the Asteroid Belt
 
-This document describes the game as designed, not the code as it stands. [`AGENT.md`](../AGENT.md) says what is built today, and the [roadmap](roadmap.md) plans the rest. Where a design decision of the roadmap (section 4, "Design Decisions") changes a statement of this document, a note under the statement names the decision by its id:
+This document describes the game as designed, not the code as it stands. [`AGENT.md`](../AGENT.md) says what is built today, and the [roadmap](roadmap.md) records how the MVP was planned and built. The section "What the MVP Implements" below, and the notes marked **MVP** in the text, say which parts of this design the MVP has. Where a design decision of the roadmap (section 4, "Design Decisions") changes a statement of this document, a note under the statement names the decision by its id:
 
 - **decided** means the owner has settled it. The note gives the rule that replaces the statement and the roadmap item that rewrites the text.
 - **open** means the roadmap proceeds with a recommended default that the owner has not confirmed. The statement follows that default and changes if the owner decides otherwise.
+
+## What the MVP Implements
+
+Every item of the roadmap is merged (2026-12-16). The MVP is defined in section 2 of the roadmap, and its scope limits in section 15. Per section of this document:
+
+| Section                          | In the MVP                                                                                                                                                                                                                                   |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2.1 Cozy hard-SF                 | Built: power, heat, water and storage shape a station, and none of them destroys anything.                                                                                                                                                   |
+| 2.2 Automation as intent         | Partly: a factory runs one chosen blueprint continuously or for a number of batches, and runs alone while the player is away. There are no priority rules or rule editor (roadmap section 15).                                               |
+| 2.3 Offline-friendly progress    | Built: every station is settled on request and woken by its own event, and a return opens with the "While you were away" summary.                                                                                                            |
+| 2.4 Multiplayer without pressure | Built: two trading hubs, one run by Mars and one by the Moon, and the weekly shared contracts.                                                                                                                                               |
+| 4 Core game loop                 | Built, every step: scan, mine, refine, assemble, then reinvest, sell at a hub or deliver to the Aldrin Cycler.                                                                                                                               |
+| 5 Resources                      | Built, except rig heat, rig wear and advanced rigs, which wait (roadmap section 15).                                                                                                                                                         |
+| 6 Station                        | Built: the nine buildings of section 6.2, production, and the four limits of section 6.4. Crew mood is not in the MVP.                                                                                                                       |
+| 7.1 to 7.5 Market and economy    | Built: hubs with stock-driven prices, freighter trips priced at commit, the ledger with its faucets and sinks, and the weekly contracts with the Aldrin Cycler and their leaderboards. There are no goods that only hubs sell (section 7.3). |
+| 7.6 Long-term purpose            | Not in the MVP.                                                                                                                                                                                                                              |
+| 8 Multiplayer design             | Built: no PvP, the contract leaderboards and the net worth leaderboard.                                                                                                                                                                      |
+| 9.1 Parallel tracks              | Station capability only. Automation sophistication and reputation wait (roadmap section 15).                                                                                                                                                 |
+| 9.2 The first session            | Built: the objective list of the station's sidebar.                                                                                                                                                                                          |
+| 10 Tone and visual style         | Partly: a calm, readable interface with generated icons and backgrounds, and canvas scenes for the station and the map, on which rigs, freighters and the cycler move along their paths.                                                     |
 
 ---
 
@@ -82,6 +102,8 @@ Mining rigs:
 - Convert asteroid mass into usable resources
 - Accumulate heat and wear over time
 
+> **MVP:** rig heat and rig wear are not simulated (roadmap section 15). A rig's only cost is the power the mining docks draw while it is out.
+
 What a rig brings back is fixed when it launches (decision D15, ADR-0010):
 
 - The rig reserves its haul on the asteroid when it leaves: as much as its cargo holds, or what is left if that is less. The reserved units leave the asteroid at once.
@@ -91,6 +113,8 @@ What a rig brings back is fixed when it launches (decision D15, ADR-0010):
 - The rig mines at a rate also fixed when it leaves: the rig's mining speed, raised by the level of the mining docks and by the asteroid's yield. Better docks or a richer asteroid fill the cargo sooner; they do not add units to the haul. An upgrade of the docks applies to the rigs launched after it.
 
 Advanced rigs unlock better efficiency, reduced waste, and improved autonomy.
+
+> **MVP:** there is one kind of rig. The mining docks level sets how many rigs can be out at once and how fast they mine.
 
 ### 5.2 Standardized raw Resources (MVP)
 
@@ -111,8 +135,9 @@ Asteroids **properties** that influence mining output:
 The belt is shared and renews itself: when a launch takes the last units of an asteroid, a new
 asteroid appears elsewhere in the belt, so the number of asteroids with units left stays the same.
 Emptied asteroids stay where they are. Nothing promises an asteroid within reach of a new station's
-first scanner; whether the belt should keep one near every station is an open question for the
-owner (roadmap item `P5-04`).
+first scanner: the config has a station scan guarantee (`station_scan_guarantee` of
+`gameconfig/map.json`, roadmap item `P5-04`), and it is off. Whether to turn it on is an open
+question for the owner (question Q2 of `gameconfig/README.md`, roadmap section 16).
 
 ---
 
@@ -150,7 +175,7 @@ Constructing a building and upgrading it cost resources and time, and both grow 
 
 - Trade Dock - sends freighters to the trading hubs and to the Aldrin Cycler - level up: more freighters, lower commission (down to a floor), and from a set level deliveries to planetary contracts (section 7.4)
 
-  > **D22, built by `P6-07`.** A station needs a Trade Dock to trade, and the dock provides the freighters and sets the commission ([ADR-0009](adr/0009-hub-markets.md), section 7). `buildings.json` gives its freighter (cargo and speed), and at each level the number of freighters that can fly at once and the commission rate on sales, which never rises with the level. The commission of a sale is never below `min_commission_rate` of `hubs.json` (section 7.3). Like every building, it costs resources and time, never credits. It is not part of the starting station, and its first level is cheap enough to build in the first session, after the refinery. The choice is a recommended default that the owner has not confirmed; the alternative is no building and one freighter for every station.
+  > **D22, built by `P6-07`.** A station needs a Trade Dock to trade, and the dock provides the freighters and sets the commission ([ADR-0009](adr/0009-hub-markets.md), section 7). `buildings.json` gives its freighter (cargo and speed), and at each level the number of freighters that can fly at once and the commission rate on sales, which never rises with the level. The commission of a sale is never below `min_commission_rate` of `hubs.json` (section 7.3). Like every building, it costs resources and time, never credits. It is not part of the starting station, and its first level is cheap enough to build in the first session, after the refinery. The owner confirmed the choice on 2026-12-16.
 
 - Radiators - remove the station's heat - level up: more cooling. When the station makes more heat than they remove, the factories slow down. Nothing stops (decision D6)
 
@@ -321,6 +346,8 @@ Players never trade with each other. They interact through:
 **Automation Sophistication** – more rules, smarter prioritization
 
 **Reputation & Identity** – known supplier, specialist producer, economic backbone
+
+> **MVP:** station capability is the track the MVP has: building levels, more rigs and freighters, faster factories. Automation sophistication and reputation are not in the MVP (roadmap section 15).
 
 Stations feel unique over time.
 
