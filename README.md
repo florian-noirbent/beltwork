@@ -238,10 +238,11 @@ npm run db:migrate
 ```
 
 Bring a migrated database to a playable state (today: generate the asteroid belt up to its
-target, create the ledger's treasury, which pays each new player's starting credits, create the
-trading hubs of `gameconfig/hubs.json` with their stocks, create the contract week of the current
-time with its Aldrin Cycler path and its delivery contracts and schedule the event that opens each
-next week, and schedule the hourly event that deletes old idempotency keys). Players cannot be created before it has run. Idempotent: it only
+target, schedule the event that keeps it at its target during play, create the ledger's treasury,
+which pays each new player's starting credits, create the trading hubs of `gameconfig/hubs.json`
+with their stocks, create the contract week of the current time with its Aldrin Cycler path and
+its delivery contracts and schedule the event that opens each next week, and schedule the hourly
+event that deletes old idempotency keys). Players cannot be created before it has run. Idempotent: it only
 creates what is missing, so it is safe to run again. It never changes a hub stock: after a change
 of `hubs.json` it stores the new values of a hub commodity and records the step in the hub's price
 history (`gameconfig/README.md`).
@@ -261,7 +262,7 @@ npm run db:reset -- --force   # a database on another host
 ```
 
 These commands use `DATABASE_URL` from `apps/api/.env` (`DATABASE_URL_TEST` when `NODE_ENV` is
-`test`). `npm run asteroids:generate` runs the asteroid step of the bootstrap alone.
+`test`). `npm run asteroids:generate` runs the asteroid belt top-up of the bootstrap alone.
 
 ## Observability
 
@@ -308,8 +309,9 @@ the Compose network only. `api` runs with `RUN_WORKER_IN_PROCESS=false`,
 so it only answers HTTP. `docker compose up --scale worker=2` runs two workers, and each event
 still runs once. `web` serves the built app with nginx on
 [http://localhost:5173](http://localhost:5173). The world has its asteroid belt and its treasury on first start.
-Later starts run the same steps: the bootstrap replaces the asteroids depleted since the previous
-start (the game itself does not replenish them yet) and changes nothing else.
+Later starts run the same steps and change nothing that exists. During play the worker keeps the
+belt at its target: a launch that empties an asteroid triggers a top-up at once, and a scheduled
+top-up runs every hour (`gameconfig/map.json`, `top_up_interval_sec`).
 
 The stack is for local use on this machine. Every port (Postgres 5433, API 3000, web 5173) is
 published on `127.0.0.1` only, and the API runs with `NODE_ENV=production`, so its session cookie

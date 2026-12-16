@@ -22,6 +22,7 @@ export {
   findPointWithFallback,
   isFarEnoughFromPoints,
   randomIntInRange,
+  type Disk,
   type DistanceRule,
   type FallbackPlacementOptions,
   type PlacementOptions,
@@ -251,6 +252,7 @@ export { endDueMiningPhases, type MiningPhaseEnds, type MiningRules } from './mi
 export {
   arriveAtAsteroid,
   completeMining,
+  depletesAsteroid,
   launchMiningOperation,
   miningRecallRefusal,
   miningTravelMs,
@@ -275,6 +277,7 @@ export type {
 } from './mining/journal.js'
 export {
   isInScanArea,
+  levelOneScanRangeUnits,
   scannerRulesFromCatalog,
   scanRangeUnits,
   scanRefusal,
@@ -347,6 +350,18 @@ export {
   type TripLine,
 } from './trip/lines.js'
 export { seededRandom01 } from './random/seeded.js'
+export {
+  planAsteroidBeltTopUp,
+  selectWeightedTemplate,
+  type AsteroidBeltTopUp,
+  type AsteroidBeltTopUpInput,
+  type AsteroidSpawnTemplate,
+  type BeltAsteroid,
+  type BeltStation,
+  type GeneratedAsteroid,
+  type StationScanGuaranteeRule,
+} from './world/asteroid-generation.js'
+
 export {
   ACCOUNT_KINDS,
   isPlayerAccountKind,

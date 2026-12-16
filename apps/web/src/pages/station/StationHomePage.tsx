@@ -82,6 +82,7 @@ export function StationHomePage() {
     uiNowMs,
     buildBuildingInSlot,
     upgradeBuildingById,
+    cancelConstructionById,
     startProductionInBuilding,
     stopProductionInBuilding,
     recallMiningOperationById,
@@ -352,8 +353,9 @@ export function StationHomePage() {
   }
 
   /**
-   * Shows why a build or an upgrade failed. A refusal (`409`) carries only its code, so the
-   * station snapshot is reloaded for the panel to show the current cost, prerequisites and queue.
+   * Shows why a build, an upgrade or a cancel failed. A refusal carries only its code, so the
+   * station snapshot is reloaded for the panel to show the current cost, prerequisites, queue and
+   * slots.
    */
   async function reportConstructionFailure(command: ConstructionCommand, error: unknown) {
     setActionError(constructionErrorMessage(command, error))
@@ -384,6 +386,19 @@ export function StationHomePage() {
       await upgradeBuildingById(buildingId)
     } catch (error) {
       await reportConstructionFailure('upgrade', error)
+    }
+  }
+
+  /**
+   * Cancels a running construction or upgrade. The slot stays selected: the snapshot the API
+   * answers no longer holds a cancelled construction, so the panel becomes the empty slot's.
+   */
+  async function handleCancelConstruction(buildingId: string) {
+    try {
+      setActionError(null)
+      await cancelConstructionById(buildingId)
+    } catch (error) {
+      await reportConstructionFailure('cancel', error)
     }
   }
 
@@ -516,6 +531,7 @@ export function StationHomePage() {
             actionError,
             onBuildBuilding: handleBuildBuilding,
             onUpgradeBuilding: handleUpgradeBuilding,
+            onCancelConstruction: handleCancelConstruction,
             onStartProduction: handleStartProduction,
             onStopProduction: handleStopProduction,
             onRecallMiningOperation: handleRecallMiningOperation,

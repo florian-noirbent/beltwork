@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  cancelStationConstruction,
   createStationBuilding,
   fetchMapSnapshot,
   recallMiningOperation,
@@ -252,6 +253,11 @@ export function useStationState() {
     [runStationCommand],
   )
 
+  const cancelConstructionById = useCallback(
+    (buildingId: string) => runStationCommand(() => cancelStationConstruction(buildingId)),
+    [runStationCommand],
+  )
+
   const startProductionInBuilding = useCallback(
     (buildingId: string, order: ProductionOrder) =>
       runStationCommand(() => startProduction(buildingId, order)),
@@ -478,6 +484,7 @@ export function useStationState() {
     refreshShellData,
     buildBuildingInSlot,
     upgradeBuildingById,
+    cancelConstructionById,
     startProductionInBuilding,
     stopProductionInBuilding,
     deployMiningRigToAsteroid,

@@ -1,0 +1,1 @@
+CREATE INDEX "hub_trades_hub_resource_retune_idx" ON "hub_trades" USING btree ("hub_id","resource_id","occurred_at","id") WHERE "hub_trades"."kind" = 'retune';

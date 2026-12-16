@@ -15,6 +15,7 @@ import { cyclerPath, isFarEnoughFromPoints, weekOf } from '@beltwork/domain'
 import { testGameCatalog } from '../test/testGameConfig.js'
 import { createTestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
+import { ASTEROID_BELT_TOP_UP_EVENT_TYPE } from './asteroid-belt.service.js'
 import { CONTRACT_WEEK_OPEN_EVENT_TYPE } from './contract.service.js'
 import { IDEMPOTENCY_KEYS_CLEANUP_EVENT_TYPE } from './idempotency-keys-cleanup.service.js'
 import { bootstrapWorld, describeWorldBootstrapReport } from './world-bootstrap.service.js'
@@ -23,6 +24,11 @@ const runDbTests = process.env.RUN_DB_TESTS === '1'
 const services = { db, catalog: testGameCatalog, clock: createTestClock() }
 const mapConfig = mapRules(testGameCatalog)
 const target = mapConfig.asteroidSpawnRules.targetNonDepletedAsteroids
+
+/** The report of a belt top-up in which the guarantee and the placement left nothing short. */
+function beltReport(before: number, generated: number) {
+  return { target, before, generated, guaranteed: 0, stationsShort: 0, unplaced: 0 }
+}
 
 /** Every asteroid row, in a stable order, to compare two states of the world. */
 function snapshotAsteroids() {
@@ -34,8 +40,8 @@ function snapshotAccounts() {
   return db.select().from(accounts).orderBy(asc(accounts.id))
 }
 
-/** The rows of the idempotency key cleanup event, with their scope. */
-function snapshotCleanupEvents() {
+/** The rows of the world events the bootstrap schedules, with their scope. */
+function snapshotWorldEvents(eventType: string) {
   return db
     .select({
       scopeType: domainEvents.scopeType,
@@ -45,7 +51,7 @@ function snapshotCleanupEvents() {
       dueAt: domainEvents.dueAt,
     })
     .from(domainEvents)
-    .where(eq(domainEvents.eventType, IDEMPOTENCY_KEYS_CLEANUP_EVENT_TYPE))
+    .where(eq(domainEvents.eventType, eventType))
 }
 
 /** Every contract week, contract and row of the week opening event, in a stable order. */
@@ -56,17 +62,15 @@ async function snapshotContractState() {
       .select()
       .from(contracts)
       .orderBy(asc(contracts.hubId), asc(contracts.resourceId)),
-    openEvents: await db
-      .select({
-        scopeType: domainEvents.scopeType,
-        stationId: domainEvents.stationId,
-        idempotencyKey: domainEvents.idempotencyKey,
-        dueAt: domainEvents.dueAt,
-      })
-      .from(domainEvents)
-      .where(eq(domainEvents.eventType, CONTRACT_WEEK_OPEN_EVENT_TYPE)),
+    openEvents: await snapshotWorldEvents(CONTRACT_WEEK_OPEN_EVENT_TYPE),
   }
 }
+
+/** The rows of the idempotency key cleanup event. */
+const snapshotCleanupEvents = () => snapshotWorldEvents(IDEMPOTENCY_KEYS_CLEANUP_EVENT_TYPE)
+
+/** The rows of the belt top-up event. */
+const snapshotBeltEvents = () => snapshotWorldEvents(ASTEROID_BELT_TOP_UP_EVENT_TYPE)
 
 /** Every hub commodity and hub history row, in a stable order. */
 async function snapshotHubState() {
@@ -106,12 +110,13 @@ async function countNonDepleted(): Promise<number> {
 }
 
 describe.runIf(runDbTests)('bootstrapWorld', () => {
-  it('fills an empty belt to its target, with the map spacing between asteroids and from hubs, and creates the treasury and the hubs and schedules the key cleanup', async () => {
+  it('fills an empty belt to its target, with the map spacing between asteroids and from hubs, schedules the belt top-up, creates the treasury and the hubs and schedules the key cleanup', async () => {
     await clearToEmptyDatabase()
 
     const report = await bootstrapWorld(services)
 
-    expect(report.asteroidBelt).toEqual({ target, before: 0, generated: target })
+    expect(report.asteroidBelt).toEqual(beltReport(0, target))
+    expect(report.asteroidBeltSchedule).toEqual({ topUpEvent: 'created' })
     expect(report.systemAccounts).toEqual({ treasury: 'created' })
     expect(report.hubs).toMatchObject({
       createdCommodities: commodityCount,
@@ -128,6 +133,7 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
     expect(report.idempotencyKeys).toEqual({ cleanupEvent: 'created' })
     expect(describeWorldBootstrapReport(report)).toEqual([
       `Asteroid belt: generated ${target}, non-depleted ${target}/${target}.`,
+      'Asteroid belt: scheduled the top-up event.',
       'System accounts: created the treasury.',
       `Hubs: created ${hubCount} hubs and ${commodityCount} commodities, retuned 0 commodities.`,
       `Contracts: created ${issuerCount} contract accounts, created the current week, scheduled the week opening.`,
@@ -162,6 +168,7 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
       {
         scopeType: 'world',
         stationId: null,
+        eventType: CONTRACT_WEEK_OPEN_EVENT_TYPE,
         idempotencyKey: CONTRACT_WEEK_OPEN_EVENT_TYPE,
         dueAt: new Date(week.closesAt),
       },
@@ -173,6 +180,17 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
         idempotencyKey: IDEMPOTENCY_KEYS_CLEANUP_EVENT_TYPE,
       }),
     ])
+    const [beltEvent] = await snapshotBeltEvents()
+    expect(beltEvent).toMatchObject({
+      scopeType: 'world',
+      stationId: null,
+      idempotencyKey: ASTEROID_BELT_TOP_UP_EVENT_TYPE,
+    })
+    const [beltPayload] = await db
+      .select({ payload: domainEvents.payloadJson })
+      .from(domainEvents)
+      .where(eq(domainEvents.eventType, ASTEROID_BELT_TOP_UP_EVENT_TYPE))
+    expect(beltPayload?.payload).toEqual({ trigger: 'schedule' })
     const createdAccounts = await snapshotAccounts()
     expect(createdAccounts.filter((account) => account.kind === 'treasury')).toEqual([
       expect.objectContaining({ playerId: null, hubId: null, balance: 0 }),
@@ -218,12 +236,14 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
       hubs: await snapshotHubState(),
       contracts: await snapshotContractState(),
       cleanupEvents: await snapshotCleanupEvents(),
+      beltEvents: await snapshotBeltEvents(),
     })
     const afterOnce = await snapshotWorld()
     const second = await bootstrapWorld(services)
     const afterTwice = await snapshotWorld()
 
-    expect(second.asteroidBelt).toEqual({ target, before: target, generated: 0 })
+    expect(second.asteroidBelt).toEqual(beltReport(target, 0))
+    expect(second.asteroidBeltSchedule).toEqual({ topUpEvent: 'existing' })
     expect(second.systemAccounts).toEqual({ treasury: 'existing' })
     expect(second.hubs).toEqual({ createdHubs: [], createdCommodities: 0, retunedCommodities: [] })
     expect(second.contracts).toMatchObject({
@@ -234,6 +254,7 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
     expect(second.idempotencyKeys).toEqual({ cleanupEvent: 'existing' })
     expect(describeWorldBootstrapReport(second)).toEqual([
       `Asteroid belt: nothing to generate, non-depleted ${target}/${target}.`,
+      'Asteroid belt: nothing to schedule, the top-up event exists.',
       'System accounts: nothing to create, the treasury exists.',
       'Hubs: nothing to create or retune.',
       'Contracts: no contract account to create, the current week exists, the week opening is scheduled.',
@@ -253,14 +274,14 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
 
     const report = await bootstrapWorld(services)
 
-    expect(report.asteroidBelt).toEqual({ target, before: target - depleted, generated: depleted })
+    expect(report.asteroidBelt).toEqual(beltReport(target - depleted, depleted))
     const after = await snapshotAsteroids()
     expect(after).toHaveLength(target + depleted)
     expect(after).toEqual(expect.arrayContaining(before))
     expect(await countNonDepleted()).toBe(target)
   })
 
-  it('does not overfill the belt nor create two treasuries, two hubs, two contract weeks or two events of a kind when two runs overlap', async () => {
+  it('does not overfill the belt nor create two treasuries, two hubs, two contract weeks, two belt events or two cleanup events when two runs overlap', async () => {
     await clearToEmptyDatabase()
     // Open a second idle connection first, so both runs start at once instead of the second
     // waiting for a new connection while the first finishes.
@@ -289,6 +310,11 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
       'existing',
     ])
     expect(await snapshotCleanupEvents()).toHaveLength(1)
+    expect(reports.map((report) => report.asteroidBeltSchedule.topUpEvent).sort()).toEqual([
+      'created',
+      'existing',
+    ])
+    expect(await snapshotBeltEvents()).toHaveLength(1)
     expect(reports.map((report) => report.contracts.currentWeek).sort()).toEqual([
       'created',
       'existing',

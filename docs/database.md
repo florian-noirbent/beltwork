@@ -8,14 +8,16 @@ This document describes the current PostgreSQL schema implemented in
 - `npm run db:migrate` applies the pending migrations (Drizzle's migrator, which records them in
   `drizzle.__drizzle_migrations`).
 - A migrated database is empty. `npm run world:bootstrap` makes it playable: today it fills
-  `asteroid` up to `target_non_depleted_asteroids` non-depleted rows, creates the `treasury`
-  row of `accounts`, which pays every new player's starting grant, creates the hubs of
+  `asteroid` up to `target_non_depleted_asteroids` non-depleted rows, creates the repeating row of
+  the world-scoped event that tops the belt up during play, creates the `treasury` row of
+  `accounts`, which pays every new player's starting grant, creates the hubs of
   `gameconfig/hubs.json` (`hubs`, one `hub` row of `accounts` each, and `hub_commodities` at
   `target_stock`), creates the `contract` row of `accounts` of each issuing hub of
   `gameconfig/contracts.json`, the contract week of the current time with its contracts, and the
   row of the world-scoped event that opens the next week, and creates the row of the world-scoped
-  event that deletes old `idempotency_keys`. It only adds what is missing, so it is safe to run again; each run replaces
-  the asteroids depleted since the last. It never changes a hub stock: when the configured
+  event that deletes old `idempotency_keys`. It only adds what is missing, so it is safe to run
+  again; each run replaces the asteroids depleted since the last top-up. It never changes a hub
+  stock: when the configured
   parameters of a hub commodity changed, it stores the new ones and writes a `retune` row to
   `hub_trades` (section `hub_commodities`). Before it has run, creating a player fails.
 - `npm run db:reset` drops the `public` and `drizzle` schemas, applies every migration and runs
@@ -55,7 +57,8 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0018_trade_trips.sql`                  | Creates `trade_trip_phase`, `trade_side`, `trade_trips` and `trade_trip_lines` ([ADR-0009](adr/0009-hub-markets.md), section 5; sections `trade_trips` and `trade_trip_lines`). No wipe is needed: no trip exists before the trip commit of roadmap item `P6-05`.                                                                                                                                                                                                                                               |
 | `0019_mining_rate.sql`                  | Fixes the mining rate of an operation at launch (roadmap item `P5-02`): adds `mining_operations.mining_rate_units_per_min` with its check, `60` for existing rows (the rate the code applied to them), and drops the unused `rig_power`, `distance_multiplier` and `idempotency_key` with its index. No wipe is needed.                                                                                                                                                                                         |
 | `0020_trade_trips_station_launched.sql` | Adds the index `trade_trips_station_launched_idx` on `trade_trips (station_id, launched_at, id)` for the trip list of `GET /v1/trade/trips` (roadmap item `P6-05`). No wipe is needed.                                                                                                                                                                                                                                                                                                                          |
-| `0021_contract_weeks.sql`               | Creates `contract_weeks`, `contracts`, `contract_contributions` and `player_connection_days`, and adds `players.last_seen_at` ([ADR-0011](adr/0011-delivery-contracts.md); roadmap item `P6-16`). Existing players start with no last connection and no connection day: their next authenticated request records them. No wipe is needed: the next run of the world bootstrap creates the contract accounts and the current week.                                                                               |
+| `0021_hub_trades_retune.sql`            | Adds the partial index `hub_trades_hub_resource_retune_idx` on `hub_trades (hub_id, resource_id, occurred_at, id)` where `kind = 'retune'`, with which the price history and the 24-hour market statistics find the first `retune` of a commodity (roadmap item `P6-08`). No wipe is needed.                                                                                                                                                                                                                    |
+| `0022_contract_weeks.sql`               | Creates `contract_weeks`, `contracts`, `contract_contributions` and `player_connection_days`, and adds `players.last_seen_at` ([ADR-0011](adr/0011-delivery-contracts.md); roadmap item `P6-16`). Existing players start with no last connection and no connection day: their next authenticated request records them. No wipe is needed: the next run of the world bootstrap creates the contract accounts and the current week.                                                                               |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -147,7 +150,8 @@ clause.
   per statement); transactions on two hubs run in parallel. A trade commit (roadmap item `P6-05`)
   takes it after its station lock and before the ledger locks its accounts. The world bootstrap takes it as the first lock of its
   transaction for each hub, before it stores changed parameters. No read of a hub takes it:
-  `GET /v1/hubs` reads `hub_commodities` without a lock.
+  `GET /v1/hubs` reads `hub_commodities` and `hub_trades` without a lock, and so does the price
+  history.
 - **Cycler lock.** `withCyclerLock(tx, contractWeekId)` runs `SELECT ... FOR NO KEY UPDATE` on the
   `contract_weeks` row ([ADR-0011](adr/0011-delivery-contracts.md), section 10). It is the only way
   to lock a contract week. It covers the week's `contracts` rows and their `contract_contributions`
@@ -440,8 +444,12 @@ Key constraints:
 
 ### `asteroid`
 
-Purpose: runtime asteroid entities in world space. Created by the world bootstrap
-(`topUpAsteroidBelt`), never by a route. A mining launch lowers `remaining_units` by the haul it
+Purpose: runtime asteroid entities in world space. Created by the belt top-up (roadmap item
+`P5-04`), never by a route: the world bootstrap and `npm run asteroids:generate` run one at the
+clock time, and the world-scoped event `world.asteroid_belt.top_up.v1` runs one at its `due_at`
+(section `domain_events`). A top-up inserts rows that are not depleted, with the template's
+`depletion_units`, `seed` `<belt seed>:<instant>:<index>` and `spawned_at` at its instant, and
+never changes or deletes an existing row. A mining launch lowers `remaining_units` by the haul it
 reserves and sets `is_depleted` when it reaches zero; a recall adds back the units its rig did not
 mine and clears `is_depleted` when units are left ([ADR-0010](adr/0010-mining-reservation.md)).
 `GET /v1/map` lists the asteroids that are not depleted, and a depleted one while an operation
@@ -453,18 +461,18 @@ Key constraints:
 - Indexes: `(is_depleted, template_id)`, `(x, y)`
 - Non-negative units check: `remaining_units >= 0`
 
-| Column            | Type          | Description                |
-| ----------------- | ------------- | -------------------------- |
-| `id`              | `uuid`        | Asteroid id.               |
-| `template_id`     | `text`        | Template key from config.  |
-| `x`               | `integer`     | World X coordinate.        |
-| `y`               | `integer`     | World Y coordinate.        |
-| `remaining_units` | `integer`     | Units no rig has reserved. |
-| `seed`            | `text`        | Generation seed.           |
-| `spawned_at`      | `timestamptz` | Spawn timestamp.           |
-| `is_depleted`     | `boolean`     | Depletion flag.            |
-| `created_at`      | `timestamptz` | Creation timestamp.        |
-| `updated_at`      | `timestamptz` | Last update timestamp.     |
+| Column            | Type          | Description                                                           |
+| ----------------- | ------------- | --------------------------------------------------------------------- |
+| `id`              | `uuid`        | Asteroid id.                                                          |
+| `template_id`     | `text`        | Template key from config.                                             |
+| `x`               | `integer`     | World X coordinate.                                                   |
+| `y`               | `integer`     | World Y coordinate.                                                   |
+| `remaining_units` | `integer`     | Units no rig has reserved.                                            |
+| `seed`            | `text`        | Seed of the top-up and index of the asteroid in it. No code reads it. |
+| `spawned_at`      | `timestamptz` | Instant of the top-up that created it.                                |
+| `is_depleted`     | `boolean`     | Depletion flag.                                                       |
+| `created_at`      | `timestamptz` | Creation timestamp.                                                   |
+| `updated_at`      | `timestamptz` | Last update timestamp.                                                |
 
 ### `scanned_asteroids`
 
@@ -615,22 +623,22 @@ Key constraints:
   `scope_id`; a `world` row has neither
 - Check `domain_events_attempts_non_negative_chk`: `attempts >= 0`
 
-| Column            | Type                      | Description                                                                                                                                                                                                                                           |
-| ----------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`              | `uuid`                    | Event id.                                                                                                                                                                                                                                             |
-| `station_id`      | `uuid \| null`            | Station of a station-scoped event, `null` for a world-scoped one. Deletes the event with its station.                                                                                                                                                 |
-| `scope_type`      | `domain_event_scope_type` | `station` or `world`: which lock the processor takes before it claims the row.                                                                                                                                                                        |
-| `scope_id`        | `uuid \| null`            | Id of the row the scope names: the station id, or `null` for the world scope.                                                                                                                                                                         |
-| `event_type`      | `text`                    | Versioned event type, such as `station.mining.rig.arrived.v1`.                                                                                                                                                                                        |
-| `payload_json`    | `jsonb`                   | Event payload. Default `{}`.                                                                                                                                                                                                                          |
-| `idempotency_key` | `text`                    | Unique key: `station.wake.v1:<station id>` for a wake row, the event type for the one row of `world.idempotency_keys.cleanup.v1` and of `contracts.week.open.v1`, otherwise built from the change, the target row id and the start time of its phase. |
-| `due_at`          | `timestamptz`             | Time at which the event applies. Every attempt runs with it as its effective time.                                                                                                                                                                    |
-| `processed_at`    | `timestamptz \| null`     | Never set yet. The processor only runs rows where it is `null`, and the wake upsert resets it.                                                                                                                                                        |
-| `attempts`        | `integer`                 | Failed attempts so far. Default `0`.                                                                                                                                                                                                                  |
-| `last_error`      | `text \| null`            | Message of the last failure, cut to 2000 characters.                                                                                                                                                                                                  |
-| `next_attempt_at` | `timestamptz \| null`     | Time of the next attempt after a failure. `null` means at `due_at`.                                                                                                                                                                                   |
-| `failed_at`       | `timestamptz \| null`     | Time at which the event was parked after its last allowed attempt failed.                                                                                                                                                                             |
-| `created_at`      | `timestamptz`             | Creation timestamp.                                                                                                                                                                                                                                   |
+| Column            | Type                      | Description                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ----------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`              | `uuid`                    | Event id.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `station_id`      | `uuid \| null`            | Station of a station-scoped event, `null` for a world-scoped one. Deletes the event with its station.                                                                                                                                                                                                                                                                                                                                           |
+| `scope_type`      | `domain_event_scope_type` | `station` or `world`: which lock the processor takes before it claims the row.                                                                                                                                                                                                                                                                                                                                                                  |
+| `scope_id`        | `uuid \| null`            | Id of the row the scope names: the station id, or `null` for the world scope.                                                                                                                                                                                                                                                                                                                                                                   |
+| `event_type`      | `text`                    | Versioned event type, such as `station.mining.rig.arrived.v1`.                                                                                                                                                                                                                                                                                                                                                                                  |
+| `payload_json`    | `jsonb`                   | Event payload. Default `{}`.                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `idempotency_key` | `text`                    | Unique key: `station.wake.v1:<station id>` for a wake row, the event type for the one row of `world.idempotency_keys.cleanup.v1`, for the repeating row of `world.asteroid_belt.top_up.v1` and for the one row of `contracts.week.open.v1`, `world.asteroid_belt.top_up.v1:<trigger>:<asteroid or station id>:<instant in ms>` for a top-up that runs once, otherwise built from the change, the target row id and the start time of its phase. |
+| `due_at`          | `timestamptz`             | Time at which the event applies. Every attempt runs with it as its effective time.                                                                                                                                                                                                                                                                                                                                                              |
+| `processed_at`    | `timestamptz \| null`     | Never set yet. The processor only runs rows where it is `null`, and the wake upsert resets it.                                                                                                                                                                                                                                                                                                                                                  |
+| `attempts`        | `integer`                 | Failed attempts so far. Default `0`.                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `last_error`      | `text \| null`            | Message of the last failure, cut to 2000 characters.                                                                                                                                                                                                                                                                                                                                                                                            |
+| `next_attempt_at` | `timestamptz \| null`     | Time of the next attempt after a failure. `null` means at `due_at`.                                                                                                                                                                                                                                                                                                                                                                             |
+| `failed_at`       | `timestamptz \| null`     | Time at which the event was parked after its last allowed attempt failed.                                                                                                                                                                                                                                                                                                                                                                       |
+| `created_at`      | `timestamptz`             | Creation timestamp.                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 Current runtime behavior:
 
@@ -656,13 +664,25 @@ Current runtime behavior:
   `station.mining.rig.returned.v1`, which the mining commands and handlers inserted before roadmap
   item `P5-09`, are still handled until none is left: their handler settles the station at their
   `due_at` and deletes them. Nothing inserts them any more. All of these are station-scoped.
-- There are two world-scoped rows, each with its event type as `idempotency_key` and the payload
-  `{}`, and the world bootstrap inserts both with `ON CONFLICT DO NOTHING`.
-  `world.idempotency_keys.cleanup.v1` is due at once; its handler deletes the old
-  `idempotency_keys` and moves the row one hour after its `due_at` (section `idempotency_keys`).
-  `contracts.week.open.v1` is due at the `closes_at` of the contract week of the bootstrap's time;
-  its handler ensures the contract week of the clock's current time and moves the row to that
-  week's `closes_at` (section `contract_weeks`).
+- The world-scoped rows are of three types. `world.idempotency_keys.cleanup.v1` has one row, whose
+  `idempotency_key` is its event type. The world bootstrap inserts it with `ON CONFLICT DO NOTHING`,
+  due at once. Its handler deletes the old `idempotency_keys` and moves the row one hour after its
+  `due_at` (section `idempotency_keys`). Its payload is `{}`.
+- `world.asteroid_belt.top_up.v1` tops the asteroid belt up at the row's `due_at` (section
+  `asteroid`). Its repeating row, `idempotency_key` the event type and payload
+  `{ "trigger": "schedule" }`, is inserted by the world bootstrap like the cleanup row, and its
+  handler moves it `asteroid_spawn_rules.top_up_interval_sec` of `gameconfig/map.json` after its
+  `due_at`. A mining launch that reserves the last units of an asteroid inserts a row that runs
+  once, due at the launch's instant, with the payload `{ "trigger": "depletion", "asteroid_id" }`,
+  and the creation of a station inserts one with `{ "trigger": "station_created", "station_id" }`
+  while the station scan guarantee of `map.json` is on. Both are inserted with
+  `ON CONFLICT DO NOTHING` in the command's transaction, and the handler deletes them after the
+  top-up. The new row waits for no lock, so the command's lock order is unchanged (ADR-0003,
+  section 5).
+- `contracts.week.open.v1` has one row, whose `idempotency_key` is its event type and payload `{}`.
+  The world bootstrap inserts it with `ON CONFLICT DO NOTHING`, due at the `closes_at` of the
+  contract week of the bootstrap's time. Its handler ensures the contract week of the clock's
+  current time and moves the row to that week's `closes_at` (section `contract_weeks`).
 - A row is pending while `processed_at` and `failed_at` are both `null`. A pending row is
   processed once its next attempt (`next_attempt_at`, or `due_at` before any failure) is at or
   before the clock time.
@@ -859,7 +879,16 @@ Current runtime behavior:
   the config lists the commodity again, it is traded again from the stock that was kept.
 - `GET /v1/hubs` prices the stored stock with the stored parameters, so a change of the config
   shows only after the bootstrap has stored it.
+- `GET /v1/hubs` and `GET /v1/hubs/:hubId/commodities/:resource/history` read `hub_trades` without
+  a lock for the 24-hour statistics and the price history. They show the stored `spot_price_after`
+  and `spot_price_before`, and before the first row of a commodity its seed price, the base price
+  at its target stock: the `previous_base_price` of its first `retune`, or its `base_price` when it
+  has none.
 - Only the trip commit of roadmap item `P6-05` changes a stock, under the hub lock, at the commit.
+- The `occurred_at` of a commodity's rows in `hub_trades` never goes back. A writer reads the clock
+  before it waits for the hub lock, so the one that writes second may hold the earlier clock time:
+  `appendTrades` then stores the time of the commodity's last row. Time order is therefore commit
+  order (`id`), and the last row in time order holds the current spot price.
 
 ### `hub_trades`
 
@@ -876,8 +905,12 @@ Key constraints:
 - Primary key: `id` (`bigint`, generated always as identity)
 - Foreign key: `(hub_id, resource_id) -> hub_commodities (hub_id, resource_id)` (no `ON DELETE`
   action, `hub_trades_hub_commodity_fk`)
-- Index `(hub_id, resource_id, occurred_at, id)` for the price history of a commodity (roadmap item
-  `P6-08`)
+- Index `hub_trades_hub_resource_occurred_idx` on `(hub_id, resource_id, occurred_at, id)`: the
+  price history and the 24-hour market statistics (roadmap item `P6-08`) read with it the last row
+  of a commodity at or before an instant and its rows in a time range
+- Partial index `hub_trades_hub_resource_retune_idx` on `(hub_id, resource_id, occurred_at, id)`
+  where `kind = 'retune'`: the same reads find with it the first `retune` of a commodity, whose
+  `previous_base_price` is the seed price, without reading its trades
 - Check `hub_trades_quantity_chk`: a `retune` row has `quantity = 0`, `total_credits = 0` and a
   `spot_price_before`; a `sale` or `purchase` row has `quantity >= 1`, `total_credits >= 0` and no
   `spot_price_before`
@@ -886,24 +919,24 @@ Key constraints:
 - Check `hub_trades_amounts_chk`: `quantity`, `total_credits` and `stock_after` at most
   `9007199254740991`, `stock_after` at least 0
 
-| Column                  | Type                       | Description                                                                       |
-| ----------------------- | -------------------------- | --------------------------------------------------------------------------------- |
-| `id`                    | `bigint`                   | Order of insertion, which is the order of the commits.                            |
-| `hub_id`                | `text`                     | The hub.                                                                          |
-| `resource_id`           | `text`                     | The commodity.                                                                    |
-| `kind`                  | `hub_trade_kind`           | `sale`, `purchase` or `retune`.                                                   |
-| `quantity`              | `bigint`                   | Units traded; 0 for a `retune`.                                                   |
-| `total_credits`         | `bigint`                   | Proceeds of a sale or cost of a purchase before commission; 0 for a `retune`.     |
-| `stock_after`           | `bigint`                   | The stock after the row; the unchanged stock for a `retune`.                      |
-| `spot_price_before`     | `double precision \| null` | The spot price before a `retune`, under the old parameters; `null` for a trade.   |
-| `spot_price_after`      | `double precision`         | The spot price at `stock_after` under the parameters in force after the row.      |
-| `previous_target_stock` | `bigint \| null`           | `target_stock` until a `retune`; `null` for a trade, like the five below.         |
-| `previous_max_stock`    | `bigint \| null`           | `max_stock` until a `retune`.                                                     |
-| `previous_base_price`   | `bigint \| null`           | `base_price` until a `retune`.                                                    |
-| `previous_elasticity`   | `double precision \| null` | `elasticity` until a `retune`.                                                    |
-| `previous_spread`       | `double precision \| null` | `spread` until a `retune`.                                                        |
-| `previous_hub_buys`     | `boolean \| null`          | `hub_buys` until a `retune`.                                                      |
-| `occurred_at`           | `timestamptz`              | Effective time of the commit or of the bootstrap run (the injected clock's time). |
+| Column                  | Type                       | Description                                                                                                                                   |
+| ----------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                    | `bigint`                   | Order of insertion, which is the order of the commits.                                                                                        |
+| `hub_id`                | `text`                     | The hub.                                                                                                                                      |
+| `resource_id`           | `text`                     | The commodity.                                                                                                                                |
+| `kind`                  | `hub_trade_kind`           | `sale`, `purchase` or `retune`.                                                                                                               |
+| `quantity`              | `bigint`                   | Units traded; 0 for a `retune`.                                                                                                               |
+| `total_credits`         | `bigint`                   | Proceeds of a sale or cost of a purchase before commission; 0 for a `retune`.                                                                 |
+| `stock_after`           | `bigint`                   | The stock after the row; the unchanged stock for a `retune`.                                                                                  |
+| `spot_price_before`     | `double precision \| null` | The spot price before a `retune`, under the old parameters; `null` for a trade.                                                               |
+| `spot_price_after`      | `double precision`         | The spot price at `stock_after` under the parameters in force after the row.                                                                  |
+| `previous_target_stock` | `bigint \| null`           | `target_stock` until a `retune`; `null` for a trade, like the five below.                                                                     |
+| `previous_max_stock`    | `bigint \| null`           | `max_stock` until a `retune`.                                                                                                                 |
+| `previous_base_price`   | `bigint \| null`           | `base_price` until a `retune`.                                                                                                                |
+| `previous_elasticity`   | `double precision \| null` | `elasticity` until a `retune`.                                                                                                                |
+| `previous_spread`       | `double precision \| null` | `spread` until a `retune`.                                                                                                                    |
+| `previous_hub_buys`     | `boolean \| null`          | `hub_buys` until a `retune`.                                                                                                                  |
+| `occurred_at`           | `timestamptz`              | Effective time of the commit or of the bootstrap run (the injected clock's time), or the time of the commodity's last row when that is later. |
 
 Current runtime behavior:
 

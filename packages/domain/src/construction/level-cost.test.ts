@@ -227,6 +227,121 @@ describe('constructionCost', () => {
   })
 })
 
+/** The storage curve of the table with the given extra level costs. */
+function storageWith(extraCosts: ConstructionCurve['level_extra_costs']): ConstructionCurve {
+  return {
+    ...curve({ metals: 50, carbon_materials: 25 }, 120, 1.55, 1.4),
+    level_extra_costs: extraCosts,
+  }
+}
+
+/** Storage with 2 station parts from level 5, growing by 1.5 per level, the form of `P3-09`. */
+const storageWithParts = storageWith([
+  { from_level: 5, cost: { station_parts: 2 }, cost_multiplier_per_level: 1.5 },
+])
+
+describe('constructionCost with level_extra_costs (P3-09)', () => {
+  // Hand-computed: the storage rows of the table, plus 2 * 1.5 ^ (level - 5) station parts from
+  // level 5 on, rounded up: 2, 3, 4.5 so 5, and 2 * 1.5 ^ 7 = 34.17 so 35 at level 12.
+  it.each([
+    { level: 1, cost: { metals: 50, carbon_materials: 25 } },
+    { level: 4, cost: { metals: 187, carbon_materials: 94 } },
+    { level: 5, cost: { metals: 289, carbon_materials: 145, station_parts: 2 } },
+    { level: 6, cost: { metals: 448, carbon_materials: 224, station_parts: 3 } },
+    { level: 7, cost: { metals: 694, carbon_materials: 347, station_parts: 5 } },
+    { level: 12, cost: { metals: 6204, carbon_materials: 3102, station_parts: 35 } },
+  ])('costs storage with station parts $cost at level $level', ({ level, cost }) => {
+    expect(constructionCost(storageWithParts, level)).toEqual(cost)
+  })
+
+  it('adds nothing below from_level: the cost equals the curve alone', () => {
+    const plain = storageWith(undefined)
+    for (let level = 1; level < 5; level += 1) {
+      expect(constructionCost(storageWithParts, level)).toEqual(constructionCost(plain, level))
+    }
+    expect(constructionCost(storageWith([]), 9)).toEqual(constructionCost(plain, 9))
+  })
+
+  it('puts the base resources first, then the new resources of each reached extra cost', () => {
+    const building = storageWith([
+      { from_level: 3, cost: { rig_kits: 1, metals: 10 }, cost_multiplier_per_level: 1 },
+      { from_level: 2, cost: { station_parts: 1 }, cost_multiplier_per_level: 1 },
+    ])
+    expect(Object.keys(constructionCost(building, 2))).toEqual([
+      'metals',
+      'carbon_materials',
+      'station_parts',
+    ])
+    expect(Object.keys(constructionCost(building, 3))).toEqual([
+      'metals',
+      'carbon_materials',
+      'rig_kits',
+      'station_parts',
+    ])
+  })
+
+  it('sums a resource that the curve and extra costs both name, each part rounded up alone', () => {
+    const building = storageWith([
+      { from_level: 2, cost: { metals: 3 }, cost_multiplier_per_level: 1.5 },
+      { from_level: 3, cost: { metals: 1 }, cost_multiplier_per_level: 1.25 },
+    ])
+    // Level 3: 50 * 1.55 ^ 2 = 120.125 so 121, 3 * 1.5 = 4.5 so 5, and 1.
+    expect(constructionCost(building, 3).metals).toBe(127)
+    // Level 4: 187, 3 * 1.5 ^ 2 = 6.75 so 7, and 1.25 so 2.
+    expect(constructionCost(building, 4).metals).toBe(196)
+  })
+
+  it('does not round a whole extra amount up past itself because of floating point', () => {
+    const building = storageWith([
+      { from_level: 2, cost: { station_parts: 100 }, cost_multiplier_per_level: 1.1 },
+    ])
+    expect(constructionCost(building, 4).station_parts).toBe(121)
+  })
+
+  it('never decreases as the level grows, for any resource', () => {
+    const extraArbitrary = fc.record({
+      from_level: fc.integer({ min: 2, max: 10 }),
+      cost: fc.record({ station_parts: fc.integer({ min: 1, max: 100 }) }),
+      cost_multiplier_per_level: fc.integer({ min: 100, max: 300 }).map((value) => value / 100),
+    })
+    fc.assert(
+      fc.property(
+        curveArbitrary,
+        fc.array(extraArbitrary, { maxLength: 3 }),
+        levelArbitrary,
+        (anyCurve, extraCosts, level) => {
+          const building = { ...anyCurve, level_extra_costs: extraCosts }
+          const lower = constructionCost(building, level)
+          const higher = constructionCost(building, level + 1)
+          for (const [resourceId, amount] of Object.entries(lower)) {
+            expect(higher[resourceId]).toBeGreaterThanOrEqual(amount)
+          }
+        },
+      ),
+    )
+  })
+
+  it('throws invalid_level for a level that is not a whole number, whatever the costs name', () => {
+    const empty: ConstructionCurve = {
+      ...curve({}, 1, 1, 1),
+      level_extra_costs: [
+        { from_level: 2, cost: { station_parts: 1 }, cost_multiplier_per_level: 1 },
+      ],
+    }
+    for (const level of [0, 2.5, Number.NaN]) {
+      expectDomainError(() => constructionCost(empty, level), 'invalid_level')
+    }
+  })
+
+  it('leaves the duration to the time curve alone', () => {
+    for (let level = 1; level <= 12; level += 1) {
+      expect(constructionDurationMs(storageWithParts, level)).toBe(
+        constructionDurationMs(storageWith(undefined), level),
+      )
+    }
+  })
+})
+
 describe('constructionDurationMs', () => {
   it.each(TABLE)('takes the right time for $id at level $level', ({ curve, level, seconds }) => {
     expect(constructionDurationMs(curve, level)).toBe(seconds * 1000)

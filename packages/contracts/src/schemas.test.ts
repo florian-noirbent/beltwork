@@ -27,9 +27,17 @@ import {
   type TradeTripResponse,
 } from './trade.js'
 import {
+  DEFAULT_HUB_PRICE_HISTORY_RANGE,
+  HUB_MARKET_STATS_WINDOW_MS,
+  HUB_PRICE_HISTORY_RANGE_VALUES,
+  HUB_PRICE_HISTORY_RANGES,
   hubCommoditySchema,
+  hubPriceHistoryQuerySchema,
+  hubPriceHistoryResponseSchema,
+  hubPricePointSchema,
   hubSchema,
   hubsResponseSchema,
+  type HubPriceHistoryResponse,
   type Hub,
   type HubCommodity,
 } from './hub.js'
@@ -749,6 +757,9 @@ describe('hub schemas', () => {
     price_range: { lowest_bid_credits: 29.5, highest_ask_credits: 401.2 },
     max_sale_units: 30_000,
     max_purchase_units: 20_000,
+    spot_price_24h_ago_credits: 150.5,
+    spot_price_change_24h_credits: -10.5,
+    traded_units_24h: 4_000,
   }
   const hub: Hub = {
     id: 'ares_depot',
@@ -786,6 +797,66 @@ describe('hub schemas', () => {
       false,
     )
     expect(hubSchema.safeParse({ ...hub, operator: 'earth' }).success).toBe(false)
+  })
+
+  it('accepts a negative 24-hour change and refuses a fractional or negative traded volume', () => {
+    expect(hubCommoditySchema.parse(commodity).spot_price_change_24h_credits).toBe(-10.5)
+    expect(hubCommoditySchema.safeParse({ ...commodity, traded_units_24h: -1 }).success).toBe(false)
+    expect(hubCommoditySchema.safeParse({ ...commodity, traded_units_24h: 0.5 }).success).toBe(
+      false,
+    )
+    expect(
+      hubCommoditySchema.safeParse({ ...commodity, spot_price_24h_ago_credits: -1 }).success,
+    ).toBe(false)
+  })
+})
+
+describe('hub price history schemas', () => {
+  const history: HubPriceHistoryResponse = {
+    hub_id: 'ares_depot',
+    resource_id: 'water',
+    range: '24h',
+    from: '2026-12-15T10:30:00.000Z',
+    to: '2026-12-16T10:30:00.000Z',
+    bucket_ms: 3_600_000,
+    points: [
+      { at: '2026-12-15T10:30:00.000Z', spot_price_credits: 100, source: 'boundary' },
+      { at: '2026-12-15T10:45:00.000Z', spot_price_credits: 90.5, source: 'sale' },
+      { at: '2026-12-16T10:30:00.000Z', spot_price_credits: 90.5, source: 'boundary' },
+    ],
+  }
+
+  it('defaults the range to 24h and accepts every range of HUB_PRICE_HISTORY_RANGES', () => {
+    expect(hubPriceHistoryQuerySchema.parse({})).toEqual({ range: DEFAULT_HUB_PRICE_HISTORY_RANGE })
+    expect(DEFAULT_HUB_PRICE_HISTORY_RANGE).toBe('24h')
+    for (const range of HUB_PRICE_HISTORY_RANGE_VALUES) {
+      expect(hubPriceHistoryQuerySchema.parse({ range })).toEqual({ range })
+    }
+    expect(HUB_PRICE_HISTORY_RANGE_VALUES).toEqual(['24h', '7d', '30d'])
+  })
+
+  it('refuses an unknown range and a range given twice', () => {
+    expect(hubPriceHistoryQuerySchema.safeParse({ range: '1y' }).success).toBe(false)
+    expect(hubPriceHistoryQuerySchema.safeParse({ range: ['24h', '7d'] }).success).toBe(false)
+  })
+
+  it('gives every range a length that is a whole number of buckets', () => {
+    for (const { durationMs, bucketMs } of Object.values(HUB_PRICE_HISTORY_RANGES)) {
+      expect(bucketMs).toBeGreaterThan(0)
+      expect(durationMs % bucketMs).toBe(0)
+    }
+    expect(HUB_MARKET_STATS_WINDOW_MS).toBe(24 * 3_600_000)
+  })
+
+  it('accepts a history and refuses one without its two boundaries or with an unknown source', () => {
+    expect(hubPriceHistoryResponseSchema.parse(history)).toEqual(history)
+    expect(
+      hubPriceHistoryResponseSchema.safeParse({ ...history, points: history.points.slice(0, 1) })
+        .success,
+    ).toBe(false)
+    expect(hubPricePointSchema.safeParse({ ...history.points[0], source: 'tick' }).success).toBe(
+      false,
+    )
   })
 })
 

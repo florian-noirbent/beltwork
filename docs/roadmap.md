@@ -1471,7 +1471,7 @@ level + 1)` later. It reads the definitions of every building of the catalog, so
   `PATCH` body is now `updateStationBuildingRequestSchema`, a union on `action` of the upgrade body
   and the new `cancelStationBuildingRequestSchema`, and its contract is renamed from
   `upgradeBuilding` to `updateBuilding`, since it carries both actions (the web client's call was
-  renamed with it; the cancel button is `P2-06`). The route handler picks
+  renamed with it; the cancel button is `P2-08`). The route handler picks
   `upgradeStationBuildingForPlayer` or `cancelStationConstructionForPlayer` from the action. Route
   tests are in `routes/station-cancel.routes.test.ts`: a cancelled construction restores the
   inventory, deletes the row and the wake row and lets the same type be built in the slot again; a
@@ -1577,6 +1577,19 @@ level + 1)` later. It reads the definitions of every building of the catalog, so
   cancelled construction frees its slot, so the page then shows the empty slot's panel. A refusal
   (`409`, the job completed in the meantime) shows the sentence of its code and reloads the
   station snapshot, like the build and upgrade refusals (`constructionErrors.ts`).
+- **As built:** `cancelStationConstruction` (`features/station/api.ts`) sends the cancel and maps
+  the snapshot it answers, and `useStationState` runs it as `cancelConstructionById` through
+  `runStationCommand`, which applies that snapshot. The panel context gains
+  `onCancelConstruction`. `ConstructionProgress` shows `Cancel construction` or `Cancel upgrade`
+  with the line `Cancelling gives the full cost back to the station.`, disabled while a station
+  action is pending. It hides the button once the countdown reaches the finish (`Finishing...`),
+  since the API then answers `409 construction_not_running`. `StationHomePage` keeps the slot
+  selected after a cancel: the answered snapshot no longer holds a cancelled construction, so the
+  panel becomes the empty slot's. `constructionErrors.ts` gains the `cancel` command, the sentence
+  of `construction_not_running` and that of `404 building_not_found`, which a construction already
+  cancelled in another tab answers (`docs/route.md`); both reload the snapshot. It also gains the
+  sentence of `life_support_level_too_low`, the one `409` code of the upgrade route that had none. The button asks for
+  no confirmation: a cancel gives the whole cost back, so a wrong click loses only the time spent.
 - **Files:** `apps/web/src/features/station/api.ts`, `hooks/useStationState.ts`,
   `pages/station/StationHomePage.tsx`, `pages/station/panels/construction/*`.
 - **Acceptance:** Component tests: the button shows only while a construction or an upgrade runs,
@@ -1908,6 +1921,22 @@ arrival` and `Trade return`, the page's labels, instead of `Trade`. The domain k
 
 - **Scope:** Add optional per-level extra costs to `buildings.json` so that higher levels need
   `station_parts`. Extend the cost function and schema. (Rig kits get their use in `P5-07`.)
+- **As built:** A building may give `level_extra_costs`, a list of entries with `from_level` (from
+  2 to its `max_level`, which the buildings schema checks), `cost` (at least one resource) and
+  `cost_multiplier_per_level` (at least 1). `constructionCost`
+  (`packages/domain/src/construction/level-cost.ts`) adds, for level `n` from `from_level` on,
+  `cost * cost_multiplier_per_level ^ (n - from_level)` per resource, rounded up like the curve;
+  a resource named twice is summed, the base resources come first and the time does not change.
+  The build, upgrade and cancel commands and the snapshot's `next_level` read the cost from that
+  one function, so they needed no change. The reference rules `building-resources-exist` and
+  `building-costs-hold-no-credits` read the extra costs too, and ADR-0005 is amended (section 3).
+  The placeholder values, which the balancing pass (`P7-12`) owns, ask every building for 2
+  `station_parts` at level 5 (storage at level 6), growing by 1.5 per level. An API test on the
+  repository config (`game-config-construction.test.ts`) checks that a station can make every
+  resource of an extra cost, and the inputs of its blueprint in turn, before any level on the way
+  asks for it (the assembler makes `station_parts` from level 2), and a route test upgrades
+  storage to level 6 with them.
+  The first-hour scenario builds level 1 only, so it is unchanged and still passes.
 - **Files:** `gameconfig/buildings.json`, `packages/game-config`,
   `packages/domain/src/construction`.
 - **Acceptance:** Table tests. The first-hour scenario still passes. `gameconfig/README.md` updated.
@@ -2553,7 +2582,49 @@ multiplies its importance.
   as the asteroids near a station deplete. This item decides, with the owner, whether the
   replenishment keeps at least one asteroid that is not depleted within the level 1 scan range
   of every station, or whether the station placement (`packages/domain/src/map/spawn-rules.ts`)
-  requires one, or whether a player in that case is expected to upgrade the scanner.
+  requires one, or whether a player in that case is expected to upgrade the scanner. The item
+  built the first option as a config rule, `asteroid_spawn_rules.station_scan_guarantee`
+  (`enabled`, `min_asteroids`), and left it off (`false`, `1`), which keeps the behaviour of the
+  scope above: the top-up fills the belt to its target and promises nothing near a station. Turning
+  it on is a config change. Whether to turn it on, and with which count, is an open question for
+  the owner; the counts are content values for the balancing pass (`P7-12`).
+- **As built:** `packages/domain/src/world/asteroid-generation.ts` holds the generator that
+  `apps/api/src/map/asteroid-spawn.ts` held, which is deleted: `selectWeightedTemplate` and
+  `planAsteroidBeltTopUp`, a pure function of a seed, the config values and the map (stations with
+  their ids, every asteroid with its depletion flag). It draws from `seededRandom01(seed)` and
+  returns the new asteroids, each with the seed `<seed>:<index>`. While the station scan guarantee
+  is on, it first serves the stations in the order of their id, placing asteroids within the level
+  1 scan range (`levelOneScanRangeUnits` of `scanner/range.ts`, the smallest range at level 1 of
+  the scanner types) until each has `min_asteroids` that are not depleted; then it fills to
+  `target_non_depleted_asteroids`. The guarantee's asteroids count towards the target and may leave
+  the belt above it. Placement in a disk is the new `within` option of `findConstrainedPoint`,
+  measured with `distanceUnits` like the scan. Where the world or a station's range has no room
+  left, the plan reports `unplaced` or `stationsShort` instead of throwing, as the API generator
+  did, so a crowded world cannot park the event. `gameconfig/map.json` loses `spawn_once` and gains
+  `seed`, `top_up_interval_sec` (3600) and `station_scan_guarantee`; the new reference rule
+  `station-scan-guarantee-fits` checks, while the guarantee is on, that the level 1 range is above
+  `min_station_to_asteroid_distance`. In the API, `services/asteroid-belt.service.ts` runs a top-up
+  in a transaction under the existing advisory lock (`topUpAsteroidBeltInTransaction`), seeded with
+  `<seed>:<instant>` and dating the new rows at that instant. The world bootstrap tops up at the
+  clock time and gains a step, `ensureAsteroidBeltTopUpScheduled`, which inserts the repeating row
+  of the new world-scoped event `world.asteroid_belt.top_up.v1`; its handler
+  (`handlers/asteroid-belt-top-up.handler.ts`) tops up at the row's `due_at`, then moves the
+  repeating row one interval later or deletes a row that runs once. A mining launch whose
+  reservation takes the last units of an asteroid (`depletesAsteroid` of the domain) inserts such
+  a row due at its instant, and while the guarantee is on the creation of a station inserts one
+  (`requestAsteroidBeltTopUp`, keyed by trigger, row and instant). `npm run asteroids:generate`
+  tops up at the system clock time and schedules nothing. ADR-0003 records the event's place in
+  the lock order: it locks no station and no asteroid row, and the inserts of its rows wait for
+  nobody. Tests: `world/asteroid-generation.test.ts` (same seed, same asteroids, in any read
+  order; the target; the spacing rules as a property, with and without the guarantee; every
+  guarantee case; no room), the disk cases of `placement.test.ts`, `levelOneScanRangeUnits`,
+  `depletesAsteroid`, the schema and reference rule tests, `map/config.test.ts`, and
+  `services/asteroid-belt.service.test.ts` (same instant, same rows; a second top-up changes
+  nothing; the repeating row moves; two rows at one instant create the asteroids once, also when
+  two workers run them at the same time; a depleting
+  launch asks for a top-up and a launch that leaves units does not; the guarantee on a full belt
+  and off; station creation; a crowded world is logged; no station lock and no asteroid lock), with the bootstrap
+  tests updated for the new step.
 - **Acceptance:** Tests: same seed gives the same asteroids; the handler is idempotent; spacing
   rules from `map.json` hold. `gameconfig/README.md` updated.
 - **Depends on:** P1-04, P1-02, P5-08. **Lane:** C.
@@ -3946,6 +4017,26 @@ owner confirmed (D32, point 4).
   line at the last price) and a range with a retune in it: the points before the retune are the
   same before and after the parameters change. An index supports the query (checked with
   `EXPLAIN` in the PR description). `docs/route.md` updated.
+- **As built:** the time range is a preset, the query parameter `range` (`24h` by default, `7d`
+  or `30d`, `HUB_PRICE_HISTORY_RANGES` in the contracts), which ends at the time of the request and
+  has a bucket width of one hour, six hours or one day. The boundaries are the two ends of the
+  range and the multiples of the bucket width since the Unix epoch between them, so they stay on
+  the full hours from one poll to the next. A point has `at`, `spot_price_credits` and `source`
+  (`sale`, `purchase`, `retune` or `boundary`); the rows at an instant come before its boundary.
+  Before the first row of a commodity, the price is its seed price, the base price at target
+  stock: the `previous_base_price` of its first `retune`, or its stored `base_price`. The reads are
+  the port `HubPriceHistory` (`application/ports/hub-price-history.ts`), which
+  `DrizzleHubRepository` implements beside `HubRepository`, and the read model is
+  `application/hub/price-history.ts`. The route answers `404 hub_not_found` and, as the quote does,
+  `409 commodity_not_traded`. `GET /v1/hubs` gains, per commodity, `spot_price_24h_ago_credits`,
+  `spot_price_change_24h_credits` and `traded_units_24h`, over the 24 hours before the request
+  (a trade at exactly the start of the window sets the opening price and is not counted). The
+  index of `P6-12` on `(hub_id, resource_id, occurred_at, id)` serves the rows of a range and the
+  last row at or before an instant; finding the first `retune` needed a partial index on the `retune`
+  rows, added by migration `0021_hub_trades_retune`. `infra/hub.repository.history.test.ts` checks
+  both with `EXPLAIN`. The history is read in time order, so `appendTrades` now keeps the times of
+  a commodity's rows from going back: a commit that read the clock first and took the hub lock
+  second stores the time of the commodity's last row, and the last point is the current spot price.
 - **Depends on:** P6-05. **Lane:** E.
 
 ### P6-14 Contract config
@@ -4146,7 +4237,7 @@ owner confirmed (D32, point 4).
   reads for the routes of `P6-18` and `P7-11` (the current week with its path, the contracts of a
   week, one contract with a page of its leaderboard, the predecessor of a template). Rows are never
   deleted.
-- **As built:** migration `0021_contract_weeks`. Beyond the scope, the tables check that `opens_at`
+- **As built:** migration `0022_contract_weeks`. Beyond the scope, the tables check that `opens_at`
   is a Monday at 00:00 UTC and the week lasts seven days, and that `filled_at` is set exactly when
   `committed_units` equals `demand_units`. A contribution keeps its row when its player is
   deleted (`ON DELETE SET NULL`), so the contributions still sum to `committed_units`, and the

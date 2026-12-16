@@ -37,10 +37,11 @@ Validation runs in two steps:
    price bounds, every resource volume a whole number of cubic centimetres, every
    `consumes_per_sec` rate a whole number of thousandths of a unit, every power and heat value
    zero or more, `station_constraints.efficiency_floor` a whole number of thousandths above 0
-   and at most 1, and the contract values of `contracts.json`).
+   and at most 1, every `level_extra_costs[].from_level` from 2 to its building's `max_level`,
+   and the contract values of `contracts.json`).
 2. Cross-file references, once every schema passes:
-   - starting inventory, build costs, upkeep, blueprint inputs and outputs, and asteroid
-     compositions name resources from `resources.json`;
+   - starting inventory, build costs, extra level costs, upkeep, blueprint inputs and outputs,
+     and asteroid compositions name resources from `resources.json`;
    - startup buildings name buildings from `buildings.json`, at a level each can reach, and meet
      the prerequisites of each other at their levels;
    - building prerequisites name another building, at a level it can reach, without cycles;
@@ -72,8 +73,9 @@ Validation runs in two steps:
      allows: the stat that `station_constraints.factory_gate_stat` names, at the maximum level of
      life support and rounded down, so every factory level can be reached (10 against 10 today);
    - no resource is named `credits` and no building cost names it: buildings and upgrades cost
-     resources and time, never credits (decision D8, ADR-0008). Every level costs the resources of
-     level 1, so the check reads `base_build_cost`;
+     resources and time, never credits (decision D8, ADR-0008). A level costs the resources of
+     level 1 and those of the extra level costs it has reached, so the check reads
+     `base_build_cost` and every `level_extra_costs[].cost`;
    - exactly one building has `operational_rules.freighter`: the Trade Dock
      ([ADR-0009](../docs/adr/0009-hub-markets.md), section 7);
    - the Trade Dock, and no other building, scales the two stats that `hubs.json` names:
@@ -84,6 +86,9 @@ Validation runs in two steps:
      names, and every building that scales it gives a scan range above 0 at level 1 that never
      falls with the level (decision D18), so a station can always scan and an upgrade never
      shrinks its range;
+   - while `map.json` `asteroid_spawn_rules.station_scan_guarantee.enabled` is true, the smallest
+     scan range at level 1 of those buildings is above `min_station_to_asteroid_distance`, so the
+     disk that the guarantee fills around a station leaves room for an asteroid;
    - hub commodities name resources, and every hub lies inside the world bounds of `map.json`;
    - the disks of radius `min_hub_distance` (`map.json`) around the hubs hold at most half of the
      whole-number positions of the world, so placement has room away from the hubs. The check
@@ -152,7 +157,21 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
     (`cost_multiplier_per_level` and `time_multiplier_per_level`, each at least 1). Level `n`
     costs `base_build_cost * cost_multiplier_per_level ^ (n - 1)` per resource, rounded up to a
     whole unit, and takes `base_build_time_sec * time_multiplier_per_level ^ (n - 1)`, rounded up
-    to a whole second ([ADR-0005](../docs/adr/0005-construction-rules.md)). The domain computes
+    to a whole second ([ADR-0005](../docs/adr/0005-construction-rules.md)). Optional
+    `level_extra_costs[]` (roadmap item `P3-09`) adds resources that higher levels need: each
+    entry has `from_level` (a whole number from 2 to the building's `max_level`), `cost`
+    (resource id to whole units, at least one resource, never credits) and
+    `cost_multiplier_per_level` (at least 1). Level `n`, from `from_level` on, adds
+    `cost * cost_multiplier_per_level ^ (n - from_level)` per resource, rounded up to a whole
+    unit, to the cost of the curve; a resource that both name is summed, and the time is
+    unchanged. Today every building needs 2 `station_parts` at level 5 (storage at level 6),
+    growing by 1.5 per level, so a growing station needs the assembler's advanced product or the
+    hubs. These are working values for the balancing pass (`P7-12`). An API test
+    (`apps/api/src/game-config-construction.test.ts`) checks on this config that a station can
+    make every resource of an extra cost, and the inputs of its blueprint in turn, before any
+    building level it needs on the way asks for it: the assembler makes `station_parts` from
+    level 2, which needs life support and the refinery at level 2 only, and the refinery makes
+    the inputs by level 2. The domain computes
     these values (`packages/domain/src/construction/`). The build route takes the cost and the time
     of level 1 and the upgrade route those of the next level; both check the prerequisites, and
     the upgrade route also `max_level` and, for a factory, the life support gate. The station snapshot shows them for every building the
@@ -237,7 +256,7 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
   (the rigs a station can have out at once) and `mining_rate_stat` (the multiplier of the rig's
   mining speed at the docks' level, which must be finite and above 0 at every level of the docks).
 - `asteroid_templates[]`: `id`, `name`, `icon`, `icon_visual_description`, `spawn_weight` and
-  `depletion_units` (used by the world bootstrap, `npm run world:bootstrap`), `yield_multiplier`
+  `depletion_units` (used by the belt top-up, `asteroid_spawn_rules` of `map.json`), `yield_multiplier`
   (multiplies the mining rate of a rig at an asteroid of the template, and is shown on scanned
   asteroids), `composition` (resource id to fraction, sums to 1, used to split a haul into
   resources).
@@ -260,8 +279,9 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
   level, to 3300 at level 8. With the 200 asteroids of `map.json` spread evenly over the world, a
   station away from the edge of the world has about 9 asteroids within 1200 units on average
   (200 times the share of the world's area that the disk covers, less the 250 units around the
-  station where no asteroid spawns). The values are working values for the
-  balancing pass (`P7-12`).
+  station where no asteroid spawns). Nothing guarantees one while
+  `map.json` `asteroid_spawn_rules.station_scan_guarantee` is off. The values are working values
+  for the balancing pass (`P7-12`).
 - `icon_master_prompt`, `icon_output_background`: icon generation.
 
 Asteroid config defines templates only. Runtime asteroid instances carry positions and depletion
@@ -284,11 +304,30 @@ state in the database.
   development database is reset (`npm run db:reset`). The current 500 is a working value for the
   balancing pass (`P7-12`).
 - `station_spawn_rules`: `mode` (`random`), `avoid_overlap_radius`. Used by: station placement.
-- `asteroid_spawn_rules`: `template_selection` (`weighted_random`), `spawn_once`,
-  `target_non_depleted_asteroids` (the world bootstrap, `npm run world:bootstrap`, tops the
-  non-depleted asteroids up to it). `spawn_once` is descriptive, no code reads it: nothing
-  replenishes asteroids during play (roadmap item P5-04 adds that and removes the field), but
-  every run of the world bootstrap replaces the asteroids depleted since the previous run.
+- `asteroid_spawn_rules` (roadmap item `P5-04`): the belt replenishment. A top-up brings the
+  asteroids that are not depleted up to `target_non_depleted_asteroids`, placing new ones with
+  full deposits at the spawn distances above. The world bootstrap runs one, and during play the
+  world-scoped event `world.asteroid_belt.top_up.v1` runs one whenever a mining launch takes the
+  last units of an asteroid and every `top_up_interval_sec`. Depleted asteroids stay in the
+  database and keep new ones at a distance.
+  - `template_selection` (`weighted_random`): each new asteroid draws its template with a
+    probability proportional to the template's `spawn_weight` (`asteroids.json`).
+  - `target_non_depleted_asteroids`: the number of asteroids that are not depleted that a top-up
+    restores.
+  - `seed`: with the top-up's instant (`<seed>:<milliseconds since the epoch>`), it seeds the
+    random source of the top-up (`seededRandom01` of `packages/domain`), so the same instant on the
+    same map places the same asteroids.
+  - `top_up_interval_sec`: time between two scheduled top-ups, a whole number of seconds above 0.
+    The scheduled top-up refills what the launch-triggered ones did not, such as the target after
+    a config change. 3600 is a working value.
+  - `station_scan_guarantee` (`enabled`, `min_asteroids`): while `enabled` is true, every top-up
+    first places asteroids so that each station has at least `min_asteroids` asteroids that are
+    not depleted within the level 1 scan range of the scanner (the smallest `scan_range_stat` at
+    level 1 of the buildings that scale it, `asteroids.json`), and the creation of a station
+    triggers a top-up. Those asteroids count towards the target, and the guarantee can leave the
+    belt above it. A station whose range has no room left is logged and stays short. It is off
+    today (`false`, `1`): the scan range alone decides what a new station can mine, and the
+    owner decides whether to turn it on (roadmap item `P5-04`, open question from `P5-03`).
 
 ### `hubs.json`: NPC trading hubs
 

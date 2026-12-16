@@ -198,11 +198,14 @@ a build. The checks run in this order, in the settle, at the clock time, by the 
 A building whose type is no longer `enabled` in `gameconfig/buildings.json` can still be upgraded:
 the flag only governs new buildings. The cost and the time of level `n` are `base_build_cost` and
 `base_build_time_sec` times `upgrade_curve.cost_multiplier_per_level ^ (n - 1)` and
-`upgrade_curve.time_multiplier_per_level ^ (n - 1)`, each rounded up to a whole unit or second;
-the snapshot shows them as the building's `next_level`. On success the cost leaves the inventory
-at once, and the building keeps its level until the finish. The first settle at or after that
-instant raises the level by one and writes a journal entry of type
-`station.building.upgrade.finalize.v1`, dated at the finish. Credits are never part of the cost
+`upgrade_curve.time_multiplier_per_level ^ (n - 1)`, each rounded up to a whole unit or second.
+From the `from_level` of each of its `level_extra_costs` on, the cost also holds that entry's
+resources, such as `station_parts` from level 5 of most buildings (`gameconfig/README.md`), and
+the station must hold them too. The snapshot shows the cost and the time as the building's
+`next_level`. On
+success the cost leaves the inventory at once, and the building keeps its level until the
+finish. The first settle at or after that instant raises the level by one and writes a journal
+entry of type `station.building.upgrade.finalize.v1`, dated at the finish. Credits are never part of the cost
 (decision D8). Two upgrades of one station run one after the other under the station lock, so the
 second sees the first's running upgrade and debit.
 
@@ -432,7 +435,9 @@ Notes:
   order and to the instant the building reaches its next level, the time of that level after the
   order. A building under construction has `level` 0.
 - `next_level` is the level after the building's `level`, with what reaching it takes, in the
-  fields of a buildable entry (`cost`, `duration_sec`, `unmet_prerequisites`). While the building
+  fields of a buildable entry (`cost`, `duration_sec`, `unmet_prerequisites`). Its `cost` lists
+  the resources of `base_build_cost` first, then those that only the building's
+  `level_extra_costs` add at that level, such as `station_parts`. While the building
   is constructing or upgrading it is the level the running job reaches, whose cost was taken at
   the order; otherwise it is the level an upgrade would start. It is `null` when the building is at
   its `max_level` or when its type is no longer in `gameconfig/buildings.json`. It also carries:
@@ -861,12 +866,13 @@ migration `0011_wallet_ledger` (roadmap section 3.8). Every player created since
 Contracts: `apiRoutes.hub` (`packages/contracts/src/hub.ts`) and `apiRoutes.trade`
 (`packages/contracts/src/trade.ts`).
 
-| Method | Path                     | Contract      | Purpose                                                           | Input schemas                                                 | 200 body                        | Errors                                                                                                                                                                                                                                                                                                                                     |
-| ------ | ------------------------ | ------------- | ----------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET`  | `/v1/hubs`               | `listHubs`    | The trading hubs, their positions, stocks and price estimates.    | none                                                          | `hubsResponseSchema`            | `401 unauthorized`                                                                                                                                                                                                                                                                                                                         |
-| `POST` | `/v1/hubs/:hubId/quotes` | `createQuote` | Price a trip at one hub, binding nobody.                          | params `hubQuoteParamsSchema`, body `tradeQuoteRequestSchema` | `tradeQuoteResponseSchema`      | `400 invalid_payload`, `401 unauthorized`, `404 station_not_found \| hub_not_found`, `409 trade_dock_required \| commodity_not_traded \| hub_stock_limit`                                                                                                                                                                                  |
-| `POST` | `/v1/trade/trips`        | `commitTrip`  | Commit a trip: sell and buy at the fresh price, send a freighter. | body `tradeTripRequestSchema`, `Idempotency-Key` header       | `tradeTripCommitResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `404 station_not_found \| hub_not_found \| wallet_not_found`, `409 trade_dock_required \| no_free_freighter \| cargo_capacity_exceeded \| insufficient_inventory \| storage_full \| commodity_not_traded \| hub_stock_limit \| price_moved \| insufficient_funds`, `422 idempotency_key_reused` |
-| `GET`  | `/v1/trade/trips`        | `listTrips`   | The player's active trips and the most recent completed ones.     | none                                                          | `tradeTripsResponseSchema`      | `401 unauthorized`, `404 station_not_found`                                                                                                                                                                                                                                                                                                |
+| Method | Path                                            | Contract          | Purpose                                                           | Input schemas                                                            | 200 body                        | Errors                                                                                                                                                                                                                                                                                                                                     |
+| ------ | ----------------------------------------------- | ----------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET`  | `/v1/hubs`                                      | `listHubs`        | The trading hubs, their positions, stocks and price estimates.    | none                                                                     | `hubsResponseSchema`            | `401 unauthorized`                                                                                                                                                                                                                                                                                                                         |
+| `POST` | `/v1/hubs/:hubId/quotes`                        | `createQuote`     | Price a trip at one hub, binding nobody.                          | params `hubQuoteParamsSchema`, body `tradeQuoteRequestSchema`            | `tradeQuoteResponseSchema`      | `400 invalid_payload`, `401 unauthorized`, `404 station_not_found \| hub_not_found`, `409 trade_dock_required \| commodity_not_traded \| hub_stock_limit`                                                                                                                                                                                  |
+| `GET`  | `/v1/hubs/:hubId/commodities/:resource/history` | `getPriceHistory` | The spot price of one hub commodity over a time range.            | params `hubPriceHistoryParamsSchema`, query `hubPriceHistoryQuerySchema` | `hubPriceHistoryResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `404 hub_not_found`, `409 commodity_not_traded`                                                                                                                                                                                                                                                 |
+| `POST` | `/v1/trade/trips`                               | `commitTrip`      | Commit a trip: sell and buy at the fresh price, send a freighter. | body `tradeTripRequestSchema`, `Idempotency-Key` header                  | `tradeTripCommitResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `404 station_not_found \| hub_not_found \| wallet_not_found`, `409 trade_dock_required \| no_free_freighter \| cargo_capacity_exceeded \| insufficient_inventory \| storage_full \| commodity_not_traded \| hub_stock_limit \| price_moved \| insufficient_funds`, `422 idempotency_key_reused` |
+| `GET`  | `/v1/trade/trips`                               | `listTrips`       | The player's active trips and the most recent completed ones.     | none                                                                     | `tradeTripsResponseSchema`      | `401 unauthorized`, `404 station_not_found`                                                                                                                                                                                                                                                                                                |
 
 `GET /v1/hubs` lists every hub of `gameconfig/hubs.json`, in the order of the file
 ([ADR-0009](adr/0009-hub-markets.md)). It takes no lock and writes nothing: it reads the player's
@@ -880,8 +886,8 @@ settle the station. Each hub (`hubSchema`) has:
   once the world bootstrap has stored it; one that the config no longer lists is not shown.
 
 Each commodity (`hubCommoditySchema`) is an estimate that binds nobody (ADR-0009, section 3). It is
-the stored stock priced with the parameters last applied by the world bootstrap, so it stays exact
-for as long as nobody trades that commodity at that hub, however much time passes:
+the stored stock priced with the parameters last applied by the world bootstrap, so its prices stay
+exact for as long as nobody trades that commodity at that hub, however much time passes:
 
 - `resource_id` and `hub_buys`: false for a good the hub sells and never buys;
 - `stock_units`, `target_stock_units` and `max_stock_units`: the stock, which may lie above
@@ -896,7 +902,61 @@ for as long as nobody trades that commodity at that hub, however much time passe
   zero when the stock is at or above its maximum and always zero when `hub_buys` is false;
 - `max_purchase_units`: the most a player can still buy, the whole stock.
 
+It also has the market statistics of the 24 hours before the request
+(`HUB_MARKET_STATS_WINDOW_MS`), read from the hub's history (`hub_trades`) in the same transaction.
+These are the only fields that change while nobody trades, as trades leave the window:
+
+- `spot_price_24h_ago_credits`: the spot price in force 24 hours ago, the one stored with the last
+  row of the history at or before that instant, or the base price the commodity was seeded at when
+  it has no such row (a commodity is seeded at its target stock, where the spot price is the base
+  price);
+- `spot_price_change_24h_credits`: `spot_price_credits` minus `spot_price_24h_ago_credits`,
+  negative when the price fell;
+- `traded_units_24h`: the units sold to and bought from the hub after that instant, up to the
+  request, both sides together. A trade at exactly the start of the window sets the opening price
+  and is not counted.
+
 The quotes and trades below use the same prices, from `@beltwork/domain`.
+
+### Price History
+
+`GET /v1/hubs/:hubId/commodities/:resource/history` returns the spot price of the commodity
+`resource` at the hub `hubId` over a time range that ends at the time of the request (roadmap item
+`P6-08`). It needs a session, takes no lock and writes nothing, and it does not depend on the
+player. The query parameter `range` (`hubPriceHistoryQuerySchema`) is one of the keys of
+`HUB_PRICE_HISTORY_RANGES`; without it the range is `24h`:
+
+| `range` | Length   | Bucket width |
+| ------- | -------- | ------------ |
+| `24h`   | 24 hours | 1 hour       |
+| `7d`    | 7 days   | 6 hours      |
+| `30d`   | 30 days  | 1 day        |
+
+A spot price changes only at a trade or at a change of parameters, never with time, so it is a
+step function. The answer (`hubPriceHistoryResponseSchema`) has `hub_id`, `resource_id`, `range`,
+`from` and `to` (the range, `to` being the time of the request), `bucket_ms`, and `points`, each
+with `at`, `spot_price_credits` and `source`:
+
+- one point per row of the hub's history after `from` and up to `to`, with the spot price stored
+  with the row, never computed again: `source` `sale` or `purchase` for a trade, and two points
+  with `source` `retune` for a change of parameters, the price before it and then the price after
+  it;
+- one point per bucket boundary, with `source` `boundary`, carrying the price of the last row at
+  or before it forward (or, with no such row, the base price the commodity was seeded at). The
+  boundaries are `from`, every multiple of the bucket width since the Unix epoch between `from`
+  and `to` (the full UTC hours for `24h`, UTC midnight for `30d`), and `to`. A range without a
+  trade is therefore a flat line at the last price.
+
+The points are in time order. At one instant the rows of the history come first, in commit order,
+and the boundary after them, so a boundary shows the price after every row of its instant. The
+first point is the boundary at `from` and the last the boundary at `to`, whose price equals the
+`spot_price_credits` of `GET /v1/hubs`. A retune does not change the points before it: their
+prices are stored, and a later request only adds points.
+
+Refusals: `400 invalid_payload` for an unknown `range` or one given twice, `404 hub_not_found` for
+a hub that `gameconfig/hubs.json` does not list, and `409 commodity_not_traded` for a commodity the
+hub does not trade now (one the config does not list for the hub, or one the world bootstrap has
+not stored), as for a quote.
 
 ### Trade Quote
 

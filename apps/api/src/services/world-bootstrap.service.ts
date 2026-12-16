@@ -5,9 +5,11 @@ import {
 } from '../application/hub/bootstrap-hubs.js'
 import {
   describeAsteroidBeltReport,
+  describeAsteroidBeltScheduleReport,
+  ensureAsteroidBeltTopUpScheduled,
   topUpAsteroidBelt,
-  type AsteroidBeltRandomness,
   type AsteroidBeltReport,
+  type AsteroidBeltScheduleReport,
 } from './asteroid-belt.service.js'
 import {
   describeIdempotencyKeysCleanupReport,
@@ -28,20 +30,17 @@ import {
 import { hubPorts } from './hub.service.js'
 
 /**
- * What `bootstrapWorld` needs: the database, the catalog and the clock, which dates the `retune`
- * rows of the hub step and names the current contract week. Declared on its own, not as the services of one step, so a later step can
- * need more without changing the others.
+ * What `bootstrapWorld` needs: the database, the catalog and the clock, which seeds and dates the
+ * asteroids of the belt step, dates the `retune` rows of the hub step and names the current
+ * contract week. Declared on its own, not as the services of one step, so a later step can need
+ * more without changing the others.
  */
 export type WorldBootstrapServices = Pick<AppServices, 'db' | 'catalog' | 'clock'>
-
-/** Randomness of the generated world, injected by tests. */
-export type WorldBootstrapOptions = {
-  asteroidBelt?: AsteroidBeltRandomness
-}
 
 /** Outcome of each bootstrap step. */
 export type WorldBootstrapReport = {
   asteroidBelt: AsteroidBeltReport
+  asteroidBeltSchedule: AsteroidBeltScheduleReport
   systemAccounts: SystemAccountsReport
   hubs: BootstrapHubsReport
   contracts: ContractBootstrapReport
@@ -55,28 +54,32 @@ export type WorldBootstrapReport = {
  *
  * Steps, in order:
  *
- * 1. Asteroid belt: top up the non-depleted asteroids to the map target (`topUpAsteroidBelt`).
- * 2. System accounts: create the ledger's treasury if it is missing (`ensureSystemAccounts`).
+ * 1. Asteroid belt: top up the non-depleted asteroids to the map target, with the station scan
+ *    guarantee first when it is on (`topUpAsteroidBelt`), at the clock time, which seeds the
+ *    placement. So two runs at different times place different asteroids, but a run on a full belt
+ *    places none.
+ * 2. Asteroid belt schedule: create the repeating row of the world-scoped event that tops the belt
+ *    up during play if it is missing (`ensureAsteroidBeltTopUpScheduled`).
+ * 3. System accounts: create the ledger's treasury if it is missing (`ensureSystemAccounts`).
  *    Player creation pays the starting grant from it, so a database is not playable without it.
- * 3. Hubs: create the missing hubs of `hubs.json` with their ledger account, and their missing
+ * 4. Hubs: create the missing hubs of `hubs.json` with their ledger account, and their missing
  *    commodities at `target_stock`; store the parameters of a commodity whose config changed, with a
  *    `retune` row, and leave its stock as it is (`bootstrapHubs`).
- * 4. Contracts: create the missing `contract` account of every issuing hub of `contracts.json`,
+ * 5. Contracts: create the missing `contract` account of every issuing hub of `contracts.json`,
  *    ensure the contract week of the clock's time with its cycler path and its contracts, and create
  *    the world-scoped event `contracts.week.open.v1`, due when that week closes, if it is missing
- *    (`bootstrapContractWeeks`). It needs the hub rows of step 3.
- * 5. Idempotency keys: create the world-scoped event that deletes old idempotency keys if it is
+ *    (`bootstrapContractWeeks`). It needs the hub rows of step 4.
+ * 6. Idempotency keys: create the world-scoped event that deletes old idempotency keys if it is
  *    missing (`ensureIdempotencyKeysCleanupScheduled`). Without it the keys are never deleted.
  *
  * @param services Database, catalog and clock.
- * @param options Randomness of the generated world, for tests.
  * @returns What each step did.
  */
 export async function bootstrapWorld(
   services: WorldBootstrapServices,
-  options: WorldBootstrapOptions = {},
 ): Promise<WorldBootstrapReport> {
-  const asteroidBelt = await topUpAsteroidBelt(services, options.asteroidBelt)
+  const asteroidBelt = await topUpAsteroidBelt(services, services.clock.now())
+  const asteroidBeltSchedule = await ensureAsteroidBeltTopUpScheduled(services)
   const systemAccounts = await ensureSystemAccounts(services)
   const hubs = await bootstrapHubs(hubPorts(services), {
     hubs: services.catalog.config.hubs,
@@ -84,7 +87,7 @@ export async function bootstrapWorld(
   })
   const contracts = await bootstrapContractWeeks(services)
   const idempotencyKeys = await ensureIdempotencyKeysCleanupScheduled(services)
-  return { asteroidBelt, systemAccounts, hubs, contracts, idempotencyKeys }
+  return { asteroidBelt, asteroidBeltSchedule, systemAccounts, hubs, contracts, idempotencyKeys }
 }
 
 /**
@@ -96,6 +99,7 @@ export async function bootstrapWorld(
 export function describeWorldBootstrapReport(report: WorldBootstrapReport): string[] {
   return [
     describeAsteroidBeltReport(report.asteroidBelt),
+    describeAsteroidBeltScheduleReport(report.asteroidBeltSchedule),
     describeSystemAccountsReport(report.systemAccounts),
     describeBootstrapHubsReport(report.hubs),
     describeContractBootstrapReport(report.contracts),

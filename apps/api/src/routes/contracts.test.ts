@@ -360,7 +360,13 @@ describe('route contracts', () => {
 
       for (const { route } of protectedRoutes) {
         // Inputs are left invalid on purpose: the session is checked before any input.
-        const url = fillPath(route, { buildingId: 'x', id: 'x', operationId: 'x', hubId: 'x' })
+        const url = fillPath(route, {
+          buildingId: 'x',
+          id: 'x',
+          operationId: 'x',
+          hubId: 'x',
+          resource: 'x',
+        })
         const response = await app.inject({ method: route.method, url })
         const body = expectContractResponse(route, 401, response)
         expect(body).toEqual({ error: 'unauthorized' })
@@ -1285,6 +1291,23 @@ describe('route contracts', () => {
         testGameCatalog.config.hubs.hubs.map((hub) => hub.id),
       )
       expect(body.hubs.every((hub) => hub.distance_units !== null)).toBe(true)
+
+      const history = apiRoutes.hub.getPriceHistory
+      const getHistory = (hubId: string, resource: string, query = '') =>
+        app.inject({
+          method: 'GET',
+          url: `${fillPath(history, { hubId, resource })}${query}`,
+          headers: { cookie },
+        })
+      const points = expectContractResponse(
+        history,
+        200,
+        await getHistory('ares_depot', 'water', '?range=7d'),
+      )
+      expect(points).toMatchObject({ hub_id: 'ares_depot', resource_id: 'water', range: '7d' })
+      expectContractResponse(history, 400, await getHistory('ares_depot', 'water', '?range=1y'))
+      expectContractResponse(history, 404, await getHistory('no_such_hub', 'water'))
+      expectContractResponse(history, 409, await getHistory('ares_depot', 'no_such_resource'))
     })
 
     it('trade routes', async () => {

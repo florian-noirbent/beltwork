@@ -152,8 +152,15 @@
     {
       "idx": 21,
       "version": "7",
-      "when": 1797383436540,
-      "tag": "0021_contract_weeks",
+      "when": 1797384051703,
+      "tag": "0021_hub_trades_retune",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797387103078,
+      "tag": "0022_contract_weeks",
       "breakpoints": true
     }
   ]

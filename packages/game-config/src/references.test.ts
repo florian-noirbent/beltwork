@@ -35,6 +35,7 @@ import {
   scanRangeGrows,
   startupBuildingPrerequisitesMet,
   startupBuildingsExist,
+  stationScanGuaranteeFits,
   startupResourcesExist,
   statReferencesExist,
   tradeDockDefined,
@@ -175,6 +176,23 @@ describe(buildingResourcesExist.name, () => {
     ).toEqual([
       `buildings.json at buildings[0].operational_rules.consumes_per_sec.deuterium: unknown resource "deuterium" (not defined in resources.json; known: ${KNOWN_RESOURCES})`,
       `buildings.json at buildings[1].base_build_cost.steel: unknown resource "steel" (not defined in resources.json; known: ${KNOWN_RESOURCES})`,
+    ])
+  })
+
+  it('reports unknown resources in extra level costs', () => {
+    expect(
+      issuesAfter(buildingResourcesExist, (config) =>
+        setAt(
+          config,
+          ['buildings', 'buildings', 2, 'level_extra_costs'],
+          [
+            { from_level: 3, cost: { station_parts: 1 }, cost_multiplier_per_level: 1 },
+            { from_level: 4, cost: { hull_plates: 2 }, cost_multiplier_per_level: 1 },
+          ],
+        ),
+      ),
+    ).toEqual([
+      `buildings.json at buildings[2].level_extra_costs[1].cost.hull_plates: unknown resource "hull_plates" (not defined in resources.json; known: ${KNOWN_RESOURCES})`,
     ])
   })
 })
@@ -565,6 +583,26 @@ describe(buildingCostsHoldNoCredits.name, () => {
     ])
   })
 
+  it('reports an extra level cost that names credits', () => {
+    expect(
+      issuesAfter(buildingCostsHoldNoCredits, (config) =>
+        setAt(
+          config,
+          ['buildings', 'buildings', tradeDockIndex(config), 'level_extra_costs'],
+          [
+            {
+              from_level: 4,
+              cost: { station_parts: 1, credits: 500 },
+              cost_multiplier_per_level: 1,
+            },
+          ],
+        ),
+      ),
+    ).toEqual([
+      'buildings.json at buildings[8].level_extra_costs[0].cost.credits: credits are for trading only and never a building cost (decision D8, ADR-0008)',
+    ])
+  })
+
   it('reports a resource named credits, which a cost could then name', () => {
     expect(
       issuesAfter(buildingCostsHoldNoCredits, (config) =>
@@ -708,6 +746,34 @@ describe(tradeDockScalesItsStats.name, () => {
     ).toEqual([
       'buildings.json at buildings[1].level_scaling: scales "commission_rate", a Trade Dock stat of hubs.json, but has no freighter',
     ])
+  })
+})
+
+describe(stationScanGuaranteeFits.name, () => {
+  const guarantee = ['map', 'asteroid_spawn_rules', 'station_scan_guarantee', 'enabled']
+  const keepOut = ['map', 'spawn_constraints', 'min_station_to_asteroid_distance']
+
+  it('accepts the guarantee when the level 1 range is above the keep-out distance', () => {
+    expect(
+      issuesAfter(stationScanGuaranteeFits, (config) => setAt(config, guarantee, true)),
+    ).toEqual([])
+  })
+
+  it('reports an enabled guarantee whose level 1 range does not reach past the keep-out distance', () => {
+    expect(
+      issuesAfter(stationScanGuaranteeFits, (config) => {
+        setAt(config, guarantee, true)
+        setAt(config, keepOut, 1200)
+      }),
+    ).toEqual([
+      'map.json at asteroid_spawn_rules.station_scan_guarantee.enabled: the level 1 scan range (1200) is not above min_station_to_asteroid_distance (1200), so no asteroid can be placed within the range of a station',
+    ])
+  })
+
+  it('checks nothing while the guarantee is off', () => {
+    expect(issuesAfter(stationScanGuaranteeFits, (config) => setAt(config, keepOut, 5000))).toEqual(
+      [],
+    )
   })
 })
 

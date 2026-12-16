@@ -354,6 +354,51 @@ describe('buildingsConfigSchema', () => {
     ])
   })
 
+  it('accepts a building without level_extra_costs and one with an extra cost from level 2', () => {
+    const file = realFile('buildings')
+    deleteAt(file, ['buildings', 0, 'level_extra_costs'])
+    setAt(
+      file,
+      ['buildings', 1, 'level_extra_costs'],
+      [{ from_level: 2, cost: { station_parts: 1 }, cost_multiplier_per_level: 1 }],
+    )
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([])
+  })
+
+  it('refuses an extra cost from level 1, empty, fractional, shrinking or with an unknown key', () => {
+    const file = realFile('buildings')
+    setAt(
+      file,
+      ['buildings', 0, 'level_extra_costs'],
+      [
+        { from_level: 1, cost: { station_parts: 1 }, cost_multiplier_per_level: 1 },
+        { from_level: 3, cost: {}, cost_multiplier_per_level: 1 },
+        { from_level: 3, cost: { station_parts: 1.5 }, cost_multiplier_per_level: 0.9 },
+        { from_level: 3, cost: { station_parts: 1 }, cost_multiplier_per_level: 1, extra: 1 },
+      ],
+    )
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([
+      'buildings[0].level_extra_costs[0].from_level: Too small: expected number to be >=2',
+      'buildings[0].level_extra_costs[1].cost: must name at least one resource',
+      'buildings[0].level_extra_costs[2].cost.station_parts: Invalid input: expected int, received number',
+      'buildings[0].level_extra_costs[2].cost_multiplier_per_level: Too small: expected number to be >=1',
+      'buildings[0].level_extra_costs[3]: Unrecognized key: "extra"',
+    ])
+  })
+
+  it('refuses an extra cost whose from_level is above the max_level of its building', () => {
+    const file = realFile('buildings')
+    expect(getAt(file, ['buildings', 0, 'max_level'])).toBe(10)
+    setAt(
+      file,
+      ['buildings', 0, 'level_extra_costs'],
+      [{ from_level: 11, cost: { station_parts: 1 }, cost_multiplier_per_level: 1 }],
+    )
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([
+      'buildings[0].level_extra_costs[0].from_level: 11 is above max_level 10, so no level would pay this cost',
+    ])
+  })
+
   it('rejects an invalid rig', () => {
     const file = realFile('buildings')
     expect(getAt(file, ['buildings', 6, 'id'])).toBe('mining_docks')
@@ -861,6 +906,28 @@ describe('mapConfigSchema', () => {
     deleteAt(file, ['asteroid_spawn_rules', 'target_non_depleted_asteroids'])
     expect(issuesOf(mapConfigSchema, file)).toEqual([
       'asteroid_spawn_rules.target_non_depleted_asteroids: Invalid input: expected number, received undefined',
+    ])
+  })
+
+  it('requires a belt seed, a whole positive top-up interval and the whole station scan guarantee', () => {
+    const file = realFile('map')
+    setAt(file, ['asteroid_spawn_rules', 'seed'], '')
+    setAt(file, ['asteroid_spawn_rules', 'top_up_interval_sec'], 0.5)
+    deleteAt(file, ['asteroid_spawn_rules', 'station_scan_guarantee', 'enabled'])
+    setAt(file, ['asteroid_spawn_rules', 'station_scan_guarantee', 'min_asteroids'], 0)
+    expect(issuesOf(mapConfigSchema, file)).toEqual([
+      'asteroid_spawn_rules.seed: must not be empty',
+      'asteroid_spawn_rules.top_up_interval_sec: Invalid input: expected int, received number',
+      'asteroid_spawn_rules.station_scan_guarantee.enabled: Invalid input: expected boolean, received undefined',
+      'asteroid_spawn_rules.station_scan_guarantee.min_asteroids: Too small: expected number to be >0',
+    ])
+  })
+
+  it('refuses the removed spawn_once key', () => {
+    const file = realFile('map')
+    setAt(file, ['asteroid_spawn_rules', 'spawn_once'], true)
+    expect(issuesOf(mapConfigSchema, file)).toEqual([
+      'asteroid_spawn_rules: Unrecognized key: "spawn_once"',
     ])
   })
 
