@@ -30,9 +30,11 @@ Run from the repository root with `--workspace @beltwork/web`, or from `apps/web
 ## Structure
 
 - `src/main.tsx`, `src/App.tsx`: entry point, routes and providers.
-- `src/features/`: API clients and context per domain (auth, station, journal).
+- `src/features/`: API clients, models and context per domain (auth, catalog, contracts, journal,
+  leaderboard, live updates, market, objectives, station, wallet).
 - `src/hooks/`: state orchestration hooks.
-- `src/pages/`: route pages (login, station, map, journal, account). The station and the map are
+- `src/pages/`: route pages (login, station, map, journal, market, contracts, leaderboard,
+  account). The station and the map are
   canvas scenes: their renderers are in `src/pages/station/render/` and `src/pages/map/render/`,
   and the shared camera and image loading in `src/pages/render/`.
 - `src/components/`: shared presentational components.

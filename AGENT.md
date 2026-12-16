@@ -30,14 +30,19 @@ documents that match the code matter as much as features.
   station), and completes after the time of that level in the config, when the station is next
   settled. A factory may not be upgraded above the level of life support (`P4-05`). The API cancels a running construction or upgrade with a full refund
   (`PATCH /v1/station/buildings/:buildingId` with `{ "action": "cancel" }`), which the cancel
-  button of a building panel sends (`P2-08`).
+  button of a building panel sends (`P2-08`). An upgrade to level 5 or above (6 or above for
+  storage) also costs station parts, and each docks level that adds a rig costs rig kits, so the
+  assembler's advanced components have a use on the station (`P3-09`, `P5-07`).
 - **Map and mining.** The shared map is a canvas scene of the belt, with every station, trading
   hub and asteroid, and the week's Aldrin Cycler on its path. A player can scan an asteroid within the range of the station's built scanner, which
   grows with the scanner's level (`409 scanner_required`, `409 out_of_range`, decision D18), send
   mining rigs to an asteroid they have scanned (`409 scan_required`) from the mining docks (the
-  docks level sets how many rigs can be out at once), and recall a rig. The map canvas does not
-  draw the scan range yet (`P5-06`); the asteroid panel says why a scan or a launch is disabled. A rig flies out, mines, flies back,
-  and its haul is split into resources by the asteroid's composition. Asteroids deplete, and the
+  docks level sets how many rigs can be out at once), and recall a rig. The map draws the scan
+  range around the station and rings the asteroids inside it, and the asteroid panel previews the
+  haul and the round trip of a rig sent now and says why a scan or a launch is disabled (`P5-06`).
+  A rig flies out, mines at a rate scaled by the docks level and the asteroid's yield (`P5-02`),
+  flies back, and its haul, fixed at launch ([ADR-0010](docs/adr/0010-mining-reservation.md)), is
+  split into resources by the asteroid's composition. Asteroids deplete, and the
   belt replaces them: a world-scoped event tops it up to its target when a launch empties an
   asteroid and every hour (`P5-04`).
 - **Inventory and journal.** The station keeps an inventory, seeded from the starting kit in
@@ -104,7 +109,11 @@ documents that match the code matter as much as features.
   commits it with a price tolerance. The Trade Dock panel of the station shows the freighters, the
   trips and the commission, and the storage panel has a "Sell" shortcut to the market. On the map,
   a hub's panel shows its prices, its distance and the round trip of a freighter and opens the
-  trip builder of the hub, and the freighters on their trips are drawn like rigs.
+  trip builder of the hub, and the freighters on their trips are drawn like rigs. The market
+  guards of `hubs.json` cap one trade line against a commodity's target stock, refuse a sale that
+  would pay nothing, and cap what one player buys of one hub commodity in a window, and the trade
+  routes have a rate limit of their own ([ADR-0013](docs/adr/0013-market-abuse-guards.md),
+  Proposed, `P7-07`).
 - **Live updates.** While a page of the shell is visible, the browser holds one Server-Sent Events
   stream, `GET /v1/stream` ([ADR-0014](docs/adr/0014-live-updates-over-server-sent-events.md)):
   the API tells it when the player's journal grew or a hub's prices moved, from PostgreSQL
@@ -152,6 +161,11 @@ documents that match the code matter as much as features.
   their leaderboards, and the cycler's reach from the station computed in the browser; its
   "Deliver" link opens the market's delivery builder (`/market?destination=cycler`). The shell
   links to the page only at the Trade Dock gate (`P7-10`).
+
+- **Net worth leaderboard.** The leaderboard page (`/leaderboard`, `GET /v1/leaderboard`) ranks
+  every player by net worth: credits, goods and the paid building levels at their base value
+  ([ADR-0012](docs/adr/0012-net-worth-leaderboard.md), Proposed, `P7-08`). It reads each station as
+  last settled and is cached for `LEADERBOARD_CACHE_SECONDS`.
 
 The map draws the week's cycler on its path from side to side, moved in the browser with
 `cyclerPosition` of the domain and no request, and the freighters of delivery trips on their way to

@@ -133,7 +133,7 @@ Validation runs in two steps:
    - icon ids and generated asset ids are unique across all files, and so are asset output paths.
 
 "Used by" below names what reads a field today. "Descriptive" means the field is validated and
-typed but no code reads it yet (see the roadmap for when each part is simulated).
+typed but no code reads it.
 
 ## Files
 
