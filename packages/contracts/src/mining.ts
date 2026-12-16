@@ -44,6 +44,7 @@ export const miningRoutes = {
       404: apiErrorSchema(['station_not_found', 'asteroid_not_found']),
       409: apiErrorSchema([
         'no_available_mining_rig',
+        'scan_required',
         'asteroid_exhausted',
         'storage_full',
         'insufficient_power',

@@ -74,12 +74,17 @@ export const mapStationSchema = z.strictObject({
 
 export type MapStation = z.infer<typeof mapStationSchema>
 
-/** An asteroid the player has never scanned: position only. */
+/**
+ * An asteroid the player has never scanned: position only. `in_scan_range` (on both variants) is
+ * `true` when the asteroid lies within the reader's scan area (`scan_area` of the map body), so
+ * that `POST /v1/asteroids/:id/scan` would not refuse it with `out_of_range`.
+ */
 export const unscannedMapAsteroidSchema = z.strictObject({
   id: entityIdSchema,
   x: coordinateSchema,
   y: coordinateSchema,
   is_scanned: z.literal(false),
+  in_scan_range: z.boolean(),
 })
 
 /**
@@ -92,6 +97,7 @@ export const scannedMapAsteroidSchema = z.strictObject({
   x: coordinateSchema,
   y: coordinateSchema,
   is_scanned: z.literal(true),
+  in_scan_range: z.boolean(),
   name: z.string().optional(),
   yield_multiplier: z.number().optional(),
   composition: z.record(z.string(), z.number()).optional(),
@@ -109,14 +115,30 @@ export const mapAsteroidSchema = z.discriminatedUnion('is_scanned', [
 export type MapAsteroid = z.infer<typeof mapAsteroidSchema>
 
 /**
+ * Where the reader's station can scan (decision D18): the disk of radius `range_units` around the
+ * station at (`x`, `y`), its edge included. The range is the scanner's range stat at the level the
+ * station had when it was last settled.
+ */
+export const mapScanAreaSchema = z.strictObject({
+  x: coordinateSchema,
+  y: coordinateSchema,
+  range_units: z.number().positive(),
+})
+
+export type MapScanArea = z.infer<typeof mapScanAreaSchema>
+
+/**
  * `GET /v1/map` body. `world_bounds` is always the whole world. `stations` and `asteroids` hold
- * every station and every asteroid that is not depleted, or only those inside the `bbox` of the
- * query when it is given.
+ * every station and every asteroid that the map shows (not depleted, or depleted while a rig still
+ * works it), or only those inside the `bbox` of the query when it is given. `scan_area` is the
+ * reader's scan area, which the `bbox` does not cut, or `null` when the reader has no station or
+ * no built scanner, in which case no asteroid is `in_scan_range`.
  */
 export const mapSnapshotResponseSchema = z.strictObject({
   world_bounds: worldBoundsSchema,
   stations: z.array(mapStationSchema),
   asteroids: z.array(mapAsteroidSchema),
+  scan_area: mapScanAreaSchema.nullable(),
 })
 
 export type MapSnapshotResponse = z.infer<typeof mapSnapshotResponseSchema>
@@ -153,13 +175,15 @@ export const mapRoutes = {
   scanAsteroid: {
     method: 'POST',
     path: '/v1/asteroids/:id/scan',
-    summary: "Store or refresh the player's scan snapshot of an asteroid.",
+    summary:
+      "Store or refresh the player's scan snapshot of an asteroid within the station's scan range.",
     params: asteroidParamsSchema,
     responses: {
       200: asteroidScanResponseSchema,
       400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
-      404: apiErrorSchema(['asteroid_not_found']),
+      404: apiErrorSchema(['station_not_found', 'asteroid_not_found']),
+      409: apiErrorSchema(['scanner_required', 'out_of_range']),
     },
   },
 } as const satisfies Record<string, RouteContract>

@@ -363,29 +363,6 @@ export const blueprintResourcesExist: ReferenceRule = {
   },
 }
 
-export const rareAsteroidProfilesExist: ReferenceRule = {
-  name: 'rare-asteroid-profiles-exist',
-  description: 'Every rare profile id in scanner_integration names an asteroid template.',
-  check(config) {
-    const templates = new IdSet(
-      'asteroid template',
-      FILE.asteroids,
-      config.asteroids.asteroid_templates.map((template) => template.id),
-    )
-    return config.asteroids.scanner_integration.rare_profile_ids.flatMap((templateId, index) =>
-      templates.has(templateId)
-        ? []
-        : [
-            {
-              file: FILE.asteroids,
-              path: ['scanner_integration', 'rare_profile_ids', index],
-              message: templates.unknown(templateId),
-            },
-          ],
-    )
-  },
-}
-
 export const statReferencesExist: ReferenceRule = {
   name: 'stat-references-exist',
   description:
@@ -405,8 +382,8 @@ export const statReferencesExist: ReferenceRule = {
       },
       {
         file: FILE.asteroids,
-        path: ['scanner_integration', 'rare_chance_stat'],
-        stat: config.asteroids.scanner_integration.rare_chance_stat,
+        path: ['scan_rules', 'scan_range_stat'],
+        stat: config.asteroids.scan_rules.scan_range_stat,
       },
       {
         file: FILE.blueprints,
@@ -940,6 +917,52 @@ function risingCommission(commissionStat: string, path: PropertyKey[]): GameConf
   }
 }
 
+export const scanRangeGrows: ReferenceRule = {
+  name: 'scan-range-grows',
+  description:
+    'An enabled building scales the stat that asteroids.json scan_rules.scan_range_stat names, when any building does, and every building that scales it gives a range above 0 at level 1 that never falls with the level (decision D18).',
+  check(config) {
+    const stat = config.asteroids.scan_rules.scan_range_stat
+    const scanners = config.buildings.buildings.flatMap((building, index) => {
+      const scaling = building.level_scaling.find((entry) => entry.stat === stat)
+      return scaling === undefined ? [] : [{ building, index, scaling }]
+    })
+    const issues: GameConfigIssue[] = scanners.flatMap(({ index, scaling }) => {
+      const path = ['buildings', index, 'level_scaling']
+      if (!(scaling.base > 0)) {
+        return [
+          {
+            file: FILE.buildings,
+            path,
+            message: `"${stat}" is ${String(scaling.base)} at level 1, so the scanner would scan nothing`,
+          },
+        ]
+      }
+      const falls =
+        ('per_level_multiplier' in scaling && scaling.per_level_multiplier < 1) ||
+        ('per_level_add' in scaling && scaling.per_level_add < 0)
+      return falls
+        ? [
+            {
+              file: FILE.buildings,
+              path,
+              message: `"${stat}" falls with the level, and an upgrade must never shrink the scan range`,
+            },
+          ]
+        : []
+    })
+    // A stat that no building scales is reported by stat-references-exist.
+    if (scanners.length > 0 && !scanners.some(({ building }) => building.enabled)) {
+      issues.push({
+        file: FILE.asteroids,
+        path: ['scan_rules', 'scan_range_stat'],
+        message: `no enabled building scales "${stat}", so no station could scan an asteroid or launch a rig`,
+      })
+    }
+    return issues
+  },
+}
+
 export const hubCommodityResourcesExist: ReferenceRule = {
   name: 'hub-commodity-resources-exist',
   description: 'Every commodity of a hub in hubs.json names a resource.',
@@ -1295,7 +1318,6 @@ export const REFERENCE_RULES: readonly ReferenceRule[] = [
   buildingPrerequisitesAcyclic,
   blueprintBuildingsExist,
   blueprintResourcesExist,
-  rareAsteroidProfilesExist,
   statReferencesExist,
   blueprintBuildingsScaleSpeed,
   buildingPowerKeysMatchRole,
@@ -1306,6 +1328,7 @@ export const REFERENCE_RULES: readonly ReferenceRule[] = [
   buildingCostsHoldNoCredits,
   tradeDockDefined,
   tradeDockScalesItsStats,
+  scanRangeGrows,
   hubCommodityResourcesExist,
   hubPositionsInsideWorld,
   hubDistanceLeavesRoom,

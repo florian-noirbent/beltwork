@@ -46,7 +46,7 @@ Validation runs in two steps:
    - building prerequisites name another building, at a level it can reach, without cycles;
    - blueprints run in a building from `buildings.json`, at a level it can reach, and that
      building has the `global_rules.speed_scaling_stat` stat;
-   - stat names in `asteroids.json` (`rig_slot_stat`, `mining_rate_stat`, `rare_chance_stat`),
+   - stat names in `asteroids.json` (`rig_slot_stat`, `mining_rate_stat`, `scan_range_stat`),
      `blueprints.json`
      (`speed_scaling_stat`, `efficiency_scaling_stat`) and `buildings.json`
      (`station_constraints.storage_capacity_stat`, `power_generation_stat`,
@@ -80,7 +80,10 @@ Validation runs in two steps:
      `freighter_slot_stat` in the stepped form with at least one freighter at level 1, and
      `commission_rate_stat` with a rate in `[0, 1)` at every level up to `max_level` that never
      rises with the level. The two keys name different stats;
-   - `rare_profile_ids` name asteroid templates;
+   - an enabled building scales the stat that `asteroids.json` `scan_rules.scan_range_stat`
+     names, and every building that scales it gives a scan range above 0 at level 1 that never
+     falls with the level (decision D18), so a station can always scan and an upgrade never
+     shrinks its range;
    - hub commodities name resources, and every hub lies inside the world bounds of `map.json`;
    - the disks of radius `min_hub_distance` (`map.json`) around the hubs hold at most half of the
      whole-number positions of the world, so placement has room away from the hubs. The check
@@ -173,7 +176,9 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
     or more and its `add_value` a whole number of one or more. Used by: mining rig slots (the
     stat named by `asteroids.json` `mining_rules.rig_slot_stat`, which must use the stepped form)
     and the mining rate of the docks (the stat named by `mining_rules.mining_rate_stat`,
-    `mining_rate_multiplier`, in any form).
+    `mining_rate_multiplier`, in any form), and the scan range (the stat named by
+    `asteroids.json` `scan_rules.scan_range_stat`, `scan_range_units` of the Scanner and Survey,
+    in map units).
     Also used by the factory rules of the domain: the stats named by `blueprints.json`
     `global_rules.speed_scaling_stat` (`production_speed_multiplier`, refinery and assembler) and
     `global_rules.efficiency_scaling_stat` (`blueprint_efficiency_multiplier`, refinery), as
@@ -243,7 +248,18 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
   `buildings.json`, a 600 unit haul takes 10 minutes at a common chondrite from docks at level 1,
   and 3 minutes 33 seconds at an icy rare body from docks at level 10 (169.407676 units per
   minute).
-- `scanner_integration`: rare template ids and scanner stat semantics. Descriptive.
+- `scan_rules`: `scan_range_stat`, the building stat that gives a station its scan range in map
+  units (`scan_range_units`, scaled by the Scanner and Survey). Used by the scan
+  (`POST /v1/asteroids/:id/scan`) and the map (`scan_area`, `in_scan_range`) through the scanner
+  rules of the domain (`packages/domain/src/scanner/range.ts`, decision D18): a station scans the
+  asteroids within that stat of its built scanner, at the scanner's level, measured from the
+  station, edge included, and a rig can be sent only to an asteroid its player has scanned. With
+  the values of `buildings.json` the range is 1200 map units at level 1 and grows by 300 per
+  level, to 3300 at level 8. With the 200 asteroids of `map.json` spread evenly over the world, a
+  station away from the edge of the world has about 9 asteroids within 1200 units on average
+  (200 times the share of the world's area that the disk covers, less the 250 units around the
+  station where no asteroid spawns). The values are working values for the
+  balancing pass (`P7-12`).
 - `icon_master_prompt`, `icon_output_background`: icon generation.
 
 Asteroid config defines templates only. Runtime asteroid instances carry positions and depletion

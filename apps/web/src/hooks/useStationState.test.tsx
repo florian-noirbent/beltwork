@@ -119,6 +119,58 @@ describe('useStationState', () => {
     expect(vi.mocked(fetchStationSnapshot)).toHaveBeenCalledTimes(2)
   })
 
+  it('reloads the map only after the station at a finish time, so the map sees the settled station', async () => {
+    const now = new Date('2026-03-11T18:30:00.000Z')
+    vi.setSystemTime(now)
+    vi.mocked(fetchMapSnapshot).mockResolvedValue(toMapSnapshot(buildMapSnapshotResponse()))
+
+    const upgradingScanner = buildStationBuilding({
+      building_type: 'scanner_survey',
+      status: 'upgrading',
+      upgrade_finish_at: new Date(now.getTime() + 1_000).toISOString(),
+      slot_index: 2,
+    })
+    const upgrading = toStationSnapshot(
+      buildStationSnapshotResponse({ buildings: [upgradingScanner] }),
+    )
+    const upgraded = toStationSnapshot(
+      buildStationSnapshotResponse({
+        buildings: [{ ...upgradingScanner, level: 2, status: 'idle', upgrade_finish_at: null }],
+      }),
+    )
+    // The reload of the station at the finish time stays open until the test settles it.
+    let settleStation: (snapshot: typeof upgraded) => void = () => {}
+    vi.mocked(fetchStationSnapshot)
+      .mockResolvedValueOnce(upgrading)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            settleStation = resolve
+          }),
+      )
+
+    renderHook(() => useStationState())
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    const mapReadsBefore = vi.mocked(fetchMapSnapshot).mock.calls.length
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    expect(vi.mocked(fetchStationSnapshot)).toHaveBeenCalledTimes(2)
+    // The station has not answered: its settle may not have run, so the map is not read yet.
+    expect(vi.mocked(fetchMapSnapshot)).toHaveBeenCalledTimes(mapReadsBefore)
+
+    await act(async () => {
+      settleStation(upgraded)
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(vi.mocked(fetchMapSnapshot)).toHaveBeenCalledTimes(mapReadsBefore + 1)
+  })
+
   it('refreshes station snapshot at construction finish time', async () => {
     const now = new Date('2026-03-11T18:30:00.000Z')
     vi.setSystemTime(now)

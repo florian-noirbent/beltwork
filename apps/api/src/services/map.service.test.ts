@@ -23,11 +23,12 @@ function asteroidRow(overrides: Partial<MapAsteroidRow> = {}): MapAsteroidRow {
 
 describe('toMapAsteroid', () => {
   it('shows only the position of an asteroid the reader has not scanned', () => {
-    expect(toMapAsteroid(asteroidRow(), templateById)).toEqual({
+    expect(toMapAsteroid(asteroidRow(), templateById, null)).toEqual({
       id: '00000000-0000-4000-8000-000000000001',
       x: 10,
       y: -20,
       is_scanned: false,
+      in_scan_range: false,
     })
   })
 
@@ -40,12 +41,14 @@ describe('toMapAsteroid', () => {
           scannedAt: new Date('2026-12-15T08:00:00.000Z'),
         }),
         templateById,
+        null,
       ),
     ).toEqual({
       id: '00000000-0000-4000-8000-000000000001',
       x: 10,
       y: -20,
       is_scanned: true,
+      in_scan_range: false,
       name: template?.name,
       yield_multiplier: template?.yield_multiplier,
       composition: template?.composition,
@@ -63,6 +66,7 @@ describe('toMapAsteroid', () => {
         scannedAt: new Date('2026-12-15T08:00:00.000Z'),
       }),
       templateById,
+      null,
     )
 
     expect(entry).toMatchObject({ is_scanned: true, template_id: 'retired_template' })
@@ -165,14 +169,14 @@ async function seedLargeWorld(): Promise<string> {
 }
 
 describe.runIf(process.env.RUN_DB_TESTS === '1')('getMapSnapshot at scale', () => {
-  it('reads 500 stations and 2,000 asteroids with one query each', async () => {
+  it('reads 500 stations, 2,000 asteroids and the scan area with one query each', async () => {
     await clearTestDatabase()
     const playerId = await seedLargeWorld()
     const { services, queryCount } = countingServices()
 
     const snapshot = await getMapSnapshot(services, { playerId, area: null })
 
-    expect(queryCount()).toBe(2)
+    expect(queryCount()).toBe(3)
     expect(snapshot.stations).toHaveLength(STATION_COUNT)
     expect(new Set(snapshot.stations.map((station) => station.name)).size).toBe(STATION_COUNT)
     expect(snapshot.asteroids).toHaveLength(ASTEROID_COUNT)
@@ -189,7 +193,7 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('getMapSnapshot at scale', () =
 
     const snapshot = await getMapSnapshot(services, { playerId, area })
 
-    expect(queryCount()).toBe(2)
+    expect(queryCount()).toBe(3)
     // x in {100, 150, 200} and y in {0, 50}: six grid points, each with a station and an asteroid.
     const expectedPoints = [100, 150, 200].flatMap((x) => [0, 50].map((y) => `${x},${y}`))
     const pointsOf = (entries: { x: number; y: number }[]) =>

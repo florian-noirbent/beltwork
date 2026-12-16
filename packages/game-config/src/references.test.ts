@@ -31,8 +31,8 @@ import {
   hubDistanceLeavesRoom,
   hubPositionsInsideWorld,
   MAX_HUB_EXCLUSION_SHARE,
-  rareAsteroidProfilesExist,
   REFERENCE_RULES,
+  scanRangeGrows,
   startupBuildingPrerequisitesMet,
   startupBuildingsExist,
   startupResourcesExist,
@@ -281,24 +281,12 @@ describe(blueprintResourcesExist.name, () => {
   })
 })
 
-describe(rareAsteroidProfilesExist.name, () => {
-  it('reports a rare profile that names no template', () => {
-    expect(
-      issuesAfter(rareAsteroidProfilesExist, (config) =>
-        setAt(config, ['asteroids', 'scanner_integration', 'rare_profile_ids', 1], 'icy_rar'),
-      ),
-    ).toEqual([
-      'asteroids.json at scanner_integration.rare_profile_ids[1]: unknown asteroid template "icy_rar" (not defined in asteroids.json; known: carbonaceous, common_chondrite, conductor_veined, icy_rare, metal_rich)',
-    ])
-  })
-})
-
 describe(statReferencesExist.name, () => {
   it('reports each stat name that no building scales', () => {
     const issues = issuesAfter(statReferencesExist, (config) => {
       setAt(config, ['asteroids', 'mining_rules', 'rig_slot_stat'], 'max_rigs')
       setAt(config, ['asteroids', 'mining_rules', 'mining_rate_stat'], 'mining_rate')
-      setAt(config, ['asteroids', 'scanner_integration', 'rare_chance_stat'], 'rare_chance')
+      setAt(config, ['asteroids', 'scan_rules', 'scan_range_stat'], 'scan_range')
       setAt(config, ['blueprints', 'global_rules', 'speed_scaling_stat'], 'speed')
       setAt(config, ['blueprints', 'global_rules', 'efficiency_scaling_stat'], 'efficiency')
       setAt(config, ['buildings', 'station_constraints', 'storage_capacity_stat'], 'capacity')
@@ -313,7 +301,9 @@ describe(statReferencesExist.name, () => {
     expect(issues[1]).toMatch(
       /^asteroids\.json at mining_rules\.mining_rate_stat: unknown building level_scaling stat "mining_rate"/,
     )
-    expect(issues[2]).toMatch(/^asteroids\.json at scanner_integration\.rare_chance_stat: /)
+    expect(issues[2]).toMatch(
+      /^asteroids\.json at scan_rules\.scan_range_stat: unknown building level_scaling stat "scan_range"/,
+    )
     expect(issues[3]).toMatch(/^blueprints\.json at global_rules\.speed_scaling_stat: /)
     expect(issues[4]).toMatch(/^blueprints\.json at global_rules\.efficiency_scaling_stat: /)
     expect(issues[5]).toMatch(
@@ -718,6 +708,76 @@ describe(tradeDockScalesItsStats.name, () => {
     ).toEqual([
       'buildings.json at buildings[1].level_scaling: scales "commission_rate", a Trade Dock stat of hubs.json, but has no freighter',
     ])
+  })
+})
+
+describe(scanRangeGrows.name, () => {
+  /** Path of the scanner's `level_scaling` entry of the scan range. */
+  const rangeScaling = (config: GameConfig): PropertyKey[] => [
+    'buildings',
+    'buildings',
+    config.buildings.buildings.findIndex((building) => building.id === 'scanner_survey'),
+    'level_scaling',
+    0,
+  ]
+
+  it('reports a range that is not above 0 at level 1', () => {
+    expect(
+      issuesAfter(scanRangeGrows, (config) => setAt(config, [...rangeScaling(config), 'base'], 0)),
+    ).toEqual([
+      'buildings.json at buildings[3].level_scaling: "scan_range_units" is 0 at level 1, so the scanner would scan nothing',
+    ])
+  })
+
+  it('reports a range that falls with the level, in the additive and the multiplicative form', () => {
+    expect(
+      issuesAfter(scanRangeGrows, (config) =>
+        setAt(config, [...rangeScaling(config), 'per_level_add'], -10),
+      ),
+    ).toEqual([
+      'buildings.json at buildings[3].level_scaling: "scan_range_units" falls with the level, and an upgrade must never shrink the scan range',
+    ])
+    expect(
+      issuesAfter(scanRangeGrows, (config) =>
+        setAt(config, rangeScaling(config), {
+          stat: 'scan_range_units',
+          base: 1200,
+          per_level_multiplier: 0.9,
+        }),
+      ),
+    ).toHaveLength(1)
+  })
+
+  it('accepts a stepped range, which always grows', () => {
+    expect(
+      issuesAfter(scanRangeGrows, (config) =>
+        setAt(config, rangeScaling(config), {
+          stat: 'scan_range_units',
+          base: 1000,
+          per_level_add_every_n_levels: 2,
+          add_value: 500,
+        }),
+      ),
+    ).toEqual([])
+  })
+
+  it('reports a scan range stat that only disabled buildings scale', () => {
+    expect(
+      issuesAfter(scanRangeGrows, (config) => {
+        const path = rangeScaling(config).slice(0, 3)
+        setAt(config, [...path, 'enabled'], false)
+      }),
+    ).toEqual([
+      'asteroids.json at scan_rules.scan_range_stat: no enabled building scales "scan_range_units", so no station could scan an asteroid or launch a rig',
+    ])
+  })
+
+  it('leaves a stat that no building scales to stat-references-exist', () => {
+    expect(
+      issuesAfter(scanRangeGrows, (config) =>
+        setAt(config, ['asteroids', 'scan_rules', 'scan_range_stat'], 'scan_range'),
+      ),
+    ).toEqual([])
   })
 })
 

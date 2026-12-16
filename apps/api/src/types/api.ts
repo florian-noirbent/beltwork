@@ -50,8 +50,8 @@ export type ResolvedAuthSession = {
 export type AppLogger = Pick<FastifyBaseLogger, 'debug' | 'info' | 'warn' | 'error'>
 
 /**
- * Services shared by routes and the domain events agent. `catalog`, `miningDockRig` and
- * `stationRules` come from `loadApiGameConfig`, called once at boot (see `ApiGameConfig`).
+ * Services shared by routes and the domain events agent. `catalog`, `miningDockRig`,
+ * `stationRules` and `scannerRules` come from `loadApiGameConfig`, called once at boot (see `ApiGameConfig`).
  * `clock` is the only source of the current time (see `Clock`). The four station ports are the adapters of the settle sequence
  * (`application/settle-station.ts`): `stationTransactions` opens transactions of `db` and takes
  * the station lock, `stationRepository` reads and writes the station aggregate, `stationJournal`

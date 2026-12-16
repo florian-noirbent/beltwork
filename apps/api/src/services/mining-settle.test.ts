@@ -6,6 +6,7 @@ import { STATION_WAKE_EVENT_TYPE } from '../application/ports/station-wake-sched
 import { db } from '../db/client.js'
 import { domainEvents, miningOperations, playerJournalEntries } from '../db/schema.js'
 import { createTestServices } from '../test/createTestServices.js'
+import { insertBuilding } from '../test/stationFixtures.js'
 import {
   insertMiningAsteroid,
   launchRig,
@@ -277,6 +278,9 @@ describe.runIf(runDbTests)('mining settled on request', () => {
   it('lets a player scan a depleted asteroid while the map shows it, and no longer afterwards', async () => {
     const trip = await launchTrip(400)
     const observer = await seedMiningStation(900, 900)
+    // A scan needs a built scanner; both stations lie within its range of the asteroid.
+    await insertBuilding(trip.station.stationId, 'scanner_survey', 3)
+    await insertBuilding(observer.stationId, 'scanner_survey', 3)
 
     // The map shows the asteroid to everyone during the trip, so everyone can scan it: it has no
     // unit left that a rig does not hold.
@@ -291,11 +295,11 @@ describe.runIf(runDbTests)('mining settled on request', () => {
     // Once the rig is home the map no longer shows the asteroid, and a scan finds none.
     trip.clock.set(new Date(TEST_CLOCK_START.getTime() + DAY))
     await getStationSnapshotForPlayer(trip.services, trip.station.playerId)
-    expect(
-      await scanAsteroidForPlayer(trip.services, observer.playerId, trip.asteroidId),
-    ).toBeNull()
-    expect(
-      await scanAsteroidForPlayer(trip.services, trip.station.playerId, trip.asteroidId),
-    ).toBeNull()
+    await expect(
+      scanAsteroidForPlayer(trip.services, observer.playerId, trip.asteroidId),
+    ).rejects.toMatchObject({ code: 'asteroid_not_found' })
+    await expect(
+      scanAsteroidForPlayer(trip.services, trip.station.playerId, trip.asteroidId),
+    ).rejects.toMatchObject({ code: 'asteroid_not_found' })
   })
 })

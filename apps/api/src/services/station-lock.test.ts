@@ -14,6 +14,7 @@ import { createTestServices } from '../test/createTestServices.js'
 import {
   insertMiningAsteroid as insertAsteroid,
   launchRig,
+  recordScan,
   seedMiningStation,
   selectAsteroidUnits,
   type TestMiningStation,
@@ -313,6 +314,7 @@ describe('station lock', () => {
       await clearTestDatabase()
       const station = await seedMiningStation(0, 0)
       const asteroidId = await insertAsteroid(60, 0)
+      await recordScan(station.stationId, asteroidId)
       const services = createTestServices({ clock: newClock() })
 
       const holder = await holdStationLock(station.stationId)
@@ -531,6 +533,7 @@ describe('station lock', () => {
       })
 
       const late = await seedMiningStation(60, 60)
+      await recordScan(late.stationId, sharedAsteroidId)
       await expect(
         startMiningOperationForPlayer(services, late.playerId, { asteroidId: sharedAsteroidId }),
       ).rejects.toMatchObject({ code: 'asteroid_exhausted' })
