@@ -1,4 +1,4 @@
-import type { ApiErrorCode } from '@beltwork/contracts'
+import type { ApiErrorCode, HubOperator } from '@beltwork/contracts'
 import { apiErrorCodeOf } from '../../api/errors'
 import type {
   MarketCommodity,
@@ -8,6 +8,21 @@ import type {
 import { formatDurationMs } from './marketFormat'
 
 /** Texts of the market page that depend on its data. */
+
+const HUB_OPERATOR_NAMES: Readonly<Record<HubOperator, string>> = {
+  mars: 'Mars',
+  moon: 'Moon',
+}
+
+/**
+ * The name of who runs a hub.
+ *
+ * @param operator The operator of the hub.
+ * @returns `Mars` or `Moon`.
+ */
+export function hubOperatorName(operator: HubOperator): string {
+  return HUB_OPERATOR_NAMES[operator]
+}
 
 /**
  * Why the hub buys none of a commodity: it never buys it, or its stock is full.

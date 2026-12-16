@@ -8,12 +8,20 @@ import {
   buildTradeTrip,
 } from '../../test/fixtures/marketResponses'
 import {
+  hubOperatorName,
   notBoughtMark,
   notSoldMark,
   tradeErrorMessage,
   tripCountdownText,
   tripLineVerb,
 } from './marketPresentation'
+
+describe('hubOperatorName', () => {
+  it('names each operator', () => {
+    expect(hubOperatorName('mars')).toBe('Mars')
+    expect(hubOperatorName('moon')).toBe('Moon')
+  })
+})
 
 describe('notBoughtMark and notSoldMark', () => {
   it('mark a full stock as not bought, an empty one as not sold, and a good the hub never buys', () => {
