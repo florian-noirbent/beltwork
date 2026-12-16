@@ -2180,7 +2180,8 @@ once per throttle on one day, and every player has one row per UTC day on which 
 guest is recorded like everyone else. The same statement records a return after an absence: when
 the stored value lies more than `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` before the request, it sets
 `players.away_since` to the stored value, unless a summary already waits (section 4.1). A request
-without a valid session, and the worker's settle of a station, write nothing.
+without a valid session, the worker's settle of a station, and the heartbeat of a live update
+stream (section 4.21), which only reads the session, write nothing.
 
 **Creation.** `ensureContractWeekInTransaction(tx, store, rules, week)` reads the week without a
 lock and returns it when it exists. Otherwise it reads the predecessor week, the latest that
@@ -2330,15 +2331,15 @@ tab, `GET /v1/stream` (`docs/route.md`, section 1.15): `journal` (rows were adde
 journal) and `hub_prices` (the prices of some hubs moved). An event names the change and carries
 no game state; the browser loads the data through the routes it polls otherwise.
 
-| Layer     | Where                                          | What                                                                                                                                                                                                                                                                                                                                          |
-| --------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Contracts | `packages/contracts/src/stream.ts`             | The route (`apiRoutes.stream.open`, a `stream` route on the `stream` budget), `streamEventSchemas` and `429 stream_limit_reached`.                                                                                                                                                                                                            |
-| Adapters  | `infra/live-update-channel.ts`                 | The channel `beltwork_live_updates`, its JSON payloads (`encodeLiveUpdate`, `decodeLiveUpdate`) and `notifyLiveUpdate`, a `pg_notify` in the caller's transaction. `DrizzleStationJournal.append` sends `journal` for the player; `DrizzleHubRepository.insertCommodity`, `updateParameters` and `updateStock` send `hub_prices` for the hub. |
-| Adapters  | `infra/live-update-listener.ts`                | `PgLiveUpdateListener`: a dedicated `pg.Client`, outside the pool, that runs `LISTEN` when the first stream opens, hands each decoded notification on, and reports a lost connection once (`live_update_listener_lost`); the next opening connects again.                                                                                     |
-| HTTP      | `http/live-update-streams.ts`                  | `LiveUpdateStreams`, one per process in `AppServices.liveUpdateStreams` (`createLiveUpdateStreams`): the open streams, their limits, the heartbeat that authenticates each session again, `journal` to the player's streams, `hub_prices` to all, merged over `STREAM_HUB_PRICES_INTERVAL_MS`.                                                |
-| HTTP      | `http/server-sent-events.ts`                   | The wire format (`formatStreamEvent`, `formatStreamComment`, `formatStreamRetry`) and `sendEventStream`, which answers with the event stream headers.                                                                                                                                                                                         |
-| Route     | `routes/stream.routes.ts`                      | `GET /v1/stream`: `requireSession`, then `LiveUpdateStreams.open`, with `resolveAuth` on the same cookie as the heartbeat's check.                                                                                                                                                                                                            |
-| Web       | `features/liveUpdates`, `hooks/useLiveFeed.ts` | `LiveUpdatesProvider` holds the `EventSource`; `useLiveFeed` replaces the polls of a feed while the stream is open (`docs/web_architecture.md`, sections 7.11 and 8.3).                                                                                                                                                                       |
+| Layer     | Where                                          | What                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Contracts | `packages/contracts/src/stream.ts`             | The route (`apiRoutes.stream.open`, a `stream` route on the `stream` budget), `streamEventSchemas` and `429 stream_limit_reached`.                                                                                                                                                                                                                                                                 |
+| Adapters  | `infra/live-update-channel.ts`                 | The channel `beltwork_live_updates`, its JSON payloads (`encodeLiveUpdate`, `decodeLiveUpdate`) and `notifyLiveUpdate`, a `pg_notify` in the caller's transaction. `DrizzleStationJournal.append` sends `journal` for the player; `DrizzleHubRepository.insertCommodity`, `updateParameters` and `updateStock` send `hub_prices` for the hub.                                                      |
+| Adapters  | `infra/live-update-listener.ts`                | `PgLiveUpdateListener`: a dedicated `pg.Client`, outside the pool, that runs `LISTEN` when the first stream opens, hands each decoded notification on, and reports a lost connection once (`live_update_listener_lost`); the next opening connects again. It probes the connection with `SELECT 1` every `LIVE_UPDATE_LISTENER_PROBE_MS` (30 seconds), and a probe that fails or is late loses it. |
+| HTTP      | `http/live-update-streams.ts`                  | `LiveUpdateStreams`, one per process in `AppServices.liveUpdateStreams` (`createLiveUpdateStreams`): the open streams, their limits, the heartbeat that checks each session again, `journal` to the player's streams, `hub_prices` to all, merged over `STREAM_HUB_PRICES_INTERVAL_MS`.                                                                                                            |
+| HTTP      | `http/server-sent-events.ts`                   | The wire format (`formatStreamEvent`, `formatStreamComment`, `formatStreamRetry`) and `sendEventStream`, which answers with the event stream headers.                                                                                                                                                                                                                                              |
+| Route     | `routes/stream.routes.ts`                      | `GET /v1/stream`: `requireSession`, then `LiveUpdateStreams.open`, with `findRequestSession` on the same cookie as the heartbeat's check.                                                                                                                                                                                                                                                          |
+| Web       | `features/liveUpdates`, `hooks/useLiveFeed.ts` | `LiveUpdatesProvider` holds the `EventSource`; `useLiveFeed` replaces the polls of a feed while the stream is open (`docs/web_architecture.md`, sections 7.11 and 8.3).                                                                                                                                                                                                                            |
 
 **Delivery.** A notification is sent in the transaction of the write, so it is delivered when the
 transaction commits, never when it rolls back, and once per payload per transaction: a trip of
@@ -2350,7 +2351,8 @@ and most tests never do.
 `stream` rate-limit budget run before it (section 4.7), and `LiveUpdateStreams.open` refuses a
 stream over `STREAM_MAX_PER_PLAYER` or `STREAM_MAX_TOTAL` (`429 stream_limit_reached`). The stream
 starts with `retry: 5000` (`STREAM_RETRY_MS`). Every `STREAM_HEARTBEAT_MS` it sends a comment and
-runs `resolveAuth` on the same cookie again, which records the connection like any request; it
+checks the same cookie again with `findRequestSession`, which reads the session and records no
+connection of the player (a connection is a request of the browser, section 4.18); it
 closes when the session is gone or is another one, or when the check fails. It also closes when
 the browser leaves, when the listener loses its connection (the notifications sent meanwhile are
 lost, and the browser loads its data again when it opens a new stream), and when the server closes
@@ -2358,13 +2360,14 @@ lost, and the browser loads its data again when it opens a new stream), and when
 
 **Tests.** `infra/live-update-channel.test.ts` the payloads; `infra/live-update-listener.test.ts`
 the listener on a fake connection and on Postgres (committed and rolled-back transactions, one
-delivery per payload, a terminated backend and the reconnection); `http/live-update-streams.test.ts`
+delivery per payload, a terminated backend and the reconnection, the probe, a connection that
+ends while it connects); `http/live-update-streams.test.ts`
 the dispatch, the merge of hub price events, the limits, the heartbeat and its session check, and
 the closings; `http/server-sent-events.test.ts` the format; `http/security.test.ts` and
 `http/rate-limit.test.ts` the origin check and the budget of the stream; `routes/stream.routes.test.ts`
 the route over a listening server on Postgres (headers, the events of a trade commit for its player
 and for another, the limit, a logout, a replaced session, a lost listener and a stream opened again,
-the shutdown); `routes/contracts.test.ts` the `200`, the `429`s and the `401` against the contract.
+the shutdown, no connection recorded at a heartbeat); `routes/contracts.test.ts` the `200`, the `429`s and the `401` against the contract.
 
 ## 5. Persistence and Data Ownership
 

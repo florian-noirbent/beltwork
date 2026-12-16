@@ -851,8 +851,9 @@ Core responsibilities:
 - Mining overlays: each active mining operation drawn between the player station and its asteroid
   for `uiNowMs` (`drawMiningOperationOverlays`)
 - Hubs (roadmap item `P7-09`): each hub of the map snapshot drawn with the icon of its operator.
-  The page reads the market feed (`useMarketFeed`, section 7.6), which polls the hubs, the trips
-  and the wallet every 10 seconds while the page is visible, once for the whole page: the hub
+  The page reads the market feed (`useMarketFeed`, section 7.6), which loads the hubs, the trips
+  and the wallet while the page is visible (at each event of the live update stream, or every 10
+  seconds when it is not open), once for the whole page: the hub
   panel takes its prices from it through the panel context (`MapPanelContext.market`), and the
   freighters are drawn from its trips
 - Freighter overlays: the freighter of each trip drawn like a rig, as a dot on a dashed line from

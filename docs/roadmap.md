@@ -5343,7 +5343,10 @@ this a finished portfolio piece.
   sending requests (a visible market or contracts page polls) keeps `last_seen_at` fresh and
   records no absence. A tab left open that sends nothing for longer than the minimum (a hidden
   tab, or a station with no change due) records one at its next request, and the dialog, which
-  reads only when the shell mounts, shows that summary at the next load of the page. Tests: the fixed journal set of
+  reads only when the shell mounts, shows that summary at the next load of the page. Since `P8-10`
+  the market page sends no poll while its live update stream is open, and the stream's heartbeat
+  records no connection, so a visible market page with an open stream keeps `last_seen_at` fresh
+  only when an event makes it load. Tests: the fixed journal set of
   `routes/away-summary.routes.test.ts` (every kind, both edges of the period, another player's
   entries, a closed and an open contract, shown once, a second absence, a stale seen mark, and the
   settle on read), `infra/player-connections.test.ts` (when a return is recorded),
@@ -5594,13 +5597,16 @@ this a finished portfolio piece.
   dedicated connection, opened with the first stream (`infra/live-update-listener.ts`), and
   `LiveUpdateStreams` (`http/live-update-streams.ts`) pushes `journal` to the player's streams and
   `hub_prices` to all, merged over `STREAM_HUB_PRICES_INTERVAL_MS`. The controls of `P8-06` apply:
-  the session cookie is authenticated at the opening and again at every heartbeat
-  (`STREAM_HEARTBEAT_MS`), which closes a stream whose session ended or was replaced; the origin
+  the session cookie is authenticated at the opening and checked again at every heartbeat
+  (`STREAM_HEARTBEAT_MS`), which closes a stream whose session ended or was replaced and records
+  no connection of the player, so an open stream alone keeps nobody present for `P8-02` or active
+  for D32 (ADR-0014, section 5); the origin
   check of state-changing requests also covers stream routes; a fourth rate-limit budget, `stream`
   (`STREAM_RATE_LIMIT_MAX`), counts the openings; `STREAM_MAX_PER_PLAYER` and `STREAM_MAX_TOTAL`
   bound the open streams, and a further one answers the new `429 stream_limit_reached`; the
   response carries the security headers. A lost listening connection closes every stream, and the
-  server ends them before it closes. In the web app, `LiveUpdatesProvider` (`features/liveUpdates`)
+  server ends them before it closes; the listener probes its connection every 30 seconds
+  (`LIVE_UPDATE_LISTENER_PROBE_MS`), so that one that died without a word is lost too. In the web app, `LiveUpdatesProvider` (`features/liveUpdates`)
   holds one `EventSource` while the page is visible and opens a refused stream again after a
   back-off (`LIVE_UPDATES_RETRY_DELAYS_MS`); the new hook `useLiveFeed` stops the polls of
   `useMarketFeed` while the stream is open, loads once when it opens and at each `hub_prices` or

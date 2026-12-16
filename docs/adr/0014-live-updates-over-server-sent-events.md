@@ -90,14 +90,27 @@ open stream is closed. Each browser opens its stream again after the `retry:` de
 data again when the stream opens (section 6), and the first new opening connects the listener
 again. The worker serves no stream and never listens.
 
+A connection that only listens sends nothing, so one that died without a word (a network device
+dropped the idle connection, the database host vanished) would look alive while no notification
+arrives, and the open streams would keep the browsers from polling. The listener therefore probes
+its connection with `SELECT 1` every 30 seconds (`LIVE_UPDATE_LISTENER_PROBE_MS`); a probe that
+fails, or does not answer within the same time, loses the connection like an error does.
+
 ### 5. The stream follows the controls of `P8-06`
 
 - **Session.** The route authenticates the session cookie before it opens a stream, like every
   route (`requireSession`, `401 unauthorized`), which also records the request as a connection of
   the player. At every heartbeat (`STREAM_HEARTBEAT_MS`, default 25 seconds) the stream sends a
-  comment line and authenticates the same cookie again with the same step (`resolveAuth`); a
-  stream whose session is gone (logout, expiry) or was replaced by another session is closed. The
-  heartbeat also keeps proxies from closing an idle connection.
+  comment line and checks the same cookie again (`findRequestSession`); a stream whose session is
+  gone (logout, expiry) or was replaced by another session is closed. The heartbeat also keeps
+  proxies from closing an idle connection.
+- **Presence.** The heartbeat's check reads the session and writes nothing: it does not record a
+  connection of the player. A connection is an authenticated request of the browser (ADR-0011,
+  section 4), and a heartbeat is the server's own timer. So the rule of `P8-02` holds unchanged
+  with the stream: a tab that sends no request for longer than the minimum absence records one at
+  its next request, and a tab left open counts as active for the contract budgets (D32) only on
+  the days it sends a request. The opening of a stream is a request and is recorded like any
+  other.
 - **Origin.** A route whose contract is `stream` gets the origin check of state-changing requests
   (`isAllowedRequestOrigin`): opening it authenticates the session and holds a connection and one
   of the player's stream slots, which a page of a sibling subdomain could otherwise do with the
@@ -141,12 +154,16 @@ is open only while the page is visible, like the polls. A feed polls in every st
   refresh at the station's next change.
 - Every API process holds one more database connection while any stream is open, and one open
   HTTP connection per visible tab. The limits of section 5 bound both.
-- The heartbeat authenticates every open stream every 25 seconds, which writes the session's
-  `last_seen_at` and, at most once per `LAST_SEEN_THROTTLE_SECONDS`, the player's. A visible tab
-  with an open stream therefore counts as a connected player, which polling did only on the pages
-  that polled: a player who keeps the station page open and visible does not get a "While you were
-  away" summary (`P8-02`) and is counted as active each day for the contract budgets (D32). A hidden
-  tab holds no stream and still counts as away.
+- The heartbeat reads the session of every open stream every 25 seconds, one indexed read each,
+  and writes nothing. An open stream alone does not make its player present. A visible market
+  page used to poll every ten seconds, which kept its player connected; while its stream is open
+  it sends a request only when an event arrives, when the player acts and when it becomes visible
+  again, so a player who watches a quiet market for longer than
+  `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` without acting is recorded as back from an absence at the
+  next request, as on the station page before. The alternative, recording a connection at every
+  heartbeat, was rejected: every tab left open and visible would count as an active player every
+  day and raise the contract budgets (D32), and no "While you were away" summary would follow a
+  tab left open on any page, which changes two game rules through a transport.
 - The limits and the rate limit are kept in the memory of each API process, like the rate limits
   of `P8-06`. Several API processes each allow `STREAM_MAX_PER_PLAYER` streams to one player.
 - The duration histogram of the HTTP metrics records each stream for as long as it stayed open,
