@@ -1200,7 +1200,16 @@ them.
 pages are single column below their own breakpoint: the market keeps the hub list beside the hub
 market only from `2xl` (1536 pixels), because at 1280 pixels the commodity table would scroll
 sideways in its column. The commodity table scrolls inside its card on a narrow window, never the
-page. The canvas pages fill the window at every size.
+page. The canvas pages fill the shell's content slot at every size: the space below the
+credits and the station status bar, beside the sidebar from `lg` up and below the Menu button
+under it. Their section (`canvasPageClassName` of `pages/styles.ts`) is in the shell's flow and
+grows to the bottom of the window, since the shell is at least as tall as the window
+(`min-h-full`). It is not `fixed`: a fixed canvas section with a z-index covered the credits and
+the status bar. It is `isolate`, so the z-indexes of its chips, tooltip and side panel stay
+inside it and never compete with the shell's drawer, backdrop and banners. The element that
+`useCanvasCamera` measures (`canvasViewportClassName`) is absolutely placed over the section, so
+its size never depends on the canvas drawn in it. The other pages keep their own height, and the
+window scrolls when they are taller than it.
 
 ## 11. Renderer + Panel Pattern
 
@@ -1401,8 +1410,13 @@ Map and station canvases both implement:
 
 - Measures the canvas container with a `ResizeObserver`. A measurement that matches the stored
   size keeps the stored object, so it does not re-render the page.
-- Applies the page's initial view once, the first time `getInitialView` returns one (the map waits
-  for the player position).
+- Applies the page's initial view the first time `getInitialView` returns one (the map waits
+  for the player position), and applies it again for each new canvas size until the page sets a
+  view (a pan or a zoom). The canvas pages share the shell's content slot with the
+  credits and the status bar above them, which load after the canvas is first measured, so the
+  first view is the one that fits the canvas as it is finally shown, and the end-to-end tests can
+  compute it from the canvas's box. Once the page has set a view, a resize only clamps it. A view
+  set before the initial view could be computed is replaced by it.
 - Passes `scene` (the map world bounds, or the station image size) to `getInitialView` and
   `clampOffset`; the pages read their scene from that argument, not from a module constant.
 - Clamps the stored view with the page's `clampOffset` on every render and on every `setView`

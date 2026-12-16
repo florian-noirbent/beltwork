@@ -299,6 +299,38 @@ describe('Login page', () => {
     expect(await screen.findByLabelText(/map page canvas/i)).toBeInTheDocument()
   })
 
+  // jsdom has no layout, so these check what the layout follows from: the canvas section is in the
+  // shell's flow, after the credits and the status bar, and is not lifted out of it by `fixed`,
+  // which made it paint over both.
+  it.each([
+    { path: '/station', canvasName: 'Station page canvas' },
+    { path: '/map', canvasName: 'Map page canvas' },
+  ])(
+    'keeps the credits and the status bar above the canvas at $path',
+    async ({ path, canvasName }) => {
+      sessionExists = true
+      renderAppAt(path)
+
+      const canvasPage = await screen.findByRole('region', { name: canvasName })
+      const shell = screen.getByRole('region', { name: 'Station page' })
+      const credits = screen.getByRole('region', { name: 'Credits' })
+      const statusBar = await screen.findByRole('region', { name: 'Station constraints' })
+
+      expect(shell).toContainElement(canvasPage)
+      for (const shellBar of [credits, statusBar]) {
+        expect(shell).toContainElement(shellBar)
+        expect(
+          shellBar.compareDocumentPosition(canvasPage) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy()
+        expect(shellBar).not.toContainElement(canvasPage)
+      }
+      expect(canvasPage).not.toHaveClass('fixed')
+      expect(canvasPage).not.toHaveClass('absolute')
+      // `isolate` keeps the z-indexes of the canvas overlays and side panel inside the page.
+      expect(canvasPage).toHaveClass('relative', 'isolate', 'flex-1')
+    },
+  )
+
   it('renders market at /market when authenticated', async () => {
     sessionExists = true
     renderAppAt('/market')
