@@ -11,13 +11,22 @@ type BuildingConstructionSectionProps = {
 
 /**
  * The construction part of a building panel: the running construction or upgrade with its
- * countdown, the maximum level, or the next level with what it changes for the station's
- * constraints, its cost, duration, prerequisites, life support gate and the upgrade action, which
- * is enabled only when nothing blocks the order.
+ * countdown and its cancel action, the maximum level, or the next level with what it changes for
+ * the station's constraints, its cost, duration, prerequisites, life support gate and the upgrade
+ * action, which is enabled only when nothing blocks the order.
  */
 export function BuildingConstructionSection({ data, context }: BuildingConstructionSectionProps) {
   if (data.status !== 'idle') {
-    return <ConstructionProgress building={data} targetLevel={data.level + 1} />
+    return (
+      <ConstructionProgress
+        building={data}
+        targetLevel={data.level + 1}
+        isCancelDisabled={context.isActionPending}
+        onCancel={() => {
+          void context.onCancelConstruction(data.buildingId)
+        }}
+      />
+    )
   }
 
   if (data.nextLevel === null) {

@@ -46,6 +46,8 @@ export type StationPanelContext = {
   actionError: string | null
   onBuildBuilding: (slotIndex: number, buildingType: string) => Promise<void>
   onUpgradeBuilding: (buildingId: string) => Promise<void>
+  /** Cancels the running construction or upgrade of a building, with a full refund. */
+  onCancelConstruction: (buildingId: string) => Promise<void>
   onStartProduction: (buildingId: string, order: ProductionOrder) => Promise<void>
   onStopProduction: (buildingId: string) => Promise<void>
   onRecallMiningOperation: (operationId: string) => Promise<void>
