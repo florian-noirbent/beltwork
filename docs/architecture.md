@@ -150,7 +150,7 @@ Map is a full-screen canvas with entity renderers and right-side panel:
 
 - Camera pan/zoom is clamped to API world bounds.
 - Background draws world border rectangle (no origin cross lines).
-- Entities: stations and asteroids.
+- Entities: stations, trading hubs and asteroids. A hub is drawn with the icon of its operator.
 - The asteroid panel scans the asteroid (`POST /v1/asteroids/:id/scan`), sends a rig to it when
   a rig is free (`POST /v1/mining/operations`), and lists the player's operations on it with a
   recall action (`PATCH /v1/mining/operations/:operationId`). Following decision D18, it disables
@@ -164,6 +164,11 @@ Map is a full-screen canvas with entity renderers and right-side panel:
   station and rings the asteroids in range; the asteroid tooltip says whether it is in range.
 - The canvas draws each active mining operation as an overlay between the station and its
   asteroid, positioned for the current time.
+- The hub panel shows the hub's operator, its commodities with bid and ask estimates, its
+  distance and the round trip of a freighter, from `GET /v1/hubs`, and links to the trip builder
+  of the hub (`/market?hub=<id>`); without a built Trade Dock it says that a trip needs one. The
+  page polls the market feed of the market page for it, and draws the freighter of each trip to a
+  hub like a rig, positioned for the current time from the trip's times (roadmap item `P7-09`).
 
 ### 3.4 Journal Page
 
@@ -556,12 +561,14 @@ blocked job start. A start is never refused for missing inputs. Both routes take
 
 - `world_bounds { min_x, max_x, min_y, max_y }`, always the whole world
 - `stations[]`
+- `hubs[]`: the trading hubs of `gameconfig/hubs.json`, each with `id`, `name`, `operator`, `x`
+  and `y`; their prices are served by `GET /v1/hubs`
 - `asteroids[]`, each with `in_scan_range`
 - `scan_area { x, y, range_units }` of the reader's station, or `null` without a built scanner
 
 Asteroids can be scanned per player; scanned rows include additional details such as
 `name`, `yield_multiplier`, `composition`, and scanned snapshot metadata. An optional `bbox` query
-parameter limits `stations` and `asteroids` to a rectangle (`docs/route.md` section 1.4).
+parameter limits `stations`, `hubs` and `asteroids` to a rectangle (`docs/route.md` section 1.4).
 
 Read model (`services/map.service.ts`):
 
@@ -576,6 +583,7 @@ Read model (`services/map.service.ts`):
   `stationScanArea` of `@beltwork/domain` (decision D18). Each reader selects only the columns it
   returns, and the first two filter by the area in SQL (both tables have an index on `x, y`). The
   three readers run together, so a map read costs three queries, whatever the number of rows.
+  `readMapHubs` takes the hubs from the game config and keeps those in the area, without a query.
   The map does not settle the station, so the scan area uses the scanner level of the last
   settle.
 - `scanAsteroidForPlayer` runs the use case `scanAsteroid` (`application/scan-asteroid.ts`)
@@ -587,7 +595,7 @@ Read model (`services/map.service.ts`):
 - `toMapAsteroid` is the pure projection of an asteroid row, its scan and the reader's scan area
   into the contract's scanned or unscanned entry.
 - A new part of the map is one more reader and one more field of the contract. Roadmap item
-  P7-09 adds the hubs this way, and P7-11 the Aldrin Cycler.
+  P7-09 added the hubs this way, and P7-11 adds the Aldrin Cycler.
 
 ### 4.6 Game Config
 

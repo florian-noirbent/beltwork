@@ -176,7 +176,7 @@ This intentionally rejects old nested sections like dashboard/factories/building
 
 `/market` renders `MarketPage` under the authenticated shell (section 9.6). The query parameter
 `hub` names the hub whose commodities and trip builder are open (`/market?hub=<id>`), so a link
-from elsewhere, such as a hub on the map, can open the builder of that hub. Without it, or with an
+from elsewhere, such as the hub panel of the map (section 9.3), can open the builder of that hub. Without it, or with an
 id no hub has, the page opens the first hub. Choosing a hub in the list writes it to the URL.
 The query parameter `sell` names a resource to sell (`/market?sell=<resourceId>`), which the
 "Sell" shortcut of the storage panel opens (section 11.2): without `hub`, the page opens the hub
@@ -243,7 +243,13 @@ Files:
   only then (section 11.2)
 - `iconPaths.ts`: icon path conventions: the folder of each icon family under
   `/assets/icons` (`getIconPath(family, iconId)`), the fallback icon of each family, and the
-  asteroid and station icons, which are not in the catalog
+  asteroid, station and hub icons, which are not in the catalog. A hub's icon depends on its
+  operator (`getHubIconPath(operator)`, `hubs/hub_mars.png` and `hubs/hub_moon.png`, entries of
+  `gameconfig/game_assets.json`); while it is missing, the map draws the hub as a disk in its
+  operator's colour, and an `<img>` falls back to the station icon
+- `mapElements.ts`: `toMapElements(snapshot)`, the selectable elements of a map snapshot in
+  drawing order (stations, hubs, asteroids), and `selectionOnMap(selection, snapshot)`, the
+  selection kept after a map reload (the same element while the snapshot still holds it)
 
 What this feature owns:
 
@@ -255,8 +261,8 @@ What this feature owns:
 - Map snapshot fetch and asteroid scan call. `fetchMapSnapshot(area?)` takes an optional
   `MapArea` and sends it as the `bbox` query parameter of `GET /v1/map`. The map page calls it
   without an area today, so it loads the whole world. The `MapSnapshot` it returns holds the
-  player's `scanArea` (`null` without a built scanner) and, on every asteroid, `inScanRange`
-  (decision D18).
+  trading hubs (`hubs`: id, name, operator and position, decision D10), the player's `scanArea`
+  (`null` without a built scanner) and, on every asteroid, `inScanRange` (decision D18).
 - Icon path conventions. Which icon a resource, building type or blueprint uses comes from the
   catalog (section 7.5); this feature only knows where each family of icons lives.
 
@@ -535,7 +541,8 @@ Owns:
   `playerAnchor`), `miningRigCapacity`, `docksMiningRateUnitsPerMin`, `miningRig`,
   `activeMiningOperations`,
   `stationStatus` (the constraint figures of the snapshot, `null` before the first one)
-- Map data: `mapSnapshot`, `mapEntities`, selection refs
+- Map data: `mapSnapshot`, `mapEntities` (`toMapElements`: stations, hubs, asteroids), selection
+  refs
 - Loading/error state for map/station actions: `inventoryError`, `mapError`, `isMapLoading`,
   `isStationActionPending` (also exposed as `isBuildingPending`), `isShellRefreshPending`
 - Actions: `refreshMapSnapshot`, `refreshStationSnapshot`, `refreshShellData`,
@@ -550,7 +557,7 @@ Important behavior:
 
 - Loads station snapshot and map snapshot on mount
 - Applies snapshot through `applyStationSnapshot`
-- Reconciles selected map element when map refresh changes entity set
+- Reconciles selected map element when map refresh changes entity set (`selectionOnMap`)
 - Station actions (build, upgrade, cancel, start and stop production, start and recall mining) run
   through one helper, `runStationCommand`, which marks an action pending, applies the station
   snapshot the API answers and lets a failure reach the caller. The asteroid scan is called by the asteroid panel, which then calls
@@ -625,6 +632,19 @@ Core responsibilities:
   `pages/map/render/scanArea.ts`); the asteroid tooltip says whether it is in range
 - Mining overlays: each active mining operation drawn between the player station and its asteroid
   for `uiNowMs` (`drawMiningOperationOverlays`)
+- Hubs (roadmap item `P7-09`): each hub of the map snapshot drawn with the icon of its operator.
+  The page reads the market feed (`useMarketFeed`, section 7.6), which polls the hubs, the trips
+  and the wallet every 10 seconds while the page is visible, once for the whole page: the hub
+  panel takes its prices from it through the panel context (`MapPanelContext.market`), and the
+  freighters are drawn from its trips
+- Freighter overlays: the freighter of each trip to a hub drawn like a rig, as a dot on a dashed
+  line from the station to the hub, in violet where a rig is blue (`drawFreighterTripOverlays` of
+  `pages/map/render/freighterTrips.ts`, which shares `drawCraftOnRoute` of `mapCanvas.ts` with the
+  rigs). Its position comes from the trip's times (`freighterLeg`, `freighterPosition`): out from
+  the launch to the arrival, back from the arrival to the return. The page moves it with a clock of
+  its own (`useNowMs`, every 250 ms) while the feed reports a trip to a hub that is not completed
+  (`hasActiveHubTrip`). A delivery trip to the Aldrin Cycler is not drawn yet (roadmap item
+  `P7-11`)
 - Right-side panel rendering via `AbstractPanel`; the asteroid panel scans, sends a rig when one
   is free, and recalls the player's operations on that asteroid. It disables the scan when the
   map snapshot has no `scanArea` or the asteroid is not `inScanRange`. It disables the launch
@@ -635,6 +655,15 @@ Core responsibilities:
   `insufficient_power`). For a scanned asteroid it previews the trip of a rig sent now
   (`previewTripToAsteroid`, section 10): the haul per resource and the time of each part of the
   trip
+- The hub panel (`pages/map/panels/HubPanel.tsx`) shows the hub's name, operator and position,
+  and from the market feed its distance from the station, the round trip of a freighter (twice
+  `legDurationMs`, the two legs last as long), and each commodity with its bid and ask estimates,
+  or the mark of a commodity the hub does not buy or whose stock is full or empty
+  (`notBoughtMark`, `notSoldMark` of the market page). With a built Trade Dock it links to the
+  trip builder of the hub (`/market?hub=<id>`, "Plan a trip to this hub"); without one it says
+  that a trip needs a Trade Dock and only links to the hub on the market. It has a loading state,
+  an error with a retry, a stale note, and a line for a player without a station (no distance or
+  trip time)
 
 ## 9.4 `StationHomePage`
 
@@ -679,8 +708,9 @@ Market screen responsibilities (`pages/MarketPage.tsx` and `pages/market/`):
 - Reads its data from `useMarketFeed` (section 7.6) and shows a loading state, a failure with a
   retry, a note when a poll failed and the prices shown are the last loaded, and an empty state
   when no hub is open
-- `HubList`: the hubs with their operator, distance from the station and the time of one leg of a
-  trip; the selected hub is the one of `?hub=<id>` (section 6.4)
+- `HubList`: the hubs with their operator (`hubOperatorName` of `marketPresentation.ts`, which the
+  hub panel of the map uses too), distance from the station and the time of one leg of a trip; the
+  selected hub is the one of `?hub=<id>` (section 6.4)
 - `HubMarket`: the selected hub, mounted with the hub id as key so a trip being built belongs to
   its hub. It holds the trip builder's reducer and the commodity whose chart is shown
 - `CommodityTable`: per commodity, the bid and ask estimates, the price range the hub can ever
@@ -809,6 +839,7 @@ graph LR
     A[MapPage] --> B[mapEntities from useStation]
     A --> C[withMapEntityRenderer]
     C --> D[station renderer]
+    C --> D2[hub renderer]
     C --> E[asteroid renderer]
     A --> F[drawEntity in mapCanvas.ts]
     A --> G[AbstractPanel]
@@ -1072,6 +1103,10 @@ Typed test doubles live in `src/test/fixtures/`:
   `apiResponses.ts`; `buildPricedHubCommodity` prices a commodity with the domain, as the API
   does. `marketApi.ts` (`stubMarketApi(handlers)`) stubs `fetch` with every route of the market
   page, answering each with its fixture unless a test gives a handler, and records the requests.
+- `mapPanelContext.ts` builds a loaded market snapshot and feed from those fixtures
+  (`buildMarketSnapshot`, `buildMarketFeed` with a `refresh` spy) and the context of a map panel
+  (`buildMapPanelContext`), for the map panels and `AbstractPanel`, which take the market feed as a
+  prop instead of polling it.
 
 `src/test/fixtures/canvasViewport.ts` (`stubCanvasViewport(size)`) gives elements a fixed size and
 installs a `ResizeObserver` the test can trigger, for camera and hit-testing tests.
@@ -1079,7 +1114,7 @@ installs a `ResizeObserver` the test can trigger, for camera and hit-testing tes
 Typical tests include:
 
 - Route/auth flow behavior (`App.test.tsx`)
-- Map canvas utility behavior (`mapCanvas.test.ts`, `scanArea.test.ts`)
+- Map canvas utility behavior (`mapCanvas.test.ts`, `scanArea.test.ts`, `freighterTrips.test.ts`)
 - Panel rendering contracts (map and station panel tests)
 - Station interaction behavior (`StationHomePage.test.tsx`)
 
@@ -1107,7 +1142,8 @@ Typical tests include:
 1. Extend `MapElement` and related types in `types/app.ts`.
 2. Add renderer entry in `pages/map/panels/entityRenderers.tsx`, and a case for the new type in
    `withMapEntityRenderer` (the compiler flags the missing case).
-3. Ensure `MapPage` receives entity data from `useStationState` and API parsing.
+3. Ensure `MapPage` receives entity data from `useStationState` and API parsing, and add the
+   type to `toMapElements` and `selectionOnMap` (`features/station/mapElements.ts`).
 
 ## 17. Quick Glossary
 

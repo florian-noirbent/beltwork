@@ -4689,6 +4689,24 @@ the harness also reports how fast the money supply grows.
   `HubPanel.tsx`, `gameconfig/game_assets.json`.
 - **Acceptance:** Route test: the map contains every configured hub. Component tests for the panel
   with and without a Trade Dock. `docs/route.md` and `docs/web_architecture.md` updated.
+- **As built:** `GET /v1/map` gains `hubs`, the id, name, operator and position of every hub of
+  `gameconfig/hubs.json` in the order of the file (`mapHubSchema`), cut by the `bbox` like the
+  stations and asteroids. The reader `readMapHubs` takes them from the game config, so the map
+  still costs three queries; stocks and prices stay in `GET /v1/hubs`. The contracts package also
+  exports the `HubOperator` type. On the web, the map snapshot and the map elements gain the hubs
+  (`features/station/mapElements.ts` derives the elements and keeps a selection across reloads for
+  every element type), the hub renderer draws a hub with the icon of its operator
+  (`hubs/hub_mars.png`, `hubs/hub_moon.png`, two new entries of `game_assets.json` whose PNGs are
+  not generated yet, so the map draws a disk in the operator's colour), and `HubPanel.tsx` shows
+  the operator, the distance, the round trip of a freighter (two legs), the commodities with their
+  bid and ask estimates and a link to `/market?hub=<id>`, or, without a built Trade Dock, a line
+  that says a trip needs one and a link that only opens the hub's market. The map page reads
+  `useMarketFeed` once and gives it to the panels through `MapPanelContext.market`. Freighters on
+  a trip to a hub are drawn like rigs, as a violet dot on a dashed line, positioned from the trip's
+  times with a clock that runs while a trip to a hub is not completed
+  (`pages/map/render/freighterTrips.ts`; the rigs and the freighters share `drawCraftOnRoute`). A
+  delivery trip to the Aldrin Cycler is left to `P7-11`. `docs/route.md`, `docs/architecture.md`,
+  `docs/web_architecture.md` and `gameconfig/README.md` describe it.
 - **Depends on:** P6-12, P5-05, P7-04 (the trip builder the panel links to). **Lane:** B.
 
 ### P7-10 Contracts page
