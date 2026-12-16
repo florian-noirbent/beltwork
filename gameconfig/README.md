@@ -605,7 +605,9 @@ bought and sold at Mars only.
 - **Elasticity and spread** are unchanged: 1 (0.7 for the Moon's water) and 0.1 (0.15 for the
   advanced components). With the commission, selling a unit and buying it back loses 12 to 20
   percent, so hauling between the hubs pays only across a real price gap. At the seed stocks one
-  such gap exists, water from the Moon to Mars, and about a dozen full freighters close it.
+  such gap is wide, water from the Moon to Mars, and about a dozen full freighters close it.
+  Coolant cells from the Moon to Mars leave at most 3 percent from level 4 of the Trade Dock on,
+  and a tenth of one freighter closes that.
 - **Hubs and contracts.** At its seed stock no hub sells a contract resource for less than the
   seed reward of its contract (the Moon asks 7,202.5 credits for a rig kit against 7,200), so a
   hub is no source of deliveries while a reward is at its seed or below. When a reward rises
@@ -906,7 +908,7 @@ that a config which misses it fails, most of them with the values of before the 
 
 | Target                                                                                                                                                              | Figure with these files                                                                                                      |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| The outputs of one cycle of every blueprint are worth 1.3 to 2.2 times its inputs at reference values (`RECIPE_VALUE_RATIO`).                                       | 1.37 (rig kits) to 2.1 (Emergency Coolant Pack). Before the pass rig kits and station parts were at 0.55 and 0.51.           |
+| The outputs of one cycle of every blueprint are worth 1.3 to 2.2 times its inputs at reference values (`RECIPE_VALUE_RATIO`).                                       | 1.37 (rig kits) to 2.1 (Emergency Coolant Pack). Before the pass rig kits and station parts were at 0.5 and 0.51.            |
 | At its lowest reward a contract pays less than the inputs of a unit, and at its seed more. The seed is the reference value.                                         | Rig kits: 3,600, 5,250 and 7,200 credits. Station parts: 4,500, 6,400 and 9,000.                                             |
 | One full freighter moves the spot price of any commodity at its target stock by at most a fifth (`MAX_PRICE_MOVE_PER_FREIGHTER`).                                   | 0.9 to 18.1 percent. Before the pass one freighter bought a hub's whole stock of an advanced component.                      |
 | Every base price of a hub is 0.8 to 1.4 times the reference value of its resource (`HUB_BASE_PRICE_RATIO`).                                                         | 0.8 (the Moon's water) to 1.4 (Mars's water).                                                                                |

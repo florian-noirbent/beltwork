@@ -4769,8 +4769,8 @@ the harness also reports how fast the money supply grows.
   The starting kit, the grant, the map, the rig, the freighter, the storage and the compositions of
   the asteroids are unchanged. The economy targets are a new scenario,
   `packages/domain/test/scenarios/balance.test.ts` with its tools in `balance.ts`: each target is a
-  named constant with a test that the values meet it and a test that the values of before the pass
-  miss it. The first-hour budget of the Trade Dock moved from 25 to 22 minutes, and the water
+  named constant with a test that the values meet it and a test that a config which misses it
+  fails, most of them with the values of before the pass. The first-hour budget of the Trade Dock moved from 25 to 22 minutes, and the water
   targets of `constraints.test.ts` and `offline-week.test.ts` from 3 to 8 hours per rig load.
   Beyond the files listed, the config tests of `packages/game-config` and the API tests that pin
   values of the config (the worked examples of ADR-0006, ADR-0007 and ADR-0009 on the real config,
