@@ -1,5 +1,10 @@
 import { STATION_SLOT_COUNT } from '@beltwork/contracts'
-import { stationRulesFromCatalog, type StationRules } from '@beltwork/domain'
+import {
+  scannerRulesFromCatalog,
+  stationRulesFromCatalog,
+  type ScannerRules,
+  type StationRules,
+} from '@beltwork/domain'
 import { GAME_CONFIG_FILES, GameConfigError, type GameCatalog } from '@beltwork/game-config'
 import { defaultGameConfigDir, loadGameCatalog } from '@beltwork/game-config/loader'
 import { miningDockRigConfig, type MiningDockRigConfig } from './services/mining-config.service.js'
@@ -15,6 +20,8 @@ export type ApiGameConfig = {
   miningDockRig: MiningDockRigConfig
   /** The game config that the station simulation reads (`stationRulesFromCatalog`). */
   stationRules: StationRules
+  /** The scanner buildings and their range scaling (`scannerRulesFromCatalog`, decision D18). */
+  scannerRules: ScannerRules
 }
 
 /**
@@ -45,7 +52,7 @@ export function assertStartupBuildingSlots(catalog: GameCatalog): void {
 /**
  * Builds the game config of the API from a validated catalog: checks that the startup buildings
  * fit the station's slots, reads the settings the API looks up by name and builds the station
- * rules, so that a config without them fails here instead of on first use.
+ * and scanner rules, so that a config without them fails here instead of on first use.
  *
  * @param catalog Validated game catalog.
  * @returns The catalog, the settings read from it and the station rules.
@@ -59,6 +66,7 @@ export function apiGameConfigFromCatalog(catalog: GameCatalog): ApiGameConfig {
     catalog,
     miningDockRig,
     stationRules: stationRulesFromCatalog(catalog),
+    scannerRules: scannerRulesFromCatalog(catalog),
   }
 }
 

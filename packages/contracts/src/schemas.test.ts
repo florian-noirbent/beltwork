@@ -442,12 +442,13 @@ describe('response schemas', () => {
       world_bounds: { min_x: 0, max_x: 10_000, min_y: 0, max_y: 10_000 },
       stations: [{ id: stationSnapshot.id, x: 1, y: 2, name: 'Pilot' }],
       asteroids: [
-        { id: stationSnapshot.id, x: 3, y: 4, is_scanned: false },
+        { id: stationSnapshot.id, x: 3, y: 4, is_scanned: false, in_scan_range: true },
         {
           id: '1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d',
           x: 5,
           y: 6,
           is_scanned: true,
+          in_scan_range: false,
           name: 'Metal-Rich Fragment',
           yield_multiplier: 1.15,
           composition: { metals: 0.7, water: 0.3 },
@@ -456,14 +457,44 @@ describe('response schemas', () => {
           scanned_at: '2026-12-13T10:00:00.000Z',
         },
       ],
+      scan_area: { x: 1, y: 2, range_units: 1200 },
     }
     expect(mapSnapshotResponseSchema.parse(map)).toEqual(map)
 
     const unscannedWithDetails = {
       ...map,
-      asteroids: [{ id: stationSnapshot.id, x: 3, y: 4, is_scanned: false, name: 'Leak' }],
+      asteroids: [
+        {
+          id: stationSnapshot.id,
+          x: 3,
+          y: 4,
+          is_scanned: false,
+          in_scan_range: true,
+          name: 'Leak',
+        },
+      ],
     }
     expect(mapSnapshotResponseSchema.safeParse(unscannedWithDetails).success).toBe(false)
+  })
+
+  it('takes a null scan area, and refuses a scan range that is not above 0', () => {
+    const map: MapSnapshotResponse = {
+      world_bounds: { min_x: 0, max_x: 10_000, min_y: 0, max_y: 10_000 },
+      stations: [],
+      asteroids: [{ id: stationSnapshot.id, x: 3, y: 4, is_scanned: false, in_scan_range: false }],
+      scan_area: null,
+    }
+    expect(mapSnapshotResponseSchema.parse(map)).toEqual(map)
+    expect(
+      mapSnapshotResponseSchema.safeParse({ ...map, scan_area: { x: 0, y: 0, range_units: 0 } })
+        .success,
+    ).toBe(false)
+    expect(
+      mapSnapshotResponseSchema.safeParse({
+        ...map,
+        asteroids: [{ ...map.asteroids[0], in_scan_range: undefined }],
+      }).success,
+    ).toBe(false)
   })
 
   it('accepts both session bootstrap variants', () => {

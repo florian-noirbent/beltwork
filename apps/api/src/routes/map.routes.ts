@@ -1,6 +1,5 @@
 import { apiRoutes } from '@beltwork/contracts'
 import type { FastifyInstance } from 'fastify'
-import { ApiError } from '../errors/api-error.js'
 import { registerContractRoute, type ContractRouteHandler } from '../http/contract-route.js'
 import { requireSession } from '../http/session.js'
 import { getMapSnapshot, scanAsteroidForPlayer } from '../services/map.service.js'
@@ -21,11 +20,7 @@ export function registerMapRoutes(app: FastifyInstance, services: AppServices): 
     typeof routes.scanAsteroid,
     ResolvedAuthSession
   > = async (_request, _reply, { auth, params }) => {
-    const scan = await scanAsteroidForPlayer(services, auth.playerId, params.id)
-    if (!scan) {
-      throw new ApiError('asteroid_not_found')
-    }
-    return scan
+    return scanAsteroidForPlayer(services, auth.playerId, params.id)
   }
 
   const session = requireSession(services)
