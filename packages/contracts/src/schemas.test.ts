@@ -118,6 +118,7 @@ const stationSnapshot: StationSnapshotResponse = {
       mining_rate_units_per_min: 75.21,
     },
   ],
+  next_change_at: '2026-12-13T10:05:00.000Z',
 }
 
 describe('startProductionRequestSchema', () => {
@@ -417,6 +418,16 @@ describe('response schemas', () => {
     expect(withRates(0, 60)).toBe(false)
     expect(withRates(65.4, 0)).toBe(false)
     expect(withRates(65.4, null)).toBe(false)
+  })
+
+  it('takes the next change as an instant, or null, and requires it', () => {
+    const withNextChange = (nextChangeAt: unknown) =>
+      stationSnapshotResponseSchema.safeParse({ ...stationSnapshot, next_change_at: nextChangeAt })
+        .success
+    expect(withNextChange(null)).toBe(true)
+    expect(withNextChange('2026-12-13T10:05:00.000Z')).toBe(true)
+    expect(withNextChange(1_765_620_300_000)).toBe(false)
+    expect(withNextChange(undefined)).toBe(false)
   })
 
   it('rejects keys the contract does not declare', () => {

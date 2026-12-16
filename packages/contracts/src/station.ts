@@ -207,6 +207,12 @@ export type ActiveMiningOperation = z.infer<typeof activeMiningOperationSchema>
  *   their level. A launch at an asteroid multiplies it by the asteroid's `yield_multiplier`
  *   (`GET /v1/map`) and stores the result on the operation (`mining_rate_units_per_min`). `null`
  *   without built docks.
+ * - `next_change_at` is the instant at which the station next changes by itself, without a command
+ *   (`nextChangeAt` of the domain): the end of a running factory cycle, the finish of a
+ *   construction or an upgrade, the end of a mining phase, the arrival or the return of a trade
+ *   trip, the instant a burned resource runs dry, or the instant burning brings an over-capacity
+ *   station to its capacity. What the snapshot shows goes stale then, so a client that shows it
+ *   asks for a new one at that instant. `null` when nothing will change without a command.
  */
 export const stationSnapshotResponseSchema = z.strictObject({
   id: entityIdSchema,
@@ -218,6 +224,7 @@ export const stationSnapshotResponseSchema = z.strictObject({
   mining_rig_capacity: countSchema,
   docks_mining_rate_units_per_min: z.number().positive().nullable(),
   active_mining_operations: z.array(activeMiningOperationSchema),
+  next_change_at: isoDateTimeSchema.nullable(),
 })
 
 export type StationSnapshotResponse = z.infer<typeof stationSnapshotResponseSchema>
