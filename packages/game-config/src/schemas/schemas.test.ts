@@ -439,6 +439,14 @@ describe('buildingsConfigSchema', () => {
     ])
   })
 
+  it('refuses a negative draw per rig', () => {
+    const file = realFile('buildings')
+    setAt(file, ['buildings', 6, 'power_rules', 'active_kw_per_rig'], -1)
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([
+      'buildings[6].power_rules.active_kw_per_rig: Too small: expected number to be >=0',
+    ])
+  })
+
   it('rejects an invalid rig', () => {
     const file = realFile('buildings')
     expect(getAt(file, ['buildings', 6, 'id'])).toBe('mining_docks')

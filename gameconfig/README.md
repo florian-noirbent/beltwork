@@ -57,7 +57,8 @@ Validation runs in two steps:
    - each building has at most one power role and the power keys of that role only (ADR-0007,
      section 11): a factory
      (a building that runs a blueprint) has `power_rules.active_kw_scale_per_level` and no
-     `active_kw`, the rig dock (a building with `operational_rules.rig`) has both, a generator (a
+     `active_kw`, the rig dock (a building with `operational_rules.rig`) has both and
+     `active_kw_per_rig` (roadmap item `P5-07`), a generator (a
      building that scales `power_generation_stat`) has neither, consumes something and has
      `operational_rules.dry_power_kw`, and any other building has neither and no `dry_power_kw`;
    - each building has the heat keys of its role only: a factory has
@@ -68,8 +69,9 @@ Validation runs in two steps:
    - while `station_constraints.launch_power_check` is true, the `dry_power_kw` of every generator
      is at least the largest essential demand that one rig away can cause (ADR-0007, section 10):
      the idle draw of every building that is not a factory or a rig dock, plus the active draw of
-     each rig dock at its `max_level` (at level 1 when its scale per level is below 1). With the
-     current config that is 64 045 W against 80 000 W. While the check is false, the bound is not
+     each rig dock with one rig away (`active_kw + active_kw_per_rig`) at its `max_level` (at
+     level 1 when its scale per level is below 1). With the current config that is 79 393 W
+     against 80 000 W. While the check is false, the bound is not
      checked;
    - the `max_level` of every factory is at most the largest level that the life support gate
      allows: the stat that `station_constraints.factory_gate_stat` names, at the maximum level of
@@ -193,7 +195,8 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
     station can build and for the next level of every building it has;
   - power: `power_rules`, with `idle_kw` (the draw of the building while it is idle, zero or more)
     on every building, `active_kw_scale_per_level` on the factories and the rig dock, and
-    `active_kw` on the rig dock only. Used by the power rules of the domain, as "Power, heat,
+    `active_kw` and `active_kw_per_rig` (the draw that each rig away adds, roadmap item `P5-07`)
+    on the rig dock only. Used by the power rules of the domain, as "Power, heat,
     water and storage" below lists;
   - heat: `heat_rules`, with `idle_hps` (the heat of the building while it is idle, zero or more)
     on every building, `active_hps_scale_per_level` on the factories, the rig dock and the
@@ -575,7 +578,10 @@ Water and power work in whole units too. Every built building with `consumes_per
 resource continuously, in millionths of a unit per millisecond (the rate per second times 1 000),
 and the part of a unit already burned is the inventory row's consumption remainder. The reactor
 generates its `power_generation_kw` at its level while it has water and its `dry_power_kw` once
-the water is gone. Draws are in whole watts. The power factor is
+the water is gone. While `n` rigs are away, at least one, the mining docks draw
+`(active_kw + n * active_kw_per_rig) * active_kw_scale_per_level ^ (level - 1)` kW (roadmap item
+`P5-07`, working value 6 kW per rig for `P7-12`), and their idle draw while no rig is away. Draws
+are in whole watts. The power factor is
 `min(1000, floor(1000 * generation / demand))` in thousandths.
 
 Heat works in whole thousandths of a heat unit per second. Every building makes its `idle_hps`,
@@ -597,6 +603,7 @@ speed.
 | Idle draw and idle heat                  | `power_rules.idle_kw` and `heat_rules.idle_hps` of every building                                                                                        | `P4-03`, `P4-04` |
 | Active draw and heat of a factory        | blueprint `base_power_kw` and `base_heat_hps`, times the factory's `active_kw_scale_per_level` and `active_hps_scale_per_level` to the power `level - 1` | `P4-03`, `P4-04` |
 | Active draw and heat of the mining docks | its `power_rules.active_kw` and `heat_rules.active_hps`, scaled the same way                                                                             | `P4-03`, `P4-04` |
+| Draw of each rig away                    | mining docks `power_rules.active_kw_per_rig`, scaled the same way (added by `P5-07`)                                                                     | `P5-07`          |
 | Heat of the reactor while it has water   | its `heat_rules.active_hps`, scaled the same way                                                                                                         | `P4-04`          |
 | Heat dissipation                         | the stat named by `station_constraints.heat_dissipation_stat`: radiators `level_scaling` stat `heat_dissipation_hps`                                     | `P4-04`          |
 | Efficiency floor                         | `station_constraints.efficiency_floor` (added by `P4-04`)                                                                                                | `P4-04`          |

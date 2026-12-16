@@ -135,15 +135,19 @@ the factors are whole thousandths that the UI shows as they are.
 
 **Demand** `D` is the sum over all buildings of their draw:
 
-| Building state     | Draw                                                                             |
-| ------------------ | -------------------------------------------------------------------------------- |
-| any building, idle | `power_rules.idle_kw`                                                            |
-| factory, active    | `base_power_kw` of the running blueprint `* active_kw_scale_per_level ^ (L - 1)` |
-| rig dock, active   | `power_rules.active_kw * active_kw_scale_per_level ^ (L - 1)`                    |
-| generator, active  | `power_rules.idle_kw` (a generator has no active draw)                           |
+| Building state     | Draw                                                                                    |
+| ------------------ | --------------------------------------------------------------------------------------- |
+| any building, idle | `power_rules.idle_kw`                                                                   |
+| factory, active    | `base_power_kw` of the running blueprint `* active_kw_scale_per_level ^ (L - 1)`        |
+| rig dock, active   | `(power_rules.active_kw + n * active_kw_per_rig) * active_kw_scale_per_level ^ (L - 1)` |
+| generator, active  | `power_rules.idle_kw` (a generator has no active draw)                                  |
 
-`L` is the building's level. An active draw replaces the idle draw. It is not added to it. `P5-07`
-adds one more term: each rig that is away draws its own power.
+`L` is the building's level and `n` the number of the station's rigs that are away, at least 1
+while the rig dock is active. An active draw replaces the idle draw. It is not added to it.
+Amended on 2026-12-16, as roadmap item `P5-07` built it: each rig that is away draws its own power,
+the rig dock's new key `power_rules.active_kw_per_rig` (working value 6 kW), scaled by the dock's
+level like its own draw. The sum is computed in kW and rounded to whole watts once. Before `P5-07`
+the draw was `active_kw * active_kw_scale_per_level ^ (L - 1)` whatever the number of rigs.
 
 The **power factor**, in thousandths, is
 
@@ -355,17 +359,22 @@ Config guarantees that power never keeps a dry station from launching one rig (t
 section 8 still applies): `P4-03` adds a cross-file check, applied while `launch_power_check` is
 true, that `dry_power_kw` is at least the largest essential demand that one rig away can cause, which is
 the sum of `idle_kw` of every non-factory building except the rig dock, plus the rig dock's active
-draw at its maximum level, plus (from `P5-07`) one rig's draw at that level. With the current config
-that is `2 + 6 + 4 + 3 + 3 + 0 = 18` kW of idle draw (storage, life support, scanner, radiators,
-Trade Dock, reactor) plus `18 * 1.11^9 = 46.045` kW, so 64 045 W, and a baseline of at least that.
-The Trade Dock (`P6-07`) raised it from 61 045 W.
+draw with one rig away at the level at which it draws most (its maximum level, or level 1 when its
+scale per level is below 1), which since `P5-07` includes the rig's `active_kw_per_rig`. With the
+current config that is `2 + 6 + 4 + 3 + 3 + 0 = 18` kW of idle draw (storage, life support,
+scanner, radiators, Trade Dock, reactor) plus `(18 + 6) * 1.11^9 = 61.393` kW, so 79 393 W against
+the baseline of 80 000 W. The Trade Dock (`P6-07`) raised it from 61 045 W to 64 045 W, and the
+draw per rig (`P5-07`) to 79 393 W.
 
-Until `P5-07` the rig dock's draw does not depend on the number of rigs, so the check never refuses
+Until `P5-07` the rig dock's draw did not depend on the number of rigs, so the check never refused
 a launch of a station with a built reactor, with water or without. A station without a reactor
 generates nothing, so the check refuses its launches; the starter station of D14 (`P2-07`) has a
 reactor, so a new player can launch at once (before `P2-07` they had to build one first, as they
-built storage). From `P5-07` it can refuse a second rig to a dry station, or more
-rigs than a small reactor carries. It never stops a rig that is away.
+built storage). Since `P5-07` it can refuse a second rig to a dry station, or more rigs than a small
+reactor carries: with the current config a dry station whose docks are at level 10 needs
+`18 + (18 + 2 * 6) * 1.11^9 = 94.741` kW for a second rig, above the 80 kW baseline, so the second
+launch is refused, while docks at level 3 need `18 + 30 * 1.11^2 = 54.963` kW and launch both of
+their rigs. It never stops a rig that is away.
 
 While `launch_power_check` is false, power refuses no launch and the baseline bound is not checked.
 A dry station can then launch any number of rigs, and the reactor baseline has no effect on play
@@ -392,6 +401,7 @@ which also makes the schema refuse them. After Phase 4 no power or heat key in c
 | Idle draw of every building             | `power_rules.idle_kw`                                                                           | `P4-03`          |
 | Active draw of a factory                | blueprint `base_power_kw`, scaled by the factory's `power_rules.active_kw_scale_per_level`      | `P4-03`          |
 | Active draw of the rig dock             | mining docks `power_rules.active_kw`, scaled by its `active_kw_scale_per_level`                 | `P4-03`          |
+| Draw of each rig away                   | new mining docks `power_rules.active_kw_per_rig`, working value 6, scaled the same way          | `P5-07`          |
 | Idle heat of every building             | `heat_rules.idle_hps`                                                                           | `P4-04`          |
 | Active heat of a factory                | blueprint `base_heat_hps`, scaled by the factory's `heat_rules.active_hps_scale_per_level`      | `P4-04`          |
 | Active heat of the rig dock and reactor | their `heat_rules.active_hps`, scaled by their `active_hps_scale_per_level`                     | `P4-04`          |
@@ -428,8 +438,9 @@ The other power and heat keys:
 So `power_rules.active_kw`, `active_kw_scale_per_level`, `heat_rules.active_hps` and
 `active_hps_scale_per_level` become optional in the schema, and every idle and active value must be
 zero or more. `P4-03` and `P4-04` add a cross-file check per role: a factory has both scales and no
-active value, the rig dock has active values and scales, a generator has `active_hps` with its
-scale and no power active key, and every other building has none of them.
+active value, the rig dock has active values and scales (and, since `P5-07`, `active_kw_per_rig`),
+a generator has `active_hps` with its scale and no power active key, and every other building has
+none of them.
 
 The storage numbers: `inventory_capacity_m3` and `base_volume_m3` are used (`P4-02`), and
 `resources.json` `inventory_model` is deleted by `P4-02`, because this record fixes volume as the
@@ -505,6 +516,16 @@ An idle figure does not depend on the level:
   `R = round(3 600 * 1.18^9) = 15 968`, so the heat factor is `floor(15 968 000 / 18 099) = 882`.
 - The station factor is `min(636, 882) = 636`, and the slowdown reason is `low_power`. A reactor at
   level 3 generates `round(120 000 * 1.28^2) = 196 608` W, which covers the demand.
+
+These figures are those of the record's date. Since `P5-07` the rig away draws
+`active_kw_per_rig` too (section 4), with the working value 6 kW. Rows b and c then draw
+`49 000 + 6 000 = 55 000` W, which 120 000 W still cover, so their factors do not change. In row g
+the docks draw `round((18 + 6) * 1.11^9 * 1000) = 61 393` W, so `D` is 203 954 W, the power factor
+`floor(1000 * 120 000 / 203 954) = 588` and the station factor 588; a reactor at level 3 no longer
+covers that demand, and one at level 4, `round(120 000 * 1.28^3) = 251 658` W, does. The API tests
+on the repository config (`apps/api/src/game-config-power.test.ts` and
+`game-config-heat.test.ts`) check these current figures, and the domain tests keep the figures of
+the record with no draw per rig.
 
 **Example 2: water runs out and comes back, with a split.**
 

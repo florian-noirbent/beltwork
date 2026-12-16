@@ -717,9 +717,11 @@ section 8): its inventory takes more room than its storage building holds, and a
 storage has no room at all. Last, while `station_constraints.launch_power_check` is true in
 `buildings.json`, it checks that the settled station generates at least the power that its
 buildings other than the factories would draw with the new rig away (`409 insufficient_power`,
-ADR-0007, section 10). A reactor generates power while it has water and a lower baseline once it
-is dry, and config keeps that baseline above the draw of those buildings with one rig away, so
-today the check refuses only the launch of a station without a built reactor. The asteroid checks come before the capacity, so an asteroid that can give no haul is
+ADR-0007, section 10). The docks draw more for each rig away, the new one included (roadmap item
+`P5-07`). A reactor generates power while it has water and a lower baseline once it is dry, and
+config keeps that baseline above the draw of those buildings with one rig away, so the check
+refuses the first rig only to a station without a built reactor. It can refuse a dry station a
+further rig: with the current config, a second rig of docks at level 10. The asteroid checks come before the capacity, so an asteroid that can give no haul is
 reported as such whatever the station holds. A rig that is already out is never stopped by the
 capacity or by power, and its cargo arrives in full. The launch reserves its haul on the
 asteroid, `min(rig cargo, units left)`, and the asteroid's units drop at once

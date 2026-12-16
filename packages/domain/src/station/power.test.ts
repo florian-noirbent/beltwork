@@ -145,7 +145,7 @@ describe('power factor of example 1 of ADR-0007', () => {
 
     expect(
       buildings.map((building) =>
-        buildingDrawW(building, rules, isBuildingActive(building, state, rules, 1)),
+        buildingDrawW(building, rules, isBuildingActive(building, state, rules, 1), 1),
       ),
     ).toEqual([0, 2_000, 6_000, 4_000, 46_045, 3_000, 49_915, 77_646])
     const balance = stationPowerBalance(state, rules)
@@ -163,12 +163,13 @@ describe('power factor of example 1 of ADR-0007', () => {
 
 describe('buildingDrawW and buildingGenerationW', () => {
   it('draws the idle draw while a factory has no running cycle', () => {
-    expect(buildingDrawW(factoryBuilding('refinery', 7, 3, null), rules, false)).toBe(5_000)
+    expect(buildingDrawW(factoryBuilding('refinery', 7, 3, null), rules, false, 0)).toBe(5_000)
     expect(
       buildingDrawW(
         factoryBuilding('refinery', 7, 3, pendingJob('refine_metal_plates')),
         rules,
         false,
+        0,
       ),
     ).toBe(5_000)
   })
@@ -179,8 +180,8 @@ describe('buildingDrawW and buildingGenerationW', () => {
       level: 0,
       upgrade: { startedAt: 0, finishAt: 1 },
     }
-    expect(buildingDrawW(constructing, rules, true)).toBe(0)
-    expect(buildingDrawW(stationBuilding('trade_dock', 9), rules, false)).toBe(0)
+    expect(buildingDrawW(constructing, rules, true, 1)).toBe(0)
+    expect(buildingDrawW(stationBuilding('trade_dock', 9), rules, false, 0)).toBe(0)
   })
 
   it('generates the stat at the level while supplied, the baseline while dry, nothing unbuilt', () => {
@@ -194,10 +195,69 @@ describe('buildingDrawW and buildingGenerationW', () => {
 
   it('draws the blueprint of an active factory, and refuses an active factory without a job', () => {
     const refinery = factoryBuilding('refinery', 7, 1, pendingJob('refine_metal_plates'))
-    expect(buildingDrawW(refinery, rules, true)).toBe(16_000)
-    expect(() => buildingDrawW(factoryBuilding('refinery', 7, 1, null), rules, true)).toThrow(
+    expect(buildingDrawW(refinery, rules, true, 0)).toBe(16_000)
+    expect(() => buildingDrawW(factoryBuilding('refinery', 7, 1, null), rules, true, 0)).toThrow(
       /has no job/,
     )
+  })
+})
+
+/**
+ * The test rules with the docks' draw per rig of the working config of roadmap item `P5-07`, 6 kW,
+ * and a launch check that is on or off.
+ */
+function rulesWithRigDraw(launchPowerCheck = true): StationRules {
+  return {
+    ...rules,
+    power: {
+      launchPowerCheck,
+      buildings: new Map([
+        ...rules.power.buildings,
+        [
+          'mining_docks',
+          {
+            idleKw: 4,
+            role: { kind: 'rig_dock', activeKw: 18, activeKwPerRig: 6, activeScalePerLevel: 1.11 },
+          },
+        ],
+      ]),
+    },
+  }
+}
+
+describe('the draw of each rig away (P5-07)', () => {
+  const withRigs = rulesWithRigDraw()
+
+  it.each([
+    { level: 1, rigsAway: 0, drawW: 4_000 },
+    { level: 1, rigsAway: 1, drawW: 24_000 },
+    { level: 1, rigsAway: 2, drawW: 30_000 },
+    // (18 + 2 * 6) * 1.11 ^ 2 = 36.963 kW, rounded once.
+    { level: 3, rigsAway: 2, drawW: 36_963 },
+    // (18 + 6) * 1.11 ^ 9 = 61.393 kW.
+    { level: 10, rigsAway: 1, drawW: 61_393 },
+  ])('draws $drawW W for docks at level $level with $rigsAway rigs away', (row) => {
+    const docks = stationBuilding('mining_docks', 5, row.level)
+    const state = station([docks], {}, row.rigsAway)
+    const active = isBuildingActive(docks, state, withRigs, row.rigsAway)
+    expect(buildingDrawW(docks, withRigs, active, row.rigsAway)).toBe(row.drawW)
+  })
+
+  it('adds the draw of each rig away to the station demand: 0, 1 and 2 rigs', () => {
+    const buildings = [
+      stationBuilding('fusion_reactor', 1),
+      storageBuilding(2),
+      stationBuilding('mining_docks', 5, 3),
+    ]
+    const demandW = (rigsAway: number) =>
+      stationPowerBalance(station(buildings, { water: 100 }, rigsAway), withRigs).demandW
+    expect([0, 1, 2].map(demandW)).toEqual([2_000 + 4_000, 2_000 + 29_570, 2_000 + 36_963])
+  })
+
+  it('reads no rig count for a building that is not a rig dock', () => {
+    const refinery = factoryBuilding('refinery', 7, 1, pendingJob('refine_metal_plates'))
+    expect(buildingDrawW(refinery, withRigs, true, 3)).toBe(16_000)
+    expect(buildingDrawW(storageBuilding(2), withRigs, false, 3)).toBe(2_000)
   })
 })
 
@@ -348,6 +408,39 @@ describe('isLaunchUnderpowered (D34, ADR-0007, section 10)', () => {
     }
     expect(isLaunchUnderpowered(station(essentials, { water: 1 }), weak)).toBe(false)
     expect(isLaunchUnderpowered(station(essentials, { water: 0 }), weak)).toBe(true)
+  })
+
+  describe('with a draw per rig (P5-07)', () => {
+    // Every essential building at level 1 but the docks, at level 10: 15 000 W of idle draw.
+    const dryAtLevel10 = (rigsAway: number) =>
+      station(
+        essentials.map((building) =>
+          building.buildingType === 'mining_docks' ? { ...building, level: 10 } : building,
+        ),
+        { water: 0 },
+        rigsAway,
+      )
+
+    it('counts the new rig and every rig away in the essential demand', () => {
+      expect(essentialDemandWithNewRigW(dryAtLevel10(0), rulesWithRigDraw())).toBe(15_000 + 61_393)
+      // (18 + 2 * 6) * 1.11 ^ 9 = 76.741 kW with the new rig.
+      expect(essentialDemandWithNewRigW(dryAtLevel10(1), rulesWithRigDraw())).toBe(15_000 + 76_741)
+    })
+
+    it('lets a dry station launch its first rig and refuses it a second', () => {
+      expect(isLaunchUnderpowered(dryAtLevel10(0), rulesWithRigDraw())).toBe(false)
+      expect(isLaunchUnderpowered(dryAtLevel10(1), rulesWithRigDraw())).toBe(true)
+    })
+
+    it('does not refuse the second rig while launch_power_check is false', () => {
+      expect(isLaunchUnderpowered(dryAtLevel10(1), rulesWithRigDraw(false))).toBe(false)
+    })
+
+    it('does not refuse the second rig of a supplied reactor', () => {
+      const supplied = { ...dryAtLevel10(1), inventory: quantityMap([['water', 100]]) }
+      expect(stationPowerBalance(supplied, rulesWithRigDraw()).generationW).toBe(120_000)
+      expect(isLaunchUnderpowered(supplied, rulesWithRigDraw())).toBe(false)
+    })
   })
 
   it('refuses nothing for power while launch_power_check is false', () => {

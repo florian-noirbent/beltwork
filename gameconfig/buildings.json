@@ -338,6 +338,7 @@
       "power_rules": {
         "idle_kw": 4,
         "active_kw": 18,
+        "active_kw_per_rig": 6,
         "active_kw_scale_per_level": 1.11
       },
       "heat_rules": {

@@ -21,8 +21,9 @@ export const WATTS_PER_KILOWATT = 1000
  *
  * - `factory`: a building that some blueprint runs in. While its job runs a cycle it is active and
  *   draws the blueprint's `base_power_kw` scaled by `activeScalePerLevel ^ (level - 1)`.
- * - `rig_dock`: a building with a mining rig. While a rig of the station is away it is active and
- *   draws `activeKw * activeScalePerLevel ^ (level - 1)`.
+ * - `rig_dock`: a building with a mining rig. While `n` of the station's rigs are away, at least
+ *   one, it is active and draws `(activeKw + n * activeKwPerRig) * activeScalePerLevel ^ (level - 1)`:
+ *   the dock's own draw plus the draw of each rig away (roadmap item `P5-07`).
  * - `generator`: a building that scales `station_constraints.power_generation_stat`. While it is
  *   supplied with what it consumes it generates that stat at its level, and otherwise its
  *   `dry_power_kw`, the baseline of D17. It draws its idle draw either way.
@@ -30,7 +31,13 @@ export const WATTS_PER_KILOWATT = 1000
  */
 export type BuildingPowerRole =
   | { readonly kind: 'factory'; readonly activeScalePerLevel: number }
-  | { readonly kind: 'rig_dock'; readonly activeKw: number; readonly activeScalePerLevel: number }
+  | {
+      readonly kind: 'rig_dock'
+      readonly activeKw: number
+      /** The draw that each rig away adds, in kW at level 1 (`power_rules.active_kw_per_rig`). */
+      readonly activeKwPerRig: number
+      readonly activeScalePerLevel: number
+    }
   | {
       readonly kind: 'generator'
       readonly generation: DeepReadonly<LevelScaling>
@@ -135,18 +142,22 @@ export function isBuildingActive(
 /**
  * The draw of one building in a state, in whole watts (ADR-0007, section 4). A building under
  * construction draws nothing. An active draw replaces the idle draw: an active factory draws the
- * `base_power_kw` of its job's blueprint scaled to its level, an active rig dock its scaled
- * `active_kw`, and a generator its idle draw in both states. A building whose upgrade is running
+ * `base_power_kw` of its job's blueprint scaled to its level, an active rig dock its `active_kw`
+ * plus `active_kw_per_rig` for each rig away (roadmap item `P5-07`), scaled to its level and
+ * rounded once, and a generator its idle draw in both states. A building whose upgrade is running
  * draws at its current level.
  *
  * @example
  * // A refinery at level 1 whose job runs Metal Plating (16 kW).
- * buildingDrawW(refinery, rules, true) // 16_000
- * buildingDrawW(refinery, rules, false) // 5_000
+ * buildingDrawW(refinery, rules, true, 0) // 16_000
+ * buildingDrawW(refinery, rules, false, 0) // 5_000
+ * // Mining docks at level 1 (18 kW, 6 kW per rig) with two rigs away.
+ * buildingDrawW(docks, rules, true, 2) // 30_000
  *
  * @param building A building of the station. An active factory must have a job.
  * @param rules The station rules.
  * @param active Whether the building is active (`isBuildingActive`).
+ * @param rigsAway The rigs of the station that are away, which only an active rig dock reads.
  * @returns Whole watts.
  * @throws DomainError `invalid_station_state` when the job's blueprint is one the rules do not run
  *   in the building (see `removeUnrunnableFactoryJobs`).
@@ -156,6 +167,7 @@ export function buildingDrawW(
   building: StationBuildingState,
   rules: StationRules,
   active: boolean,
+  rigsAway: number,
 ): number {
   const power = rules.power.buildings.get(building.buildingType)
   if (building.level < 1 || power === undefined) {
@@ -169,7 +181,8 @@ export function buildingDrawW(
     )
   }
   if (active && role.kind === 'rig_dock') {
-    return wholeWatts(scaledToLevel(role.activeKw, role.activeScalePerLevel, building.level))
+    const activeKw = role.activeKw + rigsAway * role.activeKwPerRig
+    return wholeWatts(scaledToLevel(activeKw, role.activeScalePerLevel, building.level))
   }
   return wholeWatts(power.idleKw)
 }
@@ -230,7 +243,7 @@ export function stationPowerBalance(station: StationState, rules: StationRules):
   for (const building of station.buildings) {
     const active = isBuildingActive(building, station, rules, rigsAway)
     generationW += buildingGenerationW(building, rules, active)
-    demandW += buildingDrawW(building, rules, active)
+    demandW += buildingDrawW(building, rules, active, rigsAway)
   }
   return { generationW, demandW }
 }
@@ -251,8 +264,8 @@ export function powerPermille(balance: PowerBalance): number {
 
 /**
  * The essential demand of a station with one more rig away (ADR-0007, section 10): the draw of
- * every building that is not a factory, with the rig dock active. It is what a mining launch adds
- * its rig to.
+ * every building that is not a factory, with the rig dock active and drawing for every rig away,
+ * the new one included (roadmap item `P5-07`). It is what a mining launch adds its rig to.
  *
  * @param station The station.
  * @param rules The station rules.
@@ -267,6 +280,7 @@ export function essentialDemandWithNewRigW(station: StationState, rules: Station
         building,
         rules,
         isBuildingActive(building, station, rules, rigsAway),
+        rigsAway,
       )
     }
   }
@@ -280,12 +294,14 @@ export function essentialDemandWithNewRigW(station: StationState, rules: Station
  *
  * Config keeps the dry baseline of a generator above the largest essential demand that one rig away
  * can cause, so a station with a built generator can always launch its first rig, with water or
- * without. A station without a generator generates nothing and launches no rig while the check is
- * on.
+ * without. Each rig away draws power (roadmap item `P5-07`), so a dry station may be refused a
+ * further rig. A station without a generator generates nothing and launches no rig while the check
+ * is on.
  *
  * @example
- * // A dry reactor (80 kW), storage, scanner, life support, radiators and docks at level 1.
- * isLaunchUnderpowered(station, rules) // false: 80 000 W against 33 000 W
+ * // A dry reactor (80 kW), storage, scanner, life support, radiators and docks at level 1, with
+ * // 18 kW for the docks and 6 kW per rig.
+ * isLaunchUnderpowered(station, rules) // false: 80 000 W against 39 000 W
  *
  * @param station The station, settled to the instant of the launch.
  * @param rules The station rules.

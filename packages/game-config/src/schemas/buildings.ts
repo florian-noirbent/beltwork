@@ -113,13 +113,16 @@ export const statIncreaseCostSchema = z.strictObject({
  * - every building has `idle_kw`, the draw of its idle state;
  * - a factory (a building that runs blueprints) has `active_kw_scale_per_level`, which scales the
  *   `base_power_kw` of the running blueprint, and no `active_kw`;
- * - a rig dock (a building with `operational_rules.rig`) has both: it draws
- *   `active_kw * active_kw_scale_per_level ^ (level - 1)` while a rig is away;
- * - a generator and every other building have neither.
+ * - a rig dock (a building with `operational_rules.rig`) has both and `active_kw_per_rig` (roadmap
+ *   item `P5-07`): while `n` of the station's rigs are away, at least one, it draws
+ *   `(active_kw + n * active_kw_per_rig) * active_kw_scale_per_level ^ (level - 1)`;
+ * - a generator and every other building have none of them.
  */
 export const powerRulesSchema = z.strictObject({
   idle_kw: nonNegativeNumberSchema,
   active_kw: nonNegativeNumberSchema.optional(),
+  /** The draw that each rig away adds to the active draw of a rig dock, in kW at level 1. */
+  active_kw_per_rig: nonNegativeNumberSchema.optional(),
   active_kw_scale_per_level: positiveNumberSchema.optional(),
 })
 
