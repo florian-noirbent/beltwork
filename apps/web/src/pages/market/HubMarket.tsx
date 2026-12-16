@@ -31,7 +31,7 @@ type HubMarketProps = {
  * One hub of the market page: its commodity table, the price chart of one commodity and the trip
  * builder. The page mounts it with the hub id as key, so a trip being built belongs to its hub. A
  * sale given by the sell shortcut is filled in with as much as the station holds, one freighter
- * carries and the hub buys.
+ * carries and the hub buys; when the hub does not buy the resource now, it says so.
  */
 export function HubMarket({
   hub,
@@ -77,6 +77,15 @@ export function HubMarket({
     [state.lines],
   )
   const canAddLines = tradeDock !== null && state.step.kind === 'editing'
+  /** The resource of the sell shortcut, when this hub does not buy it now. */
+  const refusedSaleResourceId =
+    tradeDock !== null &&
+    saleResourceId !== null &&
+    !hub.commodities.some(
+      (commodity) => commodity.resourceId === saleResourceId && commodity.maxSaleUnits > 0,
+    )
+      ? saleResourceId
+      : null
 
   return (
     <div className="grid min-w-0 gap-4">
@@ -107,6 +116,12 @@ export function HubMarket({
       </section>
       <section aria-label="Trip" className={stationSectionWrapperClassName}>
         <h2 className={stationSectionTitleClassName}>Trip to {hub.name}</h2>
+        {refusedSaleResourceId === null ? null : (
+          <p role="status" className="text-sm text-amber-200">
+            {hub.name} does not buy {catalog.resources.name(refusedSaleResourceId)} now. Choose
+            another hub to sell it.
+          </p>
+        )}
         <TripBuilder
           hub={hub}
           tradeDock={tradeDock}

@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { hubStateOf } from '../features/market/tripEstimate'
 import { MARKET_FEED_POLL_MS } from '../features/market/useMarketFeed'
 import { toMarketHub } from '../features/market/marketModels'
-import { StationContext } from '../features/station/stationContext'
+import { StationContext, type StationContextValue } from '../features/station/stationContext'
 import { requestErrorResponse, routeResponse } from '../test/fixtures/apiResponses'
 import { CatalogTestProvider } from '../test/fixtures/CatalogTestProvider'
 import { stubMarketApi } from '../test/fixtures/marketApi'
@@ -17,6 +17,7 @@ import {
   buildTradeTrip,
 } from '../test/fixtures/marketResponses'
 import { buildStationContextValue } from '../test/fixtures/stationContext'
+import { buildStationStatusRow } from '../test/fixtures/stationRows'
 import { buildWalletContextValue } from '../test/fixtures/walletContext'
 import { WalletContext } from '../features/wallet/walletContext'
 import { MarketPage } from './MarketPage'
@@ -25,8 +26,12 @@ import { formatCredits, formatUnitPrice } from './market/marketFormat'
 /** The test catalog's default tolerance: 20 thousandths (`buildCatalogResponse`). */
 const DEFAULT_TOLERANCE_PERMILLE = 20
 
-function renderMarket(path = '/market') {
-  const station = buildStationContextValue({ inventory: [{ resourceKey: 'water', amount: 200 }] })
+function renderMarket(path = '/market', stationOverrides: Partial<StationContextValue> = {}) {
+  const station = buildStationContextValue({
+    inventory: [{ resourceKey: 'water', amount: 200 }],
+    stationStatus: buildStationStatusRow(),
+    ...stationOverrides,
+  })
   const wallet = buildWalletContextValue()
   render(
     <MemoryRouter initialEntries={[path]}>
@@ -119,6 +124,41 @@ describe('MarketPage', () => {
     expect(within(sale).getByRole('spinbutton', { name: 'Quantity of Water Ice' })).toHaveValue(200)
   })
 
+  it('waits for the station inventory before it fills the sale of the sell shortcut', async () => {
+    stubMarketApi()
+    const view = (station: StationContextValue) => (
+      <MemoryRouter initialEntries={['/market?sell=water']}>
+        <StationContext.Provider value={station}>
+          <WalletContext.Provider value={buildWalletContextValue()}>
+            <CatalogTestProvider>
+              <MarketPage />
+            </CatalogTestProvider>
+          </WalletContext.Provider>
+        </StationContext.Provider>
+      </MemoryRouter>
+    )
+    // A direct load of the address: the market answers before the first station snapshot.
+    const { rerender } = render(
+      view(buildStationContextValue({ inventory: [], stationStatus: null })),
+    )
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(screen.getByText('Loading the market...')).toBeInTheDocument()
+
+    rerender(
+      view(
+        buildStationContextValue({
+          inventory: [{ resourceKey: 'water', amount: 200 }],
+          stationStatus: buildStationStatusRow(),
+        }),
+      ),
+    )
+
+    expect(await findHubMarket('Tranquility Relay')).toBeInTheDocument()
+    expect(screen.getByRole('spinbutton', { name: 'Quantity of Water Ice' })).toHaveValue(200)
+  })
+
   it('keeps the hub and the sale of the sell shortcut when a later poll moves the highest bid', async () => {
     vi.useFakeTimers()
     let relayWaterStock = 500
@@ -165,6 +205,20 @@ describe('MarketPage', () => {
 
     expect(await findHubMarket('Tranquility Relay')).toBeInTheDocument()
     expect(screen.queryByRole('listitem', { name: 'Sale of Metals' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'Trip' })).toHaveTextContent(
+      'Tranquility Relay does not buy Metals now. Choose another hub to sell it.',
+    )
+  })
+
+  it('opens the first hub and says so when no hub buys the resource of the sell shortcut', async () => {
+    stubMarketApi()
+    renderMarket('/market?sell=conductors')
+
+    expect(await findHubMarket('Ares Freight Depot')).toBeInTheDocument()
+    expect(screen.queryByRole('listitem', { name: 'Sale of Conductors' })).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Ares Freight Depot does not buy Conductors now.',
+    )
   })
 
   it('opens no sale from the sell shortcut without a Trade Dock', async () => {

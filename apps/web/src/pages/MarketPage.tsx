@@ -18,12 +18,13 @@ export const MARKET_HUB_PARAM = 'hub'
  * comes from `?hub=<id>`, so a link can open the builder of one hub; without one, or with an id no
  * hub has, the first hub is shown. With `?sell=<resourceId>` and no hub, the page opens the hub of
  * `hubForSale` and writes it to the URL, so that the hub stays open when a later poll or the
- * player's own sale moves the bids. The data comes from `useMarketFeed`, which polls while the
+ * player's own sale moves the bids; it waits for the station's inventory, which fills the sale
+ * line. The data comes from `useMarketFeed`, which polls while the
  * page is visible.
  */
 export function MarketPage() {
   const feed = useMarketFeed()
-  const { refreshStationSnapshot } = useStation()
+  const { refreshStationSnapshot, stationStatus, inventoryError } = useStation()
   const { refresh: refreshWallet } = useWallet()
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedHubId = searchParams.get(MARKET_HUB_PARAM)
@@ -47,10 +48,17 @@ export function MarketPage() {
     }
   }, [saleHubIdToPin, saleResourceId, setSearchParams])
 
-  if (feed.snapshot === null) {
+  /**
+   * The sell shortcut fills its sale line from the inventory when the hub opens, so on a direct
+   * load of its address the page waits for the first station snapshot (or its failure).
+   */
+  const awaitsInventory =
+    saleResourceId !== null && stationStatus === null && inventoryError === null
+
+  if (feed.snapshot === null || awaitsInventory) {
     return (
       <section aria-label="Market" className={stationSectionWrapperClassName}>
-        {feed.status === 'error' ? (
+        {feed.snapshot === null && feed.status === 'error' ? (
           <div role="alert" className="grid gap-2 text-sm text-rose-200">
             <p>The market could not be loaded.</p>
             <button

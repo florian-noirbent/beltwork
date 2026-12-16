@@ -4709,7 +4709,9 @@ the harness also reports how fast the money supply grows.
   `TripList` of the market page) and links to `/market`. The storage panel's "Sell" link opens
   `/market?sell=<resourceId>`, which opens the hub that bids the most for the resource with a sale
   line filled in (`features/market/sellShortcut.ts`) and writes that hub to the URL, so a later
-  poll that moves the highest bid does not change the hub. Following D22 and the API, the link shows only
+  poll that moves the highest bid does not change the hub; a hub that does not buy the resource
+  says so, and a direct load of the address waits for the station's inventory, which fills the
+  line. Following D22 and the API, the link shows only
   with a built Trade Dock (`features/station/tradeDock.ts`). Guests see all of it like any player.
   No construction panel shows credits (D8). `docs/web_architecture.md` (sections 3, 5, 6.4, 6.5,
   7.6, 7.7, 9.2, 9.6, 10, 11.2, 14 and 15), `docs/route.md`, `docs/architecture.md` and `AGENT.md`
