@@ -1,4 +1,4 @@
-import { systemClock } from './clock.js'
+import { createOffsetClock, systemClock, type Clock, type OffsetClock } from './clock.js'
 import { env } from './config.js'
 import { db, pool, type Database } from './db/client.js'
 import { createDatabaseReadinessCheck } from './db/readiness.js'
@@ -38,10 +38,32 @@ export function createStationPorts(
 }
 
 /**
+ * Picks the clock of the process. With `TEST_CLOCK_ENABLED` on, it is an `OffsetClock` over the
+ * base clock, returned twice: as the clock every service reads and as the handle of
+ * `POST /v1/test/clock/advance` (roadmap item `P8-04`). Otherwise it is the base clock, and there
+ * is no handle.
+ *
+ * @param testClockEnabled `TEST_CLOCK_ENABLED` of the environment.
+ * @param base The clock a test passed, or the system clock.
+ * @returns `clock` and `testClock` of `AppServices`.
+ */
+export function selectClock(
+  testClockEnabled: boolean,
+  base: Clock = systemClock,
+): { clock: Clock; testClock: OffsetClock | null } {
+  if (!testClockEnabled) {
+    return { clock: base, testClock: null }
+  }
+  const testClock = createOffsetClock(base)
+  return { clock: testClock, testClock }
+}
+
+/**
  * Builds the service container shared by routes and the domain event agent. The API process
  * builds it in `buildServerWithServices`, and the worker process (`worker.ts`) builds its own.
  *
- * Each call creates the metrics of its process (`createAppMetrics`), with a gauge of the shared
+ * The clock is the one `selectClock` picks: the API's routes and its in-process domain event
+ * agent share it, offset included. Each call creates the metrics of its process (`createAppMetrics`), with a gauge of the shared
  * pool's connections; a collector that fails is logged as `metrics_collector_failed`. The default
  * readiness check is `createDatabaseReadinessCheck` on the shared pool.
  *
@@ -53,7 +75,7 @@ export function createAppServices(options: BuildServerOptions, logger: AppLogger
   return {
     db,
     logger,
-    clock: options.clock ?? systemClock,
+    ...selectClock(env.TEST_CLOCK_ENABLED, options.clock),
     env,
     ...createStationPorts(db),
     idempotencyKeys: new DrizzleIdempotencyKeys(),

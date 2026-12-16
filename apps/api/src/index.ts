@@ -6,7 +6,9 @@ import { buildServerWithServices } from './server.js'
 
 /**
  * Boots the API server process: loads the game config, starts the domain event agent when
- * `RUN_WORKER_IN_PROCESS` is on, then listens on the configured port.
+ * `RUN_WORKER_IN_PROCESS` is on, then listens on the configured port. With `TEST_CLOCK_ENABLED`
+ * on it logs `test_clock_enabled` at boot, since `POST /v1/test/clock/advance` then moves its
+ * clock.
  *
  * An invalid game config stops the process before it listens, with every issue printed to
  * standard error. A database connection lost outside a query is logged and counted, and does not
@@ -21,6 +23,9 @@ async function start() {
 
   const { app: server, services } = buildServerWithServices(gameConfig)
   handlePoolErrors(pool, server.log, () => services.metrics.dbPoolClientErrors.inc({}))
+  if (services.testClock !== null) {
+    server.log.warn('test_clock_enabled')
+  }
   if (env.RUN_WORKER_IN_PROCESS) {
     const stopDomainEventsAgent = startDomainEventsAgent(services)
     server.addHook('onClose', () => stopDomainEventsAgent())
