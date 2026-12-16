@@ -32,8 +32,8 @@ export interface StationWakeSchedule<TTx> {
    * @param tx Transaction of the caller, holding the station lock: the station's event rows are
    *   covered by it, so the write waits for nobody.
    * @param stationId Station.
-   * @param dueAt Instant of the next change, in whole milliseconds since the Unix epoch, or
-   *   `null` when the station will not change without a command.
+   * @param dueAt The station's wake instant (`nextWakeAt` of the domain), in whole milliseconds
+   *   since the Unix epoch, or `null` when the station will not change without a command.
    */
   schedule(tx: TTx, stationId: string, dueAt: number | null): Promise<void>
 }

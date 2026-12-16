@@ -53,6 +53,11 @@ export type StationSnapshotContext = {
    * which the aggregate does not hold.
    */
   activeMiningOperations: readonly ActiveMiningOperation[]
+  /**
+   * The instant at which the station next changes without a command, as the settle computed it
+   * (`SettledStation.nextChangeAt`), or `null`.
+   */
+  nextChangeAt: number | null
 }
 
 /**
@@ -201,7 +206,8 @@ function toFactoryJobSnapshot(job: FactoryJob): StationFactoryJob {
  * built docks. Each buildable building carries the cost, duration and unmet prerequisites of its
  * construction. Whether the station holds a cost and whether its construction queue is free are
  * read from the
- * inventory and the building statuses of the same snapshot.
+ * inventory and the building statuses of the same snapshot. The snapshot ends with the instant of
+ * the station's next change, at which a client refreshes what it shows.
  *
  * @param state The station.
  * @param context The values the snapshot shows that are not part of the aggregate.
@@ -236,5 +242,7 @@ export function toStationSnapshot(
     buildable_buildings: context.buildableBuildings
       .filter((building) => !builtTypes.has(building.id))
       .map((building) => toBuildableBuilding(building, levels)),
+    next_change_at:
+      context.nextChangeAt === null ? null : new Date(context.nextChangeAt).toISOString(),
   }
 }

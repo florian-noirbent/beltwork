@@ -147,7 +147,7 @@ describe('starter station', () => {
   )
 
   it.runIf(runDbTests)(
-    'burns the water of the startup reactor from the creation instant and wakes when it is dry',
+    'burns the water of the startup reactor from the creation instant and refreshes when it is dry',
     async () => {
       const pilot = await startPilot()
       const reactor = repositoryGameConfig.catalog.buildingsById.get('fusion_reactor')
@@ -167,7 +167,12 @@ describe('starter station', () => {
       ).toEqual(['fusion_reactor'])
       const startingWater = waterOf(pilot.station)
 
-      // Creation schedules no wake event: the first read, at the creation instant, did.
+      // The snapshot of the first read, at the creation instant, names the dry instant as its next
+      // change. The burn is quiet (roadmap item P3-08): nothing outside the station sees the
+      // reactor run dry and it writes no journal entry, so the station has no wake row.
+      expect(pilot.station.next_change_at).toBe(
+        new Date(TEST_CLOCK_START.getTime() + (startingWater / waterPerSec) * 1000).toISOString(),
+      )
       const wakes = await db
         .select({ dueAt: domainEvents.dueAt })
         .from(domainEvents)
@@ -177,9 +182,7 @@ describe('starter station', () => {
             eq(domainEvents.eventType, STATION_WAKE_EVENT_TYPE),
           ),
         )
-      expect(wakes.map((wake) => wake.dueAt.getTime())).toEqual([
-        TEST_CLOCK_START.getTime() + (startingWater / waterPerSec) * 1000,
-      ])
+      expect(wakes).toEqual([])
 
       pilot.clock.advance(10 * 60_000)
 

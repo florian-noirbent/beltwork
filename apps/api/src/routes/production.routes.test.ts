@@ -452,17 +452,30 @@ describe('production routes', () => {
   )
 
   it.runIf(runDbTests)(
-    'moves the wake row to the end of the first cycle when a job starts',
+    'sends the end of the first cycle as the next change and moves the wake row to the block',
     async () => {
       await clearTestDatabase()
       const { app } = buildApp()
       const pilot = await refineryPilot(app)
+      const input = testGameConfig.stationRules.blueprints.get('refine_metal_plates')?.inputs[0]
+      if (!input) {
+        throw new Error('the test config has no refine_metal_plates blueprint with an input')
+      }
 
-      await startProduction(app, pilot, pilot.refineryId, {
+      const started = await startProduction(app, pilot, pilot.refineryId, {
         blueprint_id: 'refine_metal_plates',
         mode: 'continuous',
       })
+      const station = started.json<StationSnapshotResponse>()
 
+      // The first cycle took its inputs; what is left runs whole cycles after it, and the start
+      // pass at the end of the last of them blocks the job (roadmap item P3-08): the wake is due
+      // then, not at each cycle end, while the snapshot names the first cycle end.
+      const left =
+        station.inventory.find((line) => line.resource_key === input.resourceKey)?.amount ?? 0
+      const cycles = 1 + Math.floor(left / input.amount)
+      expect(cycles).toBeGreaterThan(1)
+      expect(station.next_change_at).toBe(new Date(START_MS + METAL_PLATING_MS).toISOString())
       const wakes = await db
         .select({ dueAt: domainEvents.dueAt })
         .from(domainEvents)
@@ -472,7 +485,7 @@ describe('production routes', () => {
             eq(domainEvents.eventType, STATION_WAKE_EVENT_TYPE),
           ),
         )
-      expect(wakes).toEqual([{ dueAt: new Date(START_MS + METAL_PLATING_MS) }])
+      expect(wakes).toEqual([{ dueAt: new Date(START_MS + cycles * METAL_PLATING_MS) }])
     },
   )
 

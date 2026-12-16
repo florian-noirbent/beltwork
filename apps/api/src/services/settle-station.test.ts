@@ -19,8 +19,10 @@ import { STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE } from './station.service.
 
 /**
  * Acceptance tests of settling on request (roadmap item P1-07b, ADR-0003): every read and command
- * settles the station, keeps one wake row at its next change, and a rejected command leaves
- * everything as it was. The worker never runs unless a test calls the processor itself.
+ * settles the station, keeps one wake row at its wake instant (`nextWakeAt`, roadmap item `P3-08`:
+ * the next change, unless the changes before it are seen by no one outside the station), and a
+ * rejected command leaves everything as it was. The worker never runs unless a test calls the
+ * processor itself.
  */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
@@ -41,7 +43,7 @@ type Game = {
   cookie: string
   stationId: string
   inject: (
-    method: 'GET' | 'POST' | 'PATCH',
+    method: 'GET' | 'POST' | 'PATCH' | 'PUT',
     url: string,
     payload?: Record<string, unknown>,
   ) => Promise<{ statusCode: number; json: () => unknown }>
@@ -555,6 +557,66 @@ describe('settle on request', () => {
           blocked_reason: 'missing_inputs',
           cycles_completed: 1,
         })
+      },
+    )
+
+    it.runIf(runDbTests)(
+      'keeps the wake row at the instant a continuous job runs out of inputs, an hour ahead',
+      async () => {
+        const game = await startGame()
+        const blueprint = testGameConfig.stationRules.blueprints.get('refine_metal_plates')
+        const [input] = blueprint?.inputs ?? []
+        if (!blueprint || !input || blueprint.inputs.length !== 1) {
+          throw new Error('the test config has no refine_metal_plates blueprint with one input')
+        }
+        // Storage gives the station the capacity for the outputs (ADR-0007, section 8). Nothing
+        // burns and nothing else changes, so every cycle has the duration of the first. Inputs
+        // for the first cycle only, for now.
+        await place(game, 'storage', 1)
+        const refineryId = await place(game, 'refinery', 5)
+        await setStationInventory(game.stationId, { [input.resourceKey]: input.amount })
+        const started = await game.inject('PUT', `/v1/station/buildings/${refineryId}/production`, {
+          blueprint_id: blueprint.id,
+          mode: 'continuous',
+        })
+        expect(started.statusCode).toBe(200)
+        const job = (started.json() as StationSnapshotResponse).buildings.find(
+          (building) => building.id === refineryId,
+        )?.factory_job
+        if (!job?.cycle_started_at || !job.cycle_finish_at) {
+          throw new Error('expected a running cycle')
+        }
+        const cycleMs = Date.parse(job.cycle_finish_at) - Date.parse(job.cycle_started_at)
+        expect(Date.parse(job.cycle_started_at)).toBe(T0)
+
+        // Inputs for the cycles after the first, so that the start pass blocks the job at the
+        // first cycle end at or after one hour.
+        const cycles = Math.ceil(3_600_000 / cycleMs)
+        await setStationInventory(game.stationId, {
+          [input.resourceKey]: (cycles - 1) * input.amount,
+        })
+        const station = await snapshot(game)
+
+        const blockedAt = new Date(T0 + cycles * cycleMs)
+        expect(station.next_change_at).toBe(new Date(T0 + cycleMs).toISOString())
+        expect((await wakeRows(game.stationId)).map((row) => row.due_at)).toEqual([blockedAt])
+
+        // The wake at that instant writes the block, and the job no longer changes.
+        game.clock.set(blockedAt)
+        const [wake] = await wakeRows(game.stationId)
+        if (!wake) {
+          throw new Error('expected a wake row')
+        }
+        expect(await processDueDomainEventById(game.services, wake.id)).toBe('processed')
+        expect(await jobRow(refineryId)).toEqual({
+          status: 'blocked',
+          blocked_reason: 'missing_inputs',
+          cycles_completed: cycles,
+        })
+        expect(
+          (await journal(game.stationId)).filter((entry) => entry.event_type.includes('blocked')),
+        ).toEqual([expect.objectContaining({ occurred_at: blockedAt })])
+        expect(await wakeRows(game.stationId)).toEqual([])
       },
     )
 

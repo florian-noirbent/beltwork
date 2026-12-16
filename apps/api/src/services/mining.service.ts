@@ -234,7 +234,8 @@ async function runMiningCommand(
       prepareCommand: command.prepareCommand,
       idempotency,
     },
-    async (tx, { state: station }) => {
+    async (tx, settled) => {
+      const station = settled.state
       const { operation, asteroidChange } = command.decided()
       if (asteroidChange !== null) {
         await saveAsteroidUnitsChange(
@@ -245,7 +246,7 @@ async function runMiningCommand(
           new Date(station.lastSimulatedAt),
         )
       }
-      return readStationSnapshot(services, tx, station)
+      return readStationSnapshot(services, tx, settled)
     },
   )
 

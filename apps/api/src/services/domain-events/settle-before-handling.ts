@@ -6,7 +6,8 @@ import type { StationDomainEventContext } from './types.js'
 /**
  * Settles the station of a station-scoped event at the event's `effectiveAt` (its `due_at`), in
  * the handler's transaction, which already holds the station lock: steps 1 to 5 of ADR-0003 with
- * no command. The station's wake row is moved to its next change in the same step.
+ * no command. The station's wake row is moved to its wake instant (`nextWakeAt`) in the same
+ * step.
  *
  * @param context Context of the station-scoped handler.
  */

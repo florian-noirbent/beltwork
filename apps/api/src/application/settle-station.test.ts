@@ -148,6 +148,7 @@ describe('settleStation', () => {
     expect(settled?.state.lastSimulatedAt).toBe(T0 + 90_000)
     expect(settled?.state.buildings[0]).toMatchObject({ level: 2, upgrade: null })
     expect(settled?.nextChangeAt).toBeNull()
+    expect(settled?.wakeAt).toBeNull()
     expect(store.station).toBe(settled?.state)
     expect(store.wakeAt).toBeNull()
     // Dated at the upgrade's finish, not at the settle instant.
@@ -225,6 +226,7 @@ describe('settleStation', () => {
     // The command saw the completed upgrade, and the wake follows the new one.
     expect(seen).toEqual([{ level: 2, at: T0 + 90_000 }])
     expect(settled?.nextChangeAt).toBe(T0 + 90_000 + UPGRADE_MS)
+    expect(settled?.wakeAt).toBe(T0 + 90_000 + UPGRADE_MS)
     expect(store.wakeAt).toBe(T0 + 90_000 + UPGRADE_MS)
     expect(store.journal).toHaveLength(1)
   })
@@ -410,6 +412,32 @@ describe('settleStation', () => {
       })
     })
 
+    it('keeps the wake row at the block of a continuous job, not at its next cycle end', async () => {
+      // Inputs for three more cycles: they end at the floor duration each, and the start pass at
+      // the end of the fourth cycle blocks the job.
+      const running = refineryStation(blueprint.id)
+      const store: Store = {
+        station: {
+          ...running,
+          inventory: new Map([[input.resourceKey, toQuantity(3 * input.amount)]]),
+        },
+        journal: [],
+        wakeAt: null,
+      }
+      const { deps } = inMemoryDeps(store)
+
+      const settled = await settleStation(
+        deps,
+        { calls: [] },
+        { stationId: 'station-1', effectiveAt: T0 + 1_000, trigger: 'read' },
+      )
+
+      const blockedAt = T0 + DURATION_MS + 3 * FLOOR_DURATION_MS
+      expect(settled?.nextChangeAt).toBe(T0 + DURATION_MS)
+      expect(settled?.wakeAt).toBe(blockedAt)
+      expect(store.wakeAt).toBe(blockedAt)
+    })
+
     it('runs the start pass after a command, so a job it placed is saved running', async () => {
       const store: Store = {
         station: refineryStation(blueprint.id),
@@ -454,7 +482,10 @@ describe('settleStation', () => {
       })
       expect(settled?.state.inventory.get(input.resourceKey)).toBe(0)
       expect(store.station).toBe(settled?.state)
+      // The batch of one cycle finishes at its end, a change the wake is due at.
       expect(settled?.nextChangeAt).toBe(T0 + 1_000 + FLOOR_DURATION_MS)
+      expect(settled?.wakeAt).toBe(T0 + 1_000 + FLOOR_DURATION_MS)
+      expect(store.wakeAt).toBe(T0 + 1_000 + FLOOR_DURATION_MS)
     })
 
     it('starts a blocked job at the instant a returning rig brings its inputs home', async () => {
@@ -523,7 +554,7 @@ describe('settleStation', () => {
           { calls: [] },
           { stationId: 'station-1', effectiveAt: dueAt, trigger: 'event' },
         )
-        dueAt = settled?.nextChangeAt ?? null
+        dueAt = settled?.wakeAt ?? null
         settles += 1
       }
       expect(settles).toBeLessThanOrEqual(4)

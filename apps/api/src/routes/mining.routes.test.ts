@@ -13,7 +13,6 @@ import { buildTestServer, buildTestServerWithServices } from '../test/testServer
 import type { AuthenticatedSessionResponse, StationSnapshotResponse } from '@beltwork/contracts'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
-import { STATION_WAKE_EVENT_TYPE } from '../application/ports/station-wake-schedule.js'
 import {
   buildLaunchSupport,
   placeBuilding,
@@ -615,9 +614,18 @@ describe('mining routes', () => {
       // The launch reserved the cargo and the recall gave it back; the scan saw both.
       expect(scanAfterRecall?.remainingUnits).toBe(600)
 
-      // No rig of the station is out any more: its wake row is due only when the reactor has burned
-      // its water, at 50 millionths of a unit per millisecond (P4-03).
-      expect(await selectWakeDueTimes()).toEqual([await reactorDryAt()])
+      // No rig of the station is out any more: it changes next when the reactor has burned its
+      // water, at 50 millionths of a unit per millisecond (P4-03). The burn is quiet (roadmap item
+      // P3-08), so a read names that instant as its next change and no wake row waits for it.
+      const afterRecall = await app.inject({
+        method: 'GET',
+        url: '/v1/station',
+        headers: { cookie: cookiePair },
+      })
+      expect(afterRecall.json<StationSnapshotResponse>().next_change_at).toBe(
+        new Date(await reactorDryAt()).toISOString(),
+      )
+      expect(await selectWakeDueTimes()).toEqual([])
       expect(await countOldMiningEvents()).toBe(0)
 
       const restartResponse = await app.inject({
@@ -981,11 +989,12 @@ describe('mining routes', () => {
         .limit(1)
       expect(scanAfterMining?.remainingUnits).toBe(0)
 
-      // Only the wake of the station is left: its reactor runs dry of water later.
+      // No event row is left: the station's next change is the instant its reactor runs dry of
+      // water, which is quiet (roadmap item P3-08) and needs no wake.
       const eventsResult = await pool.query<{ event_type: string }>(
         'select event_type from domain_events',
       )
-      expect(eventsResult.rows.map((row) => row.event_type)).toEqual([STATION_WAKE_EVENT_TYPE])
+      expect(eventsResult.rows.map((row) => row.event_type)).toEqual([])
 
       const composition = asteroidCompositionForTemplate(testGameCatalog, 'common_chondrite')
       if (!composition) {

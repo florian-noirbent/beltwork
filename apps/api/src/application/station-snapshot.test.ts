@@ -102,6 +102,8 @@ const context: StationSnapshotContext = {
   buildingDefinitions: new Map(buildableBuildings.map((building) => [building.id, building])),
   miningDockRig: testGameConfig.miningDockRig,
   activeMiningOperations: [operation],
+  // The finish of the refinery's upgrade.
+  nextChangeAt: Date.parse('2026-03-11T18:00:30.000Z'),
 }
 
 describe('toStationSnapshot', () => {
@@ -183,7 +185,12 @@ describe('toStationSnapshot', () => {
           ],
         },
       ],
+      next_change_at: '2026-03-11T18:00:30.000Z',
     })
+  })
+
+  it('sends no next change when the station changes only by a command', () => {
+    expect(toStationSnapshot(station, { ...context, nextChangeAt: null }).next_change_at).toBeNull()
   })
 
   it('sends the keys in the order the API has always sent them', () => {
@@ -197,6 +204,7 @@ describe('toStationSnapshot', () => {
       'docks_mining_rate_units_per_min',
       'active_mining_operations',
       'buildable_buildings',
+      'next_change_at',
     ])
   })
 
