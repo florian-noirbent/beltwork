@@ -16,6 +16,10 @@ const runDbTests = process.env.RUN_DB_TESTS === '1'
 class FakeConnection extends EventEmitter implements NotificationConnection {
   readonly queries: string[] = []
   connectError: Error | null = null
+  /** What the next queries do, in order, instead of answering at once. */
+  readonly queryResults: (() => Promise<unknown>)[] = []
+  /** Called by each query, before it answers. */
+  onQuery: (text: string) => void = () => {}
   ended = false
 
   connect(): Promise<unknown> {
@@ -24,7 +28,8 @@ class FakeConnection extends EventEmitter implements NotificationConnection {
 
   query(text: string): Promise<unknown> {
     this.queries.push(text)
-    return Promise.resolve()
+    this.onQuery(text)
+    return this.queryResults.shift()?.() ?? Promise.resolve()
   }
 
   end(): Promise<void> {
@@ -42,7 +47,7 @@ class FakeConnection extends EventEmitter implements NotificationConnection {
  *
  * @param connectErrors Errors of the first connections to open, in order.
  */
-function createFakeListener(connectErrors: Error[] = []) {
+function createFakeListener(connectErrors: Error[] = [], probeMs?: number) {
   const connections: FakeConnection[] = []
   const onUpdate = vi.fn<(update: LiveUpdate) => void>()
   const onLost = vi.fn<() => void>()
@@ -51,6 +56,7 @@ function createFakeListener(connectErrors: Error[] = []) {
     onUpdate,
     onLost,
     logger,
+    probeMs,
     createConnection: () => {
       const connection = new FakeConnection()
       connection.connectError = connectErrors.shift() ?? null
@@ -123,6 +129,106 @@ describe('PgLiveUpdateListener', () => {
     await expect(listener.ensureListening()).resolves.toBeUndefined()
     expect(connections).toHaveLength(2)
     expect(onLost).not.toHaveBeenCalled()
+  })
+
+  it('fails when the connection ends while it connects, and holds no dead connection', async () => {
+    const connections: FakeConnection[] = []
+    const onLost = vi.fn<() => void>()
+    const listener = new PgLiveUpdateListener({
+      onUpdate: () => {},
+      onLost,
+      logger: createTestLogger(),
+      createConnection: () => {
+        const connection = new FakeConnection()
+        if (connections.length === 0) {
+          // The server ends the first connection while it answers the LISTEN.
+          connection.onQuery = () => connection.emit('end')
+        }
+        connections.push(connection)
+        return connection
+      },
+    })
+
+    await expect(listener.ensureListening()).rejects.toThrow('lost its connection')
+    expect(connections[0]?.ended).toBe(true)
+    expect(onLost).not.toHaveBeenCalled()
+
+    await expect(listener.ensureListening()).resolves.toBeUndefined()
+    expect(connections).toHaveLength(2)
+  })
+
+  describe('the probe of the connection', () => {
+    const PROBE_MS = 1_000
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('probes the connection after every interval for as long as it answers', async () => {
+      vi.useFakeTimers()
+      const { listener, connections, onLost } = createFakeListener([], PROBE_MS)
+      await listener.ensureListening()
+
+      await vi.advanceTimersByTimeAsync(PROBE_MS - 1)
+      expect(connections[0]?.queries).toEqual([`LISTEN ${LIVE_UPDATE_CHANNEL}`])
+      await vi.advanceTimersByTimeAsync(1)
+      await vi.advanceTimersByTimeAsync(PROBE_MS)
+
+      expect(connections[0]?.queries).toEqual([
+        `LISTEN ${LIVE_UPDATE_CHANNEL}`,
+        'SELECT 1',
+        'SELECT 1',
+      ])
+      expect(onLost).not.toHaveBeenCalled()
+    })
+
+    it('loses a connection whose probe fails, and connects again on the next call', async () => {
+      vi.useFakeTimers()
+      const { listener, connections, onLost, logger } = createFakeListener([], PROBE_MS)
+      await listener.ensureListening()
+      connections[0]?.queryResults.push(() => Promise.reject(new Error('read ECONNRESET')))
+
+      await vi.advanceTimersByTimeAsync(PROBE_MS)
+
+      expect(onLost).toHaveBeenCalledTimes(1)
+      expect(connections[0]?.ended).toBe(true)
+      expect(logger.warn).toHaveBeenCalledWith(
+        { err: expect.objectContaining({ message: 'read ECONNRESET' }) as Error },
+        'live_update_listener_lost',
+      )
+      // The lost connection is probed no more.
+      await vi.advanceTimersByTimeAsync(PROBE_MS * 3)
+      expect(connections[0]?.queries).toHaveLength(2)
+
+      await listener.ensureListening()
+      expect(connections).toHaveLength(2)
+    })
+
+    it('loses a connection that does not answer its probe in time', async () => {
+      vi.useFakeTimers()
+      const { listener, connections, onLost } = createFakeListener([], PROBE_MS)
+      await listener.ensureListening()
+      // A connection that died without a word: the probe never answers.
+      connections[0]?.queryResults.push(() => new Promise(() => {}))
+
+      await vi.advanceTimersByTimeAsync(PROBE_MS * 2 - 1)
+      expect(onLost).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+
+      expect(onLost).toHaveBeenCalledTimes(1)
+      expect(connections[0]?.ended).toBe(true)
+    })
+
+    it('stops probing when it closes', async () => {
+      vi.useFakeTimers()
+      const { listener, connections } = createFakeListener([], PROBE_MS)
+      await listener.ensureListening()
+
+      await listener.close()
+      await vi.advanceTimersByTimeAsync(PROBE_MS * 3)
+
+      expect(connections[0]?.queries).toEqual([`LISTEN ${LIVE_UPDATE_CHANNEL}`])
+    })
   })
 
   it('closes its connection without reporting it lost, and refuses to listen afterwards', async () => {

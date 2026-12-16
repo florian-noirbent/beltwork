@@ -30,11 +30,22 @@ export type LiveUpdateHandlers = {
   onLost: () => void
 }
 
+/**
+ * Milliseconds between two probes of the listening connection, and the time a probe may take. A
+ * transport setting, not a game rule.
+ */
+export const LIVE_UPDATE_LISTENER_PROBE_MS = 30_000
+
 /** The settings of `PgLiveUpdateListener`. */
 export type LiveUpdateListenerSettings = LiveUpdateHandlers & {
   /** Opens a new connection that is not yet connected. */
   createConnection: () => NotificationConnection
   logger: AppLogger
+  /**
+   * Milliseconds between two probes of the connection, and the time one may take. Defaults to
+   * `LIVE_UPDATE_LISTENER_PROBE_MS`.
+   */
+  probeMs?: number
 }
 
 /** The source of live updates that `LiveUpdateStreams` reads. */
@@ -67,10 +78,17 @@ export function pgNotificationConnection(connectionString: string): () => Notifi
  * connection (PostgreSQL restarted, the backend terminated) is logged as
  * `live_update_listener_lost` and reported once through `onLost`; the next `ensureListening`
  * connects again. A notification whose payload does not decode is logged and dropped.
+ *
+ * A connection that only listens sends nothing, so one that died without a word (a network
+ * device dropped the idle connection, the database host vanished) would look alive for ever while
+ * no notification arrives. The listener therefore probes it: every `probeMs` after the last answer
+ * it runs `SELECT 1`, and a probe that fails or takes longer than `probeMs` loses the connection
+ * like an error does.
  */
 export class PgLiveUpdateListener implements LiveUpdateSource {
   private connection: NotificationConnection | null = null
   private connecting: Promise<void> | null = null
+  private probeTimer: ReturnType<typeof setTimeout> | null = null
   private closed = false
 
   constructor(private readonly settings: LiveUpdateListenerSettings) {}
@@ -90,6 +108,7 @@ export class PgLiveUpdateListener implements LiveUpdateSource {
 
   async close(): Promise<void> {
     this.closed = true
+    this.stopProbe()
     await this.connecting?.catch(() => {})
     const connection = this.connection
     this.connection = null
@@ -108,6 +127,7 @@ export class PgLiveUpdateListener implements LiveUpdateSource {
         return
       }
       this.connection = null
+      this.stopProbe()
       this.settings.logger.warn({ err: error }, 'live_update_listener_lost')
       void connection.end().catch(() => {})
       this.settings.onLost()
@@ -139,12 +159,53 @@ export class PgLiveUpdateListener implements LiveUpdateSource {
       throw error
     }
 
+    // The connection ended while it connected, without failing the `LISTEN`.
+    if (lost) {
+      await connection.end().catch(() => {})
+      throw new Error('the live update listener lost its connection while it connected')
+    }
     if (this.closed) {
       lost = true
       await connection.end().catch(() => {})
       throw new Error('the live update listener is closed')
     }
     this.connection = connection
+    this.scheduleProbe(connection, loseConnection)
     this.settings.logger.info('live_update_listener_started')
+  }
+
+  private stopProbe(): void {
+    if (this.probeTimer !== null) {
+      clearTimeout(this.probeTimer)
+      this.probeTimer = null
+    }
+  }
+
+  /** Probes `connection` after `probeMs`, and again after each probe it answers. */
+  private scheduleProbe(
+    connection: NotificationConnection,
+    loseConnection: (error?: Error) => void,
+  ): void {
+    const probeMs = this.settings.probeMs ?? LIVE_UPDATE_LISTENER_PROBE_MS
+    this.probeTimer = setTimeout(() => {
+      this.probeTimer = null
+      let deadline: ReturnType<typeof setTimeout> | undefined
+      const late = new Promise<never>((_resolve, reject) => {
+        deadline = setTimeout(
+          () => reject(new Error('the live update listener connection did not answer')),
+          probeMs,
+        )
+      })
+      Promise.race([connection.query('SELECT 1'), late])
+        .then(() => {
+          if (this.connection === connection) {
+            this.scheduleProbe(connection, loseConnection)
+          }
+        })
+        .catch((error: unknown) => {
+          loseConnection(error instanceof Error ? error : new Error(String(error)))
+        })
+        .finally(() => clearTimeout(deadline))
+    }, probeMs)
   }
 }
