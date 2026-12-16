@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import type { Tx } from './client.js'
-import { accounts, asteroid, domainEvents, hubs, stations } from './schema.js'
+import { accounts, asteroid, contractWeeks, domainEvents, hubs, stations } from './schema.js'
 
 /**
  * Row locks of the simulation, in one place so the lock mode and the lock order of ADR-0003 are
@@ -10,7 +10,7 @@ import { accounts, asteroid, domainEvents, hubs, stations } from './schema.js'
  * Every lock here is `SELECT ... FOR NO KEY UPDATE`. It excludes a second holder of the same lock
  * and any `UPDATE` or `DELETE` of the row, but not the `FOR KEY SHARE` lock that PostgreSQL takes
  * on a row when another row that references it is inserted. An insert that references a locked
- * station, operation, asteroid or hub therefore never waits for the lock.
+ * station, operation, asteroid, hub or contract week therefore never waits for the lock.
  *
  * Lock order (ADR-0003, section 5). A transaction acquires its locks in this order and never goes
  * back up the list:
@@ -20,8 +20,10 @@ import { accounts, asteroid, domainEvents, hubs, stations } from './schema.js'
  * 3. mining operation rows. No code locks one on its own since roadmap item `P5-09`: the operations
  *    of a station are part of its aggregate, which the station lock covers;
  * 4. asteroid rows (`lockAsteroidRow`);
- * 5. the row of a trading hub (`withHubLock`) or of a contract week (roadmap item `P6-16`), at
- *    most one of them per transaction;
+ * 5. the row of a trading hub (`withHubLock`) or of a contract week (`withCyclerLock`): a
+ *    transaction that holds a station lock takes at most one of them. The creation of a contract
+ *    week, which holds no station lock and no hub lock, is the one transaction that locks two
+ *    contract week rows, in the order of their `opens_at`;
  * 6. ledger account rows (`lockLedgerAccountRows`), in ascending id.
  *
  * The station lock covers every row the station owns: its buildings, inventory, mining
@@ -172,6 +174,33 @@ export async function withHubLock(tx: Tx, hubId: string): Promise<boolean> {
     .select({ id: hubs.id })
     .from(hubs)
     .where(eq(hubs.id, hubId))
+    .for('no key update')
+
+  return lockedRows.length > 0
+}
+
+/**
+ * Takes the cycler lock of a contract week: `SELECT ... FOR NO KEY UPDATE` on the week's row in
+ * `contract_weeks`, held until the transaction ends (ADR-0011, section 10). It is the only way to
+ * lock a contract week. The lock covers the week's `contracts` rows and their
+ * `contract_contributions` rows: a transaction changes them only while it holds this lock, so the
+ * deliveries of one week run one after the other.
+ *
+ * It stands at step 5 of the lock order, where the hub lock stands: a delivery commit takes it after
+ * its station lock, and a transaction that holds a station lock never takes it together with a hub
+ * lock. The creation of a week (`ensureContractWeek`) takes it on the predecessor week as the first
+ * lock of its transaction, or right after the claim of the world-scoped event that opens a week, and
+ * then inserts the new week's row. The path on the row never changes, so no read takes the lock.
+ *
+ * @param tx Transaction that does the work.
+ * @param contractWeekId Week to lock.
+ * @returns `true` when the week exists and is now locked, `false` when there is no such row.
+ */
+export async function withCyclerLock(tx: Tx, contractWeekId: string): Promise<boolean> {
+  const lockedRows = await tx
+    .select({ id: contractWeeks.id })
+    .from(contractWeeks)
+    .where(eq(contractWeeks.id, contractWeekId))
     .for('no key update')
 
   return lockedRows.length > 0

@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm'
 import type { PoolClient } from 'pg'
 import { db, pool, type Tx } from '../db/client.js'
-import { lockAsteroidRow, withHubLock, withStationLock } from '../db/row-locks.js'
+import { lockAsteroidRow, withCyclerLock, withHubLock, withStationLock } from '../db/row-locks.js'
 
 /** How long `waitUntilBlockedBy` polls before it gives up, below the 5-second test timeout. */
 const BLOCKED_BACKEND_TIMEOUT_MS = 3_000
@@ -157,6 +157,17 @@ export function holdAsteroidLock(asteroidId: string): Promise<HeldLock> {
  */
 export function holdHubLock(hubId: string): Promise<HeldLock> {
   return holdRowLock((tx) => withHubLock(tx, hubId), `hub ${hubId}`)
+}
+
+/**
+ * Opens a transaction that takes the cycler lock of a contract week with `withCyclerLock` and keeps
+ * it, standing in for a delivery commit or a week creation that is still going.
+ *
+ * @param contractWeekId Week to lock.
+ * @returns The held lock.
+ */
+export function holdCyclerLock(contractWeekId: string): Promise<HeldLock> {
+  return holdRowLock((tx) => withCyclerLock(tx, contractWeekId), `contract week ${contractWeekId}`)
 }
 
 /**

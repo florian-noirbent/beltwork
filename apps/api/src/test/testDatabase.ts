@@ -5,6 +5,10 @@ import { ensureSystemAccounts } from '../services/system-accounts.service.js'
 
 const testTables = [
   'idempotency_keys',
+  'contract_contributions',
+  'contracts',
+  'contract_weeks',
+  'player_connection_days',
   'ledger_entries',
   'accounts',
   'trade_trip_lines',
