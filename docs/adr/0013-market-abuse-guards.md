@@ -121,7 +121,7 @@ the player's purchases, and the quote route then reports the caps.
 ### 5. Rate limits on the quote and commit routes
 
 Every route contract names its rate-limit budget (`rateLimit`), and a route declares
-`429 rate_limited` if and only if it names one. There are two budgets:
+`429 rate_limited` if and only if it names one. This decision made two budgets (a third, `write`, was added later; see the amendment below):
 
 | Budget  | Routes                                                                             | Size                                                    |
 | ------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------- |
