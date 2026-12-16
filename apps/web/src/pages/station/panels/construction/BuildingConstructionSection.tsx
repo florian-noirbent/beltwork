@@ -2,6 +2,7 @@ import type { BuildingPanelData, StationPanelContext } from '../types'
 import { assessConstructionOrder } from './constructionOrder'
 import { ConstructionProgress } from './ConstructionProgress'
 import { ConstructionRequirements } from './ConstructionRequirements'
+import { LevelEffectList } from './LevelEffectList'
 
 type BuildingConstructionSectionProps = {
   data: Omit<BuildingPanelData, 'buildingType' | 'buildingName' | 'factoryJob'>
@@ -10,8 +11,9 @@ type BuildingConstructionSectionProps = {
 
 /**
  * The construction part of a building panel: the running construction or upgrade with its
- * countdown, the maximum level, or the next level with its cost, duration, prerequisites and the
- * upgrade action, which is enabled only when nothing blocks the order.
+ * countdown, the maximum level, or the next level with what it changes for the station's
+ * constraints, its cost, duration, prerequisites, life support gate and the upgrade action, which
+ * is enabled only when nothing blocks the order.
  */
 export function BuildingConstructionSection({ data, context }: BuildingConstructionSectionProps) {
   if (data.status !== 'idle') {
@@ -37,6 +39,7 @@ export function BuildingConstructionSection({ data, context }: BuildingConstruct
       <p className="m-0 text-slate-200">
         Next level: {data.level} {'->'} {nextLevel.level}
       </p>
+      <LevelEffectList effects={nextLevel.effects} />
       <ConstructionRequirements durationSec={nextLevel.durationSec} assessment={assessment} />
       <button
         type="button"

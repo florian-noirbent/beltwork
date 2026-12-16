@@ -19,6 +19,7 @@ import type {
   MapSnapshot,
   ProductionOrder,
   StationSnapshot,
+  StationStatusRow,
 } from '../types/app'
 
 const defaultWorldBounds = {
@@ -80,6 +81,8 @@ export function useStationState() {
   const [activeMiningOperations, setActiveMiningOperations] = useState<ActiveMiningOperationRow[]>(
     [],
   )
+  /** The station's constraint figures of the last snapshot, `null` until the first one. */
+  const [stationStatus, setStationStatus] = useState<StationStatusRow | null>(null)
   const [uiNowMs, setUiNowMs] = useState(() => Date.now())
   const [mapSnapshot, setMapSnapshot] = useState<MapSnapshot>({
     worldBounds: defaultWorldBounds,
@@ -156,6 +159,7 @@ export function useStationState() {
       setMiningRigCapacity(stationSnapshot.miningRigCapacity)
       setDocksMiningRateUnitsPerMin(stationSnapshot.docksMiningRateUnitsPerMin)
       setActiveMiningOperations(stationSnapshot.activeMiningOperations)
+      setStationStatus(stationSnapshot.status)
       setInventoryError(null)
     },
     [],
@@ -446,6 +450,7 @@ export function useStationState() {
     miningRigCapacity,
     docksMiningRateUnitsPerMin,
     activeMiningOperations,
+    stationStatus,
     uiNowMs,
     isStationActionPending,
     isBuildingPending: isStationActionPending,

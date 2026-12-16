@@ -2,20 +2,17 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { StationBuilding } from '@beltwork/contracts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CatalogTestProvider } from '../../../test/fixtures/CatalogTestProvider'
-import { fixtureId } from '../../../test/fixtures/apiResponses'
+import { buildBuildingNextLevel, fixtureId } from '../../../test/fixtures/apiResponses'
 import { buildBuildingRow, buildStationPanelContext } from '../../../test/fixtures/stationRows'
 import { BuildingPanelShell } from './BuildingPanelShell'
 import type { StationPanelContext } from './types'
 
-const NEXT_LEVEL = {
-  level: 2,
+const NEXT_LEVEL = buildBuildingNextLevel({
   cost: [
     { resource_key: 'metals', amount: 128 },
     { resource_key: 'conductors', amount: 48 },
   ],
-  duration_sec: 261,
-  unmet_prerequisites: [],
-}
+})
 
 function renderShell(
   building: Partial<StationBuilding>,

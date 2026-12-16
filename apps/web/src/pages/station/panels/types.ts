@@ -6,6 +6,7 @@ import type {
   FactoryJobRow,
   InventoryRow,
   ProductionOrder,
+  StationStatusRow,
 } from '../../../types/app'
 import type { StationSlotLayout } from '../slotLayout'
 
@@ -38,6 +39,8 @@ export type StationPanelContext = {
   buildableBuildings: BuildableBuildingRow[]
   miningRigCapacity: number
   activeMiningOperations: ActiveMiningOperationRow[]
+  /** The station's constraint figures of the last snapshot, or `null` before the first one. */
+  stationStatus: StationStatusRow | null
   uiNowMs: number
   isActionPending: boolean
   actionError: string | null

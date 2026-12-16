@@ -1,8 +1,18 @@
-import type { ActiveMiningOperation } from '@beltwork/contracts'
 import {
+  buildingLevelEffectKindSchema,
+  stationFactorySlowdownReasonSchema,
+  stationStatusSchema,
+  type ActiveMiningOperation,
+} from '@beltwork/contracts'
+import {
+  BUILDING_LEVEL_EFFECT_KINDS,
+  buildingLevelEffects,
   miningRigCapacityForLevel,
+  SLOWDOWN_REASONS,
+  stationStatus,
   toQuantity,
   type FactoryJob,
+  type StationBuildingState,
   type StationState,
 } from '@beltwork/domain'
 import { describe, expect, it } from 'vitest'
@@ -14,6 +24,7 @@ import {
 } from './station-snapshot.js'
 
 const rigSlotScaling = testGameConfig.miningDockRig.rigSlotScaling
+const { stationRules } = testGameConfig
 
 const station: StationState = {
   id: 'station-1',
@@ -102,6 +113,12 @@ const context: StationSnapshotContext = {
   buildingDefinitions: new Map(buildableBuildings.map((building) => [building.id, building])),
   miningDockRig: testGameConfig.miningDockRig,
   activeMiningOperations: [operation],
+  stationRules,
+}
+
+/** A built building of a test station, idle and without a job. */
+function built(buildingType: string, slotIndex: number, level: number): StationBuildingState {
+  return { id: `b-${buildingType}`, buildingType, slotIndex, level, upgrade: null, job: null }
 }
 
 describe('toStationSnapshot', () => {
@@ -132,6 +149,9 @@ describe('toStationSnapshot', () => {
             cost: [{ resource_key: 'metals', amount: 34 }],
             duration_sec: 203,
             unmet_prerequisites: [],
+            // The docks give no constraint stat, and the gate caps factories only.
+            effects: [],
+            life_support_gate: null,
           },
         },
         {
@@ -143,12 +163,14 @@ describe('toStationSnapshot', () => {
           upgrade_finish_at: '2026-03-11T18:00:30.000Z',
           slot_index: 5,
           factory_job: null,
-          // The level its running upgrade reaches.
+          // The level its running upgrade reaches. Without life support the gate allows no level.
           next_level: {
             level: 2,
             cost: [{ resource_key: 'metals', amount: 15 }],
             duration_sec: 90,
             unmet_prerequisites: [],
+            effects: [],
+            life_support_gate: { allowed_level: 0 },
           },
         },
       ],
@@ -183,7 +205,102 @@ describe('toStationSnapshot', () => {
           ],
         },
       ],
+      status: expect.any(Object) as unknown,
     })
+  })
+
+  it('maps every figure of the domain status', () => {
+    const status = stationStatus(station, stationRules)
+    // No reactor, no radiators, no storage: the station runs at the floor and is over capacity.
+    expect(status.slowdownReason).toBe('low_power')
+    expect(status.storage.overCapacity).toBe(true)
+
+    expect(toStationSnapshot(station, context).status).toEqual({
+      power: {
+        generation_w: status.efficiency.power.generationW,
+        demand_w: status.efficiency.power.demandW,
+        factor_permille: status.efficiency.powerPermille,
+      },
+      heat: {
+        production_mhps: status.efficiency.heat.productionMhps,
+        dissipation_mhps: status.efficiency.heat.dissipationMhps,
+        factor_permille: status.efficiency.heatPermille,
+      },
+      storage: {
+        used_cm3: status.storage.useCm3,
+        capacity_cm3: 0,
+        over_capacity: true,
+      },
+      burned_resources: [],
+      life_support_dry: false,
+      efficiency_permille: stationRules.efficiencyFloorPermille,
+      slowdown_reason: 'low_power',
+      allowed_factory_level: 0,
+    })
+  })
+
+  it('maps a burned resource with its dry instant, and none once it is dry', () => {
+    const burning: StationState = {
+      ...station,
+      buildings: [built('fusion_reactor', 1, 1), built('life_support', 3, 2)],
+    }
+    const [water] = stationStatus(burning, stationRules).burned
+    if (water === undefined || water.dryAt === null) {
+      throw new Error('the station burns no water')
+    }
+
+    expect(toStationSnapshot(burning, context).status.burned_resources).toEqual([
+      {
+        resource_key: 'water',
+        rate_millionths_per_ms: water.millionthsPerMs,
+        dry: false,
+        dry_at: new Date(water.dryAt).toISOString(),
+      },
+    ])
+    const dry: StationState = { ...burning, inventory: new Map() }
+    expect(toStationSnapshot(dry, context).status).toMatchObject({
+      burned_resources: [
+        {
+          resource_key: 'water',
+          rate_millionths_per_ms: water.millionthsPerMs,
+          dry: true,
+          dry_at: null,
+        },
+      ],
+      life_support_dry: true,
+      slowdown_reason: 'no_water',
+      allowed_factory_level: 2,
+    })
+  })
+
+  it('sends no dry instant that a timestamp of the contract cannot name', () => {
+    const buildings = [built('fusion_reactor', 1, 1), built('life_support', 3, 2)]
+    const dryAtOf = (water: number) => {
+      const hoard: StationState = {
+        ...station,
+        buildings,
+        inventory: new Map([['water', toQuantity(water)]]),
+      }
+      const snapshot = toStationSnapshot(hoard, context)
+      expect(stationStatusSchema.safeParse(snapshot.status).success).toBe(true)
+      return snapshot.status.burned_resources.map((resource) => [resource.dry, resource.dry_at])
+    }
+    // At 80 millionths per ms, a unit of water lasts 12 500 ms.
+    const lastInstant = Date.UTC(9999, 11, 31, 23, 59, 59, 999)
+    const lastUnits = Math.floor((lastInstant - station.lastSimulatedAt) / 12_500)
+
+    expect(dryAtOf(lastUnits)).toEqual([
+      [false, new Date(station.lastSimulatedAt + lastUnits * 12_500).toISOString()],
+    ])
+    // Past the year 9999, then past the range of Date, then past the safe integers of the domain.
+    expect(dryAtOf(lastUnits + 1)).toEqual([[false, null]])
+    expect(dryAtOf(1_000_000_000_000)).toEqual([[false, null]])
+    expect(dryAtOf(Number.MAX_SAFE_INTEGER)).toEqual([[false, null]])
+  })
+
+  it('names the reasons and effect kinds of the domain, in the order of the contract', () => {
+    expect(stationFactorySlowdownReasonSchema.options).toEqual([...SLOWDOWN_REASONS])
+    expect(buildingLevelEffectKindSchema.options).toEqual([...BUILDING_LEVEL_EFFECT_KINDS])
   })
 
   it('sends the keys in the order the API has always sent them', () => {
@@ -197,6 +314,7 @@ describe('toStationSnapshot', () => {
       'docks_mining_rate_units_per_min',
       'active_mining_operations',
       'buildable_buildings',
+      'status',
     ])
   })
 
@@ -238,6 +356,8 @@ describe('toStationSnapshot', () => {
         cost: [{ resource_key: 'metals', amount: 10 }],
         duration_sec: 60,
         unmet_prerequisites: [],
+        effects: [],
+        life_support_gate: null,
       },
     })
     expect(snapshot.mining_rig_capacity).toBe(0)
@@ -284,6 +404,54 @@ describe('toStationSnapshot', () => {
     it('is null for a building type that has no definition', () => {
       expect(nextLevelOfRefinery(1, new Map())).toBeNull()
     })
+
+    /**
+     * The next level of each building of a station with these buildings, by building type, with
+     * the definitions of `buildings.json`.
+     */
+    function nextLevels(buildings: StationBuildingState[]) {
+      const snapshot = toStationSnapshot(
+        { ...station, buildings },
+        { ...context, buildingDefinitions: testGameConfig.catalog.buildingsById },
+      )
+      return new Map(
+        snapshot.buildings.map((building) => [building.building_type, building.next_level]),
+      )
+    }
+
+    it('names the life support gate of a factory at the level of life support', () => {
+      const levels = nextLevels([
+        built('life_support', 1, 2),
+        built('refinery', 2, 2),
+        built('assembler', 3, 1),
+      ])
+      // Life support at level 2 allows level 2: the refinery is at it, the assembler below it.
+      expect(levels.get('refinery')?.life_support_gate).toEqual({ allowed_level: 2 })
+      expect(levels.get('assembler')?.life_support_gate).toBeNull()
+      // Life support caps factories, not itself.
+      expect(levels.get('life_support')?.life_support_gate).toBeNull()
+    })
+
+    it('gives the constraint stats a level changes, as the domain computes them', () => {
+      const types = ['fusion_reactor', 'radiators', 'storage', 'life_support', 'refinery']
+      const levels = nextLevels(types.map((type, index) => built(type, index + 1, 2)))
+      for (const type of types) {
+        expect(levels.get(type)?.effects).toEqual(buildingLevelEffects(type, 2, 3, stationRules))
+      }
+      expect(levels.get('fusion_reactor')?.effects.map((effect) => effect.kind)).toEqual([
+        'power_generation_w',
+      ])
+      expect(levels.get('radiators')?.effects.map((effect) => effect.kind)).toEqual([
+        'heat_dissipation_mhps',
+      ])
+      expect(levels.get('storage')?.effects.map((effect) => effect.kind)).toEqual([
+        'storage_capacity_cm3',
+      ])
+      expect(levels.get('life_support')?.effects).toEqual([
+        { kind: 'factory_level_gate', current: 2, next: 3 },
+      ])
+      expect(levels.get('refinery')?.effects).toEqual([])
+    })
   })
 
   describe('factory jobs', () => {
@@ -321,7 +489,8 @@ describe('toStationSnapshot', () => {
         cycles_completed: 1,
         cycle_started_at: '2026-03-11T18:00:00.000Z',
         cycle_finish_at: '2026-03-11T18:00:47.832Z',
-        slowdown_reason: null,
+        // The station has no reactor, so its next cycle runs at the floor for lack of power.
+        slowdown_reason: 'low_power',
       })
     })
 
@@ -341,7 +510,7 @@ describe('toStationSnapshot', () => {
         cycles_completed: 1,
         cycle_started_at: null,
         cycle_finish_at: null,
-        slowdown_reason: null,
+        slowdown_reason: 'low_power',
       })
     })
 
@@ -350,6 +519,8 @@ describe('toStationSnapshot', () => {
         status: 'completed',
         cycles_completed: 4,
         target_cycles: 4,
+        // A completed job starts no cycle, so no reason slows it.
+        slowdown_reason: null,
       })
     })
 

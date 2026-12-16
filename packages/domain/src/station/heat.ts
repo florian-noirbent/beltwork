@@ -116,13 +116,13 @@ export function buildingHeatMhps(
  * @example
  * buildingDissipationMhps(radiatorsAtLevel3, rules) // 5_013
  *
- * @param building A building of the station.
+ * @param building A building of the station, or any value with its type and level.
  * @param rules The station rules.
  * @returns Whole mhps.
  */
 export function buildingDissipationMhps(
-  building: StationBuildingState,
-  rules: StationRules,
+  building: Pick<StationBuildingState, 'buildingType' | 'level'>,
+  rules: Pick<StationRules, 'heat'>,
 ): number {
   const scaling = rules.heat.dissipationScaling.get(building.buildingType)
   if (building.level < 1 || scaling === undefined) {

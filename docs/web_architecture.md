@@ -169,6 +169,7 @@ This intentionally rejects old nested sections like dashboard/factories/building
 - Real refresh button that reloads the station snapshot, then the map snapshot, and updates the
   shell timestamp on success
 - Shell-wide completion banner overlay for newly detected journal events
+- The station status bar (`StationStatusBar`, section 10)
 - Disconnect behavior and route return to `/login`
 
 ## 7. Feature Modules (Role of `features/`)
@@ -379,7 +380,8 @@ This hook is the gameplay read-model orchestrator.
 Owns:
 
 - Station data: `inventory`, `buildings`, `buildableBuildings`, `playerStation` (also exposed as
-  `playerAnchor`), `miningRigCapacity`, `docksMiningRateUnitsPerMin`, `activeMiningOperations`
+  `playerAnchor`), `miningRigCapacity`, `docksMiningRateUnitsPerMin`, `activeMiningOperations`,
+  `stationStatus` (the constraint figures of the snapshot, `null` before the first one)
 - Map data: `mapSnapshot`, `mapEntities`, selection refs
 - Loading/error state for map/station actions: `inventoryError`, `mapError`, `isMapLoading`,
   `isStationActionPending` (also exposed as `isBuildingPending`), `isShellRefreshPending`
@@ -499,6 +501,21 @@ Journal history screen responsibilities:
 - Shared nav and profile summary
 - Shared disconnect and real refresh controls
 - Shared completion banner overlay that remains visible while navigating authenticated pages
+- The station status bar above every authenticated page
+
+`components/station/StationStatusBar.tsx` (roadmap item `P4-06`) shows the `stationStatus` of
+`useStationState`, the `status` of the last station snapshot, which `features/station/snapshotMapping.ts`
+maps to `StationStatusRow`: three gauges (`role="meter"`) for power demand against generation, heat
+produced against dissipation and storage use against capacity, the factories' speed with the
+reason they are slowed, and an alert while life support is dry or the station is over capacity,
+the state in which the asteroid panel's launch is refused with `storage_full`. A power or heat
+gauge turns amber while its factor is below full speed, and the storage gauge red while the
+station is over capacity. It renders nothing before the first snapshot. It sits outside
+`CatalogProvider`, so it names no resource. `components/station/stationStatusModel.ts` holds its
+pure helpers, which the building panels share: the unit formats (whole watts as kW, thousandths
+of a heat unit per second as hps, cubic centimetres as m³, thousandths as a percentage),
+`stationGauges`, `factorySpeedText` and `levelEffectLine`, the label and the two values of an
+effect of a next level. They change units and words only: every figure is the API's.
 
 `components/mining/MiningOperationCard.tsx` renders one mining operation, with a recall button,
 in the mining docks panel and the asteroid panel. While the rig mines, it shows the units the
@@ -578,7 +595,9 @@ catalog name (`BuildingPanelData.buildingName`); panels do not hard-code their t
 
 `pages/station/panels/construction/` holds what the station panels show about construction. It
 reads only the station snapshot: each buildable entry and each building's `nextLevel` carry the
-cost, duration and unmet prerequisites the API computed (`docs/route.md`).
+cost, duration and unmet prerequisites the API computed (`docs/route.md`), and a next level also
+the constraint stats it changes (`effects`) and, for a factory, the level that life support allows
+when it refuses the level (`lifeSupportGateLevel`).
 
 - `EmptySlotPanel` lists one `BuildableBuildingCard` per buildable building: its catalog name and
   icon, its cost, duration and blockers (`ConstructionRequirements`), and its build button.
@@ -586,15 +605,17 @@ cost, duration and unmet prerequisites the API computed (`docs/route.md`).
   building is constructing or upgrading, it shows `ConstructionProgress`: the level being reached,
   a progress bar and a countdown that advances four times a second (`useNowMs`), then
   `Finishing...` until the reload at the finish time applies it. At the maximum level
-  (`nextLevel` is `null`) it says so. Otherwise it shows the next level with its cost, duration
-  and blockers, and the upgrade button.
+  (`nextLevel` is `null`) it says so. Otherwise it shows the next level with what it changes
+  (`LevelEffectList`, such as `Power generation (with water): 120 kW -> 153.6 kW`), its cost,
+  duration and blockers, and the upgrade button.
 - `CostList` is the shared cost component: each resource of a cost with its catalog name and icon,
   the units the station holds and the units it takes, and the units missing on a line the station
   cannot pay.
 - `constructionOrder.ts` holds the pure helpers. `assessConstructionOrder` lists the blockers of
-  one level in the order the API checks them: unmet prerequisites, a busy construction queue (a
-  building that is constructing or upgrading, since the API runs one job at a time, decision D4),
-  and missing resources. A build or upgrade button is enabled only when there is none and no
+  one level in the order the API checks them: unmet prerequisites, the life support gate of a
+  factory's next level (`Life support allows factories up to level 2: upgrade Life Support
+first.`), a busy construction queue (a building that is constructing or upgrading, since the API
+  runs one job at a time, decision D4), and missing resources. A build or upgrade button is enabled only when there is none and no
   station action is pending. The queue and the affordability are read from the last snapshot,
   which can be behind the server (the reactor burns water between snapshots), so the API may
   still refuse an order the panel allows.
@@ -605,8 +626,21 @@ cost, duration and unmet prerequisites the API computed (`docs/route.md`).
   The panels show the message of the last failed action.
 
 No button cancels a running construction or upgrade yet: the cancel command is the roadmap item
-`P2-05` and its button the follow-up item `P2-08`. The panels do not show the effect of the next
-level either: the snapshot carries none until `P4-06`.
+`P2-05` and its button the follow-up item `P2-08`.
+
+### Constraint panels
+
+The fusion reactor, radiators, life support and storage panels (roadmap item `P4-06`) show the
+balance their building acts on, from the `stationStatus` of the panel context, with the pure
+`pages/station/panels/status/stationPanelFigures.ts` and the shared `PanelFigureList`: generation,
+demand and the power factor for the reactor; heat produced, dissipation and the heat factor for
+the radiators; the highest factory level, whether life support is dry and the factories' speed
+for life support; use, capacity and whether the station is over capacity for storage, above its
+inventory. The reactor and life support panels add `BurnedResourceList`: each resource the
+station burns, its rate per hour, and whether it is dry or how long it lasts at that rate, a
+countdown that advances every second (`useNowMs`); a resource that is not dry and has no `dryAt`
+`lasts longer than the game can count`. The effect of the next level shows in the panel's
+construction section, which the section above describes.
 
 ## 11.3 Factory Panel
 
@@ -626,9 +660,9 @@ the API refuses production until the building is built. Its parts:
   the hook's `uiNowMs`) and the button that stops the job or clears a completed batch.
 - `FactorySpeedNotice`: the one area that says why the factory is not at full speed. It lists the
   blocked reason of the job (`missing_inputs` with the inputs of one cycle the station lacks, or
-  `storage_full`) and then the `slowdownReason` of the snapshot (`low_power`, `too_hot`,
-  `no_water`), which the API sends as `null` until `P4-06`. It renders nothing when there is no
-  reason.
+  `storage_full`) and then the `slowdownReason` of the job (`low_power`, `too_hot`,
+  `no_water`), the station's reason, which the API sends for a running or blocked job. It renders
+  nothing when there is no reason.
 - `ProductionOrderForm`: the blueprint picker (locked blueprints are listed, disabled, with the
   level they need), the recipe of the selected blueprint with the units the station holds
   (`RecipeLines`), the mode (continuous or batch) and the start button. The batch count is a whole

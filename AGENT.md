@@ -49,17 +49,18 @@ documents that match the code matter as much as features.
   inventory takes more room than the capacity, no rig can be launched (`409 storage_full`) and the
   factory rules of the domain start no cycle, but nothing is lost: a rig's cargo arrives in full.
   A station without storage has no capacity; a new station has storage from the start. The web
-  client does not show the capacity yet (`P4-06`); its asteroid panel names the cause of a launch refused with
-  `storage_full`.
+  client's status bar shows the use against the capacity (`P4-06`), and its asteroid panel names
+  the cause of a launch refused with `storage_full`.
 - **Water and power.** A built fusion reactor and a built life support burn water all the time,
   exactly, whenever the station is settled ([ADR-0007](docs/adr/0007-station-constraints.md),
   sections 4, 6 and 10). The reactor generates its full power while the station has water and a
   lower baseline once it is dry. While `station_constraints.launch_power_check` of
   `gameconfig/buildings.json` is true, a rig is launched only when the station generates what its
   buildings other than the factories draw with the rig away (`409 insufficient_power`), so a
-  station needs a built reactor to launch; a new station has one from the start. The web client
-  does not show power or water use (`P4-06`); its asteroid panel names the cause of a launch
-  refused with `insufficient_power`.
+  station needs a built reactor to launch; a new station has one from the start. The web client's
+  status bar shows generation against demand, and the reactor and life support panels the water
+  burned and how long it lasts (`P4-06`); its asteroid panel names the cause of a launch refused
+  with `insufficient_power`.
 - **Heat and the factory speed.** Every building makes heat, more while it works, and the
   radiators remove it (ADR-0007, sections 5 and 7). A cycle that starts runs at the station
   efficiency factor of its instant: the lower of the power factor (generation against draw) and
@@ -68,8 +69,11 @@ documents that match the code matter as much as features.
   therefore runs its factories at a quarter of their speed; the starter station has a reactor but
   no radiators, so its first factories run at the floor. A running cycle keeps its duration, and
   construction is not slowed. While life support is dry, factories run at the floor whatever the
-  power and heat, and nothing stops (`P4-05`). The web client does not show the factor or its
-  reason (`P4-06`).
+  power and heat, and nothing stops (`P4-05`). The station snapshot carries the factor and its
+  one reason (`no_water`, `low_power` or `too_hot`, ADR-0007, section 7), which every running or
+  blocked factory job repeats, and the web client shows both in its status bar and its factory
+  panel (`P4-06`). A factory's next level names the life support gate before an upgrade is
+  refused for it.
 - **Credits.** Every new player gets a wallet with the starting credits of
   `gameconfig/new-station.json`, paid from the world's treasury through a double-entry ledger
   ([ADR-0008](docs/adr/0008-currency-and-ledger.md)). `GET /v1/wallet` and

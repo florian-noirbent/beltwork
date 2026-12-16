@@ -159,6 +159,9 @@ describe('PATCH /v1/station/buildings/:buildingId', () => {
             ],
             duration_sec: 168,
             unmet_prerequisites: [],
+            // 60 m3 at level 1, and 40 m3 more per level.
+            effects: [{ kind: 'storage_capacity_cm3', current: 60_000_000, next: 100_000_000 }],
+            life_support_gate: null,
           },
         },
       ])
