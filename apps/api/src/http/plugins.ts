@@ -59,6 +59,7 @@ export function registerHttpPlugins(app: FastifyInstance, env: Env): void {
       auth: { max: env.AUTH_RATE_LIMIT_MAX, timeWindowMs: env.AUTH_RATE_LIMIT_WINDOW_MS },
       trade: { max: env.TRADE_RATE_LIMIT_MAX, timeWindowMs: env.TRADE_RATE_LIMIT_WINDOW_MS },
       write: { max: env.WRITE_RATE_LIMIT_MAX, timeWindowMs: env.WRITE_RATE_LIMIT_WINDOW_MS },
+      stream: { max: env.STREAM_RATE_LIMIT_MAX, timeWindowMs: env.STREAM_RATE_LIMIT_WINDOW_MS },
     },
   })
 }

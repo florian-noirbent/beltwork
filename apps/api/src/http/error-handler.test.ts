@@ -96,6 +96,7 @@ const EXPECTED_STATUS: ReadonlyArray<readonly [ApiErrorCode, number]> = [
   ['idempotency_key_reused', 422],
   ['payload_too_large', 413],
   ['unsupported_media_type', 415],
+  ['stream_limit_reached', 429],
   ['rate_limited', 429],
   ['request_header_too_large', 431],
   ['internal_error', 500],
@@ -241,11 +242,13 @@ describe('toErrorResponse', () => {
     const requestCodes = API_ERROR_CODES.filter((code) =>
       Object.values(requestErrorResponses).some((schema) => accepts(schema, code)),
     )
-    // Sent by the rate-limit hook, on the routes whose contract declares a 429.
-    const rateLimitCodes = API_ERROR_CODES.filter((code) =>
+    // Sent by the rate-limit hook, on the routes whose contract declares a 429. The stream route
+    // also declares `stream_limit_reached` there, which its handler throws.
+    const tooManyCodes = API_ERROR_CODES.filter((code) =>
       listApiRoutes().some(({ route }) => accepts(route.responses[429], code)),
     )
-    expect(rateLimitCodes).toEqual(['rate_limited'])
+    expect(tooManyCodes).toEqual(['stream_limit_reached', 'rate_limited'])
+    const rateLimitCodes = tooManyCodes.filter((code) => code !== 'stream_limit_reached')
     expect([...RESERVED_ERROR_CODES].sort()).toEqual([...requestCodes, ...rateLimitCodes].sort())
   })
 

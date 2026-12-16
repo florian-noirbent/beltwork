@@ -153,6 +153,34 @@ describe('parseEnv', () => {
     })
   })
 
+  describe('live update stream', () => {
+    it('defaults to 30 openings per minute, 4 streams per player and 1000 per process', () => {
+      const env = parseEnv({})
+      expect(env.STREAM_RATE_LIMIT_MAX).toBe(30)
+      expect(env.STREAM_RATE_LIMIT_WINDOW_MS).toBe(60_000)
+      expect(env.STREAM_MAX_PER_PLAYER).toBe(4)
+      expect(env.STREAM_MAX_TOTAL).toBe(1000)
+      expect(env.STREAM_HEARTBEAT_MS).toBe(25_000)
+      expect(env.STREAM_HUB_PRICES_INTERVAL_MS).toBe(2_000)
+    })
+
+    it('reads integers from the environment and refuses zero and fractions', () => {
+      expect(parseEnv({ STREAM_MAX_PER_PLAYER: '2' }).STREAM_MAX_PER_PLAYER).toBe(2)
+      for (const name of [
+        'STREAM_RATE_LIMIT_MAX',
+        'STREAM_RATE_LIMIT_WINDOW_MS',
+        'STREAM_MAX_PER_PLAYER',
+        'STREAM_MAX_TOTAL',
+        'STREAM_HEARTBEAT_MS',
+        'STREAM_HUB_PRICES_INTERVAL_MS',
+      ]) {
+        for (const value of ['0', '1.5']) {
+          expect(refusal({ [name]: value })).toMatch(new RegExp(name))
+        }
+      }
+    })
+  })
+
   describe('trade rate limit', () => {
     it('defaults to 120 requests per minute', () => {
       const env = parseEnv({})

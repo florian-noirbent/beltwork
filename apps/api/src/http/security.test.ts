@@ -1,3 +1,4 @@
+import { apiRoutes } from '@beltwork/contracts'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parseEnv, type Env } from '../env-schema.js'
@@ -26,6 +27,8 @@ function buildApp(env: Env): FastifyInstance {
   registerHttpPlugins(app, env)
   app.get('/probe', () => ({ ok: true }))
   app.post('/probe', () => ({ ok: true }))
+  // Stands in for the live update stream: only its contract's method and path matter here.
+  app.get(apiRoutes.stream.open.path, () => ({ ok: true }))
   return app
 }
 
@@ -48,6 +51,13 @@ describe('isAllowedRequestOrigin', () => {
       expect(isAllowedRequestOrigin(method, 'https://api.beltwork.example', webAppUrl)).toBe(false)
       expect(isAllowedRequestOrigin(method, 'null', webAppUrl)).toBe(false)
     }
+  })
+
+  it('checks the opening of a stream like a state-changing request', () => {
+    expect(isAllowedRequestOrigin('GET', webAppUrl, webAppUrl, true)).toBe(true)
+    expect(isAllowedRequestOrigin('GET', 'https://evil.example', webAppUrl, true)).toBe(false)
+    expect(isAllowedRequestOrigin('GET', 'https://evil.example', true, true)).toBe(true)
+    expect(isAllowedRequestOrigin('GET', undefined, webAppUrl, true)).toBe(true)
   })
 
   it('allows a state-changing request without an Origin header', () => {
@@ -120,6 +130,22 @@ describe('securityPlugin', () => {
       headers: { origin: 'https://evil.example' },
     })
     expect(read.statusCode).toBe(200)
+  })
+
+  it('refuses to open the live update stream from another origin in production', async () => {
+    const server = buildApp(productionEnv)
+    const open = (headers: Record<string, string>) =>
+      server.inject({ method: 'GET', url: apiRoutes.stream.open.path, headers })
+
+    const refused = await open({ origin: 'https://evil.example' })
+    expect(refused.statusCode).toBe(403)
+    expect(refused.json()).toEqual({ error: 'origin_not_allowed' })
+    expect(refused.headers['content-security-policy']).toBe(
+      securityHeaders('production')['content-security-policy'],
+    )
+
+    expect((await open({ origin: webAppUrl })).statusCode).toBe(200)
+    expect((await open({})).statusCode).toBe(200)
   })
 
   it('still answers the CORS preflight of the web app', async () => {

@@ -152,6 +152,36 @@ const envSchema = z
     WRITE_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
     /** Length of the window of the `write` budget, in milliseconds. */
     WRITE_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
+    /**
+     * Openings of the live update stream (`GET /v1/stream`, the `stream` budget) one client (IP
+     * address) may send per window. A browser tab opens it once per visible period and again after
+     * a lost connection.
+     */
+    STREAM_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
+    /** Length of the window of the `stream` budget, in milliseconds. */
+    STREAM_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
+    /**
+     * Open live update streams one player may hold at once (one per visible tab). A further
+     * opening answers `429 stream_limit_reached`, and that tab polls.
+     */
+    STREAM_MAX_PER_PLAYER: z.coerce.number().int().positive().default(4),
+    /**
+     * Open live update streams one API process holds at once, over all players. A further opening
+     * answers `429 stream_limit_reached`.
+     */
+    STREAM_MAX_TOTAL: z.coerce.number().int().positive().default(1000),
+    /**
+     * Milliseconds between two heartbeats of an open live update stream. Each heartbeat sends a
+     * comment line, which keeps proxies from closing an idle connection, and authenticates the
+     * stream's session again: a stream whose session ended is closed.
+     */
+    STREAM_HEARTBEAT_MS: z.coerce.number().int().positive().default(25_000),
+    /**
+     * The least time between two `hub_prices` events of the live update stream, in milliseconds.
+     * The first price change is sent at once; the changes that follow within this time are sent
+     * together when it ends, so a burst of trades makes each browser load the hubs once.
+     */
+    STREAM_HUB_PRICES_INTERVAL_MS: z.coerce.number().int().positive().default(2_000),
     /** Reverse proxies whose `X-Forwarded-For` is trusted (`trustProxySchema`). Default: none. */
     TRUST_PROXY: trustProxySchema,
     GOOGLE_CLIENT_ID: z.string().default(''),

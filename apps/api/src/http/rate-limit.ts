@@ -9,6 +9,7 @@ import rateLimit from '@fastify/rate-limit'
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import fastifyPlugin from 'fastify-plugin'
 import { sendErrorCode } from './error-handler.js'
+import { requestRouteKey, routeKey } from './route-keys.js'
 
 /** The size of one rate-limit budget, per client. */
 export type RateLimitBudgetSettings = {
@@ -24,17 +25,6 @@ export type RateLimitSettings = {
   budgets: Readonly<Record<RateLimitBudget, RateLimitBudgetSettings>>
   /** The budget of each limited route, by route key. Defaults to `rateLimitedRoutes()`. */
   routes?: ReadonlyMap<string, RateLimitBudget>
-}
-
-/**
- * Key of a route as Fastify reports it on a request: the method and the path pattern.
- *
- * @param method HTTP method.
- * @param path Path pattern, with `:name` parameters.
- * @returns `"<METHOD> <path>"`.
- */
-function routeKey(method: string, path: string): string {
-  return `${method} ${path}`
 }
 
 /**
@@ -68,8 +58,8 @@ const rateLimitPluginBody: FastifyPluginAsync<RateLimitSettings> = async (app, s
   )
 
   const limiterOf = (request: FastifyRequest) => {
-    const { method, url } = request.routeOptions
-    const budget = url === undefined ? undefined : routes.get(routeKey(method.toString(), url))
+    const key = requestRouteKey(request)
+    const budget = key === undefined ? undefined : routes.get(key)
     return budget === undefined ? undefined : limiters.get(budget)
   }
 
@@ -99,10 +89,11 @@ const rateLimitPluginBody: FastifyPluginAsync<RateLimitSettings> = async (app, s
 
 /**
  * Rate-limits the routes whose contract names a budget (`rateLimit`, and so declares `429
- * rate_limited`). There are three budgets (`RATE_LIMIT_BUDGETS`): `auth`, for sign-in, guest
+ * rate_limited`). There are four budgets (`RATE_LIMIT_BUDGETS`): `auth`, for sign-in, guest
  * creation and credential changes, which create rows or check secrets; `trade`, for the hub and
  * delivery quotes and the trip commit, which a script could call in a loop to watch or race the
- * hubs (ADR-0013); and `write`, for every other state-changing route.
+ * hubs (ADR-0013); `write`, for every other state-changing route; and `stream`, for the opening
+ * of the live update stream (ADR-0014), which authenticates the session and holds a connection.
  *
  * Each budget is counted per client IP address, kept in memory by this process
  * (`@fastify/rate-limit`), and the budgets are counted apart: a client that used up its trade
