@@ -752,7 +752,8 @@ Query parameters, all optional and each given at most once:
   `station.building.construction.completed.v1`, `station.building.upgrade.finalize.v1`,
   `station.mining.rig.arrived.v1`, `station.mining.rig.returned.v1`,
   `station.trade.trip.committed.v1`, `station.trade.trip.arrived.v1`,
-  `station.trade.trip.returned.v1`,
+  `station.trade.trip.returned.v1`, `station.contract.delivery.committed.v1`,
+  `station.contract.reward.received.v1`, `station.contract.delivery.returned.v1`,
   `station.factory.batch.finished.v1` and `station.factory.blocked.v1`. Any other value answers
   `400 invalid_payload`.
 - `cursor`: the `next_cursor` of a previous page. A cursor that cannot be decoded answers
@@ -1047,8 +1048,9 @@ Refusals, the first that applies, in this order; none changes any row:
 ### Trade Trips
 
 `GET /v1/trade/trips` settles the station, as `GET /v1/station` does, and answers
-`{ "trips": [...] }`: every trip of the player's station that is not `completed`, and the 20 most
-recent completed ones, newest launch first.
+`{ "trips": [...] }`: every trip of the player's station to a hub that is not `completed`, and
+the 20 most recent completed ones, newest launch first. A delivery trip to the Aldrin Cycler uses a
+freighter too, but this route does not list it.
 
 ## 1.10 Idempotent Commands
 
