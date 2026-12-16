@@ -19,9 +19,10 @@ import {
 import { buildStationContextValue } from '../test/fixtures/stationContext'
 import { buildStationStatusRow } from '../test/fixtures/stationRows'
 import { buildWalletContextValue } from '../test/fixtures/walletContext'
+import { formatCredits } from '../features/wallet/creditsFormat'
 import { WalletContext } from '../features/wallet/walletContext'
 import { MarketPage } from './MarketPage'
-import { formatCredits, formatUnitPrice } from './market/marketFormat'
+import { formatUnitPrice } from './market/marketFormat'
 
 /** The test catalog's default tolerance: 20 thousandths (`buildCatalogResponse`). */
 const DEFAULT_TOLERANCE_PERMILLE = 20

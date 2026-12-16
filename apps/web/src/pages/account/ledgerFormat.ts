@@ -1,4 +1,4 @@
-import { formatCredits } from '../market/marketFormat'
+import { formatCredits } from '../../features/wallet/creditsFormat'
 
 /** Formats of the ledger list. */
 

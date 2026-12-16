@@ -9,6 +9,7 @@ import {
   type MarketTradeDock,
   type MarketTrip,
 } from '../../features/market/marketModels'
+import { formatCredits } from '../../features/wallet/creditsFormat'
 import type { Wallet } from '../../features/wallet/walletModels'
 import { hubStockLimitDetailsOf, priceMovedDetailsOf } from '../../features/market/tradeErrors'
 import {
@@ -31,13 +32,7 @@ import {
 } from '../../features/market/tripEstimate'
 import { useNowMs } from '../../hooks/useNowMs'
 import { stationButtonClassName, stationFieldClassName, stationLabelClassName } from '../styles'
-import {
-  formatClockTime,
-  formatCredits,
-  formatDurationMs,
-  formatRate,
-  formatUnits,
-} from './marketFormat'
+import { formatClockTime, formatDurationMs, formatRate, formatUnits } from './marketFormat'
 import { tradeErrorMessage } from './marketPresentation'
 
 type TripBuilderProps = {

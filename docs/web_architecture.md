@@ -467,6 +467,8 @@ Files:
   `WalletEntryRow` (one ledger entry) and their mapping from `GET /v1/wallet` and
   `GET /v1/wallet/entries`, and the labels of the entry kinds (`ledgerEntryKindLabel`) and of the
   two accounts (`walletAccountLabel`).
+- `creditsFormat.ts`: `formatCredits`, the text of an amount of whole credits (`12,345 cr`), which
+  the shell header, the ledger list and the market page share.
 - `api.ts`: `fetchWallet` and `fetchWalletEntries(cursor)` through `callRoute` (section 7.4). Both
   give `null` for a player created before the ledger (`404 wallet_not_found`).
 - `walletContext.ts`, `WalletProvider.tsx`, `useWallet.ts`: the balances of the shell. The

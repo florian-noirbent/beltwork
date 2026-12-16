@@ -1,7 +1,7 @@
+import { formatCredits } from '../../features/wallet/creditsFormat'
 import { useWallet } from '../../features/wallet/useWallet'
 import { useWalletEntries } from '../../features/wallet/useWalletEntries'
 import { ledgerEntryKindLabel, walletAccountLabel } from '../../features/wallet/walletModels'
-import { formatCredits } from '../market/marketFormat'
 import {
   stationButtonClassName,
   stationSectionTitleClassName,

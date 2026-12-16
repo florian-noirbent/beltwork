@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
+import { formatCredits } from '../../features/wallet/creditsFormat'
 import { useWallet } from '../../features/wallet/useWallet'
-import { formatCredits } from '../../pages/market/marketFormat'
 
 /** The account page, which lists the ledger entries. */
 const LEDGER_PATH = '/account'
