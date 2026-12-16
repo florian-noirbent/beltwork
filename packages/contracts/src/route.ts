@@ -4,6 +4,22 @@ import type { z } from 'zod'
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 /**
+ * The request budgets of the rate limit. Each rate-limited route draws on one of them, per client:
+ *
+ * - `auth`: the routes that sign in, create players or change credentials, which create rows or
+ *   check secrets and so are what a script would abuse.
+ * - `trade`: the quotes and the trip commit of the market (ADR-0013), which a script could call in a
+ *   loop to watch or race the hubs.
+ *
+ * The two budgets are separate, so trading never uses up the budget of signing in, and the other
+ * way round.
+ */
+export const RATE_LIMIT_BUDGETS = ['auth', 'trade'] as const
+
+/** A budget from `RATE_LIMIT_BUDGETS`. */
+export type RateLimitBudget = (typeof RATE_LIMIT_BUDGETS)[number]
+
+/**
  * The contract of one route: where it is served, the schema of each input it reads, and the
  * schema of the body it sends for each status code.
  *
@@ -25,6 +41,8 @@ export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
  *   of the first one again, without running the command a second time, and a key used with
  *   another request answers `422 idempotency_key_reused`. Such a route declares that `422`
  *   (`idempotencyKeyReusedErrorSchema`) and `400 invalid_payload`, which an invalid key answers.
+ * - `rateLimit` names the request budget (`RATE_LIMIT_BUDGETS`) that a rate-limited route draws on.
+ *   A route declares `429 rate_limited` (`rateLimitedErrorSchema`) if and only if it names one.
  */
 export type RouteContract = {
   readonly method: HttpMethod
@@ -35,6 +53,7 @@ export type RouteContract = {
   readonly body?: z.ZodType
   readonly responses: Readonly<Record<number, z.ZodType>>
   readonly idempotent?: true
+  readonly rateLimit?: RateLimitBudget
 }
 
 /**
