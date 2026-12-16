@@ -871,7 +871,7 @@ before the refinery, which requires them (`P4-08`, `P7-12`), so no refinery runs
 floor. Metal Plating is the first blueprint of the refinery and the plates sell at Ares Freight Depot. The
 first upgrade is any building to level 2, and the last objective any building to level 3: the
 first three levels fit in a session (`P7-12`). Neither reaches the contract gate (level 5 of the
-Trade Dock). The final balance pass (`P8-08`) may tune the list with the rest of the config.
+Trade Dock). The final balance pass (`P8-08`) left the list as it is.
 
 ### `game_assets.json` and `page-assets.json`: standalone generated images
 
@@ -1437,8 +1437,9 @@ Read against the pacing targets of the item:
   units at a higher mean reward; the credits paid are the same.
 - **The first weeks are spent on station upgrades, and no target expects a delivery from a new
   player.** The shortest way to the gate takes 7.3 days (question Q10).
-- **Sessions of 5 to 15 minutes.** A rig round trip takes 10.8 to 16.5 minutes, so only a session
-  of the full 15 minutes launches a rig twice (questions Q3 and Q7).
+- **Sessions of 5 to 15 minutes.** A rig round trip takes 10.8 to 16.5 minutes (8.3 to 14.1 for
+  the station with every building at its last level), so only a session of the full 15 minutes
+  launches a rig twice (questions Q3 and Q7).
 - **A first upgrade and a first sale within the first session.** `first-hour.test.ts` holds both
   on a new world. In a world whose raw markets are full, a new player can sell only water, and
   nothing once the water markets are full, which they are from the 19th and the 24th week of the
@@ -1484,8 +1485,8 @@ Q3 are the questions of the review above, and the figures here add to them.
   given that prices follow stocks and not the money supply?
 - **Q6. Contractors that hold back as a group are paid more per unit.** In the main run the group
   gets 14,004 credits per unit against 8,345 when the bots compete, for 41 percent fewer units and
-  about the same credits. Over 26 weeks it is 15,492 against 7,045, with both rewards at the top
-  of their range in 22 weeks. The rule itself does this: a contract that is not filled pays more
+  about the same credits. Over the 26 weeks of the default seed it is 15,492 against 7,045, with
+  both rewards at the top of their range in 22 weeks. The rule itself does this: a contract that is not filled pays more
   the week after, and the budget buys fewer units at a higher reward. A smaller step only delays
   it (the reward reaches the top in the fifth week with 1250 and would in the ninth with 1100).
   It takes every deliverer acting together. Is that accepted, or should the rule change, for
