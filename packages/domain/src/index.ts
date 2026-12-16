@@ -231,6 +231,12 @@ export { nextWakeAt, STATION_WAKE_WINDOW_MS, wakeWindowEnd } from './station/wak
 export { runStartPass, simulateStation } from './station/simulate.js'
 export { allocateResourceBreakdown } from './mining/cargo.js'
 export { minedQuantityByElapsedMs, miningDurationMs, travelDurationMs } from './mining/durations.js'
+export { miningHaulUnits } from './mining/haul.js'
+export {
+  previewMiningTrip,
+  type MiningTripPreview,
+  type MiningTripPreviewInput,
+} from './mining/trip-preview.js'
 export {
   miningRateMultiplierForLevel,
   miningRateUnitsPerMin,
