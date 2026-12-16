@@ -2308,8 +2308,51 @@ is what creates trade.
   scenario tests, including an offline one: a station left alone for 7 days with a continuous job
   comes back with nothing lost, the reactor on its baseline, and a rig launch that restores full
   power within one trip.
-- **Files:** `gameconfig/resources.json`, `gameconfig/buildings.json`,
-  `gameconfig/new-station.json`, scenario tests (`offline-week.test.ts` among them).
+- **As built:** Three groups of values changed and no rule. Every `base_volume_m3` of
+  `resources.json` is ten times larger (7 000 to 40 000 cm3 a unit), so storage at level 1 (60 m3,
+  unchanged) holds 10.8 full rig loads of the common chondrite instead of 108. The reactor and life
+  support burn 0.005 and 0.003 water per second (a tenth of before): 28.8 water an hour, about 7
+  percent of the water one rig brings home while it mines, and one load of 90 water lasts 3.1
+  hours. The radiators dissipate 7.5 heat units per second at level 1 (3.6 before), still scaled
+  by 1.18 per level. The starter station has no radiators (D14 is unchanged), so the first steps
+  account for them: the first session of the first-hour scenario (`FIRST_SESSION_TARGETS`) builds
+  the refinery, then radiators, then the Trade Dock, which stays within its 25-minute budget (about
+  22 minutes), and the refinery's 20-minute budget is unchanged. The generation (120 kW), the
+  baseline (80 kW, above the 64 045 W bound of the launch check), the floor (0.25), the storage
+  capacity and the starting water (200, which pays life support and the radiators and leaves
+  almost three hours of burn) are unchanged, so `new-station.json` did not change. With these
+  values the station of the first session runs its refinery at full speed with a rig away at level
+  1 or 2 and any blueprint (at most 7.19 heat units against 7.5), a second factory (the assembler,
+  with the refinery and life support at level 2) slows it by heat to a factor of 807 to 900 while
+  power stays at full, and radiators at level 3 restore full speed. The pacing targets are
+  constants of the scenario tests and are recorded in `gameconfig/README.md` ("Pacing targets of
+  the station constraints"). Tools: `packages/domain/test/scenarios/constraints.ts` computes the
+  figures from any config (rig loads per storage, water burned per hour, a rig trip played to its
+  return, the first-session station, and that station with buildings at given levels, factories
+  running and a rig away); `first-hour.ts` now exports its rig launch (`launchRig`), its rules
+  (`scenarioRules`) and `isStationDry`, and records the first instant the station ran dry. Tests:
+  `constraints.test.ts` (storage, one factory, every pair of two factories, water income and
+  supply), `offline-week.test.ts` (`offline-week.ts`: the first-session station leaves with a
+  continuous Metal Plating job and comes back after 7 days with every unit accounted for, the job
+  blocked on missing inputs, the reactor on its baseline and life support dry, and one rig trip of
+  13.7 minutes restores the generation of the departure, full power and full speed for at least 3
+  hours; with `dry_power_kw` at 0 the launch is refused with `insufficient_power`), and the
+  first-hour scenario's new check that the first session never runs dry. Each target also has a
+  test that a config which misses it fails: the volumes, the burn rates and the dissipation of
+  before the pass miss the storage, water, one-factory, two-factory and offline targets, and
+  radiators that dissipate twice as much miss the two-factory target from the other side. The burn
+  rates of before the pass do not miss the first-session target (the first rig came home before
+  the kit's water was burned), so its failing config is a kit of 80 water, all of which life
+  support takes. The API tests that check the worked examples of ADR-0007 against the real
+  config (`game-config-power`, `-heat` and `-storage`) and the route tests that depended on the old
+  rates or volumes (mining, mining power and storage, station build and status, trade, the
+  snapshot mapper) state the new figures, and ADR-0007 has a note on the retuned values. One route
+  test (`mining.routes.test.ts`) now expects a wake row at the reactor's dry instant: with the
+  slower burn that instant lies beyond the wake look-ahead, so the wake waits for it
+  (`nextWakeAt`).
+- **Files:** `gameconfig/resources.json`, `gameconfig/buildings.json`, scenario tests and tools
+  under `packages/domain/test/scenarios/` (`constraints.ts`, `constraints.test.ts`,
+  `offline-week.ts`, `offline-week.test.ts`, `first-hour.ts`, `first-hour.test.ts`).
 - **Acceptance:** Scenarios pass, and the offline scenario fails if the baseline is set to zero. `gameconfig/README.md` records the intended pacing targets.
 - **Depends on:** P4-06. **Lane:** E.
 
@@ -4597,6 +4640,21 @@ the harness also reports how fast the money supply grows.
   `P6-12` applies: no stock is reset by hand. Values set earlier by `P2-07`, `P4-03`, `P4-08` and
   `P6-07` are working values and may be replaced; their scenario tests are updated in this item's
   PR. Values added later by `P7-07` (purchase caps) are tuned in `P8-08`.
+- **Input from `P4-08`:** the constraint pass set working values and the pacing targets they serve
+  (`gameconfig/README.md`, "Pacing targets of the station constraints"), and left these choices to
+  this item. The pre-built core of D14 has no radiators, so radiators became a first step built
+  right after the refinery; putting them in the core instead changes D14, the owner's decision. A
+  second factory needs investment in cooling, not power: the reactor at level 1 (120 kW) carries
+  two factories at levels 1 and 2 with a rig away (about 80 kW), and power binds only at high
+  factory levels (ADR-0007, example 1, row g). Making power the investment would need a lower
+  generation, but the baseline must lie between the 64 045 W bound of the launch check (which
+  `P5-07` raises with the rig's draw) and the generation at level 1. The efficiency floor (0.25)
+  and the starting water (200) are unchanged. The reactor's water is now a small upkeep, and the
+  coolant blueprints (10 to 14 water a cycle) are what makes water scarce. Storage at level 1 holds
+  about ten rig loads; a freighter of 500 `station_parts` takes 20 m3 of it, and a seed contract
+  demand of 9 833 `station_parts` would take 393 m3 if a station held it at once. The targets
+  themselves (constants of `constraints.test.ts` and `offline-week.test.ts`) are this item's to
+  move together with the values.
 - **Input from `P6-14`:** the first `base_budget_credits` follow the formula of `P6-14` (one
   level 5 assembler running the whole week for each template), and the review of `P6-14` found the
   result large next to the rest of the economy. The two contracts can pay 57,800,000 credits per
@@ -4804,6 +4862,10 @@ this a finished portfolio piece.
   player should focus on upgrading the station and that contracts are late game (D30). So the list
   leads to station upgrades, with the hub sale as the way to turn a surplus into credits. No
   objective mentions a contract, and the shell shows a new player no contract (`P7-10`).
+- **Input from `P4-08`:** the starter station has no radiators, and a factory without them runs
+  at the efficiency floor, so the first session of the scenarios builds radiators right after the
+  refinery (`FIRST_SESSION_TARGETS`). An objective list that has the player refine plates before
+  building radiators shows a factory at a quarter of its speed.
 - **Files:** `gameconfig/objectives.json`, `packages/game-config`, a small objectives read model,
   a web component.
 - **Acceptance:** Tests for completion detection. A test of the config: no objective refers to a

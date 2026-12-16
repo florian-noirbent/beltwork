@@ -51,7 +51,7 @@ async function selectWakeDueTimes(): Promise<number[]> {
 
 /**
  * The instant at which the reactor of the only station runs dry: its water and consumption
- * remainder burned at 50 millionths of a unit per millisecond from `last_simulated_at`.
+ * remainder burned at 5 millionths of a unit per millisecond from `last_simulated_at`.
  */
 async function reactorDryAt(): Promise<number> {
   const queryResult = await pool.query<{ last_simulated_at: Date; fuel: string }>(
@@ -63,7 +63,7 @@ async function reactorDryAt(): Promise<number> {
   if (!row) {
     throw new Error('the station has no water row')
   }
-  return row.last_simulated_at.getTime() + Math.ceil(Number(row.fuel) / 50)
+  return row.last_simulated_at.getTime() + Math.ceil(Number(row.fuel) / 5)
 }
 
 /** Counts the queued events of the three mining event types that nothing schedules any more. */
@@ -630,8 +630,9 @@ describe('mining routes', () => {
       expect(scanAfterRecall?.remainingUnits).toBe(600)
 
       // No rig of the station is out any more: it changes next when the reactor has burned its
-      // water, at 50 millionths of a unit per millisecond (P4-03). The burn is quiet (roadmap item
-      // P3-08), so a read names that instant as its next change and no wake row waits for it.
+      // water, at 5 millionths of a unit per millisecond (P4-03, rate of P4-08). The burn is quiet
+      // (roadmap item P3-08) and the instant lies within the wake look-ahead (`wakeWindowEnd`), so
+      // a read names that instant as its next change and no wake row waits for it.
       const afterRecall = await app.inject({
         method: 'GET',
         url: '/v1/station',
@@ -1007,12 +1008,14 @@ describe('mining routes', () => {
         .limit(1)
       expect(scanAfterMining?.remainingUnits).toBe(0)
 
-      // No event row is left: the station's next change is the instant its reactor runs dry of
-      // water, which is quiet (roadmap item P3-08) and needs no wake.
+      // One event row is left: the station's next change is the instant its reactor runs dry of
+      // water, which is quiet (roadmap item P3-08) but lies beyond the wake look-ahead
+      // (`wakeWindowEnd`), so the station's wake waits for it.
       const eventsResult = await pool.query<{ event_type: string }>(
         'select event_type from domain_events',
       )
-      expect(eventsResult.rows.map((row) => row.event_type)).toEqual([])
+      expect(eventsResult.rows.map((row) => row.event_type)).toEqual(['station.wake.v1'])
+      expect(await selectWakeDueTimes()).toEqual([await reactorDryAt()])
 
       const composition = asteroidCompositionForTemplate(testGameCatalog, 'common_chondrite')
       if (!composition) {

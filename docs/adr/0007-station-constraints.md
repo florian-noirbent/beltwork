@@ -3,7 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-15
 - **Amended:** 2026-12-15 (the owner made the power check on a mining launch a config rule, D34,
-  section 10)
+  section 10), 2026-12-16 (the values were retuned by roadmap item `P4-08`; see the note after the
+  worked examples)
 - **Roadmap decision:** D6 (power and heat model), D7 (storage overflow), D17 (reactor and life
   support without water), and D34 (power check on a mining launch), which this record added as a
   recommended default and which the owner then decided as a config rule. It also fixes the unit of
@@ -548,6 +549,17 @@ capacity, and the refinery's Metal Plating job is blocked with `storage_full`.
 - A settle at 12:01:00.000 finds `F = 28 010 000 000 - 4 800 000 = 28 005 200 000` (28 005 water)
   and the job still blocked. From that state `fits_at` is
   `floor((28 005 200 000 - 28 001 000 000) / 80) + 1 = 52 501` ms later, the same 12:01:52.501.
+
+**Note of 2026-12-16 on the values.** The examples keep the configuration at the date of this
+record, which the domain tests copy (`packages/domain/src/test-support/station-rules.ts`). The
+constraint pass (`P4-08`) then retuned three groups of values and changed no rule: unit volumes
+are ten times larger (water 10 000 cm3, metals 8 000 cm3), the reactor and life support burn
+0.005 and 0.003 water per second (8 millionths per millisecond together), and radiators at level 1
+dissipate 7.5 heat units per second. On the current config, example 1 runs the refinery at full
+speed in rows a to d, example 2 lasts ten times as long, and example 3 holds a tenth of its units.
+The API tests that read the real config (`apps/api/src/game-config-*.test.ts`) state those
+figures. The generation, the baseline, the floor and the storage capacity are unchanged.
+`gameconfig/README.md` records the pacing targets that the new values serve.
 
 ## Consequences
 

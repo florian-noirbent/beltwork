@@ -823,19 +823,19 @@ describe.runIf(runDbTests)('trade routes', () => {
     it('refuses a purchase that would not fit in the storage with the freight on its way back', async () => {
       const world = await startWorld()
       const { volumesCm3 } = testGameConfig.stationRules.storage
-      expect(volumesCm3.get('water')).toBe(1_000)
+      expect(volumesCm3.get('water')).toBe(10_000)
       // Storage level 1 holds 60 m3. With the rest of the starting kit (50 metals, 25 conductors
-      // and 15 carbon materials, 75 500 cm3) and 59 850 water, 74 500 cm3 are free: 74 water.
-      const kitCm3 = 50 * 800 + 25 * 700 + 15 * 1_200
+      // and 15 carbon materials, 755 000 cm3) and 5 850 water, 745 000 cm3 are free: 74 water.
+      const kitCm3 = 50 * 8_000 + 25 * 7_000 + 15 * 12_000
       expect(
         ['metals', 'conductors', 'carbon_materials'].map((resource) => volumesCm3.get(resource)),
-      ).toEqual([800, 700, 1_200])
+      ).toEqual([8_000, 7_000, 12_000])
       const trader = await joinTrader(world.app, {
         storageLevel: 1,
         tradeDockLevel: 3,
-        inventory: { water: 59_850 },
+        inventory: { water: 5_850 },
       })
-      expect(60_000_000 - 59_850_000 - kitCm3).toBe(74_500)
+      expect(60_000_000 - 58_500_000 - kitCm3).toBe(745_000)
       // 50 water on their way back leave room for 24.
       await committed(commit(world, trader, [purchase('water', 50)]))
       const rows = await tradeRows()
