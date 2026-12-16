@@ -5361,6 +5361,30 @@ this a finished portfolio piece.
 - **Files:** `apps/web/src/App.tsx`, `components/*`, panels.
 - **Acceptance:** Automated axe checks on each page in component tests. Manual checklist recorded
   in the PR.
+- **As built:** every shell page is an entry of `SHELL_PAGES` in `App.tsx` and renders inside its
+  own `RouteErrorBoundary`, which shows a fallback with "Try again" and a link to the station while
+  the shell keeps working, and clears the error when the path changes; `AppErrorBoundary` around
+  the app offers a reload. Requests show `LoadingState` (a status), `ErrorState` (an alert with a
+  retry) or `EmptyState` (`components/feedback/StateMessages.tsx`) on every page and panel, and the
+  session bootstrap shows a status line instead of a blank page. Keyboard access: `useDialogFocus`
+  gives a dialog the focus when it opens, keeps Tab inside, closes it on Escape and gives the focus
+  back. It serves the "While you were away" dialog (the Escape and focus trap that the review of
+  `P8-02` asked for), the menu drawer of the shell below `lg`, and `SidePanel`, the details panel
+  that the map and the station now share, with a Close button. Since a canvas cannot take the
+  keyboard, each canvas page has a folded list of its elements as buttons
+  (`CanvasElementList`) that opens their panels. Contrast: a test reads the Tailwind colour classes
+  of the sources and checks WCAG AA (4.5:1) for every text colour on the lightest surface and for
+  every text on the background set with it; the primary button failed at 2.3:1 and became
+  teal-700 to cyan-800, the `slate-500` and `slate-600` texts became `slate-400`, and a sky focus
+  ring replaces the browser default. Layout: the market keeps two columns only from `2xl`, since
+  its table scrolled sideways at 1280 pixels, and the chips of the canvas pages start under the
+  Menu button below `lg`. The axe checks run through `src/test/axe.ts` (`axe-core`, with the
+  `color-contrast` and `region` rules off in jsdom) in at least one test of each page: login,
+  account, station, map, journal, market, contracts and leaderboard. No pull request was opened by
+  the item, so the manual checklist is recorded in `docs/web_architecture.md`, section 15.2, with
+  the part that was run in headless Chrome at 1366x768, 1280x800, 1024x768 and 768x1024.
+  `docs/web_architecture.md` (sections 2, 3, 4.2, 5, 6.1, 6.6, 9.3, 9.4, 10, 10.1, 11, 15.2 and 16),
+  `docs/architecture.md` (section 3.1) and `AGENT.md` describe it.
 - **Depends on:** P7-05. **Lane:** B.
 
 ### P8-04 End-to-end golden path

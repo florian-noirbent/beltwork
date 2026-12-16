@@ -102,6 +102,11 @@ Additional behavior:
 - `/station/*` unknown subpaths render a station-area not-found view.
 - After an absence, the shell shows a "While you were away" dialog once (`AwaySummaryDialog`,
   `docs/web_architecture.md`, section 6.6).
+- Every page renders inside its own error boundary, so a page that fails to render shows a
+  fallback with a retry while the shell keeps working, and one boundary around the whole app offers
+  a reload (`P8-03`). Pages show their requests with shared loading, error and empty states, the
+  map and station panels and the dialogs work from the keyboard, and the component tests run axe on
+  every page (`docs/web_architecture.md`, sections 10.1 and 15.2).
 - Legacy prefixed/nested route variants are removed from the canonical route set.
 
 ### 3.2 Station Page

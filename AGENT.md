@@ -121,6 +121,12 @@ documents that match the code matter as much as features.
   refinery, refine metal plates, upgrade a building, build a Trade Dock, sell at a hub and upgrade
   further. `GET /v1/objectives` marks an objective done from the first entry of the player's
   journal that its goal names, so the list blocks nothing. No objective names a contract (D30).
+- **Web resilience and accessibility.** Every page of the web client renders inside its own
+  error boundary and shows its requests with shared loading, error and empty states. The keyboard
+  reaches everything: a list over each canvas opens the map and station panels, which are dialogs
+  with Escape and a focus trap like the "While you were away" dialog and the menu drawer of a
+  tablet. Component tests run axe on every page, and a test checks the contrast of the palette
+  (`P8-03`, `docs/web_architecture.md`, section 10.1).
 
 - **Contract weeks.** Every week has its delivery contracts and an Aldrin Cycler that crosses the
   map ([ADR-0011](docs/adr/0011-delivery-contracts.md)). The world bootstrap creates the current
