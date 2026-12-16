@@ -5,19 +5,23 @@
   "description": "Beltwork full stack workspace",
   "workspaces": [
     "packages/*",
-    "apps/*"
+    "apps/*",
+    "e2e"
   ],
   "scripts": {
     "dev:web": "npm run dev --workspace @beltwork/web",
     "dev:api": "npm run dev --workspace @beltwork/api",
     "dev:worker": "npm run dev:worker --workspace @beltwork/api",
     "build": "npm run build --workspace @beltwork/contracts && npm run build --workspace @beltwork/game-config && npm run build --workspace @beltwork/domain && npm run build --workspace @beltwork/api && npm run build --workspace @beltwork/web",
-    "typecheck": "npm run typecheck --workspace @beltwork/contracts && npm run typecheck --workspace @beltwork/game-config && npm run typecheck --workspace @beltwork/domain && npm run typecheck --workspace @beltwork/api && npm run typecheck --workspace @beltwork/web",
+    "typecheck": "npm run typecheck --workspace @beltwork/contracts && npm run typecheck --workspace @beltwork/game-config && npm run typecheck --workspace @beltwork/domain && npm run typecheck --workspace @beltwork/api && npm run typecheck --workspace @beltwork/web && npm run typecheck --workspace @beltwork/e2e",
     "lint": "eslint . --max-warnings=0",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
-    "test": "npm run test --workspaces",
+    "test": "npm run test --workspaces --if-present",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm run config:validate && npm run test && npm run build",
+    "e2e:stack": "docker compose --project-name beltwork-e2e --profile e2e up --build --detach --wait e2e-api e2e-web",
+    "e2e": "npm run e2e --workspace @beltwork/e2e --",
+    "e2e:stack:down": "docker compose --project-name beltwork-e2e --profile e2e down",
     "db:generate": "npm run db:generate --workspace @beltwork/api",
     "db:migrate": "npm run db:migrate --workspace @beltwork/api",
     "db:reset": "npm run db:reset --workspace @beltwork/api --",

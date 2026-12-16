@@ -1,0 +1,17 @@
+{
+  "name": "@beltwork/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "description": "End-to-end tests of Beltwork: Playwright against the e2e profile of the Compose stack",
+  "type": "module",
+  "scripts": {
+    "e2e": "playwright test",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@beltwork/contracts": "0.1.0",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
+    "typescript": "~6.0.3"
+  }
+}

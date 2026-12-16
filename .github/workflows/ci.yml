@@ -1,7 +1,9 @@
 # Continuous integration for Beltwork (roadmap item P0-05).
 #
 # Every gate of `npm run check` runs here, one job each. A new gate is added as a job in the PR
-# that makes it green, never as an allowed failure or a skipped job.
+# that makes it green, never as an allowed failure or a skipped job. The end-to-end job (roadmap
+# item P8-04) is not part of `npm run check`, because it needs Docker and a browser: it starts the
+# `e2e` profile of docker-compose.yml and runs the Playwright suite of e2e/ against it.
 #
 # Every job checks out the repository, then runs the local .github/actions/setup action (Node
 # from .nvmrc, npm cache, npm ci). The checkout must come first: a local action is read from the
@@ -103,7 +105,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      # The API tests need PostgreSQL and run in their own job. Add every new workspace here.
+      # The API tests need PostgreSQL and run in their own job, and the e2e workspace runs in the
+      # end-to-end job. Add every new workspace here.
       - run: >-
           npm test --workspace @beltwork/web --workspace @beltwork/contracts
           --workspace @beltwork/game-config --workspace @beltwork/domain
@@ -144,3 +147,39 @@ jobs:
         # With NODE_ENV=test, db:migrate targets DATABASE_URL_TEST.
         run: npm run db:migrate --workspace @beltwork/api
       - run: npm test --workspace @beltwork/api
+
+  e2e:
+    name: End-to-end
+    runs-on: ubuntu-latest
+    # Building the API and web images from scratch takes most of the time; the golden path itself
+    # runs in well under a minute.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # The Chromium of the pinned @playwright/test, with the system libraries it needs.
+      - name: Install Chromium for Playwright
+        run: npm exec --workspace @beltwork/e2e -- playwright install --with-deps chromium
+      # The `e2e` profile of docker-compose.yml on an empty database: migrate, bootstrap, then the
+      # API with the test clock and the web app. Waits until both answer their health checks.
+      - name: Start the end-to-end stack
+        run: npm run e2e:stack
+      - name: Run the golden path
+        run: npm run e2e
+      - name: Show the logs of the stack
+        if: failure()
+        run: docker compose --project-name beltwork-e2e --profile e2e logs
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 7
+      - name: Stop the end-to-end stack
+        if: always()
+        run: npm run e2e:stack:down
