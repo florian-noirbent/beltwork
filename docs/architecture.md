@@ -1922,6 +1922,35 @@ appends one `hub_trades` row per line and writes the `station.trade.trip.committ
 entry. A refusal rolls everything back. The stock moves at commit, so the next seller gets the
 lower price at once, long before the freighter arrives.
 
+**Concurrency and invariant suite.** Roadmap item `P6-09`. `routes/trade.concurrency.test.ts`
+drives the trade and delivery routes from parallel clients against Postgres, with the injected
+clock, and then reads the invariants of the roadmap's section 3.2 from the stored rows. Its random
+run sends 360 operations in 30 rounds of 12 at one clock instant each (quotes, trips to both hubs,
+deliveries, station, wallet and contract reads), with the worker running beside about a third of
+the rounds and a retune of one commodity beside one, and moves the clock 20 to 50 minutes after
+each round, across the boundary of a contract week. Every operation must answer `200` or `409`,
+so a deadlock, which would answer `500`, fails the run, and so does a handler that failed. Each operation is drawn from `seededRandom01` of a seed that the failure
+message names; `BELTWORK_INVARIANT_SEED` draws the same operations again, though Postgres may
+grant the locks in another order. Three targeted tests hold the commits behind a held lock
+(`test/rowLocks.ts`) so that they meet at one instant: two trips at one hub, two deliveries for
+the last units of a contract, and the creation of the next week beside six deliveries. A property
+test commits a trade trip, a delivery, a mining launch and an upgrade through the routes, settles
+the station in one to six reads, and compares the stored station and journal with one run of
+`simulateStation` from the stored state.
+
+The checks are in `test/invariants.ts`, each returning one sentence per violation:
+`ledgerViolations` (balanced transactions, balances that equal their entries, no negative player
+balance, the account kinds each entry kind may move between, and the money supply equal to the
+faucet entries minus the sink entries), `hubViolations` (every `hub_trades` row replayed through
+`quoteSale` and `quotePurchase` in commit order, from the seed and with the parameters of each
+period, to the stored totals and stocks, and the trip lines to each hub equal to its trade rows),
+`contractViolations` (paths, progress, `filled_at`, terms, rewards, budgets and the contract
+accounts), `tripViolations` (one destination per trip, and the meeting of each delivery trip with
+the cycler), `eventViolations` (no handler failed) and `trackedUnits` (the units in inventories,
+hub stocks, purchases on their way and deliveries, which trades and deliveries never change). The
+requests are in `test/tradeRequests.ts`, shared with the route tests, and `test/dueEvents.ts` runs
+the due events as a worker would.
+
 ### 4.17 Idempotent Commands
 
 Roadmap item `P1-10`, for the rule of the roadmap's section 3.7: a command a player may need to
@@ -2070,7 +2099,9 @@ counted as a rejected command.
 
 **Tests.** `routes/contract.routes.test.ts` holds the route tests of the reads, the quote and the
 delivery commit (the cycler, the shared demand, the gate, the week boundary and the locks), and
-`routes/contracts.test.ts` checks their bodies against the contracts.
+`routes/contracts.test.ts` checks their bodies against the contracts. Two deliveries for the last
+units of a contract, and the creation of a week beside delivery commits, are tested in the
+concurrency suite of section 4.16.
 `application/contract/ensure-contract-week.test.ts` checks the order of the steps
 against an in-memory store; `services/contract-week.test.ts` the sizing, the path, the
 independence from the caller and the time, and the concurrency on Postgres;

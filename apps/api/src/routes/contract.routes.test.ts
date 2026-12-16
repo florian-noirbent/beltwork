@@ -602,40 +602,6 @@ describe.runIf(runDbTests)('contract routes', () => {
       expect(quote.json<DeliveryQuoteResponse>().lines[0]?.max_quantity).toBe(800 - 25)
     })
 
-    it('lets one of two players who commit for the last units at the same instant through, and refuses the other with the quantity left', async () => {
-      const world = await startWorld({ demandUnits: 10 })
-      const bea = await joinDeliverer(world)
-      const cal = await joinDeliverer(world)
-      const held = await holdCyclerLock(world.contracts.contractWeekId)
-
-      const both = [
-        commitDelivery(world, bea, [deliver(world.contracts.marsContractId, 8)]),
-        commitDelivery(world, cal, [deliver(world.contracts.marsContractId, 8)]),
-      ]
-      await waitUntilBlockedBy(held.pid, 2)
-      await held.commit()
-      const [first, second] = await Promise.all(both)
-
-      const answers = [first, second].map((response) => response.statusCode).sort()
-      expect(answers).toEqual([200, 409])
-      const loser = [first, second].find((response) => response.statusCode === 409)!
-      expect(loser.json()).toEqual({
-        error: 'contract_demand_limit',
-        details: [
-          {
-            message: expect.any(String) as string,
-            path: ['lines', 0],
-            contract_id: world.contracts.marsContractId,
-            quantity: 8,
-            max_quantity: 2,
-          },
-        ],
-      })
-      expect(await db.select({ id: tradeTrips.id }).from(tradeTrips)).toHaveLength(1)
-      expect(await db.select().from(contractContributions)).toHaveLength(1)
-      expect(await db.select().from(tradeTripLines)).toHaveLength(1)
-    })
-
     it('counts both of two deliveries to one contract at the same instant that fit, one after the other under the cycler lock', async () => {
       const world = await startWorld()
       const bea = await joinDeliverer(world)

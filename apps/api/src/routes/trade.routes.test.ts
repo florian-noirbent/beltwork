@@ -922,35 +922,6 @@ describe.runIf(runDbTests)('trade routes', () => {
   })
 
   describe('concurrency', () => {
-    it('prices two sellers who commit at one hub at the same instant one after the other', async () => {
-      const world = await startWorld()
-      const first = await joinTrader(world.app, { inventory: { metal_plates: 300 } })
-      const second = await joinTrader(world.app, { inventory: { metal_plates: 300 } })
-      const line: TradeLine = { resourceId: 'metal_plates', side: 'sale', quantity: 300 }
-      const atSeed = await expectedQuote([line], rateAt(1))
-
-      const [one, other] = await Promise.all([
-        committed(commit(world, first, [sale('metal_plates', 300)])),
-        committed(commit(world, second, [sale('metal_plates', 300)])),
-      ])
-
-      // Whoever got the hub lock first sold at the seeded stock, and the other on the stock the
-      // first left: no stock update is lost and nobody gets the same price twice.
-      expect(await stockOf('metal_plates')).toBe(5_600)
-      const totals = [one, other].map((body) => body.trip.lines[0]?.total_credits ?? 0)
-      expect(Math.max(...totals)).toBe(atSeed.grossProceedsCredits)
-      expect(Math.min(...totals)).toBeLessThan(atSeed.grossProceedsCredits)
-      const history = await pool.query<{ total: string; stock_after: string }>(
-        `select total_credits::text as total, stock_after::text from hub_trades
-         where kind = 'sale' order by id`,
-      )
-      expect(history.rows).toEqual([
-        { total: String(Math.max(...totals)), stock_after: '5300' },
-        { total: String(Math.min(...totals)), stock_after: '5600' },
-      ])
-      await expectLedgerConsistent()
-    })
-
     it('commits one trip for two requests with one key sent at the same instant', async () => {
       const world = await startWorld()
       const trader = await joinTrader(world.app, {

@@ -23,8 +23,9 @@ import { pool } from '../db/client.js'
  * Invariants of roadmap section 3.2 read from the rows of the test database: the ledger
  * (ADR-0008), the hub stocks and their history (ADR-0009), the contracts and the delivery trips
  * (ADR-0011) and the conservation of goods. Each check returns the violations it found, one
- * sentence each, so that one failure names every broken rule at once. Route tests run the ledger
- * check after their own concurrent commits.
+ * sentence each, so that one failure names every broken rule at once. The concurrency suite
+ * (`routes/trade.concurrency.test.ts`) runs them all; route tests run the ledger check after their
+ * own concurrent commits.
  */
 
 /** Credits and units are `bigint` columns; every query below casts them to text and reads them here. */
