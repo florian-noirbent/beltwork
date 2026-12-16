@@ -159,6 +159,10 @@ describe('Login page', () => {
       )
     }
 
+    if (pathname.endsWith('/v1/journal/away-summary') && method === 'GET') {
+      return routeResponse(apiRoutes.journal.awaySummary, 200, { summary: null })
+    }
+
     if (pathname.endsWith('/v1/map') && method === 'GET') {
       return routeResponse(
         apiRoutes.map.getMap,
