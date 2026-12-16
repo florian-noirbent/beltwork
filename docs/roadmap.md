@@ -3807,8 +3807,10 @@ owner confirmed (D32, point 4).
   and posts its commit transaction (`tradeTripCommitMovements`, moved from the test fixtures to
   `infra/trade-trip-rows.ts`) after the releases; the hub stock, the `hub_trades` rows and the
   journal entry are written after the save, still under the hub lock. Beyond the listed errors,
-  the routes answer `404 hub_not_found` for a hub the config does not list (or the bootstrap has
-  not created) and the commit `404 wallet_not_found` for a player created before the ledger. The
+  the routes answer `404 hub_not_found` for a hub the config does not list, the commit also for
+  a listed hub that the bootstrap has not created (the quote, which reads no hub row, finds no
+  commodity there and answers `409 commodity_not_traded`), and the commit
+  `404 wallet_not_found` for a player created before the ledger. The
   quote also answers `409 trade_dock_required`, since the commission rate depends on the dock.
   `hub_stock_limit` and `price_moved` carry `details` with the path of each line
   (`DETAILED_ERROR_CODES`, `apiErrorWithDetailsSchema`): the largest quantity of each refused

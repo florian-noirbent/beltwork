@@ -264,13 +264,15 @@ state in the database.
 
 ### `hubs.json`: NPC trading hubs
 
-The hubs are fixed NPC trading posts on the map, run by Mars or the Moon. A player will trade with
+The hubs are fixed NPC trading posts on the map, run by Mars or the Moon. A player trades with
 them by sending a freighter ([ADR-0009](../docs/adr/0009-hub-markets.md), roadmap section 12, "Hub
 market design"). The file is validated and typed (the catalog indexes the hubs by id). Placement
 reads the hub positions, to keep new stations and asteroids `min_hub_distance` (`map.json`) away
 from them. The world bootstrap creates the hubs from it, with their stocks at `target_stock`, and
 stores the parameters of each commodity (`apps/api`, roadmap `P6-12`); `GET /v1/hubs` prices the
-stored stocks with them. No trade uses the file yet.
+stored stocks with them. The trade quote and the trip commit (`POST /v1/hubs/:hubId/quotes`,
+`POST /v1/trade/trips`, roadmap `P6-05`) read the hubs, their positions and
+`min_commission_rate` from it, and price with the stored parameters.
 
 - `defaults`: `elasticity` and `spread`, used by every commodity that does not give its own.
 - `min_commission_rate`: the floor under the commission on sales, a fraction in `[0, 1)`. The
@@ -444,8 +446,9 @@ the radiators' negative idle heat became 0, because their dissipation is the sta
 
 - All values are draft numbers. Times are in seconds, masses in kilograms, volumes in cubic
   meters, power in kW, and heat in abstract heat-units per second.
-- No code trades with a hub yet. The world bootstrap creates the hub state from `hubs.json`, and
-  the trips and the trading routes come later in roadmap phase 6.
+- The world bootstrap creates the hub state from `hubs.json`, and the trade routes of the API
+  trade against it (roadmap `P6-05`). A change of a commodity's parameters reaches the prices
+  when the next world bootstrap stores it (a `retune`), not when the API restarts.
 - Adding a field: add it to the file's schema in `packages/game-config/src/schemas/`, describe it
   here, and run `npm run config:validate`. Adding a file: also register it in
   `packages/game-config/src/files.ts`.
