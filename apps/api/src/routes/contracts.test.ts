@@ -1462,6 +1462,26 @@ describe('route contracts', () => {
       expectContractResponse(listTrips, 404, await list(cookie))
     })
 
+    it('leaderboard routes', async () => {
+      await clearTestDatabase()
+      const app = buildContractTestServer()
+      const route = apiRoutes.leaderboard.getLeaderboard
+      const cookie = await startGuestSession(app)
+      await app.inject({
+        method: 'GET',
+        url: apiRoutes.station.getStation.path,
+        headers: { cookie },
+      })
+
+      const body = expectContractResponse(
+        route,
+        200,
+        await app.inject({ method: 'GET', url: route.path, headers: { cookie } }),
+      )
+      expect(body).toMatchObject({ player_count: 1, entries: [{ rank: 1, is_own: true }] })
+      expect(body.own?.rank).toBe(1)
+    })
+
     // Must stay the last test of the file. It reads `exercisedResponses`, which every other test
     // fills, and relies on Vitest running the tests of a file in order, in one worker.
     it('exercised every declared response that HTTP can produce', ({ task, skip }) => {
