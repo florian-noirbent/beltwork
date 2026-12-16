@@ -214,7 +214,9 @@ What this feature owns:
   `PATCH /v1/mining/operations/:operationId`)
 - Map snapshot fetch and asteroid scan call. `fetchMapSnapshot(area?)` takes an optional
   `MapArea` and sends it as the `bbox` query parameter of `GET /v1/map`. The map page calls it
-  without an area today, so it loads the whole world.
+  without an area today, so it loads the whole world. The `MapSnapshot` it returns holds the
+  player's `scanArea` (`null` without a built scanner) and, on every asteroid, `inScanRange`
+  (decision D18).
 - Icon path conventions. Which icon a resource, building type or blueprint uses comes from the
   catalog (section 7.5); this feature only knows where each family of icons lives.
 
@@ -446,7 +448,11 @@ Core responsibilities:
 - Mining overlays: each active mining operation drawn between the player station and its asteroid
   for `uiNowMs` (`drawMiningOperationOverlays`)
 - Right-side panel rendering via `AbstractPanel`; the asteroid panel scans, sends a rig when one
-  is free, and recalls the player's operations on that asteroid
+  is free, and recalls the player's operations on that asteroid. It disables the scan when the
+  map snapshot has no `scanArea` or the asteroid is not `inScanRange`, and the launch until the
+  asteroid is scanned, each with a line that says why, and names the cause when the API refuses
+  a scan (`scanner_required`, `out_of_range`) or a launch (`scan_required`, `storage_full`,
+  `insufficient_power`)
 
 ## 9.4 `StationHomePage`
 

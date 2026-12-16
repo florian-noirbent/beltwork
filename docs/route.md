@@ -442,10 +442,10 @@ come back may let another `blocked` job start in the same request.
 Contracts: `apiRoutes.map` (`packages/contracts/src/map.ts`). Both routes return
 `401 unauthorized` without a session.
 
-| Method | Path                     | Contract       | Purpose                                                                        | Input schemas                 | 200 body                     | Errors                                          |
-| ------ | ------------------------ | -------------- | ------------------------------------------------------------------------------ | ----------------------------- | ---------------------------- | ----------------------------------------------- |
-| `GET`  | `/v1/map`                | `getMap`       | World bounds, stations and asteroids for the map view.                         | query `mapQuerySchema`        | `mapSnapshotResponseSchema`  | `400 invalid_payload`                           |
-| `POST` | `/v1/asteroids/:id/scan` | `scanAsteroid` | Store or refresh the player's scan snapshot of an asteroid that the map lists. | params `asteroidParamsSchema` | `asteroidScanResponseSchema` | `400 invalid_payload`, `404 asteroid_not_found` |
+| Method | Path                     | Contract       | Purpose                                                                                                         | Input schemas                 | 200 body                     | Errors                                                                                                       |
+| ------ | ------------------------ | -------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `GET`  | `/v1/map`                | `getMap`       | World bounds, stations and asteroids for the map view.                                                          | query `mapQuerySchema`        | `mapSnapshotResponseSchema`  | `400 invalid_payload`                                                                                        |
+| `POST` | `/v1/asteroids/:id/scan` | `scanAsteroid` | Store or refresh the player's scan snapshot of an asteroid that the map lists, within the station's scan range. | params `asteroidParamsSchema` | `asteroidScanResponseSchema` | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found`, `409 scanner_required \| out_of_range` |
 
 ### Map Query
 
@@ -464,18 +464,42 @@ operation that has not completed targets it. A launch that reserves an asteroid'
 depletes it at once (ADR-0010), so without that rule the asteroid, the rig drawn over it and the
 panel with its recall button would vanish for the whole trip. The asteroid leaves the map when its
 last operation completes. `POST /v1/asteroids/:id/scan` follows the same rule (`isOnMap` in
-`map.service.ts`): it scans every asteroid the map lists, a depleted one with `remaining_units` 0,
-and answers `404 asteroid_not_found` for a depleted asteroid that the map no longer lists.
+`infra/map-asteroids.ts`): it scans every asteroid the map lists, a depleted one with
+`remaining_units` 0, and answers `404 asteroid_not_found` for a depleted asteroid that the map no
+longer lists.
 
-The route reads the map with one query for the stations, joined to their owners' names, and one
-query for the asteroids, joined to the reader's own scans (`getMapSnapshot` in
-`apps/api/src/services/map.service.ts`). The number of queries does not grow with the number of
-stations, players or asteroids, and the route takes no lock.
+`scan_area` is where the reader's station can scan (decision D18): the disk of radius
+`range_units` around the station, edge included. The radius is the `scan_range_units` stat of the
+station's built Scanner and Survey at its level (`scan_rules.scan_range_stat` of
+`asteroids.json`). Each asteroid's `in_scan_range` says whether it lies in that disk. `scan_area`
+is `null`, and no asteroid is in range, when the reader has no station or no built scanner (one
+under construction does not scan). The `bbox` does not cut `scan_area`. The map does not settle
+the station, so it reads the scanner level of the station's last settle: an upgrade that has
+finished since shows at the next settle (`GET /v1/station`, any station command, the station's
+wake event). The scan settles first, so it is never refused for that lag.
+
+The route reads the map with one query for the stations, joined to their owners' names, one query
+for the asteroids, joined to the reader's own scans, and one query for the reader's station and
+its scanner buildings (`getMapSnapshot` in `apps/api/src/services/map.service.ts`). The number of
+queries does not grow with the number of stations, players or asteroids, and the route takes no
+lock.
+
+### Asteroid Scan
+
+`POST /v1/asteroids/:id/scan` is the use case `scanAsteroid` (`application/scan-asteroid.ts`). It
+settles the player's station at the clock time, as a command does, so a scanner whose
+construction or upgrade has finished scans at its new level. Then it checks, in this order, that
+the map lists the asteroid (`404 asteroid_not_found`), that the station has a built scanner
+(`409 scanner_required`), and that the asteroid lies within the scan range
+(`409 out_of_range`), and stores the player's scan with the units that no mining operation holds,
+dated at the settle instant. A player without a station gets `404 station_not_found`. A refusal
+stores nothing and rolls the settle back. A scan stays valid once stored: a later launch needs
+the scan, not the range.
 
 ### Map Snapshot Response Shape
 
-`mapSnapshotResponseSchema`. An asteroid is either `unscannedMapAsteroidSchema` (position only)
-or `scannedMapAsteroidSchema`, told apart by `is_scanned`. A scanned asteroid adds `template_id`,
+`mapSnapshotResponseSchema`. An asteroid is either `unscannedMapAsteroidSchema` (position and
+`in_scan_range` only) or `scannedMapAsteroidSchema`, told apart by `is_scanned`. A scanned asteroid adds `template_id`,
 `scanned_remaining_units`, `scanned_at`, and `name`, `yield_multiplier` and `composition` from the
 asteroid template (left out when the template is no longer in the config).
 
@@ -489,12 +513,13 @@ asteroid template (left out when the template is no longer in the config).
   },
   "stations": [{ "id": "station-uuid", "name": "Commander", "x": 1234, "y": 5678 }],
   "asteroids": [
-    { "id": "ast-uuid", "x": 2222, "y": 3333, "is_scanned": false },
+    { "id": "ast-uuid", "x": 2222, "y": 3333, "is_scanned": false, "in_scan_range": false },
     {
       "id": "ast-uuid-2",
-      "x": 4444,
-      "y": 5555,
+      "x": 1500,
+      "y": 5500,
       "is_scanned": true,
+      "in_scan_range": true,
       "name": "Metal-Rich Fragment",
       "yield_multiplier": 1.15,
       "composition": { "metals": 0.7, "conductors": 0.15, "carbon_materials": 0.1, "water": 0.05 },
@@ -502,7 +527,8 @@ asteroid template (left out when the template is no longer in the config).
       "scanned_remaining_units": 999,
       "scanned_at": "2026-01-01T00:00:00.000Z"
     }
-  ]
+  ],
+  "scan_area": { "x": 1234, "y": 5678, "range_units": 1200 }
 }
 ```
 
@@ -526,14 +552,16 @@ Contracts: `apiRoutes.mining` (`packages/contracts/src/mining.ts`). Both routes 
 idempotent: they take an optional `Idempotency-Key` header and also return
 `422 idempotency_key_reused` (section 1.10).
 
-| Method  | Path                                 | Contract          | Purpose                                    | Input schemas                                                                   | Errors                                                                                                                                                                                        |
-| ------- | ------------------------------------ | ----------------- | ------------------------------------------ | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST`  | `/v1/mining/operations`              | `startOperation`  | Send a mining rig to an asteroid.          | body `startMiningOperationRequestSchema`                                        | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found`, `409 no_available_mining_rig \| asteroid_exhausted \| storage_full \| insufficient_power`, `422 idempotency_key_reused` |
-| `PATCH` | `/v1/mining/operations/:operationId` | `recallOperation` | Recall a rig that is flying out or mining. | params `miningOperationParamsSchema`, body `recallMiningOperationRequestSchema` | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found \| operation_not_found`, `409 operation_not_recallable`, `422 idempotency_key_reused`                                     |
+| Method  | Path                                 | Contract          | Purpose                                    | Input schemas                                                                   | Errors                                                                                                                                                                                                         |
+| ------- | ------------------------------------ | ----------------- | ------------------------------------------ | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST`  | `/v1/mining/operations`              | `startOperation`  | Send a mining rig to an asteroid.          | body `startMiningOperationRequestSchema`                                        | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found`, `409 no_available_mining_rig \| scan_required \| asteroid_exhausted \| storage_full \| insufficient_power`, `422 idempotency_key_reused` |
+| `PATCH` | `/v1/mining/operations/:operationId` | `recallOperation` | Recall a rig that is flying out or mining. | params `miningOperationParamsSchema`, body `recallMiningOperationRequestSchema` | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found \| operation_not_found`, `409 operation_not_recallable`, `422 idempotency_key_reused`                                                      |
 
 `POST /v1/mining/operations` takes `{ "asteroid_id": "<uuid>" }`. A launch checks, in this order,
 that the station has a free rig (`409 no_available_mining_rig`), that the asteroid exists
-(`404 asteroid_not_found`), that it has a unit left to reserve (`409 asteroid_exhausted`), and
+(`404 asteroid_not_found`), that the player has scanned it (`409 scan_required`, decision D18;
+any stored scan counts, however old, and another player's does not), that it has a unit left to
+reserve (`409 asteroid_exhausted`), and
 that the settled station is not over its storage capacity (`409 storage_full`, ADR-0007,
 section 8): its inventory takes more room than its storage building holds, and a station without
 storage has no room at all. Last, while `station_constraints.launch_power_check` is true in
@@ -855,6 +883,9 @@ table written out by hand, so moving a code to another status fails a test.
 | `building_level_too_low`             | `409`  | The building's level is below the blueprint's `building_level_min`                      |
 | `no_available_mining_rig`            | `409`  | The station has no free mining rig                                                      |
 | `asteroid_exhausted`                 | `409`  | The asteroid has no unreserved unit left for a mining launch                            |
+| `scanner_required`                   | `409`  | The station has no built scanner, so it cannot scan                                     |
+| `out_of_range`                       | `409`  | The asteroid lies beyond the station's scan range                                       |
+| `scan_required`                      | `409`  | The player has never scanned the asteroid, so no rig can be sent to it                  |
 | `storage_full`                       | `409`  | The station is over its storage capacity, so no rig can be launched                     |
 | `insufficient_power`                 | `409`  | The station generates too little power to carry the docks with a new rig away           |
 | `operation_not_recallable`           | `409`  | The mining operation is already returning                                               |
