@@ -183,6 +183,13 @@
       "when": 1797413592345,
       "tag": "0025_station_conditions",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797422561317,
+      "tag": "0026_away_summary",
+      "breakpoints": true
     }
   ]
 }
