@@ -114,6 +114,26 @@ describe.runIf(runDbTests)('Idempotency-Key on the command routes', () => {
     expect(stored?.requestHash).toMatch(/^[0-9a-f]{64}$/)
   })
 
+  it('answers 500 for a key stored before the response gained a required field', async () => {
+    // `next_change_at` joined the station snapshot in roadmap item `P3-08`: a body stored before
+    // that deploy is no response of the route any more (`docs/route.md`, section on the header).
+    await clearTestDatabase()
+    const app = buildTestServer({ clock: createTestClock() })
+    const pilot = await startPilot(app)
+    const asteroidId = await prepareLaunch(app, pilot)
+    const first = await app.inject(launchRequest(pilot, asteroidId, 'launch-1'))
+    expect(first.statusCode).toBe(200)
+    const { next_change_at: nextChangeAt, ...beforeDeploy } = first.json<StationSnapshotResponse>()
+    expect(nextChangeAt).not.toBeNull()
+    await db.update(idempotencyKeys).set({ responseBody: beforeDeploy })
+
+    const replay = await app.inject(launchRequest(pilot, asteroidId, 'launch-1'))
+
+    expect(replay.statusCode).toBe(500)
+    expect(replay.json()).toMatchObject({ error: 'internal_error' })
+    expect(await countOperations(pilot.stationId)).toBe(1)
+  })
+
   it('creates one operation for two concurrent launches with one key', async () => {
     await clearTestDatabase()
     const app = buildTestServer()

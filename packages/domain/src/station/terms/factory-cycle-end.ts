@@ -25,7 +25,8 @@ function earliestCycleEnd(state: StationState): number | null {
  * reaches its target becomes `completed` and drops its remainders, with a `factory_batch_finished`
  * journal entry; any other job is `pending` until the start pass of the same instant
  * (`factoryStartPassTerm`) starts its next cycle or blocks it. A cycle that ends writes no entry of
- * its own.
+ * its own. The term is quiet (`StationTerm.quiet`): a cycle end is a wake instant only when the
+ * batch finishes or the start pass blocks a job there (`nextWakeAt`).
  *
  * Its fast path, `skipAhead`, replays a run of cycle ends with the start pass and the station
  * factor at each of them on one working copy (`FactoryFloor`), the same code as the per-instant
@@ -42,6 +43,7 @@ function earliestCycleEnd(state: StationState): number | null {
 export const factoryCycleEndTerm: StationTerm = {
   name: 'factory_cycle_end',
   step: 'arrivals',
+  quiet: true,
   skipAheadAdvances: [waterConsumptionTerm.name],
 
   nextChangeAt(state: StationState): number | null {

@@ -76,6 +76,7 @@ export function toStationSnapshot(payload: StationSnapshotResponse): StationSnap
       miningRateUnitsPerMin: operation.mining_rate_units_per_min,
     })),
     status: toStationStatusRow(payload.status),
+    nextChangeAt: payload.next_change_at,
   }
 }
 

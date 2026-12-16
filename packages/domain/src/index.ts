@@ -226,6 +226,7 @@ export type {
 } from './station/journal.js'
 export type { StationSimulation } from './station/term.js'
 export { nextChangeAt } from './station/next-change.js'
+export { nextWakeAt, STATION_WAKE_WINDOW_MS, wakeWindowEnd } from './station/wake.js'
 export { runStartPass, simulateStation } from './station/simulate.js'
 export { allocateResourceBreakdown } from './mining/cargo.js'
 export { minedQuantityByElapsedMs, miningDurationMs, travelDurationMs } from './mining/durations.js'

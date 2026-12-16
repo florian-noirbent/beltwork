@@ -114,6 +114,8 @@ const context: StationSnapshotContext = {
   miningDockRig: testGameConfig.miningDockRig,
   activeMiningOperations: [operation],
   stationRules,
+  // The finish of the refinery's upgrade.
+  nextChangeAt: Date.parse('2026-03-11T18:00:30.000Z'),
 }
 
 /** A built building of a test station, idle and without a job. */
@@ -206,7 +208,24 @@ describe('toStationSnapshot', () => {
         },
       ],
       status: expect.any(Object) as unknown,
+      next_change_at: '2026-03-11T18:00:30.000Z',
     })
+  })
+
+  it('sends no next change when the station changes only by a command', () => {
+    expect(toStationSnapshot(station, { ...context, nextChangeAt: null }).next_change_at).toBeNull()
+  })
+
+  it('sends no next change that a timestamp of the contract cannot name', () => {
+    const lastInstant = Date.UTC(9999, 11, 31, 23, 59, 59, 999)
+    const nextChangeOf = (nextChangeAt: number) =>
+      toStationSnapshot(station, { ...context, nextChangeAt }).next_change_at
+
+    expect(nextChangeOf(lastInstant)).toBe('9999-12-31T23:59:59.999Z')
+    // Past the year 9999, then past the range of Date, then past the safe integers of the domain.
+    expect(nextChangeOf(lastInstant + 1)).toBeNull()
+    expect(nextChangeOf(8.64e15 + 1)).toBeNull()
+    expect(nextChangeOf(Number.MAX_SAFE_INTEGER)).toBeNull()
   })
 
   it('maps every figure of the domain status', () => {
@@ -315,6 +334,7 @@ describe('toStationSnapshot', () => {
       'active_mining_operations',
       'buildable_buildings',
       'status',
+      'next_change_at',
     ])
   })
 

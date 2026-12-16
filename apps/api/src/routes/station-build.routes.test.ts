@@ -206,10 +206,12 @@ describe('POST /v1/station/buildings', () => {
           metadata_json: { building_type: 'life_support', level: 1 },
         },
       ])
-      // The construction's wake is used; the next is the instant life support runs dry.
-      expect(await wakeDueAt(pilot.stationId)).toEqual([
-        new Date(finishAt.getTime() + LIFE_SUPPORT_DRY_AFTER_MS),
-      ])
+      // The construction's wake is used. The next change is the instant life support runs dry,
+      // which the snapshot names; the burn is quiet (roadmap item P3-08), so no wake waits for it.
+      expect(station.next_change_at).toBe(
+        new Date(finishAt.getTime() + LIFE_SUPPORT_DRY_AFTER_MS).toISOString(),
+      )
+      expect(await wakeDueAt(pilot.stationId)).toEqual([])
       // The refinery requires life support at level 1, which the station now meets.
       expect(
         station.buildable_buildings.find((building) => building.id === 'refinery')

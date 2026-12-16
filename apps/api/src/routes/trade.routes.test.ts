@@ -405,6 +405,45 @@ describe.runIf(runDbTests)('trade routes', () => {
       }
     })
 
+    it('names the arrival as the next change and keeps the wake row at the arrival, then the return', async () => {
+      // Roadmap item P3-08: the arrival and the return are stored at commit, and the trade trip
+      // term is not quiet, so the station's wake is due at each of them.
+      const world = await startWorld()
+      const trader = await joinTrader(world.app, { inventory: { metals: 10 } })
+      const body = await committed(commit(world, trader, [sale('metals', 10)]))
+      const arriveAt = Date.parse(body.trip.arrive_at)
+      const returnAt = Date.parse(body.trip.return_at)
+      const wakeDueTimes = async () =>
+        (
+          await pool.query<{ due_at: Date }>(
+            `select due_at from domain_events where event_type = 'station.wake.v1' order by due_at`,
+          )
+        ).rows.map((row) => row.due_at.getTime())
+      const nextChangeAt = async () => {
+        const response = await world.app.inject({
+          method: 'GET',
+          url: '/v1/station',
+          headers: { cookie: trader.cookie },
+        })
+        expectStatus(response, 200)
+        return response.json<StationSnapshotResponse>().next_change_at
+      }
+
+      expect(await nextChangeAt()).toBe(body.trip.arrive_at)
+      expect(await wakeDueTimes()).toEqual([arriveAt])
+
+      world.clock.set(new Date(arriveAt))
+      await runWorker(world.services)
+      expect(await wakeDueTimes()).toEqual([returnAt])
+      expect(await nextChangeAt()).toBe(body.trip.return_at)
+
+      world.clock.set(new Date(returnAt))
+      await runWorker(world.services)
+      for (const dueAt of await wakeDueTimes()) {
+        expect(dueAt).toBeGreaterThan(returnAt)
+      }
+    })
+
     it('lists the active trips and the latest completed ones, newest first', async () => {
       const world = await startWorld()
       const trader = await joinTrader(world.app, {

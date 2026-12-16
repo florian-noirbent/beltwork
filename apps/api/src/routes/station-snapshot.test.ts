@@ -18,8 +18,9 @@ import { buildTestServer } from '../test/testServer.js'
  * `P6-07` added the Trade Dock to the buildable list. Roadmap item `P4-06` added the `effects` and
  * the `life_support_gate` of each next level and the station's `status`: the fixture has no
  * reactor, no radiators and no life support, so it runs at the floor for lack of power, and its
- * metals put it over capacity with a use beyond the safe integer range, which the status caps. The
- * rest of the body is as recorded.
+ * metals put it over capacity with a use beyond the safe integer range, which the status caps.
+ * Roadmap item `P3-08` added the `next_change_at` of the station: the return of the third
+ * operation, its first change. The rest of the body is as recorded.
  * `<station-id>` stands for the id of the station that the guest start creates.
  */
 const EXPECTED_BODY = [
@@ -51,8 +52,8 @@ const EXPECTED_BODY = [
   '"status":{"power":{"generation_w":0,"demand_w":29178,"factor_permille":0},',
   '"heat":{"production_mhps":2899,"dissipation_mhps":0,"factor_permille":0},',
   '"storage":{"used_cm3":9007199254740991,"capacity_cm3":60000000,"over_capacity":true},',
-  '"burned_resources":[],"life_support_dry":false,"efficiency_permille":250,"slowdown_reason":"low_power","allowed_factory_level":0}',
-  '}',
+  '"burned_resources":[],"life_support_dry":false,"efficiency_permille":250,"slowdown_reason":"low_power","allowed_factory_level":0},',
+  '"next_change_at":"2026-03-11T18:00:30.000Z"}',
 ].join('')
 
 /**

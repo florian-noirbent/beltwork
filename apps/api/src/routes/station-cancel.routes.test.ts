@@ -155,22 +155,27 @@ describe('PATCH /v1/station/buildings/:buildingId with { "action": "cancel" }', 
   )
 
   it.runIf(runDbTests)(
-    'ends a running upgrade at its level, refunds its cost and moves the wake row back',
+    'ends a running upgrade at its level, refunds its cost and deletes its wake row',
     async () => {
       await clearTestDatabase()
       const pilot = await startPilot()
       await buildReactor(pilot.app, pilot.cookie)
       const storageId = await placeBuilding(pilot.app, pilot.cookie, 'storage', 2)
-      const before = inventoryOf(await snapshot(pilot))
-      // The reactor burns water, so the station changes next when it runs dry.
-      const [dryAt] = await wakeDueAt(pilot.stationId)
-      if (dryAt === undefined) {
-        throw new Error('expected a wake row at the dry instant of the reactor')
+      const idle = await snapshot(pilot)
+      const before = inventoryOf(idle)
+      // The reactor burns water, so the station changes next when it runs dry. The burn is quiet
+      // (roadmap item P3-08): the station has no wake row for it.
+      const dryAt = idle.next_change_at
+      if (dryAt === null) {
+        throw new Error('expected the dry instant of the reactor as the next change')
       }
+      expect(await wakeDueAt(pilot.stationId)).toEqual([])
       const finishAt = new Date(T0 + STORAGE_LEVEL_2.durationMs)
-      expect(dryAt.getTime()).toBeGreaterThan(finishAt.getTime())
+      expect(Date.parse(dryAt)).toBeGreaterThan(finishAt.getTime())
 
-      expect((await patchBuilding(pilot, storageId, 'upgrade')).statusCode).toBe(200)
+      const upgrading = await patchBuilding(pilot, storageId, 'upgrade')
+      expect(upgrading.statusCode).toBe(200)
+      expect(upgrading.json<StationSnapshotResponse>().next_change_at).toBe(finishAt.toISOString())
       expect(await wakeDueAt(pilot.stationId)).toEqual([finishAt])
 
       const response = await patchBuilding(pilot, storageId, 'cancel')
@@ -192,7 +197,8 @@ describe('PATCH /v1/station/buildings/:buildingId with { "action": "cancel" }', 
         upgrade_started_at: null,
         finish_at: null,
       })
-      expect(await wakeDueAt(pilot.stationId)).toEqual([dryAt])
+      expect(station.next_change_at).toBe(dryAt)
+      expect(await wakeDueAt(pilot.stationId)).toEqual([])
     },
   )
 

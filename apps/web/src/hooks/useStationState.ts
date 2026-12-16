@@ -30,29 +30,28 @@ const defaultWorldBounds = {
 } as const
 /**
  * Least time between the starts of two due-event reloads, and the delay of a retry after a failed
- * one. A snapshot may still hold a finish time that is past for this browser (the API has not
- * applied the event yet, or the browser clock is ahead of the server's); without this gap the
- * reloads would then follow each other with no pause, and so would those at every cycle end of a
- * continuous factory job.
+ * one. A snapshot may hold a next change that is past for this browser (the browser clock is ahead
+ * of the server's); without this gap the reloads would then follow each other with no pause, and
+ * so would those at every cycle end of a continuous factory job.
  */
 const STATION_DUE_REFRESH_MIN_GAP_MS = 1_000
 const STATION_LIVE_PROGRESS_TICK_MS = 250
 
 /**
- * Milliseconds the due-event refresh waits before reloading the snapshots for the earliest finish
- * time they hold.
+ * Milliseconds the due-event refresh waits before reloading the snapshots for the station's next
+ * change (`next_change_at` of the snapshot).
  *
- * It waits until that finish time, and at least until `STATION_DUE_REFRESH_MIN_GAP_MS` after the
- * start of the last due-event reload. A past finish time is thus reloaded at once when no reload
- * ran in the last second, and otherwise once the gap has passed.
+ * It waits until that instant, and at least until `STATION_DUE_REFRESH_MIN_GAP_MS` after the
+ * start of the last due-event reload. A past instant is thus reloaded at once when no reload ran
+ * in the last second, and otherwise once the gap has passed.
  *
- * @param earliestFinishAtMs The earliest finish time of the snapshot, in epoch milliseconds.
+ * @param dueAtMs The station's next change, in epoch milliseconds.
  * @param nowMs The current time.
  * @param lastRefreshStartedAtMs The start of the last due-event reload, or `null` if none ran.
  * @returns The delay before the next reload.
  */
 export function dueEventRefreshDelayMs(
-  earliestFinishAtMs: number,
+  dueAtMs: number,
   nowMs: number,
   lastRefreshStartedAtMs: number | null,
 ): number {
@@ -60,7 +59,33 @@ export function dueEventRefreshDelayMs(
     lastRefreshStartedAtMs === null
       ? 0
       : lastRefreshStartedAtMs + STATION_DUE_REFRESH_MIN_GAP_MS - nowMs
-  return Math.max(0, earliestFinishAtMs - nowMs, untilGapEndsMs)
+  return Math.max(0, dueAtMs - nowMs, untilGapEndsMs)
+}
+
+/**
+ * Whether the due-event reload at a station's next change reloads the map as well, after the
+ * station (`refreshStationThenMap`): when a mining operation ends a phase by then, since a rig
+ * that reaches its asteroid, ends mining or comes home changes what the map shows, and when a
+ * construction or an upgrade finishes by then, since a scanner that reaches a new level changes
+ * the scan area of the map (decision D18). The client does not know which building types scan, so
+ * any finish reloads the map. A factory cycle end, a trade trip or a dry instant leaves the map as
+ * it is.
+ *
+ * @param operations The station's active mining operations.
+ * @param buildings The station's buildings.
+ * @param dueAtMs The station's next change, in epoch milliseconds.
+ * @returns `true` when the map is reloaded after the station.
+ */
+export function dueEventReloadsMap(
+  operations: readonly Pick<ActiveMiningOperationRow, 'phaseFinishAt'>[],
+  buildings: readonly Pick<BuildingRow, 'status' | 'upgradeFinishAt'>[],
+  dueAtMs: number,
+): boolean {
+  const endsBy = (finishAt: string | null) => finishAt !== null && Date.parse(finishAt) <= dueAtMs
+  return (
+    operations.some((operation) => endsBy(operation.phaseFinishAt)) ||
+    buildings.some((building) => building.status !== 'idle' && endsBy(building.upgradeFinishAt))
+  )
 }
 
 /**
@@ -81,6 +106,8 @@ export function useStationState() {
   const [activeMiningOperations, setActiveMiningOperations] = useState<ActiveMiningOperationRow[]>(
     [],
   )
+  /** `next_change_at` of the last station snapshot: when the due-event refresh reloads. */
+  const [nextChangeAt, setNextChangeAt] = useState<string | null>(null)
   /** The station's constraint figures of the last snapshot, `null` until the first one. */
   const [stationStatus, setStationStatus] = useState<StationStatusRow | null>(null)
   const [uiNowMs, setUiNowMs] = useState(() => Date.now())
@@ -159,6 +186,7 @@ export function useStationState() {
       setMiningRigCapacity(stationSnapshot.miningRigCapacity)
       setDocksMiningRateUnitsPerMin(stationSnapshot.docksMiningRateUnitsPerMin)
       setActiveMiningOperations(stationSnapshot.activeMiningOperations)
+      setNextChangeAt(stationSnapshot.nextChangeAt)
       setStationStatus(stationSnapshot.status)
       setInventoryError(null)
     },
@@ -246,37 +274,14 @@ export function useStationState() {
   )
 
   useEffect(() => {
-    const constructionFinishTimes = buildings
-      .map((building) =>
-        building.status !== 'idle' && building.upgradeFinishAt
-          ? Date.parse(building.upgradeFinishAt)
-          : Number.NaN,
-      )
-      .filter((value) => Number.isFinite(value))
-    const miningFinishTimes = activeMiningOperations
-      .map((operation) =>
-        operation.phaseFinishAt ? Date.parse(operation.phaseFinishAt) : Number.NaN,
-      )
-      .filter((value) => Number.isFinite(value))
-    // The end of a running factory cycle brings its outputs and starts or blocks the next cycle.
-    const factoryCycleFinishTimes = buildings
-      .map((building) => building.factoryJob?.cycleFinishAt ?? null)
-      .filter((value) => value !== null)
-      .map((value) => Date.parse(value))
-      .filter((value) => Number.isFinite(value))
-    const refreshAtTimes = [
-      ...constructionFinishTimes,
-      ...miningFinishTimes,
-      ...factoryCycleFinishTimes,
-    ]
-
-    if (refreshAtTimes.length === 0) {
+    const dueAtMs = nextChangeAt === null ? Number.NaN : Date.parse(nextChangeAt)
+    if (!Number.isFinite(dueAtMs)) {
       return
     }
 
-    const earliestFinishAtMs = Math.min(...refreshAtTimes)
+    const reloadsMap = dueEventReloadsMap(activeMiningOperations, buildings, dueAtMs)
     const initialDelayMs = dueEventRefreshDelayMs(
-      earliestFinishAtMs,
+      dueAtMs,
       Date.now(),
       lastDueRefreshStartedAtMsRef.current,
     )
@@ -286,7 +291,7 @@ export function useStationState() {
     const refreshSnapshots = async () => {
       lastDueRefreshStartedAtMsRef.current = Date.now()
       try {
-        await refreshStationThenMap()
+        await (reloadsMap ? refreshStationThenMap() : refreshStationSnapshot())
         markSnapshotsRefreshed()
       } catch {
         return
@@ -317,7 +322,14 @@ export function useStationState() {
         clearTimeout(timeoutHandle)
       }
     }
-  }, [activeMiningOperations, buildings, markSnapshotsRefreshed, refreshStationThenMap])
+  }, [
+    activeMiningOperations,
+    buildings,
+    markSnapshotsRefreshed,
+    nextChangeAt,
+    refreshStationSnapshot,
+    refreshStationThenMap,
+  ])
 
   useEffect(() => {
     // Catch the clock up on the next task rather than in the effect body, so the update does not
@@ -372,6 +384,7 @@ export function useStationState() {
         setBuildableBuildings([])
         setMiningRigCapacity(0)
         setActiveMiningOperations([])
+        setNextChangeAt(null)
         setPlayerStation(null)
         setInventoryError('unavailable')
       }

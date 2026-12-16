@@ -336,6 +336,14 @@ export type StationStatus = z.infer<typeof stationStatusSchema>
  *   (`GET /v1/map`) and stores the result on the operation (`mining_rate_units_per_min`). `null`
  *   without built docks.
  * - `status` is the station's constraint figures ({@link stationStatusSchema}).
+ * - `next_change_at` is the instant at which the station next changes by itself, without a command
+ *   (`nextChangeAt` of the domain): the end of a running factory cycle, the finish of a
+ *   construction or an upgrade, the end of a mining phase, the arrival or the return of a trade
+ *   trip, the instant a burned resource runs dry, or the instant burning brings an over-capacity
+ *   station to its capacity. What the snapshot shows goes stale then, so a client that shows it
+ *   asks for a new one at that instant. `null` when nothing will change without a command, and
+ *   when the next change is after the year 9999, which a timestamp cannot name (a dry instant of
+ *   a station that holds billions of units of a burned resource, as for `dry_at`).
  */
 export const stationSnapshotResponseSchema = z.strictObject({
   id: entityIdSchema,
@@ -348,6 +356,7 @@ export const stationSnapshotResponseSchema = z.strictObject({
   docks_mining_rate_units_per_min: z.number().positive().nullable(),
   active_mining_operations: z.array(activeMiningOperationSchema),
   status: stationStatusSchema,
+  next_change_at: isoDateTimeSchema.nullable(),
 })
 
 export type StationSnapshotResponse = z.infer<typeof stationSnapshotResponseSchema>

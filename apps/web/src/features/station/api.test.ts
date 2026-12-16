@@ -84,6 +84,7 @@ describe('station api', () => {
               mining_rate_units_per_min: 75.21,
             }),
           ],
+          next_change_at: '2026-03-12T17:05:00.000Z',
         }),
       ),
     )
@@ -187,6 +188,7 @@ describe('station api', () => {
         slowdownReason: null,
         allowedFactoryLevel: 2,
       },
+      nextChangeAt: '2026-03-12T17:05:00.000Z',
     })
   })
 

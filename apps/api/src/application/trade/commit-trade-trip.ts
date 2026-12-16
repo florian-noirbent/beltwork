@@ -67,7 +67,8 @@ export type CommitTradeTripInput = {
  * 5. adds the trip to the station (`commitTradeTrip`, which checks the wallet), and the settle
  *    saves it: the goods sold leave the inventory, the trip and its lines are inserted and the
  *    ledger transaction of the commit is posted (`StationRepository.save`), and the wake row moves
- *    to the trip's arrival when that is the station's next change;
+ *    to the trip's arrival when that is the station's wake instant (`nextWakeAt`: the arrival is
+ *    a change of a term that is not quiet);
  * 6. then, still under both locks, stores each commodity's new stock, appends one `hub_trades` row
  *    per line, dated at the commit, and writes the journal row of the commit.
  *

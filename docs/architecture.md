@@ -360,6 +360,8 @@ each status code it sends. `docs/route.md` names the contract and schemas of eve
 - `status`, the constraint figures of ADR-0007 (power, heat, storage, burned resources, dry life
   support, the efficiency factor and its slowdown reason, and the factory level life support
   allows)
+- `next_change_at`, the instant of the station's next change without a command (`nextChangeAt`),
+  `null` when there is none or when it is past the year 9999
 
 Placement is read from `station_buildings.slot_index`; there is no `stations.building_layout` in current contract.
 
@@ -393,9 +395,11 @@ may write:
    their level (`null` without built docks; both read through `miningDocksCapacity`), and
    the buildable buildings the station does not have yet: the enabled buildings of the catalog, in
    config order, each with the cost, duration and unmet prerequisites of its construction
-   (`constructionCost`, `constructionDurationMs` and `unmetPrerequisites` of the domain), and the
+   (`constructionCost`, `constructionDurationMs` and `unmetPrerequisites` of the domain), the
    `status` (`toStationStatus`) that `stationStatus` of the domain reads from the settled
-   aggregate with the station rules, so the figures are the ones the simulation uses.
+   aggregate with the station rules, so the figures are the ones the simulation uses, and
+   `next_change_at`, the next change that the settle computed (`SettledStation.nextChangeAt`),
+   sent as `null` past the last instant a timestamp can name, as a `dry_at` of the status is.
 
 `routes/station-snapshot.test.ts` pins the exact bytes of `GET /v1/station` for a fixed station,
 recorded before the aggregate existed.
@@ -469,7 +473,7 @@ construction or upgrade with a full refund:
   cancelled upgrade clears `upgrade_started_at` and `finish_at`, sets `status` back to `idle` and
   keeps the level and the factory job
 - the construction queue is free again, the settle runs the factory start pass, which the refund
-  may unblock, and the station's wake row moves to its next change or is deleted (section 6)
+  may unblock, and the station's wake row moves to its wake instant or is deleted (section 6)
 
 The three are commands of the settle sequence (`buildCommand`, `upgradeCommand` and
 `cancelCommand`, pure functions of the settled `StationState`): each runs a command of the domain
@@ -911,8 +915,8 @@ before their item. A rig's return
 credits its cargo in the mining term, before the factory start pass of the same instant
 (`STATION_TERMS`), so a factory job that the cargo lets start starts at the return (ADR-0006,
 section 6), and the dry and fits instants of the water that the cargo moves (`P4-03`) are part of
-the next change that the same settle writes to the wake row, with no settle of its own after the
-handler.
+the next change that the same settle computes, with no settle of its own after the handler. The
+two instants are quiet, so the wake row is not due at them (`nextWakeAt`, section 6).
 
 | Event type                             | Inserted by                                                          | Handler does                                                                                                    | Journal entry       |
 | -------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------- |
@@ -1035,8 +1039,9 @@ constraints and the market to it.
 | `src/construction/queue.ts`          | `BUILDING_STATUSES` and `BuildingStatus` (`constructing`, `idle`, `upgrading`), `CONSTRUCTION_QUEUE_SLOTS` (one job per station, decision D4), `constructionJobCount` and `isConstructionQueueFull`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `src/station/state.ts`               | `StationState`, the station aggregate (section 4.13), with `stationBuildingStatus`, `stationBuildingLevels`, `findStationBuilding`, `findBuiltStationBuilding` (none while under construction), `withMiningOperation` and `replaceMiningOperation`, `stationRigsAway` (its operations that are not completed), `isTradeTripActive`, and `assertStationState`, which checks its invariants. Each building carries its factory job, or `null`, and the station its active mining operations. Each resource it burns carries its consumption remainder in millionths.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `src/station/simulate.ts`            | `simulateStation(state, from, to, rules)`: step 3 of the settle sequence (section 6). It brings a station to an instant and returns the new state with its journal entries. `runStartPass(state, rules)`: the start pass that the settle runs after every command, before it saves. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `src/station/next-change.ts`         | `nextChangeAt(state, rules)`: the earliest instant at which the station changes without a command, or `null`. The wake event of section 6 is due then.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `src/station/term.ts`                | `StationTerm`, one rule of the simulation, with its optional continuous part (`advance`) and fast path (`skipAhead`), and `STATION_INSTANT_STEPS`, the order of the steps at one instant (ADR-0006, section 6).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `src/station/next-change.ts`         | `nextChangeAt(state, rules)`: the earliest instant at which the station changes without a command, or `null`. The simulation stops there, and the station snapshot sends it as `next_change_at`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `src/station/term.ts`                | `StationTerm`, one rule of the simulation, with its optional continuous part (`advance`), fast path (`skipAhead`) and `quiet` flag (no wake for its changes alone), and `STATION_INSTANT_STEPS`, the order of the steps at one instant (ADR-0006, section 6).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `src/station/wake.ts`                | `nextWakeAt(state, rules)`: the instant the wake event of section 6 is due, never before `nextChangeAt`; the first change of a term that is not quiet or that writes a journal entry, looked for up to `wakeWindowEnd` (`STATION_WAKE_WINDOW_MS`, six hours).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `src/station/station-terms.ts`       | `STATION_TERMS`, the list of terms that `simulateStation` and `nextChangeAt` run. A new rule is a module in `src/station/terms/` and one entry here.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `src/station/rules.ts`               | `StationRules`, the game config that the simulation reads (the blueprints, the speed and efficiency `level_scaling` entries of each building that runs one, the largest batch, the storage rules, the consumption rates, the power rules, the heat rules, the life support rules and the efficiency floor, and the asteroid compositions), and `stationRulesFromCatalog(catalog)`, which builds it from the catalog.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `src/station/storage.ts`             | The storage rules of ADR-0007, section 8 (`P4-02`): `StorageRules` (unit volumes in whole cm3 and the capacity stat of each building type that scales it), `cubicMetresToWholeCm3`, `buildingCapacityCm3` (the capacity of one building, none while it is under construction), `storageCapacityCm3`, `storageUseCm3`, `exceedsCapacity` and `isStationOverCapacity`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -1166,8 +1171,9 @@ constraints and the market to it.
   retries at every later instant writes one entry, and the per-instant terms, the fast path and
   `runStartPass` return the same entries, at any station factor. A job that resumes and blocks
   again writes one entry for each block, so a factory that a slower one feeds writes almost one
-  per cycle until `P4-07` summarises them. `nextChangeAt` reports every cycle end until
-  `P3-08` lets the wake be later (ADR-0003, section 3). A job whose blueprint the config no longer
+  per cycle until `P4-07` summarises them. `nextChangeAt` reports every cycle end, but the factory
+  terms are quiet (`StationTerm.quiet`, `P3-08`): the wake is due at a batch that finishes or a job
+  that becomes blocked, not at each cycle end (`nextWakeAt`, ADR-0003, section 3). A job whose blueprint the config no longer
   runs in its building makes the simulation throw `invalid_station_state`; the settle use case
   removes such jobs with `removeUnrunnableFactoryJobs` after it loads a station (section 6).
 - Trade trips (`P6-13`, [ADR-0009](adr/0009-hub-markets.md), section 5): the aggregate holds the
@@ -1327,7 +1333,9 @@ constraints and the market to it.
   jobs and random cuts of an interval, the property tests check that the simulation is
   split-invariant (also without the fast path, and with a test term that has a continuous part),
   that the fast path gives the result of the cycle-by-cycle replay, that settling twice to one
-  instant changes nothing, that nothing changes before `nextChangeAt`, that no amount goes below
+  instant changes nothing, that nothing changes before `nextChangeAt`, that the wake
+  (`nextWakeAt`) is never before it, is a change seen outside the station or the first change after
+  the look-ahead, and is found again from every settle before it in its window, that no amount goes below
   zero, and that inputs and outputs are conserved: every unit comes from a cycle, with the
   remainders. With trade trips added to those stations, and a trip and an upgrade in one interval,
   they check split invariance again, that settling twice changes nothing, that each step of each
@@ -1354,8 +1362,8 @@ constraints and the market to it.
   mining commands and the ledger (section 4.15). The build, upgrade and cancel commands call `buildStationBuilding`,
   `upgradeStationBuilding` and `cancelStationConstruction` (`src/station/commands/`), and the snapshot mapper the construction
   rules. The `settleStation` use case
-  (`apps/api/src/application/settle-station.ts`, section 6) calls `simulateStation` and
-  `nextChangeAt` with the `StationRules` that `stationRulesFromCatalog` builds once at boot
+  (`apps/api/src/application/settle-station.ts`, section 6) calls `simulateStation`,
+  `nextChangeAt` and `nextWakeAt` with the `StationRules` that `stationRulesFromCatalog` builds once at boot
   (`AppServices.stationRules`), and `runStartPass` after every command. The web client does not import the package yet.
 - Build: like the other packages, it exports its TypeScript sources under the `@beltwork/source`
   condition and its compiled `dist/` otherwise (section 4.6). Its only dependency is
@@ -1832,7 +1840,8 @@ transaction:
 4. Apply the command, if any, in the domain, then the factory start pass at the same instant. A
    command that needs rows outside the aggregate, such as the asteroid of a mining command, reads
    and locks them first, after the simulation (`prepareCommand`).
-5. Save the state and journal entries, and schedule one wake event at the next change.
+5. Save the state and journal entries, and schedule one wake event at the wake instant
+   (`nextWakeAt`): the next change that someone outside the station may see.
 
 ```mermaid
 sequenceDiagram
@@ -1865,12 +1874,12 @@ sequenceDiagram
         D-->>S: state with every pending job started or blocked
     end
 
-    S->>D: nextChangeAt(state, rules)
-    D-->>S: next instant, or none
+    S->>D: nextWakeAt(state, rules), nextChangeAt(state, rules)
+    D-->>S: wake instant and next change, or none
 
     S->>DB: save changed rows, last_simulated_at = settleAt,<br/>post transit releases dated at their arrival
     S->>DB: insert journal entries (occurred at their own instants)
-    S->>DB: upsert the station.wake.v1 row due at the next instant, or delete it
+    S->>DB: upsert the station.wake.v1 row due at the wake instant, or delete it
     S->>DB: COMMIT
     Note over S,DB: The station lock is released by the commit
     S-->>C: settled state
@@ -1900,7 +1909,11 @@ Rules that go with the sequence:
 - **A rejected command saves nothing.** A typed error from the command rolls back the transaction,
   and the settle with it. The next settle computes the same state again.
 - **One wake event.** Each station has at most one `station.wake.v1` row in `domain_events`, due
-  at `nextChangeAt(state, rules)`. The row has the fixed idempotency key
+  at `nextWakeAt(state, rules)`: the next change (`nextChangeAt`) when someone outside the station
+  may see it, otherwise the first later change that writes a journal entry or comes from a term
+  that is not quiet, or the first change after the wake look-ahead (ADR-0003, section 3). The
+  settle returns both instants, and the station snapshot sends the next change as
+  `next_change_at`. The row has the fixed idempotency key
   `station.wake.v1:<stationId>` and is upserted on the existing unique index on
   `idempotency_key`. Its handler runs the same sequence with no command. A late or repeated wake changes nothing, because settling twice to the
   same instant changes nothing.
@@ -1932,12 +1945,12 @@ it and runs `andThen` in the same transaction before it commits. The use case is
 it reaches the database only through four ports (`application/ports/`), whose Drizzle adapters are
 in `infra/` and are built once by `createStationPorts` (`app-services.ts`):
 
-| Port                  | Step | Adapter                                                         | What it does                                                                                                                             |
-| --------------------- | ---- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `StationTransactions` | 1    | `DrizzleStationTransactions` (`infra/station-transactions.ts`)  | Opens a transaction (`db.transaction`) and takes the station lock in it (`withStationLock`).                                             |
-| `StationRepository`   | 2, 5 | `DrizzleStationRepository` (`infra/station.repository.ts`)      | Loads the aggregate and saves the rows that differ (section 4.13).                                                                       |
-| `StationJournal`      | 5    | `DrizzleStationJournal` (`infra/station-journal.ts`)            | Appends `player_journal_entries` rows, mapped from the simulation's entries by `toStationJournalRecord`.                                 |
-| `StationWakeSchedule` | 5    | `DrizzleStationWakeSchedule` (`infra/station-wake-schedule.ts`) | Upserts the station's wake row at `nextChangeAt`, resetting its processing columns, or deletes it (`docs/database.md`, `domain_events`). |
+| Port                  | Step | Adapter                                                         | What it does                                                                                                                           |
+| --------------------- | ---- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `StationTransactions` | 1    | `DrizzleStationTransactions` (`infra/station-transactions.ts`)  | Opens a transaction (`db.transaction`) and takes the station lock in it (`withStationLock`).                                           |
+| `StationRepository`   | 2, 5 | `DrizzleStationRepository` (`infra/station.repository.ts`)      | Loads the aggregate and saves the rows that differ (section 4.13).                                                                     |
+| `StationJournal`      | 5    | `DrizzleStationJournal` (`infra/station-journal.ts`)            | Appends `player_journal_entries` rows, mapped from the simulation's entries by `toStationJournalRecord`.                               |
+| `StationWakeSchedule` | 5    | `DrizzleStationWakeSchedule` (`infra/station-wake-schedule.ts`) | Upserts the station's wake row at `nextWakeAt`, resetting its processing columns, or deletes it (`docs/database.md`, `domain_events`). |
 
 A command is a `StationCommand`, a pure function `(settled, at) => state` applied at the settle
 instant, which the settle follows with the start pass. The build, upgrade, cancel and production commands

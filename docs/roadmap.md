@@ -948,7 +948,7 @@ The wake event is `station.wake.v1`. Each station has at most one, due at
 `nextChangeAt(state, rules)`. Both are defined in `P1-07a` and wired in `P1-07b`. Later phases
 only add terms to the simulation and to `nextChangeAt` (factories in `P3-02`, mining in `P5-09`).
 `P3-08` lets the wake event be due later than the next change when no one outside the station
-sees the changes before it, so that a running factory has no wake per cycle.
+sees the changes before it (`nextWakeAt`), so that a running factory has no wake per cycle.
 
 **Lanes.** Most of this phase rewrites the same few files (`station.service.ts`,
 `mining.service.ts`, `domain-events.service.ts`, the handlers), so it is one sequence with three
@@ -1151,7 +1151,8 @@ taken before the station lock would be the reverse of the order in which the exi
   else, so no game config reached it: `P3-02` added the config as a last argument of
   `simulateStation`, `nextChangeAt` and every term method (`StationRules`). A term's
   `nextChangeAt` is both the instant the simulation stops at and the instant of the wake event:
-  `P3-08`, which wants a wake event later than the next cycle end, has to separate the two.
+  `P3-08`, which wants a wake event later than the next cycle end, has to separate the two. It
+  did, with `nextWakeAt` (`wake.ts`).
 - **Files:** `packages/domain/src/station/simulate.ts`, `next-change.ts`, `term.ts`, `journal.ts`,
   `station-terms.ts`, `terms/upgrade-completion.ts`, tests (`simulate.test.ts`,
   `simulate.property.test.ts`), `packages/domain/src/errors.ts`,
@@ -1661,8 +1662,8 @@ cycles in memory in time order, so no database event exists per cycle.
   remainders (ADR-0006, section 3). `removeUnrunnableFactoryJobs` removes a job whose
   blueprint the config no longer runs in its building; the simulation throws
   `invalid_station_state` for such a job. Factory changes wrote no journal entry: `P3-07` added
-  them. `nextChangeAt` still reports every cycle end, so the wake event is due at each one until
-  `P3-08` separates the wake instant: the wake may be due later than the next change of the state
+  them. `nextChangeAt` still reports every cycle end, so the wake event was due at each one until
+  `P3-08` separated the wake instant: the wake may be due later than the next change of the state
   when no one outside the station sees the changes before it (ADR-0003, section 3, amended). The
   station repository loads every building with `job: null` and refuses to save a job until
   `P3-03`. The benchmark (`station/simulate.bench.ts`, `npm run bench -w @beltwork/domain`)
@@ -1853,20 +1854,51 @@ arrival` and `Trade return`, the page's labels, instead of `Trade`. The domain k
 
 ### P3-08 Next change for factories and in the web client
 
-- **Scope:** Add the factory terms to `nextChangeAt` (from `P1-07a`): a batch target reached, a
-  factory that will block, a factory that will unblock. A continuous job with enough inputs has no
-  term per cycle: ADR-0003, section 3 (amended by `P3-02`) lets the wake be due later than the
-  next change of the state when no one outside the station sees the changes before it. Until this
-  item, `nextChangeAt` reports every cycle end of `factoryCycleEndTerm`. The wake event itself
+- **Scope:** Give the wake event the factory instants (from `P1-07a`): a batch target reached and
+  a factory that will block. A continuous job with enough inputs has no wake per cycle: ADR-0003,
+  section 3 (amended by `P3-02`) lets the wake be due later than the next change of the state
+  when no one outside the station sees the changes before it. Until this item, the wake is due at
+  every cycle end of `factoryCycleEndTerm`, which `nextChangeAt` reports. The wake event itself
   needs no change. Expose `next_change_at` in the snapshot,
   and make the web due-time refresh use it instead of scanning buildings and mining operations.
   The instant that the client refreshes at cannot be the later wake instant: an open panel would
   then show a stale inventory after each cycle end (ADR-0003, section 3). This item decides
   whether the snapshot carries the next change of the state or the client computes the cycles.
-- **Files:** the factory terms in `packages/domain/src/station/terms/`, and `term.ts` and
-  `next-change.ts` for a wake instant apart from the instants the simulation stops at (the cycle
-  ends, see `P1-07a`), snapshot mapper, contracts,
-  `apps/web/src/hooks/useStationState.ts`.
+  The first text of this item also named a factory that will unblock as a wake instant; see the
+  record below for why it is not one.
+- **As built:** `nextChangeAt` keeps every cycle end: it is the instant the simulation stops at
+  and the one the snapshot sends. The new `nextWakeAt(state, rules)` (`packages/domain/src/station/wake.ts`)
+  is the instant of the wake, never before it. `StationTerm` gains a `quiet` flag, set on the two
+  factory terms, the station factor term and the water term: their changes are seen by no one
+  outside the station. The wake is due at the first instant at which a term that is not quiet
+  (upgrade, mining, trade trip) changes the state or the simulation writes a journal entry, which
+  for a factory is a batch that finishes or a job that becomes blocked. It is found by simulating
+  ahead with the fast path, so the rule needs no closed form for a block that depends on another
+  factory or on the water. An unblock is not a wake instant: it writes no entry and no one outside
+  the station sees it, and the block that may follow is one through its entry (ADR-0006,
+  Consequences, amended). Nor is the instant the water runs dry, for the same reason. The look-ahead
+  ends at the end of the window after the one that holds the settle instant, in windows of six
+  hours counted from the epoch (`wakeWindowEnd`, `STATION_WAKE_WINDOW_MS`); when nothing of those
+  kinds happens before it, the wake is due at the first change at or after it, and the reads of
+  one window find the same wake and write no wake row. A station whose jobs never block, and that
+  nothing else settles, is thus woken about every twelve hours: its wake falls at the start of a
+  window, and the look-ahead from there ends two windows later. On the benchmark station the
+  look-ahead costs about 1 ms per settle (`simulate.bench.ts` fails above 5 ms). `SettledStation` carries both instants
+  (`nextChangeAt` and `wakeAt`); the settle schedules the wake at `wakeAt`, and the snapshot gains
+  `next_change_at`, the next change, which every response that returns the snapshot carries. The
+  web hook keeps the snapshot's `nextChangeAt`, schedules one timeout at it and no longer scans the
+  buildings and mining operations, and reloads the map after the station (`refreshStationThenMap`
+  of `P5-03`) only when a mining phase ends or a construction or an upgrade finishes by that
+  instant (`dueEventReloadsMap`): a scanner level changes the scan area of the map, and the client
+  does not know which types scan. A factory cycle end, a trade trip or a water instant no longer
+  reloads the map. The snapshot sends `next_change_at` after the `status` of `P4-06`, and `null`
+  for an instant after the year 9999, as `dry_at` does (`toContractInstant`). The trade trip of
+  `P6-05` fits the rule as it is: its arrival and return are stored instants that `nextChangeAt`
+  reads, its term is not quiet, and the commit's settle moves the wake row to the arrival
+  (`trade.routes.test.ts`).
+- **Files:** `packages/domain/src/station/wake.ts`, `term.ts` (the `quiet` flag) and the terms in
+  `packages/domain/src/station/terms/`, `next-change.ts` (documentation), the settle use case,
+  snapshot mapper, contracts, `apps/web/src/hooks/useStationState.ts`.
 - **Acceptance:** Domain tests for each term. Integration test: a job that will run out of inputs
   in one hour has its wake row at that time. The web hook schedules one timer.
   `docs/web_architecture.md` section 8.2 updated.

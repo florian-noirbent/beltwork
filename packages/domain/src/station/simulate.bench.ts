@@ -7,12 +7,14 @@ import type { FactoryJob } from './factory.js'
 import type { StationRules } from './rules.js'
 import { runStartPass, simulateStation, simulateStationWithTerms } from './simulate.js'
 import type { StationState } from './state.js'
+import { nextWakeAt, STATION_WAKE_WINDOW_MS } from './wake.js'
 
 /**
  * Settles 30 simulated days of a station whose refinery makes polymer parts and whose assembler
  * turns them into coolant packs, both continuously and with inputs for the whole time (ADR-0006,
  * Consequences: cost grows with cycles). Run it with `npm run bench -w @beltwork/domain`. The
- * roadmap item `P3-02` asks for well under 50 ms per settle.
+ * roadmap item `P3-02` asks for well under 50 ms per settle. It also times the wake look-ahead
+ * that every settle of such a station runs (`nextWakeAt`, roadmap item `P3-08`).
  *
  * The inputs of 30 days take far more room than a storage of the config holds, so the bench
  * gives its storage building a capacity of 10 000 m3: every start checks the capacity (ADR-0007,
@@ -157,6 +159,24 @@ describe.each([
         { iterations: 5, warmupIterations: 1 },
       )
       expect(result.get('simulateStation (fast path)').latency.mean).toBeLessThan(50)
+    })
+
+    // The settle use case calls `nextWakeAt` after every settle, reads included (roadmap item
+    // `P3-08`). Neither job of this station ever blocks, so the look-ahead runs to its end, which
+    // from `START`, the start of a wake window, is two whole windows away: its longest case,
+    // and the cost of a settle over that span.
+    test('finds the wake, two windows ahead, in well under 5 ms', async ({ bench }) => {
+      const wake = nextWakeAt(station, rules)
+      expect(wake).toBeGreaterThanOrEqual(START + 2 * STATION_WAKE_WINDOW_MS)
+      const twoWindows = START + 2 * STATION_WAKE_WINDOW_MS - 1
+      const result = await bench.compare(
+        bench('nextWakeAt', () => nextWakeAt(station, rules)),
+        bench('simulateStation over two windows', () =>
+          simulateStation(station, START, twoWindows, rules),
+        ),
+        { iterations: 20, warmupIterations: 2 },
+      )
+      expect(result.get('nextWakeAt').latency.mean).toBeLessThan(5)
     })
   },
 )

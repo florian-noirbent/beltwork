@@ -309,6 +309,11 @@ export type StationSnapshot = {
   activeMiningOperations: ActiveMiningOperationRow[]
   /** The station's constraint figures. */
   status: StationStatusRow
+  /**
+   * The instant at which the station next changes without a command (ISO 8601), when what the
+   * snapshot shows goes stale, or `null` when nothing will change without a command.
+   */
+  nextChangeAt: string | null
 }
 
 export type MapElementType = 'station' | 'asteroid'

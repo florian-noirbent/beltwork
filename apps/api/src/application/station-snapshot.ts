@@ -61,6 +61,11 @@ export type StationSnapshotContext = {
    */
   activeMiningOperations: readonly ActiveMiningOperation[]
   /**
+   * The instant at which the station next changes without a command, as the settle computed it
+   * (`SettledStation.nextChangeAt`), or `null`.
+   */
+  nextChangeAt: number | null
+  /**
    * The rules of the station simulation, for the status figures, the effects of each next level,
    * the life support gate and the slowdown reason of the factory jobs.
    */
@@ -226,15 +231,16 @@ function toFactoryJobSnapshot(
 const LAST_ISO_INSTANT_MS = Date.UTC(9999, 11, 31, 23, 59, 59, 999)
 
 /**
- * The `dry_at` of a burned resource: its dry instant as a timestamp, or `null` when it has none
- * (it is dry already) or when the instant is after {@link LAST_ISO_INSTANT_MS}, which a station
- * that holds billions of units of the resource reaches.
+ * An instant of the domain as a timestamp of the contracts, or `null` when it has none or when it
+ * is after {@link LAST_ISO_INSTANT_MS}. A station that holds billions of units of a burned
+ * resource reaches such an instant: the `dry_at` of that resource, and the `next_change_at` of a
+ * station whose next change is that dry instant.
  *
- * @param dryAt The dry instant of the domain, in milliseconds since the epoch, or `null`.
+ * @param at The instant of the domain, in milliseconds since the epoch, or `null`.
  * @returns The timestamp, or `null`.
  */
-function toDryAt(dryAt: number | null): string | null {
-  return dryAt === null || dryAt > LAST_ISO_INSTANT_MS ? null : new Date(dryAt).toISOString()
+function toContractInstant(at: number | null): string | null {
+  return at === null || at > LAST_ISO_INSTANT_MS ? null : new Date(at).toISOString()
 }
 
 /**
@@ -265,7 +271,7 @@ function toStationStatus(status: StationStatus): StationStatusResponse {
       resource_key: resource.resourceKey,
       rate_millionths_per_ms: resource.millionthsPerMs,
       dry: resource.dry,
-      dry_at: toDryAt(resource.dryAt),
+      dry_at: toContractInstant(resource.dryAt),
     })),
     life_support_dry: efficiency.lifeSupportDry,
     efficiency_permille: efficiency.stationPermille,
@@ -290,6 +296,8 @@ function toStationStatus(status: StationStatus): StationStatusResponse {
  * carries the constraint stats it changes and, for a factory, the life support gate that refuses
  * it. The `status` holds the constraint figures of ADR-0007 at the station's instant
  * (`stationStatus`), and every factory job that is not completed carries its slowdown reason.
+ * The snapshot ends with the instant of the station's next change, at which a client refreshes
+ * what it shows, or `null` when there is none or when it is past the year 9999.
  *
  * @param state The station.
  * @param context The values the snapshot shows that are not part of the aggregate.
@@ -328,5 +336,6 @@ export function toStationSnapshot(
       .filter((building) => !builtTypes.has(building.id))
       .map((building) => toBuildableBuilding(building, levels)),
     status: toStationStatus(status),
+    next_change_at: toContractInstant(context.nextChangeAt),
   }
 }

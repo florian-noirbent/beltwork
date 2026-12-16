@@ -401,23 +401,33 @@ Important behavior:
   through one helper, `runStationCommand`, which marks an action pending, applies the station
   snapshot the API answers and lets a failure reach the caller. The asteroid scan is called by the asteroid panel, which then calls
   `refreshMapSnapshot`.
-- Due-event refresh: an effect waits for the earliest `upgradeFinishAt` of a building that is
-  constructing or upgrading, `phaseFinishAt` of a mining operation, or factory `cycleFinishAt`
-  (the end of a running cycle, which brings its outputs and starts or blocks the next one), then
-  reloads the station snapshot and, after it, the map snapshot. The order matters, here and for
-  the refresh button (`refreshStationThenMap`): `GET /v1/station` settles the station and
-  `GET /v1/map` does not, so the map read after it sees the scan area of a scanner upgrade that
-  has just finished (decision D18). A reload that fails is retried one second later. A reload
-  that succeeds stores new `buildings` and `activeMiningOperations` arrays, which restarts the
-  effect from the finish times of the new snapshot.
-- Least gap between due-event reloads: a new snapshot may still hold a finish time that is past
-  for this browser (the API has not applied the event yet, or the browser clock is ahead of the
-  server), or, for a continuous factory job with the browser clock ahead, a new cycle end that is
-  already past. The hook remembers when its last due-event reload started, and the restarted
-  effect waits until the finish time and at least until one second after that start
+- Due-event refresh: the station snapshot carries `nextChangeAt` (`next_change_at` of the API),
+  the instant at which the station next changes without a command: the end of a running factory
+  cycle, the finish of a construction or an upgrade, the end of a mining phase, the arrival or the
+  return of a trade trip, or an instant of the water burn. One effect schedules one timeout for it
+  and then reloads the station snapshot. The hook does not scan the buildings and mining operations
+  for finish times: the API computes the instant with the simulation (`nextChangeAt` of the
+  domain), so a change the client does not know about, such as the instant water runs dry, is
+  covered too. The refresh instant is the next change of the state and not the later instant of the
+  station's wake event (ADR-0003, section 3): an open panel would otherwise show a stale inventory
+  after each cycle end. A snapshot without a next change schedules nothing.
+- The map is reloaded too, after the station, only when a mining operation ends a phase or a
+  construction or an upgrade finishes at or before the next change (`dueEventReloadsMap`): a rig
+  phase end changes what the map shows, and a scanner that reaches a new level changes its scan
+  area (decision D18); the hook does not know which building types scan, so any finish counts. A
+  factory cycle end, a trade trip or a water instant reloads the station alone. The order matters,
+  here and for the refresh button (`refreshStationThenMap`): `GET /v1/station` settles the station
+  and `GET /v1/map` does not, so the map read after it sees the scan area of a scanner upgrade that
+  has just finished. A reload that fails is retried one second later. A reload that succeeds
+  stores a new `nextChangeAt`, new `buildings` and new `activeMiningOperations`, which restarts the
+  effect from the new snapshot.
+- Least gap between due-event reloads: a new snapshot may hold a next change that is past for this
+  browser when the browser clock is ahead of the server's (for a continuous factory job, a new
+  cycle end at every reload). The hook remembers when its last due-event reload started, and the
+  restarted effect waits until the next change and at least until one second after that start
   (`dueEventRefreshDelayMs`, `STATION_DUE_REFRESH_MIN_GAP_MS`, also the retry delay). A past
-  finish time is thus reloaded at once when no reload ran in the last second, and the reloads
-  come at most once a second, never one pair of requests per round trip.
+  instant is thus reloaded at once when no reload ran in the last second, and the reloads come at
+  most once a second, never one pair of requests per round trip.
 - Live progress tick: while any mining operation is active or any factory job runs, updates
   `uiNowMs` every 250 ms, so the mining cards, map overlays and factory progress bars advance
   between snapshots. The construction countdown has its own clock (`useNowMs`, section 11.2).

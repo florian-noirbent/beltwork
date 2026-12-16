@@ -21,7 +21,7 @@ import {
   settleStationOfPlayerIdempotently,
   type IdempotentRequest,
 } from '../application/idempotent-command.js'
-import type { StationCommand } from '../application/settle-station.js'
+import type { SettledStation, StationCommand } from '../application/settle-station.js'
 import {
   toStationSnapshot,
   type BuildableBuildingDefinition,
@@ -371,23 +371,26 @@ async function readActiveMiningOperations(
 
 /**
  * Builds the HTTP snapshot of a settled station: the aggregate mapped by `toStationSnapshot`,
- * with the active mining operations read beside it in the same transaction.
+ * with the active mining operations read beside it in the same transaction and the instant of its
+ * next change.
  *
  * @param services Application services.
  * @param tx Transaction of the settle, still holding the station lock.
- * @param station The station as the settle saved it.
+ * @param settled The station as the settle saved it, with its next change.
  * @returns The snapshot.
  */
 export async function readStationSnapshot(
   services: AppServices,
   tx: Tx,
-  station: StationState,
+  settled: SettledStation,
 ): Promise<StationSnapshotResponse> {
+  const station = settled.state
   return toStationSnapshot(station, {
     buildableBuildings: buildableBuildings(services),
     buildingDefinitions: services.catalog.buildingsById,
     miningDockRig: services.miningDockRig,
     activeMiningOperations: await readActiveMiningOperations(tx, station, services.miningDockRig),
+    nextChangeAt: settled.nextChangeAt,
     stationRules: services.stationRules,
   })
 }
@@ -420,7 +423,7 @@ export function settleAndSnapshot(
       command,
       idempotency,
     },
-    (tx, settled) => readStationSnapshot(services, tx, settled.state),
+    (tx, settled) => readStationSnapshot(services, tx, settled),
   )
 }
 

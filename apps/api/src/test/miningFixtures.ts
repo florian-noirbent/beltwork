@@ -103,8 +103,9 @@ export async function recordScan(stationId: string, asteroidId: string): Promise
  * Records the player's scan of the asteroid (`recordScan`), then launches the station's rig at the
  * services' clock time and returns the operation and the event that will bring it to the asteroid:
  * the station's wake row, due at the arrival. Since roadmap item `P5-09` the station simulation
- * ends the phases of an operation, and the wake row is due at the station's next change, which for
- * a station with nothing else under way is the arrival.
+ * ends the phases of an operation, and the wake row is due at the station's wake instant
+ * (`nextWakeAt`), which for a station with nothing else under way is the arrival, a change of a
+ * term that is not quiet.
  *
  * @param services Application services.
  * @param station Station whose rig is launched. It must have no other active operation, and

@@ -6,7 +6,8 @@
   Aldrin Cycler and connection rows); 2026-12-15 (the mining handlers settle before their own
   work, `P1-07b`; a wake may be due later than the next change, section 3; idempotency keys,
   `P1-10`; D15 closed by ADR-0010, `P5-08`, Consequences; mining joins `simulateStation`,
-  `P5-09`, sections 2 and 5 and Consequences)
+  `P5-09`, sections 2 and 5 and Consequences; the wake instant as built by `P3-08`, sections 1
+  and 3)
 - **Roadmap decision:** D2 (station locking). It also states the rule from which D15 and D19
   follow. D15 itself is closed by roadmap item `P5-08`, and D19 by `P6-01`.
 - **Supersedes:** none
@@ -131,7 +132,8 @@ transaction:
 3. **Simulate** in the domain: `simulateStation(state, lastSimulatedAt, effectiveAt)` returns the
    new state and the journal entries to write.
 4. **Apply the command**, if there is one, in the domain, to the settled state.
-5. **Save** the state and the journal entries, and schedule one wake event at the next change.
+5. **Save** the state and the journal entries, and schedule one wake event at the next change
+   that someone outside the station may see (section 3).
 
 "Every code path" means `GET /v1/station`, every station and mining command, and every
 station-scoped event handler. A read is a settle with no command. Steps 3 and 4 are pure functions
@@ -172,9 +174,9 @@ that an earlier settle has not already applied.
 ### 3. One wake event per station
 
 After each settle, step 5 keeps at most one `station.wake.v1` row in `domain_events` for the
-station, due at `nextChangeAt(state)`: the earliest instant at which the state changes without a
-command. If there is no such instant, the station has no wake row. If the instant moved, the row
-moves with it.
+station, due at `nextWakeAt(state)`: the earliest instant at which the state changes without a
+command (`nextChangeAt(state)`), or a later one as the end of this section says. If there is no
+such instant, the station has no wake row. If the instant moved, the row moves with it.
 
 The row has the fixed idempotency key `station.wake.v1:<stationId>`, and the existing unique index
 on `idempotency_key` is what limits a station to one row. No new index is needed. Step 5 either
@@ -200,7 +202,25 @@ stale at the next change of the state, so the instant of the wake cannot serve a
 which it refreshes. A factory job that runs cycle after cycle changes the state at each cycle end, and it must
 not cause a wake per cycle (ADR-0006, Consequences). The simulation still stops at each such
 change, so the instants at which `simulateStation` stops and the instant of the wake are two
-things: roadmap item `P3-08` separates them. Until then the wake is due at the next change.
+things.
+
+Amended on 2026-12-15, as roadmap item `P3-08` built it: the two are separate functions of the
+domain. `nextChangeAt` is the next change of the state, at which the simulation stops and at
+which a client refreshes (the station snapshot sends it as `next_change_at`). `nextWakeAt` is the
+instant of the wake. Each term of the simulation says whether its changes are quiet, seen by no
+one outside the station (`StationTerm.quiet`): the factory terms and the burn are, the upgrade,
+mining and trade trip terms are not. The wake is due at the first instant at which a term that is
+not quiet changes the state or the simulation writes a journal entry: at a batch that finishes and
+at a job that becomes blocked, and not at a cycle end that only adds outputs, at the start of a job
+that unblocks, or at the instant a burned resource runs dry. The look-ahead is bounded: when
+nothing of those kinds happens before the end of the window after the one that holds the settle
+instant (windows of six hours counted from the epoch, `STATION_WAKE_WINDOW_MS`), the wake is due at
+the first change at or after that end. Such a wake falls at the start of a window, and the
+look-ahead from there ends two windows later, so a station that changes only quietly, and that
+nothing else settles, is woken about every twelve hours. The reads of one window find the same
+wake, so they do not move the row. The rule
+reads the instants of the terms that are not quiet before it simulates ahead, so the quiet changes
+must never move them; the upgrade, mining and trade trip instants are fixed when they start.
 
 A new feature does not add an event type. It adds a rule to `simulateStation` and a term to
 `nextChangeAt`.
@@ -406,7 +426,8 @@ is what allows a settle to hold one station lock and nothing else.
 ## Consequences
 
 - **One place to add a rule.** Upgrades, production, power, heat and storage become terms of
-  `simulateStation` and `nextChangeAt`. `station.wake.v1` replaces
+  `simulateStation` and `nextChangeAt`, and a new term says whether its changes are quiet
+  (section 3). `station.wake.v1` replaces
   `station.building.upgrade.finalize.v1` in `P1-07b` and the three mining event types in `P5-09`.
   Events of the old types that are still queued are handled until they have drained.
 - **The worker is no longer needed for correctness** of anything inside `simulateStation`. With

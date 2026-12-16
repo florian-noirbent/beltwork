@@ -1,5 +1,6 @@
 import {
   nextChangeAt,
+  nextWakeAt,
   removeUnrunnableFactoryJobs,
   runStartPass,
   simulateStation,
@@ -116,8 +117,17 @@ export type SettledStation = {
    * of the simulation, then those of the start pass after the command.
    */
   readonly journal: readonly StationJournalEntry[]
-  /** The instant the wake row is now due at, or `null` when the station has none. */
+  /**
+   * The instant at which the saved state changes next (`nextChangeAt`), or `null` when nothing
+   * will change without a command. The station snapshot sends it as `next_change_at`.
+   */
   readonly nextChangeAt: number | null
+  /**
+   * The instant the wake row is now due at (`nextWakeAt`), or `null` when the station has none.
+   * It is never before `nextChangeAt`, and later when the changes before it are seen by no one
+   * outside the station (ADR-0003, section 3).
+   */
+  readonly wakeAt: number | null
 }
 
 /**
@@ -146,12 +156,12 @@ class CommandRejection extends Error {
  *    starts;
  * 5. saves the difference with `stations.save` between the state as loaded and the new one, so
  *    the rows of a removed job are deleted, appends the journal entries of steps 3 and 4, and keeps
- *    the station's one wake row due at `nextChangeAt` of the new state, or deletes it.
+ *    the station's one wake row due at `nextWakeAt` of the new state, or deletes it.
  *
  * Between the load and the save, nothing writes: only pure code and the reads of a command
  * preparation run, which is what the repository's `save` relies on. The caller may write rows
  * outside the aggregate after this function returns, in the same transaction; a mining command
- * writes its asteroid, for example. Such a write must not change anything `nextChangeAt` reads,
+ * writes its asteroid, for example. Such a write must not change anything `nextWakeAt` reads,
  * since the wake row would then be due at the wrong instant: since roadmap item `P5-09` the
  * mining operations are part of the aggregate, so no caller writes them directly.
  *
@@ -216,7 +226,7 @@ async function runSettleSteps<TTx>(
     : { state: simulation.state, journal: [] }
   const next = commanded.state
   const journal = [...simulation.journal, ...commanded.journal]
-  const wakeAt = nextChangeAt(next, deps.stationRules)
+  const wakeAt = nextWakeAt(next, deps.stationRules)
 
   await deps.stations.save(tx, loaded, next)
   await deps.journal.append(
@@ -226,7 +236,12 @@ async function runSettleSteps<TTx>(
   )
   await deps.wakeSchedule.schedule(tx, next.id, wakeAt)
 
-  return { state: next, journal, nextChangeAt: wakeAt }
+  return {
+    state: next,
+    journal,
+    nextChangeAt: nextChangeAt(next, deps.stationRules),
+    wakeAt,
+  }
 }
 
 /**

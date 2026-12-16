@@ -34,6 +34,7 @@ import { STATION_TERMS } from './station-terms.js'
 import { isStationOverCapacity } from './storage.js'
 import { burnFor, burnRates, fuelMillionths } from './water.js'
 import type { StationSimulation, StationTerm } from './term.js'
+import { nextWakeAt, nextWakeAtWithTerms, STATION_WAKE_WINDOW_MS, wakeWindowEnd } from './wake.js'
 
 const START = Date.UTC(2027, 0, 1)
 const HOUR_MS = 3_600_000
@@ -691,6 +692,88 @@ describe('simulateStation properties', () => {
               isStationOverCapacity(justBefore, rules) && !isStationOverCapacity(at, rules)
             expect(runsDry || fits || canonical(at) !== canonical(burnedOnly(next))).toBe(true)
           }
+        },
+      ),
+    )
+  })
+
+  it('wakes no earlier than nextChangeAt, at the first change outside the station, or past the look-ahead', () => {
+    fc.assert(
+      fc.property(stationArbitrary, stepArbitrary, (station, step) => {
+        const settled = simulateStation(
+          station,
+          station.lastSimulatedAt,
+          station.lastSimulatedAt + step,
+          rules,
+        ).state
+        const from = settled.lastSimulatedAt
+        const next = nextChangeAt(settled, rules)
+        const wake = nextWakeAt(settled, rules)
+
+        expect(nextWakeAtWithTerms(REPLAY_TERMS, settled, rules)).toBe(wake)
+        if (next === null || wake === null) {
+          // Every change before the end of the look-ahead was quiet, and none comes after it.
+          const end = wakeWindowEnd(from)
+          expect(wake).toBeNull()
+          expect(simulateStation(settled, from, end - 1, rules).journal).toEqual([])
+          expect(nextChangeAt(simulateStation(settled, from, end - 1, rules).state, rules)).toBe(
+            null,
+          )
+          return
+        }
+        expect(wake).toBeGreaterThanOrEqual(next)
+
+        // Nothing before the wake writes a journal entry, and no term that is not quiet reports
+        // an instant before it.
+        const before = simulateStation(settled, from, wake - 1, rules)
+        expect(before.journal).toEqual([])
+        for (const term of STATION_TERMS.filter((candidate) => candidate.quiet !== true)) {
+          const at = term.nextChangeAt(settled, rules)
+          expect(at === null || at >= wake).toBe(true)
+        }
+        // At the wake, a term that is not quiet changes or the journal gets an entry, unless the
+        // wake is the first change past the end of the look-ahead.
+        const loud = STATION_TERMS.some(
+          (term) => term.quiet !== true && term.nextChangeAt(before.state, rules) === wake,
+        )
+        const written = simulateStation(before.state, wake - 1, wake, rules).journal.length > 0
+        const pastLookAhead = wake >= wakeWindowEnd(from)
+        expect(loud || written || pastLookAhead).toBe(true)
+        if (pastLookAhead) {
+          expect(
+            nextChangeAt(
+              simulateStation(settled, from, wakeWindowEnd(from) - 1, rules).state,
+              rules,
+            ),
+          ).toBe(wake)
+        }
+      }),
+    )
+  })
+
+  it('finds the same wake from every settle before it in the same wake window', () => {
+    fc.assert(
+      fc.property(
+        stationArbitrary,
+        stepArbitrary,
+        fc.double({ min: 0, max: 1, noNaN: true }),
+        (station, step, fraction) => {
+          const settled = simulateStation(
+            station,
+            station.lastSimulatedAt,
+            station.lastSimulatedAt + step,
+            rules,
+          ).state
+          const from = settled.lastSimulatedAt
+          const wake = nextWakeAt(settled, rules)
+          const windowLast =
+            (Math.floor(from / STATION_WAKE_WINDOW_MS) + 1) * STATION_WAKE_WINDOW_MS - 1
+          const last = wake === null ? windowLast : Math.min(windowLast, wake - 1)
+          const at = from + Math.floor((last - from) * fraction)
+
+          const later = simulateStation(settled, from, at, rules).state
+
+          expect(nextWakeAt(later, rules)).toBe(wake)
         },
       ),
     )

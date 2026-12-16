@@ -147,7 +147,7 @@ describe('power and water on a mining launch', () => {
   })
 
   it.runIf(runDbTests)(
-    'moves the wake of a dry station to the new dry instant when a rig brings water home',
+    'moves the next change of a dry station to the new dry instant when a rig brings water home',
     async () => {
       await clearTestDatabase()
       const clock = createTestClock()
@@ -209,8 +209,19 @@ describe('power and water on a mining launch', () => {
         throw new Error('the rig did not come home with water')
       }
       expect(water.amount).toBeGreaterThan(0)
-      // The reactor burns 0.05 water per second from the return on: 20 000 ms per unit.
-      expect(wake?.dueAt.getTime()).toBe(operation.completedAt.getTime() + water.amount * 20_000)
+      // The reactor burns 0.05 water per second from the return on: 20 000 ms per unit. The
+      // station's next change is that dry instant, which a read sends. The burn is quiet (roadmap
+      // item P3-08): the return used the last wake and none waits for the dry instant.
+      const dryAt = operation.completedAt.getTime() + water.amount * 20_000
+      const station = await app.inject({
+        method: 'GET',
+        url: '/v1/station',
+        headers: { cookie: pilot.cookie },
+      })
+      expect(station.json<StationSnapshotResponse>().next_change_at).toBe(
+        new Date(dryAt).toISOString(),
+      )
+      expect(wake).toBeUndefined()
     },
   )
 })

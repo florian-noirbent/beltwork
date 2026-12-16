@@ -124,14 +124,15 @@ boot, and no code reads it yet.
   an upgrade or a mining trip that completes).
 - A station is settled on request (ADR-0003): every read and command, and every event handler,
   first brings the station to its effective time in one locked transaction, with the pure
-  simulation of `packages/domain`, and keeps one wake event (`station.wake.v1`) at its next change
-  (`P1-07b`). Domain events are rows of the `domain_events` table, run by an agent that polls
+  simulation of `packages/domain`, and keeps one wake event (`station.wake.v1`) at its wake instant
+  (`P1-07b`; `nextWakeAt`, `P3-08`). Domain events are rows of the `domain_events` table, run by an agent that polls
   every 10 seconds, in the worker process or in the API (`P1-08`). Since `P5-09` mining is part
   of that simulation too, so a rig comes home with its cargo on any read after its return.
 - API code reads the current time only from `services.clock.now()` (`apps/api/src/clock.ts`). A
   lint rule forbids `Date.now()`, `new Date()` without arguments and the database clock.
 - The server never pushes state: updates reach the browser when a page loads, after a command,
-  and when the web client refreshes at a known completion time. There is no WebSocket and no
+  and when the web client refreshes at the station's next change (`next_change_at` of the
+  snapshot, `P3-08`). There is no WebSocket and no
   server push.
 
 ## Stack
@@ -157,7 +158,8 @@ boot, and no code reads it yet.
   the build and upgrade commands), the storage capacity of Phase 4 (`P4-02`, called by the simulation and the mining
   launch), the hub pricing of Phase 6 (called by the hub state of the API), the delivery contract
   rules of Phase 6 (not called yet), and
-  the station simulation (`simulateStation` and `nextChangeAt`, `P1-07a`), which the settle use
+  the station simulation (`simulateStation` and `nextChangeAt`, `P1-07a`, and the wake instant
+  `nextWakeAt`, `P3-08`), which the settle use
   case of `P1-07b` (`apps/api/src/application/settle-station.ts`) calls, and the mining state
   machine (`P5-01`), whose transitions the mining commands and event handlers call. Its
   `test/scenarios` play scripted sessions of these rules on the repository's config (`P2-07`).
