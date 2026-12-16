@@ -166,7 +166,8 @@ This intentionally rejects old nested sections like dashboard/factories/building
 
 - Sidebar navigation: `/station`, `/journal`, `/map`, `/account`
 - Commander/account summary
-- Real refresh button that reloads station + map snapshots and updates the shell timestamp on success
+- Real refresh button that reloads the station snapshot, then the map snapshot, and updates the
+  shell timestamp on success
 - Shell-wide completion banner overlay for newly detected journal events
 - Disconnect behavior and route return to `/login`
 
@@ -401,7 +402,10 @@ Important behavior:
 - Due-event refresh: an effect waits for the earliest `upgradeFinishAt` of a building that is
   constructing or upgrading, `phaseFinishAt` of a mining operation, or factory `cycleFinishAt`
   (the end of a running cycle, which brings its outputs and starts or blocks the next one), then
-  reloads the station and map snapshots. A reload that fails is retried one second later. A reload
+  reloads the station snapshot and, after it, the map snapshot. The order matters, here and for
+  the refresh button (`refreshStationThenMap`): `GET /v1/station` settles the station and
+  `GET /v1/map` does not, so the map read after it sees the scan area of a scanner upgrade that
+  has just finished (decision D18). A reload that fails is retried one second later. A reload
   that succeeds stores new `buildings` and `activeMiningOperations` arrays, which restarts the
   effect from the finish times of the new snapshot.
 - Least gap between due-event reloads: a new snapshot may still hold a finish time that is past
