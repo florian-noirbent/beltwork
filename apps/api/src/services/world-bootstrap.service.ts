@@ -26,8 +26,8 @@ import { hubPorts } from './hub.service.js'
 
 /**
  * What `bootstrapWorld` needs: the database, the catalog and the clock, which seeds and dates the
- * asteroids of the belt step and dates the `retune` rows of the hub step. Declared on its own, not as the services of one step, so a later step can
- * need more without changing the others.
+ * asteroids of the belt step and dates the `retune` rows of the hub step. Declared on its own, not
+ * as the services of one step, so a later step can need more without changing the others.
  */
 export type WorldBootstrapServices = Pick<AppServices, 'db' | 'catalog' | 'clock'>
 

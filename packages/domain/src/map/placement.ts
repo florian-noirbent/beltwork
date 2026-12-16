@@ -17,8 +17,8 @@ export type DistanceRule = {
 
 /**
  * Source of randomness: returns a number in `[0, 1)` on each call. The domain never reads a
- * random source of its own, so the caller passes one (`Math.random` in the API, a fixed sequence
- * or a seeded generator in tests).
+ * random source of its own, so the caller passes one (`Math.random` in the API for a new station,
+ * `seededRandom01` of the top-up's seed for the belt, a fixed sequence in tests).
  */
 export type Random01 = () => number
 

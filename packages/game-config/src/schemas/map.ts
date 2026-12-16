@@ -61,6 +61,7 @@ export const asteroidSpawnRulesSchema = z.strictObject({
   top_up_interval_sec: positiveIntSchema,
   station_scan_guarantee: stationScanGuaranteeSchema,
 })
+
 /** Schema of `gameconfig/map.json`: shared world bounds and spawn constraints. */
 export const mapConfigSchema = z.strictObject({
   coordinate_system: z.literal('cartesian_2d'),

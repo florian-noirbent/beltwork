@@ -7,7 +7,7 @@
   work, `P1-07b`; a wake may be due later than the next change, section 3; idempotency keys,
   `P1-10`; D15 closed by ADR-0010, `P5-08`, Consequences; mining joins `simulateStation`,
   `P5-09`, sections 2 and 5 and Consequences; the wake instant as built by `P3-08`, sections 1
-  and 3)
+  and 3); 2026-12-16 (the belt top-up, a world-scoped event, `P5-04`, section 5)
 - **Roadmap decision:** D2 (station locking). It also states the rule from which D15 and D19
   follow. D15 itself is closed by roadmap item `P5-08`, and D19 by `P6-01`.
 - **Supersedes:** none
