@@ -1,0 +1,58 @@
+{
+  "objectives": [
+    {
+      "id": "send_rig",
+      "title": "Send a mining rig",
+      "hint": "Open the Map, select an asteroid inside your scanner's range, press Scan, then Deploy mining rig. This is done when the rig reaches the asteroid. While it flies, build Life Support and Radiators.",
+      "goal": { "kind": "rig_reaches_asteroid" }
+    },
+    {
+      "id": "build_life_support",
+      "title": "Build Life Support",
+      "hint": "On the Station, select an empty slot and build Life Support. The starting kit pays for it, and the Refinery requires it.",
+      "goal": { "kind": "building_built", "building_id": "life_support" }
+    },
+    {
+      "id": "build_radiators",
+      "title": "Build Radiators",
+      "hint": "Select an empty slot and build Radiators. They carry away the heat of your factories, so the Refinery requires them and runs at full speed.",
+      "goal": { "kind": "building_built", "building_id": "radiators" }
+    },
+    {
+      "id": "build_refinery",
+      "title": "Build a Refinery",
+      "hint": "When your rig is home with its cargo, select an empty slot and build a Refinery.",
+      "goal": { "kind": "building_built", "building_id": "refinery" }
+    },
+    {
+      "id": "refine_plates",
+      "title": "Refine metal plates",
+      "hint": "Select the Refinery, choose Metal Plating, pick the Batch mode with a few cycles and press Start production. This is done when the batch is finished.",
+      "goal": { "kind": "factory_batch_finished", "blueprint_id": "refine_metal_plates" }
+    },
+    {
+      "id": "first_upgrade",
+      "title": "Upgrade a building",
+      "hint": "Select any building and press Upgrade to level 2. Upgrades cost resources and time, never credits.",
+      "goal": { "kind": "building_upgraded", "level": 2 }
+    },
+    {
+      "id": "build_trade_dock",
+      "title": "Build a Trade Dock",
+      "hint": "Select an empty slot and build a Trade Dock. Its freighters carry goods to the trading hubs on the Map.",
+      "goal": { "kind": "building_built", "building_id": "trade_dock" }
+    },
+    {
+      "id": "first_sale",
+      "title": "Sell goods at a hub",
+      "hint": "Open the Market, choose a hub, press Sell on a resource you have to spare, then Review trip and Confirm trip. This is done when the freighter reaches the hub and the credits reach your wallet.",
+      "goal": { "kind": "hub_sale" }
+    },
+    {
+      "id": "upgrade_further",
+      "title": "Upgrade the station further",
+      "hint": "Bring any building to level 3. Higher levels mine more, refine faster and store more.",
+      "goal": { "kind": "building_upgraded", "level": 3 }
+    }
+  ]
+}
