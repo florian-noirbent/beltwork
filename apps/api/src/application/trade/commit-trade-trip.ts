@@ -10,6 +10,7 @@ import {
   type TradeLine,
   type HubTradeTrip,
   type TradeTripRules,
+  type TripLine,
   type TripQuote,
 } from '@beltwork/domain'
 import {
@@ -22,7 +23,12 @@ import type { HubRepository } from '../ports/hub-repository.js'
 import type { Ledger } from '../ports/ledger.js'
 import type { StationCommand, StationCommandPreparation } from '../settle-station.js'
 import { requireConfiguredHub, type TradeConfig } from './trade-config.js'
-import { commitRefusalError, hubRefusalError, TradeError } from './trade-errors.js'
+import {
+  commitRefusalError,
+  hubRefusalError,
+  requireTradeLines,
+  TradeError,
+} from './trade-errors.js'
 import { tradeTripCommittedJournalRecord } from './trade-journal.js'
 import { toTradeTripResponse } from './trade-responses.js'
 
@@ -46,14 +52,18 @@ export type CommitTradeTripInput = {
   /** The instant of the commit, the clock time read once for the request. */
   readonly effectiveAt: number
   readonly hubId: string
-  /** The lines, each with its `limitTotalCredits`, each commodity at most once. */
-  readonly lines: readonly TradeLine[]
+  /**
+   * The lines, each with its `limitTotalCredits`, each commodity at most once. A delivery line
+   * refuses the trip with `trip_mixed_destination`.
+   */
+  readonly lines: readonly TripLine[]
   readonly idempotency: IdempotentRequest<TradeTripCommitResponse> | null
 }
 
 /**
- * `POST /v1/trade/trips`: commits a trip to a hub, in one transaction, in the order of ADR-0009,
- * section 8 and the lock order of ADR-0003:
+ * `POST /v1/trade/trips` to a hub: commits a trip to a hub, in one transaction, in the order of
+ * ADR-0009, section 8 and the lock order of ADR-0003. A request with a delivery line is refused
+ * with `trip_mixed_destination` before anything is read (ADR-0011, section 7). Then it:
  *
  * 1. locks the player's station and settles it to the clock time (the settle sequence, with the
  *    idempotency key checked under the station lock, `settleStationOfPlayerIdempotently`);
@@ -81,7 +91,7 @@ export type CommitTradeTripInput = {
  * @param deps Ports, config and the metrics callback.
  * @param input Player, instant, hub, lines and idempotency key.
  * @returns The trip as committed and the balances after the commit.
- * @throws TradeError `hub_not_found`, `station_not_found`, `wallet_not_found` (a player created
+ * @throws TradeError `trip_mixed_destination`, `hub_not_found`, `station_not_found`, `wallet_not_found` (a player created
  *   before the ledger), a refusal of the station or of the wallet, or `commodity_not_traded`;
  *   ApiError `hub_stock_limit` or `price_moved` with their details; `IdempotencyKeyReusedError`.
  */
@@ -89,6 +99,7 @@ export async function commitTradeTripForPlayer<TTx>(
   deps: CommitTradeTripDeps<TTx>,
   input: CommitTradeTripInput,
 ): Promise<TradeTripCommitResponse> {
+  const lines = requireTradeLines(input.lines)
   const hub = requireConfiguredHub(deps.config, input.hubId)
   const holder = commitHolder()
 
@@ -98,7 +109,7 @@ export async function commitTradeTripForPlayer<TTx>(
       playerId: input.playerId,
       effectiveAt: input.effectiveAt,
       trigger: 'command',
-      prepareCommand: prepareTripCommit(deps, hub, input.lines, holder),
+      prepareCommand: prepareTripCommit(deps, hub, lines, holder),
       idempotency: input.idempotency,
     },
     async (tx, settled) => {

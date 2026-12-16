@@ -74,8 +74,13 @@ function fakeStore(weeks: StoredContractWeek[], countedPlayerDays = 0) {
       calls.push('findPredecessorContract')
       return Promise.resolve(null)
     },
+    findWeekById: () => Promise.reject(new Error('not used')),
     listContracts: () => Promise.reject(new Error('not used')),
     findContract: () => Promise.reject(new Error('not used')),
+    findContracts: () => Promise.reject(new Error('not used')),
+    recordDelivery: () => Promise.reject(new Error('not used')),
+    addContribution: () => Promise.reject(new Error('not used')),
+    findContribution: () => Promise.reject(new Error('not used')),
     readLeaderboard: () => Promise.reject(new Error('not used')),
   }
   const playerActivity: PlayerActivity<'tx'> = {

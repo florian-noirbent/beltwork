@@ -6,13 +6,14 @@ import { describe, expect, it } from 'vitest'
 import { hubStateOf } from '../features/market/tripEstimate'
 import { toMarketHub } from '../features/market/marketModels'
 import { StationContext } from '../features/station/stationContext'
-import { requestErrorResponse, routeResponse } from '../test/fixtures/apiResponses'
+import { fixtureId, requestErrorResponse, routeResponse } from '../test/fixtures/apiResponses'
 import { CatalogTestProvider } from '../test/fixtures/CatalogTestProvider'
 import { stubMarketApi } from '../test/fixtures/marketApi'
 import {
   buildHub,
   buildHubsResponse,
   buildPricedHubCommodity,
+  buildDeliveryTrip,
   buildTradeTrip,
 } from '../test/fixtures/marketResponses'
 import { buildStationContextValue } from '../test/fixtures/stationContext'
@@ -371,5 +372,33 @@ describe('MarketPage', () => {
       'Every freighter is away.',
     )
     expect(screen.getByRole('button', { name: 'Review trip' })).toBeDisabled()
+  })
+
+  it('lists a delivery trip to the Aldrin Cycler with its delivered goods', async () => {
+    stubMarketApi({
+      listTrips: () =>
+        routeResponse(apiRoutes.trade.listTrips, 200, {
+          trips: [
+            buildDeliveryTrip({
+              phase: 'completed',
+              lines: [
+                {
+                  side: 'deliver',
+                  contract_id: fixtureId(802),
+                  resource_id: 'water',
+                  quantity: 10,
+                  total_credits: 30_000,
+                },
+              ],
+            }),
+          ],
+        }),
+    })
+    renderMarket()
+
+    const trip = await screen.findByRole('listitem', { name: 'Trip to Aldrin Cycler' })
+    expect(trip).toHaveTextContent('Home')
+    expect(trip).toHaveTextContent('Delivered 10 Water Ice for 30,000 cr')
+    expect(trip).not.toHaveTextContent('commission')
   })
 })

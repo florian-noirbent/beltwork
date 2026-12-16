@@ -2,7 +2,7 @@ import type { TradeTripsResponse } from '@beltwork/contracts'
 import type { TradeTripQueries } from '../ports/trade-trips.js'
 import { settleStationOfPlayer, type SettleStationDeps } from '../settle-station.js'
 import { TradeError } from './trade-errors.js'
-import { toTradeTripResponse } from './trade-responses.js'
+import { toFreighterTripResponse } from './trade-responses.js'
 
 /**
  * How many completed trips `GET /v1/trade/trips` adds to the active ones: the latest launched. It
@@ -17,10 +17,12 @@ export type ListTradeTripsDeps<TTx> = SettleStationDeps<TTx> & {
 
 /**
  * `GET /v1/trade/trips`: the player's active trips and the {@link RECENT_COMPLETED_TRADE_TRIPS}
- * completed ones launched last, newest launch first. Like `GET /v1/station`, the read is a settle
- * with no command (ADR-0003), so every trip that arrived or returned by the clock time is in its
- * phase, its proceeds in the wallet and its goods in the inventory. The trips are read in the
- * settle's transaction, under the station lock, which covers them.
+ * completed ones launched last, newest launch first, to hubs and to the cycler alike: a delivery
+ * trip takes a freighter as a trip to a hub does, so a client counts the freighters away from this
+ * list. Like `GET /v1/station`, the read is a settle with no command (ADR-0003), so every trip that
+ * arrived or returned by the clock time is in its phase, its proceeds or reward in the wallet and
+ * its goods in the inventory. The trips are read in the settle's transaction, under the station
+ * lock, which covers them.
  *
  * @param deps Settle ports and the trip reads.
  * @param input The player and the clock time of the request.
@@ -39,5 +41,5 @@ export async function listTradeTripsForPlayer<TTx>(
   if (trips === null) {
     throw new TradeError('station_not_found')
   }
-  return { trips: trips.map(toTradeTripResponse) }
+  return { trips: trips.map(toFreighterTripResponse) }
 }

@@ -11,6 +11,7 @@ import {
 import { eq } from 'drizzle-orm'
 import Fastify, { type FastifyInstance, type LightMyRequestResponse } from 'fastify'
 import { describe, expect, it, type RunnerTask } from 'vitest'
+import { lastDeliveryInstant } from '@beltwork/domain'
 import { z } from 'zod'
 import { env } from '../config.js'
 import { WALLET_ENTRIES_PAGE_SIZE } from '../application/wallet.js'
@@ -28,6 +29,12 @@ import { createTestServices } from '../test/createTestServices.js'
 import { bootstrapTestHubs } from '../test/hubFixtures.js'
 import { recordScan } from '../test/miningFixtures.js'
 import { joinTrader, TEST_TRADE_DOCK_SLOT } from '../test/tradeTripFixtures.js'
+import { insertWeekRow, weekAfter } from '../test/contractFixtures.js'
+import {
+  DELIVERY_TEST_WEEK,
+  EXAMPLE_CYCLER_PATH,
+  insertDeliveryContracts,
+} from '../test/deliveryTripFixtures.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import {
   insertBuilding,
@@ -366,6 +373,7 @@ describe('route contracts', () => {
           operationId: 'x',
           hubId: 'x',
           resource: 'x',
+          contractId: 'x',
         })
         const response = await app.inject({ method: route.method, url })
         const body = expectContractResponse(route, 401, response)
@@ -1460,6 +1468,151 @@ describe('route contracts', () => {
       )
       expectContractResponse(commitTrip, 404, await commitAs(cookie, [buy('water', 1)]))
       expectContractResponse(listTrips, 404, await list(cookie))
+    })
+
+    it('contract routes', async () => {
+      await clearTestDatabase()
+      await bootstrapTestHubs()
+      const week = DELIVERY_TEST_WEEK
+      const { marsContractId } = await insertDeliveryContracts(week, {
+        path: EXAMPLE_CYCLER_PATH,
+        demandUnits: 5,
+      })
+      const clock = createTestClock(new Date('2027-01-06T12:00:00.000Z'))
+      const app = buildContractTestServer(clock)
+      const { listContracts, getLeaderboard, createQuote } = apiRoutes.contract
+      const { commitTrip } = apiRoutes.trade
+      const gate = testGameCatalog.config.contracts.min_trade_dock_level
+      const trader = await joinTrader(app, {
+        tradeDockLevel: gate,
+        inventory: { station_parts: 100 },
+      })
+      const deliver = (contractId: string, quantity: number) => [
+        { side: 'deliver', contract_id: contractId, quantity },
+      ]
+      const read = (cookie: string, query = '') =>
+        app.inject({ method: 'GET', url: `${listContracts.path}${query}`, headers: { cookie } })
+      const board = (contractId: string, query = '') =>
+        app.inject({
+          method: 'GET',
+          url: `${fillPath(getLeaderboard, { contractId })}${query}`,
+          headers: { cookie: trader.cookie },
+        })
+      const quote = (cookie: string, lines: unknown) =>
+        app.inject({
+          method: 'POST',
+          url: createQuote.path,
+          headers: { cookie },
+          payload: { lines },
+        })
+      const quoteLines = (contractId: string, quantity: number) => [
+        { contract_id: contractId, quantity },
+      ]
+      const commit = (cookie: string, payload: Record<string, unknown>) =>
+        app.inject({ method: 'POST', url: commitTrip.path, headers: { cookie }, payload })
+      const toCycler = (lines: unknown) => ({ destination: 'cycler', lines })
+
+      // Reads.
+      const listed = expectContractResponse(listContracts, 200, await read(trader.cookie))
+      expect(listed.contracts.map((contract) => contract.id)).toContain(marsContractId)
+      expectContractResponse(listContracts, 400, await read(trader.cookie, '?week=monday'))
+      expectContractResponse(listContracts, 404, await read(trader.cookie, '?week=2027-01-18'))
+      expectContractResponse(getLeaderboard, 200, await board(marsContractId))
+      expectContractResponse(getLeaderboard, 400, await board(marsContractId, '?cursor=bad'))
+      expectContractResponse(getLeaderboard, 404, await board(unknownUuid))
+
+      // Quotes and commits that pass or fail on the request or the contract.
+      expectContractResponse(
+        createQuote,
+        200,
+        await quote(trader.cookie, quoteLines(marsContractId, 1)),
+      )
+      expectContractResponse(createQuote, 400, await quote(trader.cookie, []))
+      expectContractResponse(
+        createQuote,
+        404,
+        await quote(trader.cookie, quoteLines(unknownUuid, 1)),
+      )
+      expectContractResponse(
+        createQuote,
+        409,
+        await quote(trader.cookie, quoteLines(marsContractId, 6)),
+      )
+      const trip = expectContractResponse(
+        commitTrip,
+        200,
+        await commit(trader.cookie, toCycler(deliver(marsContractId, 1))),
+      )
+      expect(trip.trip.destination).toBe('cycler')
+      expectContractResponse(
+        commitTrip,
+        404,
+        await commit(trader.cookie, toCycler(deliver(unknownUuid, 1))),
+      )
+      expectContractResponse(
+        commitTrip,
+        409,
+        await commit(trader.cookie, toCycler(deliver(marsContractId, 5))),
+      )
+      expectContractResponse(
+        commitTrip,
+        409,
+        await commit(trader.cookie, { hub_id: 'ares_depot', lines: deliver(marsContractId, 1) }),
+      )
+
+      // A station below the gate.
+      const locked = await joinTrader(app, { tradeDockLevel: 1 })
+      expectContractResponse(
+        createQuote,
+        409,
+        await quote(locked.cookie, quoteLines(marsContractId, 1)),
+      )
+      expectContractResponse(
+        commitTrip,
+        409,
+        await commit(locked.cookie, toCycler(deliver(marsContractId, 1))),
+      )
+
+      // Too late for this station, then a closed contract.
+      const last = lastDeliveryInstant(
+        EXAMPLE_CYCLER_PATH,
+        week,
+        trader.position,
+        testGameConfig.tradeDock.freighter.moveSpeedUnitsPerMin,
+      )
+      if (last === null) {
+        throw new Error('the station must be in reach of the cycler this week')
+      }
+      clock.set(new Date(last + 1))
+      expectContractResponse(
+        createQuote,
+        409,
+        await quote(trader.cookie, quoteLines(marsContractId, 1)),
+      )
+      expectContractResponse(
+        commitTrip,
+        409,
+        await commit(trader.cookie, toCycler(deliver(marsContractId, 1))),
+      )
+      await insertWeekRow(weekAfter(week, 1))
+      expectContractResponse(
+        createQuote,
+        409,
+        await quote(trader.cookie, quoteLines(marsContractId, 1)),
+      )
+      expectContractResponse(
+        commitTrip,
+        409,
+        await commit(trader.cookie, toCycler(deliver(marsContractId, 1))),
+      )
+
+      // A player without a station.
+      await pool.query('delete from stations where id = $1', [locked.stationId])
+      expectContractResponse(
+        createQuote,
+        404,
+        await quote(locked.cookie, quoteLines(marsContractId, 1)),
+      )
     })
 
     // Must stay the last test of the file. It reads `exercisedResponses`, which every other test

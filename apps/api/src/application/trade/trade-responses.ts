@@ -1,22 +1,41 @@
-import type { TradeQuoteResponse, TradeTripResponse } from '@beltwork/contracts'
+import type {
+  DeliveryTripResponse,
+  FreighterTripResponse,
+  TradeQuoteResponse,
+  TradeTripResponse,
+} from '@beltwork/contracts'
 import {
+  isDeliveryTrip,
   tradableQuantities,
   tradeTripTransitCredits,
+  type DeliveryTrip,
   type HubState,
   type HubTradeTrip,
+  type TradeTrip,
   type TripQuote,
 } from '@beltwork/domain'
 
 /**
- * A trip as the trade routes send it: its times as ISO instants, its lines with the prices the
- * commit fixed, and what it leaves in transit until its arrival.
+ * Any trip of the station's freighters as the trade routes send it, by its destination.
  *
- * @param trip A trip of the station.
+ * @param trip A trip of the station, to a hub or to the cycler.
  * @returns The trip of `POST /v1/trade/trips` and `GET /v1/trade/trips`.
+ */
+export function toFreighterTripResponse(trip: TradeTrip): FreighterTripResponse {
+  return isDeliveryTrip(trip) ? toDeliveryTripResponse(trip) : toTradeTripResponse(trip)
+}
+
+/**
+ * A trip to a hub as the trade routes send it: its times as ISO instants, its lines with the
+ * prices the commit fixed, and what it leaves in transit until its arrival.
+ *
+ * @param trip A trip of the station to a hub.
+ * @returns The trip.
  */
 export function toTradeTripResponse(trip: HubTradeTrip): TradeTripResponse {
   return {
     id: trip.id,
+    destination: 'hub',
     hub_id: trip.hubId,
     phase: trip.phase,
     launched_at: new Date(trip.launchedAt).toISOString(),
@@ -29,6 +48,35 @@ export function toTradeTripResponse(trip: HubTradeTrip): TradeTripResponse {
       quantity: line.quantity,
       total_credits: line.totalCredits,
       commission_credits: line.commissionCredits,
+    })),
+  }
+}
+
+/**
+ * A delivery trip to the cycler as the trade routes send it: its times as ISO instants, the
+ * meeting point, its lines with the rewards the commit fixed, and the reward it leaves in transit
+ * until it meets the cycler.
+ *
+ * @param trip A delivery trip of the station.
+ * @returns The trip.
+ */
+export function toDeliveryTripResponse(trip: DeliveryTrip): DeliveryTripResponse {
+  return {
+    id: trip.id,
+    destination: 'cycler',
+    contract_week_id: trip.contractWeekId,
+    phase: trip.phase,
+    launched_at: new Date(trip.launchedAt).toISOString(),
+    arrive_at: new Date(trip.arriveAt).toISOString(),
+    return_at: new Date(trip.returnAt).toISOString(),
+    meeting_point: { x: trip.meetingPoint.x, y: trip.meetingPoint.y },
+    transit_credits: tradeTripTransitCredits(trip.lines),
+    lines: trip.lines.map((line) => ({
+      side: 'deliver',
+      contract_id: line.contractId,
+      resource_id: line.resourceId,
+      quantity: line.quantity,
+      total_credits: line.totalCredits,
     })),
   }
 }

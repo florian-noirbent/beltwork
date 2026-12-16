@@ -8,8 +8,9 @@ import type { AppServices, ResolvedAuthSession } from '../types/api.js'
 const routes = apiRoutes.trade
 
 /**
- * Registers the trade routes: `POST /v1/trade/trips` and `GET /v1/trade/trips`. The quote of a hub
- * is a hub route (`hub.routes.ts`).
+ * Registers the trade routes: `POST /v1/trade/trips`, which commits a trip to a hub or a delivery
+ * trip to the week's cycler, and `GET /v1/trade/trips`, which lists both. The quote of a hub is a
+ * hub route (`hub.routes.ts`), and the quote of a delivery a contract route (`contract.routes.ts`).
  *
  * @param app Fastify instance.
  * @param services Services the handlers use.

@@ -7,19 +7,26 @@ import {
   invalidPayloadErrorSchema,
   unauthorizedErrorSchema,
 } from './errors.js'
+import {
+  deliveryConflictErrorSchemas,
+  deliveryLineRequestSchema,
+  mapPointSchema,
+  refineOneLinePerContract,
+} from './contract.js'
 import type { RouteContract } from './route.js'
 import { walletResponseSchema } from './wallet.js'
 
 /**
  * Trade with the hubs (ADR-0009): the quote of exact lines, the trip commit and the player's trips.
  * Every trade is between one player and one hub, priced on the hub's stock, and travels on a
- * freighter of the player's Trade Dock.
+ * freighter of the player's Trade Dock. The trip commit and the trip list also carry the delivery
+ * trips to the week's Aldrin Cycler (ADR-0011, section 7), which use the same freighters.
  */
 
 /** Direction of a trade line, seen from the player: a sale to the hub or a purchase from it. */
 export const TRADE_SIDES = ['sale', 'purchase'] as const
 
-/** Where a trip is: flying to the hub, flying home, or home with its freighter free. */
+/** Where a trip is: flying to its destination, flying home, or home with its freighter free. */
 export const TRADE_TRIP_PHASE_VALUES = ['outbound', 'returning', 'completed'] as const
 
 export const tradeSideSchema = z.enum(TRADE_SIDES)
@@ -42,14 +49,18 @@ export const hubIdRequestSchema = z.string().min(1).max(64)
 
 /**
  * Adds an issue for every line whose `resource_id` an earlier line already named: a trip trades a
- * commodity at most once (ADR-0009, section 5).
+ * commodity at most once (ADR-0009, section 5). Lines without a `resource_id` (delivery lines) are
+ * skipped.
  */
 function refineOneLinePerResource(
-  lines: readonly { readonly resource_id: string }[],
+  lines: readonly ({ readonly resource_id: string } | { readonly contract_id: string })[],
   context: z.RefinementCtx,
 ): void {
   const seen = new Set<string>()
   lines.forEach((line, index) => {
+    if (!('resource_id' in line)) {
+      return
+    }
     if (seen.has(line.resource_id)) {
       context.addIssue({
         code: 'custom',
@@ -94,13 +105,48 @@ export const tradeTripLineRequestSchema = tradeQuoteLineSchema.extend({
 
 export type TradeTripLineRequest = z.infer<typeof tradeTripLineRequestSchema>
 
-/** `POST /v1/trade/trips` body: the hub and at least one line, each commodity at most once. */
-export const tradeTripRequestSchema = z.strictObject({
+/**
+ * One line of a trip commit: a trade line (`sale` or `purchase`) for a trip to a hub, or a delivery
+ * line (`deliver`) for a trip to the cycler. The schema accepts both kinds in both destinations, so
+ * that the route can refuse a trip that mixes them with `409 trip_mixed_destination` (ADR-0011,
+ * section 7).
+ */
+export const tripLineRequestSchema = z.discriminatedUnion('side', [
+  tradeTripLineRequestSchema,
+  deliveryLineRequestSchema,
+])
+
+export type TripLineRequest = z.infer<typeof tripLineRequestSchema>
+
+/** The lines of a trip commit: at least one, each commodity and each contract at most once. */
+const tripLinesRequestSchema = z
+  .array(tripLineRequestSchema)
+  .min(1)
+  .superRefine(refineOneLinePerResource)
+  .superRefine(refineOneLinePerContract)
+
+/** `POST /v1/trade/trips` body of a trip to a hub: the hub and its trade lines. */
+export const hubTripRequestSchema = z.strictObject({
+  destination: z.literal('hub').optional(),
   hub_id: hubIdRequestSchema,
-  lines: z.array(tradeTripLineRequestSchema).min(1).superRefine(refineOneLinePerResource),
+  lines: tripLinesRequestSchema,
 })
 
+/** `POST /v1/trade/trips` body of a delivery trip to the week's cycler: its delivery lines. */
+export const cyclerTripRequestSchema = z.strictObject({
+  destination: z.literal('cycler'),
+  lines: tripLinesRequestSchema,
+})
+
+/**
+ * `POST /v1/trade/trips` body: a trip to a hub (`hub_id`, and `destination` `hub` or none) or a
+ * trip to the cycler (`destination` `cycler`, no `hub_id`).
+ */
+export const tradeTripRequestSchema = z.union([hubTripRequestSchema, cyclerTripRequestSchema])
+
 export type TradeTripRequest = z.infer<typeof tradeTripRequestSchema>
+export type HubTripRequest = z.infer<typeof hubTripRequestSchema>
+export type CyclerTripRequest = z.infer<typeof cyclerTripRequestSchema>
 
 /** One priced line of a quote. */
 export const tradeQuoteLineResponseSchema = z.strictObject({
@@ -166,6 +212,7 @@ export type TradeTripLineResponse = z.infer<typeof tradeTripLineSchema>
 /** A trip of one freighter from the player's station to one hub and back (ADR-0009, section 5). */
 export const tradeTripSchema = z.strictObject({
   id: entityIdSchema,
+  destination: z.literal('hub'),
   hub_id: z.string(),
   phase: tradeTripPhaseSchema,
   /** The commit. */
@@ -181,9 +228,55 @@ export const tradeTripSchema = z.strictObject({
 
 export type TradeTripResponse = z.infer<typeof tradeTripSchema>
 
+/** One line of a committed delivery trip, with the reward that the commit fixed. */
+export const deliveryTripLineSchema = z.strictObject({
+  side: z.literal('deliver'),
+  contract_id: entityIdSchema,
+  /** The resource the contract asks for, which left the station for good at commit. */
+  resource_id: z.string(),
+  quantity: z.int().positive(),
+  /** The reward: `quantity` times the contract's reward per unit. No commission is taken. */
+  total_credits: creditsSchema,
+})
+
+export type DeliveryTripLineResponse = z.infer<typeof deliveryTripLineSchema>
+
+/**
+ * A trip of one freighter from the player's station to the Aldrin Cycler of a contract week and
+ * back (ADR-0011, section 7). It meets the moving cycler at `arrive_at` at `meeting_point` and
+ * flies home empty from there, so its two legs differ in length.
+ */
+export const deliveryTripSchema = z.strictObject({
+  id: entityIdSchema,
+  destination: z.literal('cycler'),
+  contract_week_id: entityIdSchema,
+  phase: tradeTripPhaseSchema,
+  /** The commit. */
+  launched_at: isoDateTimeSchema,
+  /** The freighter meets the cycler, and `transit_credits` move to the wallet. */
+  arrive_at: isoDateTimeSchema,
+  /** The freighter is home, and free again. */
+  return_at: isoDateTimeSchema,
+  /** Where the freighter meets the cycler. */
+  meeting_point: mapPointSchema,
+  /** The reward of every line, released at `arrive_at`. */
+  transit_credits: creditsSchema,
+  lines: z.array(deliveryTripLineSchema),
+})
+
+export type DeliveryTripResponse = z.infer<typeof deliveryTripSchema>
+
+/** Any trip of the player's freighters: to a hub or to the cycler, told apart by `destination`. */
+export const freighterTripSchema = z.discriminatedUnion('destination', [
+  tradeTripSchema,
+  deliveryTripSchema,
+])
+
+export type FreighterTripResponse = z.infer<typeof freighterTripSchema>
+
 /** `POST /v1/trade/trips` body: the trip as committed, and the balances after the commit. */
 export const tradeTripCommitResponseSchema = z.strictObject({
-  trip: tradeTripSchema,
+  trip: freighterTripSchema,
   wallet: walletResponseSchema,
 })
 
@@ -191,10 +284,10 @@ export type TradeTripCommitResponse = z.infer<typeof tradeTripCommitResponseSche
 
 /**
  * `GET /v1/trade/trips` body: the player's active trips and the most recent completed ones, newest
- * launch first.
+ * launch first, to hubs and to the cycler alike: every trip uses a freighter of the Trade Dock.
  */
 export const tradeTripsResponseSchema = z.strictObject({
-  trips: z.array(tradeTripSchema),
+  trips: z.array(freighterTripSchema),
 })
 
 export type TradeTripsResponse = z.infer<typeof tradeTripsResponseSchema>
@@ -254,16 +347,22 @@ export const tradeRoutes = {
     method: 'POST',
     path: '/v1/trade/trips',
     summary:
-      "Commit a trip to a hub: price every line under the hub's lock, move its stock and send a freighter.",
+      "Commit a freighter trip: to a hub, priced under the hub's lock, or to the week's cycler, counted under the cycler's lock.",
     body: tradeTripRequestSchema,
     idempotent: true,
     responses: {
       200: tradeTripCommitResponseSchema,
       400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
-      404: apiErrorSchema(['station_not_found', 'hub_not_found', 'wallet_not_found']),
+      404: apiErrorSchema([
+        'station_not_found',
+        'hub_not_found',
+        'wallet_not_found',
+        'contract_not_found',
+      ]),
       409: z.union([
         apiErrorSchema([
+          'trip_mixed_destination',
           'trade_dock_required',
           'no_free_freighter',
           'cargo_capacity_exceeded',
@@ -274,6 +373,7 @@ export const tradeRoutes = {
         ]),
         hubStockLimitErrorSchema,
         priceMovedErrorSchema,
+        ...deliveryConflictErrorSchemas,
       ]),
       422: idempotencyKeyReusedErrorSchema,
     },
