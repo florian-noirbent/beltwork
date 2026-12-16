@@ -191,7 +191,9 @@ Not built yet: the Aldrin Cycler on the map (`P7-11`). The roadmap plans it.
   `nextWakeAt`, `P3-08`), which the settle use
   case of `P1-07b` (`apps/api/src/application/settle-station.ts`) calls, and the mining state
   machine (`P5-01`), whose transitions the mining commands and event handlers call. Its
-  `test/scenarios` play scripted sessions of these rules on the repository's config (`P2-07`).
+  `test/scenarios` play scripted sessions of these rules on the repository's config (`P2-07`), and
+  its `test/harness` plays bot players through them for simulated weeks and reports the economy
+  they make (`P7-06`, `npm run economy:simulate`).
 
 There is no `packages/db`: only the API uses the database (ADR-0002). The target layering and its
 import rules are in section 3.1 of the roadmap.
