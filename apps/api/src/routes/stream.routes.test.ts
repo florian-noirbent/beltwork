@@ -100,6 +100,20 @@ describe.runIf(runDbTests)('stream routes', () => {
     expect(services.liveUpdateStreams.size).toBe(0)
   })
 
+  it('serves no HEAD, which would open a stream outside the origin check and the rate limit', async () => {
+    const { app, services } = await startWorld()
+    const trader = await joinTrader(app)
+
+    const response = await app.inject({
+      method: 'HEAD',
+      url: apiRoutes.stream.open.path,
+      headers: { cookie: trader.cookie },
+    })
+
+    expect(response.statusCode).toBe(404)
+    expect(services.liveUpdateStreams.size).toBe(0)
+  })
+
   it('opens an event stream with the security and CORS headers, starting with the retry delay', async () => {
     await startWorld()
     const trader = await joinTrader(world!.app)

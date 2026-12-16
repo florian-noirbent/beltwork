@@ -17,8 +17,9 @@ import { parseRouteInputs } from './validation.js'
 /**
  * Typed Fastify routes built from the route contracts of `@beltwork/contracts`.
  *
- * `registerContractRoute` serves a handler at the method and path of its contract and runs, before
- * the handler, the steps every route shares:
+ * `registerContractRoute` serves a handler at the method and path of its contract (and, for a `GET`
+ * that is not a `stream` route, the `HEAD` Fastify adds) and runs, before the handler, the steps
+ * every route shares:
  *
  * 1. Authentication, for a route registered with `authenticate`: no session throws
  *    `ApiError('unauthorized')`, before any input is read.
@@ -153,6 +154,9 @@ export function registerContractRoute(
   app.route({
     method: route.method,
     url: route.path,
+    // Fastify serves a `HEAD` beside every `GET` by running its handler. A `HEAD` of a stream would
+    // open a stream for nothing, outside the origin check and the rate limit of stream routes.
+    exposeHeadRoute: route.stream !== true,
     handler: async (request, reply) => {
       try {
         let auth: unknown

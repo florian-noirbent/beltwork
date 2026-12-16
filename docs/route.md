@@ -1533,7 +1533,8 @@ the API does not serve (`403 origin_not_allowed`, section 3.2), the opening draw
 rate-limit budget (section 1.2), and the session cookie is authenticated like on every route
 (`401 unauthorized`, which also records the request as a connection of the player). A player
 holds at most `STREAM_MAX_PER_PLAYER` open streams (default 4) and one API process at most
-`STREAM_MAX_TOTAL` (default 1000); a further opening answers `429 stream_limit_reached`.
+`STREAM_MAX_TOTAL` (default 1000); a further opening answers `429 stream_limit_reached`. Unlike
+the other `GET` routes, it has no `HEAD`, which answers `404`.
 
 The response has the headers `Content-Type: text/event-stream; charset=utf-8`,
 `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering: no`, besides the security and
