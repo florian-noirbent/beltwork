@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { nonNegativeNumberSchema, positiveIntSchema, textSchema } from './common.js'
 
-/** Rectangle that holds every station and asteroid, in world units. */
+/** Rectangle that holds every station, hub and asteroid, in world units. */
 export const worldBoundsSchema = z
   .strictObject({
     min_x: z.number().int(),
