@@ -18,6 +18,7 @@ import type {
   MapElement,
   MapElementRef,
   MapSnapshot,
+  MiningRigRow,
   ProductionOrder,
   StationSnapshot,
   StationStatusRow,
@@ -104,6 +105,7 @@ export function useStationState() {
   const [buildableBuildings, setBuildableBuildings] = useState<BuildableBuildingRow[]>([])
   const [miningRigCapacity, setMiningRigCapacity] = useState(0)
   const [docksMiningRateUnitsPerMin, setDocksMiningRateUnitsPerMin] = useState<number | null>(null)
+  const [miningRig, setMiningRig] = useState<MiningRigRow | null>(null)
   const [activeMiningOperations, setActiveMiningOperations] = useState<ActiveMiningOperationRow[]>(
     [],
   )
@@ -186,6 +188,7 @@ export function useStationState() {
       setBuildableBuildings(stationSnapshot.buildableBuildings)
       setMiningRigCapacity(stationSnapshot.miningRigCapacity)
       setDocksMiningRateUnitsPerMin(stationSnapshot.docksMiningRateUnitsPerMin)
+      setMiningRig(stationSnapshot.miningRig)
       setActiveMiningOperations(stationSnapshot.activeMiningOperations)
       setNextChangeAt(stationSnapshot.nextChangeAt)
       setStationStatus(stationSnapshot.status)
@@ -468,6 +471,7 @@ export function useStationState() {
     buildableBuildings,
     miningRigCapacity,
     docksMiningRateUnitsPerMin,
+    miningRig,
     activeMiningOperations,
     stationStatus,
     uiNowMs,

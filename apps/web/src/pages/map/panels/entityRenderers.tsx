@@ -52,6 +52,7 @@ const asteroidRenderer: MapEntityRendererRegistry['asteroid'] = {
         {data.isScanned ? (data.name ?? 'Unknown Asteroid') : 'Unknown Asteroid'}
       </p>
       <p>{formatCoordinates(data.x, data.y)}</p>
+      <p>{data.inScanRange ? 'Within scan range' : 'Beyond scan range'}</p>
     </>
   ),
   renderPanel: ({ data, context }) => <AsteroidPanel asteroid={data} context={context} />,

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { StationContext, type StationContextValue } from '../features/station/stationContext'
 import { captureCanvasDrawing, type CanvasContextSpies } from '../test/fixtures/canvasContext'
@@ -6,6 +6,7 @@ import { stubCanvasViewport } from '../test/fixtures/canvasViewport'
 import { buildStationContextValue, toMapEntities } from '../test/fixtures/stationContext'
 import type { MapSnapshot } from '../types/app'
 import { MapPage } from './MapPage'
+import { IN_RANGE_RING_RADIUS_PX } from './map/render/scanArea'
 import { CatalogTestProvider } from '../test/fixtures/CatalogTestProvider'
 
 const scanAsteroidMock = vi.fn<(asteroidId: string) => Promise<void>>(async () => {})
@@ -77,9 +78,10 @@ describe('MapPage details panel', () => {
     expect(screen.getByText('Yield multiplier: 1.15')).toBeInTheDocument()
     expect(screen.getByText('Remaining units (scan): 999')).toBeInTheDocument()
     // Resource names come from the catalog fixture, where `water` is "Water Ice".
-    expect(screen.getByText('Metals')).toBeInTheDocument()
-    expect(screen.getByText('Water Ice')).toBeInTheDocument()
-    expect(screen.getByText('5%')).toBeInTheDocument()
+    const resources = within(screen.getByText('Resources').parentElement!)
+    expect(resources.getByText('Metals')).toBeInTheDocument()
+    expect(resources.getByText('Water Ice')).toBeInTheDocument()
+    expect(resources.getByText('5%')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Scan' }))
     expect(await screen.findByText('Scan completed for target asteroid-1.')).toBeInTheDocument()
@@ -255,5 +257,37 @@ describe('MapPage camera', () => {
     expect(camera.scale).toBeCloseTo(1.1)
     expect((400 - camera.offsetX) / camera.scale).toBeCloseTo(368)
     expect((300 - camera.offsetY) / camera.scale).toBeCloseTo(268)
+  })
+
+  it('draws the scan area around the station and rings the asteroids in range', () => {
+    stubCanvasViewport({ width: 800, height: 600 })
+    const spies = captureCanvasDrawing()
+    const state = buildBaseState()
+    state.mapSnapshot.asteroids = [
+      ...state.mapSnapshot.asteroids,
+      { id: 'asteroid-far', x: 9000, y: 9000, isScanned: false, inScanRange: false },
+    ]
+    state.mapEntities = toMapEntities(state.mapSnapshot)
+    renderWithState(state)
+
+    const { offsetX, offsetY, scale } = getDrawnCamera(spies)
+    const arcs = spies.arc.mock.calls
+    // The scan disk: 1 200 map units around the station at (140, -25).
+    expect(arcs).toContainEqual([
+      140 * scale + offsetX,
+      -25 * scale + offsetY,
+      1200 * scale,
+      0,
+      Math.PI * 2,
+    ])
+    const ringsAt = (x: number, y: number) =>
+      arcs.filter(
+        ([arcX, arcY, radius]) =>
+          arcX === x * scale + offsetX &&
+          arcY === y * scale + offsetY &&
+          radius === IN_RANGE_RING_RADIUS_PX,
+      )
+    expect(ringsAt(300, 400)).toHaveLength(1)
+    expect(ringsAt(9000, 9000)).toHaveLength(0)
   })
 })

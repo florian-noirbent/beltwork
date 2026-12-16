@@ -282,8 +282,8 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
   resources).
 - The mining rate (roadmap item `P5-02`): a rig launched at an asteroid mines
   `mining_speed_units_per_min` (the docks' `operational_rules.rig`) times the docks'
-  `mining_rate_stat` at their level times the template's `yield_multiplier` units per minute,
-  rounded to the millionth. The launch fixes the rate on the operation. It sets how long the rig
+  `mining_rate_stat` at their level, rounded to the millionth, times the template's
+  `yield_multiplier` units per minute, rounded to the millionth again. The launch fixes the rate on the operation. It sets how long the rig
   mines its haul, not the haul, which is `min(cargo_units, units left on the asteroid)`
   ([ADR-0010](../docs/adr/0010-mining-reservation.md)). With the values of this file and of
   `buildings.json`, a 600 unit haul takes 10 minutes at a common chondrite from docks at level 1,

@@ -385,6 +385,7 @@ first refunds: the second answers `404 building_not_found` for a cancelled const
   ],
   "mining_rig_capacity": 1,
   "docks_mining_rate_units_per_min": 65.4,
+  "mining_rig": { "cargo_units": 600, "move_speed_units_per_min": 300 },
   "active_mining_operations": [
     {
       "id": "operation-uuid",
@@ -398,7 +399,8 @@ first refunds: the second answers `404 building_not_found` for a cancelled const
       "cargo_capacity": 600,
       "estimated_asteroid_remaining_units": 850,
       "asteroid_remaining_units_at_launch": 250,
-      "mining_rate_units_per_min": 75.21
+      "mining_rate_units_per_min": 75.21,
+      "travel_ms": 240000
     }
   ],
   "status": {
@@ -487,6 +489,17 @@ Notes:
   mining docks or while they are under construction. A launch multiplies it by the asteroid's
   `yield_multiplier` of `GET /v1/map` and rounds the product to the millionth: that is the
   operation's `mining_rate_units_per_min`.
+- `mining_rig` is the rig the docks send out, from the docks' `operational_rules.rig` in
+  `gameconfig/buildings.json`: `cargo_units`, the units it carries at most, and
+  `move_speed_units_per_min`, its flight speed in map units per minute. `null` without mining
+  docks or while they are under construction. With the rate above, the position of the station
+  and an asteroid of `GET /v1/map`, a client previews a launch with `previewMiningTrip` of
+  `@beltwork/domain`, which gives what the launch reserves and how long the trip takes (roadmap
+  item `P5-06`).
+- Each of `active_mining_operations` carries `travel_ms`, the one-way flight time between the
+  station and the asteroid in whole milliseconds, fixed at launch. With `phase_finish_at`,
+  `quantity_target` and `mining_rate_units_per_min` it dates the instant the rig is home if
+  nothing recalls it (`miningOperationHomeAt` of `@beltwork/domain`).
 - `status` holds the station's constraint figures at the instant of the snapshot
   ([ADR-0007](adr/0007-station-constraints.md), computed by `stationStatus` in
   `packages/domain/src/station/status.ts`):

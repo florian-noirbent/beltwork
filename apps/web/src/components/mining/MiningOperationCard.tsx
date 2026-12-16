@@ -2,6 +2,7 @@ import type { ActiveMiningOperationRow } from '../../types/app'
 import { ProgressBar } from '../ProgressBar'
 import { liveCargoAmount, operationProgress, statusLabel } from './miningOperationProgress'
 import { formatMiningRate } from './miningRate'
+import { formatArrival, operationHomeAtMs, phaseEndLabel } from './miningTrip'
 
 type MiningOperationCardProps = {
   operation: ActiveMiningOperationRow
@@ -11,6 +12,11 @@ type MiningOperationCardProps = {
   showAsteroidId?: boolean
 }
 
+/**
+ * One rig out of the docks: its phase, its cargo, the mining rate its launch fixed, when its
+ * current phase ends and when it is home (`operationHomeAtMs`), and a recall button while it
+ * flies out or mines.
+ */
 export function MiningOperationCard({
   operation,
   uiNowMs,
@@ -21,6 +27,9 @@ export function MiningOperationCard({
   const progress = operationProgress(operation, uiNowMs)
   const displayCargo = liveCargoAmount(operation, progress)
   const canRecall = operation.status === 'flying_to_destination' || operation.status === 'mining'
+  const phaseFinishAtMs =
+    operation.phaseFinishAt === null ? Number.NaN : Date.parse(operation.phaseFinishAt)
+  const homeAtMs = operationHomeAtMs(operation)
 
   return (
     <li className="grid gap-2 rounded-md border border-slate-600/35 bg-slate-900/70 p-2">
@@ -35,6 +44,14 @@ export function MiningOperationCard({
       <p className="m-0 text-xs text-slate-300">
         Mining rate: {formatMiningRate(operation.miningRateUnitsPerMin)}
       </p>
+      {operation.status !== 'returning' && Number.isFinite(phaseFinishAtMs) ? (
+        <p className="m-0 text-xs text-slate-300">
+          {phaseEndLabel(operation.status)} {formatArrival(phaseFinishAtMs, uiNowMs)}
+        </p>
+      ) : null}
+      {homeAtMs === null ? null : (
+        <p className="m-0 text-xs text-slate-300">Home {formatArrival(homeAtMs, uiNowMs)}</p>
+      )}
 
       {operation.status === 'flying_to_destination' || operation.status === 'returning' ? (
         <>

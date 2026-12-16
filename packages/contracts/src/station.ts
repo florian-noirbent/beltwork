@@ -234,6 +234,9 @@ export type BuildableBuilding = z.infer<typeof buildableBuildingSchema>
  * - `mining_rate_units_per_min` is the units the rig mines in one minute, fixed at launch: the
  *   rig's mining speed times the docks' rate multiplier at their level then times the asteroid's
  *   yield multiplier (roadmap item `P5-02`). It sets how long the rig mines, not how much.
+ * - `travel_ms` is the one-way flight time between the station and the asteroid, in whole
+ *   milliseconds, fixed at launch. With the phase's end and the mining rate it gives the instant
+ *   the rig is home (`miningOperationHomeAt` of `@beltwork/domain`, roadmap item `P5-06`).
  */
 export const activeMiningOperationSchema = z.strictObject({
   id: entityIdSchema,
@@ -248,6 +251,7 @@ export const activeMiningOperationSchema = z.strictObject({
   estimated_asteroid_remaining_units: countSchema.nullable(),
   asteroid_remaining_units_at_launch: countSchema.nullable(),
   mining_rate_units_per_min: z.number().positive(),
+  travel_ms: countSchema,
 })
 
 export type ActiveMiningOperation = z.infer<typeof activeMiningOperationSchema>
@@ -325,6 +329,14 @@ export const stationStatusSchema = z.strictObject({
 
 export type StationStatus = z.infer<typeof stationStatusSchema>
 
+/** The rig of a station's mining docks (`mining_rig` of the station snapshot). */
+export const stationMiningRigSchema = z.strictObject({
+  cargo_units: z.int().positive(),
+  move_speed_units_per_min: z.number().positive(),
+})
+
+export type StationMiningRig = z.infer<typeof stationMiningRigSchema>
+
 /**
  * The player's station. Returned by `GET /v1/station` and by every command that changes the
  * station (build, upgrade, start and stop production, start and recall mining), so the client
@@ -337,6 +349,10 @@ export type StationStatus = z.infer<typeof stationStatusSchema>
  *   their level. A launch at an asteroid multiplies it by the asteroid's `yield_multiplier`
  *   (`GET /v1/map`) and stores the result on the operation (`mining_rate_units_per_min`). `null`
  *   without built docks.
+ * - `mining_rig` is the rig the docks send out: the units it carries at most (`cargo_units`) and
+ *   its flight speed in map units per minute (`move_speed_units_per_min`), from the docks' rig in
+ *   `gameconfig/buildings.json`. With the mining rate it lets a client preview a trip
+ *   (`previewMiningTrip` of `@beltwork/domain`, roadmap item `P5-06`). `null` without built docks.
  * - `status` is the station's constraint figures ({@link stationStatusSchema}).
  * - `next_change_at` is the instant at which the station next changes by itself, without a command
  *   (`nextChangeAt` of the domain): the end of a running factory cycle, the finish of a
@@ -356,6 +372,7 @@ export const stationSnapshotResponseSchema = z.strictObject({
   buildable_buildings: z.array(buildableBuildingSchema),
   mining_rig_capacity: countSchema,
   docks_mining_rate_units_per_min: z.number().positive().nullable(),
+  mining_rig: stationMiningRigSchema.nullable(),
   active_mining_operations: z.array(activeMiningOperationSchema),
   status: stationStatusSchema,
   next_change_at: isoDateTimeSchema.nullable(),

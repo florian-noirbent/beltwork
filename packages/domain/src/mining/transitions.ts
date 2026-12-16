@@ -3,6 +3,7 @@ import { distanceUnits, type Point } from '../geometry/point.js'
 import type { Quantity } from '../quantity.js'
 import { allocateResourceBreakdown } from './cargo.js'
 import { minedQuantityByElapsedMs, miningDurationMs, travelDurationMs } from './durations.js'
+import { miningHaulUnits } from './haul.js'
 import type { MiningArrivalOutcome, MiningJournalEntry } from './journal.js'
 import { miningRateUnitsPerMin } from './rate.js'
 import {
@@ -42,7 +43,7 @@ import {
 /** Positions and rig of one operation: what its flight time depends on. */
 export interface MiningRoute {
   /** The rig, for its speed. */
-  readonly rig: MiningRig
+  readonly rig: Pick<MiningRig, 'moveSpeedUnitsPerMin'>
   /** Position of the station the rig belongs to. */
   readonly stationPosition: Point
   /** Position of the asteroid the rig is sent to. */
@@ -283,7 +284,7 @@ export function launchMiningOperation(input: MiningLaunchInput): MiningLaunchRes
     return { ok: false, refusal: { code: 'scan_required' } }
   }
   const available = input.asteroid.isDepleted ? 0 : Math.max(0, input.asteroid.remainingUnits)
-  const reserved = Math.min(input.rig.cargoUnits, available)
+  const reserved = miningHaulUnits(input.rig.cargoUnits, available)
   if (reserved <= 0) {
     return { ok: false, refusal: { code: 'asteroid_exhausted' } }
   }

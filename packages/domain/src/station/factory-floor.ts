@@ -200,10 +200,12 @@ export class FactoryFloor {
   /** The journal entries of the changes the floor applied, in the order it applied them. */
   private readonly entries: (FactoryBatchFinishedEntry | FactoryBlockedEntry)[] = []
 
-  private constructor(
-    private readonly state: StationState,
-    private readonly rules: StationRules,
-  ) {
+  private readonly state: StationState
+  private readonly rules: StationRules
+
+  private constructor(state: StationState, rules: StationRules) {
+    this.state = state
+    this.rules = rules
     this.storage = rules.storage
     this.at = state.lastSimulatedAt
     this.capacityCm3 = storageCapacityCm3(state.buildings, rules.storage)

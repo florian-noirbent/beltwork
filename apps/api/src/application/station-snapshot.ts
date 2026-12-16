@@ -48,10 +48,17 @@ export type StationSnapshotContext = {
    * by building id: the next level of each placed building is read from them.
    */
   buildingDefinitions: ReadonlyMap<string, BuildingConstruction>
-  /** Rig settings of the mining docks, for the rig capacity and the docks' mining rate. */
+  /**
+   * Rig settings of the mining docks, for the rig capacity, the docks' mining rate and the rig the
+   * snapshot shows.
+   */
   miningDockRig: Pick<
     MiningDockRigConfig,
-    'rigSlotScaling' | 'miningRateScaling' | 'miningSpeedUnitsPerMin'
+    | 'rigSlotScaling'
+    | 'miningRateScaling'
+    | 'miningSpeedUnitsPerMin'
+    | 'cargoUnits'
+    | 'moveSpeedUnitsPerMin'
   >
   /**
    * The station's mining operations that have not completed, in the order the snapshot lists
@@ -330,6 +337,12 @@ export function toStationSnapshot(
           docksRateMultiplier: miningDocks.rateMultiplier,
           yieldMultiplier: 1,
         })
+      : null,
+    mining_rig: miningDocks
+      ? {
+          cargo_units: context.miningDockRig.cargoUnits,
+          move_speed_units_per_min: context.miningDockRig.moveSpeedUnitsPerMin,
+        }
       : null,
     active_mining_operations: [...context.activeMiningOperations],
     buildable_buildings: context.buildableBuildings
