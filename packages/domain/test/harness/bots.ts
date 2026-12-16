@@ -276,7 +276,7 @@ function bestHaul(world: EconomyWorld, botId: string, at: number): Haul | null {
         if (margin < HAUL_MIN_MARGIN * ask) {
           continue
         }
-        const bought = boughtRecently(world, botId, from.id, resourceId, at)
+        const bought = world.boughtInWindow(botId, from.id, at).get(resourceId) ?? 0
         const quantity = Math.floor(
           Math.min(
             world.freighter().cargoUnits,
@@ -299,28 +299,6 @@ function bestHaul(world: EconomyWorld, botId: string, at: number): Haul | null {
     }
   }
   return best
-}
-
-/** Units of a commodity the bot bought at a hub in the buy window ending at `at`. */
-function boughtRecently(
-  world: EconomyWorld,
-  botId: string,
-  hubId: string,
-  resourceId: string,
-  at: number,
-): number {
-  const from = at - world.rules.guards.buyWindowMs
-  return world.markets
-    .trades()
-    .filter(
-      (trade) =>
-        trade.botId === botId &&
-        trade.hubId === hubId &&
-        trade.resourceId === resourceId &&
-        trade.side === 'purchase' &&
-        trade.at >= from,
-    )
-    .reduce((sum, trade) => sum + trade.quantity, 0)
 }
 
 /**

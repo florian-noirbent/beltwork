@@ -616,6 +616,28 @@ export class EconomyWorld {
     return slots - station.tradeTrips.filter(isTradeTripActive).length
   }
 
+  /**
+   * The units of each commodity the bot bought at the hub in the buy window ending at `at`, as the
+   * API counts them for the market guards: the purchase lines of its trips launched after
+   * `buyWindowStart`, which is excluded, up to `at`.
+   */
+  boughtInWindow(botId: string, hubId: string, at: number): Map<string, number> {
+    const from = buyWindowStart(at, this.rules.guards)
+    const bought = new Map<string, number>()
+    for (const trade of this.markets.trades()) {
+      if (
+        trade.botId === botId &&
+        trade.hubId === hubId &&
+        trade.side === 'purchase' &&
+        trade.at > from &&
+        trade.at <= at
+      ) {
+        add(bought, trade.resourceId, trade.quantity)
+      }
+    }
+    return bought
+  }
+
   private tradeTripRules(): TradeTripRules {
     return { tradeDock: this.rules.tradeDock, storage: this.rules.scenario.station.storage }
   }
@@ -625,24 +647,6 @@ export class EconomyWorld {
       tradeDock: this.rules.tradeDock,
       minTradeDockLevel: this.rules.contracts.minTradeDockLevel,
     }
-  }
-
-  /** The units of each commodity the bot bought at the hub in the buy window ending at `at`. */
-  private boughtInWindow(botId: string, hubId: string, at: number): Map<string, number> {
-    const from = buyWindowStart(at, this.rules.guards)
-    const bought = new Map<string, number>()
-    for (const trade of this.markets.trades()) {
-      if (
-        trade.botId === botId &&
-        trade.hubId === hubId &&
-        trade.side === 'purchase' &&
-        trade.at >= from &&
-        trade.at <= at
-      ) {
-        add(bought, trade.resourceId, trade.quantity)
-      }
-    }
-    return bought
   }
 
   /**
