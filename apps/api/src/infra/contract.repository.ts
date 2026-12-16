@@ -1,6 +1,7 @@
-import { and, asc, count, desc, eq, gt, inArray, lt, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, inArray, lt, lte, or, sql } from 'drizzle-orm'
 import type {
   ContractDelivery,
+  DeliveredContract,
   ContractRepository,
   LeaderboardPage,
   LeaderboardPageRequest,
@@ -232,6 +233,38 @@ export class DrizzleContractRepository implements ContractRepository<Tx> {
       units: mine.units,
       reachedAt: mine.reachedAt.getTime(),
     }
+  }
+
+  async listDeliveredContractsClosedIn(
+    tx: Tx,
+    playerId: string,
+    range: { readonly after: number; readonly until: number },
+  ): Promise<DeliveredContract[]> {
+    const rows = await tx
+      .select({
+        ...contractColumns,
+        closesAt: contractWeeks.closesAt,
+        totalContributors: sql<number>`(
+          select count(*) from ${contractContributions} as board
+          where board.contract_id = ${contracts.id}
+        )`.mapWith(Number),
+      })
+      .from(contractContributions)
+      .innerJoin(contracts, eq(contracts.id, contractContributions.contractId))
+      .innerJoin(contractWeeks, eq(contractWeeks.id, contracts.contractWeekId))
+      .where(
+        and(
+          eq(contractContributions.playerId, playerId),
+          gt(contractWeeks.closesAt, new Date(range.after)),
+          lte(contractWeeks.closesAt, new Date(range.until)),
+        ),
+      )
+      .orderBy(asc(contractWeeks.closesAt), asc(contracts.hubId), asc(contracts.resourceId))
+    return rows.map(({ closesAt, totalContributors, ...contract }) => ({
+      contract: toStoredContract(contract),
+      closesAt: closesAt.getTime(),
+      totalContributors,
+    }))
   }
 
   async readLeaderboard(

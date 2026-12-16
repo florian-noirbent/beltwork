@@ -1,7 +1,8 @@
 import { z } from 'zod'
-import { entityIdSchema, isoDateTimeSchema, singleQueryValueSchema } from './common.js'
+import { countSchema, entityIdSchema, isoDateTimeSchema, singleQueryValueSchema } from './common.js'
 import { invalidPayloadErrorSchema, unauthorizedErrorSchema } from './errors.js'
 import type { RouteContract } from './route.js'
+import { resourceAmountSchema } from './station.js'
 
 /** Values of the `date_range` filter. `all` (the default) applies no time limit. */
 export const JOURNAL_DATE_RANGES = ['all', '24h', '7d', '30d'] as const
@@ -150,6 +151,123 @@ export const journalEventsResponseSchema = z.strictObject({
 
 export type JournalEventsResponse = z.infer<typeof journalEventsResponseSchema>
 
+/** How many of the newest warnings an away summary lists (`warnings.latest`). */
+export const AWAY_SUMMARY_WARNING_LIMIT = 5
+
+/**
+ * The final result of one delivery contract that the player delivered to and whose week closed
+ * during the absence, read from the contract rows, not from the journal: a contract's close writes
+ * nothing to a station's journal.
+ */
+export const awayContractResultSchema = z.strictObject({
+  contract_id: entityIdSchema,
+  /** The issuing hub. */
+  hub_id: z.string(),
+  /** The resource requested. */
+  resource_id: z.string(),
+  /** The `closes_at` of the contract's week. */
+  closed_at: isoDateTimeSchema,
+  demand_units: z.int().positive(),
+  /** Units every player delivered, final once the week closed. */
+  committed_units: countSchema,
+  /** Whether the deliveries reached the demand. */
+  filled: z.boolean(),
+  reward_per_unit_credits: countSchema,
+  /** Units this player delivered. */
+  own_units: z.int().positive(),
+  /** What this player's deliveries earned: `own_units` times `reward_per_unit_credits`. */
+  own_reward_credits: countSchema,
+  /** The player's place on the contract's leaderboard, 1 for the first. */
+  rank: z.int().positive(),
+  /** Number of players on the leaderboard. */
+  total_contributors: z.int().positive(),
+})
+
+export type AwayContractResult = z.infer<typeof awayContractResultSchema>
+
+/**
+ * What happened to the player's station during an absence (roadmap item `P8-02`): the journal
+ * entries dated after `since` and at or before `until`, added up, and the contracts of section
+ * `contracts`. Every list is sorted by its key, and an empty list means nothing of that kind.
+ */
+export const awaySummarySchema = z.strictObject({
+  /** The player's last connection before the absence. */
+  since: isoDateTimeSchema,
+  /** The instant the summary was read, up to which the station was settled. */
+  until: isoDateTimeSchema,
+  /** Journal entries in the period, of every type. */
+  entry_count: countSchema,
+  /** Units the mining rigs that came home brought back, per resource. */
+  resources_mined: z.array(resourceAmountSchema),
+  /** Buildings whose construction (level 1) or upgrade finished, with the level reached. */
+  buildings_completed: z.array(
+    z.strictObject({ building_type: z.string(), level: z.int().positive() }),
+  ),
+  /** Factory batches that finished, per blueprint: how many batches and their cycles in all. */
+  factory_batches: z.array(
+    z.strictObject({
+      blueprint_id: z.string(),
+      batches: z.int().positive(),
+      cycles: countSchema,
+    }),
+  ),
+  /** Freighter trips to the hubs. */
+  hub_trips: z.strictObject({
+    /** Freighters that reached their hub. */
+    arrivals: countSchema,
+    /** Sale proceeds that moved from transit to the wallet at those arrivals. */
+    proceeds_credits: countSchema,
+    /** Goods bought at a hub that entered the inventory with the freighters that came home. */
+    goods_received: z.array(resourceAmountSchema),
+  }),
+  /** Freighter trips to the Aldrin Cycler. */
+  deliveries: z.strictObject({
+    /** Freighters that met the cycler. */
+    meetings: countSchema,
+    /** Contract rewards that moved from transit to the wallet at those meetings. */
+    reward_credits: countSchema,
+    /** Goods those freighters delivered, per resource. */
+    goods_delivered: z.array(resourceAmountSchema),
+  }),
+  /** The `warning` entries of the period. */
+  warnings: z.strictObject({
+    count: countSchema,
+    /** The newest ones, newest first, at most `AWAY_SUMMARY_WARNING_LIMIT`. */
+    latest: z.array(journalEventSchema),
+  }),
+  /** Contracts the player delivered to whose week closed after `since` and at or before `until`. */
+  contracts: z.array(awayContractResultSchema),
+})
+
+export type AwaySummary = z.infer<typeof awaySummarySchema>
+
+/** `GET /v1/journal/away-summary` body: the waiting summary, or `null` when none is waiting. */
+export const awaySummaryResponseSchema = z.strictObject({
+  summary: awaySummarySchema.nullable(),
+})
+
+export type AwaySummaryResponse = z.infer<typeof awaySummaryResponseSchema>
+
+/**
+ * `POST /v1/journal/away-summary/seen` body: the `since` of the summary the client showed, so that
+ * a late request cannot clear a newer absence.
+ */
+export const awaySummarySeenRequestSchema = z.strictObject({
+  since: isoDateTimeSchema,
+})
+
+export type AwaySummarySeenRequest = z.infer<typeof awaySummarySeenRequestSchema>
+
+/**
+ * `POST /v1/journal/away-summary/seen` body: `cleared` is `true` when the summary of that `since`
+ * was waiting and is now cleared, and `false` when none was waiting or it covers another absence.
+ */
+export const awaySummarySeenResponseSchema = z.strictObject({
+  cleared: z.boolean(),
+})
+
+export type AwaySummarySeenResponse = z.infer<typeof awaySummarySeenResponseSchema>
+
 export const journalRoutes = {
   listEvents: {
     method: 'GET',
@@ -158,6 +276,27 @@ export const journalRoutes = {
     query: journalEventsQuerySchema,
     responses: {
       200: journalEventsResponseSchema,
+      400: invalidPayloadErrorSchema,
+      401: unauthorizedErrorSchema,
+    },
+  },
+  awaySummary: {
+    method: 'GET',
+    path: '/v1/journal/away-summary',
+    summary:
+      'Settle the station and read the "While you were away" summary waiting for the player, if any.',
+    responses: {
+      200: awaySummaryResponseSchema,
+      401: unauthorizedErrorSchema,
+    },
+  },
+  awaySummarySeen: {
+    method: 'POST',
+    path: '/v1/journal/away-summary/seen',
+    summary: 'Mark the waiting "While you were away" summary as seen, so it is shown once.',
+    body: awaySummarySeenRequestSchema,
+    responses: {
+      200: awaySummarySeenResponseSchema,
       400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
     },

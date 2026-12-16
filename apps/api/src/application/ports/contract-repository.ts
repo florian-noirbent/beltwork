@@ -65,6 +65,15 @@ export interface StoredPredecessorContract extends StoredContract {
   readonly weekOpensAt: number
 }
 
+/** A contract that one player delivered to, with the close of its week and the size of its board. */
+export interface DeliveredContract {
+  readonly contract: StoredContract
+  /** The `closesAt` of the contract's week. */
+  readonly closesAt: number
+  /** Number of rows of the contract's leaderboard, at least 1: the player's own. */
+  readonly totalContributors: number
+}
+
 /** One row of a contract's leaderboard. */
 export interface LeaderboardEntry {
   /** 1 for the first row of the board. */
@@ -279,6 +288,22 @@ export interface ContractRepository<TTx> {
     contractId: string,
     playerId: string,
   ): Promise<StoredContribution | null>
+
+  /**
+   * Lists the contracts that a player delivered to and whose week closed in a range, without a
+   * lock, in the order of the close, then of the issuing hub and the resource. The weeks have
+   * closed, so the rows are final.
+   *
+   * @param tx Transaction of the caller.
+   * @param playerId The player.
+   * @param range The closes to include: after `after` and at or before `until`.
+   * @returns The contracts, with their week's close and the size of their board.
+   */
+  listDeliveredContractsClosedIn(
+    tx: TTx,
+    playerId: string,
+    range: { readonly after: number; readonly until: number },
+  ): Promise<DeliveredContract[]>
 
   /**
    * Reads one page of a contract's leaderboard, without a lock. The order is that of
