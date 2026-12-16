@@ -214,4 +214,149 @@ describe('auth routes', () => {
       expect(secondSaveResponse.json<ApiErrorResponse>()).toEqual({ error: 'email_already_used' })
     },
   )
+
+  describe.runIf(process.env.RUN_DB_TESTS === '1')('session rotation', () => {
+    const credentials = { email: 'rotate@example.com', password: 'correct horse battery' }
+
+    /** Bootstraps with a cookie and tells whether it signs in. */
+    async function isSignedIn(app: ReturnType<typeof buildTestServer>, cookie: string) {
+      const response = await app.inject({
+        method: 'GET',
+        url: '/v1/session/bootstrap',
+        headers: { cookie },
+      })
+      return response.json<SessionBootstrapResponse>().authenticated
+    }
+
+    async function startGuest(app: ReturnType<typeof buildTestServer>, cookie?: string) {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/v1/session/start-now',
+        headers: cookie === undefined ? {} : { cookie },
+      })
+      expect(response.statusCode).toBe(200)
+      return getSessionCookiePair(response.headers['set-cookie'])
+    }
+
+    async function saveSettings(
+      app: ReturnType<typeof buildTestServer>,
+      cookie: string,
+      payload: Record<string, string>,
+    ) {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/v1/settings/account',
+        headers: { cookie },
+        payload,
+      })
+      expect(response.statusCode).toBe(200)
+      return response
+    }
+
+    async function login(app: ReturnType<typeof buildTestServer>, cookie?: string) {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/login',
+        headers: cookie === undefined ? {} : { cookie },
+        payload: credentials,
+      })
+      expect(response.statusCode).toBe(200)
+      return getSessionCookiePair(response.headers['set-cookie'])
+    }
+
+    it('replaces the guest session when the guest saves an email and a password', async () => {
+      await clearTestDatabase()
+      const app = buildTestServer({ checkReadiness: async () => {} })
+      const guestCookie = await startGuest(app)
+
+      const saved = await saveSettings(app, guestCookie, credentials)
+      const upgradedCookie = getSessionCookiePair(saved.headers['set-cookie'])
+
+      expect(upgradedCookie).not.toBe(guestCookie)
+      expect(await isSignedIn(app, guestCookie)).toBe(false)
+      expect(await isSignedIn(app, upgradedCookie)).toBe(true)
+    })
+
+    it('revokes every other session of the player when the password changes', async () => {
+      await clearTestDatabase()
+      const app = buildTestServer({ checkReadiness: async () => {} })
+      const guestCookie = await startGuest(app)
+      const firstDevice = getSessionCookiePair(
+        (await saveSettings(app, guestCookie, credentials)).headers['set-cookie'],
+      )
+      const secondDevice = await login(app)
+
+      const changed = await saveSettings(app, secondDevice, {
+        ...credentials,
+        password: 'another long password',
+      })
+      const changedCookie = getSessionCookiePair(changed.headers['set-cookie'])
+
+      expect(await isSignedIn(app, firstDevice)).toBe(false)
+      expect(await isSignedIn(app, secondDevice)).toBe(false)
+      expect(await isSignedIn(app, changedCookie)).toBe(true)
+    })
+
+    it('keeps the session when only the display name changes', async () => {
+      await clearTestDatabase()
+      const app = buildTestServer({ checkReadiness: async () => {} })
+      const guestCookie = await startGuest(app)
+
+      const renamed = await saveSettings(app, guestCookie, { display_name: 'Pilot' })
+
+      expect(renamed.headers['set-cookie']).toBeUndefined()
+      expect(await isSignedIn(app, guestCookie)).toBe(true)
+    })
+
+    it('revokes the session the browser held before a sign-in', async () => {
+      await clearTestDatabase()
+      const app = buildTestServer({ checkReadiness: async () => {} })
+      const accountCookie = getSessionCookiePair(
+        (await saveSettings(app, await startGuest(app), credentials)).headers['set-cookie'],
+      )
+
+      const signedInCookie = await login(app, accountCookie)
+
+      expect(signedInCookie).not.toBe(accountCookie)
+      expect(await isSignedIn(app, accountCookie)).toBe(false)
+      expect(await isSignedIn(app, signedInCookie)).toBe(true)
+
+      const guestCookie = await startGuest(app, signedInCookie)
+      expect(await isSignedIn(app, signedInCookie)).toBe(false)
+      expect(await isSignedIn(app, guestCookie)).toBe(true)
+    })
+
+    it('replaces the session when a Google identity is linked, and not when it was already', async () => {
+      await clearTestDatabase()
+      const app = buildTestServer({
+        checkReadiness: async () => {},
+        verifyGoogleIdToken: () =>
+          Promise.resolve({
+            sub: 'google-rotation',
+            email: 'rotation@gmail.example',
+            name: 'Rotation',
+            emailVerified: true,
+          }),
+      })
+      const guestCookie = await startGuest(app)
+
+      const link = (cookie: string) =>
+        app.inject({
+          method: 'POST',
+          url: '/v1/settings/account/google-link',
+          headers: { cookie },
+          payload: { id_token: 'token' },
+        })
+      const linked = await link(guestCookie)
+      expect(linked.statusCode).toBe(200)
+      const linkedCookie = getSessionCookiePair(linked.headers['set-cookie'])
+
+      expect(await isSignedIn(app, guestCookie)).toBe(false)
+      expect(await isSignedIn(app, linkedCookie)).toBe(true)
+
+      const again = await link(linkedCookie)
+      expect(again.statusCode).toBe(200)
+      expect(again.headers['set-cookie']).toBeUndefined()
+    })
+  })
 })

@@ -1,10 +1,17 @@
-import { gt, and, eq, isNull } from 'drizzle-orm'
+import { gt, and, eq, isNull, ne } from 'drizzle-orm'
 import { randomBytes } from 'node:crypto'
 import { sessions, players } from '../db/schema.js'
 import type { AppServices } from '../types/api.js'
 
 const SESSION_DURATION_MS = 30 * 24 * 60 * 60 * 1000
 
+/**
+ * Creates a session of a player that lasts `SESSION_DURATION_MS` from the clock's time.
+ *
+ * @param services App services.
+ * @param playerId Player the session signs in.
+ * @returns The new session's token, to sign into the cookie.
+ */
 export async function createSessionForPlayer(
   services: AppServices,
   playerId: string,
@@ -38,6 +45,56 @@ export async function findActiveSessionByToken(services: AppServices, sessionTok
     .limit(1)
 
   return sessionRow ?? null
+}
+
+/**
+ * Revokes the session of a token, if it exists and is not revoked yet. Its player is kept.
+ *
+ * @param services App services.
+ * @param sessionToken Token of the session.
+ */
+export async function revokeSessionByToken(
+  services: AppServices,
+  sessionToken: string,
+): Promise<void> {
+  await services.db
+    .update(sessions)
+    .set({ revokedAt: services.clock.now() })
+    .where(and(eq(sessions.sessionToken, sessionToken), isNull(sessions.revokedAt)))
+}
+
+/** Which sessions of the player `replaceSession` revokes. */
+export type SessionReplacement = 'current' | 'all'
+
+/**
+ * Gives a player a new session in place of the current one, so that a session token seen before a
+ * change of the account's credentials is worth nothing after it (session rotation). The new
+ * session is created first, then the old ones are revoked:
+ *
+ * - `current`: only the request's session, when Google is linked;
+ * - `all`: every other session of the player, on every device, when an email and a password are
+ *   saved, so that whoever knew the old password or held another session loses it.
+ *
+ * @param services App services.
+ * @param session The request's session.
+ * @param revoke Which sessions to revoke.
+ * @returns The new session's token, to sign into the cookie.
+ */
+export async function replaceSession(
+  services: AppServices,
+  session: { sessionId: string; playerId: string },
+  revoke: SessionReplacement,
+): Promise<string> {
+  const sessionToken = await createSessionForPlayer(services, session.playerId)
+  const revoked =
+    revoke === 'current'
+      ? eq(sessions.id, session.sessionId)
+      : and(eq(sessions.playerId, session.playerId), ne(sessions.sessionToken, sessionToken))
+  await services.db
+    .update(sessions)
+    .set({ revokedAt: services.clock.now() })
+    .where(and(revoked, isNull(sessions.revokedAt)))
+  return sessionToken
 }
 
 export async function touchSessionLastSeen(

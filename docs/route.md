@@ -110,6 +110,16 @@ empty strings when the player has none.
 and `password` must be sent together; otherwise the route answers `400 invalid_payload` with the
 single detail `{ "message": "email and password must be provided together" }`.
 
+Session rotation: a session token is never carried across a sign-in or a change of credentials.
+
+- `start-now`, `login`, its alias and `google` sign the browser in with a new session and revoke the
+  session its cookie held before, if any. The player of that old session is kept.
+- `accountSettings` with an email and a password answers with a new session cookie and revokes
+  every other session of the player, on every device. A rename alone keeps the session and sends
+  no cookie.
+- `googleLink` answers with a new session cookie and revokes the request's session when it links
+  the identity, and keeps the session when the identity was already the player's.
+
 ## 1.3 Station
 
 Contracts: `apiRoutes.station` (`packages/contracts/src/station.ts`). Every route returns
