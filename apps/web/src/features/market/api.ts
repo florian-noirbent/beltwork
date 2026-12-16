@@ -8,14 +8,8 @@ import {
 } from '@beltwork/contracts'
 import { callRoute } from '../../api/contractClient'
 import { apiErrorCodeOf } from '../../api/errors'
-import {
-  toMarketHubs,
-  toMarketTrip,
-  toMarketWallet,
-  type MarketSnapshot,
-  type MarketTrip,
-  type MarketWallet,
-} from './marketModels'
+import { fetchWallet } from '../wallet/api'
+import { toMarketHubs, toMarketTrip, type MarketSnapshot, type MarketTrip } from './marketModels'
 
 /**
  * The calls of the market page. Each response is parsed with its route contract (see
@@ -44,22 +38,6 @@ export async function fetchTrips(): Promise<MarketTrip[]> {
   } catch (error) {
     if (apiErrorCodeOf(error) === 'station_not_found') {
       return []
-    }
-    throw error
-  }
-}
-
-/**
- * Loads the player's balances. A player created before the ledger has no wallet.
- *
- * @returns The balances, or `null` when the player has no wallet.
- */
-export async function fetchWallet(): Promise<MarketWallet | null> {
-  try {
-    return toMarketWallet(await callRoute(apiRoutes.wallet.getWallet))
-  } catch (error) {
-    if (apiErrorCodeOf(error) === 'wallet_not_found') {
-      return null
     }
     throw error
   }

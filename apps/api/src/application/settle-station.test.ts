@@ -56,6 +56,7 @@ function storageStation(overrides: Partial<StationState> = {}): StationState {
     walletCredits: 0,
     transitCredits: 0,
     consumptionRemainders: new Map(),
+    conditions: [],
     ...overrides,
   }
 }
@@ -388,6 +389,15 @@ describe('settleStation', () => {
           },
         ],
         inventory: new Map(),
+        // Stored at the floor, the station holds the record of its slowdown (roadmap item P4-07).
+        conditions: [
+          {
+            condition: { kind: 'station_throttled' },
+            openedAt: T0,
+            clearedAt: null,
+            occurrences: 1,
+          },
+        ],
       })
     }
 

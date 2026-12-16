@@ -543,8 +543,9 @@ Notes:
 - `next_change_at` is the instant at which the station next changes without a command (`null`
   when nothing will): the end of a running factory cycle, the finish of a construction or an
   upgrade, the end of a mining phase, the arrival or the return of a trade trip, the instant a
-  burned resource runs dry, or the instant burning brings an over-capacity station within its
-  capacity, whichever comes first. What the snapshot shows goes stale then, so a client that shows
+  burned resource runs dry, the instant burning brings an over-capacity station within its
+  capacity, or the end of the 30-minute hold of a journal condition that has cleared (roadmap item
+  `P4-07`), whichever comes first. What the snapshot shows goes stale then, so a client that shows
   it asks for a new one at that instant, as the web app does (`useStationState`). The station's
   wake event may be due later ([ADR-0003](adr/0003-station-settlement.md), section 3). It is
   also `null` when the next change is after the year 9999, which a timestamp cannot name: a
@@ -773,7 +774,9 @@ Query parameters, all optional and each given at most once:
   `station.trade.trip.committed.v1`, `station.trade.trip.arrived.v1`,
   `station.trade.trip.returned.v1`, `station.contract.delivery.committed.v1`,
   `station.contract.reward.received.v1`, `station.contract.delivery.returned.v1`,
-  `station.factory.batch.finished.v1` and `station.factory.blocked.v1`. Any other value answers
+  `station.factory.batch.finished.v1`, `station.factory.blocked.v1`,
+  `station.constraint.slowdown.v1`, `station.constraint.over_capacity.v1` and
+  `station.constraint.supply.v1`. Any other value answers
   `400 invalid_payload`.
 - `cursor`: the `next_cursor` of a previous page. A cursor that cannot be decoded answers
   `400 invalid_payload` with the detail `{ "code": "custom", "path": ["cursor"], "message": "Invalid journal cursor" }`.
@@ -795,9 +798,26 @@ Plating: 3 cycles.`), dated at the end of that cycle. A job that becomes blocked
 reason changes, writes `station.factory.blocked.v1` (`warning`, such as `Refinery stopped Metal
 Plating: missing inputs.` or `... storage is full.`), dated at the instant of the start pass that
 blocked it, which may be the instant of the command that placed the job. A job that stays blocked
-writes no second entry; one that resumes and blocks again writes one entry for each block, so a
-factory that waits for a slower one at almost every cycle writes almost one entry per cycle until
-roadmap item `P4-07` summarises them.
+writes no second entry, and one that resumes and blocks again within 30 minutes of its last wait
+writes none either (roadmap item `P4-07`). Once a job that blocked more than once has not blocked
+for 30 minutes, it writes one `info` entry of the same type, dated at the end of those 30
+minutes, which counts the waits, such as `Assembler stopped Emergency Coolant Pack 216 times for
+missing inputs; the last wait ended 30 minutes ago.` So a factory that waits for a slower one at
+almost every cycle writes two entries, not one per cycle.
+
+The station constraints write the same kind of pair (roadmap item `P4-07`, ADR-0007, section 9):
+a `warning` when a condition begins and an `info` entry of the same type once it has stayed
+cleared for 30 minutes, which says how many times it came back in between. A condition that comes
+back within the 30 minutes writes no new warning.
+
+| Event type                            | Warning when                                                                               | Example of the warning                                                              |
+| ------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `station.constraint.slowdown.v1`      | The station efficiency factor drops below full speed while a factory job is not completed. | `Factories slowed to 51.7% speed: too hot.`                                         |
+| `station.constraint.over_capacity.v1` | The inventory needs more room than the storage capacity.                                   | `Storage is over capacity: factories and mining launches wait until there is room.` |
+| `station.constraint.supply.v1`        | A resource that a built building burns runs out, one entry per resource.                   | `The station ran out of Water.`                                                     |
+
+The `info` entries read, for example, `Factories are no longer slowed down. It slowed down 3 times
+since the first warning.`
 
 ## 1.7 Catalog
 
@@ -890,13 +910,13 @@ migration `0011_wallet_ledger` (roadmap section 3.8). Every player created since
 Contracts: `apiRoutes.hub` (`packages/contracts/src/hub.ts`) and `apiRoutes.trade`
 (`packages/contracts/src/trade.ts`).
 
-| Method | Path                                            | Contract          | Purpose                                                           | Input schemas                                                            | 200 body                        | Errors                                                                                                                                                                                                                                                                                                                                     |
-| ------ | ----------------------------------------------- | ----------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET`  | `/v1/hubs`                                      | `listHubs`        | The trading hubs, their positions, stocks and price estimates.    | none                                                                     | `hubsResponseSchema`            | `401 unauthorized`                                                                                                                                                                                                                                                                                                                         |
-| `POST` | `/v1/hubs/:hubId/quotes`                        | `createQuote`     | Price a trip at one hub, binding nobody.                          | params `hubQuoteParamsSchema`, body `tradeQuoteRequestSchema`            | `tradeQuoteResponseSchema`      | `400 invalid_payload`, `401 unauthorized`, `404 station_not_found \| hub_not_found`, `409 trade_dock_required \| commodity_not_traded \| hub_stock_limit`                                                                                                                                                                                  |
-| `GET`  | `/v1/hubs/:hubId/commodities/:resource/history` | `getPriceHistory` | The spot price of one hub commodity over a time range.            | params `hubPriceHistoryParamsSchema`, query `hubPriceHistoryQuerySchema` | `hubPriceHistoryResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `404 hub_not_found`, `409 commodity_not_traded`                                                                                                                                                                                                                                                 |
-| `POST` | `/v1/trade/trips`                               | `commitTrip`      | Commit a trip: sell and buy at the fresh price, send a freighter. | body `tradeTripRequestSchema`, `Idempotency-Key` header                  | `tradeTripCommitResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `404 station_not_found \| hub_not_found \| wallet_not_found`, `409 trade_dock_required \| no_free_freighter \| cargo_capacity_exceeded \| insufficient_inventory \| storage_full \| commodity_not_traded \| hub_stock_limit \| price_moved \| insufficient_funds`, `422 idempotency_key_reused` |
-| `GET`  | `/v1/trade/trips`                               | `listTrips`       | The player's active trips and the most recent completed ones.     | none                                                                     | `tradeTripsResponseSchema`      | `401 unauthorized`, `404 station_not_found`                                                                                                                                                                                                                                                                                                |
+| Method | Path                                            | Contract          | Purpose                                                                    | Input schemas                                                            | 200 body                        | Errors                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------ | ----------------------------------------------- | ----------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/v1/hubs`                                      | `listHubs`        | The trading hubs, their positions, stocks and price estimates.             | none                                                                     | `hubsResponseSchema`            | `401 unauthorized`                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `POST` | `/v1/hubs/:hubId/quotes`                        | `createQuote`     | Price a trip at one hub, binding nobody.                                   | params `hubQuoteParamsSchema`, body `tradeQuoteRequestSchema`            | `tradeQuoteResponseSchema`      | `400 invalid_payload`, `401 unauthorized`, `404 station_not_found \| hub_not_found`, `409 trade_dock_required \| commodity_not_traded \| hub_stock_limit`                                                                                                                                                                                                                                                                                                                        |
+| `GET`  | `/v1/hubs/:hubId/commodities/:resource/history` | `getPriceHistory` | The spot price of one hub commodity over a time range.                     | params `hubPriceHistoryParamsSchema`, query `hubPriceHistoryQuerySchema` | `hubPriceHistoryResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `404 hub_not_found`, `409 commodity_not_traded`                                                                                                                                                                                                                                                                                                                                                                                       |
+| `POST` | `/v1/trade/trips`                               | `commitTrip`      | Commit a trip to a hub or a delivery trip to the cycler, send a freighter. | body `tradeTripRequestSchema`, `Idempotency-Key` header                  | `tradeTripCommitResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `404 station_not_found \| hub_not_found \| wallet_not_found \| contract_not_found`, `409 trip_mixed_destination \| trade_dock_required \| no_free_freighter \| cargo_capacity_exceeded \| insufficient_inventory \| storage_full \| commodity_not_traded \| hub_stock_limit \| price_moved \| insufficient_funds \| contract_locked \| contract_closed \| contract_demand_limit \| cycler_out_of_reach`, `422 idempotency_key_reused` |
+| `GET`  | `/v1/trade/trips`                               | `listTrips`       | The player's active trips and the most recent completed ones.              | none                                                                     | `tradeTripsResponseSchema`      | `401 unauthorized`, `404 station_not_found`                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 `GET /v1/hubs` lists every hub of `gameconfig/hubs.json`, in the order of the file
 ([ADR-0009](adr/0009-hub-markets.md)), and the player's Trade Dock. It takes no lock and writes
@@ -1035,7 +1055,14 @@ Refusals: `404 hub_not_found` for a hub that `gameconfig/hubs.json` does not lis
 ### Trade Trip Commit
 
 `POST /v1/trade/trips` commits a trip and sends a freighter. It is an idempotent command
-(section 1.10). The body is `{ "hub_id": "...", "lines": [...] }` with the lines of a quote, each
+(section 1.10). A trip goes to one hub or to the week's Aldrin Cycler, never to both. This section
+is the trip to a hub; the delivery trip to the cycler, with the body
+`{ "destination": "cycler", "lines": [...] }`, is in section 1.12. A trip to a hub with a delivery
+line, or to the cycler with a sale or a purchase line, answers `409 trip_mixed_destination` before
+anything is read.
+
+The body of a trip to a hub is `{ "hub_id": "...", "lines": [...] }`, with the optional
+`"destination": "hub"`, and the lines of a quote, each
 with a required `limit_total_credits`: the least proceeds the player accepts for a sale, or the
 most they pay for a purchase, before commission. A client usually sends the `total_credits` of a
 quote, or a margin around it.
@@ -1056,14 +1083,16 @@ and refuses the trip when a line is worse than its limit. Otherwise the price is
 - the journal gets a `station.trade.trip.committed.v1` entry (`Trade launch`).
 
 The answer (`tradeTripCommitResponseSchema`) is `{ "trip": ..., "wallet": ... }`: the trip as
-committed and the balances after the commit, as `GET /v1/wallet` gives them. A trip
-(`tradeTripSchema`) has `id`, `hub_id`, `phase` (`outbound`, `returning` or `completed`),
+committed and the balances after the commit, as `GET /v1/wallet` gives them. The trip is one of
+`freighterTripSchema`, told apart by `destination`. A trip to a hub (`tradeTripSchema`) has `id`,
+`destination` (`hub`), `hub_id`, `phase` (`outbound`, `returning` or `completed`),
 `launched_at`, `arrive_at`, `return_at`, `transit_credits` (what the arrival releases) and its
 lines, each with `resource_id`, `side`, `quantity`, `total_credits` and `commission_credits`.
 
 Refusals, the first that applies, in this order; none changes any row:
 
-1. `404 hub_not_found` (no such hub in the config), `404 station_not_found`, and
+1. `409 trip_mixed_destination` (a delivery line), then `404 hub_not_found` (no such hub in the
+   config), `404 station_not_found`, and
    `404 wallet_not_found` for a player created before the ledger (section 1.8).
 2. The station, before the hub is locked: `409 trade_dock_required` (no built Trade Dock),
    `409 no_free_freighter` (as many trips away as the dock's `max_active_freighters`),
@@ -1090,9 +1119,10 @@ Refusals, the first that applies, in this order; none changes any row:
 ### Trade Trips
 
 `GET /v1/trade/trips` settles the station, as `GET /v1/station` does, and answers
-`{ "trips": [...] }`: every trip of the player's station to a hub that is not `completed`, and
-the 20 most recent completed ones, newest launch first. A delivery trip to the Aldrin Cycler uses a
-freighter too, but this route does not list it.
+`{ "trips": [...] }`: every trip of the player's station that is not `completed`, and the 20 most
+recent completed ones, newest launch first. It lists the trips to hubs and the delivery trips to
+the Aldrin Cycler (section 1.12) alike, each a `freighterTripSchema` told apart by `destination`,
+because each one takes a freighter of the Trade Dock.
 
 ## 1.10 Idempotent Commands
 
@@ -1148,23 +1178,191 @@ a new response field must be optional for the retention of the keys, or the stor
 The web client sends a new key with each command and repeats the request with the same key after
 a network failure or a `502`, `503` or `504` (`docs/web_architecture.md`, section 7.4).
 
+## 1.11 Leaderboard
+
+Contracts: `apiRoutes.leaderboard` (`packages/contracts/src/leaderboard.ts`).
+
+| Method | Path              | Contract         | Purpose                                                      | Input schemas | 200 body                            | Errors             |
+| ------ | ----------------- | ---------------- | ------------------------------------------------------------ | ------------- | ----------------------------------- | ------------------ |
+| `GET`  | `/v1/leaderboard` | `getLeaderboard` | Every player ranked by net worth, with the caller's own row. | none          | `netWorthLeaderboardResponseSchema` | `401 unauthorized` |
+
+This is the net worth leaderboard of [ADR-0012](adr/0012-net-worth-leaderboard.md), one board of
+all players. The participation leaderboard of each delivery contract (ADR-0011, section 9) is a
+different board, read with `GET /v1/contracts/:contractId/leaderboard` (section 1.12). The
+response holds:
+
+- `computed_at`: when the board was computed;
+- `player_count`: the players on the board, every player who has a station;
+- `entries`: the top of the board in rank order, at most `NET_WORTH_LEADERBOARD_TOP_SIZE` (50)
+  rows, each with `rank`, `display_name`, `net_worth_credits` and `is_own`, which marks the
+  caller's row. Players with the same net worth share a rank and the next rank skips as many places
+  ("1, 2, 2, 4"); within a shared rank the rows are ordered by player id. No player id is shown;
+- `own`: the caller's row wherever it stands, with the parts of their net worth in whole credits:
+  `credits` (wallet and transit account), `inventory_credits`, `freighter_cargo_credits` (goods
+  bought at a hub that are on a freighter) and `buildings_credits` (the construction cost of every
+  level of every building, including a level under construction). `own` is `null` for a caller who
+  was not on the board when it was computed, such as a player who joined after `computed_at`.
+
+Goods and building costs count at the `base_value_credits` of each resource, never at a hub price.
+The route reads every station as its last settle stored it: it settles no station, takes no lock
+and writes nothing, so a station's factory output since its last settle shows from its next one
+(ADR-0012, section 4). Each API process computes the board at most once per
+`LEADERBOARD_CACHE_SECONDS` (60 by default), counted by the clock from the start of the
+computation, and every caller in that time reads the same board.
+
+## 1.12 Delivery Contracts
+
+Contracts: `apiRoutes.contract` (`packages/contracts/src/contract.ts`) and the delivery side of
+`apiRoutes.trade.commitTrip`. The design is [ADR-0011](adr/0011-delivery-contracts.md). Every
+player, a guest too, may read the contracts and deliver to them; a delivery needs a Trade Dock of
+at least `min_trade_dock_level` (`gameconfig/contracts.json`, decision D30).
+
+Each contract has its own participation leaderboard (ADR-0011, section 9), which ranks the players
+who delivered to that contract by units. It is not the net worth leaderboard of section 1.11
+(`GET /v1/leaderboard`, ADR-0012), which ranks every player.
+
+| Method | Path                                    | Contract         | Purpose                                                                       | Input schemas                                                                    | 200 body                            | Errors                                                                                                                                                                             |
+| ------ | --------------------------------------- | ---------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/v1/contracts`                         | `listContracts`  | A contract week, the path of its cycler and its contracts, with leaderboards. | query `contractsQuerySchema`                                                     | `contractsResponseSchema`           | `400 invalid_payload`, `401 unauthorized`, `404 contract_week_not_found`                                                                                                           |
+| `GET`  | `/v1/contracts/:contractId/leaderboard` | `getLeaderboard` | Page through a contract's leaderboard.                                        | params `contractLeaderboardParamsSchema`, query `contractLeaderboardQuerySchema` | `contractLeaderboardResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `404 contract_not_found`                                                                                                                |
+| `POST` | `/v1/contracts/quotes`                  | `createQuote`    | Estimate a delivery trip to the cycler for a commit now, binding nobody.      | body `deliveryQuoteRequestSchema`                                                | `deliveryQuoteResponseSchema`       | `400 invalid_payload`, `401 unauthorized`, `404 station_not_found \| contract_not_found`, `409 contract_locked \| contract_closed \| contract_demand_limit \| cycler_out_of_reach` |
+
+### Contracts
+
+`GET /v1/contracts` reads a contract week without a lock and writes nothing, but for one case:
+when the week of the current time has no row yet, it creates the week, its cycler and its
+contracts first, as the weekly event would (`ensureContractWeek`), so a stopped worker does not
+hide them. The optional query `week` is a UTC date (`YYYY-MM-DD`) of any day of the wanted week;
+without it the route answers the week of the current time. A past week is only read: one without
+a row answers `404 contract_week_not_found`, and so does a week after the current one. An invalid
+date answers `400 invalid_payload`.
+
+The answer (`contractsResponseSchema`) has:
+
+- `week`: `id`, `opens_at` (Monday at 00:00 UTC), `closes_at` (seven days later), `current` (true
+  for the week of the current time, the only one that takes deliveries) and `cycler_path`, the
+  `entry` and `exit` points of the cycler on the map. The cycler moves from the entry at `opens_at`
+  to the exit at `closes_at` in a straight line at constant speed;
+- `station`, for the current week and a player with a station, else `null`: `last_delivery_at`,
+  the latest commit instant at which a freighter from the station still meets the cycler before
+  `closes_at` (`null` when no instant of the week is early enough), and `closest_approach_at`, the
+  instant at which the cycler passes nearest to the station, where a trip is shortest;
+- `delivery_gate`: `min_trade_dock_level`, the caller's stored `trade_dock_level` (zero without a
+  Trade Dock) and `station_may_deliver`, whether that level reaches the gate;
+- `contracts`, ordered by hub and resource, each with `id`, `hub_id` (the issuer, whose contract
+  account pays), `resource_id`, `reward_per_unit_credits`, `demand_units`, `budget_credits`, all
+  fixed for the week, the progress `committed_units` (counted at commit, so it rises long before
+  the freighters meet the cycler) and `filled_at` (the commit that reached the demand, or `null`),
+  `total_contributors`, `leaderboard_top` (the first `CONTRACT_LEADERBOARD_TOP` rows, 5),
+  `contribution` (the caller's `rank`, `units` and `reached_at`, or `null`), and `previous`: the
+  reward and the demand of the contract of the same template in the latest earlier week, which
+  this one was sized from, for the current week; `null` for a past week and for a template's first
+  contract.
+
+A leaderboard row (`leaderboardEntrySchema`) has `rank`, `player_id` and `display_name` (both
+`null` for a deleted player), `units` and `reached_at`, the commit time of the player's latest
+delivery to the contract. More units rank first; equal units rank by the earlier `reached_at`.
+
+### Contract Leaderboard
+
+`GET /v1/contracts/:contractId/leaderboard` reads one page of a contract's participation board
+(not the net worth board of section 1.11), of any week, without a lock: `contract_id`,
+`total_contributors`, at most `CONTRACT_LEADERBOARD_PAGE_SIZE` (50) `entries` in the board's
+order, and `next_cursor`, the opaque `cursor` of the next page, or `null` on the last page. A
+cursor the route did not make answers `400 invalid_payload`. The board of a closed contract never
+changes. While a contract is still open, a player who delivers between two page reads can move
+from one page to another, so a row can be seen twice or missed.
+
+### Delivery Quote
+
+`POST /v1/contracts/quotes` estimates a delivery trip for a commit at the request's time, like the
+commit would compute it, and binds nobody: it reads without a lock, writes nothing and does not
+settle the station. The body is `{ "lines": [...] }`, at least one line, each with `contract_id` and
+`quantity` (a whole number of at least 1). A contract named twice answers `400 invalid_payload`
+with the path `["lines", index, "contract_id"]`; so do two contracts that ask for the same
+resource, which two issuers can both do.
+
+The answer (`deliveryQuoteResponseSchema`) has `contract_week_id`, one entry per line with
+`contract_id`, `resource_id`, `quantity`, `reward_per_unit_credits`, `reward_credits` (exact, no
+commission) and `max_quantity` (what the contract can still take), the total `reward_credits`, and
+the trip: `departs_at`, `arrive_at` (when the freighter meets the cycler and the reward reaches
+the wallet, before `closes_at`), `meeting_point` and `return_at` (when the freighter is home, which
+may be in the next week). A commit at the same clock time gets the same times.
+
+Refusals: `404 station_not_found`, `404 contract_not_found` (no such contract, or a contract of
+another week than the first line's), `409 contract_locked` (the Trade Dock is below the gate),
+then those of the delivery commit, in its order: `409 contract_closed`, `409 cycler_out_of_reach`
+and `409 contract_demand_limit`. The quote does not check the freighters, the cargo or the
+inventory; the commit does.
+
+### Delivery Trip Commit
+
+`POST /v1/trade/trips` with the body `{ "destination": "cycler", "lines": [...] }` commits a
+delivery trip to the week's Aldrin Cycler. Each line has `side` (`deliver`), `contract_id` and
+`quantity`, and no limit: a contract's reward per unit is fixed for its week. The lines follow the
+rules of the quote. All contracts of a trip belong to one week.
+
+In one transaction, the route locks and settles the station, checks it, computes where the
+freighter meets the cycler from the week's stored path and the commit time, locks the week (the
+cycler lock), reads the contracts' progress under it and counts the delivery at once:
+
+- the goods leave the inventory at once and for good; they reach no inventory and no hub stock;
+- each contract's `committed_units` rises by its line, and the player's contribution by its units,
+  with the commit time as `reached_at`; the commit that reaches the demand writes `filled_at`;
+- the issuer's contract account pays each line's reward into the player's `transit` account
+  (`contract_reward`, one entry per line, one ledger transaction for the trip);
+- the freighter meets the cycler at `arrive_at`, when the reward moves to the wallet, and is home
+  and free at `return_at`;
+- the journal gets a `station.contract.delivery.committed.v1` entry (`Delivery launch`). The
+  meeting writes `station.contract.reward.received.v1` (`info`) and the return
+  `station.contract.delivery.returned.v1` (`important`, like the return of a trip to a hub).
+
+No hub row is read or locked, so a delivery never waits for a trade at a hub. The answer is
+`tradeTripCommitResponseSchema` with a delivery trip (`deliveryTripSchema`): `id`, `destination`
+(`cycler`), `contract_week_id`, `phase`, `launched_at`, `arrive_at`, `return_at`, `meeting_point`,
+`transit_credits` (the reward, released at the meeting) and its lines, each with `side`
+(`deliver`), `contract_id`, `resource_id`, `quantity` and `total_credits` (the reward).
+
+Refusals, the first that applies, in this order; none changes any row:
+
+1. `409 trip_mixed_destination` (a sale or a purchase line), then `404 station_not_found` and
+   `404 wallet_not_found`.
+2. The contracts: `404 contract_not_found`, then `400 invalid_payload` for two contracts of one
+   resource.
+3. The station: `409 contract_locked` (the Trade Dock is below `min_trade_dock_level`),
+   `409 no_free_freighter`, `409 cargo_capacity_exceeded` (the units of the trip exceed the
+   freighter's cargo) and `409 insufficient_inventory`.
+4. The week, the cycler and the demand: `409 contract_closed` (the commit time is at or after the
+   week's `closes_at`, or the next week already exists), `409 cycler_out_of_reach` (the freighter
+   would meet the cycler at or after `closes_at`) and `409 contract_demand_limit`. The route checks
+   them twice: first on rows read without a lock, so a trip that already fails is refused before
+   the week is locked, then under the cycler lock, on the progress and the next week read again.
+
+**Details.** `409 contract_demand_limit` (`contractDemandLimitErrorSchema`) lists every line for
+more units than its contract can still take, with `message`, `path` (`["lines", index]`),
+`contract_id`, `quantity` and `max_quantity`, the largest quantity that fits now. A line is never
+filled in part. `409 cycler_out_of_reach` (`cyclerOutOfReachErrorSchema`) has one entry with
+`message`, `last_delivery_at`, the station's last instant for a delivery this week (or `null`),
+and `closes_at`.
+
 ## 2. Frontend Route Contract (Implemented)
 
-| Path         | Auth Required | Purpose                                               |
-| ------------ | ------------- | ----------------------------------------------------- |
-| `/`          | Conditional   | Redirects to `/station` (auth) or `/login` (no auth). |
-| `/login`     | No            | Sign in / Start now entry page.                       |
-| `/station`   | Yes           | Station canvas home page.                             |
-| `/station/*` | Yes           | Station-area not-found for unknown station subpaths.  |
-| `/journal`   | Yes           | Player journal history.                               |
-| `/map`       | Yes           | World map canvas page.                                |
-| `/market`    | Yes           | Hub market and trip builder; `?hub=<id>` opens a hub. |
-| `/account`   | Yes           | Account settings page.                                |
-| `*`          | Conditional   | Any other path redirects like `/`.                    |
+| Path           | Auth Required | Purpose                                                                                  |
+| -------------- | ------------- | ---------------------------------------------------------------------------------------- |
+| `/`            | Conditional   | Redirects to `/station` (auth) or `/login` (no auth).                                    |
+| `/login`       | No            | Sign in / Start now entry page.                                                          |
+| `/station`     | Yes           | Station canvas home page.                                                                |
+| `/station/*`   | Yes           | Station-area not-found for unknown station subpaths.                                     |
+| `/journal`     | Yes           | Player journal history.                                                                  |
+| `/map`         | Yes           | World map canvas page.                                                                   |
+| `/market`      | Yes           | Hub market and trip builder; `?hub=<id>` opens a hub, `?sell=<resourceId>` opens a sale. |
+| `/leaderboard` | Yes           | Net worth leaderboard of all players.                                                    |
+| `/account`     | Yes           | Account settings page, with the wallet balances and the ledger entries.                  |
+| `*`            | Conditional   | Any other path redirects like `/`.                                                       |
 
-Canonical authenticated routes are `/station`, `/journal`, `/map`, `/market`, `/account`. An authenticated
-route without a session redirects to `/login`, and `/login` with a session redirects to
-`/station`.
+Canonical authenticated routes are `/station`, `/journal`, `/map`, `/market`, `/leaderboard`,
+`/account`. An authenticated route without a session redirects to `/login`, and `/login` with a
+session redirects to `/station`.
 
 Legacy path notes:
 
@@ -1184,10 +1382,13 @@ Error responses, from a route or not, use one envelope, `apiErrorResponseSchema`
   (`apiErrorSchema([...codes])`), so every error body a route declares is an `ApiErrorResponse`
   (checked by `packages/contracts/src/routes.test.ts`).
 - `details` is present only with `400 invalid_payload` (`invalidPayloadErrorSchema`),
-  `409 hub_stock_limit` and `409 price_moved` (`DETAILED_ERROR_CODES`). With `invalid_payload` it
+  `409 hub_stock_limit`, `409 price_moved`, `409 contract_demand_limit` and
+  `409 cycler_out_of_reach` (`DETAILED_ERROR_CODES`). With `invalid_payload` it
   lists the issues of the rejected input: each has a `message`, and usually a `code` and a `path`
   (`apiErrorDetailSchema`). For a contract input they are its Zod issues. The two trade refusals
-  have their own detail schemas (`hubStockLimitErrorSchema`, `priceMovedErrorSchema`, section 1.9).
+  and the two delivery refusals have their own detail schemas (`hubStockLimitErrorSchema`,
+  `priceMovedErrorSchema`, section 1.9; `contractDemandLimitErrorSchema`,
+  `cyclerOutOfReachErrorSchema`, section 1.12).
 
 The only route that answers an error status without the envelope is `GET /ready`, whose `503` is
 `{ "status": "not_ready", "reason": "..." }`. The `200` of `GET /metrics` is text, not JSON; its
@@ -1220,6 +1421,8 @@ table written out by hand, so moving a code to another status fails a test.
 | `operation_not_found`                | `404`  | No mining operation of the player's station has this id                                                           |
 | `wallet_not_found`                   | `404`  | The player has no wallet: they were created before the ledger existed                                             |
 | `hub_not_found`                      | `404`  | No hub of the config has this id, or the world bootstrap has not created it                                       |
+| `contract_week_not_found`            | `404`  | The week asked for is after the current one, or a past week without a row                                         |
+| `contract_not_found`                 | `404`  | No contract has this id, or a delivery names a contract of another week than its first line                       |
 | `not_found`                          | `404`  | No route matches the method and path                                                                              |
 | `request_timeout`                    | `408`  | The client did not send the request in time (HTTP server timeout)                                                 |
 | `google_identity_in_use`             | `409`  | The Google identity is linked to another player                                                                   |
@@ -1252,6 +1455,11 @@ table written out by hand, so moving a code to another status fails a test.
 | `insufficient_funds`                 | `409`  | The net proceeds and the wallet together cannot pay the purchases                                                 |
 | `hub_stock_limit`                    | `409`  | A line would take the hub's stock above `max_stock` or below zero (with details)                                  |
 | `price_moved`                        | `409`  | A line's fresh price is worse than its `limit_total_credits` (with details)                                       |
+| `trip_mixed_destination`             | `409`  | A trip to a hub has a delivery line, or a trip to the cycler a sale or a purchase line                            |
+| `contract_locked`                    | `409`  | The station's Trade Dock is below `min_trade_dock_level`, so it cannot deliver                                    |
+| `contract_closed`                    | `409`  | The contract's week is over or the next week exists, so it takes no delivery                                      |
+| `contract_demand_limit`              | `409`  | A line asks more units than its contract can still take (with details)                                            |
+| `cycler_out_of_reach`                | `409`  | The freighter would meet the cycler at or after the week's `closes_at` (with details)                             |
 | `idempotency_key_reused`             | `422`  | The player used the `Idempotency-Key` for another request (section 1.10)                                          |
 | `payload_too_large`                  | `413`  | The body is larger than Fastify's body limit (1 MiB)                                                              |
 | `unsupported_media_type`             | `415`  | The body's content type has no parser (the API reads JSON and plain text)                                         |
@@ -1315,10 +1523,11 @@ Responses that are not the envelope, or not complete:
 ### 3.3 Where Errors Are Mapped
 
 Routes and services never choose an error status. They throw `ApiError`
-(`apps/api/src/errors/api-error.ts`) with a code; `StationBuildError`, `MiningOperationError` and
-`TradeError` are subclasses that narrow the codes of the station, mining and trade commands. A code
-of `DETAILED_ERROR_CODES` other than `invalid_payload` (`hub_stock_limit`, `price_moved`) is
-thrown only with its `details`, which the type of `ApiError` requires. The codes of section 3.2
+(`apps/api/src/errors/api-error.ts`) with a code; `StationBuildError`, `MiningOperationError`,
+`TradeError` and `ContractError` are subclasses that narrow the codes of the station, mining, trade
+and contract commands. A code of `DETAILED_ERROR_CODES` other than `invalid_payload`
+(`hub_stock_limit`, `price_moved`, `contract_demand_limit`, `cycler_out_of_reach`) is thrown only
+with its `details`, which the type of `ApiError` requires. The codes of section 3.2
 other than `invalid_payload`, and `rate_limited`, are reserved (`RESERVED_ERROR_CODES`) and cannot
 be thrown: only the error handler sends the first, and only the rate-limit hook
 (`apps/api/src/http/rate-limit.ts`) sends `429 rate_limited`, before the session check and the

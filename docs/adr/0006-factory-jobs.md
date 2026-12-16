@@ -4,8 +4,9 @@
 - **Date:** 2026-12-15
 - **Amended:** 2026-12-15 (the wake instant is apart from the instants of `nextChangeAt`,
   Consequences; the wake instant as built by `P3-08`, Context, section 1 and Consequences),
-  2026-12-16 (the recipes were retuned by roadmap item `P7-12`; see the note after the worked
-  examples)
+  2026-12-16 (the condition step and the summary of the waits of `P4-07`, section 6 and
+  Consequences), 2026-12-16 (the recipes were retuned by roadmap item `P7-12`; see the note after
+  the worked examples)
 - **Roadmap decision:** none. This record fixes the production rules that roadmap item `P3-01` asks
   for. It applies the refinery part of D3 (one remainder per job) and the MVP limit of one active
   blueprint per factory building (roadmap section 2.2).
@@ -221,6 +222,10 @@ order:
 4. **Station factor.** From Phase 4, the station efficiency factor is computed from the state after
    the start pass, and it fixes the duration of every cycle started at `t`. Which cycles start
    depends only on inventory and storage, never on the factor, so this step cannot change step 3.
+5. **Conditions.** Added by `P4-07` (ADR-0007, section 9, amended): the conditions that the journal
+   reports (the station throttled, storage over capacity, a resource dry, a job blocked) are
+   observed from the state after step 4, and a record whose hold has ended closes. This step only
+   writes journal entries and condition records, so it cannot change steps 1 to 4.
 
 So a cycle that starts at `t` sees every output that became available at `t` and the levels reached
 at `t`. The slot order is visible to the player and does not change while the buildings exist, so a
@@ -228,8 +233,9 @@ contention always resolves the same way.
 
 **Commands.** A command is applied at the settle instant (ADR-0003, section 2), after the
 simulation has brought the station to it. Every command that changes the inventory, a level or a
-job then runs the start pass and step 4 again at the same instant. Starting a job, stopping one or
-cancelling a construction with its refund may therefore let a blocked job start at once. As a
+job then runs the start pass and step 4 again at the same instant, and, since `P4-07`, step 5.
+Starting a job, stopping one or cancelling a construction with its refund may therefore let a
+blocked job start at once. As a
 result, a stored station state never holds a blocked job that could start.
 
 The same holds for an event handler that changes the inventory as step 4 of its settle instead of
@@ -358,7 +364,11 @@ the example. The reasons for the values are in `gameconfig/README.md`.
 - **The journal records changes, not cycles.** A batch that completes and a job that becomes
   blocked are journal entries. Each cycle is not (`P3-07`). As built, a job that resumes and
   blocks again writes one entry for each block, so a factory that a slower one feeds writes almost
-  one per cycle; `P4-07` summarises them.
+  one per cycle; `P4-07` summarises them. Amended on 2026-12-16, as `P4-07` built it: a block that
+  comes back within 30 minutes of the last wait continues the condition record of the first block
+  and writes no entry, so such a factory writes one `warning` when it first blocks and one `info`
+  summary once it has not blocked for 30 minutes. A block that continues a record writes no entry,
+  so it is not a wake instant either.
 - **`factory_jobs` is reshaped by `P3-03`.** It needs `status`, `blocked_reason`,
   `cycle_started_at`, `cycle_duration_ms`, `cycle_output_permille`, `cycles_completed`,
   `target_cycles` and one remainder per output line (`output_remainder`), and at most one row per

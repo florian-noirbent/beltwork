@@ -4,6 +4,7 @@ import type {
   FactoryBlockedReason,
   FactoryJobStatus,
   LedgerEntryKind,
+  StationConditionKind,
   TradeSide,
   TradeTripPhase,
   TripLineSide,
@@ -25,6 +26,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
@@ -449,6 +451,78 @@ export const factoryJobs = pgTable(
       sql`jsonb_typeof(${table.outputRemainder}) = 'object'
         and not jsonb_path_exists(${table.outputRemainder},
           '$.* ? (@.type() != "number" || @ < 0 || @ > 999 || @ != @.floor())')`,
+    ),
+  ],
+)
+
+/** The kind of a watched condition (`STATION_CONDITION_KINDS` of the domain, roadmap item `P4-07`). */
+export const stationConditionKindEnum = pgEnum('station_condition_kind', [
+  'station_throttled',
+  'storage_over_capacity',
+  'resource_dry',
+  'factory_blocked',
+] as const satisfies readonly StationConditionKind[])
+
+/**
+ * The condition records of a station (roadmap item `P4-07`, `conditions.ts` of the domain): one row
+ * per throttle, storage over capacity, dry resource or blocked factory job that holds, or that
+ * cleared less than the hold ago. The station repository stores the `conditions` of the station
+ * aggregate here. The subject columns that a kind uses are set and the others are `null`: a dry
+ * resource names its `resource_key`, a blocked job its building, blueprint and reason.
+ */
+export const stationConditions = pgTable(
+  'station_conditions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    stationId: uuid('station_id')
+      .references(() => stations.id, { onDelete: 'cascade' })
+      .notNull(),
+    kind: stationConditionKindEnum('kind').notNull(),
+    buildingId: uuid('building_id').references(() => stationBuildings.id, {
+      onDelete: 'cascade',
+    }),
+    blueprintKey: text('blueprint_key'),
+    blockedReason: factoryBlockedReasonEnum('blocked_reason'),
+    resourceKey: text('resource_key'),
+    /** Instant the condition began and its warning was written. */
+    openedAt: timestamp('opened_at', { withTimezone: true }).notNull(),
+    /** Instant the condition last cleared, or `null` while it holds. */
+    clearedAt: timestamp('cleared_at', { withTimezone: true }),
+    /** How many times the condition began since `opened_at`. */
+    occurrences: integer('occurrences').notNull(),
+  },
+  (table) => [
+    unique('station_conditions_subject_unique')
+      .on(
+        table.stationId,
+        table.kind,
+        table.buildingId,
+        table.blueprintKey,
+        table.blockedReason,
+        table.resourceKey,
+      )
+      .nullsNotDistinct(),
+    check('station_conditions_occurrences_chk', sql`${table.occurrences} >= 1`),
+    check(
+      'station_conditions_cleared_chk',
+      sql`${table.clearedAt} is null or ${table.clearedAt} >= ${table.openedAt}`,
+    ),
+    check(
+      'station_conditions_subject_chk',
+      sql`case ${table.kind}
+        when 'factory_blocked' then ${table.buildingId} is not null
+          and ${table.blueprintKey} is not null
+          and ${table.blockedReason} is not null
+          and ${table.resourceKey} is null
+        when 'resource_dry' then ${table.resourceKey} is not null
+          and ${table.buildingId} is null
+          and ${table.blueprintKey} is null
+          and ${table.blockedReason} is null
+        else ${table.buildingId} is null
+          and ${table.blueprintKey} is null
+          and ${table.blockedReason} is null
+          and ${table.resourceKey} is null
+      end`,
     ),
   ],
 )
@@ -907,6 +981,8 @@ export const tradeTrips = pgTable(
       .where(sql`${table.phase} <> 'completed'`),
     // The latest trips of a station, for `GET /v1/trade/trips` (roadmap item P6-05).
     index('trade_trips_station_launched_idx').on(table.stationId, table.launchedAt, table.id),
+    // The target of `trade_trip_lines_trip_week_fk`, which ties a delivery line to its trip's week.
+    uniqueIndex('trade_trips_id_contract_week_unique_idx').on(table.id, table.contractWeekId),
     check(
       'trade_trips_destination_chk',
       sql`(${table.hubId} is null) <> (${table.contractWeekId} is null)`,
@@ -940,7 +1016,12 @@ export const tradeTripLines = pgTable(
     resourceId: text('resource_id').notNull(),
     side: tradeSideEnum('side').notNull(),
     /** The contract a `deliver` line delivered to; `null` for a sale or a purchase. */
-    contractId: uuid('contract_id').references(() => contracts.id),
+    contractId: uuid('contract_id'),
+    /**
+     * The week of that contract, which is the week of the line's trip; `null` for a sale or a
+     * purchase. It exists for the two composite foreign keys that tie the contract to the trip's week.
+     */
+    contractWeekId: uuid('contract_week_id'),
     /** Whole units, at least 1. */
     quantity: bigint('quantity', { mode: 'number' }).notNull(),
     /**
@@ -967,6 +1048,23 @@ export const tradeTripLines = pgTable(
       'trade_trip_lines_contract_chk',
       sql`(${table.side} in ('sale', 'purchase')) = (${table.contractId} is null)`,
     ),
+    check(
+      'trade_trip_lines_contract_week_chk',
+      sql`(${table.contractId} is null) = (${table.contractWeekId} is null)`,
+    ),
+    // A delivery line names the week of its trip: a trip to a hub has no week, so it can carry no
+    // delivery line, and a delivery trip carries no line for another week.
+    foreignKey({
+      name: 'trade_trip_lines_trip_week_fk',
+      columns: [table.tripId, table.contractWeekId],
+      foreignColumns: [tradeTrips.id, tradeTrips.contractWeekId],
+    }).onDelete('cascade'),
+    // ... and its contract belongs to that week.
+    foreignKey({
+      name: 'trade_trip_lines_contract_week_fk',
+      columns: [table.contractId, table.contractWeekId],
+      foreignColumns: [contracts.id, contracts.contractWeekId],
+    }),
   ],
 )
 
@@ -1067,6 +1165,9 @@ export const contracts = pgTable(
     ),
     // The predecessor of a template: its latest contract in an earlier week.
     index('contracts_hub_resource_idx').on(table.hubId, table.resourceId),
+    // The target of `trade_trip_lines_contract_week_fk`, which ties a delivery line's contract to
+    // the week of its trip.
+    uniqueIndex('contracts_id_contract_week_unique_idx').on(table.id, table.contractWeekId),
     check(
       'contracts_terms_chk',
       sql`${table.rewardPerUnit} between 1 and ${maxCreditAmount} and ${table.demandUnits} between 1 and ${maxHubStock} and ${table.budgetCredits} between ${table.rewardPerUnit} and ${maxCreditAmount} and ${table.activePlayerDays} >= 1`,

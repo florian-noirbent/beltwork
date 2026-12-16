@@ -229,9 +229,13 @@ export function simulateStationWithTerms(
  * apply the two steps of each trade trip (ADR-0009, section 5): at its `arriveAt` the proceeds it
  * left in transit move to the wallet, and at its `returnAt` the goods it bought enter the
  * inventory, each with a journal entry dated at that instant. A mining or trade trip return moves
- * the dry and fits instants of the burn. Of the factory changes, a batch that finishes and a job
- * that becomes blocked write a journal entry dated at their instant (roadmap item `P3-07`); a cycle
- * that ends or starts writes none.
+ * the dry and fits instants of the burn. Of the factory changes, a batch that finishes writes a
+ * journal entry dated at its instant (roadmap item `P3-07`); a cycle that ends or starts writes
+ * none. At the end of every instant the conditions that the journal watches are read (roadmap
+ * item `P4-07`, `conditions.ts`): a factory job that becomes blocked, a throttle, storage over
+ * capacity or a burned resource that runs dry writes its warning when it begins, one that comes
+ * back within `STATION_CONDITION_HOLD_MS` of clearing writes nothing, and one that stays cleared
+ * for the hold writes its summary when the hold ends.
  *
  * At one instant the terms run in the steps of `STATION_INSTANT_STEPS` (ADR-0006, section 6).
  * Between two instants only the continuous part of the terms runs: the burn. A run of factory cycle
@@ -298,8 +302,8 @@ export function runStartPassWithTerms(
 
 /**
  * The start pass that every command and every event handler that changes the inventory, a level
- * or a job runs before it saves (ADR-0006, section 6, "Commands"). It runs steps 3 and 4 of an
- * instant (`start_pass` and `station_factor`) at the station's `lastSimulatedAt`, the instant the
+ * or a job runs before it saves (ADR-0006, section 6, "Commands"). It runs steps 3 to 5 of an
+ * instant (`start_pass`, `station_factor` and `conditions`) at the station's `lastSimulatedAt`, the instant the
  * settle brought the station to and at which the command applies. A new job that the command
  * placed as `pending` starts or is blocked, and a blocked job that the command made able to start
  * starts. So a stored state never holds a job that waits for the start pass.
@@ -312,8 +316,8 @@ export function runStartPassWithTerms(
  * @param state The station after the command, settled to the command's instant.
  * @param rules The station rules.
  * @returns The state after the start pass, the same object when nothing changed, and the journal
- * entries of its changes: a `factory_blocked` entry for each job that it blocked, or whose blocked
- * reason it changed.
+ * entries of its changes: the warning of each watched condition that began, such as a
+ * `factory_blocked` entry for each job that it blocked, or whose blocked reason it changed.
  * @throws DomainError `invalid_station_state` when a factory job runs a blueprint that the rules
  * do not run in its building.
  */

@@ -136,7 +136,9 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
   `name`, `icon`, `tags`, which the web client shows), the storage rules of the domain
   (`base_volume_m3`, see "Power, heat, water and storage" below), and the creation of a contract
   week (`base_value_credits`, the reference value that bounds a template's reward, see
-  `contracts.json` below). The rest is descriptive: mass is
+  `contracts.json` below), and the net worth leaderboard (`base_value_credits`, the value of a unit
+  in the inventory, on a freighter or in a building's construction cost,
+  [ADR-0012](../docs/adr/0012-net-worth-leaderboard.md)). The rest is descriptive: mass is
   not a storage constraint. Volume is the only capacity metric
   ([ADR-0007](../docs/adr/0007-station-constraints.md), section 8), so the file has no
   `inventory_model` block any more.
@@ -364,6 +366,13 @@ cells for station parts).
   3.4 hours, and storage at level 1 holds the inputs of about 18 hours. The factories still outrun one
   rig, on purpose: buying inputs at a hub is worth it for a station that has factory time to
   spare.
+- **Every cycle at the efficiency floor stays shorter than the condition hold.** The journal
+  groups the waits of a factory that a slower one feeds in one condition record because each wait
+  falls within the 30-minute hold (`STATION_CONDITION_HOLD_MS`, roadmap item `P4-07`, ADR-0007,
+  section 9). The longest cycle at the floor, Station Part Assembly at its lowest level, lasts
+  1,309,091 ms, about 22 minutes, after the doubling (about 11 before it), so the bound holds.
+  `apps/api/src/game-config-factory.test.ts` checks it on this config, so a later pass that slows
+  a cycle past it fails there.
 - **The refinery is the slower step.** At level 1, one cycle of rig kits takes the components of
   341 seconds of refinery cycles and one cycle of station parts those of 430 seconds, against 300
   and 360 seconds of assembly. A station therefore gains from a refinery ahead of its
@@ -631,8 +640,9 @@ gate, the cycler, and per issuing hub the resources it requests. The file is val
 The world bootstrap and the event that opens each week create the contract weeks and the contracts
 from it (`ensureContractWeek`, `docs/architecture.md`, section 4.18), and store the values each
 contract and each cycler path was made with, so a change of the file applies to the contracts
-created after it and never to an existing one. No route shows contracts yet and no delivery is
-possible yet (`P6-17`, `P6-18`).
+created after it and never to an existing one. `GET /v1/contracts` shows them, and a station whose
+Trade Dock has at least `min_trade_dock_level` delivers to them with a trip to the cycler
+(`P6-18`, `docs/route.md`).
 
 The controller values (ADR-0011, section 5), all whole numbers:
 

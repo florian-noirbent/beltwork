@@ -1,23 +1,15 @@
-import type {
-  FactoryBatchFinishedEntry,
-  FactoryBlockedEntry,
-  FactoryBlockedReason,
-} from '@beltwork/domain'
+import type { FactoryBatchFinishedEntry, FactoryBlockedEntry } from '@beltwork/domain'
 import type { GameCatalog } from '@beltwork/game-config'
 import { resolveBlueprintDisplayName, resolveBuildingDisplayName } from './catalog-names.js'
+import { BLOCKED_REASON_TEXT } from './condition-journal-records.js'
 import type { StationJournalRecord } from './ports/station-journal.js'
-
-/** The end of the text of a blocked entry, by reason. */
-const BLOCKED_REASON_TEXT: Readonly<Record<FactoryBlockedReason, string>> = {
-  missing_inputs: 'missing inputs',
-  storage_full: 'storage is full',
-}
 
 /**
  * Turns a journal entry of a factory change into the row the player reads: its journal event
  * type, importance, text in the catalog's names, and metadata. A batch that finishes is
  * `important`, like a completed upgrade; a job that becomes blocked is a `warning`, since the
- * factory waits for the player. A building type or a blueprint that left the config is named by
+ * factory waits for the player. It is the warning of the job's `factory_blocked` condition; the
+ * summary of a job that blocked again and again is `toConditionClearedJournalRecord`'s. A building type or a blueprint that left the config is named by
  * its id.
  *
  * @example

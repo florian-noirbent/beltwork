@@ -2,6 +2,7 @@ import type {
   StationSnapshotResponse,
   TradeQuoteResponse,
   TradeTripCommitResponse,
+  TradeTripResponse,
   TradeTripsResponse,
   WalletResponse,
 } from '@beltwork/contracts'
@@ -123,10 +124,18 @@ function expectStatus(response: LightMyRequestResponse, status: number): void {
   expect(response.statusCode, response.body).toBe(status)
 }
 
-async function committed(response: Promise<LightMyRequestResponse>) {
+/** The body of a committed trip to a hub, its trip narrowed to a trip to a hub. */
+async function committed(
+  response: Promise<LightMyRequestResponse>,
+): Promise<TradeTripCommitResponse & { trip: TradeTripResponse }> {
   const answered = await response
   expectStatus(answered, 200)
-  return answered.json<TradeTripCommitResponse>()
+  const body = answered.json<TradeTripCommitResponse>()
+  const { trip } = body
+  if (trip.destination !== 'hub') {
+    throw new Error(`expected a trip to a hub, got one to ${trip.destination}`)
+  }
+  return { ...body, trip }
 }
 
 async function quoted(response: Promise<LightMyRequestResponse>) {
@@ -259,6 +268,7 @@ describe.runIf(runDbTests)('trade routes', () => {
       expect(body).toEqual({
         trip: {
           id: expect.any(String) as string,
+          destination: 'hub',
           hub_id: HUB_ID,
           phase: 'outbound',
           launched_at: new Date(T0).toISOString(),

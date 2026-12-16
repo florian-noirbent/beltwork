@@ -131,10 +131,16 @@ async function wakeRows(stationId: string): Promise<WakeRow[]> {
   return result.rows
 }
 
+/**
+ * The journal of the station's timed changes. The funds of {@link fund} put a station far over its
+ * storage capacity, which writes the warning of roadmap item `P4-07` at the first command; these
+ * tests are about the settle sequence, so they leave the constraint entries out.
+ */
 async function journal(stationId: string) {
   const result = await pool.query<{ event_type: string; description: string; occurred_at: Date }>(
     `select event_type, description, occurred_at from player_journal_entries
-     where station_id = $1 order by occurred_at, id`,
+     where station_id = $1 and event_type not like 'station.constraint.%'
+     order by occurred_at, id`,
     [stationId],
   )
   return result.rows

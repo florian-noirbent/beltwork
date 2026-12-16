@@ -1,9 +1,11 @@
 import type { ApiErrorDetail, HubStockLimitDetail, PriceMovedDetail } from '@beltwork/contracts'
-import type {
-  QuotedTradeLine,
-  TradeLine,
-  TradeTripCommitRefusal,
-  TripRefusal,
+import {
+  isDeliveryLine,
+  type QuotedTradeLine,
+  type TradeLine,
+  type TradeTripCommitRefusal,
+  type TripLine,
+  type TripRefusal,
 } from '@beltwork/domain'
 import { ApiError } from '../../errors/api-error.js'
 
@@ -28,6 +30,7 @@ export type PlainTradeErrorCode =
   | 'insufficient_inventory'
   | 'insufficient_funds'
   | 'storage_full'
+  | 'trip_mixed_destination'
 
 /** Failure of a trade route without details, answered by the error handler with its code. */
 export class TradeError extends ApiError<PlainTradeErrorCode> {}
@@ -52,8 +55,9 @@ export function commitRefusalError(refusal: TradeTripCommitRefusal): TradeError 
  * @param refusal The refusal.
  * @param lines The lines of the request, in its order, for the paths of the details.
  * @returns The error to throw.
- * @throws Error for `trip_mixed_destination`: the request schema of a hub trip has no delivery
- *   line, so the domain cannot return it.
+ * @throws Error for `trip_mixed_destination`: the trip commit refuses a delivery line before it
+ *   quotes (`requireTradeLines`), and the quote's request schema has none, so the domain cannot
+ *   return it here.
  */
 export function hubRefusalError(refusal: TripRefusal, lines: readonly TradeLine[]): ApiError {
   switch (refusal.code) {
@@ -79,7 +83,7 @@ export function hubRefusalError(refusal: TripRefusal, lines: readonly TradeLine[
         ),
       )
     case 'trip_mixed_destination':
-      throw new Error('a trip to a hub cannot carry a delivery line')
+      throw new Error('a delivery line reached the pricing of a trip to a hub')
   }
 }
 
@@ -109,4 +113,20 @@ function priceMovedDetail(
 /** The index of a resource's line in the request; each resource has one line. */
 function lineIndex(lines: readonly TradeLine[], resourceId: string): number {
   return lines.findIndex((line) => line.resourceId === resourceId)
+}
+
+/**
+ * The trade lines of a trip to a hub, or the refusal of a request that mixes in a delivery line
+ * (ADR-0011, section 7). It runs before anything is read, so the refusal changes no row.
+ *
+ * @param lines The request's lines.
+ * @returns The trade lines, in the request's order.
+ * @throws TradeError `trip_mixed_destination` when a line is a delivery.
+ */
+export function requireTradeLines(lines: readonly TripLine[]): TradeLine[] {
+  const trades = lines.filter((line): line is TradeLine => !isDeliveryLine(line))
+  if (trades.length !== lines.length) {
+    throw new TradeError('trip_mixed_destination')
+  }
+  return trades
 }

@@ -48,6 +48,7 @@ const station: StationState = {
     ['water', 7],
   ]),
   consumptionRemainders: new Map(),
+  conditions: [],
   miningOperations: [],
   tradeTrips: [],
   walletCredits: 0,

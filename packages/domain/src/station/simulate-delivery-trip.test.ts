@@ -51,6 +51,7 @@ function station(
     walletCredits: WALLET,
     transitCredits,
     consumptionRemainders: new Map(),
+    conditions: [],
     miningOperations: [],
   }
 }

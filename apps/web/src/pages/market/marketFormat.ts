@@ -6,7 +6,6 @@ const unitPriceFormat = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 })
-const creditsFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 const unitsFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 
 /**
@@ -31,16 +30,6 @@ export function formatPriceChange(credits: number): string {
     return formatUnitPrice(0)
   }
   return `${rounded > 0 ? '+' : '-'}${formatUnitPrice(Math.abs(rounded))}`
-}
-
-/**
- * Whole credits: `12,345 cr`.
- *
- * @param credits Whole credits.
- * @returns The text.
- */
-export function formatCredits(credits: number): string {
-  return `${creditsFormat.format(credits)} cr`
 }
 
 /**

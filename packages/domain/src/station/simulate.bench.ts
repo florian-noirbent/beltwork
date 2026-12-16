@@ -120,6 +120,7 @@ function chainedStation(level: number, radiatorsLevel: number): StationState {
     walletCredits: 0,
     transitCredits: 0,
     consumptionRemainders: new Map(),
+    conditions: [],
   }
   return runStartPass(placed, rules).state
 }

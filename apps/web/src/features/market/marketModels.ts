@@ -2,13 +2,13 @@ import type {
   Hub,
   HubCommodity,
   HubTradeDock,
+  FreighterTripResponse,
   HubsResponse,
   TradeSideValue,
   TradeTripPhaseValue,
-  TradeTripResponse,
-  WalletResponse,
 } from '@beltwork/contracts'
 import type { HubCommodityParameters } from '@beltwork/domain'
+import type { Wallet } from '../wallet/walletModels'
 
 /**
  * The view models of the market page (`/market`) and their mapping from the API bodies of
@@ -64,31 +64,32 @@ export type MarketTradeDock = {
   maxActiveFreighters: number
 }
 
-/** One line of a committed trip, at the price the commit fixed. */
+/**
+ * One line of a committed trip, at the price the commit fixed: a sale or a purchase at a hub, or a
+ * delivery to a contract of the Aldrin Cycler, which pays its reward and no commission.
+ */
 export type MarketTripLine = {
   resourceId: string
-  side: TradeSideValue
+  side: TradeSideValue | 'deliver'
   quantity: number
   totalCredits: number
   commissionCredits: number
 }
 
-/** A trip of the player, with its times in epoch milliseconds. */
-export type MarketTrip = {
+/**
+ * A trip of the player, with its times in epoch milliseconds. A trip to a hub has the hub's id; a
+ * delivery trip goes to the Aldrin Cycler and has none.
+ */
+export type MarketTrip = (
+  { destination: 'hub'; hubId: string } | { destination: 'cycler'; hubId: null }
+) & {
   id: string
-  hubId: string
   phase: TradeTripPhaseValue
   launchedAtMs: number
   arriveAtMs: number
   returnAtMs: number
   transitCredits: number
   lines: MarketTripLine[]
-}
-
-/** The player's balances. */
-export type MarketWallet = {
-  balanceCredits: number
-  inTransitCredits: number
 }
 
 /** What the market feed polls: the hubs, the Trade Dock, the trips and the wallet. */
@@ -99,7 +100,7 @@ export type MarketSnapshot = {
   /** Active trips and the latest completed ones, newest launch first. */
   trips: MarketTrip[]
   /** `null` when the player has no wallet (a player created before the ledger). */
-  wallet: MarketWallet | null
+  wallet: Wallet | null
 }
 
 /**
@@ -185,20 +186,38 @@ export function toMarketHubs(response: HubsResponse): Pick<MarketSnapshot, 'hubs
 }
 
 /**
- * Maps one trip of `GET /v1/trade/trips` or of a commit.
+ * Maps one trip of `GET /v1/trade/trips` or of a commit, to a hub or to the Aldrin Cycler.
  *
  * @param trip The parsed trip.
  * @returns The view model.
  */
-export function toMarketTrip(trip: TradeTripResponse): MarketTrip {
-  return {
+export function toMarketTrip(trip: FreighterTripResponse): MarketTrip {
+  const times = {
     id: trip.id,
-    hubId: trip.hub_id,
     phase: trip.phase,
     launchedAtMs: Date.parse(trip.launched_at),
     arriveAtMs: Date.parse(trip.arrive_at),
     returnAtMs: Date.parse(trip.return_at),
     transitCredits: trip.transit_credits,
+  }
+  if (trip.destination === 'cycler') {
+    return {
+      ...times,
+      destination: 'cycler',
+      hubId: null,
+      lines: trip.lines.map((line) => ({
+        resourceId: line.resource_id,
+        side: line.side,
+        quantity: line.quantity,
+        totalCredits: line.total_credits,
+        commissionCredits: 0,
+      })),
+    }
+  }
+  return {
+    ...times,
+    destination: 'hub',
+    hubId: trip.hub_id,
     lines: trip.lines.map((line) => ({
       resourceId: line.resource_id,
       side: line.side,
@@ -207,14 +226,4 @@ export function toMarketTrip(trip: TradeTripResponse): MarketTrip {
       commissionCredits: line.commission_credits,
     })),
   }
-}
-
-/**
- * Maps `GET /v1/wallet`.
- *
- * @param wallet The parsed body.
- * @returns The view model.
- */
-export function toMarketWallet(wallet: WalletResponse): MarketWallet {
-  return { balanceCredits: wallet.balance_credits, inTransitCredits: wallet.in_transit_credits }
 }

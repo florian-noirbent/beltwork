@@ -1,8 +1,8 @@
-import type { HubTradeTrip, Point } from '@beltwork/domain'
+import type { Point, TradeTrip } from '@beltwork/domain'
 
 /**
- * Port of the reads of trade trips that are not the station aggregate: what a quote needs to know
- * of the player's station, and the trips a player sees. The station aggregate itself loads and
+ * Port of the reads of trips that are not the station aggregate: what a quote needs to know of the
+ * player's station, and the trips a player sees, to hubs and to the cycler. The station aggregate itself loads and
  * saves the active trips (`StationRepository`). The Drizzle adapter is
  * `infra/trade-trip-queries.ts`.
  *
@@ -41,9 +41,8 @@ export interface TradeTripQueries<TTx> {
   ): Promise<TradingStation | null>
 
   /**
-   * Lists the trips of a station to hubs that are not completed, and its `recentCompleted`
-   * completed trips to hubs that launched last, newest launch first (then by id). Delivery trips
-   * to the cycler are not listed: `GET /v1/trade/trips` shows trips to hubs only.
+   * Lists the trips of a station that are not completed, and its `recentCompleted` completed trips
+   * that launched last, newest launch first (then by id), to hubs and to the cycler alike.
    *
    * @param tx Transaction of the caller. Read after a settle, under the station lock, the phases
    *   are those of the settle instant.
@@ -51,5 +50,5 @@ export interface TradeTripQueries<TTx> {
    * @param recentCompleted How many completed trips to add, at least zero.
    * @returns The trips with their lines, each line list ordered by resource id.
    */
-  listTrips(tx: TTx, stationId: string, recentCompleted: number): Promise<HubTradeTrip[]>
+  listTrips(tx: TTx, stationId: string, recentCompleted: number): Promise<TradeTrip[]>
 }

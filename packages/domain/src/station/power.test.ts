@@ -42,6 +42,7 @@ function station(
     walletCredits: 0,
     transitCredits: 0,
     consumptionRemainders: new Map(),
+    conditions: [],
     miningOperations: rigsAwayOperations(rigsAway, START),
   }
 }

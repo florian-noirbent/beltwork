@@ -149,6 +149,16 @@ export {
   type TradeTripStationRefusal,
 } from './station/commands/trade-trip.js'
 export {
+  commitDeliveryTrip,
+  deliveryTripStationRefusal,
+  type DeliveryCargoLine,
+  type DeliveryTripCommitResult,
+  type DeliveryTripOrder,
+  type DeliveryTripRules,
+  type DeliveryTripStationRefusal,
+} from './station/commands/delivery-trip.js'
+export { noFreeFreighterRefusal, type NoFreeFreighter } from './station/commands/freighter.js'
+export {
   upgradeStationBuilding,
   type UpgradeRefusal,
   type UpgradeResult,
@@ -223,10 +233,23 @@ export type {
   FactoryBlockedEntry,
   DeliveryTripArrivedEntry,
   DeliveryTripReturnedEntry,
+  ResourceDryEntry,
+  StationConditionClearedEntry,
   StationJournalEntry,
+  StationThrottledEntry,
+  StorageOverCapacityEntry,
   TradeTripArrivedEntry,
   TradeTripReturnedEntry,
 } from './station/journal.js'
+export {
+  STATION_CONDITION_HOLD_MS,
+  STATION_CONDITION_KINDS,
+  stationConditionKey,
+  type StationCondition,
+  type StationConditionKind,
+  type StationConditionRecord,
+  type StationConditionRecords,
+} from './station/conditions.js'
 export type { StationSimulation } from './station/term.js'
 export { nextChangeAt } from './station/next-change.js'
 export { nextWakeAt, STATION_WAKE_WINDOW_MS, wakeWindowEnd } from './station/wake.js'
@@ -457,3 +480,14 @@ export {
   type ContractContribution,
   type RankedContribution,
 } from './contract/leaderboard.js'
+export {
+  netWorthCalculator,
+  paidBuildingLevel,
+  rankNetWorths,
+  type NetWorth,
+  type NetWorthBuilding,
+  type NetWorthHoldings,
+  type NetWorthStanding,
+  type NetWorthValuation,
+  type RankedNetWorth,
+} from './net-worth/net-worth.js'

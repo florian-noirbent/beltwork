@@ -1,4 +1,4 @@
-import type { StorageRules, TradeDockRules, TradeLine } from '@beltwork/domain'
+import type { StorageRules, TradeDockRules, TradeLine, TripLine } from '@beltwork/domain'
 import type { HubConfig, HubsConfig } from '../hub/hub-commodities.js'
 import { TradeError } from './trade-errors.js'
 
@@ -52,4 +52,25 @@ export function toTradeLines(lines: readonly TradeLineInput[]): TradeLine[] {
       ? {}
       : { limitTotalCredits: line.limit_total_credits }),
   }))
+}
+
+/** One line of a trip commit, as the HTTP layer parsed it: a trade line or a delivery line. */
+export type TripLineInput =
+  | (TradeLineInput & { readonly side: 'sale' | 'purchase' })
+  | { readonly side: 'deliver'; readonly contract_id: string; readonly quantity: number }
+
+/**
+ * The lines of a trip commit in the domain's form, in the request's order: trade lines with their
+ * limit, and delivery lines. The use case of the trip's destination refuses the lines of the other
+ * kind with `trip_mixed_destination`.
+ *
+ * @param lines The parsed lines.
+ * @returns The trip lines.
+ */
+export function toTripLines(lines: readonly TripLineInput[]): TripLine[] {
+  return lines.map((line) =>
+    line.side === 'deliver'
+      ? { side: 'deliver', contractId: line.contract_id, quantity: line.quantity }
+      : toTradeLines([line])[0],
+  )
 }

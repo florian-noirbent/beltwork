@@ -1,4 +1,4 @@
-import { cyclerPath, weekOf, type ContractWeek } from '@beltwork/domain'
+import { cyclerPath, weekOf, type ContractWeek, type CyclerPath } from '@beltwork/domain'
 import { eq } from 'drizzle-orm'
 import {
   contractWeekRulesFromCatalog,
@@ -94,15 +94,17 @@ export function ensureTestWeek(
 }
 
 /**
- * Inserts the row of a week with the path the config draws for it, the way a past creation
- * would have, and no contract.
+ * Inserts the row of a week, by default with the path the config draws for it, the way a past
+ * creation would have, and no contract.
  *
  * @param week The week.
+ * @param path The cycler's path. Defaults to the config's for the week.
  * @returns The row's id.
  */
-export async function insertWeekRow(week: ContractWeek): Promise<string> {
-  const rules = testContractRules
-  const path = cyclerPath(rules.cyclerSeed, week, rules.worldBounds, rules.edgeMarginPermille)
+export async function insertWeekRow(
+  week: ContractWeek,
+  path: CyclerPath = configPathOf(week),
+): Promise<string> {
   const [row] = await db
     .insert(contractWeeks)
     .values({
@@ -118,6 +120,17 @@ export async function insertWeekRow(week: ContractWeek): Promise<string> {
     throw new Error('no contract week inserted')
   }
   return row.id
+}
+
+/**
+ * The path the config draws for a week.
+ *
+ * @param week The week.
+ * @returns The path of `cyclerPath` for the config's seed, margin and map.
+ */
+export function configPathOf(week: ContractWeek): CyclerPath {
+  const rules = testContractRules
+  return cyclerPath(rules.cyclerSeed, week, rules.worldBounds, rules.edgeMarginPermille)
 }
 
 /** What a contract row inserted by a test has. */

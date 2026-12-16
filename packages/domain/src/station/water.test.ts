@@ -49,6 +49,7 @@ function station(
     walletCredits: 0,
     transitCredits: 0,
     consumptionRemainders: new Map(Object.entries(remainders)),
+    conditions: [],
     miningOperations: [],
   }
 }

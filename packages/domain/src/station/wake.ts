@@ -73,10 +73,13 @@ export function nextWakeAtWithTerms(
  * The wake is due at the first change that someone outside the station may see before the station
  * is settled again: a change of a term that is not quiet (`StationTerm.quiet`: an upgrade or a
  * construction that completes, a mining phase that ends, a trade trip that arrives or returns), or
- * a change that writes a journal entry (a batch that finishes, a job that becomes blocked). The
- * changes of the quiet terms before it are skipped: the cycle ends of a factory job that goes on,
- * the start of a job that unblocks, and the dry and fits instants of the burn. A continuous job
- * with enough inputs thus causes no wake per cycle (ADR-0006, Consequences). Every read settles
+ * a change that writes a journal entry (a batch that finishes, or a watched condition that begins
+ * or whose record closes with an entry, roadmap item `P4-07`: a job that becomes blocked, a
+ * throttle, storage over capacity, a burned resource that runs dry). The changes of the quiet terms
+ * before it that write no entry are skipped: the cycle ends of a factory job that goes on, the
+ * start of a job that unblocks, a condition that comes back within its hold, the fits instant of
+ * the burn, and the close of a record that writes no entry. A continuous job with enough inputs
+ * thus causes no wake per cycle (ADR-0006, Consequences). Every read settles
  * first, so a skipped change is applied on time for anyone who asks the server.
  *
  * The rule looks ahead up to the end of the wake window (`wakeWindowEnd`): when nothing of the

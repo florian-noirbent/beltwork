@@ -9,6 +9,9 @@ import type { StationState } from './state.js'
  * 2. `arrivals`: everything that adds to the inventory at the instant is added.
  * 3. `start_pass`: jobs that can start a cycle start it, in ascending slot order.
  * 4. `station_factor`: the station efficiency factor is computed (ADR-0007).
+ * 5. `conditions`: the conditions that the journal watches are read from the state the instant
+ *    leaves (roadmap item `P4-07`, `conditions.ts`). The step changes nothing but the condition
+ *    records, so it cannot change the steps before it.
  *
  * Each term belongs to one step. Terms of one step run in the order of the term list.
  */
@@ -17,6 +20,7 @@ export const STATION_INSTANT_STEPS = [
   'arrivals',
   'start_pass',
   'station_factor',
+  'conditions',
 ] as const
 
 /** A step from `STATION_INSTANT_STEPS`. */
@@ -54,8 +58,8 @@ export interface StationTerm {
    * Whether no one outside the station sees the changes of this term at its instants, so the
    * station's wake event need not be due at them (ADR-0003, section 3, and `nextWakeAt`): a quiet
    * instant is a wake instant only when the simulation writes a journal entry there. The factory
-   * terms and the water term are quiet; a term without the flag is not, and each of its instants
-   * is a wake instant.
+   * terms, the station factor term, the water term and the station conditions term are quiet; a
+   * term without the flag is not, and each of its instants is a wake instant.
    *
    * `nextWakeAt` reads the instants of the terms that are not quiet before it simulates ahead, so
    * the changes of a quiet term must never move them. The upgrade, mining and trade trip instants

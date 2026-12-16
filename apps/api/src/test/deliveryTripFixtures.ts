@@ -1,6 +1,7 @@
 import {
   tradeTripTransitCredits,
   type ContractWeek,
+  type CyclerPath,
   type DeliveryTrip,
   type DeliveryTripLine,
   type Point,
@@ -35,34 +36,44 @@ export type TestDeliveryContracts = {
   readonly moonContractId: string
 }
 
+/** The path of ADR-0011, section 14: west to east, from (0, 3000) to (10000, 6000). */
+export const EXAMPLE_CYCLER_PATH: CyclerPath = {
+  entry: { x: 0, y: 3_000 },
+  exit: { x: 10_000, y: 6_000 },
+}
+
 /**
  * Creates the hub rows and the contract accounts of the issuing hubs, where they are missing, the
  * row of a contract week and the two contracts of ADR-0011, section 14, with a demand of 800 units
  * each and nothing delivered.
  *
  * @param week The week. Defaults to {@link DELIVERY_TEST_WEEK}.
+ * @param options The cycler's path (by default the config's for the week) and the demand of each
+ *   contract (by default 800 units).
  * @returns The ids of the week and of the two contracts.
  */
 export async function insertDeliveryContracts(
   week: ContractWeek = DELIVERY_TEST_WEEK,
+  options: { readonly path?: CyclerPath; readonly demandUnits?: number } = {},
 ): Promise<TestDeliveryContracts> {
   await insertIssuingHubs()
   await db
     .insert(accounts)
     .values(issuingHubIds(testContractRules).map((hubId) => ({ kind: 'contract' as const, hubId })))
     .onConflictDoNothing()
-  const contractWeekId = await insertWeekRow(week)
+  const contractWeekId = await insertWeekRow(week, options.path)
+  const demandUnits = options.demandUnits ?? 800
   const marsContractId = await insertContractRow({
     contractWeekId,
     template: templateOf('ares_depot'),
     rewardPerUnit: 3_000,
-    demandUnits: 800,
+    demandUnits,
   })
   const moonContractId = await insertContractRow({
     contractWeekId,
     template: templateOf('tranquility_relay'),
     rewardPerUnit: 2_400,
-    demandUnits: 800,
+    demandUnits,
   })
   return { contractWeekId, marsContractId, moonContractId }
 }
@@ -118,7 +129,7 @@ export type TestDeliveryTrip = {
 
 /**
  * Inserts a committed delivery trip and posts its commit's `contract_reward` transaction, under
- * the station lock, in the way the delivery commit of roadmap item `P6-18` will: it stands in for
+ * the station lock, in the way the delivery commit of roadmap item `P6-18` does: it stands in for
  * that commit in tests that need a delivery trip without the commit route. A trip that is past
  * `outbound` also gets the `transit_release` of its meeting. It moves no goods, changes no
  * contract and no contribution, and does not move the station's wake row, so the station sees the

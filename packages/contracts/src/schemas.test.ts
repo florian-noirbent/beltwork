@@ -19,11 +19,21 @@ import {
 } from './common.js'
 import { apiErrorResponseSchema, apiErrorSchema } from './errors.js'
 import {
+  contractDemandLimitErrorSchema,
+  contractsQuerySchema,
+  contractsResponseSchema,
+  cyclerOutOfReachErrorSchema,
+  deliveryQuoteRequestSchema,
+  type ContractsResponse,
+} from './contract.js'
+import {
+  freighterTripSchema,
   hubStockLimitErrorSchema,
   priceMovedErrorSchema,
   tradeQuoteRequestSchema,
   tradeTripRequestSchema,
   tradeTripSchema,
+  type DeliveryTripResponse,
   type TradeTripResponse,
 } from './trade.js'
 import {
@@ -57,6 +67,11 @@ import {
   walletResponseSchema,
   type WalletEntry,
 } from './wallet.js'
+import {
+  NET_WORTH_LEADERBOARD_TOP_SIZE,
+  netWorthLeaderboardResponseSchema,
+  type NetWorthLeaderboardResponse,
+} from './leaderboard.js'
 import { mapQuerySchema, mapSnapshotResponseSchema, type MapSnapshotResponse } from './map.js'
 import { startMiningOperationRequestSchema } from './mining.js'
 import { startProductionRequestSchema } from './production.js'
@@ -289,6 +304,9 @@ describe('journal event type registry', () => {
       'station.contract.delivery.returned.v1',
       'station.factory.batch.finished.v1',
       'station.factory.blocked.v1',
+      'station.constraint.slowdown.v1',
+      'station.constraint.over_capacity.v1',
+      'station.constraint.supply.v1',
     ])
   })
 
@@ -989,6 +1007,7 @@ describe('trade schemas', () => {
   it('accepts a trip with its times and lines', () => {
     const trip: TradeTripResponse = {
       id: '00000000-0000-4000-8000-000000000001',
+      destination: 'hub',
       hub_id: 'ares_depot',
       phase: 'outbound',
       launched_at: '2026-12-15T10:00:00.000Z',
@@ -1027,5 +1046,217 @@ describe('trade schemas', () => {
       priceMovedErrorSchema.safeParse({ error: 'price_moved', details: stockLimit.details })
         .success,
     ).toBe(false)
+  })
+})
+
+describe('delivery schemas', () => {
+  const CONTRACT_A = '00000000-0000-4000-8000-00000000c001'
+  const CONTRACT_B = '00000000-0000-4000-8000-00000000c002'
+  const deliver = (contractId: string, quantity: number) =>
+    ({ side: 'deliver', contract_id: contractId, quantity }) as const
+  const sale = {
+    resource_id: 'metal_plates',
+    side: 'sale',
+    quantity: 100,
+    limit_total_credits: 0,
+  } as const
+
+  it('takes a trip to the cycler and a trip to a hub, with or without its destination', () => {
+    const cycler = { destination: 'cycler', lines: [deliver(CONTRACT_A, 10)] }
+    expect(tradeTripRequestSchema.parse(cycler)).toEqual(cycler)
+    const hub = { destination: 'hub', hub_id: 'ares_depot', lines: [sale] }
+    expect(tradeTripRequestSchema.parse(hub)).toEqual(hub)
+    expect(tradeTripRequestSchema.safeParse({ hub_id: 'ares_depot', lines: [sale] }).success).toBe(
+      true,
+    )
+  })
+
+  it('refuses a hub on a trip to the cycler, and a trip to a hub without one', () => {
+    expect(
+      tradeTripRequestSchema.safeParse({
+        destination: 'cycler',
+        hub_id: 'ares_depot',
+        lines: [deliver(CONTRACT_A, 1)],
+      }).success,
+    ).toBe(false)
+    expect(
+      tradeTripRequestSchema.safeParse({ destination: 'hub', lines: [deliver(CONTRACT_A, 1)] })
+        .success,
+    ).toBe(false)
+  })
+
+  it('leaves a trip that mixes trade and delivery lines to the route, which refuses it with its own code', () => {
+    const mixed = { destination: 'cycler', lines: [sale, deliver(CONTRACT_A, 1)] }
+    expect(tradeTripRequestSchema.parse(mixed)).toEqual(mixed)
+  })
+
+  it('refuses a contract named twice, in a commit and in a quote, at the second line', () => {
+    const twice = tradeTripRequestSchema.safeParse({
+      destination: 'cycler',
+      lines: [deliver(CONTRACT_A, 1), deliver(CONTRACT_B, 1), deliver(CONTRACT_A, 2)],
+    })
+    expect(twice.success).toBe(false)
+    expect(
+      twice.error?.issues.some((issue) => issue.path.join('.') === 'lines.2.contract_id'),
+    ).toBe(true)
+    const quoteTwice = deliveryQuoteRequestSchema.safeParse({
+      lines: [
+        { contract_id: CONTRACT_A, quantity: 1 },
+        { contract_id: CONTRACT_A, quantity: 1 },
+      ],
+    })
+    expect(quoteTwice.error?.issues[0]?.path).toEqual(['lines', 1, 'contract_id'])
+    expect(
+      deliveryQuoteRequestSchema.safeParse({ lines: [{ contract_id: 'x', quantity: 1 }] }).success,
+    ).toBe(false)
+    expect(
+      deliveryQuoteRequestSchema.safeParse({ lines: [{ contract_id: CONTRACT_A, quantity: 0 }] })
+        .success,
+    ).toBe(false)
+  })
+
+  it('tells a delivery trip from a trip to a hub by its destination', () => {
+    const trip: DeliveryTripResponse = {
+      id: '00000000-0000-4000-8000-000000000002',
+      destination: 'cycler',
+      contract_week_id: '00000000-0000-4000-8000-00000000e001',
+      phase: 'outbound',
+      launched_at: '2027-01-06T12:00:00.000Z',
+      arrive_at: '2027-01-06T12:03:24.075Z',
+      return_at: '2027-01-06T12:06:48.150Z',
+      meeting_point: { x: 3574.8, y: 4072.44 },
+      transit_credits: 30_000,
+      lines: [
+        {
+          side: 'deliver',
+          contract_id: CONTRACT_A,
+          resource_id: 'station_parts',
+          quantity: 10,
+          total_credits: 30_000,
+        },
+      ],
+    }
+    expect(freighterTripSchema.parse(trip)).toEqual(trip)
+    expect(tradeTripSchema.safeParse(trip).success).toBe(false)
+    expect(freighterTripSchema.safeParse({ ...trip, hub_id: 'ares_depot' }).success).toBe(false)
+  })
+
+  it('reads the week of a contracts request as a UTC date, once', () => {
+    expect(contractsQuerySchema.parse({ week: '2027-01-06' })).toEqual({ week: '2027-01-06' })
+    expect(contractsQuerySchema.parse({})).toEqual({})
+    expect(contractsQuerySchema.safeParse({ week: '2027-01-06T00:00:00Z' }).success).toBe(false)
+    expect(contractsQuerySchema.safeParse({ week: ['2027-01-06', '2027-01-13'] }).success).toBe(
+      false,
+    )
+  })
+
+  it('accepts a contract week with its path, the station facts and a contract', () => {
+    const body: ContractsResponse = {
+      week: {
+        id: '00000000-0000-4000-8000-00000000e001',
+        opens_at: '2027-01-04T00:00:00.000Z',
+        closes_at: '2027-01-11T00:00:00.000Z',
+        current: true,
+        cycler_path: { entry: { x: 0, y: 3000 }, exit: { x: 10_000, y: 6000 } },
+      },
+      station: {
+        last_delivery_at: '2027-01-10T23:23:24.549Z',
+        closest_approach_at: '2027-01-06T10:00:00.000Z',
+      },
+      delivery_gate: { min_trade_dock_level: 3, trade_dock_level: 3, station_may_deliver: true },
+      contracts: [
+        {
+          id: CONTRACT_A,
+          hub_id: 'ares_depot',
+          resource_id: 'station_parts',
+          reward_per_unit_credits: 3_000,
+          demand_units: 800,
+          committed_units: 10,
+          filled_at: null,
+          budget_credits: 2_400_000,
+          contribution: { rank: 1, units: 10, reached_at: '2027-01-06T12:00:00.000Z' },
+          total_contributors: 1,
+          leaderboard_top: [
+            {
+              rank: 1,
+              player_id: null,
+              display_name: null,
+              units: 10,
+              reached_at: '2027-01-06T12:00:00.000Z',
+            },
+          ],
+          previous: null,
+        },
+      ],
+    }
+    expect(contractsResponseSchema.parse(body)).toEqual(body)
+  })
+
+  it('gives a demand limit and an unreachable cycler their details, which are API error details', () => {
+    const demandLimit = {
+      error: 'contract_demand_limit',
+      details: [
+        {
+          message: '8 units exceed the 2 the contract can still take',
+          path: ['lines', 0],
+          contract_id: CONTRACT_A,
+          quantity: 8,
+          max_quantity: 2,
+        },
+      ],
+    }
+    expect(contractDemandLimitErrorSchema.parse(demandLimit)).toEqual(demandLimit)
+    expect(apiErrorResponseSchema.safeParse(demandLimit).success).toBe(true)
+    const outOfReach = {
+      error: 'cycler_out_of_reach',
+      details: [
+        {
+          message: 'the freighter would meet the cycler after the week ends',
+          last_delivery_at: null,
+          closes_at: '2027-01-11T00:00:00.000Z',
+        },
+      ],
+    }
+    expect(cyclerOutOfReachErrorSchema.parse(outOfReach)).toEqual(outOfReach)
+    expect(apiErrorResponseSchema.safeParse(outOfReach).success).toBe(true)
+  })
+})
+
+describe('leaderboard schemas', () => {
+  const board: NetWorthLeaderboardResponse = {
+    computed_at: '2026-03-11T18:00:00.000Z',
+    player_count: 2,
+    entries: [
+      { rank: 1, display_name: 'Ada', net_worth_credits: 9_000, is_own: false },
+      { rank: 2, display_name: 'Ben', net_worth_credits: 4_000, is_own: true },
+    ],
+    own: {
+      rank: 2,
+      display_name: 'Ben',
+      net_worth_credits: 4_000,
+      credits: 1_000,
+      inventory_credits: 1_500,
+      freighter_cargo_credits: 500,
+      buildings_credits: 1_000,
+    },
+  }
+
+  it("accepts a board with the caller's row, or without one", () => {
+    expect(netWorthLeaderboardResponseSchema.parse(board)).toEqual(board)
+    expect(netWorthLeaderboardResponseSchema.parse({ ...board, own: null }).own).toBeNull()
+  })
+
+  it('refuses a rank of zero, a negative net worth and more rows than the top', () => {
+    const [first] = board.entries
+    if (!first) {
+      throw new Error('the sample board has rows')
+    }
+    const parse = (entries: unknown[]) =>
+      netWorthLeaderboardResponseSchema.safeParse({ ...board, entries }).success
+    expect(parse([{ ...first, rank: 0 }])).toBe(false)
+    expect(parse([{ ...first, net_worth_credits: -1 }])).toBe(false)
+    expect(parse(Array.from({ length: NET_WORTH_LEADERBOARD_TOP_SIZE + 1 }, () => first))).toBe(
+      false,
+    )
   })
 })

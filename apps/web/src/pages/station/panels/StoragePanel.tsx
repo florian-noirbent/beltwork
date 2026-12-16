@@ -1,5 +1,8 @@
+import { Link } from 'react-router-dom'
 import { useCatalog } from '../../../features/catalog/useCatalog'
+import { marketSellPath } from '../../../features/market/sellShortcut'
 import { iconFallbackPaths } from '../../../features/station/iconPaths'
+import { hasBuiltTradeDock } from '../../../features/station/tradeDock'
 import type { BuildingPanelProps } from './types'
 import { BuildingPanelShell } from './BuildingPanelShell'
 import { PanelFigureList } from './status/PanelFigureList'
@@ -14,11 +17,14 @@ function formatResourceAmount(amount: number) {
 
 /**
  * Storage: the station's use against its capacity (ADR-0007, section 8), and its inventory. The
- * next level shows the capacity it adds.
+ * next level shows the capacity it adds. With a built Trade Dock (decision D22), each resource has
+ * a "Sell" shortcut that opens the market with a sale of it (`marketSellPath`); without one, the
+ * panel says that selling needs a Trade Dock.
  */
 export function StoragePanel({ data, context }: BuildingPanelProps) {
   const { resources } = useCatalog()
   const status = context.stationStatus
+  const canTrade = hasBuiltTradeDock(context.buildings)
 
   return (
     <BuildingPanelShell data={data} context={context}>
@@ -44,8 +50,19 @@ export function StoragePanel({ data, context }: BuildingPanelProps) {
                   />
                   <span className="truncate">{resources.name(resource.resourceKey)}</span>
                 </span>
-                <span className="font-medium text-slate-200">
-                  {formatResourceAmount(resource.amount)}
+                <span className="flex items-center gap-2">
+                  <span className="font-medium text-slate-200">
+                    {formatResourceAmount(resource.amount)}
+                  </span>
+                  {canTrade ? (
+                    <Link
+                      to={marketSellPath(resource.resourceKey)}
+                      aria-label={`Sell ${resources.name(resource.resourceKey)}`}
+                      className="rounded border border-slate-300/30 px-2 py-0.5 text-xs text-slate-100 transition hover:bg-slate-700/40"
+                    >
+                      Sell
+                    </Link>
+                  ) : null}
                 </span>
               </li>
             ))}
@@ -53,6 +70,11 @@ export function StoragePanel({ data, context }: BuildingPanelProps) {
         ) : (
           <p className="m-0 text-slate-300">No inventory available.</p>
         )}
+        {context.inventory.length > 0 && !canTrade ? (
+          <p className="m-0 text-xs text-slate-400">
+            Build a Trade Dock to sell goods at the hubs.
+          </p>
+        ) : null}
       </div>
     </BuildingPanelShell>
   )

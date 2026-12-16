@@ -631,17 +631,18 @@ describe('mining routes', () => {
 
       // No rig of the station is out any more: it changes next when the reactor has burned its
       // water, at 2 millionths of a unit per millisecond (P4-03, rate of P7-12). The burn is quiet
-      // (roadmap item P3-08), but the instant lies beyond the wake look-ahead (`wakeWindowEnd`),
-      // so a read names that instant as its next change and the station's wake waits for it.
+      // (roadmap item P3-08) and writes the warning of the dry water (P4-07), so a read names that
+      // instant as its next change and the one wake row waits for it, none for the recalled rig.
       const afterRecall = await app.inject({
         method: 'GET',
         url: '/v1/station',
         headers: { cookie: cookiePair },
       })
+      const dryAt = await reactorDryAt()
       expect(afterRecall.json<StationSnapshotResponse>().next_change_at).toBe(
-        new Date(await reactorDryAt()).toISOString(),
+        new Date(dryAt).toISOString(),
       )
-      expect(await selectWakeDueTimes()).toEqual([await reactorDryAt()])
+      expect(await selectWakeDueTimes()).toEqual([dryAt])
       expect(await countOldMiningEvents()).toBe(0)
 
       const restartResponse = await app.inject({

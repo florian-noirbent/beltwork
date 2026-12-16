@@ -114,6 +114,10 @@ async function wakeDueAt(stationId: string): Promise<Date[]> {
   return result.rows.map((row) => row.due_at)
 }
 
+/**
+ * The journal of the station without the constraint entries of roadmap item `P4-07`: the funds of
+ * these tests take the station over its storage capacity, which is not what they are about.
+ */
 async function journal(stationId: string) {
   const result = await pool.query<{
     event_type: string
@@ -124,6 +128,7 @@ async function journal(stationId: string) {
     `select event_type, description, occurred_at, metadata_json
      from player_journal_entries
      where player_id = (select player_id from stations where id = $1)
+       and event_type not like 'station.constraint.%'
      order by occurred_at, id`,
     [stationId],
   )

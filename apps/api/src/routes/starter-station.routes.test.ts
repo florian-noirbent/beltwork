@@ -176,9 +176,8 @@ describe('starter station', () => {
       const startingWater = waterOf(pilot.station)
 
       // The snapshot of the first read, at the creation instant, names the dry instant as its next
-      // change. The burn is quiet (roadmap item P3-08): nothing outside the station sees the
-      // reactor run dry and it writes no journal entry. The instant lies beyond the wake
-      // look-ahead (`wakeWindowEnd`), so the station's wake row waits for it.
+      // change. The burn is quiet (roadmap item P3-08), but the reactor that runs dry writes the
+      // warning of the dry water (P4-07), so the station's wake row waits for that instant.
       const dryAt = new Date(TEST_CLOCK_START.getTime() + (startingWater / waterPerSec) * 1000)
       expect(pilot.station.next_change_at).toBe(dryAt.toISOString())
       const wakes = await db

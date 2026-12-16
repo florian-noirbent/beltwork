@@ -51,6 +51,7 @@ function station(
     walletCredits: 0,
     transitCredits: 0,
     consumptionRemainders: new Map(),
+    conditions: [],
   }
 }
 
@@ -219,7 +220,8 @@ describe('nextWakeAt', () => {
     // Storage at level 1 holds 60 m3. 74 990 metals and 10 water take 2 000 cm3 more: a reactor
     // and life support burn 0.08 water per second, so the station holds less than nine whole
     // water, and fits, 12.501 s later, and the batch of two cycles that `storage_full` blocked
-    // starts then. The water runs dry at 08:02:05, during the batch.
+    // starts then. The water runs dry at 08:02:05, during the batch, and the warning of the dry
+    // water (roadmap item `P4-07`) is the first entry, before the batch finishes.
     const overFull = station(
       [
         stationBuilding('fusion_reactor', 1),
@@ -239,12 +241,14 @@ describe('nextWakeAt', () => {
     const fits = simulateStation(overFull, START, fitsAt, rules)
     expect(fits.state.buildings[1]?.job?.status).toBe('running')
     expect(fits.journal).toEqual([])
-    expect(wakes(overFull)).toEqual([fitsAt + 2 * MINUTE_MS, fitsAt + 2 * MINUTE_MS])
+    const dryAt = START + 125_000
+    expect(wakes(overFull)).toEqual([dryAt, dryAt])
   })
 
-  it('skips the dry instant of the burn, which writes no journal entry', () => {
+  it('wakes at the dry instant of the burn, which writes the warning of the dry resource', () => {
     // A reactor and life support burn 100 water dry at 08:20:50 (ADR-0007, example 2), and
-    // nothing changes after it.
+    // nothing changes after it. Until roadmap item `P4-07` the dry instant wrote no entry and was
+    // no wake instant.
     const burning = station(
       [
         stationBuilding('fusion_reactor', 1),
@@ -253,8 +257,12 @@ describe('nextWakeAt', () => {
       ],
       { water: 100 },
     )
-    expect(nextChangeAt(burning, rules)).toBe(START + 1_250_000)
-    expect(wakes(burning)).toEqual([null, null])
+    const dryAt = START + 1_250_000
+    expect(nextChangeAt(burning, rules)).toBe(dryAt)
+    expect(wakes(burning)).toEqual([dryAt, dryAt])
+    const dry = simulateStation(burning, START, dryAt, rules)
+    expect(dry.journal).toEqual([{ kind: 'resource_dry', occurredAt: dryAt, resourceKey: 'water' }])
+    expect(wakes(dry.state)).toEqual([null, null])
   })
 
   describe('with terms of a test', () => {

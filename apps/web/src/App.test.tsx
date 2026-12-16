@@ -1,8 +1,9 @@
 import { apiRoutes } from '@beltwork/contracts'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { BrowserRouter } from 'react-router-dom'
 import { beforeEach, vi } from 'vitest'
 import App from './App'
+import { buildWalletEntriesResponse, buildWalletResponse } from './test/fixtures/walletResponses'
 import {
   buildAuthenticatedSession,
   buildBuildableBuilding,
@@ -151,6 +152,18 @@ describe('Login page', () => {
       )
     }
 
+    if (pathname.endsWith('/v1/wallet') && method === 'GET') {
+      return routeResponse(
+        apiRoutes.wallet.getWallet,
+        200,
+        buildWalletResponse({ balance_credits: 4_250, in_transit_credits: 120 }),
+      )
+    }
+
+    if (pathname.endsWith('/v1/wallet/entries') && method === 'GET') {
+      return routeResponse(apiRoutes.wallet.listEntries, 200, buildWalletEntriesResponse())
+    }
+
     if (pathname.endsWith('/v1/station/buildings') && method === 'POST') {
       return routeResponse(
         apiRoutes.station.createBuilding,
@@ -293,6 +306,16 @@ describe('Login page', () => {
     renderAppAt('/account')
 
     expect(await screen.findByRole('heading', { name: /account settings/i })).toBeInTheDocument()
+  })
+
+  it('shows the credits in the shell header, and the ledger on the account page', async () => {
+    sessionExists = true
+    renderAppAt('/account')
+
+    const credits = await screen.findByRole('region', { name: 'Credits' })
+    expect(await within(credits).findByText('4,250 cr')).toBeInTheDocument()
+    expect(credits).toHaveTextContent('In transit 120 cr')
+    expect(await screen.findByText('Starting grant')).toBeInTheDocument()
   })
 
   it('redirects map to login without session', async () => {

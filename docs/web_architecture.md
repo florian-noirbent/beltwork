@@ -42,8 +42,8 @@ App root:
 
 - `api/`: the HTTP client driven by the route contracts (`contractClient.ts`) and its error
   classes (`errors.ts`), shared by every feature (section 7.4)
-- `features/`: domain-facing modules (auth, catalog, station, journal and market API, context and
-  state)
+- `features/`: domain-facing modules (auth, catalog, station, journal, market, wallet and
+  leaderboard API, context and state)
 - `hooks/`: state orchestration hooks (session and station state)
 - `pages/`: route-level screens and page-scoped submodules
 - `components/`: shared UI (`StationLayout`, `MiningOperationCard`)
@@ -64,7 +64,8 @@ without exporting a component, such as the renderer registries (`entityRenderers
 
 This app uses three practical levels of components:
 
-- Route/page components: `LoginPage`, `StationPage`, `JournalPage`, `MapPage`, `AccountPage`
+- Route/page components: `LoginPage`, `StationPage`, `JournalPage`, `MapPage`, `AccountPage`,
+  `LeaderboardPage`
 - Layout components: `StationLayout`
 - Feature/presentational components: map panels, station panels, building panel variants
 
@@ -84,6 +85,8 @@ The app uses React Context for app-wide state sharing:
 
 - `AuthSessionProvider` wraps the whole app
 - `StationProvider` wraps authenticated routes
+- `WalletProvider` wraps the authenticated shell inside `StationProvider` and holds the player's
+  balances (section 7.7)
 - `JournalNotificationsProvider` wraps the authenticated shell and reacts to refresh-driven journal updates
 - `CatalogProvider` wraps the authenticated pages inside `StationLayout`, and renders them only
   once the game catalog is loaded (section 7.5)
@@ -119,13 +122,15 @@ graph TD
     E --> F{hasSession}
     F -->|false| G[/login -> LoginPage/]
     F -->|true| H[StationProvider]
-    H --> I[JournalNotificationsProvider]
+    H --> W[WalletProvider]
+    W --> I[JournalNotificationsProvider]
     I --> J[StationLayout]
     J --> O[CatalogProvider]
     O --> K["/station/* -> StationPage"]
     O --> L["/journal -> JournalPage"]
     O --> M["/map -> MapPage"]
     O --> P["/market -> MarketPage"]
+    O --> Q["/leaderboard -> LeaderboardPage"]
     O --> N["/account -> AccountPage"]
 ```
 
@@ -134,6 +139,8 @@ uses the same authenticated shell but fetches its own page-local history data. S
 completion banners are driven separately by journal polling after successful refreshes.
 `CatalogProvider` sits inside `StationLayout`, so the shell (navigation, logout, banners) shows
 at once and the catalog loads in parallel with the station; only the page waits for it.
+`WalletProvider` sits inside `StationProvider`, because it loads the balances again each time the
+station's refresh revision rises (`snapshotRefreshRevision`, section 7.7).
 
 ## 6. Route Architecture and Responsibilities
 
@@ -171,13 +178,28 @@ This intentionally rejects old nested sections like dashboard/factories/building
 `hub` names the hub whose commodities and trip builder are open (`/market?hub=<id>`), so a link
 from elsewhere, such as a hub on the map, can open the builder of that hub. Without it, or with an
 id no hub has, the page opens the first hub. Choosing a hub in the list writes it to the URL.
+The query parameter `sell` names a resource to sell (`/market?sell=<resourceId>`), which the
+"Sell" shortcut of the storage panel opens (section 11.2): without `hub`, the page opens the hub
+that bids the most for the resource among those that buy it now, and the trip builder starts with
+a sale line of it (section 7.6). The page then writes that hub to the URL (`hub`, replacing the
+history entry), so the hub and the trip being built stay when a later poll, or the player's own
+sale, moves the highest bid to another hub. When no hub buys the resource now, the first hub is
+opened and written. With a Trade Dock, the trip section of a hub that does not buy the resource
+now says so. Choosing a hub in the list drops `sell`.
 
-### 6.5 Authenticated Shell
+### 6.5 Leaderboard Route Surface
+
+`/leaderboard` renders `LeaderboardPage` under the authenticated shell (section 9.7). It takes no
+query parameter.
+
+### 6.6 Authenticated Shell
 
 `StationLayout` provides:
 
-- Sidebar navigation: `/station`, `/journal`, `/map`, `/market`, `/account`
+- Sidebar navigation: `/station`, `/journal`, `/map`, `/market`, `/leaderboard`, `/account`
 - Commander/account summary
+- The player's credits and credits in transit (`WalletBalance`, section 10), with a link to the
+  ledger on the account page
 - Real refresh button that reloads the station snapshot, then the map snapshot, and updates the
   shell timestamp on success
 - Shell-wide completion banner overlay for newly detected journal events
@@ -216,6 +238,9 @@ Files:
 - `stationContext.ts`: context object and `StationContextValue` type
 - `StationProvider.tsx`: context provider for station/map state
 - `useStation.ts`: context access hook
+- `tradeDock.ts`: `hasBuiltTradeDock(buildings)`, whether the station has a Trade Dock at level 1
+  or more, which it needs to trade (decision D22); the storage panel shows its "Sell" shortcut
+  only then (section 11.2)
 - `iconPaths.ts`: icon path conventions: the folder of each icon family under
   `/assets/icons` (`getIconPath(family, iconId)`), the fallback icon of each family, and the
   asteroid and station icons, which are not in the catalog
@@ -389,13 +414,15 @@ nobody (ADR-0009, section 3).
 Files:
 
 - `marketModels.ts`: the view models of the page (`MarketHub`, `MarketCommodity`,
-  `MarketTradeDock`, `MarketTrip`, `MarketWallet`, `MarketSnapshot`) and their mapping from
-  `GET /v1/hubs`, `GET /v1/trade/trips` and `GET /v1/wallet`. A commodity keeps its pricing
+  `MarketTradeDock`, `MarketTrip`, `MarketSnapshot`) and their mapping from `GET /v1/hubs` and
+  `GET /v1/trade/trips`; the snapshot holds the `Wallet` of `features/wallet` (section 7.7). A
+  `MarketTrip` goes to a hub (`hubId`) or to the cycler (`destination: 'cycler'`, `hubId: null`).
+  A commodity keeps its pricing
   parameters in the shape of the domain's hub pricing (`HubCommodityParameters`).
 - `api.ts`: the calls through `callRoute` (section 7.4). `fetchMarketSnapshot()` loads the hubs
-  with the Trade Dock, the trips and the wallet in parallel; a player without a station has no
-  trip (`404 station_not_found`) and one created before the ledger no wallet
-  (`404 wallet_not_found`). `fetchPriceHistory`, `requestQuote` and `commitTrip` call the price
+  with the Trade Dock, the trips and the wallet (`fetchWallet` of `features/wallet`) in parallel;
+  a player without a station has no trip (`404 station_not_found`) and one created before the
+  ledger no wallet (`404 wallet_not_found`). `fetchPriceHistory`, `requestQuote` and `commitTrip` call the price
   history, the quote and the commit; `commitTrip` sends the idempotency key of the confirmation.
 - `useMarketFeed.ts`: the hook that polls the snapshot (decision D12: polling behind one hook, so
   the transport can change). It loads at once and every `MARKET_FEED_POLL_MS` (10 seconds) while
@@ -425,10 +452,60 @@ Files:
   and the tolerance.
 - `tradeErrors.ts`: reads the `details` of `409 price_moved` and `409 hub_stock_limit` from the
   `body` of an `ApiRequestError` with the schemas of `@beltwork/contracts`.
+- `sellShortcut.ts`: the "Sell" shortcut of the storage panel (roadmap item `P7-05`).
+  `marketSellPath` builds `/market?sell=<resourceId>` (`MARKET_SELL_PARAM`), `hubForSale` picks the
+  hub with the highest bid among those that buy the resource now (the first on a tie), and
+  `saleShortcutTripBuilderState` is the first state of the trip builder with one sale line, built
+  with the builder's own reducer. The line's quantity is `saleShortcutQuantity`: the least of what
+  the station holds, the `cargo_units` of one leg and what the hub buys before its stock is full.
+  No line is added without a Trade Dock or at a hub that does not buy the resource.
 
 The tolerance starts at the catalog's `defaultPriceTolerancePermille` (one percent in the game
 config), above zero so that a small trade by another player between the estimate and the commit
 does not send the player back to the confirmation step. The player can change it in the builder.
+
+## 7.7 Wallet Feature (`features/wallet`)
+
+The player's credits (roadmap item `P7-05`, ADR-0008). Credits pay for hub trades only: no
+building or upgrade costs credits (decision D8), so the station's construction panels never show
+them. A guest has a wallet like any other player.
+
+Files:
+
+- `walletModels.ts`: the view models `Wallet` (balance and credits in transit) and
+  `WalletEntryRow` (one ledger entry) and their mapping from `GET /v1/wallet` and
+  `GET /v1/wallet/entries`, and the labels of the entry kinds (`ledgerEntryKindLabel`) and of the
+  two accounts (`walletAccountLabel`).
+- `creditsFormat.ts`: `formatCredits`, the text of an amount of whole credits (`12,345 cr`), which
+  the shell header, the ledger list and the market page share.
+- `api.ts`: `fetchWallet` and `fetchWalletEntries(cursor)` through `callRoute` (section 7.4). Both
+  give `null` for a player created before the ledger (`404 wallet_not_found`).
+- `walletContext.ts`, `WalletProvider.tsx`, `useWallet.ts`: the balances of the shell. The
+  provider loads them at once and again each time `snapshotRefreshRevision` of `useStation`
+  changes: after a station command, after the shell's refresh button, and at the station's next
+  change (`next_change_at`, section 8.2). The arrival of a trade trip at its hub is a term of
+  `next_change_at`, and `GET /v1/wallet` settles the station first, so the header shows the
+  released credits at the arrival without a full reload. `refresh()` loads them now; the market
+  page calls it after a commit. A failed load keeps the last balances; a first load that fails
+  gives the `error` status.
+- `useWalletEntries.ts`: the ledger entries, newest first, a page at a time (`loadMore`). It loads
+  the first page again when its `reloadKey` changes and on `reload()`, which drops the later pages
+  loaded; the account page passes the balances as the key, so an entry written by an arrival shows
+  at the top. `loadMore` does nothing while the first page is loading again, since a page that
+  follows the old first page would leave a gap under the new one.
+
+## 7.8 Leaderboard Feature (`features/leaderboard`)
+
+The data of the leaderboard page (`/leaderboard`, section 9.7), the net worth leaderboard of
+ADR-0012. It is not the participation leaderboard of a delivery contract (ADR-0011, section 9),
+which `GET /v1/contracts/:contractId/leaderboard` serves.
+
+- `api.ts`: `fetchLeaderboard()` calls `GET /v1/leaderboard` through `callRoute` (section 7.4) and
+  returns the parsed body, which the page uses as it is.
+- `useLeaderboard.ts`: loads the board when the page mounts and again on `reload()`, and drops a
+  response that arrives after a newer request or after the page unmounted. Its state is `loading`,
+  `error` or `ready` with the board. It does not poll: the API keeps one board for
+  `LEADERBOARD_CACHE_SECONDS`, so a poll would mostly fetch the same board again.
 
 ## 8. Hooks Layer (Role of `hooks/`)
 
@@ -481,9 +558,9 @@ Important behavior:
 - Due-event refresh: the station snapshot carries `nextChangeAt` (`next_change_at` of the API),
   the instant at which the station next changes without a command: the end of a running factory
   cycle, the finish of a construction or an upgrade, the end of a mining phase, the arrival or the
-  return of a trade trip, or an instant of the water burn. One effect schedules one timeout for it
-  and then reloads the station snapshot. The hook does not scan the buildings and mining operations
-  for finish times: the API computes the instant with the simulation (`nextChangeAt` of the
+  return of a trade trip, an instant of the water burn, or the end of the hold of a journal
+  condition record (`P4-07`). One effect schedules one timeout for it and then reloads the
+  station snapshot. The hook does not scan the buildings and mining operations for finish times: the API computes the instant with the simulation (`nextChangeAt` of the
   domain), so a change the client does not know about, such as the instant water runs dry, is
   covered too. The refresh instant is the next change of the state and not the later instant of the
   station's wake event (ADR-0003, section 3): an open panel would otherwise show a stale inventory
@@ -527,6 +604,11 @@ Account settings UI:
 - Reads and writes settings form via auth context setters
 - Submits settings via `saveSettings`
 - Handles Google linking via `linkCurrentAccountWithGoogle`
+- `pages/account/WalletLedger.tsx`: the wallet section, with the balances of `useWallet` and the
+  ledger entries of `useWalletEntries` (section 7.7), each with its kind, its account (wallet or
+  in transit), its signed amount and its time, a button that loads older entries, and its loading,
+  empty, no-wallet and error states, the last with a retry (`pages/account/ledgerFormat.ts`
+  formats the amounts and times)
 
 ## 9.3 `MapPage`
 
@@ -618,8 +700,28 @@ Market screen responsibilities (`pages/MarketPage.tsx` and `pages/market/`):
   is disabled while every freighter is away, a leg carries too much or a line does not fit. Every
   price is labelled as an estimate until the trip is confirmed
 - `TripList`: the player's trips, newest first, with live countdowns to the arrival and the return
-  (`useNowMs`) and the prices the commit fixed
-- After a commit it refreshes the feed and the station snapshot, whose inventory the trip changed
+  (`useNowMs`) and the prices the commit fixed. A delivery trip to the Aldrin Cycler is listed too,
+  because it takes a freighter, with `Delivered` lines and no commission
+- With `?sell=<resourceId>` it opens the hub of `hubForSale`, writes it to the URL (section 6.4)
+  and gives `HubMarket` the resource, whose trip builder then starts with a sale line of it
+  (section 7.6). The line's quantity comes from the inventory, so the page shows its loading state
+  until the first station snapshot has answered (or failed)
+- After a commit it refreshes the feed, the station snapshot, whose inventory the trip changed,
+  and the shell's wallet (`useWallet().refresh`)
+
+## 9.7 `LeaderboardPage`
+
+Leaderboard screen responsibilities (`pages/LeaderboardPage.tsx`):
+
+- Reads its data from `useLeaderboard` (section 7.8) and shows a loading state, a failure with a
+  refresh button, and an empty state when no station is on the board
+- The ranking: the top of the board, each row with its rank, display name and net worth, the
+  player's own row marked (`aria-current`) and named "(you)"; when the player's row is below the
+  top, it follows the top after a gap. Players with the same net worth show the same rank
+- "Your net worth": the player's rank and the four parts of their net worth (credits, inventory,
+  goods on freighters, buildings), shown when the player is on the board
+- A note that values are base values, not hub prices, and that a station counts as it stood at its
+  last update, so recent factory output can take a while to show (ADR-0012, section 4)
 
 ## 10. Components Layer (Role of `components/`)
 
@@ -629,7 +731,12 @@ Market screen responsibilities (`pages/MarketPage.tsx` and `pages/market/`):
 - Shared nav and profile summary
 - Shared disconnect and real refresh controls
 - Shared completion banner overlay that remains visible while navigating authenticated pages
-- The station status bar above every authenticated page
+- The player's credits (`WalletBalance`) and the station status bar above every authenticated page
+
+`components/station/WalletBalance.tsx` (roadmap item `P7-05`) shows the `wallet` of `useWallet`
+(section 7.7): the balance the player can spend and the credits in transit, with a link to the
+account page, which lists the ledger entries. It shows a loading state, an error state when the
+first load failed, and "No wallet" for a player created before the ledger.
 
 `components/station/StationStatusBar.tsx` (roadmap item `P4-06`) shows the `stationStatus` of
 `useStationState`, the `status` of the last station snapshot, which `features/station/snapshotMapping.ts`
@@ -789,6 +896,22 @@ countdown that advances every second (`useNowMs`); a resource that is not dry an
 `lasts longer than the game can count`. The effect of the next level shows in the panel's
 construction section, which the section above describes.
 
+### Trade panels
+
+The Trade Dock panel (`TradeDockPanel`, roadmap item `P7-05`) reads `useMarketFeed` (section 7.6),
+so it polls while it is open and the page is visible. It shows the figures the API gives for the
+station's Trade Dock (`trade_dock` of `GET /v1/hubs`): the freighters away against
+`max_active_freighters`, the `cargo_units` of one leg and the commission rate on sales; then the
+station's trips with their countdowns, with the `TripList` of the market page (delivery trips to
+the Aldrin Cycler included, since each one takes a freighter and counts among those away), and a
+link to the market. A Trade Dock under construction (`trade_dock` is `null`) does not trade yet, which the
+panel says. It has loading and error states with a retry.
+
+The storage panel gives each resource of the inventory a "Sell" link to `marketSellPath` when the
+station has a built Trade Dock (`hasBuiltTradeDock` of `features/station/tradeDock.ts`: a Trade
+Dock at level 1 or more, as the API counts it). Without one, a Trade Dock being required to trade
+(decision D22), it shows no link and says that selling needs a Trade Dock.
+
 ## 11.3 Factory Panel
 
 The refinery and the assembler share one panel, `FactoryPanel` in `pages/station/panels/factory/`.
@@ -892,6 +1015,7 @@ Defined in `pages/station/render/stationScene.ts`:
 
 - Auth state ownership: `useSessionProfileState` (wrapped by `AuthSessionProvider`)
 - Gameplay read-model ownership: `useStationState` (wrapped by `StationProvider`)
+- Credits ownership: `WalletProvider` (balances) and `useWalletEntries` (ledger pages)
 - Route ownership: `App.tsx`
 - Shell/layout ownership: `StationLayout`
 - Screen interaction ownership: page components (`MapPage`, `StationHomePage`, `JournalPage`)
@@ -941,6 +1065,9 @@ Typed test doubles live in `src/test/fixtures/`:
 - `catalog.ts` (`buildTestCatalog()`) and `CatalogTestProvider.tsx` give components that call
   `useCatalog` a ready catalog built from that fixture (section 7.5). Every test that renders a
   page or panel under `CatalogProvider` in the app wraps it in `CatalogTestProvider`.
+- `walletResponses.ts` builds the bodies of the wallet routes, and `walletContext.ts`
+  (`buildWalletContextValue(overrides)`) a loaded `WalletContextValue` with a `refresh` spy, for
+  the pages that read `useWallet` without `WalletProvider`.
 - `marketResponses.ts` builds the bodies of the market routes with the builders of
   `apiResponses.ts`; `buildPricedHubCommodity` prices a commodity with the domain, as the API
   does. `marketApi.ts` (`stubMarketApi(handlers)`) stubs `fetch` with every route of the market

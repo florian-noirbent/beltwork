@@ -38,7 +38,19 @@ export interface JournalEventTypeDefinition {
  *   deliveries moved to the wallet.
  * - `station.contract.delivery.returned.v1`: a freighter came home empty from the cycler.
  * - `station.factory.batch.finished.v1`: a factory job in batch mode ran its last cycle.
- * - `station.factory.blocked.v1`: a factory job became blocked, or its blocked reason changed.
+ * - `station.factory.blocked.v1`: a factory job became blocked, or its blocked reason changed (a
+ *   `warning`), and the summary of the waits of a job that blocked again and again, once it has
+ *   not waited for the hold of the domain's `STATION_CONDITION_HOLD_MS` (an `info` entry).
+ * - `station.constraint.slowdown.v1`: the station began to run its factories below full speed (a
+ *   `warning`), and its factories are no longer slowed down (an `info` entry).
+ * - `station.constraint.over_capacity.v1`: storage went over capacity (a `warning`), and it is
+ *   back within it (an `info` entry).
+ * - `station.constraint.supply.v1`: a resource that the station burns, such as water, ran out (a
+ *   `warning`), and it is back (an `info` entry).
+ *
+ * A constraint or a factory block that comes back within the hold writes no new entry, so a
+ * condition that comes and goes with the cycles is summarised, not listed cycle by cycle (roadmap
+ * item `P4-07`).
  */
 export const JOURNAL_EVENT_TYPE_REGISTRY = {
   'station.building.construction.completed.v1': { label: 'Construction' },
@@ -53,6 +65,9 @@ export const JOURNAL_EVENT_TYPE_REGISTRY = {
   'station.contract.delivery.returned.v1': { label: 'Delivery return' },
   'station.factory.batch.finished.v1': { label: 'Batch finished' },
   'station.factory.blocked.v1': { label: 'Factory blocked' },
+  'station.constraint.slowdown.v1': { label: 'Slowdown' },
+  'station.constraint.over_capacity.v1': { label: 'Over capacity' },
+  'station.constraint.supply.v1': { label: 'Supply' },
 } as const satisfies Readonly<Record<string, JournalEventTypeDefinition>>
 
 /** An event type of the journal registry. */

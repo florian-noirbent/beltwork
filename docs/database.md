@@ -60,6 +60,8 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0021_hub_trades_retune.sql`            | Adds the partial index `hub_trades_hub_resource_retune_idx` on `hub_trades (hub_id, resource_id, occurred_at, id)` where `kind = 'retune'`, with which the price history and the 24-hour market statistics find the first `retune` of a commodity (roadmap item `P6-08`). No wipe is needed.                                                                                                                                                                                                                                                                                            |
 | `0022_contract_weeks.sql`               | Creates `contract_weeks`, `contracts`, `contract_contributions` and `player_connection_days`, and adds `players.last_seen_at` ([ADR-0011](adr/0011-delivery-contracts.md); roadmap item `P6-16`). Existing players start with no last connection and no connection day: their next authenticated request records them. No wipe is needed: the next run of the world bootstrap creates the contract accounts and the current week.                                                                                                                                                       |
 | `0023_delivery_trips.sql`               | Delivery trips to the Aldrin Cycler join the trip tables ([ADR-0011](adr/0011-delivery-contracts.md), section 7; roadmap item `P6-17`): adds `deliver` to `trade_side`, makes `trade_trips.hub_id` nullable, adds `trade_trips.contract_week_id`, `meet_x` and `meet_y` with the checks `trade_trips_destination_chk` and `trade_trips_meeting_point_chk`, relaxes `trade_trips_legs_chk` for trips to the cycler, and adds `trade_trip_lines.contract_id` with the check `trade_trip_lines_contract_chk`. Existing trips go to a hub and keep their rows unchanged. No wipe is needed. |
+| `0024_delivery_line_contract_week.sql`  | Adds `trade_trip_lines.contract_week_id` with the check `trade_trip_lines_contract_week_chk` and the unique indexes `trade_trips_id_contract_week_unique_idx` and `contracts_id_contract_week_unique_idx`, and replaces the foreign key of `trade_trip_lines.contract_id` with the composite foreign keys `trade_trip_lines_trip_week_fk` and `trade_trip_lines_contract_week_fk`, so that a delivery line's contract belongs to its trip's contract week (roadmap item `P6-18`). An existing delivery line takes the week of its trip. No wipe is needed.                              |
+| `0025_station_conditions.sql`           | Creates `station_condition_kind` and `station_conditions` (section `station_conditions`; roadmap item `P4-07`), and opens a record for every factory job already `blocked`, dated at the earlier of its `updated_at` and the station's `last_simulated_at`, so the job is not warned about twice. A station already throttled, over capacity or dry writes its warning at the next instant that its settle runs. No wipe is needed.                                                                                                                                                     |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -78,7 +80,8 @@ these:
   or a commodity that left the config), and the history and the ledger that reference them stay
   whole.
 - `contracts.contract_week_id`, `contract_contributions.contract_id`,
-  `trade_trips.contract_week_id` and `trade_trip_lines.contract_id` have no `ON DELETE` action:
+  `trade_trips.contract_week_id` and `trade_trip_lines (contract_id, contract_week_id)` have no
+  `ON DELETE` action:
   contract weeks, contracts and contributions are never deleted, so the leaderboard of every
   past week stays readable (ADR-0011, section 8).
 - `contract_contributions.player_id` is `ON DELETE SET NULL`: a deleted player's contributions stay,
@@ -222,7 +225,8 @@ The kind of a ledger entry (ADR-0008, section 4), the values of `LEDGER_ENTRY_KI
   (`P6-17`)
 
 The station repository posts `contract_reward` when it inserts a delivery trip that a commit added
-(`P6-17`); no route commits one before `P6-18`.
+(`P6-17`). The delivery commit of `POST /v1/trade/trips` with the destination `cycler` (`P6-18`)
+adds one.
 
 ### `hub_trade_kind`
 
@@ -282,6 +286,18 @@ Why a factory job cannot start its next cycle (ADR-0006, section 5), the values 
 
 - `storage_full`: the station's storage is over capacity (ADR-0007, section 8)
 - `missing_inputs`: the inventory lacks at least one input of one cycle
+
+### `station_condition_kind`
+
+The kind of a station condition record (`station_conditions.kind`, roadmap item `P4-07`), the
+values of `STATION_CONDITION_KINDS` in `@beltwork/domain`, in its order;
+`apps/api/src/infra/station.repository.test.ts` checks that they match.
+
+- `station_throttled`: the station efficiency factor is below full speed while a factory job is
+  not completed
+- `storage_over_capacity`: the inventory needs more room than the storage capacity
+- `resource_dry`: a resource that a built building burns has run out
+- `factory_blocked`: a factory job is blocked
 
 ### `journal_importance`
 
@@ -617,6 +633,41 @@ The repository also refuses to load a job whose building is not one of the stati
 | `created_at`            | `timestamptz`                    | Creation timestamp: the instant the station was settled to when the job was first stored in the row.                                                                                                                                             |
 | `updated_at`            | `timestamptz`                    | Last update timestamp: the instant the station was settled to when the row was last written.                                                                                                                                                     |
 
+### `station_conditions`
+
+Purpose: the condition records of a station (roadmap item `P4-07`), which the journal uses to
+write one `warning` entry when a condition begins and one `info` entry once it has stayed cleared
+for the hold (`STATION_CONDITION_HOLD_MS` of `@beltwork/domain`, 30 minutes), instead of one entry
+per transition. The station repository loads the rows as `StationState.conditions`, in key order,
+and when the records changed it deletes the rows of the station and inserts the new ones. A record
+is deleted when its hold ends, and with its station or with the building that it names.
+
+Key constraints:
+
+- Primary key: `id`
+- Foreign keys: `station_id -> stations.id`, `building_id -> station_buildings.id`
+- `station_conditions_subject_unique`: one record per subject, unique
+  `(station_id, kind, building_id, blueprint_key, blocked_reason, resource_key)` with
+  `NULLS NOT DISTINCT`
+- `station_conditions_subject_chk`: a `factory_blocked` record has a building, a blueprint and a
+  reason and no resource, a `resource_dry` record has a resource and nothing else, and the other
+  kinds have none of them
+- `station_conditions_occurrences_chk`: `occurrences >= 1`
+- `station_conditions_cleared_chk`: `cleared_at` is `null` or not before `opened_at`
+
+| Column           | Type                             | Description                                                                                                 |
+| ---------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `id`             | `uuid`                           | Record row id. The domain record has no id: the save writes new rows.                                       |
+| `station_id`     | `uuid`                           | Owning station id.                                                                                          |
+| `kind`           | `station_condition_kind`         | What the condition is.                                                                                      |
+| `building_id`    | `uuid \| null`                   | Building of a blocked job; `null` for the other kinds.                                                      |
+| `blueprint_key`  | `text \| null`                   | Blueprint id in `blueprints.json` of a blocked job; `null` for the other kinds.                             |
+| `blocked_reason` | `factory_blocked_reason \| null` | Why the job is blocked; `null` for the other kinds.                                                         |
+| `resource_key`   | `text \| null`                   | Resource id in `resources.json` that ran dry; `null` for the other kinds.                                   |
+| `opened_at`      | `timestamptz`                    | Instant the condition began, when its warning was written.                                                  |
+| `cleared_at`     | `timestamptz \| null`            | Instant the condition last cleared; `null` while it holds. The record closes at this instant plus the hold. |
+| `occurrences`    | `integer`                        | Times the condition began since the record opened: 1, plus one for each return within the hold.             |
+
 ### `domain_events`
 
 Purpose: transient internal scheduler records for deferred domain-event processing. This table is
@@ -655,8 +706,11 @@ Current runtime behavior:
 - Each station has at most one wake row (`station.wake.v1`), due at its wake instant
   (`nextWakeAt`, ADR-0003, section 3): the first instant at which the station changes without a
   command in a way that someone outside it may see, such as the finish of an upgrade, the end of a
-  mining phase, the arrival or the return of a trade trip, a factory batch that finishes or a job
-  that becomes blocked. A factory cycle end that only adds outputs, the instant the water runs dry
+  mining phase, the arrival or the return of a trade trip, a factory batch that finishes, or a
+  change that writes a journal entry of a watched condition (`P4-07`): a job that becomes blocked,
+  a throttle, storage over capacity or a burned resource that runs dry when it begins, and the
+  summary of a condition record that closes. A factory cycle end that only adds outputs, a
+  condition that comes back within its 30-minute hold, the close of a record that writes no entry
   and the instant burning brings the station back within its storage capacity are skipped. When
   nothing of that kind happens within the wake look-ahead (six to twelve hours), the row is due at
   the first change after it. Every
@@ -777,8 +831,8 @@ Current runtime behavior:
 - The world bootstrap inserts the treasury when it is missing, the `hub` account of each hub
   with the hub, and the `contract` account of each issuing hub of `gameconfig/contracts.json` after
   the hubs. The station repository posts the `contract_reward` of a delivery trip that a commit
-  added from the contract account of each contract's issuer (`Ledger.findContractAccountIds`);
-  the delivery commit of roadmap item `P6-18` is the first to add one.
+  added from the contract account of each contract's issuer (`Ledger.findContractAccountIds`).
+  The delivery commit of roadmap item `P6-18` adds those trips.
 - `createStationForPlayer` opens a player's `wallet` and `transit` rows at zero, in the
   transaction that creates the station, and posts the starting grant into the wallet.
 - Only `DrizzleLedger.post` (`apps/api/src/infra/ledger.ts`) changes a balance, in the
@@ -961,7 +1015,7 @@ back. The destination is a hub ([ADR-0009](adr/0009-hub-markets.md), section 5),
 priced at commit, or the Aldrin Cycler of a contract week
 ([ADR-0011](adr/0011-delivery-contracts.md), section 7), with delivery lines and the meeting point.
 The rows are station-owned: the station lock covers them. The trip commit of roadmap item `P6-05`
-inserts the trips to hubs, and the delivery commit of `P6-18` will insert the trips to the cycler.
+inserts the trips to hubs, and the delivery commit of `P6-18` inserts the trips to the cycler.
 Everything but `phase` is fixed at commit. The station repository
 (`apps/api/src/infra/station.repository.ts`) loads every trip of the station that is not
 `completed`, with its lines, into the station aggregate, and its save writes `phase` when the
@@ -981,6 +1035,8 @@ Key constraints:
   the repository loads the active trips of a station
 - Index `trade_trips_station_launched_idx` on `(station_id, launched_at, id)`, by which
   `GET /v1/trade/trips` reads the latest completed trips of a station
+- Unique index `trade_trips_id_contract_week_unique_idx` on `(id, contract_week_id)`, the target of
+  `trade_trip_lines_trip_week_fk`
 - Check `trade_trips_destination_chk`: exactly one of `hub_id` and `contract_week_id` is set
 - Check `trade_trips_meeting_point_chk`: `meet_x` and `meet_y` are set exactly when
   `contract_week_id` is
@@ -1013,14 +1069,21 @@ commission of the sale lines, plus the rewards of the delivery lines, minus the 
 purchase lines, and zero if that is negative (ADR-0009, section 6, and ADR-0011, section 7). The
 goods of the purchase lines enter the inventory at `return_at`, above the storage capacity too
 (D7). The domain keeps the sale and purchase lines on trips to a hub and the delivery lines on
-trips to the cycler; the checks below do not compare a line with its trip. The rows never change
-after the commit.
+trips to the cycler. The database ties a delivery line to its trip: the line repeats its trip's
+contract week, and two composite foreign keys check that the trip has that week and that the
+contract belongs to it, so a trip to a hub carries no delivery line and a delivery line names no
+contract of another week. Nothing in the database keeps a sale or a purchase line off a trip to the
+cycler. The rows never change after the commit.
 
 Key constraints:
 
 - Primary key: `(trip_id, resource_id)`: a resource appears at most once in a trip
-- Foreign keys: `trip_id -> trade_trips.id` (`ON DELETE CASCADE`), `contract_id -> contracts.id`
-  (no `ON DELETE` action)
+- Foreign keys: `trip_id -> trade_trips.id` (`ON DELETE CASCADE`);
+  `trade_trip_lines_trip_week_fk`, `(trip_id, contract_week_id) -> trade_trips (id, contract_week_id)`
+  (`ON DELETE CASCADE`); and `trade_trip_lines_contract_week_fk`,
+  `(contract_id, contract_week_id) -> contracts (id, contract_week_id)` (no `ON DELETE` action).
+  Both composite keys are checked only on a delivery line: a sale or a purchase line has a null
+  `contract_week_id`, and a key with a null column is not checked (`MATCH SIMPLE`)
 - Check `trade_trip_lines_amounts_chk`: `quantity` from 1 to `9007199254740991`, `total_credits`
   from 0 to `9007199254740991`, and `commission_credits` from 0 to `total_credits`
 - Check `trade_trip_lines_purchase_commission_chk`: only a `sale` line has a commission
@@ -1028,6 +1091,8 @@ Key constraints:
   written as "`side` is `sale` or `purchase` exactly when `contract_id` is null", because
   `0023_delivery_trips` adds `deliver` in the transaction that adds the check, and PostgreSQL
   refuses a literal of an enum value added in the same transaction.
+- Check `trade_trip_lines_contract_week_chk`: `contract_week_id` is set exactly when `contract_id`
+  is
 
 | Column               | Type         | Description                                                                                                                                      |
 | -------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -1035,6 +1100,7 @@ Key constraints:
 | `resource_id`        | `text`       | The commodity, or the resource a contract asks for.                                                                                              |
 | `side`               | `trade_side` | `sale` or `purchase` on a trip to a hub, `deliver` on a trip to the cycler.                                                                      |
 | `contract_id`        | `uuid`       | The contract a `deliver` line delivered to; null for a sale or a purchase.                                                                       |
+| `contract_week_id`   | `uuid`       | The week of that contract, which is the week of the line's trip; null for a sale or a purchase.                                                  |
 | `quantity`           | `bigint`     | Whole units.                                                                                                                                     |
 | `total_credits`      | `bigint`     | Final proceeds of a sale or cost of a purchase, before commission, or the reward of a delivery (`quantity * reward_per_unit`), in whole credits. |
 | `commission_credits` | `bigint`     | Commission of a sale in whole credits; 0 for a purchase and a delivery.                                                                          |
@@ -1123,6 +1189,8 @@ Key constraints:
   action)
 - Unique index `contracts_week_hub_resource_unique_idx` on `(contract_week_id, hub_id, resource_id)`
 - Index `contracts_hub_resource_idx` on `(hub_id, resource_id)`, for the predecessor of a template
+- Unique index `contracts_id_contract_week_unique_idx` on `(id, contract_week_id)`, the target of
+  `trade_trip_lines_contract_week_fk`
 - Check `contracts_terms_chk`: `reward_per_unit` and `demand_units` at least 1, `budget_credits` at
   least `reward_per_unit`, `active_player_days` at least 1, and the amounts at most
   `9007199254740991`
@@ -1154,8 +1222,14 @@ Current runtime behavior:
   the two small exceptions of ADR-0011, section 6: a guest who registers later is then counted, and
   a connection of the last instant of Sunday can commit after a creation at the boundary. A
   template without a predecessor starts at its `seed_price_credits`. A change of the config alters no existing row.
-- Nothing changes `committed_units` or `filled_at` yet. The delivery commit of roadmap item `P6-18`
-  will, under the cycler lock of the contract's week.
+- Only the delivery commit (`commitDeliveryTripForPlayer`, roadmap item `P6-18`) changes
+  `committed_units` and `filled_at`, under the cycler lock of the contract's week, in the
+  transaction that writes the trip. `DrizzleContractRepository.recordDelivery` raises
+  `committed_units` with a condition on the value the commit read, and writes `filled_at`, the
+  commit time, in the commit that reaches the demand. Once a later week exists, no commit changes
+  a contract of the earlier week (`contract_closed`).
+- `GET /v1/contracts` and `GET /v1/contracts/:contractId/leaderboard` read the rows without a
+  lock.
 
 ### `contract_contributions`
 
@@ -1180,8 +1254,12 @@ Key constraints:
 
 Current runtime behavior:
 
-- Nothing writes a row yet: the delivery commit of roadmap item `P6-18` will, for its own player
-  only, under the cycler lock of the contract's week.
+- Only the delivery commit of roadmap item `P6-18` writes a row, for its own player only, under the
+  cycler lock of the contract's week: `DrizzleContractRepository.addContribution` inserts the row
+  or adds the units to it, and sets `reached_at` to the commit time. A guest's deliveries count
+  like anyone's.
+- `DrizzleContractRepository.findContribution` reads one player's row with its rank, for the
+  caller's contribution in `GET /v1/contracts`.
 - `DrizzleContractRepository.readLeaderboard` reads a page of a contract's board in the order of
   `rankContributions` of `@beltwork/domain`: more units first, then the earlier `reached_at`, then
   the player id, with the rows of deleted players last among equals.

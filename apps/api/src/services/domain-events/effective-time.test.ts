@@ -1,5 +1,5 @@
 import type { StationSnapshotResponse } from '@beltwork/contracts'
-import { asc, eq } from 'drizzle-orm'
+import { and, asc, eq, notLike } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { db } from '../../db/client.js'
 import {
@@ -116,6 +116,10 @@ async function selectLastSimulatedAt(stationId: string) {
   return station?.lastSimulatedAt
 }
 
+/**
+ * The journal of the station without the constraint entries of roadmap item `P4-07`, which the
+ * funds of these tests write by taking the station over its storage capacity.
+ */
 async function selectJournalTimeline(stationId: string) {
   return db
     .select({
@@ -123,7 +127,12 @@ async function selectJournalTimeline(stationId: string) {
       occurredAt: playerJournalEntries.occurredAt,
     })
     .from(playerJournalEntries)
-    .where(eq(playerJournalEntries.stationId, stationId))
+    .where(
+      and(
+        eq(playerJournalEntries.stationId, stationId),
+        notLike(playerJournalEntries.eventType, 'station.constraint.%'),
+      ),
+    )
     .orderBy(asc(playerJournalEntries.occurredAt))
 }
 
