@@ -85,6 +85,7 @@ export function useStationState() {
     worldBounds: defaultWorldBounds,
     stations: [],
     asteroids: [],
+    scanArea: null,
   })
   const [inventoryError, setInventoryError] = useState<string | null>(null)
   const [mapError, setMapError] = useState<string | null>(null)
@@ -403,7 +404,12 @@ export function useStationState() {
           return
         }
 
-        setMapSnapshot({ worldBounds: defaultWorldBounds, stations: [], asteroids: [] })
+        setMapSnapshot({
+          worldBounds: defaultWorldBounds,
+          stations: [],
+          asteroids: [],
+          scanArea: null,
+        })
         setSelectedElementRef(null)
         setMapError('unavailable')
       } finally {

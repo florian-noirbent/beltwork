@@ -131,6 +131,14 @@ export function toMapSnapshot(payload: MapSnapshotResponse): MapSnapshot {
       y: station.y,
     })),
     asteroids: payload.asteroids.map(toMapAsteroid),
+    scanArea:
+      payload.scan_area === null
+        ? null
+        : {
+            x: payload.scan_area.x,
+            y: payload.scan_area.y,
+            rangeUnits: payload.scan_area.range_units,
+          },
   }
 }
 
@@ -142,7 +150,13 @@ export function toMapSnapshot(payload: MapSnapshotResponse): MapSnapshot {
  */
 function toMapAsteroid(asteroid: MapAsteroidResponse): MapAsteroid {
   if (!asteroid.is_scanned) {
-    return { id: asteroid.id, x: asteroid.x, y: asteroid.y, isScanned: false }
+    return {
+      id: asteroid.id,
+      x: asteroid.x,
+      y: asteroid.y,
+      isScanned: false,
+      inScanRange: asteroid.in_scan_range,
+    }
   }
 
   return {
@@ -150,6 +164,7 @@ function toMapAsteroid(asteroid: MapAsteroidResponse): MapAsteroid {
     x: asteroid.x,
     y: asteroid.y,
     isScanned: true,
+    inScanRange: asteroid.in_scan_range,
     name: asteroid.name,
     yieldMultiplier: asteroid.yield_multiplier,
     composition: asteroid.composition,
