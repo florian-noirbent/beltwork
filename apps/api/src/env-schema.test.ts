@@ -215,6 +215,50 @@ describe('parseEnv', () => {
     })
   })
 
+  describe('TEST_CLOCK_ENABLED', () => {
+    it('is off by default in every environment', () => {
+      expect(parseEnv({}).TEST_CLOCK_ENABLED).toBe(false)
+      expect(parseEnv({ NODE_ENV: 'test' }).TEST_CLOCK_ENABLED).toBe(false)
+      expect(parseEnv(validProduction).TEST_CLOCK_ENABLED).toBe(false)
+      expect(parseEnv({ ...validProduction, TEST_CLOCK_ENABLED: 'false' }).TEST_CLOCK_ENABLED).toBe(
+        false,
+      )
+    })
+
+    it('is accepted outside production with the domain event agent in the process', () => {
+      expect(parseEnv({ TEST_CLOCK_ENABLED: 'true' }).TEST_CLOCK_ENABLED).toBe(true)
+      expect(
+        parseEnv({ NODE_ENV: 'test', TEST_CLOCK_ENABLED: 'TRUE', RUN_WORKER_IN_PROCESS: 'true' })
+          .TEST_CLOCK_ENABLED,
+      ).toBe(true)
+    })
+
+    it('is refused in production, even with the agent in the process', () => {
+      expect(refusal({ ...validProduction, TEST_CLOCK_ENABLED: 'true' })).toMatch(
+        /TEST_CLOCK_ENABLED: must not be true in production/,
+      )
+      expect(
+        refusal({ ...validProduction, TEST_CLOCK_ENABLED: 'true', RUN_WORKER_IN_PROCESS: 'true' }),
+      ).toMatch(/TEST_CLOCK_ENABLED: must not be true in production/)
+    })
+
+    it('is refused when a separate worker runs the domain event agent', () => {
+      expect(refusal({ TEST_CLOCK_ENABLED: 'true', RUN_WORKER_IN_PROCESS: 'false' })).toMatch(
+        /TEST_CLOCK_ENABLED: needs RUN_WORKER_IN_PROCESS=true/,
+      )
+      // In test the agent runs in a separate process by default.
+      expect(refusal({ NODE_ENV: 'test', TEST_CLOCK_ENABLED: 'true' })).toMatch(
+        /TEST_CLOCK_ENABLED: needs RUN_WORKER_IN_PROCESS=true/,
+      )
+    })
+
+    it('refuses a value that is neither true nor false', () => {
+      expect(refusal({ TEST_CLOCK_ENABLED: '1' })).toMatch(
+        /TEST_CLOCK_ENABLED: must be true or false/,
+      )
+    })
+  })
+
   describe('DOMAIN_EVENTS_POLL_INTERVAL_MS', () => {
     it('defaults to 10 seconds and refuses zero', () => {
       expect(parseEnv({}).DOMAIN_EVENTS_POLL_INTERVAL_MS).toBe(10_000)

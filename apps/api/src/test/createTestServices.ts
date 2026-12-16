@@ -26,6 +26,7 @@ export function createTestServices(overrides: Partial<AppServices> = {}): AppSer
     db,
     logger: createTestLogger(),
     clock: createTestClock(),
+    testClock: null,
     env,
     ...createStationPorts(overrides.db ?? db),
     idempotencyKeys: new DrizzleIdempotencyKeys(),

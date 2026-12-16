@@ -5405,6 +5405,33 @@ this a finished portfolio piece.
 - **Acceptance:** The spec runs in CI in a few minutes from an empty volume and is stable over
   repeated runs. Config tests: the flag is refused in production, and the route is absent without
   it.
+- **As built:** the offset is `createOffsetClock` of `apps/api/src/clock.ts`, a clock over the
+  system clock whose offset only grows. With `TEST_CLOCK_ENABLED=true`, `createAppServices` gives
+  it to the services as `clock` and as `testClock`, and `registerApiRoutes` registers
+  `POST /v1/test/clock/advance` (`routes/test-clock.routes.ts`, body `{ "seconds": n }`, one
+  second to one week). Its contract is `testRoutes` of `@beltwork/contracts`, outside `apiRoutes`,
+  since no other API serves it. The environment schema refuses the flag in production and unless
+  `RUN_WORKER_IN_PROCESS` resolves to `true`, and the worker refuses to start with it. The `e2e`
+  profile of `docker-compose.yml` runs as its own Compose project (`beltwork-e2e`, started by
+  `npm run e2e:stack`), beside the local stack: `e2e-postgres` keeps its data in memory, so every
+  stack starts from an empty database; `e2e-migrate` and `e2e-bootstrap` are the `migrate` and
+  `bootstrap` one-shots of `P0-11` on that database; `e2e-api` runs with `NODE_ENV=development`
+  (the flag is refused in production), the test clock, the agent in its process and a poll every
+  second, and no worker; `e2e-web` is the web app built against it. The suite is the `e2e`
+  workspace (`@playwright/test`): one spec, `e2e/tests/golden-path.spec.ts`, which starts as a
+  guest, scans the nearest asteroid and sends a rig from the map, builds life support and the
+  radiators while it flies, mines until the station can pay for the refinery, the Trade Dock and
+  one cycle of metal plates, builds both, refines one batch, sells the plates at a hub from the
+  market page, and checks the credits in the header and the objectives of the guided first
+  session (`P8-01`) that the path completes. It clicks the canvases where the pages draw, with
+  the pages' own camera functions, which moved to import-free modules for it
+  (`pages/map/render/mapCamera.ts`, `getCoveringView` in `pages/station/slotLayout.ts`). It
+  reads the API only to choose (the nearest asteroid, whether the station can pay, a hub that
+  buys the plates) and to move the
+  clock, in steps until the awaited change is there. The CI job `End-to-end` installs Chromium,
+  starts the stack, runs the suite, and on a failure prints the logs and uploads the Playwright
+  report. Locally the golden path takes about ten seconds against a running stack and passed
+  every one of repeated runs; building the images takes most of the job's time.
 - **Depends on:** P7-04, P0-11. **Lane:** C.
 
 ### P8-05 Observability

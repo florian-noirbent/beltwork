@@ -1,5 +1,6 @@
 # Local stack: `docker compose up --build` starts Postgres, migrates it, bootstraps the world, then
-# starts the API, the worker and the web app. See "Docker" in README.md.
+# starts the API, the worker and the web app. See "Docker" in README.md. The `e2e` profile below
+# is the stack of the end-to-end tests; plain `docker compose up` does not start it.
 #
 # For this machine only: every port is published on 127.0.0.1, and the stack runs with a public
 # fallback session secret. It is not a deployment.
@@ -27,6 +28,19 @@ x-api-environment: &api-environment
   # Bearer token of GET /metrics. Production requires one; this public fallback is acceptable for
   # the same reason as the session secret's. Set METRICS_TOKEN before exposing the stack.
   METRICS_TOKEN: ${METRICS_TOKEN:-compose-local-only-metrics-token-not-for-deployment}
+
+# The end-to-end stack (profile `e2e`, roadmap item P8-04) runs as its own Compose project beside
+# the local one: `npm run e2e:stack` (`docker compose --project-name beltwork-e2e --profile e2e up
+# ... e2e-api e2e-web`). Its services have their own names, ports and database, so neither stack
+# touches the other.
+#
+# The API runs in development mode, because the test clock is refused in production. The clock
+# offset lives in the memory of the API process, so the API also runs the domain event agent and
+# there is no worker: API and agent then share one clock. The two-process topology keeps its
+# coverage in the API's integration tests (P1-08).
+x-e2e-environment: &e2e-environment
+  NODE_ENV: development
+  DATABASE_URL: postgresql://postgres:postgres@e2e-postgres:5432/beltwork
 
 services:
   postgres:
@@ -111,6 +125,93 @@ services:
     restart: unless-stopped
     ports:
       - '127.0.0.1:5173:8080'
+
+  # --- End-to-end profile ---------------------------------------------------------------------
+
+  # The database keeps its files in memory (tmpfs): every new container starts empty, and
+  # `npm run e2e:stack:down` throws the data away.
+  e2e-postgres:
+    image: postgres:17-alpine
+    profiles: [e2e]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: beltwork
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d beltwork']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # The `migrate` and `bootstrap` one-shots, on the end-to-end database: the belt, the system
+  # accounts and the hubs with their stock exist before the API starts.
+  e2e-migrate:
+    <<: *api-image
+    profiles: [e2e]
+    command: ['node', 'apps/api/dist/scripts/migrate.js']
+    environment: *e2e-environment
+    depends_on:
+      e2e-postgres:
+        condition: service_healthy
+
+  e2e-bootstrap:
+    <<: *api-image
+    profiles: [e2e]
+    command: ['node', 'apps/api/dist/scripts/worldBootstrap.js']
+    environment: *e2e-environment
+    depends_on:
+      e2e-migrate:
+        condition: service_completed_successfully
+
+  e2e-api:
+    <<: *api-image
+    profiles: [e2e]
+    depends_on:
+      e2e-bootstrap:
+        condition: service_completed_successfully
+    environment:
+      <<: *e2e-environment
+      PORT: 3000
+      WEB_APP_URL: http://localhost:5174
+      # POST /v1/test/clock/advance moves the clock of this process.
+      TEST_CLOCK_ENABLED: 'true'
+      RUN_WORKER_IN_PROCESS: 'true'
+      # Events that an advance makes due run within a second.
+      DOMAIN_EVENTS_POLL_INTERVAL_MS: 1000
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:3000/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    ports:
+      - '127.0.0.1:3001:3000'
+
+  # The web app built against the end-to-end API.
+  e2e-web:
+    image: beltwork-web:e2e
+    profiles: [e2e]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_URL: http://localhost:3001
+    # 127.0.0.1, not localhost: busybox wget may resolve localhost to ::1 first, and nginx listens
+    # on IPv4 only (the image's IPv6 entrypoint script cannot rewrite the copied config).
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:8080/']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    ports:
+      - '127.0.0.1:5174:8080'
 
 volumes:
   postgres_data:

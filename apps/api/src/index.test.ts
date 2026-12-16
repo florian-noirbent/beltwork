@@ -59,6 +59,25 @@ describe('API boot', () => {
     expect(result.stdout).not.toContain('Server listening')
   }, 30_000)
 
+  it('refuses to start in production with TEST_CLOCK_ENABLED, whatever else is set', async () => {
+    const result = await runApi({
+      NODE_ENV: 'production',
+      SESSION_COOKIE_SECRET: 'a-production-session-secret-of-40-chars!',
+      WEB_APP_URL: 'https://beltwork.example',
+      METRICS_TOKEN: 'a-production-metrics-token-of-40-chars!!',
+      TEST_CLOCK_ENABLED: 'true',
+      RUN_WORKER_IN_PROCESS: 'true',
+      PORT: '0',
+    })
+
+    expect(result.code).not.toBe(0)
+    expect(result.stderr).toContain(
+      '- TEST_CLOCK_ENABLED: must not be true in production: anyone could move the game clock',
+    )
+    expect(result.stdout).not.toContain('Server listening')
+    expect(result.stdout).not.toContain('test_clock_enabled')
+  }, 30_000)
+
   /**
    * The API listens without reaching the database (readiness reports it), so these run without
    * one. `NODE_ENV` is set, so a local `.env` cannot change the default being tested.
@@ -95,5 +114,21 @@ describe('API boot', () => {
     expect(result.code).toBe(0)
     expect(result.stdout).toContain('domain_events_agent_stopped')
     expect(result.stdout).toContain('shutdown_completed')
+  }, 30_000)
+
+  it('warns at boot that the clock can be moved when TEST_CLOCK_ENABLED is on', async () => {
+    const api = startEntryPoint('src/index.ts', {
+      NODE_ENV: 'development',
+      TEST_CLOCK_ENABLED: 'true',
+      RUN_WORKER_IN_PROCESS: 'true',
+      PORT: '0',
+    })
+    await api.waitForOutput('Server listening')
+    expect(api.output()).toContain('test_clock_enabled')
+
+    api.kill('SIGTERM')
+    const result = await api.exited
+
+    expect(result.code).toBe(0)
   }, 30_000)
 })

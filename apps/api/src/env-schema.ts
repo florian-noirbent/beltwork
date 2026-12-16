@@ -86,13 +86,30 @@ const booleanFlagSchema = z.preprocess(
 )
 
 /**
+ * Whether the API process runs the domain event agent: `RUN_WORKER_IN_PROCESS` when it is set,
+ * otherwise `true` in development only.
+ *
+ * @param values The raw flag (`undefined` when not set) and `NODE_ENV`.
+ * @returns The resolved flag.
+ */
+function runsWorkerInProcess(values: {
+  RUN_WORKER_IN_PROCESS?: 'true' | 'false'
+  NODE_ENV: 'development' | 'test' | 'production'
+}): boolean {
+  return values.RUN_WORKER_IN_PROCESS === undefined
+    ? values.NODE_ENV === 'development'
+    : values.RUN_WORKER_IN_PROCESS === 'true'
+}
+
+/**
  * Environment schema for API process configuration, shared by the API, the worker
  * (`src/worker.ts`) and the command-line scripts.
  *
  * Outside production every variable has a default that suits local development: the default
  * session secret, open metrics, and CORS that reflects any origin. In production the process
  * refuses to start with the default (or a short) session secret, without a `METRICS_TOKEN` of at
- * least 32 characters, or without `WEB_APP_URL`, the only origin CORS then allows.
+ * least 32 characters, without `WEB_APP_URL`, the only origin CORS then allows, or with
+ * `TEST_CLOCK_ENABLED`.
  */
 const envSchema = z
   .object({
@@ -148,6 +165,14 @@ const envSchema = z
      */
     RUN_WORKER_IN_PROCESS: booleanFlagSchema,
     /**
+     * Whether the clock of the process can be moved forward by `POST /v1/test/clock/advance`, for
+     * the end-to-end tests (roadmap item `P8-04`). Defaults to `false`. Refused in production, and
+     * refused unless the domain event agent runs in this process (`RUN_WORKER_IN_PROCESS`): the
+     * offset lives in the memory of one process, so a separate worker would not see it. The
+     * worker refuses to start with it. Resolved below with `RUN_WORKER_IN_PROCESS`.
+     */
+    TEST_CLOCK_ENABLED: booleanFlagSchema,
+    /**
      * How often the domain event agent looks for events due within its next 10-second window, in
      * milliseconds. Used by the worker and by the API when it runs the agent.
      */
@@ -201,6 +226,23 @@ const envSchema = z
       })
     }
 
+    if (values.TEST_CLOCK_ENABLED === 'true') {
+      if (values.NODE_ENV === 'production') {
+        context.addIssue({
+          code: 'custom',
+          path: ['TEST_CLOCK_ENABLED'],
+          message: 'must not be true in production: anyone could move the game clock',
+        })
+      } else if (!runsWorkerInProcess(values)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['TEST_CLOCK_ENABLED'],
+          message:
+            'needs RUN_WORKER_IN_PROCESS=true: the clock offset lives in one process, which must also run the domain event agent',
+        })
+      }
+    }
+
     if (values.NODE_ENV !== 'production') {
       return
     }
@@ -241,12 +283,13 @@ const envSchema = z
       })
     }
   })
-  .transform(({ RUN_WORKER_IN_PROCESS, ...values }) => ({
+  .transform(({ RUN_WORKER_IN_PROCESS, TEST_CLOCK_ENABLED, ...values }) => ({
     ...values,
-    RUN_WORKER_IN_PROCESS:
-      RUN_WORKER_IN_PROCESS === undefined
-        ? values.NODE_ENV === 'development'
-        : RUN_WORKER_IN_PROCESS === 'true',
+    RUN_WORKER_IN_PROCESS: runsWorkerInProcess({
+      RUN_WORKER_IN_PROCESS,
+      NODE_ENV: values.NODE_ENV,
+    }),
+    TEST_CLOCK_ENABLED: TEST_CLOCK_ENABLED === 'true',
   }))
 
 /** Parsed and validated environment configuration. */

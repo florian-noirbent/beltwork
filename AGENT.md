@@ -190,7 +190,8 @@ station, and at the Trade Dock gate the week's contracts with their "Deliver" li
 - Backend: Node.js, TypeScript, Fastify.
 - Database: PostgreSQL, with Drizzle ORM and Drizzle migrations.
 - Validation: Zod, for the game config, the environment and every HTTP request and response.
-- Tests: Vitest (with Testing Library in the web client).
+- Tests: Vitest (with Testing Library in the web client), and Playwright for the end-to-end
+  golden path in `e2e/`, against the `e2e` profile of `docker-compose.yml` (`P8-04`).
 - Node.js 26, pinned in `.nvmrc`.
 
 ## Module Boundaries
@@ -214,6 +215,12 @@ station, and at the Trade Dock gate the week's contracts with their "Deliver" li
   `test/scenarios` play scripted sessions of these rules on the repository's config (`P2-07`), and
   its `test/harness` plays bot players through them for simulated weeks and reports the economy
   they make (`P7-06`, `npm run economy:simulate`).
+
+- `e2e`: the Playwright end-to-end suite (`P8-04`). It drives the web app and reads the API over
+  HTTP. It imports only types from `@beltwork/contracts` and three import-free modules of the
+  web client: the camera and the layout (`mapCamera.ts`, `slotLayout.ts`), so it clicks the
+  canvases where the pages draw, and `creditsFormat.ts`, so it reads the credits as the header
+  writes them.
 
 There is no `packages/db`: only the API uses the database (ADR-0002). The target layering and its
 import rules are in section 3.1 of the roadmap.

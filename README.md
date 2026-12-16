@@ -168,6 +168,31 @@ npm test
 API tests that need PostgreSQL are skipped unless `RUN_DB_TESTS=1` is set. See
 [Test database](#test-database) to run them.
 
+### End-to-end tests
+
+The `e2e` workspace holds one Playwright spec, the golden path of the MVP
+(`e2e/tests/golden-path.spec.ts`, roadmap item P8-04): a new player starts as a guest, scans an
+asteroid and sends a rig from the map, builds life support, the radiators, the refinery and the
+Trade Dock, refines a batch of metal plates, sells them at a hub from the market page and sees the
+credits in the header. It plays through the web app. It reads the API only to decide what to do
+next (the nearest asteroid, whether the station can pay for a building, a hub that buys the
+plates) and to move the API clock forward instead of waiting (`POST /v1/test/clock/advance`,
+[`docs/route.md`](docs/route.md), section 1.14).
+
+It runs against the `e2e` profile of `docker-compose.yml` (see [Docker](#docker)), which needs
+Docker, and a Chromium for Playwright:
+
+```bash
+npm exec --workspace @beltwork/e2e -- playwright install chromium   # once
+npm run e2e:stack        # build and start the end-to-end stack, wait until it answers
+npm run e2e              # run the suite; arguments after -- go to playwright test
+npm run e2e:stack:down   # stop the stack and throw its database away
+```
+
+`E2E_WEB_URL` and `E2E_API_URL` point the suite at another stack (defaults
+`http://localhost:5174` and `http://localhost:3001`), and `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
+at a Chromium already on the machine. The suite is not part of `npm test` or `npm run check`.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every push to `master` and on every pull request. A newer push
@@ -187,11 +212,14 @@ Gates CI enforces, one job each. Together they are `npm run check`:
 | Web and package tests | `npm test` in `@beltwork/web`, `@beltwork/contracts`, `@beltwork/game-config`, `@beltwork/domain` |
 | API tests             | `npm test --workspace @beltwork/api` against PostgreSQL 17, migrations applied                    |
 
-One more job is not part of `npm run check`, because it asks the npm registry: **Dependency
-audit** runs `npm run audit:deps`, which fails on any known vulnerability of a production
-dependency (`npm audit --omit=dev`) and on a high or critical one of any dependency
-(`npm audit --audit-level=high`). Development tools that never ship may carry a lower one until
-their maintainers publish a fix.
+Two more jobs are not part of `npm run check`. **End-to-end** needs Docker and a browser: it
+installs the Chromium of the pinned `@playwright/test`, starts the `e2e` profile of
+`docker-compose.yml` on an empty database (`npm run e2e:stack`), runs the golden path
+(`npm run e2e`), and on a failure prints the logs of the stack and uploads the Playwright report.
+**Dependency audit** asks the npm registry: it runs `npm run audit:deps`, which fails on any known
+vulnerability of a production dependency (`npm audit --omit=dev`) and on a high or critical one of
+any dependency (`npm audit --audit-level=high`). Development tools that never ship may carry a
+lower one until their maintainers publish a fix.
 
 ### Run the CI checks locally
 
@@ -362,6 +390,25 @@ Stop containers (add `-v` to delete the database volume):
 ```bash
 docker compose down
 ```
+
+### End-to-end profile
+
+The `e2e` profile is the stack of the end-to-end tests. `npm run e2e:stack` starts it as its own
+Compose project, `beltwork-e2e`, so it runs beside the local stack and neither touches the other:
+
+- `e2e-postgres` keeps its files in memory (tmpfs) and publishes no port, so every new stack starts
+  from an empty database;
+- `e2e-migrate` and `e2e-bootstrap` run the migrations and the world bootstrap on it, as `migrate`
+  and `bootstrap` do;
+- `e2e-api` (port 3001) runs with `NODE_ENV=development` and `TEST_CLOCK_ENABLED=true`, which
+  serves `POST /v1/test/clock/advance`. The clock offset lives in the memory of the API process,
+  so the API runs the domain event agent itself (`RUN_WORKER_IN_PROCESS=true`) and there is no
+  worker: API and agent share one clock. The agent polls every second;
+- `e2e-web` (port 5174) serves the web app built with `VITE_API_URL=http://localhost:3001`.
+
+`npm run e2e:stack:down` removes the containers of the project, and with them the database. The
+API refuses `TEST_CLOCK_ENABLED` with `NODE_ENV=production`, and the worker refuses to start with
+it.
 
 ## Asset scripts env
 

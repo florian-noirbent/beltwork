@@ -1,8 +1,7 @@
 import type { ActiveMiningOperationRow, MapElement, MapElementRef } from '../../../types/app'
 import { loadImage } from '../../render/loadImage'
 import type { WithMapEntityRenderer } from '../panels/types'
-
-const MAP_EDGE_MARGIN_PX = 32
+import type { WorldBounds } from './mapCamera'
 
 export type CameraState = {
   scale: number
@@ -10,56 +9,11 @@ export type CameraState = {
   offsetY: number
 }
 
-export type WorldBounds = {
-  minX: number
-  maxX: number
-  minY: number
-  maxY: number
-}
-
 type MiningOverlayInput = {
   playerStation: { id: string; x: number; y: number } | null
   operations: ActiveMiningOperationRow[]
   asteroidById: Map<string, { x: number; y: number }>
   nowMs: number
-}
-
-export function clampMapCameraOffset(
-  offsetX: number,
-  offsetY: number,
-  scale: number,
-  viewportWidth: number,
-  viewportHeight: number,
-  worldBounds: WorldBounds,
-) {
-  const worldLeft = worldBounds.minX * scale
-  const worldRight = worldBounds.maxX * scale
-  const worldTop = worldBounds.minY * scale
-  const worldBottom = worldBounds.maxY * scale
-
-  const worldWidth = worldRight - worldLeft
-  const worldHeight = worldBottom - worldTop
-  const paddedWorldWidth = worldWidth + MAP_EDGE_MARGIN_PX * 2
-  const paddedWorldHeight = worldHeight + MAP_EDGE_MARGIN_PX * 2
-
-  const centeredOffsetX = (viewportWidth - (worldLeft + worldRight)) / 2
-  const centeredOffsetY = (viewportHeight - (worldTop + worldBottom)) / 2
-
-  const minOffsetX = viewportWidth - MAP_EDGE_MARGIN_PX - worldRight
-  const maxOffsetX = MAP_EDGE_MARGIN_PX - worldLeft
-  const minOffsetY = viewportHeight - MAP_EDGE_MARGIN_PX - worldBottom
-  const maxOffsetY = MAP_EDGE_MARGIN_PX - worldTop
-
-  return {
-    x:
-      paddedWorldWidth <= viewportWidth
-        ? centeredOffsetX
-        : Math.min(maxOffsetX, Math.max(minOffsetX, offsetX)),
-    y:
-      paddedWorldHeight <= viewportHeight
-        ? centeredOffsetY
-        : Math.min(maxOffsetY, Math.max(minOffsetY, offsetY)),
-  }
 }
 
 export function drawBackgroundAndWorldBorder(

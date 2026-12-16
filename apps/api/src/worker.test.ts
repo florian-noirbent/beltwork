@@ -145,6 +145,18 @@ describe('worker entry point', () => {
     expect(result.stdout).not.toContain('domain_events_agent_started')
   }, 30_000)
 
+  it('refuses to start with the test clock, whose offset only the API process sees', async () => {
+    const result = await startEntryPoint('src/worker.ts', {
+      NODE_ENV: 'development',
+      TEST_CLOCK_ENABLED: 'true',
+      RUN_WORKER_IN_PROCESS: 'true',
+    }).exited
+
+    expect(result.code).toBe(1)
+    expect(result.stderr).toContain('Worker start aborted. TEST_CLOCK_ENABLED is on')
+    expect(result.stdout).not.toContain('domain_events_agent_started')
+  }, 30_000)
+
   /**
    * Three agents race for every event: two workers and the API running its own agent. The events
    * fall due after all three have started, so each agent has queued all of them and fires at the

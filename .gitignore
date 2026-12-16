@@ -24,3 +24,7 @@ coverage/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Playwright output of the end-to-end suite
+e2e/test-results/
+e2e/playwright-report/

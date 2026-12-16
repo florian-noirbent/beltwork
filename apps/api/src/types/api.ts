@@ -11,7 +11,7 @@ import type { StationJournal } from '../application/ports/station-journal.js'
 import type { StationRepository } from '../application/ports/station-repository.js'
 import type { StationTransactions } from '../application/ports/station-transactions.js'
 import type { StationWakeSchedule } from '../application/ports/station-wake-schedule.js'
-import type { Clock } from '../clock.js'
+import type { Clock, OffsetClock } from '../clock.js'
 import type { Database, Tx } from '../db/client.js'
 import type { env } from '../config.js'
 import type { ApiGameConfig } from '../game-config.js'
@@ -52,7 +52,7 @@ export type AppLogger = Pick<FastifyBaseLogger, 'debug' | 'info' | 'warn' | 'err
 /**
  * Services shared by routes and the domain events agent. `catalog`, `miningDockRig`,
  * `stationRules`, `scannerRules` and `tradeDock` come from `loadApiGameConfig`, called once at boot (see `ApiGameConfig`).
- * `clock` is the only source of the current time (see `Clock`). The four station ports are the adapters of the settle sequence
+ * `clock` is the only source of the current time (see `Clock`), and `testClock` the handle that moves it in the end-to-end stack. The four station ports are the adapters of the settle sequence
  * (`application/settle-station.ts`): `stationTransactions` opens transactions of `db` and takes
  * the station lock, `stationRepository` reads and writes the station aggregate, `stationJournal`
  * writes the player's journal and `stationWakeSchedule` the station's wake row. They are
@@ -66,6 +66,12 @@ export type AppServices = ApiGameConfig & {
   db: Database
   logger: AppLogger
   clock: Clock
+  /**
+   * The same clock as `clock` when `TEST_CLOCK_ENABLED` is on, through which
+   * `POST /v1/test/clock/advance` moves it forward (roadmap item `P8-04`); `null` otherwise, and
+   * then that route is not registered.
+   */
+  testClock: OffsetClock | null
   env: typeof env
   stationTransactions: StationTransactions<Tx>
   stationRepository: StationRepository<Tx>

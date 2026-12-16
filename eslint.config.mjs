@@ -206,6 +206,7 @@ const handlerClockRestrictions = [
  * Each block below targets one workspace through its `files` globs:
  * - `scripts/` and root `*.mjs` files: Node ESM tooling scripts.
  * - `apps/web`: React client (browser globals, React hooks and refresh rules).
+ * - `e2e`: Playwright end-to-end suite, with type-aware rules.
  * - `apps/api`: Fastify API, with type-aware rules for `apps/api/src`. All source code but the clock
  *   implementation, scripts and tests reads the time from the injected clock only, and event
  *   handlers do not read it at all. Application code (`src/application`) imports no SQL, Drizzle,
@@ -218,7 +219,14 @@ const handlerClockRestrictions = [
  *   reads the clock or a random source of its own.
  */
 export default defineConfig([
-  globalIgnores(['**/node_modules/', '**/dist/', '**/coverage/', 'apps/api/drizzle/']),
+  globalIgnores([
+    '**/node_modules/',
+    '**/dist/',
+    '**/coverage/',
+    'apps/api/drizzle/',
+    'e2e/test-results/',
+    'e2e/playwright-report/',
+  ]),
 
   {
     name: 'beltwork/scripts',
@@ -243,6 +251,26 @@ export default defineConfig([
     languageOptions: {
       ecmaVersion: 2020,
       globals: globals.browser,
+    },
+  },
+
+  {
+    // The end-to-end suite runs in Node (Playwright), with type-aware rules: a forgotten `await`
+    // on a page action is the classic flaky end-to-end test, and `no-floating-promises` catches it.
+    name: 'beltwork/e2e',
+    files: ['e2e/**/*.ts'],
+    extends: [js.configs.recommended, tseslint.configs.recommendedTypeChecked],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      globals: globals.node,
+      parserOptions: {
+        project: './e2e/tsconfig.json',
+        tsconfigRootDir: repoRoot,
+      },
+    },
+    rules: {
+      'no-console': 'error',
     },
   },
 

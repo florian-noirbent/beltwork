@@ -3,3 +3,5 @@ dist
 coverage
 drizzle
 package-lock.json
+e2e/test-results
+e2e/playwright-report

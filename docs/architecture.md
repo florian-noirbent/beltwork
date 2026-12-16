@@ -699,6 +699,9 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   (`true` or `false`, in any case; anything else is refused) turns the API's own domain event
   agent on or off. Not set, it is `true` in development and `false` in test and production.
   `DOMAIN_EVENTS_POLL_INTERVAL_MS` (default 10000) is the agent's poll interval, wherever it runs.
+  `TEST_CLOCK_ENABLED` (`true` or `false`, default `false`) gives the API the test clock of the
+  end-to-end stack (section 4.10); it is refused in production and unless `RUN_WORKER_IN_PROCESS`
+  resolves to `true`.
   `IDEMPOTENCY_KEY_RETENTION_HOURS` (a whole number of hours, default 24) is how long the response
   of an idempotent command is kept for its key (section 4.17).
   `LAST_SEEN_THROTTLE_SECONDS` (a whole number of seconds, default 300) is the least time between
@@ -860,6 +863,12 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
    network.
 5. `web` is independent: it only serves files.
 
+The `e2e` profile repeats this chain for the end-to-end tests (roadmap item P8-04), as its own
+Compose project (`beltwork-e2e`): `e2e-postgres` (in memory, so always empty when it starts),
+`e2e-migrate`, `e2e-bootstrap`, then `e2e-api` with the test clock and the domain event agent in
+its process and no worker (section 4.10), and `e2e-web` built against it. README, "Docker", lists
+its ports and commands.
+
 The four API services share one image (`apps/api/Dockerfile`, runs as the `node` user, contains
 `gameconfig/`, `apps/api/drizzle` and the run-time dependencies only, installed by a separate
 `npm ci --omit=dev` stage) and one environment block. Compose runs them with
@@ -913,6 +922,22 @@ The clock implementation (`src/clock.ts`), `src/scripts/`, `src/test/` and `*.te
 outside that rule; `apps/api/src/clock-lint-rule.test.ts` checks it against the real config.
 Columns that code never sets (`created_at` of most rows, and `updated_at` until a row is first
 changed) keep the database default `now()`.
+
+**Test clock.** The end-to-end tests (roadmap item P8-04) need hours of game time in a run of a
+minute, so the clock adapter has a second implementation: `createOffsetClock` (`src/clock.ts`)
+reads a base clock (the system clock in the API) plus an offset that only grows, through
+`advance(ms)`. It never moves back, since the game assumes time does not. With
+`TEST_CLOCK_ENABLED=true`, `createAppServices` (`selectClock`) gives the services one such clock,
+as `AppServices.clock` and as `AppServices.testClock`, and `registerApiRoutes` registers
+`POST /v1/test/clock/advance` (`routes/test-clock.routes.ts`), which calls `advance` and logs
+`test_clock_advanced`. Without the flag, `testClock` is `null` and the route does not exist. The
+environment schema refuses the flag in production, and refuses it unless `RUN_WORKER_IN_PROCESS`
+is on: the offset lives in the memory of one process, so the domain event agent must run in the
+API process to see it. The worker refuses to start with the flag for the same reason. The end-to-end
+Compose profile runs that topology (README, "Docker"); the two-process topology keeps its coverage
+in the integration tests of P1-08. The browser keeps real time, so a page shows the effect of an
+advance once it loads the snapshots again; the countdowns it shows meanwhile are computed from its
+own clock.
 
 **Commands** (build, upgrade, cancel, mining launch and recall, sessions, scans) read the clock once. The
 station commands settle with it as `effectiveAt` and act at the settle instant,
