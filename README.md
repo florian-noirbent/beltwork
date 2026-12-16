@@ -178,6 +178,12 @@ Gates CI enforces, one job each. Together they are `npm run check`:
 | Web and package tests | `npm test` in `@beltwork/web`, `@beltwork/contracts`, `@beltwork/game-config`, `@beltwork/domain` |
 | API tests             | `npm test --workspace @beltwork/api` against PostgreSQL 17, migrations applied                    |
 
+One more job is not part of `npm run check`, because it asks the npm registry: **Dependency
+audit** runs `npm run audit:deps`, which fails on any known vulnerability of a production
+dependency (`npm audit --omit=dev`) and on a high or critical one of any dependency
+(`npm audit --audit-level=high`). Development tools that never ship may carry a lower one until
+their maintainers publish a fix.
+
 ### Run the CI checks locally
 
 Use Node 26 (`nvm use`), then:
