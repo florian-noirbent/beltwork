@@ -1,4 +1,5 @@
 import { useSearchParams } from 'react-router-dom'
+import { hubForSale, MARKET_SELL_PARAM } from '../features/market/sellShortcut'
 import { useMarketFeed } from '../features/market/useMarketFeed'
 import { useStation } from '../features/station/useStation'
 import { useWallet } from '../features/wallet/useWallet'
@@ -23,6 +24,7 @@ export function MarketPage() {
   const { refresh: refreshWallet } = useWallet()
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedHubId = searchParams.get(MARKET_HUB_PARAM)
+  const saleResourceId = searchParams.get(MARKET_SELL_PARAM)
 
   if (feed.snapshot === null) {
     return (
@@ -46,7 +48,11 @@ export function MarketPage() {
   }
 
   const { hubs, tradeDock, trips, wallet } = feed.snapshot
-  const selectedHub = hubs.find((hub) => hub.id === requestedHubId) ?? hubs[0] ?? null
+  const selectedHub =
+    hubs.find((hub) => hub.id === requestedHubId) ??
+    (saleResourceId === null ? undefined : hubForSale(hubs, saleResourceId)) ??
+    hubs[0] ??
+    null
 
   function handleCommitted() {
     feed.refresh()
@@ -76,6 +82,7 @@ export function MarketPage() {
           tradeDock={tradeDock}
           trips={trips}
           wallet={wallet}
+          saleResourceId={saleResourceId}
           onCommitted={handleCommitted}
         />
       )}

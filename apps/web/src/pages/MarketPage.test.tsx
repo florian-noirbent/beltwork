@@ -107,6 +107,39 @@ describe('MarketPage', () => {
     )
   })
 
+  it('opens a sale from the sell shortcut at the hub that pays the most, filled with what fits', async () => {
+    stubMarketApi()
+    renderMarket('/market?sell=water')
+
+    // Tranquility Relay holds less water than Ares, so it bids more for it.
+    expect(await findHubMarket('Tranquility Relay')).toBeInTheDocument()
+    const sale = screen.getByRole('listitem', { name: 'Sale of Water Ice' })
+    // The station holds 200, a freighter carries 500 and the hub buys more than that.
+    expect(within(sale).getByRole('spinbutton', { name: 'Quantity of Water Ice' })).toHaveValue(200)
+  })
+
+  it('opens the sale at the hub named in the URL, with no line for a commodity the hub does not trade', async () => {
+    stubMarketApi()
+    renderMarket('/market?sell=metals&hub=tranquility_relay')
+
+    expect(await findHubMarket('Tranquility Relay')).toBeInTheDocument()
+    expect(screen.queryByRole('listitem', { name: 'Sale of Metals' })).toBeNull()
+  })
+
+  it('opens no sale from the sell shortcut without a Trade Dock', async () => {
+    stubMarketApi({
+      listHubs: () =>
+        routeResponse(apiRoutes.hub.listHubs, 200, buildHubsResponse({ trade_dock: null })),
+    })
+    renderMarket('/market?sell=water')
+
+    expect(await findHubMarket('Tranquility Relay')).toBeInTheDocument()
+    expect(screen.queryByRole('listitem', { name: 'Sale of Water Ice' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'Trip' })).toHaveTextContent(
+      'Build a Trade Dock on your station',
+    )
+  })
+
   it('labels prices as estimates and shows the price range of the API', async () => {
     stubMarketApi()
     renderMarket()

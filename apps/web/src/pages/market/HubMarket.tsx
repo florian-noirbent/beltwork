@@ -1,6 +1,10 @@
 import { useMemo, useReducer, useState } from 'react'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import type { MarketHub, MarketTradeDock, MarketTrip } from '../../features/market/marketModels'
+import {
+  saleShortcutQuantity,
+  saleShortcutTripBuilderState,
+} from '../../features/market/sellShortcut'
 import { initialTripBuilderState, tripBuilderReducer } from '../../features/market/tripBuilder'
 import { useStation } from '../../features/station/useStation'
 import type { Wallet } from '../../features/wallet/walletModels'
@@ -14,21 +18,52 @@ type HubMarketProps = {
   tradeDock: MarketTradeDock | null
   trips: readonly MarketTrip[]
   wallet: Wallet | null
+  /**
+   * A resource to open the trip builder with a sale of (the sell shortcut, `?sell=<id>`), or
+   * `null`. It is used when the hub buys the resource and the station has a Trade Dock.
+   */
+  saleResourceId?: string | null
   /** Called once a trip is committed. */
   onCommitted: () => void
 }
 
 /**
  * One hub of the market page: its commodity table, the price chart of one commodity and the trip
- * builder. The page mounts it with the hub id as key, so a trip being built belongs to its hub.
+ * builder. The page mounts it with the hub id as key, so a trip being built belongs to its hub. A
+ * sale given by the sell shortcut is filled in with as much as the station holds, one freighter
+ * carries and the hub buys.
  */
-export function HubMarket({ hub, tradeDock, trips, wallet, onCommitted }: HubMarketProps) {
+export function HubMarket({
+  hub,
+  tradeDock,
+  trips,
+  wallet,
+  saleResourceId = null,
+  onCommitted,
+}: HubMarketProps) {
   const catalog = useCatalog()
   const { inventory } = useStation()
   const [state, dispatch] = useReducer(
     tripBuilderReducer,
     catalog.defaultPriceTolerancePermille,
-    initialTripBuilderState,
+    (tolerancePermille) => {
+      const saleCommodity = hub.commodities.find(
+        (commodity) => commodity.resourceId === saleResourceId,
+      )
+      if (tradeDock === null || saleCommodity === undefined || saleCommodity.maxSaleUnits === 0) {
+        return initialTripBuilderState(tolerancePermille)
+      }
+      const heldUnits = inventory.find((row) => row.resourceKey === saleCommodity.resourceId)
+      return saleShortcutTripBuilderState(
+        tolerancePermille,
+        saleCommodity.resourceId,
+        saleShortcutQuantity(
+          heldUnits?.amount ?? 0,
+          tradeDock.cargoUnits,
+          saleCommodity.maxSaleUnits,
+        ),
+      )
+    },
   )
   const [chartChoice, setChartChoice] = useState<string | null>(null)
   const chartCommodity =
