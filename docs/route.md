@@ -42,6 +42,8 @@ not read.
 The **Contract** column names the entry in `apiRoutes`. The schemas are exported from the
 package root. The contract test `apps/api/src/routes/contracts.test.ts` checks that the served
 routes are exactly the routes of `apiRoutes`, and that real responses parse with these schemas.
+The one route of the end-to-end stack is outside `apiRoutes`, in `testRoutes`, because no other
+API serves it (section 1.14).
 
 Notation in the **Errors** columns: `status code`, several codes for one status separated by `|`.
 `401 unauthorized` is listed once per table when every route of the table returns it.
@@ -1496,6 +1498,23 @@ order of the list is done too, and stays done. No goal matches a contract entry 
 The route reads the journal as written in one statement: it settles no station, takes no lock and
 writes nothing. An objective is done once the settle that writes its entry has run, which the web
 client's next refresh of the station snapshot triggers.
+
+## 1.14 Test Clock (End-to-End Stack Only)
+
+Contracts: `testRoutes` (`packages/contracts/src/test-clock.ts`), not part of `apiRoutes`.
+
+| Method | Path                     | Contract       | Purpose                     | Input schemas                        | 200 body                         | Errors                |
+| ------ | ------------------------ | -------------- | --------------------------- | ------------------------------------ | -------------------------------- | --------------------- |
+| `POST` | `/v1/test/clock/advance` | `advanceClock` | Move the API clock forward. | body `advanceTestClockRequestSchema` | `advanceTestClockResponseSchema` | `400 invalid_payload` |
+
+The API serves this route only when `TEST_CLOCK_ENABLED` is `true`, which its configuration refuses
+in production (roadmap item `P8-04`); otherwise the path answers `404` like any unknown route. The
+body is `{ "seconds": n }`, a whole number from 1 to 604 800 (one week,
+`MAX_TEST_CLOCK_ADVANCE_SECONDS`). The response holds `now`, the API's time after the advance,
+and `offset_seconds`, the sum of every advance since the process started. The clock never moves
+back. The route reads no session and draws on no rate-limit budget: the clock belongs to the whole
+process. Every service of the process, and its domain event agent, reads the moved clock at once;
+a station shows the change on its next settle, such as the next `GET /v1/station`.
 
 ## 2. Frontend Route Contract (Implemented)
 

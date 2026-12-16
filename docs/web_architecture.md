@@ -1249,9 +1249,17 @@ Map and station canvases both implement:
 
 ## 13.2 Map Camera
 
-Defined in `pages/map/render/mapCanvas.ts`:
+The camera itself is in `pages/map/render/mapCamera.ts`, a module with no import, so the
+end-to-end tests (`e2e/support/mapScreen.ts`) click an element where the page draws it with the same
+functions:
 
+- `initialMapView(...)` centres the player's station at `MAP_INITIAL_SCALE`
+- `zoomMapViewAt(...)` applies one wheel step around the pointer, within `MAP_MIN_SCALE` and
+  `MAP_MAX_SCALE`
 - `clampMapCameraOffset(...)` enforces world-bound camera limits
+
+Drawing and hit-testing are defined in `pages/map/render/mapCanvas.ts`:
+
 - `drawBackgroundAndWorldBorder(...)` paints the world border rectangle
 - `drawEntity(...)` draws icon + selection ring
 - `drawScanArea(...)` and `drawScanRangeMarkers(...)` (`scanArea.ts`) draw the scan disk and the
@@ -1260,6 +1268,10 @@ Defined in `pages/map/render/mapCanvas.ts`:
 - `findNearestEntityHit(...)` performs hit-test in world coordinates
 
 ## 13.3 Station Camera
+
+`pages/station/slotLayout.ts`, a module with no import, holds the slot positions, the station
+image size and the first view (`getCoveringView`, which `getCoverScale` sizes so the image covers
+the canvas). The end-to-end tests (`e2e/support/stationScreen.ts`) click a slot with them.
 
 Defined in `pages/station/render/stationScene.ts`:
 
