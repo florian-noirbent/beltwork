@@ -10,6 +10,8 @@ import {
 import { quantityMap } from '../test-support/quantity-map.js'
 import { REPLAY_TERMS } from '../test-support/replay-terms.js'
 import { fullSpeedStationRules as rules } from '../test-support/station-rules.js'
+import { EXAMPLE_TRIP_TRANSIT_CREDITS, tradeTrip } from '../test-support/trade-trips.js'
+import { rigsAwayOperations } from '../test-support/mining-operations.js'
 import type { FactoryJob } from './factory.js'
 import { nextChangeAt } from './next-change.js'
 import { runStartPass, simulateStation } from './simulate.js'
@@ -122,6 +124,22 @@ describe('nextWakeAt', () => {
     expect(nextWakeAt(nextWindow, rules)).toBe(clock(24, 0))
   })
 
+  it('wakes a station that changes only quietly, and that only its wake settles, every two windows', () => {
+    // Each wake falls at the start of a window, and the look-ahead from there ends two windows
+    // later: 18:00, then 06:00 and 18:00 of the next day.
+    let state = refineryWith(runningJob('refine_metal_plates', CYCLE), 50_000)
+    const wakeInstants: number[] = []
+    for (let settles = 0; settles < 3; settles += 1) {
+      const wake = nextWakeAt(state, rules)
+      if (wake === null) {
+        throw new Error('expected a wake')
+      }
+      wakeInstants.push(wake)
+      state = simulateStation(state, state.lastSimulatedAt, wake, rules).state
+    }
+    expect(wakeInstants).toEqual([LOOK_AHEAD_END, clock(30, 0), clock(42, 0)])
+  })
+
   it('skips the start of a job that unblocks, and wakes when a job blocks again', () => {
     // ADR-0006, worked example 2: the assembler starts with the refinery's first output at
     // 09:00:55.358 and the refinery blocks at 09:01:50.716.
@@ -165,6 +183,63 @@ describe('nextWakeAt', () => {
       ),
     }
     expect(wakes(upgrading)).toEqual([finishAt, finishAt])
+  })
+
+  it('wakes at a mining phase end before the factory changes', () => {
+    // The rig ends mining at 08:01:30, between the first two cycle ends of the refinery.
+    const phaseEnd = START + 90_000
+    const [mining] = rigsAwayOperations(1, START)
+    if (mining === undefined) {
+      throw new Error('expected one operation')
+    }
+    const state: StationState = {
+      ...refineryWith(runningJob('refine_metal_plates', CYCLE), 900),
+      miningOperations: [{ ...mining, phaseFinishAt: phaseEnd }],
+    }
+    expect(nextChangeAt(state, rules)).toBe(START + MINUTE_MS)
+    expect(wakes(state)).toEqual([phaseEnd, phaseEnd])
+  })
+
+  it('wakes at the arrival and at the return of a trade trip before the factory changes', () => {
+    const legMs = 90_000
+    const state: StationState = {
+      ...refineryWith(runningJob('refine_metal_plates', CYCLE), 900),
+      tradeTrips: [tradeTrip({ id: 'trip-1', launchedAt: START, legMs })],
+      transitCredits: EXAMPLE_TRIP_TRANSIT_CREDITS,
+    }
+    expect(nextChangeAt(state, rules)).toBe(START + MINUTE_MS)
+    expect(wakes(state)).toEqual([START + legMs, START + legMs])
+
+    const arrived = simulateStation(state, START, START + legMs, rules).state
+    expect(nextChangeAt(arrived, rules)).toBe(START + 2 * MINUTE_MS)
+    expect(wakes(arrived)).toEqual([START + 2 * legMs, START + 2 * legMs])
+  })
+
+  it('skips the instant burning brings the station to capacity, and the start it allows', () => {
+    // Storage at level 1 holds 60 m3. 74 990 metals and 10 water take 2 000 cm3 more: a reactor
+    // and life support burn 0.08 water per second, so the station holds less than nine whole
+    // water, and fits, 12.501 s later, and the batch of two cycles that `storage_full` blocked
+    // starts then. The water runs dry at 08:02:05, during the batch.
+    const overFull = station(
+      [
+        stationBuilding('fusion_reactor', 1),
+        factoryBuilding(
+          'refinery',
+          3,
+          1,
+          blockedJob('refine_metal_plates', { targetCycles: 2 }, 'storage_full'),
+        ),
+        stationBuilding('life_support', 4),
+        storageBuilding(9),
+      ],
+      { metals: 74_990, water: 10 },
+    )
+    const fitsAt = START + 12_501
+    expect(nextChangeAt(overFull, rules)).toBe(fitsAt)
+    const fits = simulateStation(overFull, START, fitsAt, rules)
+    expect(fits.state.buildings[1]?.job?.status).toBe('running')
+    expect(fits.journal).toEqual([])
+    expect(wakes(overFull)).toEqual([fitsAt + 2 * MINUTE_MS, fitsAt + 2 * MINUTE_MS])
   })
 
   it('skips the dry instant of the burn, which writes no journal entry', () => {
