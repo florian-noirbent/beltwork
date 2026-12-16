@@ -11,10 +11,11 @@ import type { IdempotentRequest } from '../application/idempotent-command.js'
 import { commitTradeTripForPlayer } from '../application/trade/commit-trade-trip.js'
 import { listTradeTripsForPlayer } from '../application/trade/list-trade-trips.js'
 import { quoteTrade } from '../application/trade/quote-trade.js'
-import { toTradeLines, type TradeConfig } from '../application/trade/trade-config.js'
+import { toTradeLines, toTripLines, type TradeConfig } from '../application/trade/trade-config.js'
 import { DrizzleTradeTripQueries } from '../infra/trade-trip-queries.js'
 import type { AppMetrics } from '../observability/app-metrics.js'
 import type { AppServices } from '../types/api.js'
+import { commitDeliveryTrip } from './contract.service.js'
 import { hubPorts } from './hub.service.js'
 import { idempotentSettleDeps, settleStationDeps } from './station-settlement.js'
 
@@ -73,12 +74,13 @@ export function quoteTradeForPlayer(
 }
 
 /**
- * `POST /v1/trade/trips` (`commitTradeTripForPlayer`), at the clock time, counted in the trade
- * throughput metrics.
+ * `POST /v1/trade/trips`, at the clock time: a trip to the cycler is a delivery
+ * (`commitDeliveryTripForPlayer`), and a trip to a hub a trade (`commitTradeTripForPlayer`),
+ * counted in the trade throughput metrics.
  *
  * @param services App services.
  * @param playerId The player.
- * @param body The hub and the lines.
+ * @param body The destination and the lines.
  * @param idempotency The idempotency key of the request, or `null`.
  * @returns The trip and the balances after the commit.
  */
@@ -88,6 +90,10 @@ export function commitTradeTrip(
   body: TradeTripRequest,
   idempotency: IdempotentRequest<TradeTripCommitResponse> | null,
 ): Promise<TradeTripCommitResponse> {
+  const lines = toTripLines(body.lines)
+  if (body.destination === 'cycler') {
+    return commitDeliveryTrip(services, playerId, lines, idempotency)
+  }
   return commitTradeTripForPlayer(
     {
       ...idempotentSettleDeps(services),
@@ -101,7 +107,7 @@ export function commitTradeTrip(
       playerId,
       effectiveAt: services.clock.now().getTime(),
       hubId: body.hub_id,
-      lines: toTradeLines(body.lines),
+      lines,
       idempotency,
     },
   )

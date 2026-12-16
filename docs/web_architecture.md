@@ -415,7 +415,9 @@ Files:
 
 - `marketModels.ts`: the view models of the page (`MarketHub`, `MarketCommodity`,
   `MarketTradeDock`, `MarketTrip`, `MarketSnapshot`) and their mapping from `GET /v1/hubs` and
-  `GET /v1/trade/trips`; the snapshot holds the `Wallet` of `features/wallet` (section 7.7). A commodity keeps its pricing
+  `GET /v1/trade/trips`; the snapshot holds the `Wallet` of `features/wallet` (section 7.7). A
+  `MarketTrip` goes to a hub (`hubId`) or to the cycler (`destination: 'cycler'`, `hubId: null`).
+  A commodity keeps its pricing
   parameters in the shape of the domain's hub pricing (`HubCommodityParameters`).
 - `api.ts`: the calls through `callRoute` (section 7.4). `fetchMarketSnapshot()` loads the hubs
   with the Trade Dock, the trips and the wallet (`fetchWallet` of `features/wallet`) in parallel;
@@ -495,7 +497,8 @@ Files:
 ## 7.8 Leaderboard Feature (`features/leaderboard`)
 
 The data of the leaderboard page (`/leaderboard`, section 9.7), the net worth leaderboard of
-ADR-0012.
+ADR-0012. It is not the participation leaderboard of a delivery contract (ADR-0011, section 9),
+which `GET /v1/contracts/:contractId/leaderboard` serves.
 
 - `api.ts`: `fetchLeaderboard()` calls `GET /v1/leaderboard` through `callRoute` (section 7.4) and
   returns the parsed body, which the page uses as it is.
@@ -697,7 +700,8 @@ Market screen responsibilities (`pages/MarketPage.tsx` and `pages/market/`):
   is disabled while every freighter is away, a leg carries too much or a line does not fit. Every
   price is labelled as an estimate until the trip is confirmed
 - `TripList`: the player's trips, newest first, with live countdowns to the arrival and the return
-  (`useNowMs`) and the prices the commit fixed
+  (`useNowMs`) and the prices the commit fixed. A delivery trip to the Aldrin Cycler is listed too,
+  because it takes a freighter, with `Delivered` lines and no commission
 - With `?sell=<resourceId>` it opens the hub of `hubForSale`, writes it to the URL (section 6.4)
   and gives `HubMarket` the resource, whose trip builder then starts with a sale line of it
   (section 7.6). The line's quantity comes from the inventory, so the page shows its loading state
@@ -898,8 +902,9 @@ The Trade Dock panel (`TradeDockPanel`, roadmap item `P7-05`) reads `useMarketFe
 so it polls while it is open and the page is visible. It shows the figures the API gives for the
 station's Trade Dock (`trade_dock` of `GET /v1/hubs`): the freighters away against
 `max_active_freighters`, the `cargo_units` of one leg and the commission rate on sales; then the
-station's trips with their countdowns, with the `TripList` of the market page, and a link to the
-market. A Trade Dock under construction (`trade_dock` is `null`) does not trade yet, which the
+station's trips with their countdowns, with the `TripList` of the market page (delivery trips to
+the Aldrin Cycler included, since each one takes a freighter and counts among those away), and a
+link to the market. A Trade Dock under construction (`trade_dock` is `null`) does not trade yet, which the
 panel says. It has loading and error states with a retry.
 
 The storage panel gives each resource of the inventory a "Sell" link to `marketSellPath` when the

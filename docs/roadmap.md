@@ -4434,8 +4434,8 @@ owner confirmed (D32, point 4).
   delivery trip as one `contract_reward` per line from the contract account of the contract's
   issuer, which the new `Ledger.findContractAccountIds` finds, so `P6-18` only adds the trip to the
   state. No domain command adds a delivery trip to a station yet: that is the station side of the
-  commit of `P6-18`. `GET /v1/trade/trips` keeps listing trips to hubs only (`listTrips` filters
-  on `hub_id`). Tests insert delivery trips with `test/deliveryTripFixtures.ts`;
+  commit of `P6-18`. `GET /v1/trade/trips` kept listing trips to hubs only (`listTrips` filtered
+  on `hub_id`) until `P6-18`, which lists both kinds. Tests insert delivery trips with `test/deliveryTripFixtures.ts`;
   `services/delivery-trip-settle.test.ts` holds the acceptance tests with the API,
   `infra/station.repository.delivery-trips.test.ts` the repository and table checks, and
   `station/simulate.property.test.ts` the split invariance with a delivery trip, a sale trip and an
@@ -4510,6 +4510,37 @@ owner confirmed (D32, point 4).
   same instant do not wait for each other. Test: a guest delivers. Test: the leaderboard order with
   equal units follows `reached_at`. Test: with the worker stopped, the first read of a new week
   creates its cycler and its contracts from the week before. `docs/route.md` updated.
+- **As built:** the station side of the commit is the domain command `commitDeliveryTrip` with its
+  checks `deliveryTripStationRefusal` (`station/commands/delivery-trip.ts`), which share
+  `noFreeFreighterRefusal` with the trade command. The use cases are in `application/contract/`
+  (`listContracts`, `readContractLeaderboard`, `quoteDelivery`, `commitDeliveryTripForPlayer`),
+  the routes in `routes/contract.routes.ts`, and `services/trade.service.ts` sends a body with the
+  destination `cycler` to the delivery commit; `routes/hub.routes.ts` is unchanged. The commit
+  quotes once before the cycler lock, so a late trip (`cycler_out_of_reach`) is refused before
+  any shared lock, and once under it on the progress read again. Migration
+  `0024_delivery_line_contract_week` (the next free number when this item was built; a migration
+  merged in parallel may renumber it) adds `trade_trip_lines.contract_week_id` and two composite
+  foreign keys, `(trip_id, contract_week_id)` to `trade_trips` and
+  `(contract_id, contract_week_id)` to `contracts`, so the database refuses a delivery line whose
+  contract is not of its trip's week. Choices left open by the scope: whether the station may deliver and the
+  gate's level are one `delivery_gate` object of the answer, not repeated per contract; a week
+  after the current one, or a past week without a row, answers the new
+  `404 contract_week_not_found`; the leaderboard cursor is an offset, so a page of an open
+  contract can shift by a row; the quote checks the gate (`contract_locked`) but, like the hub
+  quote, not the freighters, the cargo or the inventory. `GET /v1/trade/trips` now lists the
+  delivery trips too (`freighterTripSchema`, told apart by `destination`), because each one takes a
+  freighter, and the market page's trip list, which the Trade Dock panel of `P7-05` reuses, shows
+  them with the Aldrin Cycler as destination; the panel counts them among the freighters away. The
+  return of a delivery trip writes an `important` journal entry, like the return of a trip to a
+  hub. Tests: `routes/contract.routes.test.ts` (every acceptance case above, two
+  deliveries that both fit committed to one contract at the same instant, and the lock order of
+  the commit: station, cycler, contract account),
+  `routes/contracts.test.ts` (every declared response), `station/commands/delivery-trip.test.ts`,
+  and the migration and table checks in `db/migrations.test.ts` and
+  `infra/station.repository.delivery-trips.test.ts`. The per-contract board is the participation
+  leaderboard of ADR-0011, section 9, not the net worth leaderboard of `P7-08` (ADR-0012).
+  `docs/route.md` (section 1.12, after the net worth leaderboard's section 1.11) and
+  `docs/architecture.md` (section 4.18) describe it.
 - **Depends on:** P6-17, P6-05. **Lane:** E.
 
 ### P6-09 Concurrency and invariant suite

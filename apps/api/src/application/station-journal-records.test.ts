@@ -141,7 +141,7 @@ describe('toStationJournalRecord for trade trips', () => {
       }),
     ).toEqual({
       eventType: 'station.contract.delivery.returned.v1',
-      importance: 'info',
+      importance: 'important',
       description: 'Freighter returned from the Aldrin Cycler.',
       occurredAt: AT,
       metadata: { trip_id: 'trip-2', contract_week_id: 'week-1' },

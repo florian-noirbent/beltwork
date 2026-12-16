@@ -152,14 +152,17 @@ export function tradeTripRowValues(trip: TradeTrip) {
  * The `trade_trip_lines` rows of a committed trip.
  *
  * @param trip The trip.
- * @returns One row per line, with the contract of a delivery line.
+ * @returns One row per line, with the contract of a delivery line and the trip's contract week,
+ *   which the composite foreign keys of the table check against the trip and the contract.
  */
 export function tradeTripLineRowValues(trip: TradeTrip) {
+  const contractWeekId = isDeliveryTrip(trip) ? trip.contractWeekId : null
   return trip.lines.map((line) => ({
     tripId: trip.id,
     resourceId: line.resourceId,
     side: line.side,
     contractId: isDeliveryTripLine(line) ? line.contractId : null,
+    contractWeekId: isDeliveryTripLine(line) ? contractWeekId : null,
     quantity: line.quantity,
     totalCredits: line.totalCredits,
     commissionCredits: line.commissionCredits,

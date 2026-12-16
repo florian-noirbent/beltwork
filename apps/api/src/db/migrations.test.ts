@@ -533,4 +533,53 @@ describe.runIf(runDbTests)('migrations over existing rows', () => {
       ])
     })
   })
+  describe('0024_delivery_line_contract_week', () => {
+    const WEEK_ID = '00000000-0000-4000-8000-00000000e001'
+    const CONTRACT_ID = '00000000-0000-4000-8000-00000000e002'
+    const TRIP_ID = '00000000-0000-4000-8000-00000000d002'
+
+    it('gives an existing delivery line the week of its trip, and a sale line none (roadmap section 3.8)', async () => {
+      await migrateOverSeededRows('0023_delivery_trips', async () => {
+        await pool.query(`insert into players (id, display_name) values ($1, 'Trader')`, [
+          PLAYER_ID,
+        ])
+        await pool.query(`insert into stations (id, player_id, x, y) values ($1, $2, 0, 0)`, [
+          STATION_ID,
+          PLAYER_ID,
+        ])
+        await pool.query(`insert into hubs (id) values ('mars')`)
+        await pool.query(
+          `insert into contract_weeks (id, opens_at, closes_at, entry_x, entry_y, exit_x, exit_y)
+           values ($1, '2027-01-04T00:00:00Z', '2027-01-11T00:00:00Z', 0, 3000, 10000, 6000)`,
+          [WEEK_ID],
+        )
+        await pool.query(
+          `insert into contracts (id, contract_week_id, hub_id, resource_id, reward_per_unit,
+             demand_units, budget_credits, active_player_days)
+           values ($1, $2, 'mars', 'station_parts', 3000, 800, 2400000, 7)`,
+          [CONTRACT_ID, WEEK_ID],
+        )
+        await pool.query(
+          `insert into trade_trips (id, station_id, contract_week_id, meet_x, meet_y, phase,
+             launched_at, arrive_at, return_at)
+           values ($1, $2, $3, 1, 2, 'outbound',
+                   '2027-01-06T12:00:00Z', '2027-01-06T12:03:24Z', '2027-01-06T12:06:48Z')`,
+          [TRIP_ID, STATION_ID, WEEK_ID],
+        )
+        await pool.query(
+          `insert into trade_trip_lines (trip_id, resource_id, side, contract_id, quantity,
+             total_credits, commission_credits)
+           values ($1, 'station_parts', 'deliver', $2, 10, 30000, 0)`,
+          [TRIP_ID, CONTRACT_ID],
+        )
+      })
+
+      const lines = await pool.query(
+        'select resource_id, contract_id, contract_week_id from trade_trip_lines',
+      )
+      expect(lines.rows).toEqual([
+        { resource_id: 'station_parts', contract_id: CONTRACT_ID, contract_week_id: WEEK_ID },
+      ])
+    })
+  })
 })

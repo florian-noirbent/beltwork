@@ -1,5 +1,6 @@
 import { authRoutes } from './auth.js'
 import { catalogRoutes } from './catalog.js'
+import { contractRoutes } from './contract.js'
 import { healthRoutes } from './health.js'
 import { hubRoutes } from './hub.js'
 import { journalRoutes } from './journal.js'
@@ -28,6 +29,7 @@ export const apiRoutes = {
   wallet: walletRoutes,
   hub: hubRoutes,
   trade: tradeRoutes,
+  contract: contractRoutes,
   leaderboard: leaderboardRoutes,
 } as const satisfies Record<string, Record<string, RouteContract>>
 

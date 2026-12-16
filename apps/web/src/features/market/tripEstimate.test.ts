@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildHub,
   buildPricedHubCommodity,
+  buildDeliveryTrip,
   buildTradeTrip,
 } from '../../test/fixtures/marketResponses'
 import { toMarketHub, toMarketTrip } from './marketModels'
@@ -110,13 +111,14 @@ describe('cargoLoad', () => {
 })
 
 describe('activeTripCount', () => {
-  it('counts the trips that are not completed', () => {
+  it('counts the trips that are not completed, delivery trips included', () => {
     const trips = [
       toMarketTrip(buildTradeTrip()),
       toMarketTrip(buildTradeTrip({ phase: 'returning' })),
       toMarketTrip(buildTradeTrip({ phase: 'completed' })),
+      toMarketTrip(buildDeliveryTrip()),
     ]
 
-    expect(activeTripCount(trips)).toBe(2)
+    expect(activeTripCount(trips)).toBe(3)
   })
 })

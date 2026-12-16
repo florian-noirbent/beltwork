@@ -444,8 +444,9 @@ gate, the cycler, and per issuing hub the resources it requests. The file is val
 The world bootstrap and the event that opens each week create the contract weeks and the contracts
 from it (`ensureContractWeek`, `docs/architecture.md`, section 4.18), and store the values each
 contract and each cycler path was made with, so a change of the file applies to the contracts
-created after it and never to an existing one. No route shows contracts yet and no delivery is
-possible yet (`P6-17`, `P6-18`).
+created after it and never to an existing one. `GET /v1/contracts` shows them, and a station whose
+Trade Dock has at least `min_trade_dock_level` delivers to them with a trip to the cycler
+(`P6-18`, `docs/route.md`).
 
 The controller values (ADR-0011, section 5), all whole numbers:
 

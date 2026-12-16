@@ -33,7 +33,7 @@ import {
 import { useNowMs } from '../../hooks/useNowMs'
 import { stationButtonClassName, stationFieldClassName, stationLabelClassName } from '../styles'
 import { formatClockTime, formatDurationMs, formatRate, formatUnits } from './marketFormat'
-import { tradeErrorMessage } from './marketPresentation'
+import { tradeErrorMessage, tripLineVerb } from './marketPresentation'
 
 type TripBuilderProps = {
   hub: MarketHub
@@ -191,7 +191,7 @@ export function TripBuilder({
         <ul className="grid gap-1">
           {step.trip.lines.map((line) => (
             <li key={line.resourceId}>
-              {line.side === 'sale' ? 'Sold' : 'Bought'} {formatUnits(line.quantity)}{' '}
+              {tripLineVerb(line.side)} {formatUnits(line.quantity)}{' '}
               {resources.name(line.resourceId)} for {formatCredits(line.totalCredits)}
               {line.commissionCredits > 0
                 ? ` (commission ${formatCredits(line.commissionCredits)})`

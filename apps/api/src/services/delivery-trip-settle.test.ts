@@ -21,7 +21,7 @@ import { processDueDomainEventsOnce } from './domain-events.service.js'
 
 /**
  * Acceptance tests of delivery trips in the station settle (roadmap item P6-17, ADR-0011,
- * section 7): with trip rows inserted by the test, as the delivery commit of P6-18 will write
+ * section 7): with trip rows inserted by the test, as the delivery commit of P6-18 writes
  * them, the reward reaches the wallet at `arrive_at` and the freighter is free at `return_at`, on
  * the first read or by the wake event, each once, dated at its instant, from the stored times
  * alone: the settle reads neither the contract nor the contract week. The ledger stays balanced,

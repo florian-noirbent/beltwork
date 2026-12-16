@@ -2,10 +2,14 @@ import { apiRoutes } from '@beltwork/contracts'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
-import { requestErrorResponse, routeResponse } from '../../../test/fixtures/apiResponses'
+import { fixtureId, requestErrorResponse, routeResponse } from '../../../test/fixtures/apiResponses'
 import { CatalogTestProvider } from '../../../test/fixtures/CatalogTestProvider'
 import { stubMarketApi } from '../../../test/fixtures/marketApi'
-import { buildHubsResponse, buildTradeTrip } from '../../../test/fixtures/marketResponses'
+import {
+  buildDeliveryTrip,
+  buildHubsResponse,
+  buildTradeTrip,
+} from '../../../test/fixtures/marketResponses'
 import { buildStationPanelContext } from '../../../test/fixtures/stationRows'
 import { TradeDockPanel } from './TradeDockPanel'
 import type { BuildingPanelData } from './types'
@@ -40,7 +44,7 @@ function renderPanel(data: BuildingPanelData = tradeDock) {
 }
 
 describe('TradeDockPanel', () => {
-  it('shows the freighters away, the cargo, the commission and the trips, from the API', async () => {
+  it('shows the freighters away, the cargo, the commission and the trips, a delivery trip included, from the API', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(Date.parse('2026-12-16T12:02:00.000Z'))
     stubMarketApi({
@@ -53,7 +57,7 @@ describe('TradeDockPanel', () => {
               level: 2,
               commission_rate: 0.045,
               cargo_units: 750,
-              max_active_freighters: 2,
+              max_active_freighters: 3,
             },
           }),
         ),
@@ -66,6 +70,17 @@ describe('TradeDockPanel', () => {
               hub_id: 'tranquility_relay',
               phase: 'completed',
             }),
+            buildDeliveryTrip({
+              lines: [
+                {
+                  side: 'deliver',
+                  contract_id: fixtureId(802),
+                  resource_id: 'water',
+                  quantity: 10,
+                  total_credits: 30_000,
+                },
+              ],
+            }),
           ],
         }),
     })
@@ -77,7 +92,7 @@ describe('TradeDockPanel', () => {
     if (figures === null) {
       throw new Error('the figures are a description list')
     }
-    expect(figures).toHaveTextContent('Away1 of 2')
+    expect(figures).toHaveTextContent('Away2 of 3')
     expect(figures).toHaveTextContent('Cargo per leg750 units')
     expect(figures).toHaveTextContent('Commission on sales4.5%')
 
@@ -88,6 +103,10 @@ describe('TradeDockPanel', () => {
     expect(
       within(trips).getByRole('listitem', { name: 'Trip to Tranquility Relay' }),
     ).toHaveTextContent('Home')
+    const delivery = within(trips).getByRole('listitem', { name: 'Trip to Aldrin Cycler' })
+    expect(delivery).toHaveTextContent('Outbound, arrives in 1h 58m')
+    expect(delivery).toHaveTextContent('Delivered 10 Water Ice for 30,000 cr')
+    expect(delivery).not.toHaveTextContent('commission')
   })
 
   it('links to the market', async () => {

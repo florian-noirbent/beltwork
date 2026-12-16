@@ -1,11 +1,6 @@
 import type { ResourceQuantities } from '../../construction/level-cost.js'
 import { distanceUnits, type Point } from '../../geometry/point.js'
-import {
-  maxActiveFreighters,
-  stationTradeDockLevel,
-  type Freighter,
-  type TradeDockRules,
-} from '../../hub/trade-dock.js'
+import { stationTradeDockLevel, type Freighter, type TradeDockRules } from '../../hub/trade-dock.js'
 import {
   tradeTripCargoHome,
   tradeTripCommitCredits,
@@ -23,6 +18,7 @@ import {
   type StorageRules,
 } from '../storage.js'
 import { debitCost, resourceShortfall } from './cost.js'
+import { noFreeFreighterRefusal, type NoFreeFreighter } from './freighter.js'
 
 /**
  * The trip commit of a station (ADR-0009, sections 5 and 8): the checks of the settled station
@@ -57,7 +53,7 @@ export interface TradeTripCargoLine {
  */
 export type TradeTripStationRefusal =
   | { readonly code: 'trade_dock_required' }
-  | { readonly code: 'no_free_freighter'; readonly maxActiveFreighters: number }
+  | NoFreeFreighter
   | { readonly code: 'cargo_capacity_exceeded'; readonly cargoUnits: number }
   | { readonly code: 'insufficient_inventory'; readonly missing: ResourceQuantities }
   | { readonly code: 'storage_full' }
@@ -124,9 +120,9 @@ export function tradeTripStationRefusal(
   if (level === 0) {
     return { code: 'trade_dock_required' }
   }
-  const freighters = maxActiveFreighters(rules.tradeDock, level)
-  if (state.tradeTrips.filter(isTradeTripActive).length >= freighters) {
-    return { code: 'no_free_freighter', maxActiveFreighters: freighters }
+  const noFreighter = noFreeFreighterRefusal(state, rules.tradeDock, level)
+  if (noFreighter !== null) {
+    return noFreighter
   }
   const { cargoUnits } = rules.tradeDock.freighter
   if (unitsOf(lines, 'sale') > cargoUnits || unitsOf(lines, 'purchase') > cargoUnits) {

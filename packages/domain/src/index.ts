@@ -149,6 +149,16 @@ export {
   type TradeTripStationRefusal,
 } from './station/commands/trade-trip.js'
 export {
+  commitDeliveryTrip,
+  deliveryTripStationRefusal,
+  type DeliveryCargoLine,
+  type DeliveryTripCommitResult,
+  type DeliveryTripOrder,
+  type DeliveryTripRules,
+  type DeliveryTripStationRefusal,
+} from './station/commands/delivery-trip.js'
+export { noFreeFreighterRefusal, type NoFreeFreighter } from './station/commands/freighter.js'
+export {
   upgradeStationBuilding,
   type UpgradeRefusal,
   type UpgradeResult,

@@ -6,9 +6,11 @@ import type { CyclerPath } from '@beltwork/domain'
  * account of each issuing hub. The Drizzle adapter is `infra/contract.repository.ts`.
  *
  * Every method runs inside a transaction that the caller opened (`Transactions`). `TTx` is the
- * adapter's transaction handle. A method that writes the rows of a week is called only while the
+ * adapter's transaction handle. A method that inserts the rows of a week is called only while the
  * transaction holds the cycler lock of that week's predecessor (`lockWeek`), as `ensureContractWeek`
- * does; the reads take no lock. Rows are never deleted.
+ * does, and a method that writes the progress or the contributions of a week's contracts only while
+ * it holds the cycler lock of that week, as the delivery commit does. The reads take no lock. Rows
+ * are never deleted.
  *
  * Instants are whole milliseconds since the Unix epoch, as in the domain.
  */
@@ -84,6 +86,36 @@ export interface LeaderboardPage {
   readonly entries: readonly LeaderboardEntry[]
 }
 
+/** What one player has delivered to one contract, and where that ranks them. */
+export interface StoredContribution {
+  /** The player's row in the board's order, 1 for the first. */
+  readonly rank: number
+  readonly units: number
+  /** Commit time of the player's latest delivery to the contract. */
+  readonly reachedAt: number
+}
+
+/** The progress a delivery commit writes to one contract, under the cycler lock of its week. */
+export interface ContractDelivery {
+  readonly contractId: string
+  /** `committed_units` read under the lock, which the update checks again. */
+  readonly committedBefore: number
+  /** `committed_units` after the delivery, at most the demand. */
+  readonly committedAfter: number
+  /** The commit time when the delivery reaches the demand, else `null`. */
+  readonly filledAt: number | null
+}
+
+/** One player's delivery to one contract, added to their contribution. */
+export interface NewContribution {
+  readonly contractId: string
+  readonly playerId: string
+  /** Units delivered by this commit, at least 1. */
+  readonly units: number
+  /** The commit time, which becomes the contribution's `reachedAt`. */
+  readonly reachedAt: number
+}
+
 /** Which rows of a leaderboard to read. */
 export interface LeaderboardPageRequest {
   /** Rows to skip from the top, at least zero. */
@@ -122,6 +154,15 @@ export interface ContractRepository<TTx> {
    * @returns The week, or `null` when it has no row.
    */
   findWeek(tx: TTx, opensAt: number): Promise<StoredContractWeek | null>
+
+  /**
+   * Reads a week by its id, without a lock.
+   *
+   * @param tx Transaction of the caller.
+   * @param contractWeekId The week.
+   * @returns The week, or `null` when it has no row.
+   */
+  findWeekById(tx: TTx, contractWeekId: string): Promise<StoredContractWeek | null>
 
   /**
    * Reads the latest week that opened before an instant, without a lock: the predecessor week of
@@ -193,6 +234,51 @@ export interface ContractRepository<TTx> {
    * @returns The contract, or `null` when there is none with that id.
    */
   findContract(tx: TTx, contractId: string): Promise<StoredContract | null>
+
+  /**
+   * Reads several contracts, without a lock. Under the cycler lock of their week, the progress read
+   * is the latest committed: the read is a statement that starts after the lock was granted.
+   *
+   * @param tx Transaction of the caller.
+   * @param contractIds The contracts, in any order; an id may repeat.
+   * @returns The contracts that exist, by id.
+   */
+  findContracts(tx: TTx, contractIds: readonly string[]): Promise<Map<string, StoredContract>>
+
+  /**
+   * Writes the progress of a delivery to a contract: `committed_units` and, when the delivery
+   * reaches the demand, `filled_at`. The caller holds the cycler lock of the contract's week.
+   *
+   * @param tx Transaction of the caller.
+   * @param delivery The contract, its progress before and after, and the fill time.
+   * @throws Error when the contract's progress is no longer `committedBefore`, which only a write
+   *   without the cycler lock could cause.
+   */
+  recordDelivery(tx: TTx, delivery: ContractDelivery): Promise<void>
+
+  /**
+   * Adds a delivery to the player's contribution to a contract, creating it on the player's first
+   * delivery, and moves its `reachedAt` to the commit time. The caller holds the cycler lock of the
+   * contract's week.
+   *
+   * @param tx Transaction of the caller.
+   * @param contribution The contract, the player, the units and the commit time.
+   */
+  addContribution(tx: TTx, contribution: NewContribution): Promise<void>
+
+  /**
+   * Reads one player's contribution to a contract and its rank on the board, without a lock.
+   *
+   * @param tx Transaction of the caller.
+   * @param contractId The contract.
+   * @param playerId The player.
+   * @returns The contribution, or `null` when the player has delivered nothing to the contract.
+   */
+  findContribution(
+    tx: TTx,
+    contractId: string,
+    playerId: string,
+  ): Promise<StoredContribution | null>
 
   /**
    * Reads one page of a contract's leaderboard, without a lock. The order is that of
