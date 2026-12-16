@@ -350,7 +350,7 @@ describe('settleStation', () => {
     if (!input || !output) {
       throw new Error('refine_metal_plates has no input or no output line')
     }
-    const DURATION_MS = 60_000
+    const DURATION_MS = blueprint.baseDurationSec * 1000
     /**
      * A cycle that starts on these stations, which have no reactor and no radiators, runs at the
      * efficiency floor of 0.25 (ADR-0007, section 7, row e of example 1): four times as long.

@@ -27,7 +27,7 @@
       "tags": ["raw"],
       "base_mass_kg": 1.2,
       "base_volume_m3": 0.007,
-      "base_value_credits": 300,
+      "base_value_credits": 400,
       "icon_visual_description": "bundled copper-gold conductive rods and wire coil, clean polished look, bright conductive glint."
     },
     {
@@ -37,7 +37,7 @@
       "tags": ["raw"],
       "base_mass_kg": 0.8,
       "base_volume_m3": 0.012,
-      "base_value_credits": 200,
+      "base_value_credits": 150,
       "icon_visual_description": "matte black carbon pellets and composite sheets, lightweight texture, subtle blue-gray highlights."
     },
     {
@@ -47,7 +47,7 @@
       "tags": ["component"],
       "base_mass_kg": 1.8,
       "base_volume_m3": 0.01,
-      "base_value_credits": 500,
+      "base_value_credits": 550,
       "icon_visual_description": "layered machined metal plates with bolt holes, clean edges, practical industrial finish."
     },
     {
@@ -57,7 +57,7 @@
       "tags": ["component"],
       "base_mass_kg": 1,
       "base_volume_m3": 0.01,
-      "base_value_credits": 600,
+      "base_value_credits": 750,
       "icon_visual_description": "compact spool of insulated wire, teal and copper accents, neat winding pattern."
     },
     {
@@ -67,7 +67,7 @@
       "tags": ["component"],
       "base_mass_kg": 0.9,
       "base_volume_m3": 0.012,
-      "base_value_credits": 500,
+      "base_value_credits": 400,
       "icon_visual_description": "molded polymer brackets and housings, smooth finish, friendly rounded geometry."
     },
     {
@@ -77,7 +77,7 @@
       "tags": ["component"],
       "base_mass_kg": 1.5,
       "base_volume_m3": 0.015,
-      "base_value_credits": 800,
+      "base_value_credits": 700,
       "icon_visual_description": "compact cylindrical coolant cartridges with pale cyan core glow and safety cap."
     },
     {
@@ -87,7 +87,7 @@
       "tags": ["component", "advanced_component"],
       "base_mass_kg": 4,
       "base_volume_m3": 0.03,
-      "base_value_credits": 2400,
+      "base_value_credits": 7200,
       "icon_visual_description": "organized kit case with mini drill head, clamps, and tool modules, high-tech but cozy."
     },
     {
@@ -97,7 +97,7 @@
       "tags": ["component", "advanced_component"],
       "base_mass_kg": 5,
       "base_volume_m3": 0.04,
-      "base_value_credits": 3000,
+      "base_value_credits": 9000,
       "icon_visual_description": "modular station panel with ports and soft indicator lights, sturdy and premium."
     }
   ],

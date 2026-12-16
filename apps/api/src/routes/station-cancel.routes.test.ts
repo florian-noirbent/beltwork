@@ -23,9 +23,9 @@ const LIFE_SUPPORT_LEVEL_1 = {
 }
 /**
  * Level 2 of storage: 50 * 1.55 = 77.5 metals and 25 * 1.55 = 38.75 carbon materials, rounded up,
- * and 120 * 1.4 = 168 seconds.
+ * and 120 * 1.7 = 204 seconds.
  */
-const STORAGE_LEVEL_2 = { cost: { metals: 78, carbon_materials: 39 }, durationMs: 168_000 }
+const STORAGE_LEVEL_2 = { cost: { metals: 78, carbon_materials: 39 }, durationMs: 204_000 }
 /** What every test station holds: enough for any job of these tests, and no more. */
 const HELD = { carbon_materials: 100, conductors: 100, metals: 200, water: 200 }
 

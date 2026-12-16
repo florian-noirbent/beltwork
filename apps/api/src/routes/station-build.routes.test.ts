@@ -23,10 +23,10 @@ const LIFE_SUPPORT_COST = { metals: 35, conductors: 20, water: 80 }
 const LIFE_SUPPORT_DURATION_MS = 140_000
 const STARTING_KIT = { carbon_materials: 15, conductors: 25, metals: 50, water: 200 }
 /**
- * How long built life support takes to burn the 120 water the build leaves, at 0.003 units per
- * second (`operational_rules.consumes_per_sec`, ADR-0007, section 6): 40 000 seconds.
+ * How long built life support takes to burn the 120 water the build leaves, at 0.001 units per
+ * second (`operational_rules.consumes_per_sec`, ADR-0007, section 6): 120 000 seconds.
  */
-const LIFE_SUPPORT_DRY_AFTER_MS = 40_000_000
+const LIFE_SUPPORT_DRY_AFTER_MS = 120_000_000
 
 type Pilot = {
   app: FastifyInstance
@@ -217,11 +217,12 @@ describe('POST /v1/station/buildings', () => {
       const dryAt = new Date(finishAt.getTime() + LIFE_SUPPORT_DRY_AFTER_MS)
       expect(station.next_change_at).toBe(dryAt.toISOString())
       expect(await wakeDueAt(pilot.stationId)).toEqual([dryAt])
-      // The refinery requires life support at level 1, which the station now meets.
+      // The refinery requires life support at level 1, which the station now meets, and the
+      // radiators (P7-12), which it still lacks.
       expect(
         station.buildable_buildings.find((building) => building.id === 'refinery')
           ?.unmet_prerequisites,
-      ).toEqual([])
+      ).toEqual([{ building_type: 'radiators', current_level: 0, level: 1 }])
     },
   )
 
@@ -394,8 +395,9 @@ describe('POST /v1/station/buildings', () => {
     'lets only one of two concurrent builds spend resources that pay for one',
     async () => {
       const pilot = await startPilot()
-      // Enough for life support (35 metals) or radiators (55 metals), not both.
-      const held = { carbon_materials: 0, conductors: 20, metals: 55, water: 80 }
+      // Enough for life support (35 metals, 20 conductors) or the scanner (30 metals, 35
+      // conductors), not both.
+      const held = { carbon_materials: 0, conductors: 35, metals: 55, water: 80 }
       await setStationInventory(pilot.stationId, held)
 
       // Both builds wait for a transaction that holds the station lock, then run one after the
@@ -403,7 +405,7 @@ describe('POST /v1/station/buildings', () => {
       const holder = await holdStationLock(pilot.stationId)
       let requests: Array<Promise<LightMyRequestResponse>>
       try {
-        requests = [build(pilot, 'life_support', 1), build(pilot, 'radiators', 2)]
+        requests = [build(pilot, 'life_support', 1), build(pilot, 'scanner_survey', 2)]
         await waitUntilBlockedBy(holder.pid, 2)
       } finally {
         await holder.commit()

@@ -310,15 +310,16 @@ describe('toStationSnapshot', () => {
       expect(stationStatusSchema.safeParse(snapshot.status).success).toBe(true)
       return snapshot.status.burned_resources.map((resource) => [resource.dry, resource.dry_at])
     }
-    // At 8 millionths per ms, a unit of water lasts 125 000 ms.
+    // At 3 millionths per ms (P7-12), three units of water last 1 000 000 ms.
     const lastInstant = Date.UTC(9999, 11, 31, 23, 59, 59, 999)
-    const lastUnits = Math.floor((lastInstant - station.lastSimulatedAt) / 125_000)
+    const lastSpans = Math.floor((lastInstant - station.lastSimulatedAt) / 1_000_000)
+    const lastUnits = 3 * lastSpans
 
     expect(dryAtOf(lastUnits)).toEqual([
-      [false, new Date(station.lastSimulatedAt + lastUnits * 125_000).toISOString()],
+      [false, new Date(station.lastSimulatedAt + lastSpans * 1_000_000).toISOString()],
     ])
     // Past the year 9999, then past the range of Date, then past the safe integers of the domain.
-    expect(dryAtOf(lastUnits + 1)).toEqual([[false, null]])
+    expect(dryAtOf(lastUnits + 3)).toEqual([[false, null]])
     expect(dryAtOf(1_000_000_000_000)).toEqual([[false, null]])
     expect(dryAtOf(Number.MAX_SAFE_INTEGER)).toEqual([[false, null]])
   })

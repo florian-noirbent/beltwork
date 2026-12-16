@@ -106,8 +106,9 @@ function exampleStation(levels: Record<string, number> = {}): StationBuildingSta
  * figures of worked example 1 or the water figures of worked example 2 of ADR-0007 fails here.
  * The power figures are those of the record, and the rows with a rig away include the draw per rig
  * that roadmap item `P5-07` added after the record, as its section 12 states. The burn rates are
- * those of the constraint pass (roadmap item `P4-08`), a tenth of the record's, so example 2 lasts
- * ten times as long here.
+ * those of the balancing pass (roadmap item `P7-12`): 0.002 water per second in the reactor and
+ * 0.001 in life support, 3 millionths per millisecond together against the record's 80, so example
+ * 2 lasts about 27 times as long here.
  */
 describe('water and power rules on the repository config', () => {
   let catalog: GameCatalog
@@ -139,7 +140,7 @@ describe('water and power rules on the repository config', () => {
   })
 
   it('burns the water of the reactor and of life support, in millionths per millisecond', () => {
-    expect(burnRates(exampleStation(), rules.consumption)).toEqual(new Map([['water', 8]]))
+    expect(burnRates(exampleStation(), rules.consumption)).toEqual(new Map([['water', 3]]))
   })
 
   it('gives the power figures of rows a, b, e and f of example 1 of ADR-0007', () => {
@@ -229,18 +230,20 @@ describe('water and power rules on the repository config', () => {
   })
 
   it('runs the reactor and life support dry at the instant of example 2 of ADR-0007, at the retuned rates', () => {
-    // 100 units burn at 8 millionths per millisecond: dry after 12 500 000 ms, ten times the
-    // 1 250 000 ms of the record. The settle of the example burns 8 * 420 123 = 3 360 984 millionths.
+    // 100 units burn at 3 millionths per millisecond: dry after ceil(100 000 000 / 3) =
+    // 33 333 334 ms, against the 1 250 000 ms of the record. The settle of the example burns
+    // 3 * 420 123 = 1 260 369 millionths: two units leave the inventory, and 739 631 millionths of
+    // the second are left.
     const supplied = station(
       [building('fusion_reactor', 1), building('storage', 2), building('life_support', 3)],
       100,
     )
-    expect(nextChangeAt(supplied, rules)).toBe(START + 12_500_000)
+    expect(nextChangeAt(supplied, rules)).toBe(START + 33_333_334)
     const settled = simulateStation(supplied, START, START + 420_123, rules).state
-    expect(settled.inventory.get('water')).toBe(96)
-    expect(settled.consumptionRemainders.get('water')).toBe(639_016)
-    expect(nextChangeAt(settled, rules)).toBe(START + 12_500_000)
-    const dry = simulateStation(settled, START + 420_123, START + 12_500_000, rules).state
+    expect(settled.inventory.get('water')).toBe(98)
+    expect(settled.consumptionRemainders.get('water')).toBe(739_631)
+    expect(nextChangeAt(settled, rules)).toBe(START + 33_333_334)
+    const dry = simulateStation(settled, START + 420_123, START + 33_333_334, rules).state
     expect(dry.inventory.get('water')).toBe(0)
     expect(stationPowerBalance(dry, rules).generationW).toBe(80_000)
   })

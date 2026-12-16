@@ -771,6 +771,8 @@ describe('route contracts', () => {
       const refineryId = await insertBuilding(built.id, 'refinery', 7)
       const assemblerId = await insertBuilding(built.id, 'assembler', 5)
       const storageId = await insertBuilding(built.id, 'storage', 6)
+      // The radiators that the refinery requires (P7-12), so that only the gate refuses it.
+      await insertBuilding(built.id, 'radiators', 8)
       expect(await upgradeRefusal(scannerId)).toEqual({ error: 'max_level_reached' })
       expect(await upgradeRefusal(refineryId)).toEqual({ error: 'life_support_level_too_low' })
       expect(await upgradeRefusal(assemblerId)).toEqual({ error: 'prerequisite_not_met' })

@@ -402,7 +402,7 @@ describe('buildingsConfigSchema', () => {
   it('accepts a building without stat_increase_costs, and the rig kits of the mining docks', () => {
     const file = realFile('buildings')
     expect(getAt(file, ['buildings', 6, 'stat_increase_costs'])).toEqual([
-      { stat: 'max_active_rigs', cost: { rig_kits: 4 }, cost_multiplier_per_increase: 1.5 },
+      { stat: 'max_active_rigs', cost: { rig_kits: 8 }, cost_multiplier_per_increase: 2 },
     ])
     deleteAt(file, ['buildings', 6, 'stat_increase_costs'])
     expect(issuesOf(buildingsConfigSchema, file)).toEqual([])
@@ -782,8 +782,8 @@ describe('hubsConfigSchema', () => {
     ])
   })
 
-  it('sets no commission floor in the first values', () => {
-    expect(hubsConfigSchema.parse(realFile('hubs')).min_commission_rate).toBe(0)
+  it('sets the commission floor of the balancing pass (P7-12): three percent', () => {
+    expect(hubsConfigSchema.parse(realFile('hubs')).min_commission_rate).toBe(0.03)
   })
 
   it.each([0, 0.05, 0.999])('accepts a min_commission_rate of %s', (rate) => {

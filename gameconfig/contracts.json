@@ -4,7 +4,7 @@
   "target_fill_permille": 850,
   "max_step_permille": 1250,
   "min_daily_active_players": 1,
-  "min_trade_dock_level": 3,
+  "min_trade_dock_level": 5,
   "cycler": {
     "seed": "aldrin-cycler-1",
     "edge_margin_permille": 100
@@ -15,8 +15,8 @@
       "templates": [
         {
           "resource_id": "station_parts",
-          "base_budget_credits": 29500000,
-          "seed_price_credits": 3000
+          "base_budget_credits": 4500000,
+          "seed_price_credits": 9000
         }
       ]
     },
@@ -25,10 +25,14 @@
       "templates": [
         {
           "resource_id": "rig_kits",
-          "base_budget_credits": 28300000,
-          "seed_price_credits": 2400
+          "base_budget_credits": 3600000,
+          "seed_price_credits": 7200
         }
       ]
     }
-  ]
+  ],
+  "sink_faucet_target": {
+    "min_permille": 400,
+    "max_permille": 1000
+  }
 }

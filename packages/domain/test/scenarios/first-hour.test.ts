@@ -15,17 +15,19 @@ import {
  * new player who plays sensibly builds a refinery within {@link REFINERY_BUDGET_MS}. The budget is
  * the pacing target that `gameconfig/README.md` records for the starter station. A config change
  * that breaks the scenario is fixed in the same pull request (roadmap section 3.2), by other
- * values that keep the target. Only the balancing pass (`P7-12`), which owns the target, moves it.
+ * values that keep the target. Only the balancing pass (`P7-12`), which owns the targets, moves
+ * them: it kept the refinery budget, shortened the Trade Dock budget from 25 to 22 minutes, and
+ * added the target that the kit pays for the radiators while the first rig is away.
  */
 
 /** The refinery is built within 20 minutes of the station's creation. */
 const REFINERY_BUDGET_MS = 20 * 60_000
 /**
- * The Trade Dock is built within 25 minutes of the station's creation, after the refinery and the
- * radiators: a new player reaches level 1 in the first session (roadmap decision D22, item
- * `P6-07`), with the radiators that the constraint pass (`P4-08`) made one of the first steps.
+ * The Trade Dock is built within 22 minutes of the station's creation, after the refinery: a new
+ * player reaches level 1 in the first session (roadmap decision D22, item `P6-07`). The first rig
+ * load pays for both, so the dock follows the refinery at once.
  */
-const TRADE_DOCK_BUDGET_MS = 25 * 60_000
+const TRADE_DOCK_BUDGET_MS = 22 * 60_000
 /** The run stops after two hours, far beyond the budgets. */
 const HORIZON_MS = 2 * 60 * 60_000
 
@@ -40,7 +42,7 @@ function playToRefinery(config: GameConfig = catalog.config as GameConfig): Scen
   return playFirstHour(config, { targets: ['refinery'], horizonMs: HORIZON_MS })
 }
 
-/** The first session (`FIRST_SESSION_TARGETS`): the refinery, the radiators, the Trade Dock. */
+/** The first session (`FIRST_SESSION_TARGETS`): the refinery with what it requires, the Trade Dock. */
 function playFirstSession(config: GameConfig = catalog.config as GameConfig): ScenarioResult {
   return playFirstHour(config, { targets: FIRST_SESSION_TARGETS, horizonMs: HORIZON_MS })
 }
@@ -88,17 +90,18 @@ describe('first-hour scenario', () => {
     )
   })
 
-  it('plans the prerequisites of the refinery that a new station lacks, then the refinery', () => {
+  it('plans life support and the radiators, which the refinery requires and a new station lacks, then the refinery', () => {
     expect(buildPlan(catalog.config, newScenarioStation(catalog.config), ['refinery'])).toEqual([
       'life_support',
+      'radiators',
       'refinery',
     ])
   })
 
-  it('plans the radiators and the Trade Dock after the refinery: the core holds what they require', () => {
+  it('plans the Trade Dock after the refinery: the core holds what it requires', () => {
     expect(
       buildPlan(catalog.config, newScenarioStation(catalog.config), FIRST_SESSION_TARGETS),
-    ).toEqual(['life_support', 'refinery', 'radiators', 'trade_dock'])
+    ).toEqual(['life_support', 'radiators', 'refinery', 'trade_dock'])
   })
 
   it('mines the most frequent asteroid at its expected nearest distance', () => {
@@ -106,7 +109,7 @@ describe('first-hour scenario', () => {
     expect(sensibleAsteroid(catalog.config)).toEqual({
       templateId: 'common_chondrite',
       distance: 559,
-      units: 1_800,
+      units: 9_000,
       yieldMultiplier: 1,
     })
   })
@@ -138,14 +141,44 @@ describe('first-hour scenario', () => {
     )
   })
 
-  it('builds the radiators and the Trade Dock after the refinery within the first session', () => {
+  it('builds life support and the radiators from the kit while the first rig is away', () => {
+    const result = playFirstSession()
+    const firstRigHome = result.actions.filter((action) => action.kind === 'launch')[1]?.at
+
+    expect(firstRigHome, report(result)).toBeDefined()
+    expect(result.builtAfterMs.get('life_support') ?? Infinity, report(result)).toBeLessThan(
+      firstRigHome ?? 0,
+    )
+    expect(result.builtAfterMs.get('radiators') ?? Infinity, report(result)).toBeLessThan(
+      firstRigHome ?? 0,
+    )
+  })
+
+  it('waits for the first rig to build the radiators at their cost of before the balancing pass', () => {
+    // 55 metals and 40 water: life support takes 35 of the kit's 50 metals.
+    const config = configCopy()
+    const radiators = config.buildings.buildings.find((building) => building.id === 'radiators')
+    if (!radiators) {
+      throw new Error('the config has no radiators')
+    }
+    radiators.base_build_cost = { metals: 55, water: 40 }
+
+    const result = playFirstSession(config)
+    const firstRigHome = result.actions.filter((action) => action.kind === 'launch')[1]?.at
+
+    expect(result.builtAfterMs.get('radiators') ?? 0, report(result)).toBeGreaterThan(
+      firstRigHome ?? Infinity,
+    )
+  })
+
+  it('builds the Trade Dock after the refinery within the first session', () => {
     const result = playFirstSession()
 
     expect(result.builtAfterMs.get('refinery') ?? Infinity, report(result)).toBeLessThanOrEqual(
       REFINERY_BUDGET_MS,
     )
-    expect(result.builtAfterMs.get('radiators') ?? Infinity, report(result)).toBeLessThanOrEqual(
-      TRADE_DOCK_BUDGET_MS,
+    expect(result.builtAfterMs.get('refinery') ?? Infinity, report(result)).toBeLessThan(
+      result.builtAfterMs.get('trade_dock') ?? 0,
     )
     expect(result.targetBuiltAfterMs, report(result)).not.toBeNull()
     expect(result.targetBuiltAfterMs ?? Infinity, report(result)).toBeLessThanOrEqual(
@@ -163,7 +196,8 @@ describe('first-hour scenario', () => {
   it('runs dry in the first session when the kit holds only the water that life support costs', () => {
     // The burn rates of before the constraint pass (0.05 and 0.03 water per second) do not miss
     // this target: the first rig came home before the kit's water was burned. A kit of 80 water
-    // does: life support takes all of it, and the reactor is dry until the first rig is home.
+    // does: life support takes all of it, the reactor is dry until the first rig is home, and the
+    // radiators wait for that rig's water.
     const config = configCopy()
     const water = config.newStation.startup_resources.find(
       (resource) => resource.resource_key === 'water',

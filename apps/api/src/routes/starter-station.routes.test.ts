@@ -193,8 +193,9 @@ describe('starter station', () => {
 
       pilot.clock.advance(10 * 60_000)
 
+      // The unit that has started to burn has left the inventory (ADR-0007, section 6).
       expect(waterOf(await readStation(pilot.app, pilot.cookie))).toBe(
-        startingWater - waterPerSec * 600,
+        startingWater - Math.ceil(waterPerSec * 600),
       )
     },
   )

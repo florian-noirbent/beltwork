@@ -202,9 +202,9 @@ describe('power and water on a mining launch', () => {
     await buildLaunchSupport(app, pilot.cookie)
     const before = (await inventoryOf(app, pilot)).get('water') ?? 0
 
-    // 0.005 units per second for 1 000 seconds.
+    // 0.002 units per second for 1 000 seconds.
     clock.advance(1_000_000)
-    expect((await inventoryOf(app, pilot)).get('water')).toBe(before - 5)
+    expect((await inventoryOf(app, pilot)).get('water')).toBe(before - 2)
   })
 
   it.runIf(runDbTests)('launches with a dry reactor, which gives its baseline', async () => {
@@ -262,7 +262,7 @@ describe('power and water on a mining launch', () => {
       ).toEqual([launched?.phaseFinishAt?.getTime()])
 
       // Arrival, end of mining, return: the trip ends within 10 minutes, and its 45 units of water
-      // last 2.5 hours from the return on. Each run settles at the due time of the wake row, which
+      // last 6.25 hours from the return on. Each run settles at the due time of the wake row, which
       // then moves to the next phase end, so the worker runs until the rig is home.
       clock.advance(600_000)
       const completedOperation = async () => {
@@ -289,11 +289,11 @@ describe('power and water on a mining launch', () => {
         throw new Error('the rig did not come home with water')
       }
       expect(water.amount).toBeGreaterThan(0)
-      // The reactor burns 0.005 water per second from the return on: 200 000 ms per unit. The
+      // The reactor burns 0.002 water per second from the return on: 500 000 ms per unit. The
       // water that the return brought ended the station's dry condition, whose record closes, with
       // its entry, at the end of its hold (roadmap item P4-07): that is the next change, which a
       // read sends, and the wake. The new dry instant comes after it.
-      const dryAt = operation.completedAt.getTime() + water.amount * 200_000
+      const dryAt = operation.completedAt.getTime() + water.amount * 500_000
       const closeAt = operation.completedAt.getTime() + STATION_CONDITION_HOLD_MS
       expect(dryAt).toBeGreaterThan(closeAt)
       const station = await app.inject({

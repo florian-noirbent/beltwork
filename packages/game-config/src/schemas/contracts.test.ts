@@ -34,7 +34,7 @@ function issuesOf(file: unknown): string[] {
 const TEMPLATE = ['issuers', 0, 'templates', 0] as const
 
 describe('contractsConfigSchema on the real file', () => {
-  it('holds the owner decisions and the first values of the roadmap', () => {
+  it('holds the owner decisions and the values of the balancing pass (P7-12)', () => {
     const config = contractsConfigSchema.parse(realContracts())
     expect(config).toMatchObject({
       min_price_permille: 500,
@@ -42,10 +42,10 @@ describe('contractsConfigSchema on the real file', () => {
       target_fill_permille: 850,
       max_step_permille: 1250,
       min_daily_active_players: 1,
-      min_trade_dock_level: 3,
+      min_trade_dock_level: 5,
       cycler: { edge_margin_permille: 100 },
     })
-    expect(config.sink_faucet_target).toBeUndefined()
+    expect(config.sink_faucet_target).toEqual({ min_permille: 400, max_permille: 1000 })
     expect(
       config.issuers.map((issuer) => [
         issuer.hub_id,
@@ -296,9 +296,9 @@ describe('cyclerPathExtremes', () => {
 })
 
 describe('weeklyBudgetPerDailyActivePlayer', () => {
-  it('adds up every base_budget_credits: 57,800,000 credits with the first values', () => {
+  it('adds up every base_budget_credits: 8,100,000 credits with the values of the balancing pass', () => {
     const config = contractsConfigSchema.parse(realContracts())
-    expect(weeklyBudgetPerDailyActivePlayer(config)).toBe(57_800_000)
+    expect(weeklyBudgetPerDailyActivePlayer(config)).toBe(8_100_000)
   })
 
   it('counts every template of every issuer', () => {

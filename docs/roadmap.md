@@ -2306,7 +2306,7 @@ is what creates trade.
   instant, the last clearing instant and the count. A blocked factory writes that entry only when
   it blocked more than once, since a single wait needs no summary. The hold is a constant of the
   code, like the wake window, because it decides only how the journal groups what happened. It is
-  longer than the longest cycle at the efficiency floor (12 minutes), so a wait between two cycles
+  longer than the longest cycle at the efficiency floor (about 22 minutes since `P7-12`), so a wait between two cycles
   always falls within it. The watch is a fifth instant step, `conditions`, after the other four
   (`stationConditionsTerm`), and the fast path of the factory floor observes the conditions at
   every cycle end it replays, after the station factor, and stops at a record's close instant, so
@@ -4839,6 +4839,42 @@ the harness also reports how fast the money supply grows.
   file, the intent of its values and the pacing target each serves. The PR lists every value that
   changed, with its old and new value.
 - **Depends on:** P6-14, P6-10c, P6-12, P4-08, P5-02, P5-03, P5-04, P5-07. **Lane:** C.
+- **As built:** the pass changed values only, no rule and no schema. In short: every cycle time is
+  doubled and the asteroids hold five times as much, so two rig loads last from one session to the
+  next; build times grow by 1.7 per level (the first three levels fit in a session, the longest
+  level takes about 11 hours); the water burn fell to 0.003 per second for the two buildings, so
+  one rig load lasts a night; the reactor grows by 1.1 per level, so each of its levels pays; the
+  radiators cost carbon and water, the kit pays for them and the refinery requires them, which
+  removes the refinery at the efficiency floor without changing D14; the advanced materials are
+  worth three times as much (`rig_kits` 7,200, `station_parts` 9,000) and the upper levels and the
+  rig slots cost twice as many of them. The contract budgets fell from 57,800,000 to 8,100,000
+  credits per daily active player and week (about two weeks of mining of one rig), with seed
+  demands of 500 units each, and the gate rose to Trade Dock level 5. The four delegated choices:
+  `launch_power_check` stays true, no good is sold only by hubs, `min_commission_rate` is 0.03 (the
+  Trade Dock runs from 7.5 percent at level 1 to 3 percent at level 10), and `sink_faucet_target`
+  is 400 to 1000 permille. Nothing was removed or merged: Emergency Coolant Pack, the one recipe
+  without a decision, became the second way to coolant cells (3 polymer and 8 water for 6 cells).
+  The starting kit, the grant, the map, the rig, the freighter, the storage and the compositions of
+  the asteroids are unchanged. The economy targets are a new scenario,
+  `packages/domain/test/scenarios/balance.test.ts` with its tools in `balance.ts`: each target is a
+  named constant with a test that the values meet it and a test that a config which misses it
+  fails, most of them with the values of before the pass. The first-hour budget of the Trade Dock moved from 25 to 22 minutes, and the water
+  targets of `constraints.test.ts` and `offline-week.test.ts` from 3 to 8 hours per rig load.
+  Beyond the files listed, the config tests of `packages/game-config` and the API tests that pin
+  values of the config (the worked examples of ADR-0006, ADR-0007 and ADR-0009 on the real config,
+  and the route tests of the station, the production and mining) were updated to the new values,
+  and ADR-0006 to ADR-0009 and ADR-0011 got a dated note each. `gameconfig/README.md` ("Balancing
+  pass: the first iteration") holds the reasons and six recommendations for the owner: keep the
+  core of D14, turn the scan guarantee of `P5-04` on with one asteroid (it stays off here), keep
+  one budget per template, add a credit sink that renews (it needs a rule for a hub stock that
+  comes back), size the hub stocks from the player count in `P8-08`, and treat mining as the limit
+  of a casual player. Merged with `master` after `P4-07`, `P6-18`, `P7-05` and `P7-08`: the
+  doubled cycles keep the longest cycle at the efficiency floor (Station Part Assembly, about 22
+  minutes) under the 30-minute condition hold of `P4-07`, so that rule and its test on the real
+  config stand unchanged; the dry instants of the API tests that `P4-07` made wakes moved to the
+  new burn; and the `P6-18` route test of a new week's reward now expects the floor of the new
+  price range (4,500 credits for `station_parts`), which lies above one step from the fixture's
+  3,000 credits.
 
 ### P7-13 Review of the balancing pass against game design references
 

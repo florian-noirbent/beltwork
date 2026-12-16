@@ -111,7 +111,9 @@ function cycleMs(state: StationState, slotIndex: number): number | null {
  * the factors of worked example 1 of ADR-0007 fails here. The situations are those of the record.
  * The dissipation is that of the constraint pass (roadmap item `P4-08`): radiators at level 1
  * dissipate 7.5 heat units per second instead of the record's 3.6, so every row with radiators
- * runs its refinery at full speed here, where the record's rows a to c are slowed by heat.
+ * runs its refinery at full speed here, where the record's rows a to c are slowed by heat. The
+ * balancing pass (roadmap item `P7-12`) then doubled every cycle time (Metal Plating lasts 120
+ * seconds, 480 at the floor) and set the growth of the dissipation to 1.15 per level.
  */
 describe('heat rules and the station factor on the repository config', () => {
   let catalog: GameCatalog
@@ -147,10 +149,10 @@ describe('heat rules and the station factor on the repository config', () => {
   // Rows b and c add the 6 000 W of the rig away (P5-07) to the figures of the record: power is
   // still covered, so the factors do not change.
   it.each([
-    ['a', {}, 0, 35_000, 5_000, 7_500, 1000, 60_000],
-    ['b', {}, 1, 55_000, 6_500, 7_500, 1000, 60_000],
-    ['c', { radiators: 3 }, 1, 55_000, 6_500, 10_443, 1000, 60_000],
-    ['d', { radiators: 3 }, 0, 35_000, 5_000, 10_443, 1000, 60_000],
+    ['a', {}, 0, 35_000, 5_000, 7_500, 1000, 120_000],
+    ['b', {}, 1, 55_000, 6_500, 7_500, 1000, 120_000],
+    ['c', { radiators: 3 }, 1, 55_000, 6_500, 9_919, 1000, 120_000],
+    ['d', { radiators: 3 }, 0, 35_000, 5_000, 9_919, 1000, 120_000],
   ])(
     'gives row %s of example 1 of ADR-0007',
     (_row, levels, rigsAway, demand, heat, dissipation, factor, durationMs) => {
@@ -173,7 +175,7 @@ describe('heat rules and the station factor on the repository config', () => {
       heatPermille: 0,
       stationPermille: 250,
     })
-    expect(cycleMs(started, 7)).toBe(240_000)
+    expect(cycleMs(started, 7)).toBe(480_000)
   })
 
   it('gives row f of example 1 of ADR-0007: water has run out, and dry life support holds the floor', () => {
@@ -187,7 +189,7 @@ describe('heat rules and the station factor on the repository config', () => {
       lifeSupportDry: true,
       stationPermille: 250,
     })
-    expect(cycleMs(dry, 7)).toBe(240_000)
+    expect(cycleMs(dry, 7)).toBe(480_000)
   })
 
   it('gives row g of example 1 of ADR-0007: power is the lower factor', () => {
@@ -206,10 +208,11 @@ describe('heat rules and the station factor on the repository config', () => {
       1,
     )
     const started = runStartPass(placed, rules).state
-    // The docks draw 61 393 W with the rig away (P5-07) instead of the record's 46 045 W.
+    // The docks draw 61 393 W with the rig away (P5-07) instead of the record's 46 045 W, and the
+    // radiators at level 10 dissipate round(7 500 * 1.15^9) = 26 384 mhps (P7-12).
     expect(stationEfficiency(started, rules)).toEqual({
       power: { generationW: 120_000, demandW: 203_954 },
-      heat: { productionMhps: 18_099, dissipationMhps: 33_266 },
+      heat: { productionMhps: 18_099, dissipationMhps: 26_384 },
       powerPermille: 588,
       heatPermille: 1000,
       lifeSupportDry: false,

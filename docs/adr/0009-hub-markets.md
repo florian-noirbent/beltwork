@@ -4,7 +4,8 @@
 - **Date:** 2026-12-15
 - **Amended:** 2026-12-15 (goods that only hubs sell and a floor under the commission become config
   values: sections 1, 2 and 7); 2026-12-15 (`P6-12`: a hub or a commodity removed from the config,
-  and the parameters a `retune` row keeps: section 4)
+  and the parameters a `retune` row keeps: section 4); 2026-12-16 (what the balancing pass `P7-12`
+  decided: sections 1 and 7)
 - **Roadmap decision:** D9 (market mechanism), D10 (market geography), D11 (delivery of traded
   goods), D13 (guest accounts and trading), D19 (when the price of a trade is fixed), D20
   (recalling a committed trip), D21 (hub stock over time) and D22 (station building for trade)
@@ -96,7 +97,8 @@ still buy of it is zero, and a sale line of it is refused with `commodity_not_tr
 asteroid holds, listed only with `hub_buys` false, is a good that only hubs sell. Its stock only
 falls from its seed, because nothing else changes a stock (D21), so the credits it takes in are
 bounded by the seed. The balancing pass (`P7-12`) decides whether any such goods exist; the first
-config has none.
+config has none. On 2026-12-16 the balancing pass decided to keep it so: no good is sold only by
+hubs, because such a stock never comes back under D21 (`gameconfig/README.md`).
 
 ### 2. Price
 
@@ -353,13 +355,15 @@ level, and a building cost in credits. `packages/domain/src/hub/trade-dock.ts` r
 (`tradeDockRulesFromCatalog`) and gives the level of a station's dock (`stationTradeDockLevel`, zero
 without a built dock), the freighters of a level (`maxActiveFreighters`) and the rate of a sale
 (`saleCommissionRate`). The first-hour scenario of `P2-07` checks that a new player builds level 1
-within 25 minutes, after the refinery.
+within 22 minutes, after the refinery (the budget was 25 minutes before the balancing pass `P7-12`).
 
 **Amendment of 2026-12-15: a floor under the commission.** The game design document asked for a
 commission that never falls below a few percent. The owner answered, with the same words as in
 section 1, that it is a config value. `P6-07` adds `min_commission_rate` to `gameconfig/hubs.json`,
 in `[0, 1)`, with the working value 0 (no floor), and the domain function that gives the rate of a
-sale applies it. The balancing pass (`P7-12`) sets its value.
+sale applies it. The balancing pass (`P7-12`) sets its value. On 2026-12-16 it set the floor to 0.03
+and the rate of the Trade Dock to 7.5 percent at level 1, less half a point per level, which reaches
+the floor at level 10.
 
 ### 8. Locks
 

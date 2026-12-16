@@ -37,9 +37,9 @@ const ASSEMBLER_SLOT = 4
 /**
  * A cycle of Metal Plating at refinery level 1. The stations built here have no reactor and no
  * radiators, so they run their cycles at the efficiency floor of 0.25 (ADR-0007, section 7, row e
- * of example 1): four times the blueprint's 60 seconds.
+ * of example 1): four times the blueprint's 120 seconds.
  */
-const METAL_PLATING_MS = 4 * 60_000
+const METAL_PLATING_MS = 4 * 120_000
 const unknownUuid = '00000000-0000-4000-8000-0000000000ff'
 
 type Pilot = { cookie: string; stationId: string }
@@ -139,16 +139,16 @@ function loadStation(services: AppServices, stationId: string): Promise<StationS
 }
 
 /**
- * A pilot whose refinery runs Polymer Forming on carbon for 250 cycles (about 17 hours at the
+ * A pilot whose refinery runs Polymer Forming on carbon for 125 cycles (about 17 hours at the
  * floor of the station factor, since the starter station has no radiators), feeding an assembler
- * batch of 60 coolant packs.
+ * batch of 60 coolant packs (3 polymer parts and 8 water into 6 coolant cells each).
  */
 async function startChain(
   app: FastifyInstance,
 ): Promise<{ pilot: Pilot & { refineryId: string }; assemblerId: string }> {
   const pilot = await refineryPilot(app)
   const assemblerId = await place(pilot, 'assembler', ASSEMBLER_SLOT)
-  await setAmount(pilot, 'carbon_materials', 2_500)
+  await setAmount(pilot, 'carbon_materials', 1_250)
   await setAmount(pilot, 'water', 1_000)
   await startProduction(app, pilot, pilot.refineryId, {
     blueprint_id: 'refine_polymer_parts',
@@ -337,7 +337,8 @@ describe('production routes', () => {
       const { app, clock } = buildApp()
       const pilot = await refineryPilot(app)
       const assemblerId = await place(pilot, 'assembler', ASSEMBLER_SLOT)
-      // Only enough water for one of the two jobs. The refinery is at level 2 for coolant cells.
+      // Only enough water for one of the two jobs: the refinery's cycle takes 14 and the
+      // assembler's 8. The refinery is at level 2 for coolant cells.
       await setAmount(pilot, 'water', 14)
       await setAmount(pilot, 'polymer_parts', 6)
       await pool.query('update station_buildings set level = 2 where id = $1', [pilot.refineryId])
@@ -361,7 +362,7 @@ describe('production routes', () => {
         status: 'running',
         cycle_started_at: new Date(START_MS + 61_000).toISOString(),
       })
-      expect(amountOf(snapshot, 'water')).toBe(4)
+      expect(amountOf(snapshot, 'water')).toBe(6)
     },
   )
 
@@ -392,14 +393,14 @@ describe('production routes', () => {
       expect(jobOf(snapshot, pilot.refineryId)).toMatchObject({
         status: 'blocked',
         blocked_reason: 'missing_inputs',
-        cycles_completed: 250,
+        cycles_completed: 125,
       })
       expect(jobOf(snapshot, assemblerId)).toMatchObject({
         status: 'completed',
         cycles_completed: 60,
       })
-      expect(amountOf(snapshot, 'coolant_cells')).toBe(300)
-      expect(amountOf(snapshot, 'polymer_parts')).toBe(250 * 7 - 60 * 6)
+      expect(amountOf(snapshot, 'coolant_cells')).toBe(360)
+      expect(amountOf(snapshot, 'polymer_parts')).toBe(125 * 7 - 60 * 3)
       expect(await loadStation(services, pilot.stationId)).toEqual({
         ...expected,
         lastSimulatedAt: START_MS + DAY_MS,
@@ -422,7 +423,7 @@ describe('production routes', () => {
         'station.factory.batch.finished.v1,station.factory.blocked.v1',
       )
 
-      // 310 cycles ran. The assembler waited for the first polymer parts, its batch finished, and
+      // 185 cycles ran. The assembler waited for the first polymer parts, its batch finished, and
       // the refinery ran out of carbon; newest first.
       expect(
         factoryEntries.map(({ event_type, importance, description }) => ({

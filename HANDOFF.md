@@ -79,8 +79,9 @@ in the roadmap; the rest are only here.
    storing the factor or reason on the cycle.
 5. **Station scan guarantee** (P5-04): built as config, off by default. P7-12 recommends turning
    it on with `min_asteroids` 1; the value in #91 still leaves it off.
-6. **Contract budgets**: per template (as built: two assembler-weeks per player) or for both
-   contracts together. P7-12 recommends per template.
+6. **Contract budgets**: per template (as built: 500 units of each template's first contract per
+   daily active player since P7-12, 8,100,000 credits for both) or for both contracts together.
+   P7-12 recommends per template.
 7. **P7-12 recommendations** (in `gameconfig/README.md` on #91): keep the D14 core without
    radiators (radiators are a first-session step instead); credits need a renewable sink; hub-only
    goods need a rule for stock that comes back; size hub stocks to player count in P8-08; mining
@@ -121,8 +122,9 @@ in the roadmap; the rest are only here.
 - The web build prints Vite's over-500 kB chunk warning since P7-04 (514.79 kB).
 - `components/station/WalletBalance.tsx` imports `formatCredits` from `pages/market/marketFormat`
   (a shared component depending on a page module). Move the formatter to `components/`.
-- P8-01's objective list should have the player build radiators before refining (P4-08 input),
-  or the first plates are made at a quarter of full speed.
+- P8-01's objective list should have the player build radiators before the refinery (P4-08
+  input). Since P7-12 the refinery requires `radiators:1`, so the order is enforced and the first
+  plates are no longer made at a quarter of full speed; the objectives should still name it.
 
 ## 6. What remains after wave 16
 

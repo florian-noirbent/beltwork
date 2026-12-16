@@ -137,15 +137,15 @@ Constructing a building and upgrading it cost resources and time, and both grow 
 
 - Storage - station inventory - level up: more space. Above capacity, nothing is lost: deliveries still arrive, but factories wait and no rig can be launched until the station is back within capacity (decision D7)
 
-- Life support - caps the level of every factory at its own level (`max_factory_level_gate`, 1 plus 1 per level) - consume water at a constant rate (0.003 per second today), from the same water as the reactor. Without water it holds every factory at its slowest speed (the efficiency floor, a quarter of full speed today), whatever the power and heat, and stops nothing; the cap is unchanged (decision D17)
+- Life support - caps the level of every factory at its own level (`max_factory_level_gate`, 1 plus 1 per level) - consume water at a constant rate (0.001 per second today), from the same water as the reactor. Without water it holds every factory at its slowest speed (the efficiency floor, a quarter of full speed today), whatever the power and heat, and stops nothing; the cap is unchanged (decision D17)
 
 - Scanner and survey - scans the asteroids within its range, revealing their composition, yield and units left; a rig can be sent only to an asteroid the player has scanned - level up: longer scan range. Every player sees every asteroid of the shared belt, so the scanner decides what a player knows and where they can mine, not which asteroids exist (decision D18)
 
-- Refinery (factory) - convert materials into components - level up: faster cycles and more output per cycle - consume energy
+- Refinery (factory) - convert materials into components - level up: faster cycles and more output per cycle - consume energy - requires life support and radiators, so that no refinery starts without cooling
 
 - Assembler (factory) - convert component into advanced components - level up: faster cycles - consume energy
 
-- Mining Docks - send mining operation - Level up: Increase the max mining rig and mining efficiency; a level that adds a rig slot also costs rig kits, the assembler's first product - consume power while a rig is out, and more for each active rig. Whether a launch needs the power to carry the docks and its rig is a config rule, `launch_power_check`, that the balancing pass decides (decision D34, decided by the owner on 2026-12-15)
+- Mining Docks - send mining operation - Level up: Increase the max mining rig and mining efficiency; a level that adds a rig slot also costs rig kits, the assembler's first product - consume power while a rig is out, and more for each active rig. Whether a launch needs the power to carry the docks and its rig is a config rule, `launch_power_check` (decision D34, decided by the owner on 2026-12-15), and the balancing pass (`P7-12`) decided that it does
 
 - Trade Dock - sends freighters to the trading hubs and to the Aldrin Cycler - level up: more freighters, lower commission (down to a floor), and from a set level deliveries to planetary contracts (section 7.4)
 
@@ -177,7 +177,7 @@ These four limits decide what a station can run at full speed. They never destro
 - The reactor and life support burn water all the time. Without water the station keeps a baseline of power and its factories run at the floor, until water arrives again. Power never keeps the station from sending one rig to fetch it, though, while the launch check of decision D34 is on, it may refuse a dry station a second rig.
 - Storage capacity is a volume. When the station holds more than its capacity, nothing is lost, but factories wait and no new rig can leave. As soon as the station is back within capacity, the factories start again by themselves, even when it is the burning of water that brought it back.
 - The station screen shows power generation against demand, heat against cooling, water, and storage use against capacity, and a slow factory names its reason: low power, too hot, or no water.
-- The first values pace these limits for the first days of play: the radiators built in the first session cool one running factory, a second factory needs more radiators, one rig load of water keeps the reactor and life support running for about three hours, and storage at its first level holds about ten rig loads. The targets and the values that meet them are in `gameconfig/README.md`, and the balancing pass may replace them.
+- The first values pace these limits for the first days of play: the radiators built in the first session cool one running factory, a second factory needs more radiators, one rig load of water keeps the reactor and life support running for a night of about eight hours, and storage at its first level holds about ten rig loads. The targets and the values that meet them are in `gameconfig/README.md`, and the balancing pass may replace them.
 
 ---
 
@@ -218,17 +218,17 @@ Credits leave the game through:
 
 - the bid/ask spread and the sales commission at hubs. The Trade Dock lowers the commission, but never below a floor of a few percent;
 
-  > **D22, decided on 2026-12-15 for the floor.** The owner made the floor a config value: `min_commission_rate` in `hubs.json`, added by `P6-07`. The commission of a sale is the larger of the Trade Dock level's rate and this floor, and the balancing pass (`P7-12`) sets the floor, which may be zero ([ADR-0009](adr/0009-hub-markets.md), section 7).
+  > **D22, decided on 2026-12-15 for the floor.** The owner made the floor a config value: `min_commission_rate` in `hubs.json`, added by `P6-07`. The commission of a sale is the larger of the Trade Dock level's rate and this floor, and the balancing pass (`P7-12`) set the floor to 3 percent, which the Trade Dock's own rate reaches at its highest level ([ADR-0009](adr/0009-hub-markets.md), section 7).
 
 - a few hub-exclusive goods, made by Mars or the Moon, that upper upgrades need and players cannot produce. Players buy them with credits at the hubs.
 
-  > **D8, decided on 2026-12-15 for these goods.** The owner made them a config choice: a hub commodity whose `hub_buys` is false is sold by the hub and never bought (`P6-12`), and a resource that no recipe makes and no asteroid holds can be listed that way. The balancing pass (`P7-12`) decides whether any such goods exist and which upgrades need them ([ADR-0009](adr/0009-hub-markets.md), section 1).
+  > **D8, decided on 2026-12-15 for these goods.** The owner made them a config choice: a hub commodity whose `hub_buys` is false is sold by the hub and never bought (`P6-12`), and a resource that no recipe makes and no asteroid holds can be listed that way. The balancing pass (`P7-12`) decided that the first iteration has none: hub stock does not drift, so such a good would run out, and upper upgrades cost station parts instead. `gameconfig/README.md` states the reason and what would make such goods work ([ADR-0009](adr/0009-hub-markets.md), section 1).
 
 The spread alone is not enough: it scales with trade volume, not with income, so a self-sufficient player barely pays it.
 
 **Measurement.** Every ledger entry kind is tagged as a faucet, a sink or a transfer. The game tracks money supply per active player, faucet and sink totals by kind, and money velocity. The starting target is sinks at 80 to 100% of faucets over a trailing 7 days.
 
-> **D8, decided on 2026-12-15 for the target.** The target is a config value, not a fixed rule: the optional `sink_faucet_target` of `contracts.json` (`P6-14`). The balancing pass (`P7-12`) decides whether to set one and its range, and the economy harness (`P7-06`) and the final balance pass (`P8-08`) measure the ratio against it ([ADR-0008](adr/0008-currency-and-ledger.md)). Credits are for trading and are not a building cost (decided on 2026-12-14), so without enough of the configurable sinks the money supply grows with the contract rewards.
+> **D8, decided on 2026-12-15 for the target.** The target is a config value, not a fixed rule: the optional `sink_faucet_target` of `contracts.json` (`P6-14`). The balancing pass (`P7-12`) set it to 40 to 100 percent, because the sinks of the present rules cannot reach 80 percent in a steady state (`gameconfig/README.md`), and the economy harness (`P7-06`) and the final balance pass (`P8-08`) measure the ratio against it ([ADR-0008](adr/0008-currency-and-ledger.md)). Credits are for trading and are not a building cost (decided on 2026-12-14), so without enough of the configurable sinks the money supply grows with the contract rewards.
 
 ### 7.4 Planetary Contracts (Mars and Moon)
 
@@ -236,7 +236,7 @@ Every week Mars and the Moon ask for advanced materials, the most refined goods 
 
 - **Late game.** A station can deliver once its Trade Dock reaches a set level. New players focus on station upgrades first, and the game shows them no contracts until then.
 
-  > **D30, open in part.** That contracts are late game is decided. The gate at a Trade Dock level (first value 3) is a recommended default ([ADR-0011](adr/0011-delivery-contracts.md)).
+  > **D30, open in part.** That contracts are late game is decided. The gate at a Trade Dock level is a recommended default; the balancing pass (`P7-12`) set it to level 5, the first level of the Trade Dock that costs station parts ([ADR-0011](adr/0011-delivery-contracts.md)).
 
 - **Aldrin Cycler.** Contract deliveries go to the Aldrin Cycler, one vessel per week that crosses the map in a straight line from one side to the opposite side, on a new random path every week. There is one cycler per week, shared by the Mars and Moon contracts. Freighters fly to intercept it, so the stations near the path have the short trips that week, and the trip length changes as the cycler moves. A trip that cannot reach the cycler before it leaves the map is refused, and each station sees the last moment it can still deliver. A trip goes either to a hub or to the cycler, never both.
 

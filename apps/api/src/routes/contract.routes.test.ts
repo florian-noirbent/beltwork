@@ -1025,12 +1025,16 @@ describe.runIf(runDbTests)('contract routes', () => {
       // A partly filled contract is followed by a better paid one (ADR-0011, section 5).
       expect(mars?.previous).toEqual({ reward_per_unit_credits: 3_000, demand_units: 800 })
       expect(mars?.reward_per_unit_credits).toBeGreaterThan(3_000)
-      // ... within one weekly step and the template's price range (0.5 to 2 times the base value).
+      // ... one weekly step up (a partly filled contract asks far more than the step), and then
+      // within the template's price range (0.5 to 2 times the base value). The fixture's 3 000
+      // credits lie below the floor of the balancing pass's range (P7-12), so the floor wins.
       const { priceRange, controller } = templateOf('ares_depot')
-      expect(mars?.reward_per_unit_credits).toBeLessThanOrEqual(
-        Math.min(priceRange.maxCredits, Math.floor((3_000 * controller.maxStepPermille) / 1000)),
+      const stepHigh = Math.floor((3_000 * controller.maxStepPermille) / 1000)
+      expect(priceRange).toEqual({ minCredits: 4_500, maxCredits: 18_000 })
+      expect(stepHigh).toBe(3_750)
+      expect(mars?.reward_per_unit_credits).toBe(
+        Math.min(priceRange.maxCredits, Math.max(priceRange.minCredits, stepHigh)),
       )
-      expect(priceRange).toEqual({ minCredits: 1_500, maxCredits: 6_000 })
       expect(mars?.committed_units).toBe(0)
     })
   })

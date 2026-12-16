@@ -18,21 +18,21 @@ const T0 = TEST_CLOCK_START.getTime()
 
 /**
  * Levels of storage in gameconfig/buildings.json (50 metals and 25 carbon materials and 120
- * seconds at level 1, cost multiplier 1.55, time multiplier 1.4, `max_level` 12), computed by hand
+ * seconds at level 1, cost multiplier 1.55, time multiplier 1.7, `max_level` 12), computed by hand
  * as `base * multiplier ^ (level - 1)` rounded up.
  *
- * - Level 2: 77.5 metals, 38.75 carbon materials, 168 seconds.
- * - Level 4: 186.19 metals, 93.10 carbon materials, 329.28 seconds.
+ * - Level 2: 77.5 metals, 38.75 carbon materials, 204 seconds.
+ * - Level 4: 186.19 metals, 93.10 carbon materials, 589.56 seconds.
  */
-const STORAGE_LEVEL_2 = { cost: { metals: 78, carbon_materials: 39 }, durationMs: 168_000 }
-const STORAGE_LEVEL_4 = { cost: { metals: 187, carbon_materials: 94 }, durationMs: 330_000 }
+const STORAGE_LEVEL_2 = { cost: { metals: 78, carbon_materials: 39 }, durationMs: 204_000 }
+const STORAGE_LEVEL_4 = { cost: { metals: 187, carbon_materials: 94 }, durationMs: 590_000 }
 /**
- * Level 6 of storage, the first that its extra level cost reaches (2 station parts from level 6,
- * multiplier 1.5): 50 * 1.55 ^ 5 = 447.33 metals, 223.67 carbon materials, and 2 station parts.
+ * Level 6 of storage, the first that its extra level cost reaches (4 station parts from level 6,
+ * multiplier 1.6): 50 * 1.55 ^ 5 = 447.33 metals, 223.67 carbon materials, and 4 station parts.
  */
-const STORAGE_LEVEL_6_COST = { metals: 448, carbon_materials: 224, station_parts: 2 }
-/** Level 2 of the radiators: 55 * 1.5 = 82.5 metals and 40 * 1.5 = 60 water. */
-const RADIATORS_LEVEL_2_COST = { metals: 83, water: 60 }
+const STORAGE_LEVEL_6_COST = { metals: 448, carbon_materials: 224, station_parts: 4 }
+/** Level 2 of the radiators: 15 * 1.5 = 22.5 carbon materials and 40 * 1.5 = 60 water. */
+const RADIATORS_LEVEL_2_COST = { carbon_materials: 23, water: 60 }
 /** The starting kit of gameconfig/new-station.json, by resource key. */
 const STARTING_KIT: Record<string, number> = Object.fromEntries(
   testGameCatalog.config.newStation.startup_resources.map((line) => [
@@ -167,7 +167,7 @@ describe('PATCH /v1/station/buildings/:buildingId', () => {
               { resource_key: 'metals', amount: 78 },
               { resource_key: 'carbon_materials', amount: 39 },
             ],
-            duration_sec: 168,
+            duration_sec: 204,
             unmet_prerequisites: [],
             // 60 m3 at level 1, and 40 m3 more per level.
             effects: [{ kind: 'storage_capacity_cm3', current: 60_000_000, next: 100_000_000 }],
@@ -208,7 +208,7 @@ describe('PATCH /v1/station/buildings/:buildingId', () => {
         level: 3,
         status: 'upgrading',
         upgrade_finish_at: finishAt.toISOString(),
-        next_level: { level: 4, duration_sec: 330 },
+        next_level: { level: 4, duration_sec: 590 },
       })
       expect(inventoryOf(response.json<StationSnapshotResponse>())).toEqual({
         ...STARTING_KIT,
@@ -289,6 +289,8 @@ describe('PATCH /v1/station/buildings/:buildingId', () => {
       const pilot = await startPilot()
       const lifeSupportId = await placeBuilding(pilot.app, pilot.cookie, 'life_support', 5, 2)
       const refineryId = await placeBuilding(pilot.app, pilot.cookie, 'refinery', 6, 2)
+      // The radiators that the refinery requires (P7-12), so that only the gate refuses.
+      await placeBuilding(pilot.app, pilot.cookie, 'radiators', 7)
       // No water: life support is dry, and the gate still allows its level, 2 (P4-05).
       await setStationInventory(pilot.stationId, { ...PLENTY, water: 0 })
 
@@ -452,7 +454,7 @@ describe('PATCH /v1/station/buildings/:buildingId', () => {
       const pilot = await startPilot()
       const storageId = await placeBuilding(pilot.app, pilot.cookie, 'storage', 2)
       const radiatorsId = await placeBuilding(pilot.app, pilot.cookie, 'radiators', 3)
-      // Enough for storage (78 metals) or the radiators (83 metals), not both.
+      // Enough for storage (39 carbon materials) or the radiators (23), not both.
       const held = { carbon_materials: 39, conductors: 0, metals: 100, water: 60 }
       await setStationInventory(pilot.stationId, held)
 

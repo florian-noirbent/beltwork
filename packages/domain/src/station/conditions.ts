@@ -23,8 +23,9 @@ import { burnedResources } from './water.js'
  * The hold changes no outcome of the game: it decides only how the journal groups what happened,
  * like the wake window (`STATION_WAKE_WINDOW_MS`), so it is a constant of the code and not a value
  * of the game config. It is longer than the longest cycle that config gives at the efficiency
- * floor (180 seconds at a factor of 0.25 is 12 minutes), so a wait between two cycles of the
- * slowest blueprint at the slowest speed still falls within it.
+ * floor (Station Part Assembly, 360 seconds at the speed of 1.1 of its lowest assembler level and
+ * a factor of 0.25, is 1 309 091 ms, about 22 minutes, since the balancing pass `P7-12`), so a
+ * wait between two cycles of the slowest blueprint at the slowest speed still falls within it.
  */
 export const STATION_CONDITION_HOLD_MS = 30 * 60_000
 

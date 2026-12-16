@@ -63,14 +63,16 @@ import {
  */
 
 /**
- * The buildings of the first session, in the order a new player builds them: the refinery, then
- * radiators, then the Trade Dock. The refinery is the first factory, and the Trade Dock is reached
- * in the first session (roadmap decision D22, item `P6-07`). The starter station of D14 has no
- * radiators, and a factory without them runs at the efficiency floor (ADR-0007, example 1, row e),
- * so the constraint pass (`P4-08`) made radiators one of the first steps: the radiators at level 1
- * cool one running factory (`constraints.test.ts`).
+ * The buildings a new player aims for in the first session: the refinery, then the Trade Dock. The
+ * refinery is the first factory, and the Trade Dock is reached in the first session (roadmap
+ * decision D22, item `P6-07`). The starter station of D14 has no radiators, and a factory without
+ * them runs at the efficiency floor (ADR-0007, example 1, row e). The constraint pass (`P4-08`)
+ * made radiators one of the first steps, and the balancing pass (`P7-12`) made them a prerequisite
+ * of the refinery, so the plan (`buildPlan`) builds life support and the radiators before it and
+ * no refinery ever starts at the floor: the radiators at level 1 cool one running factory
+ * (`constraints.test.ts`).
  */
-export const FIRST_SESSION_TARGETS: readonly string[] = ['refinery', 'radiators', 'trade_dock']
+export const FIRST_SESSION_TARGETS: readonly string[] = ['refinery', 'trade_dock']
 
 /**
  * The instant the scenario starts at, in milliseconds since the Unix epoch (2026-01-01T00:00:00Z).
