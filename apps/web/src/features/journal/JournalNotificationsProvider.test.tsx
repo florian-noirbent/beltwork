@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { StationContext, type StationContextValue } from '../station/stationContext'
 import { fixtureId, journalEventsPageResponse } from '../../test/fixtures/apiResponses'
+import { stubEventSource } from '../../test/fixtures/eventSource'
+import { LiveUpdatesProvider } from '../liveUpdates/LiveUpdatesProvider'
 import { buildStationContextValue } from '../../test/fixtures/stationContext'
 import { JournalNotificationsProvider } from './JournalNotificationsProvider'
 import { useJournalNotifications } from './useJournalNotifications'
@@ -185,5 +187,66 @@ describe('JournalNotificationsProvider', () => {
     })
 
     expect(screen.queryByText(/storage upgraded to level 3!/i)).not.toBeInTheDocument()
+  })
+
+  it('loads the new entries when the live update stream sends a journal event', async () => {
+    const sources = stubEventSource()
+    const fetchSpy = vi
+      .spyOn(window, 'fetch')
+      .mockResolvedValueOnce(
+        journalEventsPageResponse({
+          events: [
+            {
+              id: fixtureId(1),
+              event_type: 'station.building.upgrade.finalize.v1',
+              importance: 'important',
+              description: 'Storage upgraded to level 2!',
+              occurred_at: '2026-03-12T16:30:05.000Z',
+            },
+          ],
+          next_cursor: null,
+        }),
+      )
+      .mockResolvedValueOnce(
+        journalEventsPageResponse({
+          events: [
+            {
+              id: fixtureId(2),
+              event_type: 'station.mining.rig.returned.v1',
+              importance: 'important',
+              description: 'Mining rig returned with full cargo: Metals x12!',
+              occurred_at: '2026-03-12T17:30:05.000Z',
+            },
+            {
+              id: fixtureId(1),
+              event_type: 'station.building.upgrade.finalize.v1',
+              importance: 'important',
+              description: 'Storage upgraded to level 2!',
+              occurred_at: '2026-03-12T16:30:05.000Z',
+            },
+          ],
+          next_cursor: null,
+        }),
+      )
+
+    render(
+      <LiveUpdatesProvider>
+        <StationContext.Provider value={buildStationState()}>
+          <JournalNotificationsProvider>
+            <NotificationHarness />
+          </JournalNotificationsProvider>
+        </StationContext.Provider>
+      </LiveUpdatesProvider>,
+    )
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1))
+    act(() => sources.latest().open())
+
+    act(() => sources.latest().emit('journal', {}))
+
+    expect(
+      await screen.findByText(/mining rig returned with full cargo: metals x12!/i),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/storage upgraded to level 2!/i)).not.toBeInTheDocument()
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
   })
 })
