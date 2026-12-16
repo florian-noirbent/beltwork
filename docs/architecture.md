@@ -1508,7 +1508,8 @@ constraints and the market to it.
   and an in-memory ledger checked by `ledgerPostings`, and reports prices, stocks, contract
   rewards, faucets and sinks, the money supply and the bots' incomes. It sits under `test/` like
   the scenarios, with the same ESLint block, tsconfig and Vitest config, and is not in the build.
-  `economy.test.ts` asserts the rules of the design over eight weeks in CI, and
+  `economy.test.ts` asserts the rules of the design over eight weeks in CI, `tuning.test.ts`
+  holds the target that the final balance pass (`P8-08`) tuned the contract budgets toward, and
   `npm run economy:simulate` prints the report of a long run. Its command line, `simulate.ts`, is
   the one file of the package that may read `process` (the ESLint block
   `beltwork/domain-harness-cli`); the harness it runs stays deterministic. Its `README.md`

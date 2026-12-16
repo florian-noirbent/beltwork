@@ -5479,6 +5479,41 @@ this a finished portfolio piece.
   After the final config is deployed to a world with trades, every hub stock holds the same
   number of units as before and the price history before the change is unchanged.
 - **Depends on:** P7-06, P8-01. **Lane:** F.
+- **As built:** the pass changed two values and no rule or schema. `base_budget_credits` is now
+  5,000,000 for `station_parts` and 3,100,000 for `rig_kits` (4,500,000 and 3,600,000 before), the
+  same sum: with 500 units of each, the bots of the harness were paid 0.97 times the reference
+  value for a rig kit and 0.79 times for a station part, and now 0.92 and 0.91 times with 10 daily
+  active players and 1.19 and 1.18 times with 14. The target is a test on runs of the harness,
+  `packages/domain/test/harness/tuning.test.ts`, which the budgets of before the pass miss.
+  Every other value was measured and kept, each with its figures in `gameconfig/README.md`
+  ("Final balance pass"). The seeds stay at the reference values, because where a reward settles
+  is the budget divided by what the players deliver and so moves with the number of daily active
+  players (0.63, 0.91 and 1.18 times the reference value with 7, 10 and 14 for the same bots); the
+  scope's "close to where the harness settles" is met between the two player counts of the main
+  run and not at one number. No reward stays at a limit of its range with 10 or 14 players, so no
+  template needed another sum. A step bound of 1100 or 1150 does not make the reward settle
+  sooner, and no edge margin from 0 to 450 brings a corner nearer to the cycler. The purchase caps
+  of `P7-07` keep their values, frozen with two targets of `balance.test.ts`, because no bot of the
+  harness reaches a cap. No hub parameter changed, so the last acceptance point holds without a
+  `retune` row: the deployed stocks and the price history are untouched, and the tests of `P6-12`
+  and `P6-16` already cover a changed config (`bootstrap-hubs.test.ts`, `contract-week.test.ts`).
+  The reported numbers of the acceptance are in that section, before and after: per daily active
+  player and week the budgets are 8,100,000 credits, the contracts issue 7,526,194 and the money
+  supply grows by 7,737,520 in the main run; the ratio of sinks to faucets is 0 in every week
+  against the 400 to 1000 of `sink_faucet_target`, which is not met; the reward does not settle
+  inside its range, and a contract is filled on target in about 7 weeks of 26; and a delivery
+  trip takes 9.3 minutes from the centre, 19.4 from the middle of an edge and 22.2 from a corner.
+  Nine findings follow from rules and not from values, and the section lists each as a question
+  for the owner (Q1 and Q3 of the review again, and Q4 to Q10): the hub markets fill and stay
+  full, and the bots that sell stop mining in their second to fourth week because their storage
+  is full of goods no hub buys; rigs at a mining speed of 100 would fit two trips in a session,
+  but make that stop come sooner; the ratio of sinks to faucets cannot move while credits leave
+  only at hubs that do not renew; the money supply grows with the budgets, which the price range
+  ties to what is delivered; a group that holds back is paid 14,004 credits per unit against
+  8,345; a station cannot discard goods; the weekly supply moves by more than the target band is
+  wide; a corner's trip takes 2.2 to 2.4 times the centre's; and the shortest way to the gate
+  takes 7.3 days. One of them is a limit of the harness as well: no bot buys inputs at a full
+  hub, so the ratio and the full markets are measured without the buyers a real world would have.
 
 ### P8-09 Final documentation
 

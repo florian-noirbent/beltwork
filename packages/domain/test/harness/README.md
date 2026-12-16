@@ -15,6 +15,13 @@ config and options always give the same run.
   repository's config and asserts the rules of the design listed in the roadmap item. It asserts
   no target for the ratio of sinks to faucets, for the growth of the money supply or for what
   hauling earns: those are measured, not asserted.
+- The same command runs `tuning.test.ts`, the targets of the final balance pass (roadmap item
+  `P8-08`) that only a run can measure. It plays twelve weeks with 10 and with 14 daily active
+  players, on the repository's config and on the contract budgets of before that pass, and asserts
+  that the mean rewards of the templates, each as a multiple of its reference value, differ by a
+  factor of at most 1.1, that the budgets of before the pass miss that, that no reward is at a
+  limit of its price range, and that the rewards settle below the seeds with 10 players and above
+  them with 14 (`gameconfig/README.md`, "Final balance pass").
 - `npm run economy:simulate` plays a long run (26 weeks by default) and prints the report described
   below. Options, each optional, follow `--`, as in
   `npm run economy:simulate -- --weeks 8 --players 10 --players-change 5:14`:
