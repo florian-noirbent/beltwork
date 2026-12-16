@@ -1234,6 +1234,44 @@ describe('route contracts', () => {
       ])
     })
 
+    it('away summary routes', async () => {
+      await clearTestDatabase()
+      const clock = createTestClock()
+      const app = buildContractTestServer(clock)
+      const routes = apiRoutes.journal
+      const cookie = await startGuestSession(app)
+      const read = () =>
+        app.inject({ method: 'GET', url: routes.awaySummary.path, headers: { cookie } })
+      const markSeen = (payload: unknown) =>
+        app.inject({
+          method: 'POST',
+          url: routes.awaySummarySeen.path,
+          headers: { cookie },
+          payload: payload as Record<string, unknown>,
+        })
+
+      // The first request records the last connection; none waits yet.
+      expect(expectContractResponse(routes.awaySummary, 200, await read())).toEqual({
+        summary: null,
+      })
+      clock.advance(2 * 3_600_000)
+      const waiting = expectContractResponse(routes.awaySummary, 200, await read())
+      expect(waiting.summary?.since).toBe(TEST_CLOCK_START.toISOString())
+
+      const badSince = expectContractResponse(
+        routes.awaySummarySeen,
+        400,
+        await markSeen({ since: 'not-a-date' }),
+      )
+      expect(badSince.details[0]?.path).toEqual(['since'])
+      const seen = expectContractResponse(
+        routes.awaySummarySeen,
+        200,
+        await markSeen({ since: TEST_CLOCK_START.toISOString() }),
+      )
+      expect(seen).toEqual({ cleared: true })
+    })
+
     it('wallet routes', async () => {
       await clearTestDatabase()
       const app = buildContractTestServer()
