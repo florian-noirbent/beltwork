@@ -1208,8 +1208,10 @@ grows to the bottom of the window, since the shell is at least as tall as the wi
 the status bar. It is `isolate`, so the z-indexes of its chips, tooltip and side panel stay
 inside it and never compete with the shell's drawer, backdrop and banners. The element that
 `useCanvasCamera` measures (`canvasViewportClassName`) is absolutely placed over the section, so
-its size never depends on the canvas drawn in it. The other pages keep their own height, and the
-window scrolls when they are taller than it.
+its size never depends on the canvas drawn in it. The end-to-end golden path checks in a real
+browser that both bars end above the canvas on the station and the map
+(`e2e/support/shell.ts`); the app tests run without layout and check the order and the classes.
+The other pages keep their own height, and the window scrolls when they are taller than it.
 
 ## 11. Renderer + Panel Pattern
 

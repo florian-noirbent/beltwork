@@ -8,6 +8,7 @@ import {
   type MapView,
   type WorldBounds,
 } from '../../apps/web/src/pages/map/render/mapCamera'
+import { expectShellAboveCanvas } from './shell'
 
 /** Pixels kept between a clicked element and the edge of the canvas. */
 const CANVAS_MARGIN_PX = 40
@@ -33,8 +34,8 @@ export class MapScreen {
   }
 
   /**
-   * Loads the map, zooms out around the canvas centre until the asteroid is on the canvas, and
-   * clicks it.
+   * Loads the map, checks that the canvas leaves the shell's credits and status bar visible above
+   * it, zooms out around the canvas centre until the asteroid is on the canvas, and clicks it.
    *
    * @param asteroid The asteroid, from `GET /v1/map`.
    * @param station Position of the player's station, where the page's first view is centred.
@@ -53,6 +54,7 @@ export class MapScreen {
     // map snapshot, which fills the entity count.
     await expect(this.page.getByRole('region', { name: 'Station constraints' })).toBeVisible()
     await expect(this.scene.getByText(/^Entities: [1-9]/)).toBeVisible()
+    await expectShellAboveCanvas(this.page, canvas)
     const box = await canvas.boundingBox()
     if (box === null) {
       throw new Error('the map canvas is not displayed')
