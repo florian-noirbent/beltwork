@@ -260,6 +260,7 @@ describe('balance scenarios: the raw resources', () => {
       (entry) => entry.resourceId === 'carbon_materials',
     )
 
+    expect(carbon?.supplyToDemand).toBeGreaterThan(RAW_SUPPLY_TO_DEMAND.max)
     expect(carbon?.supplyToDemand).toBeGreaterThan(3)
   })
 })
