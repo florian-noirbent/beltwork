@@ -308,13 +308,14 @@ describe('Login page', () => {
     expect(await screen.findByRole('heading', { name: /account settings/i })).toBeInTheDocument()
   })
 
-  it('shows the credits in the shell header', async () => {
+  it('shows the credits in the shell header, and the ledger on the account page', async () => {
     sessionExists = true
     renderAppAt('/account')
 
     const credits = await screen.findByRole('region', { name: 'Credits' })
     expect(await within(credits).findByText('4,250 cr')).toBeInTheDocument()
     expect(credits).toHaveTextContent('In transit 120 cr')
+    expect(await screen.findByText('Starting grant')).toBeInTheDocument()
   })
 
   it('redirects map to login without session', async () => {
