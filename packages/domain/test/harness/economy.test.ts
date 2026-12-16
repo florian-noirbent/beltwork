@@ -12,7 +12,13 @@ import {
 import type { HarnessWeek } from './board.js'
 import { formatReport } from './format.js'
 import { economyReport, type EconomyReport } from './report.js'
-import { DEFAULT_BOTS, isDeliveringBot, runEconomy, type EconomyRun } from './run.js'
+import {
+  CONTRACTOR_POSITIONS,
+  DEFAULT_BOTS,
+  isDeliveringBot,
+  runEconomy,
+  type EconomyRun,
+} from './run.js'
 
 /**
  * The CI test of the economy harness (roadmap item `P7-06`): eight simulated weeks of the default
@@ -79,9 +85,9 @@ describe('economy harness: hub stocks and goods', () => {
           )
         }
       }
-      for (const line of economyReport(run).commodities) {
-        expect(line.finalStock).toBe(line.seedStock + line.unitsSold - line.unitsBought)
-      }
+    }
+    for (const line of [...mainReport.commodities, ...heldBackReport.commodities]) {
+      expect(line.finalStock).toBe(line.seedStock + line.unitsSold - line.unitsBought)
     }
   })
 
@@ -202,6 +208,65 @@ describe('economy harness: hub stocks and goods', () => {
   })
 })
 
+describe('economy harness: the bots of the roadmap item', () => {
+  it('lets the hauler buy at one hub and sell the goods at another on a second trip', () => {
+    const trades = main.world.markets.trades().filter((trade) => trade.botId === 'hauler')
+    const purchases = trades.filter((trade) => trade.side === 'purchase')
+    expect(purchases.length).toBeGreaterThan(0)
+    for (const purchase of purchases) {
+      const home = main.world.hubTrips.find((trip) => trip.tripId === purchase.tripId)
+      const resale = trades.find(
+        (trade) =>
+          trade.side === 'sale' &&
+          trade.resourceId === purchase.resourceId &&
+          trade.hubId !== purchase.hubId &&
+          trade.tripId !== purchase.tripId &&
+          trade.at >= (home?.returnAt ?? Number.POSITIVE_INFINITY),
+      )
+      expect(resale).toBeDefined()
+    }
+  })
+
+  it('places the contractors at the centre, at the middle of an edge and in a corner, the large one at every last level and the two medium ones differing only in position', () => {
+    const bounds = main.world.rules.contracts.worldBounds
+    const centre = { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 }
+    const contractors = DEFAULT_BOTS.filter((profile) => profile.role === 'contractor')
+    const at = (position: Point) => contractors.filter((bot) => bot.position === position)
+    expect(CONTRACTOR_POSITIONS.centre).toEqual(centre)
+    expect(CONTRACTOR_POSITIONS.edge.x).toBe(centre.x)
+    // The edge and the corner stand at the same small distance inside the map's sides.
+    const inset = CONTRACTOR_POSITIONS.edge.y - bounds.minY
+    expect(inset).toBeGreaterThan(0)
+    expect(inset).toBeLessThan((bounds.maxY - bounds.minY) / 20)
+    expect(CONTRACTOR_POSITIONS.corner).toEqual({ x: bounds.minX + inset, y: bounds.minY + inset })
+    expect(at(CONTRACTOR_POSITIONS.centre).length).toBeGreaterThan(0)
+    expect(at(CONTRACTOR_POSITIONS.edge).length).toBeGreaterThan(0)
+    expect(at(CONTRACTOR_POSITIONS.corner).length).toBeGreaterThan(0)
+    const [centreTwin, cornerTwin] = ['contractor-medium-centre', 'contractor-medium-corner'].map(
+      (id) => DEFAULT_BOTS.find((profile) => profile.id === id),
+    )
+    expect(centreTwin?.position).toEqual(CONTRACTOR_POSITIONS.centre)
+    expect(cornerTwin?.position).toEqual(CONTRACTOR_POSITIONS.corner)
+    expect({ ...cornerTwin, id: '', label: '', position: null }).toEqual({
+      ...centreTwin,
+      id: '',
+      label: '',
+      position: null,
+    })
+    const large = DEFAULT_BOTS.find((profile) => profile.id === 'contractor-large')
+    expect(large?.position).toEqual(CONTRACTOR_POSITIONS.centre)
+    expect(large?.buildingLevels).toEqual(
+      Object.fromEntries(
+        config.buildings.buildings.map((building) => [building.id, building.max_level]),
+      ),
+    )
+    const timings = contractors.map((profile) => profile.timing)
+    expect(timings.filter((timing) => timing === 'full_freighter').length).toBe(
+      timings.filter((timing) => timing === 'closest_approach').length,
+    )
+  })
+})
+
 describe('economy harness: deliveries and the cycler', () => {
   it('never lets a contract take more than its demand', () => {
     for (const run of [main, heldBack]) {
@@ -237,6 +302,7 @@ describe('economy harness: deliveries and the cycler', () => {
   })
 
   it('refuses a commit that would come too late with cycler_out_of_reach', () => {
+    let checked = 0
     for (const week of weeksOf(main)) {
       for (const profile of DEFAULT_BOTS.filter(isDeliveringBot)) {
         const speed = main.world.freighter().moveSpeedUnitsPerMin
@@ -277,8 +343,11 @@ describe('economy harness: deliveries and the cycler', () => {
         )
         expect(late.ok ? null : late.refusal.code).toBe('cycler_out_of_reach')
         expect(inTime.ok).toBe(true)
+        checked += 1
       }
     }
+    // Every week has stations whose last instant comes before its end, or the loop shows nothing.
+    expect(checked).toBeGreaterThanOrEqual(WEEKS)
     const natural = main.world.refusals.filter((refusal) => refusal.code === 'cycler_out_of_reach')
     for (const refusal of natural) {
       expect(refusal.action).toBe('deliver')
@@ -343,6 +412,16 @@ describe('economy harness: deliveries and the cycler', () => {
 })
 
 describe('economy harness: the contract controller', () => {
+  it('creates the contracts of the first week at their seed', () => {
+    for (const run of [main, heldBack]) {
+      const contracts = weeksOf(run)[0]?.contracts ?? []
+      expect(contracts.length).toBe(run.world.rules.contracts.templates.length)
+      for (const contract of contracts) {
+        expect(contract.terms.rewardPerUnit).toBe(contract.template.controller.seedPriceCredits)
+      }
+    }
+  })
+
   it('keeps reward and demand fixed in a week, and every reward between half and twice the reference value', () => {
     for (const run of [main, heldBack]) {
       for (const week of weeksOf(run)) {
@@ -368,7 +447,10 @@ describe('economy harness: the contract controller', () => {
   })
 
   it('holds the step bound and the direction in every week', () => {
-    for (const run of [main, heldBack]) {
+    for (const [run, report] of [
+      [main, mainReport],
+      [heldBack, heldBackReport],
+    ] as const) {
       const weeks = weeksOf(run)
       for (let index = 1; index < weeks.length; index += 1) {
         for (const contract of weeks[index]?.contracts ?? []) {
@@ -389,7 +471,7 @@ describe('economy harness: the contract controller', () => {
           } else {
             expect(reward).toBeLessThanOrEqual(p0)
           }
-          const line = economyReport(run).weeks[index - 1]?.contracts.find(
+          const line = report.weeks[index - 1]?.contracts.find(
             (candidate) => candidate.resourceId === contract.template.resourceId,
           )
           if (line?.filledOnTarget) {
@@ -479,7 +561,11 @@ describe('economy harness: the contract controller', () => {
     }
     const text = formatReport(main, mainReport)
     expect(text).toContain('| week | opens      | DAU | cycler path')
-    expect(text).toContain('81,000,000')
+    for (const week of mainReport.weeks) {
+      const row = text.split('\n').find((line) => line.startsWith(`| ${String(week.index + 1)} `))
+      expect(row).toContain(` ${week.budgetsCredits.toLocaleString('en-US')} `)
+      expect(row).toContain(` ${week.issuedCredits.toLocaleString('en-US')} `)
+    }
   })
 
   it('lets nothing but the demand limit the large contractor: it delivers more than half of a contract', () => {
@@ -504,6 +590,14 @@ describe('economy harness: the contract controller', () => {
         .map((contract) => contract.topContributor?.share ?? 0),
     )
     expect(Math.max(...shares)).toBeGreaterThan(0.5)
+    // Over the main run it delivers more units than any other bot, and leads most of the boards.
+    const byUnits = [...mainReport.bots].sort(
+      (left, right) => right.unitsDelivered - left.unitsDelivered,
+    )
+    expect(byUnits[0]?.botId).toBe('contractor-large')
+    const boards = mainReport.weeks.flatMap((week) => week.contracts)
+    const led = boards.filter((line) => line.topContributor?.botId === 'contractor-large')
+    expect(led.length).toBeGreaterThan(boards.length / 2)
   }, 60_000)
 
   it('pays the group that holds back no more than the budgets, and states what holding back gains', () => {
