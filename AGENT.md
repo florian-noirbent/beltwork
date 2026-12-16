@@ -12,8 +12,11 @@ trades with NPC hubs. It is also a portfolio project: code quality (SOLID, DRY, 
 documents that match the code matter as much as features.
 
 - Game design: [`docs/beltwork_game_design_document.md`](docs/beltwork_game_design_document.md).
-- Plan from the current proof of concept to the MVP, with the open design decisions:
-  [`docs/roadmap.md`](docs/roadmap.md). Its section 2 defines the MVP.
+- How the MVP was planned and built, the design decisions, and the questions that remain open for
+  the owner: [`docs/roadmap.md`](docs/roadmap.md). Its section 2 defines the MVP, and every item
+  of it is merged.
+- Setup, checks, database tests, commits, pull requests and migrations:
+  [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## What Is Built Today
 
@@ -92,7 +95,8 @@ documents that match the code matter as much as features.
   ([ADR-0008](docs/adr/0008-currency-and-ledger.md)). `GET /v1/wallet` and
   `GET /v1/wallet/entries` read it. A player earns and spends credits by trading with the hubs
   (below). The shell header of the web client shows the balance and the credits in transit, and the
-  account page lists the ledger entries.
+  account page lists the ledger entries. On the station and map pages the full-screen canvas covers
+  the balance and the status bar, a known defect (roadmap, section 16.3).
 - **Hubs.** The world bootstrap creates the trading hubs of `gameconfig/hubs.json`, each with a
   ledger account and its commodities at their target stock ([ADR-0009](docs/adr/0009-hub-markets.md)).
   `GET /v1/hubs` shows their stocks, price estimates, 24-hour price change and traded volume, and
@@ -271,7 +275,9 @@ import rules are in section 3.1 of the roadmap.
 Keep these files true to the code. A change that makes one of them stale updates it in the same
 pull request:
 
-- `README.md`: setup, commands, CI and Docker.
+- `README.md`: what Beltwork is, screenshots, a tour, the architecture, setup, commands, CI and
+  Docker.
+- `CONTRIBUTING.md`: setup, checks, tests, commits, pull requests and migrations.
 - `docs/beltwork_game_design_document.md`: the game design.
 - `docs/roadmap.md`: the plan, the design decisions and the status of the work.
 - `docs/architecture.md`: the API architecture.
@@ -289,7 +295,8 @@ Significant design decisions are recorded as ADRs, see [`docs/adr/README.md`](do
 
 ## Git LFS Asset Policy
 
-- Git LFS is used for game asset binaries.
+- Git LFS is used for game asset binaries, and for the documentation screenshots of
+  `docs/images/`, since they are PNG files too.
 - Tracked extensions: `*.png`, `*.jpg`, `*.jpeg`, `*.webp`, `*.gif`, `*.psd`, `*.aseprite`,
   `*.wav`, `*.mp3`, `*.ogg`, `*.flac`, `*.mp4`, `*.webm`, `*.glb`, `*.gltf`, `*.fbx`, `*.obj`,
   `*.blend`, `*.ttf`, `*.otf`, `*.zip`, `*.7z`.

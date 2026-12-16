@@ -1060,7 +1060,9 @@ Contracts screen responsibilities (`pages/ContractsPage.tsx` and `pages/contract
 - Shared nav and profile summary
 - Shared disconnect and real refresh controls
 - Shared completion banner overlay that remains visible while navigating authenticated pages
-- The player's credits (`WalletBalance`) and the station status bar above every authenticated page
+- The player's credits (`WalletBalance`) and the station status bar above every authenticated page.
+  On the station and map pages the canvas section is `fixed` at `z-10` over the whole content area,
+  so it covers both; the player sees them on the other pages (roadmap section 16.3)
 - The guided first session (`FirstSessionObjectives`) in the sidebar, which scrolls when it is
   taller than the window
 

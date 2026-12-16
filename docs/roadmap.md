@@ -5634,10 +5634,15 @@ this a finished portfolio piece.
   tests, the commit and pull request conventions and the migration rules of section 3.8. The ADR
   index (`docs/adr/README.md`) gains a table from each decision of section 4 to the record that
   holds its reason. The GDD marks, section by section, what the MVP implements. Every file of
-  `docs/` was read against the code and corrected where it was no longer true, `AGENT.md` with it.
+  `docs/` was checked against the code (the paths, routes, tables, enums, environment variables,
+  scripts and domain modules it names, and every sentence about work still to come) and corrected
+  where it was no longer true, `AGENT.md` with it.
   `HANDOFF.md`, a note between two agents from the middle of the project, was removed: its open
   questions that still hold are in section 16 below, and the rest is either done or already in
-  this roadmap.
+  this roadmap. Section 16 also points to the open risks of `docs/security.md` and the open
+  questions of `docs/deployment.md`. Taking the screenshots showed one defect that the documents
+  described wrongly: the station and map pages cover the credits and the status bar of the shell
+  (section 16.3). The item changes no code, so the documents now say so instead.
 - **Depends on:** all other items. **Lane:** F.
 
 ### P8-10 Optional: push updates with Server-Sent Events
@@ -5763,7 +5768,13 @@ lives.
    section 7). A cycle that started at full speed keeps its duration, so the panel can say "not at
    full speed" while the running cycle is at full speed. Showing the speed of the running cycle
    means storing its factor or reason with the cycle.
-2. **Smaller points raised in reviews.** Cancelling a construction or an upgrade asks for no
+2. **The canvas pages cover the credits and the status bar.** The shell shows the wallet
+   (`WalletBalance`) and the station status bar above every page, but the station and map pages
+   draw their canvas in a `fixed` section at `z-10` over the whole content area, so on those two
+   pages neither is visible (seen in the screenshots of `P8-09`; the end-to-end test checks only
+   that the elements exist). The power, heat, water and storage figures stay readable in the
+   building panels. Fixing it is a layout change of the two canvas pages.
+3. **Smaller points raised in reviews.** Cancelling a construction or an upgrade asks for no
    confirmation (the refund is full). The "Sell" shortcut of the storage panel picks the hub with
    the highest bid and ignores the distance. The shell reloads the wallet at every reload of the
    station snapshot, one small request per factory cycle; carrying the balances in the snapshot
