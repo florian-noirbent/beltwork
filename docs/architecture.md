@@ -1325,8 +1325,19 @@ constraints and the market to it.
   and runs `simulateStation` to the next change, so its mining income is the round trips of the mining
   state machine, each launch storing its mining rate (docks multiplier and yield multiplier,
   `P5-02`). The refinery must be built within 20 minutes. A second run takes a list of targets
-  (`P6-07`): it builds the refinery and then the Trade Dock, which must be built within 25
-  minutes, so a new player reaches level 1 of the dock in the first session (D22).
+  (`P6-07`): it plays the first session (`FIRST_SESSION_TARGETS`), the refinery, then the
+  radiators that the constraint pass (`P4-08`) made one of the first steps, then the Trade Dock,
+  which must be built within 25 minutes, so a new player reaches level 1 of the dock in the first
+  session (D22), and the station must not run dry of water on the way. The constraint scenarios
+  of `P4-08` build on it. `constraints.ts` holds pure tools that compute the figures of the pacing
+  targets of `gameconfig/README.md` from a config: the rig loads that storage holds, the water
+  burned per hour, one rig trip played to its return, the station at the end of the first
+  session, and the same station with buildings at given levels, factories running and a rig
+  away. `constraints.test.ts` holds the config to the storage, power, heat and water targets, and
+  `offline-week.test.ts` (`offline-week.ts`) leaves the first-session station alone for a week
+  with a continuous job, then checks that nothing was lost, that the reactor is on its baseline
+  and that one rig trip restores full power. Each target also has a test that a config which
+  misses it fails.
 - Errors: `DomainError` has no status. `registerContractRoute` turns one into the `ApiError` its
   code maps to in `DOMAIN_ERROR_API_CODES` (`apps/api/src/errors/domain-error.ts`). That table is
   typed over every `DomainErrorCode`, so a new domain code does not compile until the API decides
