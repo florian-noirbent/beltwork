@@ -14,8 +14,9 @@ This document describes the current PostgreSQL schema implemented in
   `gameconfig/hubs.json` (`hubs`, one `hub` row of `accounts` each, and `hub_commodities` at
   `target_stock`), creates the `contract` row of `accounts` of each issuing hub of
   `gameconfig/contracts.json`, the contract week of the current time with its contracts, and the
-  row of the world-scoped event that opens the next week, and creates the row of the world-scoped
-  event that deletes old `idempotency_keys`. It only adds what is missing, so it is safe to run
+  row of the world-scoped event that opens the next week, creates the row of the world-scoped
+  event that deletes old `idempotency_keys`, and creates the row of the world-scoped event that
+  deletes abandoned guests. It only adds what is missing, so it is safe to run
   again; each run replaces the asteroids depleted since the last top-up. It never changes a hub
   stock: when the configured
   parameters of a hub commodity changed, it stores the new ones and writes a `retune` row to
@@ -94,10 +95,11 @@ these:
 Deleting a player therefore deletes their station, sessions, identities, scans, journal entries,
 idempotency keys and connection days, and everything that belongs to the station, and keeps their
 accounts and their contract contributions. Logout deletes a
-guest player that has no email and no password this way, in a transaction that takes the station
-lock first (see "Row locks"). The world-scoped event `world.guests.cleanup.v1` deletes the same
-way, each in a transaction of its own, every abandoned guest: a guest with no email, no password
-and no linked identity, none of whose sessions is live (each is revoked or expired), created at
+guest player that has no email, no password and no linked identity this way
+(`guestWithoutCredentialsCondition`, `apps/api/src/services/session.service.ts`), in a transaction
+that takes the station lock first (see "Row locks"). The world-scoped event
+`world.guests.cleanup.v1` deletes the same way, each in a transaction of its own, every abandoned
+guest: such a guest, none of whose sessions is live (each is revoked or expired), created at
 least a day before the event's `due_at` (`abandonedGuestCondition`,
 `apps/api/src/services/guest-cleanup.service.ts`).
 

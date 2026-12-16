@@ -731,7 +731,7 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
 - World bootstrap: `bootstrapWorld` (`services/world-bootstrap.service.ts`) runs each step that
   makes the world playable. Each step creates only what is missing and never changes player data,
   so running it twice leaves the same world as running it once (`world-bootstrap.service.test.ts`).
-  It has six steps. The first, `topUpAsteroidBelt` (`services/asteroid-belt.service.ts`), tops the
+  It has seven steps. The first, `topUpAsteroidBelt` (`services/asteroid-belt.service.ts`), tops the
   non-depleted asteroids up to `target_non_depleted_asteroids` of `gameconfig/map.json` at the
   clock time (see "Belt replenishment" below). The second, `ensureAsteroidBeltTopUpScheduled`
   (same file), inserts the repeating row of the world-scoped event `world.asteroid_belt.top_up.v1`
@@ -1843,7 +1843,7 @@ last, at step 6. A settle never locks the treasury, so the two never wait for ea
 Players created before migration `0011_wallet_ledger` have no wallet: the wallet routes answer
 `404 wallet_not_found` for them (roadmap section 3.8).
 
-**A deleted player.** Logout deletes a guest who has no email and no password (`docs/database.md`,
+**A deleted player.** Logout deletes a guest who has no email, no password and no linked identity (`docs/database.md`,
 section "Foreign Keys"). Their wallet and transit account are kept, with `player_id` set to
 `null`, and so are their entries: the ledger is append-only and its sums must still hold. Their
 balance stays in the money supply, and no movement may touch an account without an owner. The
