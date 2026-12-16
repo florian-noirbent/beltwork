@@ -2476,6 +2476,14 @@ multiplies its importance.
   `P0-11` calls the same function.
 - **Files:** `packages/domain/src/world/asteroid-generation.ts`, `scripts/generateAsteroids.ts`,
   `scripts/worldBootstrap.ts`, new handler, `gameconfig/map.json` (`spawn_once` removed).
+- **Open from `P5-03`:** A launch needs a scan and a scan needs the asteroid within the scanner's
+  range (D18), but neither the station placement nor the belt guarantees an asteroid within the
+  level 1 range of a station (1200 map units today). The average is about 9, so an empty disk is
+  rare away from the edge of the world and more likely in a corner, and it becomes more likely
+  as the asteroids near a station deplete. This item decides, with the owner, whether the
+  replenishment keeps at least one asteroid that is not depleted within the level 1 scan range
+  of every station, or whether the station placement (`packages/domain/src/map/spawn-rules.ts`)
+  requires one, or whether a player in that case is expected to upgrade the scanner.
 - **Acceptance:** Tests: same seed gives the same asteroids; the handler is idempotent; spacing
   rules from `map.json` hold. `gameconfig/README.md` updated.
 - **Depends on:** P1-04, P1-02, P5-08. **Lane:** C.
@@ -2487,6 +2495,10 @@ multiplies its importance.
   is disabled.
 - **Files:** `MiningDocksPanel.tsx`, `AsteroidPanel.tsx`, `MiningOperationCard.tsx`, a web import of
   the domain duration and allocation functions.
+- **Open from `P5-03`:** The map canvas does not draw the scan range: the asteroid panel alone
+  says that an asteroid is out of range, after the player selects it. This item draws the
+  `scan_area` of `GET /v1/map` around the player's station (a renderer in
+  `apps/web/src/pages/map/render/`) and tells the asteroids in range from the others.
 - **Acceptance:** Component tests. The preview equals the server result for the same inputs (shared
   domain function).
 - **Depends on:** P5-02, P5-03, P4-06. **Lane:** D.
