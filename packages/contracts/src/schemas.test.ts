@@ -1185,6 +1185,7 @@ describe('delivery schemas', () => {
               display_name: null,
               units: 10,
               reached_at: '2027-01-06T12:00:00.000Z',
+              is_own: false,
             },
           ],
           previous: null,

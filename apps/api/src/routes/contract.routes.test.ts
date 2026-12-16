@@ -1014,6 +1014,7 @@ describe.runIf(runDbTests)('contract routes', () => {
             display_name: expect.any(String) as string,
             units: 7,
             reached_at: new Date(WEDNESDAY_NOON).toISOString(),
+            is_own: true,
           },
         ],
         previous: { reward_per_unit_credits: 2_400, demand_units: 1_000 },
@@ -1097,10 +1098,13 @@ describe.runIf(runDbTests)('contract routes', () => {
       const response = await readLeaderboard(world, early, contractId)
       expectStatus(response, 200)
       const board = response.json<ContractLeaderboardResponse>()
-      expect(board.entries.map((entry) => [entry.rank, entry.player_id, entry.units])).toEqual([
-        [1, big.playerId, 5],
-        [2, late.playerId, 5],
-        [3, early.playerId, 2],
+      expect(
+        board.entries.map((entry) => [entry.rank, entry.player_id, entry.units, entry.is_own]),
+      ).toEqual([
+        [1, big.playerId, 5, false],
+        [2, late.playerId, 5, false],
+        // `early` reads the board: only its row is marked.
+        [3, early.playerId, 2, true],
       ])
       expect(board).toMatchObject({
         contract_id: contractId,
@@ -1111,6 +1115,7 @@ describe.runIf(runDbTests)('contract routes', () => {
         (contract) => contract.id === contractId,
       )
       expect(mine?.contribution?.rank).toBe(2)
+      expect(mine?.leaderboard_top.map((entry) => entry.is_own)).toEqual([false, true, false])
     })
 
     it('pages a long board and refuses a cursor it did not make', async () => {

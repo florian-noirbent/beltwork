@@ -156,6 +156,8 @@ export const leaderboardEntrySchema = z.strictObject({
   units: z.int().positive(),
   /** Commit time of the player's latest delivery to the contract. */
   reached_at: isoDateTimeSchema,
+  /** `true` for the row of the calling player, so a client can mark it. */
+  is_own: z.boolean(),
 })
 
 export type LeaderboardEntry = z.infer<typeof leaderboardEntrySchema>

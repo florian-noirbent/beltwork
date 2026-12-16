@@ -59,6 +59,7 @@ export const buildLeaderboardEntry = fixtureBuilder(leaderboardEntrySchema, {
   display_name: 'Rival',
   units: 40,
   reached_at: '2027-01-05T10:00:00.000Z',
+  is_own: false,
 })
 
 /** A Mars contract for metal plates, open, with one other contributor and a predecessor. */

@@ -50,6 +50,8 @@ export type LeaderboardRow = {
   units: number
   /** Commit time of the player's latest delivery to the contract. */
   reachedAtMs: number
+  /** Whether the row is the player's own, as the API marks it. */
+  isOwn: boolean
 }
 
 /** One contract of a week. */
@@ -113,6 +115,7 @@ export function toLeaderboardRow(entry: LeaderboardEntry): LeaderboardRow {
     displayName: entry.display_name,
     units: entry.units,
     reachedAtMs: Date.parse(entry.reached_at),
+    isOwn: entry.is_own,
   }
 }
 

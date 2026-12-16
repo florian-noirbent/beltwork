@@ -199,6 +199,7 @@ describe('ContractsPage', () => {
                 display_name: 'Me',
                 units: 40,
                 reached_at: '2027-01-05T11:00:00.000Z',
+                is_own: true,
               }),
             ],
           }),
@@ -228,7 +229,7 @@ describe('ContractsPage', () => {
     expect(cellsRows[1]).toHaveAttribute('aria-current', 'true')
   })
 
-  it('opens the full board of a contract, a page at a time', async () => {
+  it("opens the full board of a contract, a page at a time, and marks the row the API says is the player's", async () => {
     setClock(FIXTURE_WEDNESDAY_NOON)
     const api = stubMarketApi({
       getContractLeaderboard: ({ url }) =>
@@ -236,11 +237,20 @@ describe('ContractsPage', () => {
           apiRoutes.contract.getLeaderboard,
           200,
           url.searchParams.get('cursor') === null
-            ? buildContractLeaderboardResponse({ total_contributors: 2, next_cursor: 'page-2' })
+            ? buildContractLeaderboardResponse({ total_contributors: 3, next_cursor: 'page-2' })
             : buildContractLeaderboardResponse({
-                total_contributors: 2,
+                total_contributors: 3,
                 entries: [
                   buildLeaderboardEntry({ rank: 2, player_id: null, display_name: null, units: 5 }),
+                  // The contracts feed of the fixture knows no contribution of the player yet: the
+                  // mark comes from the board's own row.
+                  buildLeaderboardEntry({
+                    rank: 3,
+                    player_id: fixtureId(951),
+                    display_name: 'Me',
+                    units: 2,
+                    is_own: true,
+                  }),
                 ],
               }),
         ),
@@ -249,7 +259,7 @@ describe('ContractsPage', () => {
 
     fireEvent.click(
       within(await findContract('Metal Plates')).getByRole('link', {
-        name: 'Full board (1 players)',
+        name: 'Full board (1 player)',
       }),
     )
     const board = await screen.findByRole('region', { name: 'Full leaderboard of Metal Plates' })
@@ -257,6 +267,13 @@ describe('ContractsPage', () => {
     fireEvent.click(within(board).getByRole('button', { name: 'Show more' }))
 
     expect(await within(board).findByText('Former player')).toBeInTheDocument()
+    const rows = within(board).getAllByRole('listitem')
+    expect(rows.map((row) => row.textContent)).toEqual([
+      '#1Rival40 units',
+      '#2Former player5 units',
+      '#3Me (you)2 units',
+    ])
+    expect(rows.filter((row) => row.getAttribute('aria-current') === 'true')).toEqual([rows[2]])
     expect(api.requestsTo('getContractLeaderboard')[1]?.url.searchParams.get('cursor')).toBe(
       'page-2',
     )

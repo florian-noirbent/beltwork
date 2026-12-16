@@ -11,6 +11,7 @@ import {
 } from '../../features/contracts/contractStatus'
 import { formatCredits } from '../../features/wallet/creditsFormat'
 import { formatDayTime, formatDurationMs, formatUnits } from '../market/marketFormat'
+import { formatPlayers } from './contractFormat'
 import { stationButtonClassName } from '../styles'
 import { ContractBoardRows } from './ContractBoardRows'
 
@@ -41,10 +42,8 @@ export function ContractCard({ contract, week, nowMs, canDeliver, boardPath }: C
   const resourceName = resources.name(contract.resourceId)
   const state = contractState(contract, week, nowMs)
   const change = week.current ? contractChange(contract) : null
-  const ownRank = contract.contribution?.rank ?? null
   const ownRowBelowTop =
-    contract.contribution !== null &&
-    !contract.leaderboardTop.some((row) => row.rank === contract.contribution?.rank)
+    contract.contribution !== null && !contract.leaderboardTop.some((row) => row.isOwn)
 
   return (
     <article
@@ -100,7 +99,7 @@ export function ContractCard({ contract, week, nowMs, canDeliver, boardPath }: C
         {contract.leaderboardTop.length === 0 ? (
           <p className="text-xs text-slate-300">No delivery yet.</p>
         ) : (
-          <ContractBoardRows rows={contract.leaderboardTop} ownRank={ownRank} />
+          <ContractBoardRows rows={contract.leaderboardTop} />
         )}
         {ownRowBelowTop && contract.contribution !== null ? (
           <>
@@ -114,15 +113,15 @@ export function ContractCard({ contract, week, nowMs, canDeliver, boardPath }: C
                   displayName: null,
                   units: contract.contribution.units,
                   reachedAtMs: contract.contribution.reachedAtMs,
+                  isOwn: true,
                 },
               ]}
-              ownRank={contract.contribution.rank}
             />
           </>
         ) : null}
         {contract.totalContributors > 0 ? (
           <Link to={boardPath} className="text-xs text-sky-200 underline">
-            Full board ({formatUnits(contract.totalContributors)} players)
+            Full board ({formatPlayers(contract.totalContributors)})
           </Link>
         ) : null}
       </section>

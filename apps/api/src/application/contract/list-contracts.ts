@@ -2,6 +2,7 @@ import {
   CONTRACT_LEADERBOARD_TOP,
   type ContractResponse,
   type ContractsResponse,
+  type LeaderboardEntry as LeaderboardEntryResponse,
 } from '@beltwork/contracts'
 import { closestApproach, deliveryAllowed, lastDeliveryInstant, weekOf } from '@beltwork/domain'
 import type {
@@ -127,7 +128,9 @@ export async function listContracts<TTx>(
                 reached_at: new Date(contribution.reachedAt).toISOString(),
               },
         total_contributors: board.totalContributors,
-        leaderboard_top: board.entries.map(toLeaderboardEntryResponse),
+        leaderboard_top: board.entries.map((entry) =>
+          toLeaderboardEntryResponse(entry, input.playerId),
+        ),
         previous:
           previous === null
             ? null
@@ -189,14 +192,19 @@ function contractTerms(
  * One row of a leaderboard as the contract routes send it.
  *
  * @param entry The stored row.
+ * @param callerId The calling player, whose row is marked `is_own`.
  * @returns The row of the response.
  */
-export function toLeaderboardEntryResponse(entry: LeaderboardEntry) {
+export function toLeaderboardEntryResponse(
+  entry: LeaderboardEntry,
+  callerId: string,
+): LeaderboardEntryResponse {
   return {
     rank: entry.rank,
     player_id: entry.playerId,
     display_name: entry.displayName,
     units: entry.units,
     reached_at: new Date(entry.reachedAt).toISOString(),
+    is_own: entry.playerId === callerId,
   }
 }

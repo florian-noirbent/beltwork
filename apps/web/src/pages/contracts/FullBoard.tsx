@@ -2,13 +2,13 @@ import { Link } from 'react-router-dom'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import type { ContractView } from '../../features/contracts/contractModels'
 import { useContractLeaderboard } from '../../features/contracts/useContractLeaderboard'
-import { formatUnits } from '../market/marketFormat'
 import {
   stationButtonClassName,
   stationSectionTitleClassName,
   stationSectionWrapperClassName,
 } from '../styles'
 import { ContractBoardRows } from './ContractBoardRows'
+import { formatPlayers } from './contractFormat'
 
 type FullBoardProps = {
   contract: ContractView
@@ -18,7 +18,7 @@ type FullBoardProps = {
 
 /**
  * The full participation leaderboard of one contract, a page at a time, with the player's own row
- * marked at the rank of their contribution.
+ * marked, as the API marks it on each page.
  */
 export function FullBoard({ contract, backPath }: FullBoardProps) {
   const { resources } = useCatalog()
@@ -41,10 +41,10 @@ export function FullBoard({ contract, backPath }: FullBoardProps) {
       ) : (
         <>
           <p className="text-xs text-slate-300">
-            {formatUnits(board.totalContributors)} players. More units rank first; equal units rank
-            by the earlier delivery.
+            {formatPlayers(board.totalContributors)}. More units rank first; equal units rank by the
+            earlier delivery.
           </p>
-          <ContractBoardRows rows={board.rows} ownRank={contract.contribution?.rank ?? null} />
+          <ContractBoardRows rows={board.rows} />
         </>
       )}
       {board.status === 'error' ? (

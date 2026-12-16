@@ -4743,8 +4743,9 @@ the harness also reports how fast the money supply grows.
   once the station has a built Trade Dock and compares it with the Trade Dock level of the station
   snapshot; the page counts the gate with the higher of that level and the stored level of the
   API's answer. The full board is `/contracts?board=<id>`, and a past week `/contracts?week=<date>`;
-  the selector offers the eight weeks before the current one. The player's row on a board is the
-  one at the rank of their contribution, since a board row does not say which row is the caller's.
+  the selector offers the eight weeks before the current one. A board row did not say which row is
+  the caller's, so the item also adds `is_own` to `leaderboardEntrySchema`, as the net worth board
+  has it: the routes set it and the page marks that row.
   `docs/web_architecture.md` (sections 6.4, 6.7, 7.9, 8.3, 9.6 and 9.8), `docs/route.md`,
   `docs/architecture.md` and `AGENT.md` describe them.
 - **Depends on:** P6-18, P7-04. **Lane:** A.
