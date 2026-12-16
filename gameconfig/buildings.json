@@ -134,7 +134,7 @@
       "id": "scanner_survey",
       "name": "Scanner and Survey",
       "icon": "bld_scanner_survey",
-      "description": "Finds and analyzes asteroid opportunities.",
+      "description": "Scans the asteroids within its range, which grows with its level.",
       "max_level": 8,
       "unlock_prereqs": {
         "buildings_required": []
@@ -156,16 +156,10 @@
       },
       "level_scaling": [
         {
-          "stat": "asteroid_list_size",
-          "base": 3,
-          "per_level_add": 1,
-          "semantics": "number_of_asteroid_instances_returned_by_discovery_query"
-        },
-        {
-          "stat": "rare_asteroid_chance",
-          "base": 0.01,
-          "per_level_add": 0.01,
-          "semantics": "query_time_bonus_weight_for_rare_template_selection"
+          "stat": "scan_range_units",
+          "base": 1200,
+          "per_level_add": 300,
+          "semantics": "map_units_from_the_station_within_which_asteroids_can_be_scanned"
         }
       ],
       "icon_visual_description": "rotating sensor dish and scanning antenna array, gentle radar arc motif.",
