@@ -22,6 +22,7 @@ import { apiGameConfigFromCatalog } from '../game-config.js'
 import { hubPorts } from '../services/hub.service.js'
 import { runDueEvents } from '../test/dueEvents.js'
 import { bootstrapTestHubs, hubsConfigWith, testHubsConfig } from '../test/hubFixtures.js'
+import { expectLedgerConsistent } from '../test/invariants.js'
 import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { testGameConfig } from '../test/testGameConfig.js'
@@ -921,20 +922,6 @@ describe.runIf(runDbTests)('trade routes', () => {
   })
 
   describe('concurrency', () => {
-    /** The ledger invariants of ADR-0008 that a commit must keep, read from the rows. */
-    async function expectLedgerConsistent(): Promise<void> {
-      const unbalanced = await pool.query(
-        'select transaction_id from ledger_entries group by transaction_id having sum(amount) <> 0',
-      )
-      expect(unbalanced.rows).toEqual([])
-      const drifted = await pool.query(
-        `select a.id from accounts a
-         left join ledger_entries e on e.account_id = a.id
-         group by a.id, a.balance having a.balance <> coalesce(sum(e.amount), 0)`,
-      )
-      expect(drifted.rows).toEqual([])
-    }
-
     it('prices two sellers who commit at one hub at the same instant one after the other', async () => {
       const world = await startWorld()
       const first = await joinTrader(world.app, { inventory: { metal_plates: 300 } })
