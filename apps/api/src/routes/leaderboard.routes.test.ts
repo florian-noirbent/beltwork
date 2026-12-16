@@ -8,7 +8,14 @@ import type { FastifyInstance } from 'fastify'
 import { describe, expect, it } from 'vitest'
 import { env } from '../config.js'
 import { db } from '../db/client.js'
-import { accounts, players, stations, tradeTripLines, tradeTrips } from '../db/schema.js'
+import {
+  accounts,
+  players,
+  stationBuildings,
+  stations,
+  tradeTripLines,
+  tradeTrips,
+} from '../db/schema.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { insertBuilding, readTestStationId, setStationInventory } from '../test/stationFixtures.js'
 import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
@@ -57,7 +64,15 @@ type Holdings = {
   readonly wallet?: number
   readonly transit?: number
   readonly inventory?: Readonly<Record<string, number>>
-  readonly buildings?: ReadonlyArray<{ readonly type: string; readonly level: number }>
+  /**
+   * Buildings at their built level. With a `job`, the building is `constructing` (built level 0) or
+   * `upgrading` to the next level, whose cost it has paid.
+   */
+  readonly buildings?: ReadonlyArray<{
+    readonly type: string
+    readonly level: number
+    readonly job?: 'constructing' | 'upgrading'
+  }>
   /**
    * Trip lines, per phase of the trip that carries them: units bought at a hub (`purchase`, the
    * default) or sold to it (`sale`, whose units left the inventory and whose proceeds are in
@@ -104,7 +119,19 @@ async function insertHoldings(
   }
   await setStationInventory(station.id, holdings.inventory ?? {})
   for (const [index, building] of (holdings.buildings ?? []).entries()) {
-    await insertBuilding(station.id, building.type, index + 1, building.level)
+    if (building.job === undefined) {
+      await insertBuilding(station.id, building.type, index + 1, building.level)
+      continue
+    }
+    await db.insert(stationBuildings).values({
+      stationId: station.id,
+      buildingType: building.type,
+      slotIndex: index + 1,
+      level: building.level,
+      status: building.job,
+      upgradeStartedAt: TEST_CLOCK_START,
+      finishAt: new Date(TEST_CLOCK_START.getTime() + HOUR_MS),
+    })
   }
   for (const line of holdings.bought ?? []) {
     const launchedAt = TEST_CLOCK_START.getTime() - HOUR_MS
@@ -170,6 +197,10 @@ const RICH: Holdings = {
   buildings: [
     { type: 'storage', level: 3 },
     { type: 'fusion_reactor', level: 1 },
+    // An upgrade to level 3, which adds a rig slot and so costs rig kits, and a construction: both
+    // have paid the level they are reaching.
+    { type: 'mining_docks', level: 2, job: 'upgrading' },
+    { type: 'assembler', level: 0, job: 'constructing' },
   ],
   bought: [
     { phase: 'outbound', resourceId: 'water', quantity: 5 },
@@ -212,7 +243,9 @@ describe('leaderboard routes', () => {
         valueOf({ metals: 40, water: 7 }) +
         valueOf({ water: 5, metals: 3 }) +
         buildingValue('storage', 3) +
-        buildingValue('fusion_reactor', 1)
+        buildingValue('fusion_reactor', 1) +
+        buildingValue('mining_docks', 3) +
+        buildingValue('assembler', 1)
       const twinWorth = 1_000 + baseValue('metals')
       expect(board.player_count).toBe(5)
       expect(board.computed_at).toBe(TEST_CLOCK_START.toISOString())
