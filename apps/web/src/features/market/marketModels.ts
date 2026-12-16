@@ -80,10 +80,10 @@ export type MarketTripLine = {
  * A trip of the player, with its times in epoch milliseconds. A trip to a hub has the hub's id; a
  * delivery trip goes to the Aldrin Cycler and has none.
  */
-export type MarketTrip = {
+export type MarketTrip = (
+  { destination: 'hub'; hubId: string } | { destination: 'cycler'; hubId: null }
+) & {
   id: string
-  destination: 'hub' | 'cycler'
-  hubId: string | null
   phase: TradeTripPhaseValue
   launchedAtMs: number
   arriveAtMs: number

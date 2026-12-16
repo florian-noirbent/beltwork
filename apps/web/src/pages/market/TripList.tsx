@@ -23,7 +23,7 @@ export function TripList({ trips, hubs }: TripListProps) {
   const hasActiveTrip = trips.some((trip) => trip.phase !== 'completed')
   const nowMs = useNowMs(hasActiveTrip, COUNTDOWN_TICK_MS)
   const destinationName = (trip: MarketTrip) =>
-    trip.hubId === null
+    trip.destination === 'cycler'
       ? CYCLER_NAME
       : (hubs.find((hub) => hub.id === trip.hubId)?.name ?? trip.hubId)
 
