@@ -3,7 +3,6 @@ import type {
   ContractsResponse,
   DeliveryQuoteResponse,
   DeliveryTripResponse,
-  TradeTripCommitResponse,
   TradeTripsResponse,
   WalletResponse,
 } from '@beltwork/contracts'
@@ -54,6 +53,13 @@ import { createTestClock, type TestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { testGameConfig } from '../test/testGameConfig.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
+import {
+  commitDelivery,
+  deliver,
+  delivered,
+  expectStatus,
+  quoteDelivery,
+} from '../test/tradeRequests.js'
 import { joinTrader, TEST_TRADE_DOCK_SLOT, type TestTrader } from '../test/tradeTripFixtures.js'
 import type { AppServices } from '../types/api.js'
 
@@ -116,40 +122,6 @@ function joinDeliverer(
   })
 }
 
-function deliver(contractId: string, quantity: number) {
-  return { side: 'deliver', contract_id: contractId, quantity } as const
-}
-
-function commitDelivery(
-  world: World,
-  trader: TestTrader,
-  lines: readonly object[],
-  options: { readonly key?: string } = {},
-): Promise<LightMyRequestResponse> {
-  return world.app.inject({
-    method: 'POST',
-    url: '/v1/trade/trips',
-    headers: {
-      cookie: trader.cookie,
-      ...(options.key === undefined ? {} : { 'idempotency-key': options.key }),
-    },
-    payload: { destination: 'cycler', lines },
-  })
-}
-
-function quoteDelivery(
-  world: World,
-  trader: TestTrader,
-  lines: readonly { contract_id: string; quantity: number }[],
-): Promise<LightMyRequestResponse> {
-  return world.app.inject({
-    method: 'POST',
-    url: '/v1/contracts/quotes',
-    headers: { cookie: trader.cookie },
-    payload: { lines },
-  })
-}
-
 function readContracts(
   world: World,
   trader: TestTrader,
@@ -173,24 +145,6 @@ function readLeaderboard(
     url: `/v1/contracts/${contractId}/leaderboard${cursor === undefined ? '' : `?cursor=${cursor}`}`,
     headers: { cookie: trader.cookie },
   })
-}
-
-function expectStatus(response: LightMyRequestResponse, status: number): void {
-  expect(response.statusCode, response.body).toBe(status)
-}
-
-/** The body of a committed delivery trip, its trip narrowed to a delivery trip. */
-async function delivered(
-  response: Promise<LightMyRequestResponse>,
-): Promise<TradeTripCommitResponse & { trip: DeliveryTripResponse }> {
-  const answered = await response
-  expectStatus(answered, 200)
-  const body = answered.json<TradeTripCommitResponse>()
-  const { trip } = body
-  if (trip.destination !== 'cycler') {
-    throw new Error(`expected a delivery trip, got one to ${trip.destination}`)
-  }
-  return { ...body, trip }
 }
 
 async function refused(response: Promise<LightMyRequestResponse>, status: number, code: string) {
@@ -354,8 +308,8 @@ describe.runIf(runDbTests)('contract routes', () => {
       const trader = await joinDeliverer(world)
       const lines = [deliver(world.contracts.marsContractId, 10)]
 
-      const first = await delivered(commitDelivery(world, trader, lines, { key: 'delivery-key' }))
-      const again = await delivered(commitDelivery(world, trader, lines, { key: 'delivery-key' }))
+      const first = await delivered(commitDelivery(world, trader, lines, 'delivery-key'))
+      const again = await delivered(commitDelivery(world, trader, lines, 'delivery-key'))
 
       expect(again).toEqual(first)
       expect(await db.select({ id: tradeTrips.id }).from(tradeTrips)).toHaveLength(1)
@@ -363,9 +317,12 @@ describe.runIf(runDbTests)('contract routes', () => {
         await db.select({ units: contractContributions.units }).from(contractContributions),
       ).toEqual([{ units: 10 }])
       await refused(
-        commitDelivery(world, trader, [deliver(world.contracts.marsContractId, 11)], {
-          key: 'delivery-key',
-        }),
+        commitDelivery(
+          world,
+          trader,
+          [deliver(world.contracts.marsContractId, 11)],
+          'delivery-key',
+        ),
         422,
         'idempotency_key_reused',
       )
@@ -643,40 +600,6 @@ describe.runIf(runDbTests)('contract routes', () => {
         { contract_id: world.contracts.marsContractId, quantity: 1 },
       ])
       expect(quote.json<DeliveryQuoteResponse>().lines[0]?.max_quantity).toBe(800 - 25)
-    })
-
-    it('lets one of two players who commit for the last units at the same instant through, and refuses the other with the quantity left', async () => {
-      const world = await startWorld({ demandUnits: 10 })
-      const bea = await joinDeliverer(world)
-      const cal = await joinDeliverer(world)
-      const held = await holdCyclerLock(world.contracts.contractWeekId)
-
-      const both = [
-        commitDelivery(world, bea, [deliver(world.contracts.marsContractId, 8)]),
-        commitDelivery(world, cal, [deliver(world.contracts.marsContractId, 8)]),
-      ]
-      await waitUntilBlockedBy(held.pid, 2)
-      await held.commit()
-      const [first, second] = await Promise.all(both)
-
-      const answers = [first, second].map((response) => response.statusCode).sort()
-      expect(answers).toEqual([200, 409])
-      const loser = [first, second].find((response) => response.statusCode === 409)!
-      expect(loser.json()).toEqual({
-        error: 'contract_demand_limit',
-        details: [
-          {
-            message: expect.any(String) as string,
-            path: ['lines', 0],
-            contract_id: world.contracts.marsContractId,
-            quantity: 8,
-            max_quantity: 2,
-          },
-        ],
-      })
-      expect(await db.select({ id: tradeTrips.id }).from(tradeTrips)).toHaveLength(1)
-      expect(await db.select().from(contractContributions)).toHaveLength(1)
-      expect(await db.select().from(tradeTripLines)).toHaveLength(1)
     })
 
     it('counts both of two deliveries to one contract at the same instant that fit, one after the other under the cycler lock', async () => {

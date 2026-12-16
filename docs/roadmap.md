@@ -4571,7 +4571,8 @@ owner confirmed (D32, point 4).
   return of a delivery trip writes an `important` journal entry, like the return of a trip to a
   hub. Tests: `routes/contract.routes.test.ts` (every acceptance case above, two
   deliveries that both fit committed to one contract at the same instant, and the lock order of
-  the commit: station, cycler, contract account),
+  the commit: station, cycler, contract account; the two players for the last units moved to the
+  suite of `P6-09`),
   `routes/contracts.test.ts` (every declared response), `station/commands/delivery-trip.test.ts`,
   and the migration and table checks in `db/migrations.test.ts` and
   `infra/station.repository.delivery-trips.test.ts`. The per-contract board is the participation
@@ -4599,7 +4600,7 @@ owner confirmed (D32, point 4).
   the first week's by the controller of the design (point 4), and that the money supply equals the
   faucet entries minus the sink entries. It also holds the split-invariance property test of the
   station settle with a trade trip, a delivery, a mining operation and an upgrade in one interval.
-- **Files:** `apps/api/src/application/trade/trade.concurrency.test.ts`, test helpers.
+- **Files:** `apps/api/src/routes/trade.concurrency.test.ts`, test helpers.
 - **Acceptance:** The suite passes repeatedly in CI within a fixed time budget with no deadlock
   error from Postgres. A targeted test commits two trips at one hub at the same instant: both
   succeed, and the second is priced on the stock the first left. A second targeted test commits
@@ -4607,6 +4608,59 @@ owner confirmed (D32, point 4).
   other is refused. A third runs the creation of the next week beside delivery commits at the
   boundary: no deadlock, and the new contracts are sized from a progress that no later commit
   changes. The seed is printed on failure so a run can be reproduced.
+- **As built:** the suite is `routes/trade.concurrency.test.ts` and not a file of
+  `application/trade/`: it drives the routes, the worker and the station repository, and the lint
+  rule of the application layer keeps Fastify, the database and the services out of that folder.
+  The random run creates the first week (`DELIVERY_TEST_WEEK`) with one contract per issuer at its
+  template's seed price and a demand of 150 units, so that contracts fill, and eight guest
+  traders with a Trade Dock at the delivery gate. It draws 360 operations in 30 rounds of 12 at
+  one clock instant each from `seededRandom01`: quotes, trips to both hubs with one to three lines,
+  deliveries that often take what a contract still needs so that clients race for the last units,
+  and station, wallet and contract reads. The worker runs beside about a third of the rounds, and
+  the world bootstrap retunes one commodity beside one of them. The clock starts seven hours
+  before the boundary and moves 20 to 50 minutes after each round. Every operation must answer
+  `200` or `409`, and no domain event may record a failure, so a deadlock fails the run either in a
+  request or in a handler. The checks run after every round and once more when every freighter is
+  home. They read the rows: `test/invariants.ts` holds them, each
+  returning its violations as sentences, and `expectLedgerConsistent` of `trade.routes.test.ts`
+  moved there. Beyond the list of the scope, they check that every contract's reward lies in its
+  template's price range, that each contract account paid what its contracts' delivery lines say,
+  that every week's path is the one the config draws, that each delivery trip's freighter can
+  reach its meeting point by `arrive_at`, that the trip lines to each hub equal its trade rows,
+  that each hub account's `hub_sale`, `commission` and `hub_purchase` entries equal the credits of
+  those lines, that every transit balance is what the player's trips on their outbound leg will
+  release (so the ledger moved the amounts the trades were priced at, which a balanced ledger
+  alone does not show), and that the units in inventories, hub stocks, purchases on their way home and deliveries do not
+  change (`trackedUnits`): a trade creates and removes no unit, and a delivery removes exactly what
+  it delivered. The second week's contracts must equal `sizeContract` of the first week's final
+  rows, with the connection days of two registered players. The seed is in the message of a
+  failure, and `BELTWORK_INVARIANT_SEED` draws the same operations again; Postgres may still grant
+  the locks in another order. The first two targeted tests moved here from
+  `trade.routes.test.ts` and `contract.routes.test.ts`, where they were written with `P6-05` and
+  `P6-18`; both now hold the lock their commits wait for (`holdHubLock`, `holdCyclerLock`) until
+  both wait, and the first checks the two totals against `quoteSale` at the seed and at the stock
+  the first sale left. The third holds the cycler lock while six deliveries, committed at the last
+  instant at which every station still meets the cycler, and `ensureContractWeek` of the next week
+  queue behind it; it then checks that each delivery was accepted or refused with
+  `contract_closed` or `contract_demand_limit`, that a later commit is refused, and that the new
+  contracts follow from the final progress. `services/contract-week-open.test.ts` keeps its test
+  of the event behind one held delivery. The split-invariance test is a property test with six
+  runs: a station commits a sale trip, a delivery, a mining launch and an upgrade of its docks
+  through the routes at one instant, is settled by one to six reads at drawn instants and one at
+  the end, and its stored state and journal must equal one run of `simulateStation` from the
+  state stored at the commit; a second read at the end changes nothing. The invariants of
+  section 3.2 that need factories (the conservation of recipe inputs), several trades by one
+  player at one hub (the split and round-trip bounds) or the bounds of the controller's steps
+  stay with the property tests of the domain, which state them for every input; the suite checks
+  the rows the API wrote. The request helpers shared with the route tests are in
+  `test/tradeRequests.ts`, and the loop that runs the due events in `test/dueEvents.ts`. The suite
+  takes about ten seconds. The random run and the property test each have a time budget of two
+  minutes; the targeted tests keep Vitest's default of five seconds, and release their held lock
+  when the commits do not come to wait for it in three (`releaseOnceBlocked`). The review of the
+  item broke the code on purpose to see the suite fail: without the hub lock, without the cycler
+  lock, with a second hub locked out of order (a deadlock), without the ledger transaction of a
+  commit, and with a wrong `hub_sale` or `commission` amount. The last two passed at first, which
+  is why the checks of the hub accounts and of the transit balances were added. No bug was found.
 - **Depends on:** P6-08, P6-18, P5-09. **Lane:** F.
 
 ## 13. Phase 7: Trade UI and Economy Tuning

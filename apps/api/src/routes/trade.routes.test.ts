@@ -1,8 +1,6 @@
 import type {
   StationSnapshotResponse,
   TradeQuoteResponse,
-  TradeTripCommitResponse,
-  TradeTripResponse,
   TradeTripsResponse,
   WalletResponse,
 } from '@beltwork/contracts'
@@ -22,17 +20,27 @@ import { hubStateOf, type HubsConfig } from '../application/hub/hub-commodities.
 import { db, pool } from '../db/client.js'
 import { apiGameConfigFromCatalog } from '../game-config.js'
 import { hubPorts } from '../services/hub.service.js'
-import { processDueDomainEventsOnce } from '../services/domain-events.service.js'
+import { runDueEvents } from '../test/dueEvents.js'
 import {
   bootstrapTestHubs,
   commitTestHubTrade,
   hubsConfigWith,
   testHubsConfig,
 } from '../test/hubFixtures.js'
+import { expectLedgerConsistent } from '../test/invariants.js'
 import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { testGameConfig } from '../test/testGameConfig.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
+import {
+  commitTrade,
+  committed,
+  expectStatus,
+  purchase,
+  quoteTrade,
+  sale,
+  type TradeLineBody,
+} from '../test/tradeRequests.js'
 import { joinTrader, type TestTrader } from '../test/tradeTripFixtures.js'
 import type { AppServices, BuildServerOptions } from '../types/api.js'
 
@@ -48,9 +56,6 @@ const runDbTests = process.env.RUN_DB_TESTS === '1'
 const T0 = TEST_CLOCK_START.getTime()
 const HUB_ID = 'ares_depot'
 const HOUR_MS = 3_600_000
-/** Generous limits: a sale accepts any proceeds, a purchase any cost up to this. */
-const ANY_PROCEEDS = 0
-const ANY_COST = 100_000_000
 
 type World = {
   readonly app: FastifyInstance
@@ -77,70 +82,22 @@ async function startWorld(
   return { app, services, clock }
 }
 
-function sale(resourceId: string, quantity: number, limit = ANY_PROCEEDS) {
-  return { resource_id: resourceId, side: 'sale', quantity, limit_total_credits: limit } as const
-}
-
-function purchase(resourceId: string, quantity: number, limit = ANY_COST) {
-  return {
-    resource_id: resourceId,
-    side: 'purchase',
-    quantity,
-    limit_total_credits: limit,
-  } as const
-}
-
-type LineBody = ReturnType<typeof sale> | ReturnType<typeof purchase>
-
 function quote(
   world: World,
   trader: TestTrader,
-  lines: readonly Omit<LineBody, 'limit_total_credits'>[],
+  lines: readonly Omit<TradeLineBody, 'limit_total_credits'>[],
   hubId = HUB_ID,
 ): Promise<LightMyRequestResponse> {
-  return world.app.inject({
-    method: 'POST',
-    url: `/v1/hubs/${hubId}/quotes`,
-    headers: { cookie: trader.cookie },
-    payload: {
-      lines: lines.map(({ resource_id, side, quantity }) => ({ resource_id, side, quantity })),
-    },
-  })
+  return quoteTrade(world, trader, hubId, lines)
 }
 
 function commit(
   world: World,
   trader: TestTrader,
-  lines: readonly LineBody[],
+  lines: readonly TradeLineBody[],
   options: { hubId?: string; key?: string } = {},
 ): Promise<LightMyRequestResponse> {
-  return world.app.inject({
-    method: 'POST',
-    url: '/v1/trade/trips',
-    headers: {
-      cookie: trader.cookie,
-      ...(options.key === undefined ? {} : { 'idempotency-key': options.key }),
-    },
-    payload: { hub_id: options.hubId ?? HUB_ID, lines },
-  })
-}
-
-function expectStatus(response: LightMyRequestResponse, status: number): void {
-  expect(response.statusCode, response.body).toBe(status)
-}
-
-/** The body of a committed trip to a hub, its trip narrowed to a trip to a hub. */
-async function committed(
-  response: Promise<LightMyRequestResponse>,
-): Promise<TradeTripCommitResponse & { trip: TradeTripResponse }> {
-  const answered = await response
-  expectStatus(answered, 200)
-  const body = answered.json<TradeTripCommitResponse>()
-  const { trip } = body
-  if (trip.destination !== 'hub') {
-    throw new Error(`expected a trip to a hub, got one to ${trip.destination}`)
-  }
-  return { ...body, trip }
+  return commitTrade(world, trader, options.hubId ?? HUB_ID, lines, options.key)
 }
 
 async function quoted(response: Promise<LightMyRequestResponse>) {
@@ -266,13 +223,6 @@ async function tradeRows(): Promise<unknown> {
     rows[name] = (await pool.query(text)).rows
   }
   return rows
-}
-
-/** Runs every due wake event, as a running worker would. */
-async function runWorker(services: AppServices): Promise<void> {
-  while ((await processDueDomainEventsOnce(services)) > 0) {
-    // Each pass settles the due wake rows; a settle may move a wake row to a later due time.
-  }
 }
 
 describe.runIf(runDbTests)('trade routes', () => {
@@ -411,7 +361,7 @@ describe.runIf(runDbTests)('trade routes', () => {
         const waterBefore = 200
         const read = async () => {
           if (workerRuns) {
-            await runWorker(world.services)
+            await runDueEvents(world.services)
           }
           return {
             wallet: await wallet(world, trader),
@@ -469,12 +419,12 @@ describe.runIf(runDbTests)('trade routes', () => {
       expect(await wakeDueTimes()).toEqual([arriveAt])
 
       world.clock.set(new Date(arriveAt))
-      await runWorker(world.services)
+      await runDueEvents(world.services)
       expect(await wakeDueTimes()).toEqual([returnAt])
       expect(await nextChangeAt()).toBe(body.trip.return_at)
 
       world.clock.set(new Date(returnAt))
-      await runWorker(world.services)
+      await runDueEvents(world.services)
       for (const dueAt of await wakeDueTimes()) {
         expect(dueAt).toBeGreaterThan(returnAt)
       }
@@ -548,7 +498,7 @@ describe.runIf(runDbTests)('trade routes', () => {
       const limits = estimate.lines.map((line, index) => ({
         ...lines[index],
         limit_total_credits: line.total_credits,
-      })) as LineBody[]
+      })) as TradeLineBody[]
       const body = await committed(commit(world, trader, limits))
 
       expect(body.trip.lines.map((line) => [line.total_credits, line.commission_credits])).toEqual(
@@ -1198,49 +1148,6 @@ describe.runIf(runDbTests)('trade routes', () => {
   })
 
   describe('concurrency', () => {
-    /** The ledger invariants of ADR-0008 that a commit must keep, read from the rows. */
-    async function expectLedgerConsistent(): Promise<void> {
-      const unbalanced = await pool.query(
-        'select transaction_id from ledger_entries group by transaction_id having sum(amount) <> 0',
-      )
-      expect(unbalanced.rows).toEqual([])
-      const drifted = await pool.query(
-        `select a.id from accounts a
-         left join ledger_entries e on e.account_id = a.id
-         group by a.id, a.balance having a.balance <> coalesce(sum(e.amount), 0)`,
-      )
-      expect(drifted.rows).toEqual([])
-    }
-
-    it('prices two sellers who commit at one hub at the same instant one after the other', async () => {
-      const world = await startWorld()
-      const first = await joinTrader(world.app, { inventory: { metal_plates: 300 } })
-      const second = await joinTrader(world.app, { inventory: { metal_plates: 300 } })
-      const line: TradeLine = { resourceId: 'metal_plates', side: 'sale', quantity: 300 }
-      const atSeed = await expectedQuote([line], rateAt(1))
-
-      const [one, other] = await Promise.all([
-        committed(commit(world, first, [sale('metal_plates', 300)])),
-        committed(commit(world, second, [sale('metal_plates', 300)])),
-      ])
-
-      // Whoever got the hub lock first sold at the seeded stock, and the other on the stock the
-      // first left: no stock update is lost and nobody gets the same price twice.
-      expect(await stockOf('metal_plates')).toBe(5_600)
-      const totals = [one, other].map((body) => body.trip.lines[0]?.total_credits ?? 0)
-      expect(Math.max(...totals)).toBe(atSeed.grossProceedsCredits)
-      expect(Math.min(...totals)).toBeLessThan(atSeed.grossProceedsCredits)
-      const history = await pool.query<{ total: string; stock_after: string }>(
-        `select total_credits::text as total, stock_after::text from hub_trades
-         where kind = 'sale' order by id`,
-      )
-      expect(history.rows).toEqual([
-        { total: String(Math.max(...totals)), stock_after: '5300' },
-        { total: String(Math.min(...totals)), stock_after: '5600' },
-      ])
-      await expectLedgerConsistent()
-    })
-
     it('commits one trip for two requests with one key sent at the same instant', async () => {
       const world = await startWorld()
       const trader = await joinTrader(world.app, {
