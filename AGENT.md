@@ -112,6 +112,12 @@ documents that match the code matter as much as features.
   minutes. The refinery and the assembler share the station's factory panel, which starts and
   stops a job and shows its cycles (`P3-06`).
 
+- **Guided first session.** The shell's sidebar lists the objectives of
+  `gameconfig/objectives.json` (`P8-01`): send a rig, build life support, the radiators and the
+  refinery, refine metal plates, upgrade a building, build a Trade Dock, sell at a hub and upgrade
+  further. `GET /v1/objectives` marks an objective done from the first entry of the player's
+  journal that its goal names, so the list blocks nothing. No objective names a contract (D30).
+
 - **Contract weeks.** Every week has its delivery contracts and an Aldrin Cycler that crosses the
   map ([ADR-0011](docs/adr/0011-delivery-contracts.md)). The world bootstrap creates the current
   week, and a world-scoped event (`contracts.week.open.v1`) opens the next one at its boundary: the

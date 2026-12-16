@@ -781,17 +781,23 @@ Key constraints:
 - Foreign keys: `player_id -> players.id`, `station_id -> stations.id`
 - Indexes: `(player_id, occurred_at)`, `(station_id, occurred_at)`, `event_type`
 
-| Column          | Type                 | Description                                           |
-| --------------- | -------------------- | ----------------------------------------------------- |
-| `id`            | `uuid`               | Journal entry id.                                     |
-| `player_id`     | `uuid`               | Owning player id.                                     |
-| `station_id`    | `uuid \| null`       | Related station id when applicable.                   |
-| `event_type`    | `text`               | Stable event family key for future filtering.         |
-| `importance`    | `journal_importance` | `info`, `important`, or `warning`.                    |
-| `description`   | `text`               | Player-facing event text shown in the journal.        |
-| `occurred_at`   | `timestamptz`        | Due time of the writing event; newest-first order.    |
-| `metadata_json` | `jsonb`              | Structured event context reserved for future filters. |
-| `created_at`    | `timestamptz`        | Insert timestamp.                                     |
+| Column          | Type                 | Description                                          |
+| --------------- | -------------------- | ---------------------------------------------------- |
+| `id`            | `uuid`               | Journal entry id.                                    |
+| `player_id`     | `uuid`               | Owning player id.                                    |
+| `station_id`    | `uuid \| null`       | Related station id when applicable.                  |
+| `event_type`    | `text`               | Stable event family key for future filtering.        |
+| `importance`    | `journal_importance` | `info`, `important`, or `warning`.                   |
+| `description`   | `text`               | Player-facing event text shown in the journal.       |
+| `occurred_at`   | `timestamptz`        | Due time of the writing event; newest-first order.   |
+| `metadata_json` | `jsonb`              | Structured event context, such as the building type. |
+| `created_at`    | `timestamptz`        | Insert timestamp.                                    |
+
+Readers: `GET /v1/journal/events` pages through a player's rows. `GET /v1/objectives` (roadmap item
+`P8-01`, `DrizzleObjectiveJournal`) reads, for each objective of `gameconfig/objectives.json`, the
+earliest `occurred_at` of the player's rows of one `event_type` whose `metadata_json` contains given
+values (`@>`) and holds a number of at least a bound under a given key, such as `level`. It writes
+nothing: the progress of the first session is the journal itself.
 
 ### `accounts`
 

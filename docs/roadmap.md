@@ -5220,6 +5220,30 @@ this a finished portfolio piece.
 - **Acceptance:** Tests for completion detection. A test of the config: no objective refers to a
   contract or a delivery. A new player can finish the list using only what
   the UI shows.
+- **As built:** nine objectives in `gameconfig/objectives.json`: send a mining rig, build life
+  support, build the radiators, build the refinery, refine metal plates, upgrade a building to level
+  2, build a Trade Dock, sell goods at a hub, and bring a building to level 3. Life support is in
+  the list because the refinery requires it as well as the radiators (`P7-12`), and the hint of the
+  rig asks for both while it flies, as the first-hour scenario plays it. Each objective has a goal
+  of one of five kinds (`rig_reaches_asteroid`, `building_built`, `building_upgraded`,
+  `factory_batch_finished`, `hub_sale`), and each kind names one journal event type and the
+  metadata the settle sequence already writes, so the item adds no journal entry, no table and no
+  migration. A launch writes no journal entry, so the rig counts when it reaches its asteroid; a
+  continuous factory job writes none either, so the plates count when a batch finishes, and the
+  hint asks for one; a sale counts when the freighter reaches the hub with proceeds. The read model
+  is `GET /v1/objectives` (`DrizzleObjectiveJournal`, one statement with one subquery per
+  objective), which gives each objective the instant of its first matching entry, in any order. The
+  web component is the sidebar list of the shell (`FirstSessionObjectives`), which reloads after
+  every refresh of the station snapshots and can be folded away. Beyond the acceptance, the schema
+  refuses a title or a hint that names a contract, a delivery or the cycler and has no goal kind
+  for them, and four reference rules check the config: the buildings and blueprints exist, every
+  goal can be reached (no startup building to build, no level above `max_level`), the list follows
+  the prerequisites from the startup buildings, and no upgrade goal that the Trade Dock can complete
+  reaches `min_trade_dock_level`. The hints name the pages, panels and buttons of the web client
+  (Map, Scan, Deploy mining rig, an empty slot, Batch, Start production, Upgrade to level 2, Market,
+  Sell, Review trip, Confirm trip). `gameconfig/README.md`, `docs/route.md` (section 1.13),
+  `docs/architecture.md` (section 4.20), `docs/web_architecture.md` (sections 6.6, 7.10 and 10),
+  the GDD (section 9.2) and `AGENT.md` describe them.
 - **Depends on:** P7-04. **Lane:** A.
 
 ### P8-02 "While you were away" summary

@@ -43,8 +43,8 @@ App root:
 
 - `api/`: the HTTP client driven by the route contracts (`contractClient.ts`) and its error
   classes (`errors.ts`), shared by every feature (section 7.4)
-- `features/`: domain-facing modules (auth, catalog, station, journal, market, contracts, wallet
-  and leaderboard API, context and state)
+- `features/`: domain-facing modules (auth, catalog, station, journal, market, contracts, wallet,
+  leaderboard and objectives API, context and state)
 - `hooks/`: state orchestration hooks (session and station state) and shared hooks such as the
   clock (`useNowMs`) and polling (`usePollingFeed`)
 - `pages/`: route-level screens and page-scoped submodules
@@ -216,6 +216,7 @@ query parameter.
   shell timestamp on success
 - Shell-wide completion banner overlay for newly detected journal events
 - The station status bar (`StationStatusBar`, section 10)
+- The guided first session in the sidebar (`FirstSessionObjectives`, sections 7.10 and 10)
 - Disconnect behavior and route return to `/login`
 
 ### 6.7 Contracts Route Surface
@@ -605,6 +606,23 @@ Files:
   `pastWeekOpenings`, the `PAST_WEEKS_OFFERED` (8) weeks the selector offers, a setting of the page
   and not a game rule.
 
+## 7.10 Objectives Feature (`features/objectives`)
+
+The data of the guided first session (roadmap item `P8-01`), which the shell shows
+(`FirstSessionObjectives`, section 10).
+
+- `api.ts`: `fetchObjectives()` calls `GET /v1/objectives` through `callRoute` (section 7.4) and
+  returns the parsed body.
+- `objectivesModel.ts`: `summarizeObjectives` counts the objectives that are done and picks the
+  next one, the first of the list that is not done. An objective done out of order counts, and
+  the list blocks nothing. `isObjectiveDone` reads `completed_at`.
+- `useObjectives.ts`: loads the list when the shell mounts and again whenever
+  `snapshotRefreshRevision` of the station state changes (section 8.2): after a station action, a
+  due-event refresh or the refresh button. Each of these settles the station, which writes the
+  journal entry that completes an objective, so the list follows the station without a poll of
+  its own. A failed load keeps the last list, and a response that arrives after a newer request
+  or after the shell unmounted is dropped. It returns `null` until the first load succeeds.
+
 ## 8. Hooks Layer (Role of `hooks/`)
 
 ## 8.1 `useSessionProfileState`
@@ -907,11 +925,22 @@ Contracts screen responsibilities (`pages/ContractsPage.tsx` and `pages/contract
 - Shared disconnect and real refresh controls
 - Shared completion banner overlay that remains visible while navigating authenticated pages
 - The player's credits (`WalletBalance`) and the station status bar above every authenticated page
+- The guided first session (`FirstSessionObjectives`) in the sidebar, which scrolls when it is
+  taller than the window
 
 `components/station/WalletBalance.tsx` (roadmap item `P7-05`) shows the `wallet` of `useWallet`
 (section 7.7): the balance the player can spend and the credits in transit, with a link to the
 account page, which lists the ledger entries. It shows a loading state, an error state when the
 first load failed, and "No wallet" for a player created before the ledger.
+
+`components/station/FirstSessionObjectives.tsx` (roadmap item `P8-01`) shows the summary of
+`useObjectives` (section 7.10) once it is loaded: "First session: N of M done", then every
+objective in the order of the config, the done ones struck through, and the hint of the next one
+under its title (`aria-current="step"`). The hints say how to do each objective with what the
+client shows: the page, the panel and the button. Once every objective is done it says so. The
+list is a `details` element, open at first, that the player can fold away; it blocks nothing.
+Contracts are late game (decision D30), so no objective names one. `FirstSessionObjectivesView`
+renders a given summary, for tests.
 
 `components/station/StationStatusBar.tsx` (roadmap item `P4-06`) shows the `stationStatus` of
 `useStationState`, the `status` of the last station snapshot, which `features/station/snapshotMapping.ts`
