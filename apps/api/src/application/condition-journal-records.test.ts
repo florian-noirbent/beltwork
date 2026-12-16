@@ -91,14 +91,14 @@ describe('toConditionClearedJournalRecord', () => {
       { kind: 'station_throttled' },
       1,
       'station.constraint.slowdown.v1',
-      'Factories are back to full speed.',
+      'Factories are no longer slowed down.',
       {},
     ],
     [
       { kind: 'station_throttled' },
       12,
       'station.constraint.slowdown.v1',
-      'Factories are back to full speed. It slowed down 12 times since the first warning.',
+      'Factories are no longer slowed down. It slowed down 12 times since the first warning.',
       {},
     ],
     [
@@ -142,7 +142,7 @@ describe('toConditionClearedJournalRecord', () => {
       eventType: 'station.factory.blocked.v1',
       importance: 'info',
       description:
-        'Assembler stopped Emergency Coolant Pack 216 times for missing inputs, and has not stopped for 30 minutes.',
+        'Assembler stopped Emergency Coolant Pack 216 times for missing inputs; the last wait ended 30 minutes ago.',
       occurredAt: CLOSED,
       metadata: {
         condition: 'factory_blocked',

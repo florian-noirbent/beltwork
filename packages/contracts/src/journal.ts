@@ -42,7 +42,7 @@ export interface JournalEventTypeDefinition {
  *   `warning`), and the summary of the waits of a job that blocked again and again, once it has
  *   not waited for the hold of the domain's `STATION_CONDITION_HOLD_MS` (an `info` entry).
  * - `station.constraint.slowdown.v1`: the station began to run its factories below full speed (a
- *   `warning`), and it is back to full speed (an `info` entry).
+ *   `warning`), and its factories are no longer slowed down (an `info` entry).
  * - `station.constraint.over_capacity.v1`: storage went over capacity (a `warning`), and it is
  *   back within it (an `info` entry).
  * - `station.constraint.supply.v1`: a resource that the station burns, such as water, ran out (a

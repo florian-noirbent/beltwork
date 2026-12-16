@@ -103,7 +103,10 @@ export function toConstraintWarningJournalRecord(
 }
 
 /**
- * The text and the metadata of the subject of a condition: what the summary of each kind says.
+ * The text and the metadata of the subject of a condition: what the summary of each kind says. A
+ * throttle also clears when no factory job is left to run, at a factor still below full speed, and
+ * a factory's waits also end when its job is stopped or replaced, so the texts say only that the
+ * condition ended, not that the station is at full speed or that the job runs.
  */
 function clearedText(
   condition: StationCondition,
@@ -113,7 +116,7 @@ function clearedText(
   switch (condition.kind) {
     case 'station_throttled':
       return {
-        description: `Factories are back to full speed.${timesText(occurrences, 'slowed down')}`,
+        description: `Factories are no longer slowed down.${timesText(occurrences, 'slowed down')}`,
         metadata: {},
       }
     case 'storage_over_capacity':
@@ -128,7 +131,7 @@ function clearedText(
       }
     case 'factory_blocked':
       return {
-        description: `${resolveBuildingDisplayName(catalog, condition.buildingType)} stopped ${resolveBlueprintDisplayName(catalog, condition.blueprintId)} ${occurrences} times for ${BLOCKED_REASON_TEXT[condition.reason]}, and has not stopped for ${HOLD_MINUTES} minutes.`,
+        description: `${resolveBuildingDisplayName(catalog, condition.buildingType)} stopped ${resolveBlueprintDisplayName(catalog, condition.blueprintId)} ${occurrences} times for ${BLOCKED_REASON_TEXT[condition.reason]}; the last wait ended ${HOLD_MINUTES} minutes ago.`,
         metadata: {
           building_id: condition.buildingId,
           building_type: condition.buildingType,

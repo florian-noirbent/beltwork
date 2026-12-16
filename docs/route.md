@@ -801,7 +801,7 @@ writes no second entry, and one that resumes and blocks again within 30 minutes 
 writes none either (roadmap item `P4-07`). Once a job that blocked more than once has not blocked
 for 30 minutes, it writes one `info` entry of the same type, dated at the end of those 30
 minutes, which counts the waits, such as `Assembler stopped Emergency Coolant Pack 216 times for
-missing inputs, and has not stopped for 30 minutes.` So a factory that waits for a slower one at
+missing inputs; the last wait ended 30 minutes ago.` So a factory that waits for a slower one at
 almost every cycle writes two entries, not one per cycle.
 
 The station constraints write the same kind of pair (roadmap item `P4-07`, ADR-0007, section 9):
@@ -815,7 +815,7 @@ back within the 30 minutes writes no new warning.
 | `station.constraint.over_capacity.v1` | The inventory needs more room than the storage capacity.                                   | `Storage is over capacity: factories and mining launches wait until there is room.` |
 | `station.constraint.supply.v1`        | A resource that a built building burns runs out, one entry per resource.                   | `The station ran out of Water.`                                                     |
 
-The `info` entries read, for example, `Factories are back to full speed. It slowed down 3 times
+The `info` entries read, for example, `Factories are no longer slowed down. It slowed down 3 times
 since the first warning.`
 
 ## 1.7 Catalog
