@@ -134,6 +134,19 @@ describe('MapPage hubs', () => {
       '/market?hub=ares_depot',
     )
   })
+
+  it('loads the market feed once for the page, whatever panel is open', async () => {
+    const api = stubMarketApi()
+    const state = buildBaseState()
+    state.selectedElementRef = { type: 'hub', id: 'ares_depot' }
+    state.selectedElement = { type: 'hub', data: state.mapSnapshot.hubs[0] }
+
+    renderWithState(state)
+
+    expect(await screen.findByText('1,500 units')).toBeInTheDocument()
+    expect(api.requestsTo('listHubs')).toHaveLength(1)
+    expect(api.requestsTo('listTrips')).toHaveLength(1)
+  })
 })
 
 describe('MapPage camera', () => {
