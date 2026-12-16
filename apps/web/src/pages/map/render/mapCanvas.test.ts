@@ -4,7 +4,6 @@ import type { MapElement } from '../../../types/app'
 import { withMapEntityRenderer } from '../panels/entityRenderers'
 import type { MapEntityRendererVisitor, WithMapEntityRenderer } from '../panels/types'
 import {
-  clampMapCameraOffset,
   drawBackgroundAndWorldBorder,
   drawEntity,
   drawMiningOperationOverlays,
@@ -89,23 +88,7 @@ describe('mapCanvas entity drawing', () => {
   })
 })
 
-describe('mapCanvas camera and border', () => {
-  it('clamps offsets within world bounds with edge margin', () => {
-    const worldBounds = { minX: 0, maxX: 10000, minY: 0, maxY: 10000 }
-
-    const clampedRight = clampMapCameraOffset(500, 500, 1, 1000, 800, worldBounds)
-    expect(clampedRight).toEqual({ x: 32, y: 32 })
-
-    const clampedLeft = clampMapCameraOffset(-9500, -9500, 1, 1000, 800, worldBounds)
-    expect(clampedLeft).toEqual({ x: -9032, y: -9232 })
-  })
-
-  it('centers camera when world (plus margin) is smaller than viewport', () => {
-    const worldBounds = { minX: 0, maxX: 100, minY: 0, maxY: 80 }
-    const centered = clampMapCameraOffset(999, -999, 1, 500, 400, worldBounds)
-    expect(centered).toEqual({ x: 200, y: 160 })
-  })
-
+describe('mapCanvas border', () => {
   it('draws world border rectangle instead of axis lines', () => {
     const { context, spies } = createCanvasContextDouble()
 

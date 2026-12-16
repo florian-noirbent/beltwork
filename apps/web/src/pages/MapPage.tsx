@@ -8,7 +8,6 @@ import type { MapElement, MapElementRef, MapWorldBounds } from '../types/app'
 import { AbstractPanel } from './map/panels/AbstractPanel'
 import { withMapEntityRenderer } from './map/panels/entityRenderers'
 import {
-  clampMapCameraOffset,
   drawBackgroundAndWorldBorder,
   drawEntity,
   drawMiningOperationOverlays,
@@ -17,14 +16,12 @@ import {
 } from './map/render/mapCanvas'
 import { CYCLER_RELOAD_RETRY_MS, CYCLER_TICK_MS, drawCyclerPath } from './map/render/cyclerPath'
 import { drawFreighterTripOverlays, hasActiveFreighterTrip } from './map/render/freighterTrips'
+import { clampMapCameraOffset, initialMapView, zoomMapViewAt } from './map/render/mapCamera'
 import { drawScanArea, drawScanRangeMarkers } from './map/render/scanArea'
 import { useCanvasCamera, type CameraOffset, type CanvasSize } from './render/useCanvasCamera'
 
-const MIN_SCALE = 0.1
-const MAX_SCALE = 4
 const DRAG_THRESHOLD_MOUSE_PX = 4
 const DRAG_THRESHOLD_TOUCH_PX = 12
-const INITIAL_SCALE = 1
 const NO_TRIPS: readonly MarketTrip[] = []
 /** Milliseconds between two moves of the freighters on the map, as for the rigs. */
 const FREIGHTER_TICK_MS = 250
@@ -79,16 +76,7 @@ export function MapPage() {
     setView,
   } = useCanvasCamera({
     scene: mapSnapshot.worldBounds,
-    getInitialView: (size) =>
-      playerAnchor
-        ? {
-            scale: INITIAL_SCALE,
-            offset: {
-              x: size.width / 2 - playerAnchor.x * INITIAL_SCALE,
-              y: size.height / 2 - playerAnchor.y * INITIAL_SCALE,
-            },
-          }
-        : null,
+    getInitialView: (size) => (playerAnchor ? initialMapView(size, playerAnchor) : null),
     clampOffset: clampToWorld,
   })
   const [isDragging, setIsDragging] = useState(false)
@@ -326,24 +314,11 @@ export function MapPage() {
     }
 
     event.preventDefault()
-    const nextScale = Math.min(
-      MAX_SCALE,
-      Math.max(MIN_SCALE, scale * (event.deltaY > 0 ? 0.9 : 1.1)),
-    )
     const pointer = toWorldCoordinates(event.clientX, event.clientY)
-    if (!pointer) {
-      setView({ scale: nextScale, offset })
-      return
-    }
-
-    // Zoom around the pointer: the world point under it stays under it.
-    setView({
-      scale: nextScale,
-      offset: {
-        x: pointer.screenX - pointer.x * nextScale,
-        y: pointer.screenY - pointer.y * nextScale,
-      },
-    })
+    // Zoom around the pointer: the world point under it stays under it. Without a pointer
+    // position, around the world origin, so the offset stays as it is.
+    const anchor = pointer ? { x: pointer.screenX, y: pointer.screenY } : offset
+    setView(zoomMapViewAt({ scale, offset }, anchor, event.deltaY))
   }
 
   const tooltipStyle =

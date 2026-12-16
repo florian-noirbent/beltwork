@@ -18,13 +18,14 @@ import {
   drawStationScene,
   findNearestStationSlotHit,
 } from './render/stationScene'
-import { stationImageSize, stationSlotLayout, type StationImageSize } from './slotLayout'
 import {
-  useCanvasCamera,
-  type CameraOffset,
-  type CameraView,
-  type CanvasSize,
-} from '../render/useCanvasCamera'
+  getCoverScale,
+  getCoveringView,
+  stationImageSize,
+  stationSlotLayout,
+  type StationImageSize,
+} from './slotLayout'
+import { useCanvasCamera, type CameraOffset, type CanvasSize } from '../render/useCanvasCamera'
 
 const DRAG_THRESHOLD_MOUSE_PX = 4
 const DRAG_THRESHOLD_TOUCH_PX = 12
@@ -32,27 +33,6 @@ const MIN_SCALE_FACTOR = 0.7
 const MAX_SCALE_FACTOR = 3
 const STATION_BACKGROUND_PATH = '/assets/page/station_map.png'
 const CONSTRUCTION_PROGRESS_TICK_MS = 250
-
-/**
- * Scale at which the station image just covers the canvas.
- */
-function getCoverScale(canvasSize: CanvasSize, imageSize: StationImageSize): number {
-  return Math.max(canvasSize.width / imageSize.width, canvasSize.height / imageSize.height)
-}
-
-/**
- * Starts centred, zoomed so the station image covers the canvas.
- */
-function getCoveringView(canvasSize: CanvasSize, imageSize: StationImageSize): CameraView {
-  const coverScale = getCoverScale(canvasSize, imageSize)
-  return {
-    scale: coverScale,
-    offset: {
-      x: (canvasSize.width - imageSize.width * coverScale) / 2,
-      y: (canvasSize.height - imageSize.height * coverScale) / 2,
-    },
-  }
-}
 
 function clampToStationImage(
   offset: CameraOffset,
