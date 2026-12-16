@@ -42,8 +42,8 @@ App root:
 
 - `api/`: the HTTP client driven by the route contracts (`contractClient.ts`) and its error
   classes (`errors.ts`), shared by every feature (section 7.4)
-- `features/`: domain-facing modules (auth, catalog, station, journal and market API, context and
-  state)
+- `features/`: domain-facing modules (auth, catalog, station, journal, market and leaderboard API,
+  context and state)
 - `hooks/`: state orchestration hooks (session and station state)
 - `pages/`: route-level screens and page-scoped submodules
 - `components/`: shared UI (`StationLayout`, `MiningOperationCard`)
@@ -64,7 +64,8 @@ without exporting a component, such as the renderer registries (`entityRenderers
 
 This app uses three practical levels of components:
 
-- Route/page components: `LoginPage`, `StationPage`, `JournalPage`, `MapPage`, `AccountPage`
+- Route/page components: `LoginPage`, `StationPage`, `JournalPage`, `MapPage`, `AccountPage`,
+  `LeaderboardPage`
 - Layout components: `StationLayout`
 - Feature/presentational components: map panels, station panels, building panel variants
 
@@ -126,6 +127,7 @@ graph TD
     O --> L["/journal -> JournalPage"]
     O --> M["/map -> MapPage"]
     O --> P["/market -> MarketPage"]
+    O --> Q["/leaderboard -> LeaderboardPage"]
     O --> N["/account -> AccountPage"]
 ```
 
@@ -172,11 +174,16 @@ This intentionally rejects old nested sections like dashboard/factories/building
 from elsewhere, such as a hub on the map, can open the builder of that hub. Without it, or with an
 id no hub has, the page opens the first hub. Choosing a hub in the list writes it to the URL.
 
-### 6.5 Authenticated Shell
+### 6.5 Leaderboard Route Surface
+
+`/leaderboard` renders `LeaderboardPage` under the authenticated shell (section 9.7). It takes no
+query parameter.
+
+### 6.6 Authenticated Shell
 
 `StationLayout` provides:
 
-- Sidebar navigation: `/station`, `/journal`, `/map`, `/market`, `/account`
+- Sidebar navigation: `/station`, `/journal`, `/map`, `/market`, `/leaderboard`, `/account`
 - Commander/account summary
 - Real refresh button that reloads the station snapshot, then the map snapshot, and updates the
   shell timestamp on success
@@ -430,6 +437,18 @@ The tolerance starts at the catalog's `defaultPriceTolerancePermille` (one perce
 config), above zero so that a small trade by another player between the estimate and the commit
 does not send the player back to the confirmation step. The player can change it in the builder.
 
+## 7.7 Leaderboard Feature (`features/leaderboard`)
+
+The data of the leaderboard page (`/leaderboard`, section 9.7), the net worth leaderboard of
+ADR-0012.
+
+- `api.ts`: `fetchLeaderboard()` calls `GET /v1/leaderboard` through `callRoute` (section 7.4) and
+  returns the parsed body, which the page uses as it is.
+- `useLeaderboard.ts`: loads the board when the page mounts and again on `reload()`, and drops a
+  response that arrives after a newer request or after the page unmounted. Its state is `loading`,
+  `error` or `ready` with the board. It does not poll: the API keeps one board for
+  `LEADERBOARD_CACHE_SECONDS`, so a poll would mostly fetch the same board again.
+
 ## 8. Hooks Layer (Role of `hooks/`)
 
 ## 8.1 `useSessionProfileState`
@@ -620,6 +639,20 @@ Market screen responsibilities (`pages/MarketPage.tsx` and `pages/market/`):
 - `TripList`: the player's trips, newest first, with live countdowns to the arrival and the return
   (`useNowMs`) and the prices the commit fixed
 - After a commit it refreshes the feed and the station snapshot, whose inventory the trip changed
+
+## 9.7 `LeaderboardPage`
+
+Leaderboard screen responsibilities (`pages/LeaderboardPage.tsx`):
+
+- Reads its data from `useLeaderboard` (section 7.7) and shows a loading state, a failure with a
+  refresh button, and an empty state when no station is on the board
+- The ranking: the top of the board, each row with its rank, display name and net worth, the
+  player's own row marked (`aria-current`) and named "(you)"; when the player's row is below the
+  top, it follows the top after a gap. Players with the same net worth show the same rank
+- "Your net worth": the player's rank and the four parts of their net worth (credits, inventory,
+  goods on freighters, buildings), shown when the player is on the board
+- A note that values are base values, not hub prices, and that a station counts as it stood at its
+  last update, so recent factory output can take a while to show (ADR-0012, section 4)
 
 ## 10. Components Layer (Role of `components/`)
 

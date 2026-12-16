@@ -305,6 +305,8 @@ Players never trade with each other. They interact through:
 - the prices of the trading hubs, which every trade moves for everyone (section 7.2);
 - the shared planetary contracts, which all players fill together (section 7.4);
 - the participation leaderboard of each contract;
+- the net worth leaderboard of all players, which counts credits, goods and buildings at fixed base
+  values, never at hub prices, so that no trade can move a rank;
 - competing supply chains and the shared asteroid belt.
 
 ---

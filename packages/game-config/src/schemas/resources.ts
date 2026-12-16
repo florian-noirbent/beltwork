@@ -58,7 +58,8 @@ export const resourceDefinitionSchema = z.strictObject({
   /**
    * Reference value of one unit, in whole credits, at least {@link MIN_BASE_VALUE_CREDITS}. Hub
    * base prices and contract rewards are set around it. The creation of a contract week reads it as
-   * the reference value of a template's price range.
+   * the reference value of a template's price range, and the net worth leaderboard as the value of
+   * one unit (ADR-0012).
    */
   base_value_credits: z
     .number()

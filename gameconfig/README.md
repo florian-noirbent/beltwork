@@ -131,7 +131,9 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
   `name`, `icon`, `tags`, which the web client shows), the storage rules of the domain
   (`base_volume_m3`, see "Power, heat, water and storage" below), and the creation of a contract
   week (`base_value_credits`, the reference value that bounds a template's reward, see
-  `contracts.json` below). The rest is descriptive: mass is
+  `contracts.json` below), and the net worth leaderboard (`base_value_credits`, the value of a unit
+  in the inventory, on a freighter or in a building's construction cost,
+  [ADR-0012](../docs/adr/0012-net-worth-leaderboard.md)). The rest is descriptive: mass is
   not a storage constraint. Volume is the only capacity metric
   ([ADR-0007](../docs/adr/0007-station-constraints.md), section 8), so the file has no
   `inventory_model` block any more.
