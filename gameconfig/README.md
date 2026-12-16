@@ -37,10 +37,11 @@ Validation runs in two steps:
    price bounds, every resource volume a whole number of cubic centimetres, every
    `consumes_per_sec` rate a whole number of thousandths of a unit, every power and heat value
    zero or more, `station_constraints.efficiency_floor` a whole number of thousandths above 0
-   and at most 1, and the contract values of `contracts.json`).
+   and at most 1, every `level_extra_costs[].from_level` from 2 to its building's `max_level`,
+   and the contract values of `contracts.json`).
 2. Cross-file references, once every schema passes:
-   - starting inventory, build costs, upkeep, blueprint inputs and outputs, and asteroid
-     compositions name resources from `resources.json`;
+   - starting inventory, build costs, extra level costs, upkeep, blueprint inputs and outputs,
+     and asteroid compositions name resources from `resources.json`;
    - startup buildings name buildings from `buildings.json`, at a level each can reach, and meet
      the prerequisites of each other at their levels;
    - building prerequisites name another building, at a level it can reach, without cycles;
@@ -72,8 +73,9 @@ Validation runs in two steps:
      allows: the stat that `station_constraints.factory_gate_stat` names, at the maximum level of
      life support and rounded down, so every factory level can be reached (10 against 10 today);
    - no resource is named `credits` and no building cost names it: buildings and upgrades cost
-     resources and time, never credits (decision D8, ADR-0008). Every level costs the resources of
-     level 1, so the check reads `base_build_cost`;
+     resources and time, never credits (decision D8, ADR-0008). A level costs the resources of
+     level 1 and those of the extra level costs it has reached, so the check reads
+     `base_build_cost` and every `level_extra_costs[].cost`;
    - exactly one building has `operational_rules.freighter`: the Trade Dock
      ([ADR-0009](../docs/adr/0009-hub-markets.md), section 7);
    - the Trade Dock, and no other building, scales the two stats that `hubs.json` names:
@@ -150,7 +152,20 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
     (`cost_multiplier_per_level` and `time_multiplier_per_level`, each at least 1). Level `n`
     costs `base_build_cost * cost_multiplier_per_level ^ (n - 1)` per resource, rounded up to a
     whole unit, and takes `base_build_time_sec * time_multiplier_per_level ^ (n - 1)`, rounded up
-    to a whole second ([ADR-0005](../docs/adr/0005-construction-rules.md)). The domain computes
+    to a whole second ([ADR-0005](../docs/adr/0005-construction-rules.md)). Optional
+    `level_extra_costs[]` (roadmap item `P3-09`) adds resources that higher levels need: each
+    entry has `from_level` (a whole number from 2 to the building's `max_level`), `cost`
+    (resource id to whole units, at least one resource, never credits) and
+    `cost_multiplier_per_level` (at least 1). Level `n`, from `from_level` on, adds
+    `cost * cost_multiplier_per_level ^ (n - from_level)` per resource, rounded up to a whole
+    unit, to the cost of the curve; a resource that both name is summed, and the time is
+    unchanged. Today every building needs 2 `station_parts` at level 5 (storage at level 6),
+    growing by 1.5 per level, so a growing station needs the assembler's advanced product or the
+    hubs. These are working values for the balancing pass (`P7-12`). An API test
+    (`apps/api/src/game-config-construction.test.ts`) checks on this config that a station can
+    make every resource of an extra cost before any level it needs on the way asks for it: the
+    assembler makes `station_parts` from level 2, which needs life support and the refinery at
+    level 2 only. The domain computes
     these values (`packages/domain/src/construction/`). The build route takes the cost and the time
     of level 1 and the upgrade route those of the next level; both check the prerequisites, and
     the upgrade route also `max_level` and, for a factory, the life support gate. The station snapshot shows them for every building the

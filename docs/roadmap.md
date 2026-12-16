@@ -1908,6 +1908,21 @@ arrival` and `Trade return`, the page's labels, instead of `Trade`. The domain k
 
 - **Scope:** Add optional per-level extra costs to `buildings.json` so that higher levels need
   `station_parts`. Extend the cost function and schema. (Rig kits get their use in `P5-07`.)
+- **As built:** A building may give `level_extra_costs`, a list of entries with `from_level` (from
+  2 to its `max_level`, which the buildings schema checks), `cost` (at least one resource) and
+  `cost_multiplier_per_level` (at least 1). `constructionCost`
+  (`packages/domain/src/construction/level-cost.ts`) adds, for level `n` from `from_level` on,
+  `cost * cost_multiplier_per_level ^ (n - from_level)` per resource, rounded up like the curve;
+  a resource named twice is summed, the base resources come first and the time does not change.
+  The build, upgrade and cancel commands and the snapshot's `next_level` read the cost from that
+  one function, so they needed no change. The reference rules `building-resources-exist` and
+  `building-costs-hold-no-credits` read the extra costs too, and ADR-0005 is amended (section 3).
+  The placeholder values, which the balancing pass (`P7-12`) owns, ask every building for 2
+  `station_parts` at level 5 (storage at level 6), growing by 1.5 per level. An API test on the
+  repository config (`game-config-construction.test.ts`) checks that a station can make every
+  resource of an extra cost before any level on the way to its maker asks for it (the assembler
+  makes `station_parts` from level 2), and a route test upgrades storage to level 6 with them.
+  The first-hour scenario builds level 1 only, so it is unchanged and still passes.
 - **Files:** `gameconfig/buildings.json`, `packages/game-config`,
   `packages/domain/src/construction`.
 - **Acceptance:** Table tests. The first-hour scenario still passes. `gameconfig/README.md` updated.

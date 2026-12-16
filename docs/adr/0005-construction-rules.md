@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-15
+- **Amended:** 2026-12-16 (extra level costs of roadmap item `P3-09`, section 3 and Consequences)
 - **Roadmap decision:** D5 (station level) and D4 (construction queue)
 - **Supersedes:** none
 - **Superseded by:** none
@@ -65,6 +66,17 @@ from `n - 1`.
   builds faster than the one below it.
 - A cost holds resources only. Credits are never a building cost (D8).
 
+Amended on 2026-12-16, as roadmap item `P3-09` built it: a building may also give
+`level_extra_costs`, a list of costs that its higher levels add to the curve above, so that they
+need resources that level 1 does not, such as the assembler's `station_parts`. An entry has a
+`from_level` (from 2 to `max_level`), a `cost` and its own `cost_multiplier_per_level` (at least
+1). Level `n`, from `from_level` on, adds `cost * cost_multiplier_per_level ^ (n - from_level)`
+per resource, rounded up to a whole unit with the same tolerance; below `from_level` it adds
+nothing. A resource that the curve and an extra cost both name is summed, each part rounded on
+its own. The duration does not change. So no level costs less of any resource than the one below
+it, as before, and the rule of D8 covers the extra costs too. The extension changes nothing for a
+building without extra costs.
+
 ### 4. Where the rules live
 
 The rules are pure functions in `packages/domain/src/construction/`: `constructionCost`,
@@ -113,9 +125,12 @@ levels never go down, so a built building meets them again unless the config rai
   the domain is therefore a bug, and `parsePrerequisite` throws the domain code
   `invalid_prerequisite`, which the API answers with `500`. An API test
   (`apps/api/src/game-config-construction.test.ts`) checks on the real config that both parsers
-  agree and that every level of every building has a whole cost and duration.
-- The balancing work (`P2-07`, `P7-12`) tunes `base_build_cost`, `base_build_time_sec` and the
-  multipliers in `buildings.json`. The rules do not change when the numbers do.
+  agree and that every level of every building has a whole cost and duration. Since `P3-09` it
+  also checks that a station can make every resource of an extra level cost before any level on
+  the way to its maker asks for it.
+- The balancing work (`P2-07`, `P7-12`) tunes `base_build_cost`, `base_build_time_sec`, the
+  multipliers and, since `P3-09`, the `level_extra_costs` in `buildings.json`. The rules do not
+  change when the numbers do.
 
 ## Alternatives considered
 
