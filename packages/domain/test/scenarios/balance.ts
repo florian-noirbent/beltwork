@@ -25,7 +25,7 @@ import { freshAsteroid, launchRig, sensibleAsteroid, type ScenarioRules } from '
  * of a game config that compute the figures the balancing pass paces the economy and the
  * progression by. Like the tools of the constraint scenarios (`constraints.ts`), they read no
  * target, so the review of the pass (`P7-13`) and the economy harness (`P7-06`) can run them on
- * the values they try.
+ * the values they try. The review added `rawResourceBalance`.
  */
 
 const WEEK_SEC = 7 * 24 * 3_600
@@ -168,6 +168,94 @@ export function rigLoadValue(config: Config, rules: ScenarioRules): number {
     (total, [resourceId, units]) => total + units * referenceValue(config, resourceId),
     0,
   )
+}
+
+/** The tag of the resources that asteroids hold (`resources.json`). */
+const RAW_TAG = 'raw'
+
+/** One raw resource in the belt against what the contract resources take of it. */
+export interface RawResourceBalance {
+  readonly resourceId: string
+  /** The share of an average haul: the compositions of the templates, by spawn weight. */
+  readonly supplyShare: number
+  /** The share of the raw units that the contract resources take (`rawResourceBalance`). */
+  readonly demandShare: number
+  /** `supplyShare / demandShare`: above 1 the belt holds more than the recipes ask for. */
+  readonly supplyToDemand: number
+}
+
+/**
+ * The raw units that one unit of a resource takes, at a factory efficiency of 1. A raw resource
+ * is itself. Any other resource is made by the first blueprint of `blueprints.json` that outputs
+ * it, the main recipe of its chain, and takes the raw units of that blueprint's inputs divided
+ * by the amount it outputs.
+ *
+ * @throws Error when a resource is not raw and no blueprint makes it.
+ */
+function rawUnitsPerUnit(config: Config, resourceId: string): Map<string, number> {
+  const resource = config.resources.resources.find((candidate) => candidate.id === resourceId)
+  if (resource?.tags.includes(RAW_TAG)) {
+    return new Map([[resourceId, 1]])
+  }
+  for (const blueprint of config.blueprints.blueprints) {
+    const output = blueprint.outputs.find((line) => line.resource_id === resourceId)
+    if (!output) {
+      continue
+    }
+    const raw = new Map<string, number>()
+    for (const input of blueprint.inputs) {
+      for (const [rawId, units] of rawUnitsPerUnit(config, input.resource_id)) {
+        raw.set(rawId, (raw.get(rawId) ?? 0) + (units * input.amount) / output.amount)
+      }
+    }
+    return raw
+  }
+  throw new Error(`no blueprint makes ${resourceId}`)
+}
+
+/**
+ * How the belt's mix of raw resources compares with the mix the contract resources take. The
+ * supply is the average haul (the composition of every asteroid template, weighted by its
+ * `spawn_weight`). The demand is the raw units of the first contract of every template
+ * (`seedDemandPerPlayer` units of its resource), each made by the main recipe of its chain. A
+ * resource far above 1 is one that a station ends up with and cannot use, and a resource below 1
+ * is one it has to look for.
+ *
+ * @param config The game config.
+ * @returns One entry per raw resource, in the order of `resources.json`.
+ * @throws Error when the contracts take none of a raw resource, or no blueprint makes a
+ *   contract resource.
+ */
+export function rawResourceBalance(config: Config): RawResourceBalance[] {
+  const templates = config.asteroids.asteroid_templates
+  const totalWeight = templates.reduce((total, template) => total + template.spawn_weight, 0)
+  const demand = new Map<string, number>()
+  for (const template of contractTemplateValues(config)) {
+    for (const [rawId, units] of rawUnitsPerUnit(config, template.resourceId)) {
+      demand.set(rawId, (demand.get(rawId) ?? 0) + units * template.seedDemandPerPlayer)
+    }
+  }
+  const totalDemand = [...demand.values()].reduce((total, units) => total + units, 0)
+  return config.resources.resources
+    .filter((resource) => resource.tags.includes(RAW_TAG))
+    .map((resource): RawResourceBalance => {
+      const units = demand.get(resource.id)
+      if (units === undefined) {
+        throw new Error(`the contract resources take no ${resource.id}`)
+      }
+      const supplyShare = templates.reduce(
+        (total, template) =>
+          total + ((template.composition[resource.id] ?? 0) * template.spawn_weight) / totalWeight,
+        0,
+      )
+      const demandShare = units / totalDemand
+      return {
+        resourceId: resource.id,
+        supplyShare,
+        demandShare,
+        supplyToDemand: supplyShare / demandShare,
+      }
+    })
 }
 
 /** A commodity of a hub with the parameters the pricing rules read. */
