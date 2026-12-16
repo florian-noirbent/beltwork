@@ -2,6 +2,7 @@ import type {
   AsteroidScanResponse,
   MapAsteroid,
   MapBoundingBox,
+  MapCycler,
   MapHub,
   MapScanArea,
   MapSnapshotResponse,
@@ -11,34 +12,42 @@ import { isInScanArea, stationScanArea, type ScanArea } from '@beltwork/domain'
 import type { GameCatalog } from '@beltwork/game-config'
 import { and, between, eq, gte, inArray } from 'drizzle-orm'
 import type { PgColumn } from 'drizzle-orm/pg-core'
+import { contractWeekRulesFromCatalog } from '../application/contract/contract-rules.js'
+import { currentContractWeek } from '../application/contract/current-contract-week.js'
+import type { StoredContractWeek } from '../application/ports/contract-repository.js'
 import { scanAsteroid } from '../application/scan-asteroid.js'
 import { asteroid, players, scannedAsteroids, stationBuildings, stations } from '../db/schema.js'
 import { DrizzleAsteroidScans } from '../infra/asteroid-scans.js'
 import { isOnMap } from '../infra/map-asteroids.js'
 import { mapRules } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
+import { contractPorts } from './contract.service.js'
 import { settleStationDeps } from './station-settlement.js'
 
 /**
  * The map read model behind `GET /v1/map`.
  *
  * The response is assembled from readers. Each reader returns one part of the map (the stations,
- * the hubs, the asteroids, the reader's scan area) for a `MapReadScope`. A reader of the database
- * sends one query that selects only the columns it needs; the hubs are read from the game config
- * and cost no query. `getMapSnapshot` runs them together, so a map read costs one query per
- * database reader, whatever the number of rows. A new part of the map (the cycler of roadmap item
- * P7-11) is one more reader and one more field of the response.
+ * the hubs, the asteroids, the reader's scan area, the week's cycler) for a `MapReadScope`. A
+ * reader of the stations, the asteroids or the scan area sends one query that selects only the
+ * columns it needs; the hubs are read from the game config and cost no query; the cycler is read in
+ * a short transaction of its own (`readMapCycler`). `getMapSnapshot` runs them together, so the
+ * cost of a map read does not grow with the number of rows. A new part of the map is one more
+ * reader and one more field of the response.
  */
 
 /**
- * Who reads the map and which part of it.
+ * Who reads the map, which part of it and when.
  *
  * - `playerId`: the reader, whose scans decide what each asteroid shows.
  * - `area`: the rectangle to read, bounds included, or `null` for the whole world.
+ * - `at`: the injected clock's time of the request, whole epoch milliseconds, whose contract week
+ *   gives the cycler.
  */
 export type MapReadScope = {
   playerId: string
   area: MapBoundingBox | null
+  at: number
 }
 
 /** The services a map reader may use. */
@@ -260,6 +269,46 @@ export function scanAsteroidForPlayer(
   )
 }
 
+/**
+ * The cycler of a contract week as the map body states it: the week's id and times and the stored
+ * path, without a position (`mapCyclerSchema`).
+ *
+ * @param week The stored week.
+ * @returns The map's cycler.
+ */
+export function toMapCycler(week: StoredContractWeek): MapCycler {
+  return {
+    week_id: week.id,
+    opens_at: new Date(week.opensAt).toISOString(),
+    closes_at: new Date(week.closesAt).toISOString(),
+    path: {
+      entry: { x: week.path.entry.x, y: week.path.entry.y },
+      exit: { x: week.path.exit.x, y: week.path.exit.y },
+    },
+  }
+}
+
+/**
+ * Reads the Aldrin Cycler of the contract week that contains the scope's `at` (ADR-0011, sections 2
+ * and 6) with `currentContractWeek`, as the contract routes do: it reads the week's row without a
+ * lock, and only when the week has no row yet does it create the week with its path and its
+ * contracts (`ensureContractWeek`), in a transaction of its own. So the cycler of a new week shows on
+ * the map as soon as one player looks, with the worker stopped, and every other read writes nothing.
+ * The path is stored on the week's row and never changes, so the read needs no lock. The `area` of
+ * the scope does not cut the cycler: it crosses the whole map.
+ *
+ * @returns The cycler, or `null` when the week has no row and a later week has one, which only a
+ *   server whose clock is behind another's can meet.
+ */
+export const readMapCycler: MapReader<MapCycler | null> = async (services, { at }) => {
+  const week = await currentContractWeek(
+    contractPorts(services),
+    contractWeekRulesFromCatalog(services.catalog),
+    at,
+  )
+  return week === null ? null : toMapCycler(week)
+}
+
 /** The scan area as the map body states it. */
 function toMapScanArea(area: ScanArea): MapScanArea {
   return { x: area.center.x, y: area.center.y, range_units: area.rangeUnits }
@@ -267,12 +316,14 @@ function toMapScanArea(area: ScanArea): MapScanArea {
 
 /**
  * Reads the map for a player: the world bounds from the config, the stations, hubs and asteroids
- * of the scope's area, and the reader's scan area, which marks each asteroid `in_scan_range`. It
- * runs one query per database reader (three today; the hubs come from the config) and takes no
- * lock.
+ * of the scope's area, the reader's scan area, which marks each asteroid `in_scan_range`, and the
+ * cycler of the week of the scope's `at`. It runs one query for each of the stations, the
+ * asteroids and the scan area and one short transaction for the cycler (the hubs come from the
+ * config), and takes no lock. It writes nothing, except the creation of the current contract week
+ * when that week has no row yet (`readMapCycler`).
  *
  * @param services The database and the game config.
- * @param scope The reader and the area to read.
+ * @param scope The reader, the area to read and the clock time.
  * @returns The `GET /v1/map` body.
  */
 export async function getMapSnapshot(
@@ -280,11 +331,12 @@ export async function getMapSnapshot(
   scope: MapReadScope,
 ): Promise<MapSnapshotResponse> {
   const { worldBounds } = mapRules(services.catalog)
-  const [mapStations, mapHubs, asteroidRows, scanArea] = await Promise.all([
+  const [mapStations, mapHubs, asteroidRows, scanArea, cycler] = await Promise.all([
     readMapStations(services, scope),
     readMapHubs(services, scope),
     readMapAsteroidRows(services, scope),
     readMapScanArea(services, scope),
+    readMapCycler(services, scope),
   ])
 
   return {
@@ -300,5 +352,6 @@ export async function getMapSnapshot(
       toMapAsteroid(row, services.catalog.asteroidTemplatesById, scanArea),
     ),
     scan_area: scanArea === null ? null : toMapScanArea(scanArea),
+    cycler,
   }
 }

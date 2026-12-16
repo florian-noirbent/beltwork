@@ -14,8 +14,9 @@ This document describes the current PostgreSQL schema implemented in
   `gameconfig/hubs.json` (`hubs`, one `hub` row of `accounts` each, and `hub_commodities` at
   `target_stock`), creates the `contract` row of `accounts` of each issuing hub of
   `gameconfig/contracts.json`, the contract week of the current time with its contracts, and the
-  row of the world-scoped event that opens the next week, and creates the row of the world-scoped
-  event that deletes old `idempotency_keys`. It only adds what is missing, so it is safe to run
+  row of the world-scoped event that opens the next week, creates the row of the world-scoped
+  event that deletes old `idempotency_keys`, and creates the row of the world-scoped event that
+  deletes abandoned guests. It only adds what is missing, so it is safe to run
   again; each run replaces the asteroids depleted since the last top-up. It never changes a hub
   stock: when the configured
   parameters of a hub commodity changed, it stores the new ones and writes a `retune` row to
@@ -95,8 +96,13 @@ these:
 Deleting a player therefore deletes their station, sessions, identities, scans, journal entries,
 idempotency keys and connection days, and everything that belongs to the station, and keeps their
 accounts and their contract contributions. Logout deletes a
-guest player that has no email and no password this way, in a transaction that takes the station
-lock first (see "Row locks").
+guest player that has no email, no password and no linked identity this way
+(`guestWithoutCredentialsCondition`, `apps/api/src/services/session.service.ts`), in a transaction
+that takes the station lock first (see "Row locks"). The world-scoped event
+`world.guests.cleanup.v1` deletes the same way, each in a transaction of its own, every abandoned
+guest: such a guest, none of whose sessions is live (each is revoked or expired), created at
+least a day before the event's `due_at` (`abandonedGuestCondition`,
+`apps/api/src/services/guest-cleanup.service.ts`).
 
 ## Row locks
 
@@ -693,22 +699,22 @@ Key constraints:
   `scope_id`; a `world` row has neither
 - Check `domain_events_attempts_non_negative_chk`: `attempts >= 0`
 
-| Column            | Type                      | Description                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ----------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`              | `uuid`                    | Event id.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `station_id`      | `uuid \| null`            | Station of a station-scoped event, `null` for a world-scoped one. Deletes the event with its station.                                                                                                                                                                                                                                                                                                                                           |
-| `scope_type`      | `domain_event_scope_type` | `station` or `world`: which lock the processor takes before it claims the row.                                                                                                                                                                                                                                                                                                                                                                  |
-| `scope_id`        | `uuid \| null`            | Id of the row the scope names: the station id, or `null` for the world scope.                                                                                                                                                                                                                                                                                                                                                                   |
-| `event_type`      | `text`                    | Versioned event type, such as `station.mining.rig.arrived.v1`.                                                                                                                                                                                                                                                                                                                                                                                  |
-| `payload_json`    | `jsonb`                   | Event payload. Default `{}`.                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `idempotency_key` | `text`                    | Unique key: `station.wake.v1:<station id>` for a wake row, the event type for the one row of `world.idempotency_keys.cleanup.v1`, for the repeating row of `world.asteroid_belt.top_up.v1` and for the one row of `contracts.week.open.v1`, `world.asteroid_belt.top_up.v1:<trigger>:<asteroid or station id>:<instant in ms>` for a top-up that runs once, otherwise built from the change, the target row id and the start time of its phase. |
-| `due_at`          | `timestamptz`             | Time at which the event applies. Every attempt runs with it as its effective time.                                                                                                                                                                                                                                                                                                                                                              |
-| `processed_at`    | `timestamptz \| null`     | Never set yet. The processor only runs rows where it is `null`, and the wake upsert resets it.                                                                                                                                                                                                                                                                                                                                                  |
-| `attempts`        | `integer`                 | Failed attempts so far. Default `0`.                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `last_error`      | `text \| null`            | Message of the last failure, cut to 2000 characters.                                                                                                                                                                                                                                                                                                                                                                                            |
-| `next_attempt_at` | `timestamptz \| null`     | Time of the next attempt after a failure. `null` means at `due_at`.                                                                                                                                                                                                                                                                                                                                                                             |
-| `failed_at`       | `timestamptz \| null`     | Time at which the event was parked after its last allowed attempt failed.                                                                                                                                                                                                                                                                                                                                                                       |
-| `created_at`      | `timestamptz`             | Creation timestamp.                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Column            | Type                      | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`              | `uuid`                    | Event id.                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `station_id`      | `uuid \| null`            | Station of a station-scoped event, `null` for a world-scoped one. Deletes the event with its station.                                                                                                                                                                                                                                                                                                                                                                            |
+| `scope_type`      | `domain_event_scope_type` | `station` or `world`: which lock the processor takes before it claims the row.                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `scope_id`        | `uuid \| null`            | Id of the row the scope names: the station id, or `null` for the world scope.                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `event_type`      | `text`                    | Versioned event type, such as `station.mining.rig.arrived.v1`.                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `payload_json`    | `jsonb`                   | Event payload. Default `{}`.                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `idempotency_key` | `text`                    | Unique key: `station.wake.v1:<station id>` for a wake row, the event type for the one row of `world.idempotency_keys.cleanup.v1` and of `world.guests.cleanup.v1`, for the repeating row of `world.asteroid_belt.top_up.v1` and for the one row of `contracts.week.open.v1`, `world.asteroid_belt.top_up.v1:<trigger>:<asteroid or station id>:<instant in ms>` for a top-up that runs once, otherwise built from the change, the target row id and the start time of its phase. |
+| `due_at`          | `timestamptz`             | Time at which the event applies. Every attempt runs with it as its effective time.                                                                                                                                                                                                                                                                                                                                                                                               |
+| `processed_at`    | `timestamptz \| null`     | Never set yet. The processor only runs rows where it is `null`, and the wake upsert resets it.                                                                                                                                                                                                                                                                                                                                                                                   |
+| `attempts`        | `integer`                 | Failed attempts so far. Default `0`.                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `last_error`      | `text \| null`            | Message of the last failure, cut to 2000 characters.                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `next_attempt_at` | `timestamptz \| null`     | Time of the next attempt after a failure. `null` means at `due_at`.                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `failed_at`       | `timestamptz \| null`     | Time at which the event was parked after its last allowed attempt failed.                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `created_at`      | `timestamptz`             | Creation timestamp.                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 Current runtime behavior:
 
@@ -737,10 +743,13 @@ Current runtime behavior:
   `station.mining.rig.returned.v1`, which the mining commands and handlers inserted before roadmap
   item `P5-09`, are still handled until none is left: their handler settles the station at their
   `due_at` and deletes them. Nothing inserts them any more. All of these are station-scoped.
-- The world-scoped rows are of three types. `world.idempotency_keys.cleanup.v1` has one row, whose
+- The world-scoped rows are of four types. `world.idempotency_keys.cleanup.v1` has one row, whose
   `idempotency_key` is its event type. The world bootstrap inserts it with `ON CONFLICT DO NOTHING`,
   due at once. Its handler deletes the old `idempotency_keys` and moves the row one hour after its
   `due_at` (section `idempotency_keys`). Its payload is `{}`.
+- `world.guests.cleanup.v1` has one row too, inserted the same way by the world bootstrap, with the
+  payload `{}`. Its handler deletes up to 100 abandoned guests at the row's `due_at` (section
+  `players`) and moves the row one hour after its `due_at`.
 - `world.asteroid_belt.top_up.v1` tops the asteroid belt up at the row's `due_at` (section
   `asteroid`). Its repeating row, `idempotency_key` the event type and payload
   `{ "trigger": "schedule" }`, is inserted by the world bootstrap like the cleanup row, and its
@@ -790,17 +799,23 @@ Key constraints:
 - Foreign keys: `player_id -> players.id`, `station_id -> stations.id`
 - Indexes: `(player_id, occurred_at)`, `(station_id, occurred_at)`, `event_type`
 
-| Column          | Type                 | Description                                           |
-| --------------- | -------------------- | ----------------------------------------------------- |
-| `id`            | `uuid`               | Journal entry id.                                     |
-| `player_id`     | `uuid`               | Owning player id.                                     |
-| `station_id`    | `uuid \| null`       | Related station id when applicable.                   |
-| `event_type`    | `text`               | Stable event family key for future filtering.         |
-| `importance`    | `journal_importance` | `info`, `important`, or `warning`.                    |
-| `description`   | `text`               | Player-facing event text shown in the journal.        |
-| `occurred_at`   | `timestamptz`        | Due time of the writing event; newest-first order.    |
-| `metadata_json` | `jsonb`              | Structured event context reserved for future filters. |
-| `created_at`    | `timestamptz`        | Insert timestamp.                                     |
+| Column          | Type                 | Description                                          |
+| --------------- | -------------------- | ---------------------------------------------------- |
+| `id`            | `uuid`               | Journal entry id.                                    |
+| `player_id`     | `uuid`               | Owning player id.                                    |
+| `station_id`    | `uuid \| null`       | Related station id when applicable.                  |
+| `event_type`    | `text`               | Stable event family key for future filtering.        |
+| `importance`    | `journal_importance` | `info`, `important`, or `warning`.                   |
+| `description`   | `text`               | Player-facing event text shown in the journal.       |
+| `occurred_at`   | `timestamptz`        | Due time of the writing event; newest-first order.   |
+| `metadata_json` | `jsonb`              | Structured event context, such as the building type. |
+| `created_at`    | `timestamptz`        | Insert timestamp.                                    |
+
+Readers: `GET /v1/journal/events` pages through a player's rows. `GET /v1/objectives` (roadmap item
+`P8-01`, `DrizzleObjectiveJournal`) reads, for each objective of `gameconfig/objectives.json`, the
+earliest `occurred_at` of the player's rows of one `event_type` whose `metadata_json` contains given
+values (`@>`) and holds a number of at least a bound under a given key, such as `level`. It writes
+nothing: the progress of the first session is the journal itself.
 
 ### `accounts`
 
@@ -1284,15 +1299,15 @@ Key constraints:
 - Unique `session_token`
 - Indexes: `player_id`, `(expires_at, revoked_at)`
 
-| Column          | Type                  | Description                                                                |
-| --------------- | --------------------- | -------------------------------------------------------------------------- |
-| `id`            | `uuid`                | Session id.                                                                |
-| `player_id`     | `uuid`                | Signed-in player.                                                          |
-| `session_token` | `text`                | Random token (32 bytes, base64url) that the signed session cookie carries. |
-| `created_at`    | `timestamptz`         | Creation timestamp.                                                        |
-| `expires_at`    | `timestamptz`         | Creation time plus 30 days. An expired session is not accepted.            |
-| `revoked_at`    | `timestamptz \| null` | Logout time. A revoked session is not accepted.                            |
-| `last_seen_at`  | `timestamptz \| null` | Time of the last request that resolved this session.                       |
+| Column          | Type                  | Description                                                                                                                                                 |
+| --------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`            | `uuid`                | Session id.                                                                                                                                                 |
+| `player_id`     | `uuid`                | Signed-in player.                                                                                                                                           |
+| `session_token` | `text`                | Random token (32 bytes, base64url) that the signed session cookie carries.                                                                                  |
+| `created_at`    | `timestamptz`         | Creation timestamp.                                                                                                                                         |
+| `expires_at`    | `timestamptz`         | Creation time plus 30 days. An expired session is not accepted.                                                                                             |
+| `revoked_at`    | `timestamptz \| null` | Revocation time: logout, a later sign-in in the same browser, or a change of credentials (`docs/route.md`, section 1.2). A revoked session is not accepted. |
+| `last_seen_at`  | `timestamptz \| null` | Time of the last request that resolved this session.                                                                                                        |
 
 ### `idempotency_keys`
 

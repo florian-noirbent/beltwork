@@ -1,6 +1,6 @@
 import { apiRoutes, type AuthenticatedSessionResponse } from '@beltwork/contracts'
 import { eq } from 'drizzle-orm'
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { players } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import { registerContractRoute, type ContractRouteHandler } from '../http/contract-route.js'
@@ -13,21 +13,20 @@ import {
   normalizeEmail,
   resolveAuth,
   resolvePlayerForGoogleSignIn,
+  sessionTokenOfRequest,
 } from '../services/auth.service.js'
 import {
   createSessionForPlayer,
+  replaceSession,
   revokeSessionAndDeleteEphemeralGuestIfNeeded,
+  revokeSessionByToken,
+  type SessionReplacement,
 } from '../services/session.service.js'
 import { createStationForPlayer } from '../services/station.service.js'
 import type { AppServices, GoogleIdentityClaims, ResolvedAuthSession } from '../types/api.js'
-import {
-  parseCookies,
-  serializeExpiredSessionCookie,
-  serializeSessionCookie,
-  decodeAndVerifySignedSessionCookieValue,
-} from '../utils/cookies.js'
+import { serializeExpiredSessionCookie, serializeSessionCookie } from '../utils/cookies.js'
 import { googleTokenErrorCode } from '../utils/google.js'
-import { hashPassword, verifyPassword } from '../utils/passwords.js'
+import { hashPassword, verifySignInPassword } from '../utils/passwords.js'
 import { throwOnUniqueViolation } from '../utils/postgres-errors.js'
 
 const routes = apiRoutes.auth
@@ -74,6 +73,32 @@ async function verifyGoogleToken(
 
 export function registerAuthRoutes(app: FastifyInstance, services: AppServices): void {
   /**
+   * Signs the browser in as a player with a new session, and revokes the session its cookie held
+   * before, if any, whoever's it was. A token the browser held before signing in is then worth
+   * nothing after it, so a token planted or seen earlier cannot ride on the new sign-in. The
+   * player of the revoked session is kept: a guest without credentials who is left this way can
+   * never sign in again, and the guest cleanup deletes them (`deleteAbandonedGuests`).
+   */
+  async function startSession(request: FastifyRequest, reply: FastifyReply, playerId: string) {
+    const previousToken = sessionTokenOfRequest(services, request)
+    if (previousToken) {
+      await revokeSessionByToken(services, previousToken)
+    }
+    const sessionToken = await createSessionForPlayer(services, playerId)
+    reply.header('Set-Cookie', serializeSessionCookie(sessionToken, services.env))
+  }
+
+  /** Replaces the request's session after a change of credentials (`replaceSession`). */
+  async function rotateSession(
+    reply: FastifyReply,
+    auth: ResolvedAuthSession,
+    revoke: SessionReplacement,
+  ) {
+    const sessionToken = await replaceSession(services, auth, revoke)
+    reply.header('Set-Cookie', serializeSessionCookie(sessionToken, services.env))
+  }
+
+  /**
    * Bootstrap is the one route that reads an optional session: it reports whether there is one,
    * so it resolves the cookie itself instead of using `requireSession`.
    */
@@ -85,35 +110,34 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
     return profile ? { authenticated: true, profile } : { authenticated: false }
   }
 
-  const handleStartNow: ContractRouteHandler<typeof routes.startNow> = async (_request, reply) => {
+  const handleStartNow: ContractRouteHandler<typeof routes.startNow> = async (request, reply) => {
     const player = await createGuestPlayer(services)
     await createStationForPlayer(services, player.id)
 
-    const sessionToken = await createSessionForPlayer(services, player.id)
-    reply.header('Set-Cookie', serializeSessionCookie(sessionToken, services.env))
+    await startSession(request, reply, player.id)
 
     return loadAuthenticatedSession(services, player.id)
   }
 
   const handleLogin: ContractRouteHandler<typeof routes.login> = async (
-    _request,
+    request,
     reply,
     { body },
   ) => {
     const player = await findPlayerByEmail(services, normalizeEmail(body.email))
-    const passwordHash = player?.password_hash
-    if (!player || !passwordHash || !(await verifyPassword(body.password, passwordHash))) {
+    // Hashes the password even when no player has the email, so the time does not tell.
+    const verified = await verifySignInPassword(body.password, player?.password_hash)
+    if (!player || !verified) {
       throw new ApiError('invalid_credentials')
     }
 
-    const sessionToken = await createSessionForPlayer(services, player.id)
-    reply.header('Set-Cookie', serializeSessionCookie(sessionToken, services.env))
+    await startSession(request, reply, player.id)
 
     return loadAuthenticatedSession(services, player.id)
   }
 
   const handleGoogleSignIn: ContractRouteHandler<typeof routes.googleSignIn> = async (
-    _request,
+    request,
     reply,
     { body },
   ) => {
@@ -123,8 +147,7 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
       await createStationForPlayer(services, playerId)
     }
 
-    const sessionToken = await createSessionForPlayer(services, playerId)
-    reply.header('Set-Cookie', serializeSessionCookie(sessionToken, services.env))
+    await startSession(request, reply, playerId)
 
     return loadAuthenticatedSession(services, playerId)
   }
@@ -132,9 +155,9 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
   const handleGoogleLink: ContractRouteHandler<
     typeof routes.googleLink,
     ResolvedAuthSession
-  > = async (_request, _reply, { auth, body }) => {
+  > = async (_request, reply, { auth, body }) => {
     const claims = await verifyGoogleToken(services, body.id_token)
-    await linkGoogleIdentityToPlayer(services, auth.playerId, claims)
+    const link = await linkGoogleIdentityToPlayer(services, auth.playerId, claims)
 
     const [currentPlayer] = await services.db
       .select({
@@ -163,13 +186,17 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
       )
     }
 
+    if (link === 'linked') {
+      await rotateSession(reply, auth, 'current')
+    }
+
     return loadAuthenticatedSession(services, auth.playerId)
   }
 
   const handleSaveSettings: ContractRouteHandler<
     typeof routes.accountSettings,
     ResolvedAuthSession
-  > = async (_request, _reply, { auth, body }) => {
+  > = async (_request, reply, { auth, body }) => {
     const { display_name, email, password } = body
     if ((email && !password) || (!email && password)) {
       throw new ApiError('invalid_payload', [
@@ -202,17 +229,15 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
       services.db.update(players).set(nextValues).where(eq(players.id, auth.playerId)),
     )
 
+    if (nextValues.passwordHash !== undefined) {
+      await rotateSession(reply, auth, 'all')
+    }
+
     return loadAuthenticatedSession(services, auth.playerId)
   }
 
   const handleLogout: ContractRouteHandler<typeof routes.logout> = async (request, reply) => {
-    const cookies = parseCookies(request.headers.cookie)
-    const signedCookieValue = cookies[services.env.SESSION_COOKIE_NAME]
-    const sessionToken = decodeAndVerifySignedSessionCookieValue(
-      signedCookieValue,
-      services.env.SESSION_COOKIE_SECRET,
-    )
-
+    const sessionToken = sessionTokenOfRequest(services, request)
     if (sessionToken) {
       await revokeSessionAndDeleteEphemeralGuestIfNeeded(services, sessionToken)
     }

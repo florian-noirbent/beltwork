@@ -1,4 +1,10 @@
-import { parseGameCatalog, type GameCatalog } from '@beltwork/game-config'
+import {
+  objectivesFollowPrerequisites,
+  parseGameCatalog,
+  REFERENCE_RULES,
+  type GameCatalog,
+  type RawGameConfig,
+} from '@beltwork/game-config'
 import { apiGameConfigFromCatalog, loadApiGameConfig, type ApiGameConfig } from '../game-config.js'
 
 /**
@@ -9,6 +15,31 @@ import { apiGameConfigFromCatalog, loadApiGameConfig, type ApiGameConfig } from 
 export const repositoryGameConfig: ApiGameConfig = await loadApiGameConfig()
 
 /**
+ * The reference rules of the test catalogs: every rule but `objectives-follow-prerequisites`. The
+ * objectives of the first session (`gameconfig/objectives.json`) start from the pre-built core of
+ * `gameconfig/new-station.json`, which the bare station of {@link testGameConfig} lacks.
+ */
+const TEST_REFERENCE_RULES = REFERENCE_RULES.filter(
+  (rule) => rule !== objectivesFollowPrerequisites,
+)
+
+/**
+ * Parses a test variant of the game config with the rules of the test catalogs. Use it instead of
+ * `parseGameCatalog` for a catalog built from {@link testGameCatalog}, whose new station has no
+ * startup buildings.
+ *
+ * @example
+ * parseTestGameCatalog({ ...testGameCatalog.config, hubs: { ...hubs, min_commission_rate: 0.05 } })
+ *
+ * @param raw The config files, usually `testGameCatalog.config` with one value changed.
+ * @returns The validated catalog.
+ * @throws GameConfigError when the config is invalid.
+ */
+export function parseTestGameCatalog(raw: RawGameConfig): GameCatalog {
+  return parseGameCatalog(raw, { rules: TEST_REFERENCE_RULES })
+}
+
+/**
  * The game config of the test servers and services: the repository's config, with one change. A
  * new station starts bare, with no startup buildings, and keeps the starting inventory and
  * credits of `gameconfig/new-station.json`. Each test then places exactly the buildings its
@@ -17,10 +48,10 @@ export const repositoryGameConfig: ApiGameConfig = await loadApiGameConfig()
  * Tests of the core itself use {@link repositoryGameConfig}.
  *
  * Tests read balancing values from here instead of hard-coding them, so a config change does not
- * need a test change unless behaviour changes.
+ * need a test change unless behaviour changes. It is parsed by {@link parseTestGameCatalog}.
  */
 export const testGameConfig: ApiGameConfig = apiGameConfigFromCatalog(
-  parseGameCatalog({
+  parseTestGameCatalog({
     ...repositoryGameConfig.catalog.config,
     newStation: { ...repositoryGameConfig.catalog.config.newStation, startup_buildings: [] },
   }),

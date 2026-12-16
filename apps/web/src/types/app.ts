@@ -11,6 +11,7 @@ import type {
   StationFactoryJobStatus,
   StationFactorySlowdownReason,
 } from '@beltwork/contracts'
+import type { CyclerPath } from '@beltwork/domain'
 import type { MarketFeed } from '../features/market/useMarketFeed'
 
 /**
@@ -306,6 +307,23 @@ export type MapScanArea = {
   rangeUnits: number
 }
 
+/**
+ * The Aldrin Cycler of the current contract week (ADR-0011, section 2): the id of its week, the
+ * week's times in epoch milliseconds and the stored path. It holds no position: the cycler is at
+ * `path.entry` at `opensAtMs`, at `path.exit` at `closesAtMs`, and moves at constant speed in
+ * between, so the map computes where it is with `cyclerPosition` of `@beltwork/domain`.
+ */
+export type MapCycler = {
+  /** The id of the contract week, which identifies the cycler on the map. */
+  id: string
+  opensAtMs: number
+  closesAtMs: number
+  path: CyclerPath
+}
+
+/** The cycler placed at an instant of its week, as the map draws and selects it. */
+export type PlacedMapCycler = MapCycler & MapCoordinates
+
 export type MapSnapshot = {
   worldBounds: MapWorldBounds
   stations: MapStation[]
@@ -314,6 +332,8 @@ export type MapSnapshot = {
   asteroids: MapAsteroid[]
   /** The player's scan area, or `null` without a station or a built scanner. */
   scanArea: MapScanArea | null
+  /** The cycler of the current week, or `null` when the API has none (`mapCyclerSchema`). */
+  cycler: MapCycler | null
 }
 
 /**
@@ -344,7 +364,7 @@ export type StationSnapshot = {
   nextChangeAt: string | null
 }
 
-export type MapElementType = 'station' | 'hub' | 'asteroid'
+export type MapElementType = 'station' | 'hub' | 'asteroid' | 'cycler'
 
 export type MapElementRef = {
   type: MapElementType
@@ -363,6 +383,10 @@ export type MapElement =
   | {
       type: 'asteroid'
       data: MapAsteroid
+    }
+  | {
+      type: 'cycler'
+      data: PlacedMapCycler
     }
 
 export type MapSelection = MapElementRef

@@ -2,6 +2,7 @@ import cors from '@fastify/cors'
 import type { FastifyInstance, FastifyServerOptions } from 'fastify'
 import type { Env } from '../env-schema.js'
 import { rateLimitPlugin } from './rate-limit.js'
+import { securityPlugin } from './security.js'
 
 /**
  * The `origin` option of `@fastify/cors`: which browser origins may call the API with the
@@ -36,23 +37,28 @@ export function httpServerOptions(env: Pick<Env, 'TRUST_PROXY'>): FastifyServerO
 }
 
 /**
- * Registers the HTTP plugins that every route shares: CORS (`corsOrigin`) and the rate limit of
- * the routes whose contract declares `429 rate_limited` (`rateLimitPlugin`), with its `auth` and
- * `trade` budgets from the environment. Called before the routes are registered.
+ * Registers the HTTP plugins that every route shares, in this order: CORS (`corsOrigin`); the
+ * security headers and the origin check of state-changing requests (`securityPlugin`), which
+ * allows the same origin as CORS; and the rate limit of the routes whose contract declares
+ * `429 rate_limited` (`rateLimitPlugin`), with its budgets from the environment. Called before the
+ * routes are registered.
  *
  * @param app Fastify instance.
  * @param env Parsed environment.
  */
 export function registerHttpPlugins(app: FastifyInstance, env: Env): void {
+  const allowedOrigin = corsOrigin(env)
   void app.register(cors, {
-    origin: corsOrigin(env),
+    origin: allowedOrigin,
     credentials: true,
     methods: ['GET', 'HEAD', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
   })
+  void app.register(securityPlugin, { nodeEnv: env.NODE_ENV, allowedOrigin })
   void app.register(rateLimitPlugin, {
     budgets: {
       auth: { max: env.AUTH_RATE_LIMIT_MAX, timeWindowMs: env.AUTH_RATE_LIMIT_WINDOW_MS },
       trade: { max: env.TRADE_RATE_LIMIT_MAX, timeWindowMs: env.TRADE_RATE_LIMIT_WINDOW_MS },
+      write: { max: env.WRITE_RATE_LIMIT_MAX, timeWindowMs: env.WRITE_RATE_LIMIT_WINDOW_MS },
     },
   })
 }

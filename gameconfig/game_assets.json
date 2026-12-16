@@ -31,6 +31,14 @@
       "output_background": "opaque",
       "master_prompt": "stylized sci-fi game icon, flat 2D painted icon style, single centered object only, no scene, no horizon, no platform, no character, no person, no astronaut, high contrast silhouette, readable at 24px, dark space backdrop with subtle stars",
       "asset_visual_description": "large orbital trading hub run by the Moon, wide relay station with docking arms and a ring of freight bays, pale silver and white hull plating, cool blue navigation lights, floating in empty space, centered, simple strong silhouette, no moon, no ground, no text"
+    },
+    {
+      "id": "aldrin_cycler",
+      "output_path": "apps/web/public/assets/icons/cyclers/aldrin_cycler.png",
+      "size": "1024x1024",
+      "output_background": "opaque",
+      "master_prompt": "stylized sci-fi game icon, flat 2D painted icon style, single centered object only, no scene, no horizon, no platform, no character, no person, no astronaut, high contrast silhouette, readable at 24px, dark space backdrop with subtle stars",
+      "asset_visual_description": "Aldrin Cycler, a long interplanetary cargo ship that never stops, slender spine with a rotating habitat ring and open cargo cradles along its length, gold and white hull plating, bright amber engine glow at the stern, floating in empty space, centered, seen from three quarters, simple strong silhouette, no planet, no ground, no text"
     }
   ]
 }

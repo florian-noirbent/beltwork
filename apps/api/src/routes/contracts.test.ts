@@ -29,7 +29,11 @@ import { createTestServices } from '../test/createTestServices.js'
 import { bootstrapTestHubs } from '../test/hubFixtures.js'
 import { recordScan } from '../test/miningFixtures.js'
 import { joinTrader, TEST_TRADE_DOCK_SLOT } from '../test/tradeTripFixtures.js'
-import { insertWeekRow, weekAfter } from '../test/contractFixtures.js'
+import {
+  clearTestDatabaseWithIssuingHubs,
+  insertWeekRow,
+  weekAfter,
+} from '../test/contractFixtures.js'
 import {
   DELIVERY_TEST_WEEK,
   EXAMPLE_CYCLER_PATH,
@@ -429,10 +433,16 @@ describe('route contracts', () => {
       status: 401 as const,
       max: env.TRADE_RATE_LIMIT_MAX,
     }
+    const launch = {
+      route: apiRoutes.mining.startOperation,
+      status: 401 as const,
+      max: env.WRITE_RATE_LIMIT_MAX,
+    }
 
     it.each([
       ['auth', login, commit],
       ['trade', commit, login],
+      ['write', launch, commit],
     ] as const)(
       'answers 429 rate_limited on every route of the %s budget once it is used, and not on the other budget',
       async (budget, used, other) => {
@@ -492,7 +502,7 @@ describe('route contracts', () => {
           method: 'POST',
           url: routes.accountSettings.path,
           headers: { cookie },
-          payload: { email: 'not-an-email', password: 'secret' },
+          payload: { email: 'not-an-email', password: 'long secret' },
         }),
       )
       const pairRule = expectContractResponse(
@@ -508,16 +518,15 @@ describe('route contracts', () => {
       expect(pairRule.details).toEqual([
         { message: 'email and password must be provided together' },
       ])
-      expectContractResponse(
-        routes.accountSettings,
-        200,
-        await app.inject({
-          method: 'POST',
-          url: routes.accountSettings.path,
-          headers: { cookie },
-          payload: { display_name: 'Pilot', email: 'pilot@example.com', password: 'secret' },
-        }),
-      )
+      const saved = await app.inject({
+        method: 'POST',
+        url: routes.accountSettings.path,
+        headers: { cookie },
+        payload: { display_name: 'Pilot', email: 'pilot@example.com', password: 'long secret' },
+      })
+      expectContractResponse(routes.accountSettings, 200, saved)
+      // Saving credentials replaces the session (session rotation).
+      const accountCookie = getSessionCookiePair(saved.headers['set-cookie'])
       const otherCookie = await startGuestSession(app)
 
       // Login and its alias.
@@ -546,7 +555,7 @@ describe('route contracts', () => {
           await app.inject({
             method: 'POST',
             url: route.path,
-            payload: { email: ' Pilot@Example.com ', password: 'secret' },
+            payload: { email: ' Pilot@Example.com ', password: 'long secret' },
           }),
         )
         expect(login.profile).toMatchObject({ auth_type: 'local', email: 'pilot@example.com' })
@@ -626,7 +635,7 @@ describe('route contracts', () => {
         await app.inject({
           method: 'POST',
           url: routes.googleLink.path,
-          headers: { cookie },
+          headers: { cookie: accountCookie },
           payload: { id_token: 'linker' },
         }),
       )
@@ -634,7 +643,11 @@ describe('route contracts', () => {
       expectContractResponse(
         routes.logout,
         200,
-        await app.inject({ method: 'POST', url: routes.logout.path, headers: { cookie } }),
+        await app.inject({
+          method: 'POST',
+          url: routes.logout.path,
+          headers: { cookie: accountCookie },
+        }),
       )
     })
 
@@ -647,7 +660,7 @@ describe('route contracts', () => {
           method: 'POST',
           url: route.path,
           headers: { cookie },
-          payload: { email: 'taken@example.com', password: 'secret' },
+          payload: { email: 'taken@example.com', password: 'long secret' },
         })
 
       expectContractResponse(route, 200, await save(await startGuestSession(app)))
@@ -666,7 +679,7 @@ describe('route contracts', () => {
           method: 'POST',
           url: apiRoutes.auth.accountSettings.path,
           headers: { cookie: await startGuestSession(app) },
-          payload: { email: 'taken@example.com', password: 'secret' },
+          payload: { email: 'taken@example.com', password: 'long secret' },
         }),
       )
       const response = await app.inject({
@@ -967,7 +980,7 @@ describe('route contracts', () => {
     })
 
     it('map routes', async () => {
-      await clearTestDatabase()
+      await clearTestDatabaseWithIssuingHubs()
       const app = buildContractTestServer()
       const routes = apiRoutes.map
       const cookie = await startGuestSession(app)
@@ -1754,6 +1767,21 @@ describe('route contracts', () => {
       )
       expect(body).toMatchObject({ player_count: 1, entries: [{ rank: 1, is_own: true }] })
       expect(body.own?.rank).toBe(1)
+    })
+
+    it('objective routes', async () => {
+      await clearTestDatabase()
+      const app = buildContractTestServer()
+      const route = apiRoutes.objective.listObjectives
+      const cookie = await startGuestSession(app)
+
+      const body = expectContractResponse(
+        route,
+        200,
+        await app.inject({ method: 'GET', url: route.path, headers: { cookie } }),
+      )
+      expect(body.objectives.length).toBeGreaterThan(0)
+      expect(body.objectives.every((objective) => objective.completed_at === null)).toBe(true)
     })
 
     // Must stay the last test of the file. It reads `exercisedResponses`, which every other test

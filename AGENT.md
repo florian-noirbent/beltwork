@@ -32,7 +32,7 @@ documents that match the code matter as much as features.
   (`PATCH /v1/station/buildings/:buildingId` with `{ "action": "cancel" }`), which the cancel
   button of a building panel sends (`P2-08`).
 - **Map and mining.** The shared map is a canvas scene of the belt, with every station, trading
-  hub and asteroid. A player can scan an asteroid within the range of the station's built scanner, which
+  hub and asteroid, and the week's Aldrin Cycler on its path. A player can scan an asteroid within the range of the station's built scanner, which
   grows with the scanner's level (`409 scanner_required`, `409 out_of_range`, decision D18), send
   mining rigs to an asteroid they have scanned (`409 scan_required`) from the mining docks (the
   docks level sets how many rigs can be out at once), and recall a rig. The map canvas does not
@@ -104,7 +104,7 @@ documents that match the code matter as much as features.
   commits it with a price tolerance. The Trade Dock panel of the station shows the freighters, the
   trips and the commission, and the storage panel has a "Sell" shortcut to the market. On the map,
   a hub's panel shows its prices, its distance and the round trip of a freighter and opens the
-  trip builder of the hub, and the freighters on their trips to the hubs are drawn like rigs.
+  trip builder of the hub, and the freighters on their trips are drawn like rigs.
 - **Production.** The API starts and stops a factory job in the refinery or the assembler
   (`PUT` and `DELETE /v1/station/buildings/:buildingId/production`,
   [ADR-0006](docs/adr/0006-factory-jobs.md)): a blueprint runs continuously or for a batch of
@@ -115,6 +115,12 @@ documents that match the code matter as much as features.
   (`packages/domain/test/scenarios/first-hour.test.ts`) checks that a refinery stands within 20
   minutes. The refinery and the assembler share the station's factory panel, which starts and
   stops a job and shows its cycles (`P3-06`).
+
+- **Guided first session.** The shell's sidebar lists the objectives of
+  `gameconfig/objectives.json` (`P8-01`): send a rig, build life support, the radiators and the
+  refinery, refine metal plates, upgrade a building, build a Trade Dock, sell at a hub and upgrade
+  further. `GET /v1/objectives` marks an objective done from the first entry of the player's
+  journal that its goal names, so the list blocks nothing. No objective names a contract (D30).
 
 - **Contract weeks.** Every week has its delivery contracts and an Aldrin Cycler that crosses the
   map ([ADR-0011](docs/adr/0011-delivery-contracts.md)). The world bootstrap creates the current
@@ -135,7 +141,11 @@ documents that match the code matter as much as features.
   "Deliver" link opens the market's delivery builder (`/market?destination=cycler`). The shell
   links to the page only at the Trade Dock gate (`P7-10`).
 
-Not built yet: the Aldrin Cycler on the map (`P7-11`). The roadmap plans it.
+The map draws the week's cycler on its path from side to side, moved in the browser with
+`cyclerPosition` of the domain and no request, and the freighters of delivery trips on their way to
+the meeting point and back. `GET /v1/map` creates the current week on its first read, like the
+contract routes. The cycler's panel shows the time left in the week and the cycler's reach from the
+station, and at the Trade Dock gate the week's contracts with their "Deliver" links (`P7-11`).
 
 ## Identity and Authentication
 
@@ -228,6 +238,7 @@ pull request:
 - `docs/architecture.md`: the API architecture.
 - `docs/web_architecture.md`: the web client architecture.
 - `docs/route.md`: every HTTP route.
+- `docs/security.md`: the threats, the controls that answer them and the known risks.
 - `docs/database.md`: every table and index.
 - `docs/style-guide.md`: lint and formatting rules.
 - `gameconfig/README.md`: the game config files.

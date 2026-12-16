@@ -10,11 +10,14 @@ export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
  *   check secrets and so are what a script would abuse.
  * - `trade`: the quotes and the trip commit of the market (ADR-0013), which a script could call in a
  *   loop to watch or race the hubs.
+ * - `write`: every other route that changes state (`POST`, `PUT`, `PATCH`, `DELETE`): the station,
+ *   production and mining commands, the asteroid scan and the logout. It bounds how fast one client
+ *   can make the server write, and is large enough that no player clicking reaches it.
  *
- * The two budgets are separate, so trading never uses up the budget of signing in, and the other
- * way round.
+ * Every state-changing route names one of them. The budgets are separate, so trading never uses up
+ * the budget of signing in or of building, and the other way round.
  */
-export const RATE_LIMIT_BUDGETS = ['auth', 'trade'] as const
+export const RATE_LIMIT_BUDGETS = ['auth', 'trade', 'write'] as const
 
 /** A budget from `RATE_LIMIT_BUDGETS`. */
 export type RateLimitBudget = (typeof RATE_LIMIT_BUDGETS)[number]

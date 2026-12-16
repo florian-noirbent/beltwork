@@ -127,6 +127,14 @@ const envSchema = z
     TRADE_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(120),
     /** Length of the window of the `trade` budget, in milliseconds. */
     TRADE_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
+    /**
+     * Requests one client (IP address) may send to the routes of the `write` budget per window:
+     * every other state-changing route (the station, production and mining commands, the scan and
+     * the logout).
+     */
+    WRITE_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
+    /** Length of the window of the `write` budget, in milliseconds. */
+    WRITE_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
     /** Reverse proxies whose `X-Forwarded-For` is trusted (`trustProxySchema`). Default: none. */
     TRUST_PROXY: trustProxySchema,
     GOOGLE_CLIENT_ID: z.string().default(''),

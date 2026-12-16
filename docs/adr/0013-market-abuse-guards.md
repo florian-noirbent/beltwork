@@ -121,7 +121,7 @@ the player's purchases, and the quote route then reports the caps.
 ### 5. Rate limits on the quote and commit routes
 
 Every route contract names its rate-limit budget (`rateLimit`), and a route declares
-`429 rate_limited` if and only if it names one. There are two budgets:
+`429 rate_limited` if and only if it names one. This decision made two budgets (a third, `write`, was added later; see the amendment below):
 
 | Budget  | Routes                                                                             | Size                                                    |
 | ------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------- |
@@ -136,6 +136,12 @@ and not the player because the check runs before the session is resolved, as it 
 routes; players behind one address share its budget, which is why the trade budget is far above what
 one player clicking through the trip builder needs (the live estimate runs in the browser and sends
 no request).
+
+Amended by roadmap item `P8-06` (security pass): a third budget, `write`, now covers every other
+route that changes state (the station, production and mining commands, the asteroid scan and the
+logout), `WRITE_RATE_LIMIT_MAX` (default 300) per `WRITE_RATE_LIMIT_WINDOW_MS`, so every `POST`,
+`PUT`, `PATCH` and `DELETE` of the API names a budget. The two budgets above are unchanged and still
+counted apart from it ([`docs/security.md`](../security.md)).
 
 ### 6. The threat model
 

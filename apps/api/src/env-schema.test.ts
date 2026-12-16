@@ -139,6 +139,20 @@ describe('parseEnv', () => {
     })
   })
 
+  describe('write rate limit', () => {
+    it('defaults to 300 requests per minute', () => {
+      const env = parseEnv({})
+      expect(env.WRITE_RATE_LIMIT_MAX).toBe(300)
+      expect(env.WRITE_RATE_LIMIT_WINDOW_MS).toBe(60_000)
+    })
+
+    it('reads integers from the environment and refuses zero', () => {
+      expect(parseEnv({ WRITE_RATE_LIMIT_MAX: '9' }).WRITE_RATE_LIMIT_MAX).toBe(9)
+      expect(refusal({ WRITE_RATE_LIMIT_MAX: '0' })).toMatch(/WRITE_RATE_LIMIT_MAX/)
+      expect(refusal({ WRITE_RATE_LIMIT_WINDOW_MS: '-1' })).toMatch(/WRITE_RATE_LIMIT_WINDOW_MS/)
+    })
+  })
+
   describe('trade rate limit', () => {
     it('defaults to 120 requests per minute', () => {
       const env = parseEnv({})

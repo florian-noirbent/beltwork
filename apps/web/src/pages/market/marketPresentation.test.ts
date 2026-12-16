@@ -67,6 +67,7 @@ describe('toMarketTrip', () => {
       id: buildDeliveryTrip().id,
       destination: 'cycler',
       hubId: null,
+      meetingPoint: { x: 5_000, y: 4_500 },
       phase: 'outbound',
       launchedAtMs: Date.parse('2026-12-16T12:00:00.000Z'),
       arriveAtMs: Date.parse('2026-12-16T14:00:00.000Z'),

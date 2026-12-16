@@ -80,6 +80,20 @@ jobs:
       - uses: ./.github/actions/setup
       - run: npm run config:validate
 
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # Fails on any known vulnerability of a production dependency, and on a high or critical one
+      # of a development dependency (tools that never ship, such as drizzle-kit). Not part of
+      # `npm run check`, because it needs the npm registry.
+      - run: npm run audit:deps
+
   unit-test:
     name: Web and package tests
     runs-on: ubuntu-latest
