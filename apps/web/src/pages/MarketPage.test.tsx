@@ -24,6 +24,7 @@ import { formatCredits } from '../features/wallet/creditsFormat'
 import { WalletContext } from '../features/wallet/walletContext'
 import { MarketPage } from './MarketPage'
 import { formatUnitPrice } from './market/marketFormat'
+import { expectNoAxeViolations } from '../test/axe'
 
 /** The test catalog's default tolerance: 20 thousandths (`buildCatalogResponse`). */
 const DEFAULT_TOLERANCE_PERMILLE = 20
@@ -35,7 +36,7 @@ function renderMarket(path = '/market', stationOverrides: Partial<StationContext
     ...stationOverrides,
   })
   const wallet = buildWalletContextValue()
-  render(
+  const { container } = render(
     <MemoryRouter initialEntries={[path]}>
       <StationContext.Provider value={station}>
         <WalletContext.Provider value={wallet}>
@@ -46,7 +47,7 @@ function renderMarket(path = '/market', stationOverrides: Partial<StationContext
       </StationContext.Provider>
     </MemoryRouter>,
   )
-  return { station, wallet }
+  return { station, wallet, container }
 }
 
 /** Waits for the market of a hub to show. */
@@ -74,10 +75,11 @@ async function buyWater(quantity: number) {
 describe('MarketPage', () => {
   it('shows a loading state, then the hubs with their distance and trip time', async () => {
     stubMarketApi()
-    renderMarket()
+    const { container } = renderMarket()
 
-    expect(screen.getByText('Loading the market...')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Loading the market...')
     const hubs = await screen.findByRole('region', { name: 'Hubs' })
+    await expectNoAxeViolations(container)
 
     expect(
       within(hubs).getByRole('button', { name: /Ares Freight Depot.*1,500 units away.*5m 00s/ }),
@@ -95,9 +97,10 @@ describe('MarketPage', () => {
           ? requestErrorResponse(500, { error: 'internal_error' })
           : routeResponse(apiRoutes.hub.listHubs, 200, buildHubsResponse()),
     })
-    renderMarket()
+    const { container } = renderMarket()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('The market could not be loaded.')
+    await expectNoAxeViolations(container)
     failing = false
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
 
@@ -315,9 +318,10 @@ describe('MarketPage', () => {
 
   it('estimates a line in the browser with the domain pricing, with its limit and cargo', async () => {
     stubMarketApi()
-    renderMarket()
+    const { container } = renderMarket()
 
     await sellWater(120)
+    await expectNoAxeViolations(container)
 
     const quote = quoteTrip(
       hubStateOf(toMarketHub(buildHub())),

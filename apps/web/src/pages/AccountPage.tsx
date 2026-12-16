@@ -115,7 +115,11 @@ export function AccountPage() {
               />
             </>
           )}
-          {googleMessage ? <p className="text-sm text-slate-300">{googleMessage}</p> : null}
+          {googleMessage ? (
+            <p role="status" className="text-sm text-slate-300">
+              {googleMessage}
+            </p>
+          ) : null}
         </div>
       </section>
       <WalletLedger />

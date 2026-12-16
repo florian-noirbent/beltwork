@@ -9,6 +9,7 @@ import {
   unvalidatedJsonResponse,
 } from '../test/fixtures/apiResponses'
 import { JournalPage } from './JournalPage'
+import { expectNoAxeViolations } from '../test/axe'
 
 describe('JournalPage', () => {
   it('renders the immersive archive header and event cards', async () => {
@@ -34,8 +35,9 @@ describe('JournalPage', () => {
       }),
     )
 
-    render(<JournalPage />)
+    const { container } = render(<JournalPage />)
 
+    expect(screen.getByRole('status', { name: 'Loading the journal' })).toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: /^journal$/i })).toBeInTheDocument()
     expect(screen.getByText(/recovered station activity log/i)).toBeInTheDocument()
     expect(screen.getByText(/showing latest 20 entries/i)).toBeInTheDocument()
@@ -48,6 +50,7 @@ describe('JournalPage', () => {
     expect(screen.getByText(/storage upgraded to level 3!/i)).toBeInTheDocument()
     expect(screen.getAllByLabelText(/journal timestamp/i)).toHaveLength(2)
     expect(screen.getByLabelText(/journal events list/i)).toBeInTheDocument()
+    await expectNoAxeViolations(container)
   })
 
   it('shows enriched empty state when no journal events exist', async () => {
@@ -82,9 +85,10 @@ describe('JournalPage', () => {
         }),
       )
 
-    render(<JournalPage />)
+    const { container } = render(<JournalPage />)
 
-    expect(await screen.findByText(/archive link unavailable/i)).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent(/archive link unavailable/i)
+    await expectNoAxeViolations(container)
     fireEvent.click(screen.getByRole('button', { name: /reload journal/i }))
 
     await waitFor(() =>

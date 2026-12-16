@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { BrowserRouter } from 'react-router-dom'
 import { beforeEach, vi } from 'vitest'
 import App from './App'
+import { expectNoAxeViolations } from './test/axe'
 import { buildContractsResponse } from './test/fixtures/contractResponses'
 import { buildHubsResponse } from './test/fixtures/marketResponses'
 import { buildWalletEntriesResponse, buildWalletResponse } from './test/fixtures/walletResponses'
@@ -401,6 +402,33 @@ describe('Login page', () => {
     expect(await screen.findByRole('heading', { name: /log in/i })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/login')
     expect(confirmSpy).toHaveBeenCalled()
+  })
+
+  it('opens the station menu as a drawer that the keyboard can close', async () => {
+    sessionExists = true
+    const { container } = renderAppAt('/account')
+    expect(await screen.findByRole('heading', { name: /account settings/i })).toBeInTheDocument()
+    await expectNoAxeViolations(container)
+
+    const menuButton = screen.getByRole('button', { name: 'Menu' })
+    expect(menuButton).toHaveAttribute('aria-expanded', 'false')
+    expect(menuButton).toHaveAttribute('aria-controls', 'station-menu')
+    const menu = screen.getByRole('complementary', { name: 'Station menu' })
+    expect(menu).toHaveClass('invisible')
+
+    menuButton.focus()
+    fireEvent.click(menuButton)
+    expect(menuButton).toHaveAttribute('aria-expanded', 'true')
+    expect(menu).not.toHaveClass('invisible')
+    expect(menu).toHaveFocus()
+
+    fireEvent.keyDown(menu, { key: 'Escape' })
+    expect(menuButton).toHaveAttribute('aria-expanded', 'false')
+    expect(menuButton).toHaveFocus()
+
+    fireEvent.click(menuButton)
+    fireEvent.click(within(menu).getByRole('button', { name: 'Close menu' }))
+    expect(menuButton).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('refreshes the shell, shows a completion banner, and keeps it visible across authenticated pages', async () => {

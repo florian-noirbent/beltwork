@@ -24,13 +24,14 @@ import { buildStationContextValue } from '../test/fixtures/stationContext'
 import { buildBuildingRow } from '../test/fixtures/stationRows'
 import { ContractsPage } from './ContractsPage'
 import { formatDurationMs } from './market/marketFormat'
+import { expectNoAxeViolations } from '../test/axe'
 
 /** Renders the page for a station with a Trade Dock at a level. */
 function renderContracts(path = '/contracts', tradeDockLevel = 5) {
   const station = buildStationContextValue({
     buildings: [buildBuildingRow({ building_type: 'trade_dock', level: tradeDockLevel })],
   })
-  render(
+  return render(
     <MemoryRouter initialEntries={[path]}>
       <StationContext.Provider value={station}>
         <CatalogTestProvider>
@@ -60,10 +61,11 @@ describe('ContractsPage', () => {
   it('shows a loading state, then the contracts grouped by issuer with their progress and time left', async () => {
     setClock(FIXTURE_WEDNESDAY_NOON)
     stubMarketApi()
-    renderContracts()
+    const { container } = renderContracts()
 
-    expect(screen.getByText('Loading the contracts...')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Loading the contracts...')
     const mars = await screen.findByRole('region', { name: 'Contracts of Ares Freight Depot' })
+    await expectNoAxeViolations(container)
     const moon = screen.getByRole('region', { name: 'Contracts of Tranquility Relay' })
 
     const plates = within(mars).getByRole('article', { name: 'Contract for Metal Plates' })
@@ -93,9 +95,10 @@ describe('ContractsPage', () => {
           ? requestErrorResponse(500, { error: 'internal_error' })
           : routeResponse(apiRoutes.contract.listContracts, 200, buildContractsResponse()),
     })
-    renderContracts()
+    const { container } = renderContracts()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('The contracts could not be loaded.')
+    await expectNoAxeViolations(container)
     failing = false
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
 
