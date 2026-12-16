@@ -2591,9 +2591,10 @@ multiplies its importance.
   guarantee case; no room), the disk cases of `placement.test.ts`, `levelOneScanRangeUnits`,
   `depletesAsteroid`, the schema and reference rule tests, `map/config.test.ts`, and
   `services/asteroid-belt.service.test.ts` (same instant, same rows; a second top-up changes
-  nothing; the repeating row moves; two rows at one instant create the asteroids once; a depleting
+  nothing; the repeating row moves; two rows at one instant create the asteroids once, also when
+  two workers run them at the same time; a depleting
   launch asks for a top-up and a launch that leaves units does not; the guarantee on a full belt
-  and off; station creation; a crowded world is logged; no station lock), with the bootstrap
+  and off; station creation; a crowded world is logged; no station lock and no asteroid lock), with the bootstrap
   tests updated for the new step.
 - **Acceptance:** Tests: same seed gives the same asteroids; the handler is idempotent; spacing
   rules from `map.json` hold. `gameconfig/README.md` updated.

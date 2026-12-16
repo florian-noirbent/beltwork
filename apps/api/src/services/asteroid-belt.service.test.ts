@@ -109,7 +109,9 @@ describe('describeAsteroidBeltReport', () => {
       'Asteroid belt: generated 5, non-depleted 202/200. (2 for the station scan guarantee, 1 stations short of the guarantee, 3 found no room.)',
     )
   })
+})
 
+describe('asteroidBeltTopUpSeed', () => {
   it('builds the seed of a top-up from the belt seed and the instant', () => {
     expect(asteroidBeltTopUpSeed('belt', new Date(T0))).toBe(`belt:${String(T0)}`)
   })
@@ -227,6 +229,43 @@ describe.runIf(runDbTests)('world.asteroid_belt.top_up.v1', () => {
 
     expect(await snapshotGeneratedAsteroids()).toEqual(afterFirst)
     expect(await countNonDepleted()).toBe(target)
+    expect(await selectBeltEvents()).toEqual([])
+  })
+
+  it('creates the missing asteroids once when two workers run two rows of one instant at the same time', async () => {
+    await clearTestDatabase()
+    const services = servicesWith()
+    await topUpAsteroidBelt(services, new Date(T0 - 1))
+    await depleteAsteroids(2)
+    const depleted = await db
+      .select({ id: asteroid.id })
+      .from(asteroid)
+      .where(eq(asteroid.isDepleted, true))
+    await db.transaction(async (tx) => {
+      for (const row of depleted) {
+        await requestAsteroidBeltTopUp(tx, {
+          trigger: 'depletion',
+          asteroidId: row.id,
+          at: TEST_CLOCK_START,
+        })
+      }
+    })
+    const events = await selectBeltEvents()
+    expect(events).toHaveLength(2)
+    // Open a second idle connection first, so both workers start at once instead of the second
+    // waiting for a new connection while the first finishes.
+    const clients = await Promise.all([pool.connect(), pool.connect()])
+    clients.forEach((client) => client.release())
+
+    const results = await Promise.all(
+      events.map((event) => processDueDomainEventById(services, event.id)),
+    )
+
+    expect(results).toEqual(['processed', 'processed'])
+    expect(await countNonDepleted()).toBe(target)
+    expect(
+      await db.select().from(asteroid).where(eq(asteroid.spawnedAt, TEST_CLOCK_START)),
+    ).toHaveLength(2)
     expect(await selectBeltEvents()).toEqual([])
   })
 
@@ -357,10 +396,11 @@ describe.runIf(runDbTests)('world.asteroid_belt.top_up.v1', () => {
     ])
   })
 
-  it('takes no station lock: it runs while a command holds a station', async () => {
+  it('takes no station lock and no asteroid lock: it runs while a command holds a station and an asteroid', async () => {
     await clearTestDatabase()
     const services = servicesWith()
     const station = await seedMiningStation(0, 0)
+    const held = await insertMiningAsteroid(300, 0, 1_000)
     await ensureAsteroidBeltTopUpScheduled(services)
     const [event] = await db
       .update(domainEvents)
@@ -376,6 +416,7 @@ describe.runIf(runDbTests)('world.asteroid_belt.top_up.v1', () => {
     try {
       await holder.query('begin')
       await holder.query('select id from stations where id = $1 for update', [station.stationId])
+      await holder.query('select id from asteroid where id = $1 for update', [held])
 
       expect(await processDueDomainEventById(services, event?.id ?? '')).toBe('processed')
       expect(await countNonDepleted()).toBe(target)
