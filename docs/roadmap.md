@@ -5072,7 +5072,9 @@ the harness also reports how fast the money supply grows.
   accumulate, and the harness reports how fast. The target of `sink_faucet_target` is a
   balancing target that the harness measures, not a rule it asserts. It asserts no target for what
   hauling earns either, which is ordinary play.
-- **Files:** `packages/domain/test/harness/**`, `package.json` script `economy:simulate`.
+- **Files:** `packages/domain/test/harness/**`, `package.json` script `economy:simulate`, the
+  ESLint block of the harness command line, and `nearestAsteroidOf` in
+  `packages/domain/test/scenarios/first-hour.ts`.
 - **Acceptance:** CI test asserts over 8 simulated weeks, with the contracts of the first week at
   their seed:
   - every hub stock stays in `[0, max_stock]` and equals its seed plus the units sold to the hub
@@ -5126,6 +5128,42 @@ the harness also reports how fast the money supply grows.
     names the weeks outside it, and a run without one reports the ratio alone. Neither run fails
     because of the ratio.
 - **Depends on:** P6-13, P6-15, P6-17, P6-07, P4-08, P7-13. **Lane:** C.
+- **As built:** the harness lives in `packages/domain/test/harness/`, whose `README.md` documents
+  the bots, the options and the report format. `economy.test.ts` plays the main run (10 daily
+  active players, 14 from the fifth week) with both delivery policies and asserts every point
+  above. Two points are shown in runs of their own, because the main run cannot show them: the
+  controller settles from a seed at 70 percent of the reference value with 40 players and from one
+  at 150 percent with 2 players, and in both the reward reaches a limit of its range and stays
+  there; and the large contractor takes more than half of a contract in a run with 3 players,
+  where the demand is small, while in the main run the demand is large enough that no contractor
+  delivers half of it. The large contractor delivers the most units over the main run and leads 11
+  of its 16 boards, not every one: the corner contractor leads the other 5, because it delivers a
+  whole week of its production at once when the cycler is nearest, and two weeks of it after a
+  week in which it delivered nothing. `npm run economy:simulate` prints the long run (26 weeks by
+  default). A run
+  option that the game does not have, a return of every hub stock towards its target with a given
+  half-life, measures owner question Q1 of `gameconfig/README.md`; it is never applied outside the
+  harness and a run with it reports the units it moved. The first measures, on the reviewed values
+  and eight weeks: the ratio of sinks to faucets, with the hubs counted net, is about 0 in every
+  week, below the 400 to 1000 of `sink_faucet_target`, because the bots sell to the hubs far more
+  than they buy; the money supply grows by about 7.9 million credits per daily active player and
+  week; three raw markets (metals, carbon materials, conductors) and two component markets (metal
+  plates, wire spools) fill within the first weeks and stay full, while with a half-life of 3 days
+  only metals is full for long, for 187 of the 1,344 hours (polymer parts is for one); a contractor in a corner needs 22 minutes to
+  the cycler on average against 9 at the centre, for the same reward per unit; and the group that
+  holds back is paid 13,810 credits per unit against 8,381 when the contractors compete, for about
+  the same credits in total and 41 percent fewer units. Two measures qualify the points above.
+  Inside its price range the reward does not settle in these runs: in the main run both contracts
+  are filled on target in the fourth and fifth weeks, and the reward of station parts then moves
+  again (7,823, 9,778 and 9,909 credits in the last three weeks); ten weeks with 10 players
+  throughout end the same way (7,109, 8,886, 7,109 and 5,688 credits from the seventh week on).
+  The acceptance point on settling is therefore shown only where the reward reaches a limit. And
+  the corner contractor, which waits for the closest approach, delivers nothing in two of the
+  eight weeks: in the fourth the contracts are full before the cycler is nearest to it, and in the
+  seventh the closest approach comes after the last instant at which its freighter can still reach
+  the cycler. Over the run it delivers 17,569 units against 20,985 for its twin at the centre, so
+  waiting far from the path costs a contractor more than freighter time, and it makes the supply
+  of a week uneven. These figures are for `P8-08` and the owner, and no test asserts them.
 
 ### P7-07 Market abuse guards
 

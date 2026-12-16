@@ -268,11 +268,35 @@ export function isStationDry(station: StationState, rules: StationRules): boolea
  * @returns The asteroid.
  */
 export function sensibleAsteroid(config: DeepReadonly<GameConfig>): ScenarioAsteroid {
-  const templates = config.asteroids.asteroid_templates
-  const totalWeight = templates.reduce((sum, template) => sum + template.spawn_weight, 0)
-  const [template] = [...templates].sort((left, right) => right.spawn_weight - left.spawn_weight)
+  const [template] = [...config.asteroids.asteroid_templates].sort(
+    (left, right) => right.spawn_weight - left.spawn_weight,
+  )
   if (!template) {
     throw new Error('the config has no asteroid template')
+  }
+  return nearestAsteroidOf(config, template.id)
+}
+
+/**
+ * The nearest asteroid of one template that a station can expect, by the reasoning of
+ * `sensibleAsteroid`: the expected distance from a point to the nearest of the belt's asteroids of
+ * that template, never below `min_station_to_asteroid_distance`. A rarer template is farther away.
+ * The economy harness (`P7-06`) mines every template with it.
+ *
+ * @param config The game config.
+ * @param templateId An asteroid template of `asteroids.json`.
+ * @returns The asteroid.
+ * @throws Error when the config has no such template.
+ */
+export function nearestAsteroidOf(
+  config: DeepReadonly<GameConfig>,
+  templateId: string,
+): ScenarioAsteroid {
+  const templates = config.asteroids.asteroid_templates
+  const totalWeight = templates.reduce((sum, template) => sum + template.spawn_weight, 0)
+  const template = templates.find((candidate) => candidate.id === templateId)
+  if (!template) {
+    throw new Error(`the config has no asteroid template ${templateId}`)
   }
   const bounds = config.map.world_bounds
   const area = (bounds.max_x - bounds.min_x) * (bounds.max_y - bounds.min_y)

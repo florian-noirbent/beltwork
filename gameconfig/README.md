@@ -1296,8 +1296,12 @@ Each would change a decision of the owner or of the GDD, so the review changed n
   goods need a drain that recurs. In a comparable game a price recovers because demand adjusts after a sale (S14). The review recommends a slow return to `target_stock` (a half-life of some days), or the
   limited purchases per hour of S4. Either gives a market that renews without touching D8, since
   the hub still pays only for what it takes. It also answers recommendation 4 of the pass (a credit
-  sink that renews) from the other side. The harness (`P7-06`) can show how fast the markets fill
-  before the owner decides.
+  sink that renews) from the other side. The harness (`P7-06`) shows how fast the markets fill:
+  in its eight-week run, metals, carbon materials, conductors, metal plates and wire spools are
+  full within the first weeks and stay full. Its option `--drift-half-life-days` plays the same
+  run with a return to `target_stock`, which the game does not have, so the owner can compare:
+  with a half-life of 3 days only metals is full for long, for 187 of the 1,344 hours, and polymer
+  parts for one.
 - **Q2. Should the station scan guarantee be on (`map.json`, `station_scan_guarantee`)?** The
   review agrees with recommendation 2 of the pass: about one station in ten that starts in a corner
   has no asteroid in range and cannot pay for a larger scanner, which is the early choice that

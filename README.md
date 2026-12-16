@@ -145,6 +145,15 @@ Run all checks:
 npm run check
 ```
 
+Simulate the economy: scripted bot players play the domain rules on the game config for 26 weeks
+by default, and the command prints a report of prices, contracts, faucets and sinks and the bots'
+incomes. Its options and the report format are in
+[`packages/domain/test/harness/README.md`](packages/domain/test/harness/README.md).
+
+```bash
+npm run economy:simulate
+```
+
 Pre-commit hook:
 
 - Husky + lint-staged are configured.

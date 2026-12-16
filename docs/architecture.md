@@ -1467,8 +1467,8 @@ constraints and the market to it.
   `loadApiGameConfig`, and the settle use case passes it to the simulation
   (`SettleStationDeps.stationRules`).
 - Scenarios (`P2-07`, roadmap section 3.2): `packages/domain/test/scenarios/` holds scripted play
-  sessions that run the rules on the repository's config. They are the one place in the package
-  that reads files: they load the config with `@beltwork/game-config/loader`, so a config change
+  sessions that run the rules on the repository's config. They and the economy harness below are
+  the one place in the package that reads files: they load the config with `@beltwork/game-config/loader`, so a config change
   that breaks a pacing target fails them. The ESLint block `beltwork/domain-scenarios` allows that
   import there and nowhere else, and keeps the purity rules otherwise. The folder has its own
   `tsconfig.json` with the Node types, which `npm run typecheck -w @beltwork/domain` checks after
@@ -1502,6 +1502,17 @@ constraints and the market to it.
   config to the targets of `gameconfig/README.md` ("Pacing targets of the economy and the
   progression"). The review of the pass (`P7-13`) added `rawResourceBalance`, the share of each raw
   resource in an average haul against its share in what the contract resources take.
+- Economy harness (`P7-06`): `packages/domain/test/harness/` plays scripted bot players (a miner,
+  a refiner, a hauler, a dumper, four contractors and a latecomer) through the same rules for
+  simulated weeks, with the hub pricing and trip functions, the contract weeks and deliveries,
+  and an in-memory ledger checked by `ledgerPostings`, and reports prices, stocks, contract
+  rewards, faucets and sinks, the money supply and the bots' incomes. It sits under `test/` like
+  the scenarios, with the same ESLint block, tsconfig and Vitest config, and is not in the build.
+  `economy.test.ts` asserts the rules of the design over eight weeks in CI, and
+  `npm run economy:simulate` prints the report of a long run. Its command line, `simulate.ts`, is
+  the one file of the package that may read `process` (the ESLint block
+  `beltwork/domain-harness-cli`); the harness it runs stays deterministic. Its `README.md`
+  documents the bots, the options and the report format.
 - Errors: `DomainError` has no status. `registerContractRoute` turns one into the `ApiError` its
   code maps to in `DOMAIN_ERROR_API_CODES` (`apps/api/src/errors/domain-error.ts`). That table is
   typed over every `DomainErrorCode`, so a new domain code does not compile until the API decides
