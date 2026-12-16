@@ -647,7 +647,7 @@ follows.
 | ----- | -------------------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------- |
 | 0     | Foundations                      | 16    | Green lint and tests, CI, truthful docs, shared packages, safe defaults, world bootstrap.                                  |
 | 1     | Simulation kernel                | 11    | Pure domain package, settle-on-request, correct time, robust events, idempotency keys.                                     |
-| 2     | Construction economy             | 7     | Buildings cost resources and time, with prerequisites and a queue.                                                         |
+| 2     | Construction economy             | 8     | Buildings cost resources and time, with prerequisites and a queue.                                                         |
 | 3     | Production chain                 | 9     | Refinery and assembler run blueprints persistently, offline included.                                                      |
 | 4     | Station constraints              | 8     | Storage, power and heat shape what a station can run.                                                                      |
 | 5     | Mining depth and the shared belt | 9     | Fixed-at-launch hauls, mining settled on request, yield, scanner range, belt refill, rig costs.                            |
@@ -655,7 +655,7 @@ follows.
 | 7     | Trade UI and economy tuning      | 10    | Balancing pass and its review, market and contracts pages, hubs and cycler on the map, harness, abuse guards, leaderboard. |
 | 8     | MVP polish and release           | 10    | Onboarding, away summary, end-to-end tests, security, deployment.                                                          |
 
-The total is 97 items, of which one (`P8-10`) is optional. Six ids are retired (see section 12).
+The total is 98 items, of which one (`P8-10`) is optional. Six ids are retired (see section 12).
 
 ```mermaid
 graph LR
@@ -5791,8 +5791,11 @@ each needs the owner's choice of whether and when to fix it.
 
 1. **The game art is missing from the Git LFS server.** Every image under `apps/web/public/assets/`
    is stored with Git LFS (`AGENT.md`, "Git LFS Asset Policy"), and on 2026-12-16 the LFS server of
-   the repository answered 404 for all 36 objects, so a fresh clone gets text pointers instead of
-   images and the station and map canvases draw without their art. The objects need to be pushed
+   the repository answered 404 for all 36 objects, so a clone gets text pointers instead of images
+   and the station and map canvases draw without their art. Where Git LFS is installed, the clone
+   fails at checkout ("smudge filter lfs failed") unless it is made with `GIT_LFS_SKIP_SMUDGE=1`,
+   as the quick start of `README.md` says; that note and the one in `CONTRIBUTING.md` should be
+   removed once the art is back. The objects need to be pushed
    again from a machine that has them (`git lfs push --all origin`). The agent environment of
    `P8-09` could not reach the LFS host (`lfs.github.com`), so an image committed under LFS from
    such an environment is missing in the same way. The screenshots of the `README.md` were taken

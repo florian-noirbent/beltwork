@@ -15,7 +15,7 @@ them at the trading hubs of Mars and the Moon, or deliver them to the weekly con
 Aldrin Cycler. The tone is cozy: nothing is ever destroyed, and no player can cause another a loss.
 
 It is also a portfolio project. The code is a TypeScript monorepo (React, Fastify, PostgreSQL)
-built through a [roadmap](docs/roadmap.md) of 97 items, each one a reviewed pull request, with a pure,
+built through a [roadmap](docs/roadmap.md) of 98 items, each one a reviewed pull request, with a pure,
 deterministic game engine, contracts shared by the client and the server, a double-entry ledger,
 architecture decision records for every major choice, and documents kept true to the code.
 
@@ -147,7 +147,20 @@ rejected. The full index, with the design decision each one closes, is
 
 ## Quick start
 
-You need Node.js 26, Docker, and Git LFS for the game's art (`git lfs install` before cloning).
+You need Node.js 26 and Docker. The game's art is stored in Git LFS, and its objects are missing
+from the LFS server today ([roadmap](docs/roadmap.md), section 16.4). The game runs without them:
+the canvas scenes and the icons show without their images, as in the screenshots above. Until the
+objects are uploaded, a clone on a machine where Git LFS is installed fails at checkout ("smudge
+filter lfs failed"), so clone without downloading them:
+
+```bash
+GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/florian-noirbent/beltwork.git
+cd beltwork
+```
+
+In PowerShell, run `$env:GIT_LFS_SKIP_SMUDGE = '1'` first. A machine without Git LFS clones with a
+plain `git clone`. Once the objects are on the server, `git lfs install` and `git lfs pull` fetch
+the art.
 
 The whole stack in containers, from an empty database:
 

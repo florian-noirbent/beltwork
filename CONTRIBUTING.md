@@ -7,9 +7,12 @@ The root [`README.md`](README.md) is the reference for every command.
 
 ## Setup
 
-1. Install Node.js 26 (pinned in `.nvmrc`: run `nvm use`), Docker, and Git LFS. Run
-   `git lfs install` once before cloning, so the game's images are checked out instead of their
-   LFS pointers.
+1. Install Node.js 26 (pinned in `.nvmrc`: run `nvm use`), Docker, and Git LFS, which stores the
+   game's images. Their objects are missing from the LFS server today
+   ([roadmap](docs/roadmap.md), section 16.4), and a clone with Git LFS installed fails at
+   checkout until they are uploaded, so clone with `GIT_LFS_SKIP_SMUDGE=1 git clone <url>`
+   (`README.md`, "Quick start"). The game runs without the images. Once they are on the server,
+   `git lfs install` and `git lfs pull` check them out instead of their LFS pointers.
 2. Install the dependencies from the lockfile:
 
    ```bash
