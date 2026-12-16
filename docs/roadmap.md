@@ -4146,9 +4146,34 @@ owner confirmed (D32, point 4).
   reads for the routes of `P6-18` and `P7-11` (the current week with its path, the contracts of a
   week, one contract with a page of its leaderboard, the predecessor of a template). Rows are never
   deleted.
-- **Files:** `db/schema.ts`, migration, `infra/contract.repository.ts`,
-  `apps/api/src/application/contract/**`, new event handler, `scripts/worldBootstrap.ts`,
-  `http/contract-route.ts` and the session lookup (connection).
+- **As built:** migration `0021_contract_weeks`. Beyond the scope, the tables check that `opens_at`
+  is a Monday at 00:00 UTC and the week lasts seven days, and that `filled_at` is set exactly when
+  `committed_units` equals `demand_units`. A contribution keeps its row when its player is
+  deleted (`ON DELETE SET NULL`), so the contributions still sum to `committed_units`, and the
+  leaderboard lists such rows last among equals. The connection is recorded by `resolveAuth`
+  (`services/auth.service.ts`), the session lookup that every authenticated route runs through
+  `requireSession`, so `http/contract-route.ts` is unchanged; the write is
+  `recordPlayerConnection` (`infra/player-connections.ts`), and the throttle is the environment
+  variable `LAST_SEEN_THROTTLE_SECONDS` (default 300). The count is the port `PlayerActivity`
+  (`countRegisteredPlayerDays`), beside `ContractRepository`, whose leaderboard read is
+  `readLeaderboard` (a page and the size of the board) beside `findContract`. In
+  `application/contract/`, `ensureContractWeekInTransaction` is the creation inside a caller's
+  transaction (the event handler's), `ensureContractWeek` runs it in a transaction of its own, and
+  `currentContractWeek` is the read path for `P6-18` and `P7-11`: it reads the week without a lock
+  and creates it only when it has no row. The creation also returns `superseded`, and creates
+  nothing, when a later week already has a row, which only a caller whose clock is behind another
+  process's can meet: a week is never created after its successor was sized. The bootstrap step is
+  `bootstrapContractWeeks` (`services/contract.service.ts`), called by `bootstrapWorld`, so
+  `scripts/worldBootstrap.ts` is unchanged. The handler of `contracts.week.open.v1`
+  (`handlers/contract-week-open.handler.ts`) is the one event handler that reads the clock, since
+  the week it ensures is the one of the current time and not of its `due_at`; the ESLint block
+  `beltwork/api-clock-handlers` ignores that file alone. No route reads contracts yet.
+- **Files:** `db/schema.ts`, migration, `db/row-locks.ts`, `infra/contract.repository.ts`,
+  `infra/player-connections.ts`, `application/ports/contract-repository.ts`,
+  `application/ports/player-activity.ts`, `apps/api/src/application/contract/**`,
+  `services/contract.service.ts`, the new event handler and its registry,
+  `services/world-bootstrap.service.ts`, `env-schema.ts`, `eslint.config.mjs` and the session lookup
+  (`services/auth.service.ts`).
 - **Acceptance:** Repository tests. Running the bootstrap twice changes nothing. Handler tests with
   the injected clock: at the boundary it creates the new week with its path and its contracts and
   reschedules itself; run twice, or beside a second worker, it creates one week; run three weeks
