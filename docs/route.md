@@ -114,7 +114,8 @@ commands, `createBuilding` and `updateBuilding`, are idempotent: they take an op
 Every route of this section settles the station before it answers (ADR-0003): in one transaction
 it locks the station, brings it to the clock time, applies the command if there is one, saves the
 result with the journal entries of what happened in between, and moves the station's wake event
-to its next change (`docs/architecture.md`, section 6). A read therefore writes: an upgrade whose
+to its wake instant, the next change that someone outside the station may see
+(`docs/architecture.md`, section 6). A read therefore writes: an upgrade whose
 finish has passed is complete in the response, and its journal entry is dated at the finish, even
 when no worker ran. The same holds for a construction. A command that answers an error has written
 nothing, the settle included. A construction or an upgrade that finished before the request counts
@@ -227,8 +228,8 @@ config changed the cost of that level between the two requests. A cancelled cons
 the building: its slot is free, its type may be built again, and its row is deleted. A cancelled
 upgrade leaves the building at its level, idle, with its factory job if it has one. Either way the
 construction queue (decision D4) is free again, the settle runs the factory start pass, which the
-refund may unblock (ADR-0006, section 6), and the station's wake event moves to its next change,
-or is deleted when there is none. A building whose type is no longer `enabled` can still be
+refund may unblock (ADR-0006, section 6), and the station's wake event moves to its wake instant
+(ADR-0003, section 3), or is deleted when there is none. A building whose type is no longer `enabled` can still be
 cancelled. Two cancels of one station run one after the other under the station lock, so only the
 first refunds: the second answers `404 building_not_found` for a cancelled construction and
 `409 construction_not_running` for a cancelled upgrade.
@@ -323,7 +324,8 @@ first refunds: the second answers `404 building_not_found` for a cancelled const
       "asteroid_remaining_units_at_launch": 250,
       "mining_rate_units_per_min": 75.21
     }
-  ]
+  ],
+  "next_change_at": "2026-01-01T00:01:00.000Z"
 }
 ```
 
@@ -387,6 +389,13 @@ Notes:
   docks during the trip. `return_origin_progress` is set only while returning: the fraction of the
   full trip the rig flies home, below 1 when it was recalled on the way out. The columns behind
   these fields are in `docs/database.md` (`mining_operations`).
+- `next_change_at` is the instant at which the station next changes without a command (`null`
+  when nothing will): the end of a running factory cycle, the finish of a construction or an
+  upgrade, the end of a mining phase, the arrival or the return of a trade trip, the instant a
+  burned resource runs dry, or the instant burning brings an over-capacity station within its
+  capacity, whichever comes first. What the snapshot shows goes stale then, so a client that shows
+  it asks for a new one at that instant, as the web app does (`useStationState`). The station's
+  wake event may be due later ([ADR-0003](adr/0003-station-settlement.md), section 3).
 - Timestamps are UTC ISO 8601 strings as produced by `Date.prototype.toISOString()`.
 
 ## 1.3a Production

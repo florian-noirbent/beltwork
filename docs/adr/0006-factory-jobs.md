@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-15
 - **Amended:** 2026-12-15 (the wake instant is apart from the instants of `nextChangeAt`,
-  Consequences)
+  Consequences; the wake instant as built by `P3-08`, Context, section 1 and Consequences)
 - **Roadmap decision:** none. This record fixes the production rules that roadmap item `P3-01` asks
   for. It applies the refinery part of D3 (one remainder per job) and the MVP limit of one active
   blueprint per factory building (roadmap section 2.2).
@@ -63,7 +63,7 @@ rule adds no event type.
 
 `P3-02` adds factory cycles to `simulateStation`, `P3-03` reshapes `factory_jobs`, `P3-04` adds the
 production commands and routes, `P3-06` the factory panels, `P3-07` the journal entries and `P3-08`
-the factory terms of `nextChangeAt`. Phase 4 adds storage capacity and the station efficiency
+the wake instant of the factory changes (`nextWakeAt`). Phase 4 adds storage capacity and the station efficiency
 factor.
 
 Two names must be kept apart in this record. The **output efficiency** is the refinery stat
@@ -88,8 +88,9 @@ each the same recipe:
 - **No gap.** When a cycle ends and the job can go on, the next cycle starts at the same instant.
 
 `simulateStation` replays cycles in memory, in time order. No database event exists per cycle,
-and no new event type is added. The station's single wake event (ADR-0003, section 3) is due at the
-next change that `nextChangeAt` reports, and `P3-08` defines the factory terms.
+and no new event type is added. The station's single wake event (ADR-0003, section 3) is due at
+`nextWakeAt`, which `P3-08` added (see Consequences): a cycle end is a wake instant only when a
+batch finishes or a job becomes blocked there.
 
 The level that a cycle uses is the building's level at the cycle start. A building whose upgrade is
 running keeps its current level until the upgrade completes, so a factory keeps producing during
@@ -336,11 +337,15 @@ blocked. At 12:01:20.358 the refinery adds `floor(6 * 1020 / 1000) = 6` coolant 
   measures this with a benchmark. It may replace a run of cycles in which nothing else changes by a
   closed-form step, as long as tests show the result equals the cycle-by-cycle replay.
 - **The wake event stays rare.** A continuous job with enough inputs causes no wake per cycle.
-  The wake is due only at the changes that matter outside the station: a batch that completes, a
-  job that will block, and a job that will unblock because a cycle elsewhere ends (`P3-08`). As
-  built by `P3-02`, `simulateStation` stops at every instant that `nextChangeAt` reports, so
-  `nextChangeAt` reports every cycle end, and the wake instant is a second value that `P3-08`
-  adds (ADR-0003, section 3, amended). Until then the wake is due at each cycle end.
+  `simulateStation` stops at every instant that `nextChangeAt` reports, so `nextChangeAt` reports
+  every cycle end, and the wake instant is a second value, `nextWakeAt` (ADR-0003, section 3,
+  amended). Amended on 2026-12-15, as `P3-08` built it: the factory terms are quiet, so the wake is
+  due at a batch that completes and at a job that becomes blocked, the two factory changes that
+  write a journal entry, and at no other cycle end. This text first named a job that will unblock
+  because a cycle elsewhere ends as a wake instant too. It is not one: an unblock writes no entry
+  and no one outside the station sees it, which is the rule of ADR-0003, section 3, and the block
+  that may follow it is a wake instant through its entry. A job that never blocks causes one wake
+  per wake window of six hours.
 - **The journal records changes, not cycles.** A batch that completes and a job that becomes
   blocked are journal entries. Each cycle is not (`P3-07`). As built, a job that resumes and
   blocks again writes one entry for each block, so a factory that a slower one feeds writes almost

@@ -141,7 +141,8 @@ delivery contracts and the Aldrin Cycler. The roadmap plans each of them.
   the build and upgrade commands), the storage capacity of Phase 4 (`P4-02`, called by the simulation and the mining
   launch), the hub pricing of Phase 6 (called by the hub state of the API), the delivery contract
   rules of Phase 6 (not called yet), and
-  the station simulation (`simulateStation` and `nextChangeAt`, `P1-07a`), which the settle use
+  the station simulation (`simulateStation` and `nextChangeAt`, `P1-07a`, and the wake instant
+  `nextWakeAt`, `P3-08`), which the settle use
   case of `P1-07b` (`apps/api/src/application/settle-station.ts`) calls, and the mining state
   machine (`P5-01`), whose transitions the mining commands and event handlers call. Its
   `test/scenarios` play scripted sessions of these rules on the repository's config (`P2-07`).
