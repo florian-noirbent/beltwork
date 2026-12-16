@@ -1275,9 +1275,11 @@ Refusals, the first that applies, in this order; none changes any row:
 3. The station: `409 contract_locked` (the Trade Dock is below `min_trade_dock_level`),
    `409 no_free_freighter`, `409 cargo_capacity_exceeded` (the units of the trip exceed the
    freighter's cargo) and `409 insufficient_inventory`.
-4. The week and the demand, under the cycler lock: `409 contract_closed` (the commit time is at or
-   after the week's `closes_at`, or the next week already exists), `409 cycler_out_of_reach` (the
-   freighter would meet the cycler at or after `closes_at`) and `409 contract_demand_limit`.
+4. The week, the cycler and the demand: `409 contract_closed` (the commit time is at or after the
+   week's `closes_at`, or the next week already exists), `409 cycler_out_of_reach` (the freighter
+   would meet the cycler at or after `closes_at`) and `409 contract_demand_limit`. The route checks
+   them twice: first on rows read without a lock, so a trip that already fails is refused before
+   the week is locked, then under the cycler lock, on the progress and the next week read again.
 
 **Details.** `409 contract_demand_limit` (`contractDemandLimitErrorSchema`) lists every line for
 more units than its contract can still take, with `message`, `path` (`["lines", index]`),
@@ -1463,10 +1465,11 @@ Responses that are not the envelope, or not complete:
 ### 3.3 Where Errors Are Mapped
 
 Routes and services never choose an error status. They throw `ApiError`
-(`apps/api/src/errors/api-error.ts`) with a code; `StationBuildError`, `MiningOperationError` and
-`TradeError` are subclasses that narrow the codes of the station, mining and trade commands. A code
-of `DETAILED_ERROR_CODES` other than `invalid_payload` (`hub_stock_limit`, `price_moved`) is
-thrown only with its `details`, which the type of `ApiError` requires. The codes of section 3.2
+(`apps/api/src/errors/api-error.ts`) with a code; `StationBuildError`, `MiningOperationError`,
+`TradeError` and `ContractError` are subclasses that narrow the codes of the station, mining, trade
+and contract commands. A code of `DETAILED_ERROR_CODES` other than `invalid_payload`
+(`hub_stock_limit`, `price_moved`, `contract_demand_limit`, `cycler_out_of_reach`) is thrown only
+with its `details`, which the type of `ApiError` requires. The codes of section 3.2
 other than `invalid_payload`, and `rate_limited`, are reserved (`RESERVED_ERROR_CODES`) and cannot
 be thrown: only the error handler sends the first, and only the rate-limit hook
 (`apps/api/src/http/rate-limit.ts`) sends `429 rate_limited`, before the session check and the

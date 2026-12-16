@@ -1303,8 +1303,9 @@ constraints and the market to it.
   fills the contract, and the meeting. `quoteTrip` refuses any delivery line with
   `trip_mixed_destination`. The station checks (Trade Dock level, free freighter, cargo,
   inventory) stay with the caller; `deliveryAllowed` is the first. The creation of a contract week
-  in the API (section 4.18) calls `weekOf`, `cyclerPath` and `sizeContract`; the delivery functions
-  are not called yet.
+  in the API (section 4.18) calls `weekOf`, `cyclerPath` and `sizeContract`; the contract routes
+  and the delivery commit (`P6-18`) call `deliveryAllowed`, `quoteDeliveryTrip`,
+  `lastDeliveryInstant` and `closestApproach`.
 - Ledger (`P6-02`, ADR-0008): the rule of each entry kind is a value of a mapped type over
   `LEDGER_ENTRY_KINDS`, so a kind without a rule does not compile, and the type of a rule ties its
   directions to its tag: a faucet leaves a system account and reaches a player account, a sink the
@@ -1985,12 +1986,12 @@ other without a deadlock (`services/contract-week-open.test.ts`). The connection
 the lock order, and the count reads them without a lock.
 
 **Reads.** `GET /v1/contracts` reads the week of the clock's time through `currentContractWeek`,
-or a past week by its Monday (`?week=`), without a lock; a later week, or a past week without a
+or a past week by any UTC date of it (`?week=`), without a lock; a later week, or a past week without a
 row, answers `404 contract_week_not_found`. For each contract it gives the progress, the top of
 the leaderboard (`CONTRACT_LEADERBOARD_TOP`) with the caller's contribution and rank, and for the
 current week the predecessor's reward and demand. For the current week it also gives the caller's
-station facts: `last_delivery_at` (`lastDeliveryInstant`, `null` when no freighter can meet the
-cycler any more) and `closest_approach_at` (`closestApproach`), and the Trade Dock gate.
+station facts: `last_delivery_at` (`lastDeliveryInstant`, `null` when no instant of the week is early
+enough for a freighter to meet the cycler) and `closest_approach_at` (`closestApproach`), and the Trade Dock gate.
 `GET /v1/contracts/:contractId/leaderboard` pages the board by an offset in an opaque cursor; a
 page read while the contract is still open can shift by a row when the order changes between two
 pages.

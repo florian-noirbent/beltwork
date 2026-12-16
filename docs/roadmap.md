@@ -4520,9 +4520,9 @@ owner confirmed (D32, point 4).
   any shared lock, and once under it on the progress read again. Migration
   `0024_delivery_line_contract_week` (the next free number when this item was built; a migration
   merged in parallel may renumber it) adds `trade_trip_lines.contract_week_id` and two composite
-  foreign keys, `(trip_id, contract_week_id)` to `trade_trips` and `(contract_id,
-contract_week_id)` to `contracts`, so the database refuses a delivery line whose contract is not
-  of its trip's week. Choices left open by the scope: whether the station may deliver and the
+  foreign keys, `(trip_id, contract_week_id)` to `trade_trips` and
+  `(contract_id, contract_week_id)` to `contracts`, so the database refuses a delivery line whose
+  contract is not of its trip's week. Choices left open by the scope: whether the station may deliver and the
   gate's level are one `delivery_gate` object of the answer, not repeated per contract; a week
   after the current one, or a past week without a row, answers the new
   `404 contract_week_not_found`; the leaderboard cursor is an offset, so a page of an open
@@ -4531,7 +4531,8 @@ contract_week_id)` to `contracts`, so the database refuses a delivery line whose
   delivery trips too (`freighterTripSchema`, told apart by `destination`), because each one takes a
   freighter, and the market page's trip list shows them with the Aldrin Cycler as destination. The
   return of a delivery trip writes an `important` journal entry, like the return of a trip to a
-  hub. Tests: `routes/contract.routes.test.ts` (every acceptance case above),
+  hub. Tests: `routes/contract.routes.test.ts` (every acceptance case above, and two
+  deliveries that both fit committed to one contract at the same instant),
   `routes/contracts.test.ts` (every declared response), `station/commands/delivery-trip.test.ts`,
   and the migration and table checks in `db/migrations.test.ts` and
   `infra/station.repository.delivery-trips.test.ts`.
