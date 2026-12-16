@@ -1418,7 +1418,8 @@ constraints and the market to it.
   time of every level in the construction queue, the hours of refinery work in a rig load, and the
   station efficiency of the busiest station at the highest levels, and `balance.test.ts` holds the
   config to the targets of `gameconfig/README.md` ("Pacing targets of the economy and the
-  progression").
+  progression"). The review of the pass (`P7-13`) added `rawResourceBalance`, the share of each raw
+  resource in an average haul against its share in what the contract resources take.
 - Errors: `DomainError` has no status. `registerContractRoute` turns one into the `ApiError` its
   code maps to in `DOMAIN_ERROR_API_CODES` (`apps/api/src/errors/domain-error.ts`). That table is
   typed over every `DomainErrorCode`, so a new domain code does not compile until the API decides
