@@ -15,7 +15,7 @@ import {
   findNearestEntityHit,
   type CameraState,
 } from './map/render/mapCanvas'
-import { CYCLER_TICK_MS, drawCyclerPath } from './map/render/cyclerPath'
+import { CYCLER_RELOAD_RETRY_MS, CYCLER_TICK_MS, drawCyclerPath } from './map/render/cyclerPath'
 import { drawFreighterTripOverlays, hasActiveFreighterTrip } from './map/render/freighterTrips'
 import { drawScanArea, drawScanRangeMarkers } from './map/render/scanArea'
 import { useCanvasCamera, type CameraOffset, type CanvasSize } from './render/useCanvasCamera'
@@ -116,23 +116,28 @@ export function MapPage() {
     [elements, hoveredElementRef],
   )
 
-  // When the cycler's week ends, it leaves the map: load the map again for the next week's.
-  const cyclerClosesAtMs = mapSnapshot.cycler?.closesAtMs ?? null
+  // When the cycler's week ends, it leaves the map: load the map again for the next week's. The
+  // effect runs again for each cycler loaded. One whose week is already over here (this clock is
+  // ahead of the API's) and a load that failed are tried again a little later.
+  const loadedCycler = mapSnapshot.cycler
   useEffect(() => {
-    if (cyclerClosesAtMs === null) {
+    if (loadedCycler === null) {
       return
     }
-    const delayMs = cyclerClosesAtMs - Date.now()
-    if (delayMs <= 0) {
-      return
+    let timer: ReturnType<typeof setTimeout>
+    const reloadIn = (delayMs: number) => {
+      timer = setTimeout(() => {
+        refreshMapSnapshot().catch(() => {
+          reloadIn(CYCLER_RELOAD_RETRY_MS)
+        })
+      }, delayMs)
     }
-    const timer = setTimeout(() => {
-      void refreshMapSnapshot()
-    }, delayMs)
+    const untilClosesMs = loadedCycler.closesAtMs - Date.now()
+    reloadIn(untilClosesMs > 0 ? untilClosesMs : CYCLER_RELOAD_RETRY_MS)
     return () => {
       clearTimeout(timer)
     }
-  }, [cyclerClosesAtMs, refreshMapSnapshot])
+  }, [loadedCycler, refreshMapSnapshot])
 
   const hubById = useMemo(
     () => new Map(mapSnapshot.hubs.map((hub) => [hub.id, { x: hub.x, y: hub.y }])),

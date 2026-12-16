@@ -19,7 +19,7 @@ import {
   FIXTURE_WEDNESDAY_NOON,
   FIXTURE_WEEK,
 } from '../test/fixtures/contractResponses'
-import { CYCLER_TICK_MS } from './map/render/cyclerPath'
+import { CYCLER_RELOAD_RETRY_MS, CYCLER_TICK_MS } from './map/render/cyclerPath'
 
 const scanAsteroidMock = vi.fn<(asteroidId: string) => Promise<void>>(async () => {})
 
@@ -79,7 +79,6 @@ describe('MapPage details panel', () => {
   it('renders station details when a station is selected', () => {
     const state = buildBaseState()
     state.selectedElementRef = { type: 'station', id: 'station-1' }
-    state.selectedElement = { type: 'station', data: state.mapSnapshot.stations[0] }
 
     renderWithState(state)
 
@@ -91,7 +90,6 @@ describe('MapPage details panel', () => {
   it('renders scanned asteroid details and action placeholder message', async () => {
     const state = buildBaseState()
     state.selectedElementRef = { type: 'asteroid', id: 'asteroid-1' }
-    state.selectedElement = { type: 'asteroid', data: state.mapSnapshot.asteroids[0] }
 
     renderWithState(state)
 
@@ -116,7 +114,6 @@ describe('MapPage details panel', () => {
     ]
     state.mapEntities = toMapEntities(state.mapSnapshot)
     state.selectedElementRef = { type: 'asteroid', id: 'asteroid-2' }
-    state.selectedElement = { type: 'asteroid', data: state.mapSnapshot.asteroids[0] }
 
     renderWithState(state)
 
@@ -130,7 +127,6 @@ describe('MapPage hubs', () => {
   it('renders the hub panel with the prices of the market feed when a hub is selected', async () => {
     const state = buildBaseState()
     state.selectedElementRef = { type: 'hub', id: 'ares_depot' }
-    state.selectedElement = { type: 'hub', data: state.mapSnapshot.hubs[0] }
 
     renderWithState(state)
 
@@ -147,7 +143,6 @@ describe('MapPage hubs', () => {
     const api = stubMarketApi()
     const state = buildBaseState()
     state.selectedElementRef = { type: 'hub', id: 'ares_depot' }
-    state.selectedElement = { type: 'hub', data: state.mapSnapshot.hubs[0] }
 
     renderWithState(state)
 
@@ -511,6 +506,65 @@ describe('MapPage cycler', () => {
       await vi.advanceTimersByTimeAsync(1_000)
     })
     expect(state.refreshMapSnapshot).toHaveBeenCalledTimes(1)
+  })
+
+  it('loads the map again a little later while the map loaded still holds the cycler of a week that is over', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(FIXTURE_WEEK.closesAt - 1_000)
+    stubCanvasViewport({ width: 800, height: 600 })
+    const state = withCycler()
+    const view = renderWithState(state)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    expect(state.refreshMapSnapshot).toHaveBeenCalledTimes(1)
+
+    // The API's clock is behind the browser's: the load answers the same week's cycler again.
+    const reloaded = { ...state, mapSnapshot: { ...state.mapSnapshot, cycler: { ...cycler } } }
+    view.rerender(
+      <MemoryRouter>
+        <StationContext.Provider value={reloaded}>
+          <CatalogTestProvider>
+            <MapPage />
+          </CatalogTestProvider>
+        </StationContext.Provider>
+      </MemoryRouter>,
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CYCLER_RELOAD_RETRY_MS - 1)
+    })
+    expect(state.refreshMapSnapshot).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    expect(state.refreshMapSnapshot).toHaveBeenCalledTimes(2)
+  })
+
+  it('tries the load at the end of the week again when it fails', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(FIXTURE_WEEK.closesAt - 1_000)
+    stubCanvasViewport({ width: 800, height: 600 })
+    const state = withCycler()
+    const refreshMapSnapshot = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValue(undefined)
+    state.refreshMapSnapshot = refreshMapSnapshot
+    renderWithState(state)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    expect(refreshMapSnapshot).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CYCLER_RELOAD_RETRY_MS)
+    })
+    expect(refreshMapSnapshot).toHaveBeenCalledTimes(2)
+    // The second load succeeded: nothing more until the map holds another cycler.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CYCLER_RELOAD_RETRY_MS * 3)
+    })
+    expect(refreshMapSnapshot).toHaveBeenCalledTimes(2)
   })
 
   it('selects the cycler on a click, and opens its panel once selected', async () => {

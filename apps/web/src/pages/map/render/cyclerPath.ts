@@ -15,6 +15,13 @@ import type { CameraState } from './mapCanvas'
  */
 export const CYCLER_TICK_MS = 5_000
 
+/**
+ * Milliseconds before the map is loaded again when the load at the end of the cycler's week did not
+ * bring the next week's cycler: the browser's clock is ahead of the API's, or the load failed. A
+ * transport setting of the client, not a game rule.
+ */
+export const CYCLER_RELOAD_RETRY_MS = 10_000
+
 /** The colour of the cycler: amber, apart from the stations, hubs, rigs and freighters. */
 export const CYCLER_COLOR = '#f59e0b'
 
