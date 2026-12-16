@@ -16,6 +16,11 @@ export type PlayerConnection = {
   at: Date
   /** `LAST_SEEN_THROTTLE_SECONDS`: the least time between two writes on one UTC day. */
   throttleSeconds: number
+  /**
+   * `AWAY_SUMMARY_MIN_ABSENCE_SECONDS`: the least gap after the stored `last_seen_at` for the
+   * connection to be a return after an absence. Greater than `throttleSeconds`.
+   */
+  minAbsenceSeconds: number
 }
 
 /**
@@ -27,6 +32,10 @@ export type PlayerConnection = {
  *   throttle on one day, but always on the first connection of a day.
  * - When the stored value was unset or lay in an earlier UTC day, the row of `at`'s UTC day is
  *   inserted into `player_connection_days`, with `ON CONFLICT DO NOTHING`.
+ * - When the stored value lay more than `minAbsenceSeconds` before `at`, the connection is a return
+ *   after an absence (roadmap item `P8-02`): `away_since` becomes the stored value, the start of
+ *   the absence, unless a summary is already waiting, whose earlier `away_since` is kept so that
+ *   one summary covers both absences. A first connection (no stored value) is no return.
  *
  * Guests are recorded like everyone else; the count leaves them out. An unknown player writes
  * nothing.
@@ -41,6 +50,7 @@ export async function recordPlayerConnection(
   const at = connection.at
   const day = utcDay(at)
   const throttledBefore = new Date(at.getTime() - connection.throttleSeconds * 1000)
+  const awayBefore = new Date(at.getTime() - connection.minAbsenceSeconds * 1000)
   const atDay = sql`(${day}::date)`
   // `previous` is read from the statement's snapshot. When two requests of one player run at once,
   // the update re-checks its condition against the row the other wrote, and the insert of a day row
@@ -53,7 +63,12 @@ export async function recordPlayerConnection(
     ),
     touched as (
       update ${players}
-      set last_seen_at = greatest(${players.lastSeenAt}, ${at})
+      set last_seen_at = greatest(${players.lastSeenAt}, ${at}),
+        away_since = case
+          when previous.last_seen_at < ${awayBefore}
+            then coalesce(${players.awaySince}, previous.last_seen_at)
+          else ${players.awaySince}
+        end
       from previous
       where ${players.id} = previous.id
         and (

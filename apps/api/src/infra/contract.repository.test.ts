@@ -273,6 +273,54 @@ describe.runIf(runDbTests)('DrizzleContractRepository', () => {
     expect(page).toEqual({ totalContributors: 5, entries: whole.entries.slice(1, 3) })
   })
 
+  it("lists the contracts a player delivered to whose week closed in a range, with the board's size", async () => {
+    await clearTestDatabase()
+    await insertIssuingHubs()
+    const earlier = weekAfter(WEEK, -1)
+    const later = weekAfter(WEEK, 1)
+    const earlierId = await insertWeekRow(earlier)
+    const weekId = await insertWeekRow(WEEK)
+    const laterId = await insertWeekRow(later)
+    const contractIn = (contractWeekId: string) =>
+      insertContractRow({ contractWeekId, rewardPerUnit: 100, demandUnits: 50, committedUnits: 0 })
+    const contractIds = {
+      earlier: await contractIn(earlierId),
+      week: await contractIn(weekId),
+      later: await contractIn(laterId),
+    }
+    const me = await insertPlayerNamed('Me')
+    const other = await insertPlayerNamed('Other')
+    const reachedAt = new Date(earlier.opensAt)
+    await db.insert(contractContributions).values([
+      { contractId: contractIds.earlier, playerId: me, units: 5, reachedAt },
+      { contractId: contractIds.week, playerId: me, units: 5, reachedAt },
+      { contractId: contractIds.week, playerId: other, units: 9, reachedAt },
+      { contractId: contractIds.later, playerId: me, units: 5, reachedAt },
+    ])
+
+    // Only the week that closes after `after` and at or before `until` counts.
+    const listed = await db.transaction((tx) =>
+      repository.listDeliveredContractsClosedIn(tx, me, {
+        after: earlier.closesAt,
+        until: WEEK.closesAt,
+      }),
+    )
+    expect(listed).toEqual([
+      {
+        contract: expect.objectContaining({ id: contractIds.week, rewardPerUnit: 100 }) as unknown,
+        closesAt: WEEK.closesAt,
+        totalContributors: 2,
+      },
+    ])
+    const ofOther = await db.transaction((tx) =>
+      repository.listDeliveredContractsClosedIn(tx, other, {
+        after: WEEK.closesAt,
+        until: later.closesAt,
+      }),
+    )
+    expect(ofOther).toEqual([])
+  })
+
   it('locks a week with the cycler lock, and an insert that references the locked week does not wait', async () => {
     await clearTestDatabase()
     await insertIssuingHubs()

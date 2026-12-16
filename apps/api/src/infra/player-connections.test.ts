@@ -8,6 +8,7 @@ import { DrizzlePlayerActivity, recordPlayerConnection } from './player-connecti
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 const activity = new DrizzlePlayerActivity()
 const THROTTLE_SECONDS = 300
+const MIN_ABSENCE_SECONDS = 1800
 const DAY_MS = 86_400_000
 
 /** A Monday at 00:00 UTC: the week that opens here counts the seven days before it. */
@@ -29,7 +30,16 @@ function connect(playerId: string, at: string | number): Promise<void> {
     playerId,
     at: new Date(at),
     throttleSeconds: THROTTLE_SECONDS,
+    minAbsenceSeconds: MIN_ABSENCE_SECONDS,
   })
+}
+
+async function awaySince(playerId: string): Promise<Date | null> {
+  const [row] = await db
+    .select({ awaySince: players.awaySince })
+    .from(players)
+    .where(eq(players.id, playerId))
+  return row?.awaySince ?? null
 }
 
 async function lastSeenAt(playerId: string): Promise<Date | null> {
@@ -135,6 +145,67 @@ describe.runIf(runDbTests)('recordPlayerConnection', () => {
     ])
 
     expect(await connectionDays(playerId)).toEqual(['2026-12-10'])
+  })
+})
+
+describe.runIf(runDbTests)('recordPlayerConnection: returns after an absence', () => {
+  it('marks no absence on a first connection, nor for a gap of exactly the minimum', async () => {
+    await clearTestDatabase()
+    const playerId = await insertPlayer()
+
+    await connect(playerId, '2026-12-10T09:00:00.000Z')
+    expect(await awaySince(playerId)).toBeNull()
+
+    await connect(playerId, '2026-12-10T09:30:00.000Z')
+    expect(await awaySince(playerId)).toBeNull()
+    expect(await lastSeenAt(playerId)).toEqual(new Date('2026-12-10T09:30:00.000Z'))
+  })
+
+  it('sets away_since to the last connection before a gap longer than the minimum', async () => {
+    await clearTestDatabase()
+    const playerId = await insertPlayer()
+
+    await connect(playerId, '2026-12-10T09:00:00.000Z')
+    await connect(playerId, '2026-12-10T09:30:00.001Z')
+
+    expect(await awaySince(playerId)).toEqual(new Date('2026-12-10T09:00:00.000Z'))
+    expect(await lastSeenAt(playerId)).toEqual(new Date('2026-12-10T09:30:00.001Z'))
+  })
+
+  it('keeps the earlier start when the player leaves again before seeing the summary', async () => {
+    await clearTestDatabase()
+    const playerId = await insertPlayer()
+
+    await connect(playerId, '2026-12-10T09:00:00.000Z')
+    await connect(playerId, '2026-12-10T12:00:00.000Z')
+    await connect(playerId, '2026-12-10T18:00:00.000Z')
+
+    expect(await awaySince(playerId)).toEqual(new Date('2026-12-10T09:00:00.000Z'))
+  })
+
+  it('starts a new absence once the waiting one was cleared', async () => {
+    await clearTestDatabase()
+    const playerId = await insertPlayer()
+
+    await connect(playerId, '2026-12-10T09:00:00.000Z')
+    await connect(playerId, '2026-12-10T12:00:00.000Z')
+    await db.update(players).set({ awaySince: null }).where(eq(players.id, playerId))
+    await connect(playerId, '2026-12-10T12:10:00.000Z')
+    expect(await awaySince(playerId)).toBeNull()
+
+    await connect(playerId, '2026-12-11T08:00:00.000Z')
+    expect(await awaySince(playerId)).toEqual(new Date('2026-12-10T12:10:00.000Z'))
+  })
+
+  it('marks no absence for a player who keeps playing, whose requests come within the throttle', async () => {
+    await clearTestDatabase()
+    const playerId = await insertPlayer()
+
+    for (let minute = 0; minute <= 120; minute += 1) {
+      await connect(playerId, Date.parse('2026-12-10T09:00:00.000Z') + minute * 60_000)
+    }
+
+    expect(await awaySince(playerId)).toBeNull()
   })
 })
 

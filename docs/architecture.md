@@ -100,6 +100,8 @@ Additional behavior:
 
 - `/` redirects to `/station` when authenticated, else `/login`.
 - `/station/*` unknown subpaths render a station-area not-found view.
+- After an absence, the shell shows a "While you were away" dialog once (`AwaySummaryDialog`,
+  `docs/web_architecture.md`, section 6.6).
 - Legacy prefixed/nested route variants are removed from the canonical route set.
 
 ### 3.2 Station Page
@@ -237,6 +239,8 @@ Production:
 Journal:
 
 - `GET /v1/journal/events`
+- `GET /v1/journal/away-summary`
+- `POST /v1/journal/away-summary/seen`
 
 Map:
 
@@ -293,6 +297,15 @@ Current journal route behavior:
 - optional filter query params: `date_range`, `importance`, `event_type`
 - optional cursor query param: `cursor`
 - newest-first paged response with `next_cursor`
+
+The "While you were away" summary (roadmap item `P8-02`) adds up the journal of an absence.
+`recordPlayerConnection` (section 4.18) records a return as `players.away_since`.
+`getAwaySummaryForPlayer` (`services/journal.service.ts`) settles the station with the trigger
+`read`, then, in one transaction, runs the SQL aggregates of `summariseJournalPeriod` over the
+entries of the period and reads the contracts that closed in it from the contract rows
+(`readClosedContractResults`, through `ContractRepository.listDeliveredContractsClosedIn` and
+`findContribution`). `markAwaySummarySeen` clears `away_since` when it still holds the `since` the
+client sent. `docs/route.md`, section 1.6, lists the fields.
 
 ### 4.2 HTTP Contracts
 
@@ -685,6 +698,10 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   of an idempotent command is kept for its key (section 4.17).
   `LAST_SEEN_THROTTLE_SECONDS` (a whole number of seconds, default 300) is the least time between
   two writes of a player's last connection date on one UTC day (section 4.18).
+  `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` (a whole number of seconds, default 1800, which must be
+  greater than `LAST_SEEN_THROTTLE_SECONDS` in every environment) is the gap after the last
+  connection from which a request counts as a return for the "While you were away" summary
+  (section 4.1).
   `LEADERBOARD_CACHE_SECONDS` (a whole number of seconds, default 60) is how long one API process
   serves the same net worth leaderboard (section 4.19).
   `METRICS_TOKEN` is the bearer token of `GET /metrics`, and `WORKER_METRICS_PORT` (1 to 65535,
@@ -2101,8 +2118,10 @@ of the request and while no lock is held. It sets `players.last_seen_at` to
 `player_connection_days` row of the request's UTC day when the stored value was unset or in an
 earlier day (`ON CONFLICT DO NOTHING`). So `last_seen_at` never moves back, it is written at most
 once per throttle on one day, and every player has one row per UTC day on which they connected. A
-guest is recorded like everyone else. A request without a valid session, and the worker's settle of
-a station, write nothing.
+guest is recorded like everyone else. The same statement records a return after an absence: when
+the stored value lies more than `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` before the request, it sets
+`players.away_since` to the stored value, unless a summary already waits (section 4.1). A request
+without a valid session, and the worker's settle of a station, write nothing.
 
 **Creation.** `ensureContractWeekInTransaction(tx, store, rules, week)` reads the week without a
 lock and returns it when it exists. Otherwise it reads the predecessor week, the latest that

@@ -237,6 +237,38 @@ describe('parseEnv', () => {
     })
   })
 
+  describe('AWAY_SUMMARY_MIN_ABSENCE_SECONDS', () => {
+    it('defaults to 30 minutes and refuses zero and fractions', () => {
+      expect(parseEnv({}).AWAY_SUMMARY_MIN_ABSENCE_SECONDS).toBe(1800)
+      expect(
+        parseEnv({ AWAY_SUMMARY_MIN_ABSENCE_SECONDS: '3600' }).AWAY_SUMMARY_MIN_ABSENCE_SECONDS,
+      ).toBe(3600)
+      for (const value of ['0', '1.5']) {
+        expect(refusal({ AWAY_SUMMARY_MIN_ABSENCE_SECONDS: value })).toMatch(
+          /AWAY_SUMMARY_MIN_ABSENCE_SECONDS/,
+        )
+      }
+    })
+
+    it('must be greater than LAST_SEEN_THROTTLE_SECONDS, in every environment', () => {
+      for (const NODE_ENV of ['development', 'test']) {
+        expect(
+          refusal({
+            NODE_ENV,
+            AWAY_SUMMARY_MIN_ABSENCE_SECONDS: '300',
+            LAST_SEEN_THROTTLE_SECONDS: '300',
+          }),
+        ).toMatch(
+          /AWAY_SUMMARY_MIN_ABSENCE_SECONDS: must be greater than LAST_SEEN_THROTTLE_SECONDS/,
+        )
+      }
+      expect(
+        parseEnv({ AWAY_SUMMARY_MIN_ABSENCE_SECONDS: '301', LAST_SEEN_THROTTLE_SECONDS: '300' })
+          .AWAY_SUMMARY_MIN_ABSENCE_SECONDS,
+      ).toBe(301)
+    })
+  })
+
   describe('LEADERBOARD_CACHE_SECONDS', () => {
     it('defaults to one minute and refuses zero and fractions', () => {
       expect(parseEnv({}).LEADERBOARD_CACHE_SECONDS).toBe(60)

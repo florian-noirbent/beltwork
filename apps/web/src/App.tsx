@@ -1,6 +1,7 @@
 import type { SubmitEvent } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import './App.css'
+import { AwaySummaryDialog } from './components/station/AwaySummaryDialog'
 import { StationLayout } from './components/station/StationLayout'
 import { AuthSessionProvider } from './features/auth/AuthSessionProvider'
 import { JournalNotificationsProvider } from './features/journal/JournalNotificationsProvider'
@@ -103,6 +104,7 @@ function AppRoutes() {
                     <JournalNotificationsProvider>
                       <StationLayout>
                         <CatalogProvider>
+                          <AwaySummaryDialog />
                           <Outlet />
                         </CatalogProvider>
                       </StationLayout>

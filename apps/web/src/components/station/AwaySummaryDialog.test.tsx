@@ -1,0 +1,93 @@
+import { apiRoutes, type AwaySummary } from '@beltwork/contracts'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { describe, expect, it, vi } from 'vitest'
+import { requestErrorResponse, routeResponse } from '../../test/fixtures/apiResponses'
+import { buildEmptyAwaySummary } from '../../test/fixtures/awaySummary'
+import { CatalogTestProvider } from '../../test/fixtures/CatalogTestProvider'
+import { AwaySummaryDialog } from './AwaySummaryDialog'
+
+/**
+ * Stubs the two away summary routes: the read answers `summary`, and the seen mark is recorded.
+ *
+ * @returns The bodies of the seen marks sent.
+ */
+function stubAwaySummary(summary: AwaySummary | null | 'error') {
+  const seen: unknown[] = []
+  vi.spyOn(window, 'fetch').mockImplementation(async (input, init) => {
+    const path = new URL(String(input)).pathname
+    if (path === '/v1/journal/away-summary') {
+      return summary === 'error'
+        ? requestErrorResponse(500, { error: 'internal_error' })
+        : routeResponse(apiRoutes.journal.awaySummary, 200, { summary })
+    }
+    if (path === '/v1/journal/away-summary/seen') {
+      seen.push(JSON.parse(String(init?.body)))
+      return routeResponse(apiRoutes.journal.awaySummarySeen, 200, { cleared: true })
+    }
+    throw new Error(`unexpected request ${path}`)
+  })
+  return seen
+}
+
+function renderDialog() {
+  return render(
+    <MemoryRouter>
+      <CatalogTestProvider>
+        <AwaySummaryDialog />
+      </CatalogTestProvider>
+    </MemoryRouter>,
+  )
+}
+
+describe('AwaySummaryDialog', () => {
+  it('shows the waiting summary once, marks it seen at once, and closes', async () => {
+    const seen = stubAwaySummary(
+      buildEmptyAwaySummary({
+        entry_count: 4,
+        resources_mined: [{ resource_key: 'metals', amount: 120 }],
+        hub_trips: { arrivals: 1, proceeds_credits: 420, goods_received: [] },
+      }),
+    )
+    renderDialog()
+
+    const dialog = await screen.findByRole('dialog', { name: 'While you were away' })
+    expect(dialog).toHaveTextContent('You were away for 10h 00m.')
+    expect(dialog).toHaveTextContent('Your station recorded 4 journal entries.')
+    expect(screen.getByRole('region', { name: 'Mining' })).toHaveTextContent('120 Metals')
+    expect(screen.getByRole('region', { name: 'Hub trips' })).toHaveTextContent(
+      '1 freighter reached a hub: 420 cr of sales.',
+    )
+    await waitFor(() => expect(seen).toEqual([{ since: '2026-12-20T22:00:00.000Z' }]))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(seen).toHaveLength(1)
+  })
+
+  it('shows nothing and marks nothing when no summary waits', async () => {
+    const seen = stubAwaySummary(null)
+    renderDialog()
+
+    await waitFor(() => expect(window.fetch).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(seen).toEqual([])
+  })
+
+  it('marks an empty summary seen without showing it', async () => {
+    const seen = stubAwaySummary(buildEmptyAwaySummary())
+    renderDialog()
+
+    await waitFor(() => expect(seen).toEqual([{ since: '2026-12-20T22:00:00.000Z' }]))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('shows nothing when the summary cannot be read', async () => {
+    const seen = stubAwaySummary('error')
+    renderDialog()
+
+    await waitFor(() => expect(window.fetch).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(seen).toEqual([])
+  })
+})

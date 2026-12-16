@@ -55,7 +55,9 @@ export function sessionTokenOfRequest(services: AppServices, request: AuthReques
  * - the session's `last_seen_at` becomes the clock's time;
  * - the player's connection is recorded (`recordPlayerConnection`): `players.last_seen_at`, at most
  *   once per `LAST_SEEN_THROTTLE_SECONDS` unless the UTC day changed, and the connection-day row of
- *   the day when the day is new. Guests are recorded too.
+ *   the day when the day is new. Guests are recorded too. A request that comes more than
+ *   `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` after the stored `last_seen_at` is a return after an
+ *   absence, and sets `players.away_since` for the "While you were away" summary.
  *
  * A request without a valid session writes nothing.
  *
@@ -82,6 +84,7 @@ export async function resolveAuth(
     playerId: sessionRow.playerId,
     at: services.clock.now(),
     throttleSeconds: services.env.LAST_SEEN_THROTTLE_SECONDS,
+    minAbsenceSeconds: services.env.AWAY_SUMMARY_MIN_ABSENCE_SECONDS,
   })
   return sessionRow
 }

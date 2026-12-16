@@ -38,6 +38,7 @@ There is no combat, no punishment, and nothing to lose — only opportunities to
 - Continuous simulation
 - Short play sessions encouraged
 - Long-term planning rewarded
+- A return after an absence opens with a summary of what the station did meanwhile
 
 ### 2.4 Multiplayer Without Pressure
 

@@ -81,6 +81,7 @@ function fakeStore(weeks: StoredContractWeek[], countedPlayerDays = 0) {
     recordDelivery: () => Promise.reject(new Error('not used')),
     addContribution: () => Promise.reject(new Error('not used')),
     findContribution: () => Promise.reject(new Error('not used')),
+    listDeliveredContractsClosedIn: () => Promise.reject(new Error('not used')),
     readLeaderboard: () => Promise.reject(new Error('not used')),
   }
   const playerActivity: PlayerActivity<'tx'> = {

@@ -134,6 +134,13 @@ export const players = pgTable(
      * the first authenticated request after roadmap item `P6-16`.
      */
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+    /**
+     * Start of the absence whose "While you were away" summary the player has not seen yet
+     * (roadmap item `P8-02`): the `last_seen_at` that a connection found older than
+     * `AWAY_SUMMARY_MIN_ABSENCE_SECONDS`. The authentication step sets it, and keeps the earlier
+     * value when a summary is already waiting; acknowledging the summary sets it back to `null`.
+     */
+    awaySince: timestamp('away_since', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },

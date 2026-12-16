@@ -5,7 +5,9 @@ import { registerContractRoute, type ContractRouteHandler } from '../http/contra
 import { requireSession } from '../http/session.js'
 import {
   decodeJournalCursor,
+  getAwaySummaryForPlayer,
   getJournalEventsForPlayer,
+  markAwaySummarySeen,
   type JournalEventsCursor,
 } from '../services/journal.service.js'
 import type { AppServices, ResolvedAuthSession } from '../types/api.js'
@@ -48,4 +50,25 @@ export function registerJournalRoutes(app: FastifyInstance, services: AppService
     })
 
   registerContractRoute(app, routes.listEvents, handleJournalEvents, requireSession(services))
+
+  const handleAwaySummary: ContractRouteHandler<typeof routes.awaySummary, ResolvedAuthSession> = (
+    _request,
+    _reply,
+    { auth },
+  ) => getAwaySummaryForPlayer(services, auth.playerId)
+
+  registerContractRoute(app, routes.awaySummary, handleAwaySummary, requireSession(services))
+
+  const handleAwaySummarySeen: ContractRouteHandler<
+    typeof routes.awaySummarySeen,
+    ResolvedAuthSession
+  > = (_request, _reply, { auth, body }) =>
+    markAwaySummarySeen(services, auth.playerId, new Date(body.since))
+
+  registerContractRoute(
+    app,
+    routes.awaySummarySeen,
+    handleAwaySummarySeen,
+    requireSession(services),
+  )
 }

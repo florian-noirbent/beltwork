@@ -5277,7 +5277,42 @@ this a finished portfolio piece.
   delivered), warnings. It also shows the final result of the contracts the player contributed to
   and that closed since the last visit, read from the contract rows: a contract's close writes
   nothing to a station's journal, because that would be a write from outside the station.
-- **Files:** `services/journal.service.ts` (aggregate query), contracts, web shell.
+- **As built:** a return is recorded by the authentication step, in the statement that already
+  moves `players.last_seen_at` (`recordPlayerConnection`): a request that comes more than
+  `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` (default 1800, and the environment refuses a value that is not
+  greater than `LAST_SEEN_THROTTLE_SECONDS`) after the stored `last_seen_at` sets the new column
+  `players.away_since` (migration `0026`) to that last connection, and keeps an earlier value while a
+  summary still waits, so one summary covers two absences in a row. `GET /v1/journal/away-summary`
+  answers `{ "summary": null }` while `away_since` is unset. Otherwise it settles the station up to
+  the clock's time, so the entries of changes that came due and that no wake wrote yet are in the
+  journal, then adds up the entries dated after `away_since` and at or before that time with SQL
+  aggregates over their metadata (`summariseJournalPeriod` in `services/journal.service.ts`): the
+  resources of the rigs that came home, the highest level each building type reached, the batches
+  and cycles per blueprint, the hub arrivals with their `released_credits` and the goods of the hub
+  returns, the cycler meetings with their `reward_credits` and the lines of the commits of those
+  trips (the goods delivered), and the number of `warning` entries with the newest five
+  (`AWAY_SUMMARY_WARNING_LIMIT`). The contracts are read from the contract rows
+  (`readClosedContractResults`, with the new repository read `listDeliveredContractsClosedIn`):
+  each contract the player delivered to whose week closed in the period, with its final progress,
+  the player's units, reward and rank. Reading changes nothing. `POST /v1/journal/away-summary/seen`
+  with the summary's `since` clears `away_since` only when it still holds that value, so a late
+  request cannot clear a newer absence; it needs no idempotency key. The web shell's
+  `AwaySummaryDialog` (inside `CatalogProvider`) reads the summary when it mounts, marks it seen at
+  once, which makes it shown once per return even across a reload, and shows a dialog with one
+  section per kind, in the catalog's names, unless the absence left no journal entry and no closed
+  contract. Continuous factory production writes no journal entry (ADR-0006), so "items produced"
+  counts the batches that finished and their cycles, not units. A tab that keeps
+  sending requests (a visible market or contracts page polls) keeps `last_seen_at` fresh and
+  records no absence. A tab left open that sends nothing for longer than the minimum (a hidden
+  tab, or a station with no change due) records one at its next request, and the dialog, which
+  reads only when the shell mounts, shows that summary at the next load of the page. Tests: the fixed journal set of
+  `routes/away-summary.routes.test.ts` (every kind, both edges of the period, another player's
+  entries, a closed and an open contract, shown once, a second absence, a stale seen mark, and the
+  settle on read), `infra/player-connections.test.ts` (when a return is recorded),
+  `infra/contract.repository.test.ts`, `env-schema.test.ts`, and the web model and dialog tests.
+- **Files:** `services/journal.service.ts` (aggregate query), `routes/journal.routes.ts`,
+  `infra/player-connections.ts`, `infra/contract.repository.ts`, migration `0026`,
+  `packages/contracts/src/journal.ts`, `components/station/AwaySummaryDialog.tsx` in the web shell.
 - **Acceptance:** Tests with a fixed journal set. Shown once per return.
 - **Depends on:** P6-05, P5-09. **Lane:** A.
 
