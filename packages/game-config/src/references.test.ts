@@ -33,6 +33,7 @@ import {
   MAX_HUB_EXCLUSION_SHARE,
   objectiveGoalsReachable,
   objectiveReferencesExist,
+  objectivesFollowPrerequisites,
   objectivesStayBelowContractGate,
   REFERENCE_RULES,
   scanRangeGrows,
@@ -1436,6 +1437,73 @@ describe(objectiveGoalsReachable.name, () => {
         setAt(config, goalAt(5), { kind: 'building_upgraded', building_id: 'shipyard', level: 99 }),
       ),
     ).toEqual([])
+  })
+})
+
+describe(objectivesFollowPrerequisites.name, () => {
+  /** The real objectives without the one at `index`. */
+  const without = (config: GameConfig, index: number) =>
+    config.objectives.objectives.splice(index, 1)
+
+  it('reports a building whose prerequisites come later in the list', () => {
+    expect(issuesAfter(objectivesFollowPrerequisites, (config) => without(config, 2))).toEqual([
+      'objectives.json at objectives[2].goal: needs "radiators" at level 1, which neither a startup building of new-station.json nor an earlier objective provides',
+    ])
+  })
+
+  it('reports a batch before its factory, and a sale before the Trade Dock', () => {
+    expect(
+      issuesAfter(objectivesFollowPrerequisites, (config) => {
+        without(config, 6)
+        without(config, 3)
+      }),
+    ).toEqual([
+      'objectives.json at objectives[3].goal: needs "refinery" at level 1, which neither a startup building of new-station.json nor an earlier objective provides',
+      'objectives.json at objectives[5].goal: needs "trade_dock" at level 1, which neither a startup building of new-station.json nor an earlier objective provides',
+    ])
+  })
+
+  it('reports a blueprint whose unlock level no earlier objective reaches', () => {
+    expect(
+      issuesAfter(objectivesFollowPrerequisites, (config) =>
+        setAt(config, ['blueprints', 'blueprints', 0, 'unlock_prereqs', 'building_level_min'], 2),
+      ),
+    ).toEqual([
+      'objectives.json at objectives[4].goal: needs "refinery" at level 2, which neither a startup building of new-station.json nor an earlier objective provides',
+    ])
+  })
+
+  it('counts the level an earlier upgrade of a named building reaches', () => {
+    expect(
+      issuesAfter(objectivesFollowPrerequisites, (config) => {
+        setAt(config, ['blueprints', 'blueprints', 0, 'unlock_prereqs', 'building_level_min'], 2)
+        setAt(config, goalAt(4), { kind: 'building_upgraded', building_id: 'refinery', level: 2 })
+        setAt(config, goalAt(5), {
+          kind: 'factory_batch_finished',
+          blueprint_id: 'refine_metal_plates',
+        })
+      }),
+    ).toEqual([])
+  })
+
+  it('reports an upgrade of a building that is not built yet', () => {
+    expect(
+      issuesAfter(objectivesFollowPrerequisites, (config) =>
+        setAt(config, goalAt(0), { kind: 'building_upgraded', building_id: 'refinery', level: 2 }),
+      ),
+    ).toEqual([
+      'objectives.json at objectives[0].goal: needs "refinery" at level 1, which neither a startup building of new-station.json nor an earlier objective provides',
+    ])
+  })
+
+  it('reports a rig when no startup building docks one', () => {
+    expect(
+      issuesAfter(objectivesFollowPrerequisites, (config) =>
+        config.newStation.startup_buildings.splice(3, 1),
+      ),
+    ).toEqual([
+      'objectives.json at objectives[0].goal: needs "mining_docks" at level 1, which neither a startup building of new-station.json nor an earlier objective provides',
+    ])
   })
 })
 

@@ -1418,6 +1418,77 @@ export const objectiveGoalsReachable: ReferenceRule = {
   },
 }
 
+export const objectivesFollowPrerequisites: ReferenceRule = {
+  name: 'objectives-follow-prerequisites',
+  description:
+    'A player can do the objectives of objectives.json in their order: what each goal needs (the prerequisites of a building to build, a built building to upgrade, the factory of a blueprint at its unlock level, the rig dock for a rig, the Trade Dock for a sale) is a startup building of new-station.json or the building of an earlier objective.',
+  check(config) {
+    const buildingsById = new Map(
+      config.buildings.buildings.map((building) => [building.id, building]),
+    )
+    const blueprintsById = new Map(
+      config.blueprints.blueprints.map((blueprint) => [blueprint.id, blueprint]),
+    )
+    const firstWith = (key: 'rig' | 'freighter') =>
+      config.buildings.buildings.find((building) => building.operational_rules?.[key] !== undefined)
+    const levels = new Map(
+      config.newStation.startup_buildings.map((startup) => [startup.building_id, startup.level]),
+    )
+
+    return objectiveGoals(config).flatMap(({ goal, path }): GameConfigIssue[] => {
+      let needs: { buildingId: string; level: number }[] = []
+      switch (goal.kind) {
+        case 'rig_reaches_asteroid':
+        case 'hub_sale': {
+          const building = firstWith(goal.kind === 'hub_sale' ? 'freighter' : 'rig')
+          needs = building === undefined ? [] : [{ buildingId: building.id, level: 1 }]
+          break
+        }
+        case 'building_built':
+          needs = (
+            buildingsById.get(goal.building_id)?.unlock_prereqs.buildings_required ?? []
+          ).map(parseBuildingRequirement)
+          break
+        case 'building_upgraded':
+          needs = goal.building_id === undefined ? [] : [{ buildingId: goal.building_id, level: 1 }]
+          break
+        case 'factory_batch_finished': {
+          const blueprint = blueprintsById.get(goal.blueprint_id)
+          needs =
+            blueprint === undefined
+              ? []
+              : [
+                  {
+                    buildingId: blueprint.building_id,
+                    level: blueprint.unlock_prereqs.building_level_min,
+                  },
+                ]
+          break
+        }
+      }
+
+      const issues = needs
+        .filter(({ buildingId, level }) => (levels.get(buildingId) ?? 0) < level)
+        .map(({ buildingId, level }) => ({
+          file: FILE.objectives,
+          path,
+          message: `needs "${buildingId}" at level ${String(level)}, which neither a startup building of ${FILE.newStation} nor an earlier objective provides`,
+        }))
+
+      const reached =
+        goal.kind === 'building_built'
+          ? { buildingId: goal.building_id, level: 1 }
+          : goal.kind === 'building_upgraded' && goal.building_id !== undefined
+            ? { buildingId: goal.building_id, level: goal.level }
+            : null
+      if (reached !== null) {
+        levels.set(reached.buildingId, Math.max(levels.get(reached.buildingId) ?? 0, reached.level))
+      }
+      return issues
+    })
+  },
+}
+
 export const objectivesStayBelowContractGate: ReferenceRule = {
   name: 'objectives-stay-below-contract-gate',
   description:
@@ -1551,6 +1622,7 @@ export const REFERENCE_RULES: readonly ReferenceRule[] = [
   freighterOutrunsCycler,
   objectiveReferencesExist,
   objectiveGoalsReachable,
+  objectivesFollowPrerequisites,
   objectivesStayBelowContractGate,
   assetIdsUnique,
 ]
