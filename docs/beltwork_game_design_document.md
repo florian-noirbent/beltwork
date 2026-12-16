@@ -107,6 +107,12 @@ Asteroids **properties** that influence mining output:
 - Size: the units left, which cap the haul
 - Yield: a multiplier of the mining rate, so a rig fills its cargo sooner at a richer asteroid
 
+The belt is shared and renews itself: when a launch takes the last units of an asteroid, a new
+asteroid appears elsewhere in the belt, so the number of asteroids with units left stays the same.
+Emptied asteroids stay where they are. Nothing promises an asteroid within reach of a new station's
+first scanner; whether the belt should keep one near every station is an open question for the
+owner (roadmap item `P5-04`).
+
 ---
 
 ## 6. Station

@@ -397,6 +397,14 @@ found unused. So the delete waits for no command, and a command that reads a key
 deletes it sees it (and replays it) or finds it gone (and runs the command). No transaction waits
 for the other, and they cannot form a cycle.
 
+**Belt top-up.** The world-scoped event `world.asteroid_belt.top_up.v1` (roadmap item `P5-04`)
+claims its own row, holds no station lock and takes none. It then takes the `asteroidBeltTopUp`
+advisory lock, which only the top-up takes, reads the stations and the asteroids without a lock,
+and inserts new asteroid rows. It locks no asteroid row, so it waits for no mining command, and a
+mining command never waits for it. A mining launch that takes the last units of an asteroid, and
+the creation of a station, insert a new row of that event in their own transaction. The row is
+new, so the insert waits for nobody, and it takes no place in the order.
+
 **Connection rows.** The size of a contract depends on how many players were connected on each of
 the seven days before its week (roadmap decisions D27 and D32). A connection is an authenticated
 request. It updates `players.last_seen_at`, at most once every few minutes, and inserts one row per
