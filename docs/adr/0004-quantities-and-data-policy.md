@@ -2,6 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-15
+- **Amended:** 2026-12-16 (the deployment of roadmap item `P8-07` puts the rule of section 3 for
+  after release in force)
 - **Roadmap decision:** D3 (quantity representation) and D16 (existing data before release)
 - **Supersedes:** none
 - **Superseded by:** none
@@ -94,7 +96,9 @@ fraction beside the amount, so nothing is lost and splitting an interval changes
 - A pull request whose migration needs a wipe to give a playable result says so in its
   description and in `docs/database.md`.
 - From `P8-07` on, every migration preserves player data, and a new concept is backfilled for the
-  rows that exist.
+  rows that exist. `P8-07` has landed: `docs/deployment.md` ("Migrations preserve player data")
+  adds that a migration keeps the previous release working, since that release runs on the
+  migrated schema during a rollout and after a rollback.
 
 The integer migration, `drizzle/0010_integer_quantities.sql`, applies this policy: it converts
 each amount to `least(trunc(amount), 9007199254740991)`, so a fraction is dropped (section 3.8 of

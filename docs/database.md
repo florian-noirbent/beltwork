@@ -24,12 +24,17 @@ This document describes the current PostgreSQL schema implemented in
 - `npm run db:reset` drops the `public` and `drizzle` schemas, applies every migration and runs
   the world bootstrap. It prints the target first, refuses `NODE_ENV=production`, and refuses a
   host other than `localhost`, `127.0.0.1` or `::1` unless run as `npm run db:reset -- --force`.
-  Until the first public deployment, a change may require it (roadmap section 3.8, ADR-0004).
+  It is a development command, and no change may require it any more: from roadmap item `P8-07`
+  on, every migration preserves player data and keeps the previous release working
+  ([`docs/deployment.md`](deployment.md), "Migrations preserve player data"; roadmap section 3.8,
+  ADR-0004). The migrations listed below that say "No wipe is needed" predate that rule.
 - Every migration still applies on a database that holds rows of the previous schema. A migration
   that converts existing rows is tested on rows seeded in the schema before it
   (`src/db/migrations.test.ts`, which stops there with `migrateUpTo` from
   `src/test/migrationTesting.ts`).
-- Docker Compose runs the migration and the bootstrap as one-shot services before the API starts.
+- Docker Compose runs the migration and the bootstrap as one-shot services before the API starts,
+  in the local stack and in the production stack, where they run on every release
+  ([`docs/deployment.md`](deployment.md), "What runs on every release").
 
 ## Migrations
 

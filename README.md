@@ -17,6 +17,8 @@ supply chain at their own pace.
   [`docs/route.md`](docs/route.md), [`docs/database.md`](docs/database.md): how the API and the web
   client are built, every route, every table.
 - [`docs/adr/README.md`](docs/adr/README.md): architecture decision records.
+- [`docs/deployment.md`](docs/deployment.md): the production stack, releases, rollback and backups.
+- [`docs/security.md`](docs/security.md): threats, controls and the risks left open.
 - [`docs/style-guide.md`](docs/style-guide.md): lint and formatting rules.
 - [`gameconfig/README.md`](gameconfig/README.md): the game config files.
 
@@ -39,6 +41,9 @@ supply chain at their own pace.
 - `packages/domain`: pure game rules with no I/O, clock or random source of their own (described
   in `docs/architecture.md`)
 - `gameconfig`: game data/configuration files (described in `gameconfig/README.md`)
+- `deploy`: the production Compose stack and its reverse proxy (described in
+  `docs/deployment.md`)
+- `e2e`: the Playwright end-to-end suite
 
 ## Prerequisites
 
@@ -179,8 +184,9 @@ next (the nearest asteroid, whether the station can pay for a building, a hub th
 plates) and to move the API clock forward instead of waiting (`POST /v1/test/clock/advance`,
 [`docs/route.md`](docs/route.md), section 1.14).
 
-It runs against the `e2e` profile of `docker-compose.yml` (see [Docker](#docker)), which needs
-Docker, and a Chromium for Playwright:
+It runs against the production stack of `deploy/compose.yml`, built from the checkout and changed
+only where the test clock needs it (see [End-to-end stack](#end-to-end-stack)). It needs Docker,
+and a Chromium for Playwright:
 
 ```bash
 npm exec --workspace @beltwork/e2e -- playwright install chromium   # once
@@ -190,8 +196,10 @@ npm run e2e:stack:down   # stop the stack and throw its database away
 ```
 
 `E2E_WEB_URL` and `E2E_API_URL` point the suite at another stack (defaults
-`http://localhost:5174` and `http://localhost:3001`), and `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
-at a Chromium already on the machine. The suite is not part of `npm test` or `npm run check`.
+`http://localhost:5174` for both, since the proxy serves the API on the web app's origin), and
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` at a Chromium already on the machine. The suite is not part
+of `npm test` or `npm run check`. Besides the game, it checks that the page carries the
+Content-Security-Policy of the build and that the browser reported no violation of it.
 
 ## Continuous integration
 
@@ -213,13 +221,19 @@ Gates CI enforces, one job each. Together they are `npm run check`:
 | API tests             | `npm test --workspace @beltwork/api` against PostgreSQL 17, migrations applied                    |
 
 Two more jobs are not part of `npm run check`. **End-to-end** needs Docker and a browser: it
-installs the Chromium of the pinned `@playwright/test`, starts the `e2e` profile of
-`docker-compose.yml` on an empty database (`npm run e2e:stack`), runs the golden path
+installs the Chromium of the pinned `@playwright/test`, builds the images and starts the
+end-to-end stack on an empty database (`npm run e2e:stack`), runs the golden path
 (`npm run e2e`), and on a failure prints the logs of the stack and uploads the Playwright report.
 **Dependency audit** asks the npm registry: it runs `npm run audit:deps`, which fails on any known
 vulnerability of a production dependency (`npm audit --omit=dev`) and on a high or critical one of
 any dependency (`npm audit --audit-level=high`). Development tools that never ship may carry a
 lower one until their maintainers publish a fix.
+
+`.github/workflows/release.yml` builds the release images. On a version tag (`v1.2.3`) it builds
+the API and web images, runs the golden path against the end-to-end stack on those images, and
+then publishes them to the GitHub Container Registry. "Run workflow" on any branch, and a pull
+request that changes the images or `deploy/`, run it as a dry run that builds and tests and
+publishes nothing. [`docs/deployment.md`](docs/deployment.md) describes releases.
 
 ### Run the CI checks locally
 
@@ -357,7 +371,8 @@ Later starts run the same steps and change nothing that exists. During play the 
 belt at its target: a launch that empties an asteroid triggers a top-up at once, and a scheduled
 top-up runs every hour (`gameconfig/map.json`, `top_up_interval_sec`).
 
-The stack is for local use on this machine. Every port (Postgres 5433, API 3000, web 5173) is
+The stack is for local use on this machine; the production stack is `deploy/compose.yml`
+([`docs/deployment.md`](docs/deployment.md)). Every port (Postgres 5433, API 3000, web 5173) is
 published on `127.0.0.1` only, and the API runs with `NODE_ENV=production`, so its session cookie
 is `Secure`: browsers accept it over plain HTTP only from a loopback address such as
 `localhost`. Open the app at `http://localhost:5173`, not at a LAN address.
@@ -381,7 +396,10 @@ local use:
 API. `migrate` and `bootstrap` receive `METRICS_TOKEN` for the same reason.
 
 `VITE_*` values are build arguments, not run-time variables: after changing one, rebuild with
-`docker compose build web`. The web server answers `index.html` for any path that is not a file
+`docker compose build web`. The build writes its Content-Security-Policy into `index.html` from
+the same values, so the page may connect to its own origin and to the origin of `VITE_API_URL`
+only, and load Google Identity Services only when `VITE_GOOGLE_CLIENT_ID` is set. An empty
+`VITE_API_URL` makes the app call the API on its own origin, as the production stack does. The web server answers `index.html` for any path that is not a file
 (client-side routes), caches the hashed bundles for a year, and makes the browser revalidate
 `index.html` and the unhashed images.
 
@@ -391,24 +409,28 @@ Stop containers (add `-v` to delete the database volume):
 docker compose down
 ```
 
-### End-to-end profile
+### End-to-end stack
 
-The `e2e` profile is the stack of the end-to-end tests. `npm run e2e:stack` starts it as its own
-Compose project, `beltwork-e2e`, so it runs beside the local stack and neither touches the other:
+The end-to-end tests run the production stack, `deploy/compose.yml`, with the changes of
+`deploy/compose.e2e.yml` and the public test values of `deploy/e2e.env`. `npm run e2e:stack`
+builds the images from the checkout, with the build arguments of the release workflow, and starts
+the stack as its own Compose project, `beltwork-e2e`, beside the local stack:
 
-- `e2e-postgres` keeps its files in memory (tmpfs) and publishes no port, so every new stack starts
+- `postgres` keeps its files in memory (tmpfs) and publishes no port, so every new stack starts
   from an empty database;
-- `e2e-migrate` and `e2e-bootstrap` run the migrations and the world bootstrap on it, as `migrate`
-  and `bootstrap` do;
-- `e2e-api` (port 3001) runs with `NODE_ENV=development` and `TEST_CLOCK_ENABLED=true`, which
-  serves `POST /v1/test/clock/advance`. The clock offset lives in the memory of the API process,
-  so the API runs the domain event agent itself (`RUN_WORKER_IN_PROCESS=true`) and there is no
-  worker: API and agent share one clock. The agent polls every second;
-- `e2e-web` (port 5174) serves the web app built with `VITE_API_URL=http://localhost:3001`.
+- `migrate` and `bootstrap` run the migrations and the world bootstrap on it, as on every release;
+- `api` runs with `NODE_ENV=development` and `TEST_CLOCK_ENABLED=true`, which serves
+  `POST /v1/test/clock/advance`. The clock offset lives in the memory of the API process, so the
+  API runs the domain event agent itself (`RUN_WORKER_IN_PROCESS=true`, polling every second)
+  and the worker does not run: API and agent share one clock;
+- `web` serves the web app built with an empty `VITE_API_URL`, as released;
+- `proxy` (Caddy, with the production `Caddyfile`) serves the web app and routes `/v1/` to the API
+  on [http://localhost:5174](http://localhost:5174), in plain HTTP since a test machine has no
+  domain for a certificate.
 
-`npm run e2e:stack:down` removes the containers of the project, and with them the database. The
-API refuses `TEST_CLOCK_ENABLED` with `NODE_ENV=production`, and the worker refuses to start with
-it.
+`npm run e2e:stack:down` removes the containers of the project, and with them the database.
+`npm run e2e:compose -- <command>` runs any other Compose command on it, such as `logs`. The API
+refuses `TEST_CLOCK_ENABLED` with `NODE_ENV=production`, and the worker refuses to start with it.
 
 ## Asset scripts env
 
