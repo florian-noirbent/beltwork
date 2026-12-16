@@ -30,8 +30,9 @@ import { isApiError } from '../errors/api-error.js'
  * - Anything else is a bug or an outage: it is logged with the request id, and the client gets
  *   `500 internal_error` with no message, stack or SQL.
  *
- * A hook that answers a request itself with an error code (the rate limit's `429 rate_limited`)
- * sends it with `sendErrorCode`, through the same path.
+ * A hook that answers a request itself with an error code (the rate limit's `429 rate_limited`,
+ * the origin check's `403 origin_not_allowed`) sends it with `sendErrorCode`, through the same
+ * path.
  *
  * The body is serialized here and sent as a string, so Fastify's serializer never runs on the
  * error path: when it fails, Fastify falls back to its default error handler, whose body carries

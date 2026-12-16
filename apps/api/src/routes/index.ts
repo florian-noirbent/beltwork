@@ -9,6 +9,7 @@ import { registerJournalRoutes } from './journal.routes.js'
 import { registerLeaderboardRoutes } from './leaderboard.routes.js'
 import { registerMapRoutes } from './map.routes.js'
 import { registerMiningRoutes } from './mining.routes.js'
+import { registerObjectiveRoutes } from './objectives.routes.js'
 import { registerProductionRoutes } from './production.routes.js'
 import { registerStationRoutes } from './station.routes.js'
 import { registerTradeRoutes } from './trade.routes.js'
@@ -35,4 +36,5 @@ export function registerApiRoutes(app: FastifyInstance, services: AppServices): 
   registerTradeRoutes(app, services)
   registerContractRoutes(app, services)
   registerLeaderboardRoutes(app, services)
+  registerObjectiveRoutes(app, services)
 }

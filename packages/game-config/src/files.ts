@@ -7,6 +7,7 @@ import { contractsConfigSchema } from './schemas/contracts.js'
 import { hubsConfigSchema } from './schemas/hubs.js'
 import { mapConfigSchema } from './schemas/map.js'
 import { newStationConfigSchema } from './schemas/new-station.js'
+import { objectivesConfigSchema } from './schemas/objectives.js'
 import { resourcesConfigSchema } from './schemas/resources.js'
 
 /**
@@ -25,6 +26,7 @@ export const GAME_CONFIG_FILES = {
   hubs: { fileName: 'hubs.json', schema: hubsConfigSchema },
   contracts: { fileName: 'contracts.json', schema: contractsConfigSchema },
   newStation: { fileName: 'new-station.json', schema: newStationConfigSchema },
+  objectives: { fileName: 'objectives.json', schema: objectivesConfigSchema },
   gameAssets: { fileName: 'game_assets.json', schema: gameAssetsConfigSchema },
   pageAssets: { fileName: 'page-assets.json', schema: pageAssetsConfigSchema },
 } as const satisfies Record<string, { fileName: string; schema: z.ZodType }>

@@ -139,6 +139,20 @@ describe('parseEnv', () => {
     })
   })
 
+  describe('write rate limit', () => {
+    it('defaults to 300 requests per minute', () => {
+      const env = parseEnv({})
+      expect(env.WRITE_RATE_LIMIT_MAX).toBe(300)
+      expect(env.WRITE_RATE_LIMIT_WINDOW_MS).toBe(60_000)
+    })
+
+    it('reads integers from the environment and refuses zero', () => {
+      expect(parseEnv({ WRITE_RATE_LIMIT_MAX: '9' }).WRITE_RATE_LIMIT_MAX).toBe(9)
+      expect(refusal({ WRITE_RATE_LIMIT_MAX: '0' })).toMatch(/WRITE_RATE_LIMIT_MAX/)
+      expect(refusal({ WRITE_RATE_LIMIT_WINDOW_MS: '-1' })).toMatch(/WRITE_RATE_LIMIT_WINDOW_MS/)
+    })
+  })
+
   describe('trade rate limit', () => {
     it('defaults to 120 requests per minute', () => {
       const env = parseEnv({})
@@ -220,6 +234,38 @@ describe('parseEnv', () => {
       for (const value of ['0', '1.5']) {
         expect(refusal({ LAST_SEEN_THROTTLE_SECONDS: value })).toMatch(/LAST_SEEN_THROTTLE_SECONDS/)
       }
+    })
+  })
+
+  describe('AWAY_SUMMARY_MIN_ABSENCE_SECONDS', () => {
+    it('defaults to 30 minutes and refuses zero and fractions', () => {
+      expect(parseEnv({}).AWAY_SUMMARY_MIN_ABSENCE_SECONDS).toBe(1800)
+      expect(
+        parseEnv({ AWAY_SUMMARY_MIN_ABSENCE_SECONDS: '3600' }).AWAY_SUMMARY_MIN_ABSENCE_SECONDS,
+      ).toBe(3600)
+      for (const value of ['0', '1.5']) {
+        expect(refusal({ AWAY_SUMMARY_MIN_ABSENCE_SECONDS: value })).toMatch(
+          /AWAY_SUMMARY_MIN_ABSENCE_SECONDS/,
+        )
+      }
+    })
+
+    it('must be greater than LAST_SEEN_THROTTLE_SECONDS, in every environment', () => {
+      for (const NODE_ENV of ['development', 'test']) {
+        expect(
+          refusal({
+            NODE_ENV,
+            AWAY_SUMMARY_MIN_ABSENCE_SECONDS: '300',
+            LAST_SEEN_THROTTLE_SECONDS: '300',
+          }),
+        ).toMatch(
+          /AWAY_SUMMARY_MIN_ABSENCE_SECONDS: must be greater than LAST_SEEN_THROTTLE_SECONDS/,
+        )
+      }
+      expect(
+        parseEnv({ AWAY_SUMMARY_MIN_ABSENCE_SECONDS: '301', LAST_SEEN_THROTTLE_SECONDS: '300' })
+          .AWAY_SUMMARY_MIN_ABSENCE_SECONDS,
+      ).toBe(301)
     })
   })
 

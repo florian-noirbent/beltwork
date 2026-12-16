@@ -25,6 +25,7 @@
     "asteroids:generate": "npm run asteroids:generate --workspace @beltwork/api",
     "config:validate": "npm run validate --workspace @beltwork/game-config",
     "economy:simulate": "npm run economy:simulate --workspace @beltwork/domain --",
+    "audit:deps": "npm audit --omit=dev && npm audit --audit-level=high",
     "assets:generate": "node scripts/generate-assets-openai.mjs",
     "assets:generate:openai": "node scripts/generate-assets-openai.mjs --provider openai",
     "assets:generate:assets": "node scripts/generate-assets.mjs",

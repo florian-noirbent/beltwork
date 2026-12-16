@@ -7,7 +7,13 @@ import {
   requestUuidSchema,
   singleQueryValueSchema,
 } from './common.js'
-import { apiErrorSchema, invalidPayloadErrorSchema, unauthorizedErrorSchema } from './errors.js'
+import { cyclerPathSchema } from './contract.js'
+import {
+  apiErrorSchema,
+  invalidPayloadErrorSchema,
+  unauthorizedErrorSchema,
+  rateLimitedErrorSchema,
+} from './errors.js'
 import { hubOperatorSchema } from './hub.js'
 import type { RouteContract } from './route.js'
 
@@ -143,12 +149,31 @@ export const mapScanAreaSchema = z.strictObject({
 export type MapScanArea = z.infer<typeof mapScanAreaSchema>
 
 /**
+ * The Aldrin Cycler of the current contract week (ADR-0011, section 2): the id of its week, the
+ * week's `opens_at` and `closes_at`, and its stored path. The body holds no position: the cycler
+ * is at `path.entry` at `opens_at`, at `path.exit` at `closes_at` and moves in a straight line at
+ * constant speed in between, so a client computes where it is at any instant with
+ * `cyclerPosition` of `@beltwork/domain`.
+ */
+export const mapCyclerSchema = z.strictObject({
+  week_id: entityIdSchema,
+  opens_at: isoDateTimeSchema,
+  closes_at: isoDateTimeSchema,
+  path: cyclerPathSchema,
+})
+
+export type MapCycler = z.infer<typeof mapCyclerSchema>
+
+/**
  * `GET /v1/map` body. `world_bounds` is always the whole world. `stations`, `hubs` and `asteroids`
  * hold every station, every configured hub (in the order of `gameconfig/hubs.json`) and every
  * asteroid that the map shows (not depleted, or depleted while a rig still works it), or only those
  * inside the `bbox` of the query when it is given. `scan_area` is the
  * reader's scan area, which the `bbox` does not cut, or `null` when the reader has no station or
- * no built scanner, in which case no asteroid is `in_scan_range`.
+ * no built scanner, in which case no asteroid is `in_scan_range`. `cycler` is the cycler of the
+ * week that contains the request's clock time, which the `bbox` does not cut either; it is `null`
+ * only when that week has no row and a later week has one, which only a server whose clock is
+ * behind another's can meet.
  */
 export const mapSnapshotResponseSchema = z.strictObject({
   world_bounds: worldBoundsSchema,
@@ -156,6 +181,7 @@ export const mapSnapshotResponseSchema = z.strictObject({
   hubs: z.array(mapHubSchema),
   asteroids: z.array(mapAsteroidSchema),
   scan_area: mapScanAreaSchema.nullable(),
+  cycler: mapCyclerSchema.nullable(),
 })
 
 export type MapSnapshotResponse = z.infer<typeof mapSnapshotResponseSchema>
@@ -181,7 +207,8 @@ export const mapRoutes = {
   getMap: {
     method: 'GET',
     path: '/v1/map',
-    summary: 'Return world bounds, stations, hubs and asteroids for the map view.',
+    summary:
+      "Return world bounds, stations, hubs, asteroids and the week's Aldrin Cycler for the map view.",
     query: mapQuerySchema,
     responses: {
       200: mapSnapshotResponseSchema,
@@ -195,12 +222,14 @@ export const mapRoutes = {
     summary:
       "Store or refresh the player's scan snapshot of an asteroid within the station's scan range.",
     params: asteroidParamsSchema,
+    rateLimit: 'write',
     responses: {
       200: asteroidScanResponseSchema,
       400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
       404: apiErrorSchema(['station_not_found', 'asteroid_not_found']),
       409: apiErrorSchema(['scanner_required', 'out_of_range']),
+      429: rateLimitedErrorSchema,
     },
   },
 } as const satisfies Record<string, RouteContract>

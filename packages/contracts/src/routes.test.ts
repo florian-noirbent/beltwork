@@ -260,6 +260,26 @@ describe('apiRoutes', () => {
     ])
   })
 
+  it('rate-limits every other state-changing route on the write budget', () => {
+    const write = routes.filter(({ route }) => route.rateLimit === 'write')
+    expect(write.map(({ name }) => name)).toEqual([
+      'auth.logout',
+      'station.createBuilding',
+      'station.updateBuilding',
+      'production.startProduction',
+      'production.stopProduction',
+      'map.scanAsteroid',
+      'mining.startOperation',
+      'mining.recallOperation',
+      'journal.awaySummarySeen',
+    ])
+    for (const { name, route } of routes) {
+      if (route.method !== 'GET') {
+        expect(route.rateLimit, name).toBeDefined()
+      }
+    }
+  })
+
   it('marks the station, production, mining and trade commands idempotent, with 422 idempotency_key_reused', () => {
     const idempotent = routes.filter(({ route }) => route.idempotent === true)
     expect(idempotent.map(({ name }) => name)).toEqual([

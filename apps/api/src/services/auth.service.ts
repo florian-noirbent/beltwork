@@ -30,6 +30,22 @@ export type AuthRequest = {
 }
 
 /**
+ * Reads the session token of a request: the value of the session cookie, if its signature is
+ * valid. The token is not looked up: it may be unknown, revoked or expired.
+ *
+ * @param services App services, for the cookie's name and secret.
+ * @param request The request's headers.
+ * @returns The token, or `null`.
+ */
+export function sessionTokenOfRequest(services: AppServices, request: AuthRequest): string | null {
+  const cookies = parseCookies(request.headers.cookie)
+  return decodeAndVerifySignedSessionCookieValue(
+    cookies[services.env.SESSION_COOKIE_NAME],
+    services.env.SESSION_COOKIE_SECRET,
+  )
+}
+
+/**
  * The authentication step of every route that reads a session: finds the active session of the
  * request's signed cookie, and records the request as a connection of its player. Every
  * authenticated route runs it before its own work (`requireSession`), so the writes below happen
@@ -39,7 +55,9 @@ export type AuthRequest = {
  * - the session's `last_seen_at` becomes the clock's time;
  * - the player's connection is recorded (`recordPlayerConnection`): `players.last_seen_at`, at most
  *   once per `LAST_SEEN_THROTTLE_SECONDS` unless the UTC day changed, and the connection-day row of
- *   the day when the day is new. Guests are recorded too.
+ *   the day when the day is new. Guests are recorded too. A request that comes more than
+ *   `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` after the stored `last_seen_at` is a return after an
+ *   absence, and sets `players.away_since` for the "While you were away" summary.
  *
  * A request without a valid session writes nothing.
  *
@@ -51,12 +69,7 @@ export async function resolveAuth(
   services: AppServices,
   request: AuthRequest,
 ): Promise<ResolvedAuthSession | null> {
-  const cookies = parseCookies(request.headers.cookie)
-  const signedCookieValue = cookies[services.env.SESSION_COOKIE_NAME]
-  const sessionToken = decodeAndVerifySignedSessionCookieValue(
-    signedCookieValue,
-    services.env.SESSION_COOKIE_SECRET,
-  )
+  const sessionToken = sessionTokenOfRequest(services, request)
   if (!sessionToken) {
     return null
   }
@@ -71,6 +84,7 @@ export async function resolveAuth(
     playerId: sessionRow.playerId,
     at: services.clock.now(),
     throttleSeconds: services.env.LAST_SEEN_THROTTLE_SECONDS,
+    minAbsenceSeconds: services.env.AWAY_SUMMARY_MIN_ABSENCE_SECONDS,
   })
   return sessionRow
 }

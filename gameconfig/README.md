@@ -1,8 +1,8 @@
 # Beltwork Game Config
 
 This folder holds the content data of Beltwork: resources, buildings, blueprints, asteroids, the
-map, the trading hubs, the delivery contracts, the starting kit of a station, and the prompts of
-the generated images.
+map, the trading hubs, the delivery contracts, the starting kit of a station, the objectives of the
+guided first session, and the prompts of the generated images.
 
 Purpose:
 
@@ -44,8 +44,10 @@ Validation runs in two steps:
    `consumes_per_sec` rate a whole number of thousandths of a unit, every power and heat value
    zero or more, `station_constraints.efficiency_floor` a whole number of thousandths above 0
    and at most 1, every `level_extra_costs[].from_level` from 2 to its building's `max_level`,
-   every `stat_increase_costs[].stat` a stat of its building's own `level_scaling`, and the
-   contract values of `contracts.json`).
+   every `stat_increase_costs[].stat` a stat of its building's own `level_scaling`, the
+   contract values of `contracts.json`, and the objectives of `objectives.json`: unique ids, an
+   upgrade goal of level 2 or more, and no title or hint that names a contract, a delivery or the
+   cycler).
 2. Cross-file references, once every schema passes:
    - starting inventory, build costs, extra level costs, stat increase costs, upkeep, blueprint
      inputs and outputs,
@@ -116,6 +118,16 @@ Validation runs in two steps:
    - `min_trade_dock_level` is a level the Trade Dock can reach;
    - the Trade Dock freighter is faster than the fastest cycler that the map and the edge margin
      allow, so a freighter always meets the cycler;
+   - the goals of `objectives.json` name buildings and blueprints that exist; a building to build
+     is not a startup building, which a station never constructs; an upgrade asks for a level its
+     building can reach (any building: the highest `max_level`);
+   - the objectives can be done in their order: what each goal needs (the prerequisites of a
+     building to build, a built building to upgrade, the factory of a blueprint at its unlock
+     level, the rig dock for a rig, the Trade Dock for a sale) is a startup building or the
+     building of an earlier objective;
+   - no upgrade goal that the Trade Dock can complete (one that names it, or names no building)
+     asks for `min_trade_dock_level` of `contracts.json` or more, so the first session never leads
+     to a contract (decision D30);
    - icon ids and generated asset ids are unique across all files, and so are asset output paths.
 
 "Used by" below names what reads a field today. "Descriptive" means the field is validated and
@@ -814,16 +826,56 @@ target on the kit. An item that changes these files keeps the scenario within th
 not move them: a change that breaks the scenario is fixed in the same pull request (roadmap
 section 3.2).
 
+### `objectives.json`: the guided first session
+
+The objectives that the shell's sidebar lists for a new player (roadmap item `P8-01`). The list is
+a guide, not a gate: nothing in the game waits for an objective, and an objective is done as soon
+as the player's journal holds an entry that its goal names, whatever the order. Used by:
+`GET /v1/objectives` (`docs/route.md`, section 1.13), which the web client shows.
+
+- `objectives[]`: in the order the shell suggests them, each with `id` (unique), `title` (what to
+  do, in a few words), `hint` (how to do it with what the web client shows: the page, the panel
+  and the button) and `goal`. Neither text may name a contract, a delivery or the cycler
+  (`CONTRACT_TERMS` of the schema).
+- `goal.kind` and the journal entry that completes it:
+  - `rig_reaches_asteroid`: a mining rig reached its asteroid (`station.mining.rig.arrived.v1`);
+  - `building_built` with `building_id`: that building finished its construction
+    (`station.building.construction.completed.v1`);
+  - `building_upgraded` with `level` (2 or more) and an optional `building_id`: that building, or
+    any building without one, finished an upgrade to `level` or higher
+    (`station.building.upgrade.finalize.v1`);
+  - `factory_batch_finished` with `blueprint_id`: a factory job of that blueprint in batch mode ran
+    its last cycle (`station.factory.batch.finished.v1`). A continuous job writes no such entry,
+    so the hint asks for a batch;
+  - `hub_sale`: a freighter reached a hub and moved sale proceeds to the wallet
+    (`station.trade.trip.arrived.v1` with more than zero credits released). A trip that only buys
+    releases nothing and does not count.
+
+  No kind matches a contract entry: contracts are late game (decision D30).
+
+Intent of the values: the list follows the first session of the first-hour scenario
+(`FIRST_SESSION_TARGETS`, see `new-station.json` above) and leads to station upgrades, with the
+sale at a hub as the way to turn a surplus into credits. The rig goes first, because its trip is
+the longest step and pays for the refinery; its hint asks for life support and the radiators
+while it flies, which the starting kit pays for. The radiators come right after life support and
+before the refinery, which requires them (`P4-08`, `P7-12`), so no refinery runs at the efficiency
+floor. Metal Plating is the first blueprint of the refinery and the plates sell at Ares Freight Depot. The
+first upgrade is any building to level 2, and the last objective any building to level 3: the
+first three levels fit in a session (`P7-12`). Neither reaches the contract gate (level 5 of the
+Trade Dock). The final balance pass (`P8-08`) may tune the list with the rest of the config.
+
 ### `game_assets.json` and `page-assets.json`: standalone generated images
 
 - `game_assets[]` / `page_assets[]`: `id`, `output_path` (repository-relative `.png`), `size`
   (`<width>x<height>`), `output_background`, `master_prompt`, `asset_visual_description`. Used by:
   `scripts/generate-assets.mjs` only. The game does not read these files.
-- `game_assets.json` holds the unscanned asteroid (`ast_default`), the station (`default_station`)
-  and one hub icon per operator (`hub_mars`, `hub_moon`, under `apps/web/public/assets/icons/hubs`,
-  roadmap `P7-09`). The web client builds the path of a hub's icon from its operator
-  (`getHubIconPath` in `apps/web/src/features/station/iconPaths.ts`), so a new operator needs an
-  entry here.
+- `game_assets.json` holds the unscanned asteroid (`ast_default`), the station (`default_station`),
+  one hub icon per operator (`hub_mars`, `hub_moon`, under `apps/web/public/assets/icons/hubs`,
+  roadmap `P7-09`) and the icon of the Aldrin Cycler (`aldrin_cycler`, under
+  `apps/web/public/assets/icons/cyclers`, roadmap `P7-11`). The web client builds the path of a
+  hub's icon from its operator (`getHubIconPath` in `apps/web/src/features/station/iconPaths.ts`),
+  so a new operator needs an entry here, and the path of the cycler's icon with
+  `getCyclerIconPath` of the same file.
 
 ## Power, heat, water and storage
 
@@ -1295,9 +1347,10 @@ in its place, and an `<img>` of the build list falls back to the family's fallba
 (`iconFallbackPaths` in `apps/web/src/features/station/iconPaths.ts`). This is the case of
 `bld_trade_dock` (roadmap `P6-07`): its entry is in `buildings.json`, its PNG is not generated yet,
 and the dry run above lists it as the one file to generate. It is also the case of the hub icons
-`hub_mars` and `hub_moon` of `game_assets.json` (roadmap `P7-09`): until they are generated, the
-map draws each hub as a disk in its operator's colour, and `npm run assets:generate:game:dry-run`
-lists them.
+`hub_mars` and `hub_moon` of `game_assets.json` (roadmap `P7-09`) and of the cycler icon
+`aldrin_cycler` (roadmap `P7-11`): until they are generated, the map draws each hub as a disk in its
+operator's colour and the cycler as an amber disk, and `npm run assets:generate:game:dry-run` lists
+them.
 
 Generate all icon PNGs (31 files) with ComfyUI:
 

@@ -15,7 +15,7 @@ import {
   type TestMiningStation,
 } from '../test/miningFixtures.js'
 import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
-import { clearTestDatabase } from '../test/testDatabase.js'
+import { clearTestDatabaseWithIssuingHubs } from '../test/contractFixtures.js'
 import type { AppServices } from '../types/api.js'
 import { asteroidCompositionForTemplate } from './mining-config.service.js'
 import { processDueDomainEventById, processDueDomainEventsOnce } from './domain-events.service.js'
@@ -57,7 +57,7 @@ type Trip = {
  * @param asteroidUnits Units on the asteroid before the launch.
  */
 async function launchTrip(asteroidUnits = 1_000): Promise<Trip> {
-  await clearTestDatabase()
+  await clearTestDatabaseWithIssuingHubs()
   const clock = createTestClock(TEST_CLOCK_START)
   const services = createTestServices({ clock })
   const station = await seedMiningStation(0, 0)
@@ -266,9 +266,13 @@ describe.runIf(runDbTests)('mining settled on request', () => {
     })
     const observer = await seedMiningStation(900, 900)
     const mapAsteroidIds = async (playerId: string) =>
-      (await getMapSnapshot(trip.services, { playerId, area: null })).asteroids.map(
-        (entry) => entry.id,
-      )
+      (
+        await getMapSnapshot(trip.services, {
+          playerId,
+          area: null,
+          at: trip.services.clock.now().getTime(),
+        })
+      ).asteroids.map((entry) => entry.id)
 
     // The rig's owner and any other player still see it during the whole trip.
     expect(await mapAsteroidIds(trip.station.playerId)).toEqual([trip.asteroidId])

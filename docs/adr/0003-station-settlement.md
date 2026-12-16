@@ -417,6 +417,15 @@ found unused. So the delete waits for no command, and a command that reads a key
 deletes it sees it (and replays it) or finds it gone (and runs the command). No transaction waits
 for the other, and they cannot form a cycle.
 
+Abandoned guests are deleted by the world-scoped event `world.guests.cleanup.v1` (roadmap item
+`P8-06`). Its own transaction claims its row and locks nothing else. It deletes each guest in a
+transaction of its own, which takes the guest's station lock first, like the deletion at logout,
+and commits before the next one starts. Those transactions are not the event's transaction, so the
+rule above (a world-scoped handler takes no station lock) holds. They wait for no lock the event's
+transaction holds, because the only row it holds is its own event row, which no other transaction
+waits for (another worker skips it), so the two cannot form a cycle. A deletion that committed stays
+when the handler fails afterwards; the retry finds the guests that are left.
+
 **Belt top-up.** The world-scoped event `world.asteroid_belt.top_up.v1` (roadmap item `P5-04`)
 claims its own row, holds no station lock and takes none. It then takes the `asteroidBeltTopUp`
 advisory lock, which only the top-up takes, reads the stations and the asteroids without a lock,

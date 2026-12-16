@@ -127,6 +127,14 @@ const envSchema = z
     TRADE_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(120),
     /** Length of the window of the `trade` budget, in milliseconds. */
     TRADE_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
+    /**
+     * Requests one client (IP address) may send to the routes of the `write` budget per window:
+     * every other state-changing route (the station, production and mining commands, the scan and
+     * the logout).
+     */
+    WRITE_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
+    /** Length of the window of the `write` budget, in milliseconds. */
+    WRITE_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
     /** Reverse proxies whose `X-Forwarded-For` is trusted (`trustProxySchema`). Default: none. */
     TRUST_PROXY: trustProxySchema,
     GOOGLE_CLIENT_ID: z.string().default(''),
@@ -158,6 +166,14 @@ const envSchema = z
      */
     LAST_SEEN_THROTTLE_SECONDS: z.coerce.number().int().positive().default(300),
     /**
+     * The least gap between a player's stored `last_seen_at` and an authenticated request, in
+     * seconds, for the request to count as a return after an absence, which the "While you were
+     * away" summary then covers (roadmap item `P8-02`). It must be greater than
+     * `LAST_SEEN_THROTTLE_SECONDS`: `last_seen_at` may lag the player's last request by up to the
+     * throttle, so a smaller value would take a player who never left for one who came back.
+     */
+    AWAY_SUMMARY_MIN_ABSENCE_SECONDS: z.coerce.number().int().positive().default(1800),
+    /**
      * How long one API process serves the same net worth leaderboard (`GET /v1/leaderboard`,
      * ADR-0012, section 5), in seconds, counted from the start of its computation.
      */
@@ -177,6 +193,14 @@ const envSchema = z
     ),
   })
   .superRefine((values, context) => {
+    if (values.AWAY_SUMMARY_MIN_ABSENCE_SECONDS <= values.LAST_SEEN_THROTTLE_SECONDS) {
+      context.addIssue({
+        code: 'custom',
+        path: ['AWAY_SUMMARY_MIN_ABSENCE_SECONDS'],
+        message: 'must be greater than LAST_SEEN_THROTTLE_SECONDS',
+      })
+    }
+
     if (values.NODE_ENV !== 'production') {
       return
     }

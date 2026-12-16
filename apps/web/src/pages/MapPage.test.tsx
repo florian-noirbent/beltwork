@@ -1,4 +1,5 @@
 import { apiRoutes } from '@beltwork/contracts'
+import { cyclerPosition } from '@beltwork/domain'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -6,13 +7,19 @@ import { StationContext, type StationContextValue } from '../features/station/st
 import { captureCanvasDrawing, type CanvasContextSpies } from '../test/fixtures/canvasContext'
 import { stubCanvasViewport } from '../test/fixtures/canvasViewport'
 import { buildStationContextValue, toMapEntities } from '../test/fixtures/stationContext'
-import type { MapSnapshot } from '../types/app'
+import type { MapCycler, MapSnapshot } from '../types/app'
 import { MapPage } from './MapPage'
 import { IN_RANGE_RING_RADIUS_PX } from './map/render/scanArea'
 import { CatalogTestProvider } from '../test/fixtures/CatalogTestProvider'
 import { routeResponse } from '../test/fixtures/apiResponses'
 import { stubMarketApi } from '../test/fixtures/marketApi'
-import { buildTradeTrip } from '../test/fixtures/marketResponses'
+import { buildDeliveryTrip, buildTradeTrip } from '../test/fixtures/marketResponses'
+import {
+  FIXTURE_CYCLER_PATH,
+  FIXTURE_WEDNESDAY_NOON,
+  FIXTURE_WEEK,
+} from '../test/fixtures/contractResponses'
+import { CYCLER_RELOAD_RETRY_MS, CYCLER_TICK_MS } from './map/render/cyclerPath'
 
 const scanAsteroidMock = vi.fn<(asteroidId: string) => Promise<void>>(async () => {})
 
@@ -41,6 +48,7 @@ function buildBaseState() {
       },
     ],
     scanArea: { x: 140, y: -25, rangeUnits: 1200 },
+    cycler: null,
   }
   return buildStationContextValue({
     mapSnapshot,
@@ -71,7 +79,6 @@ describe('MapPage details panel', () => {
   it('renders station details when a station is selected', () => {
     const state = buildBaseState()
     state.selectedElementRef = { type: 'station', id: 'station-1' }
-    state.selectedElement = { type: 'station', data: state.mapSnapshot.stations[0] }
 
     renderWithState(state)
 
@@ -83,7 +90,6 @@ describe('MapPage details panel', () => {
   it('renders scanned asteroid details and action placeholder message', async () => {
     const state = buildBaseState()
     state.selectedElementRef = { type: 'asteroid', id: 'asteroid-1' }
-    state.selectedElement = { type: 'asteroid', data: state.mapSnapshot.asteroids[0] }
 
     renderWithState(state)
 
@@ -108,7 +114,6 @@ describe('MapPage details panel', () => {
     ]
     state.mapEntities = toMapEntities(state.mapSnapshot)
     state.selectedElementRef = { type: 'asteroid', id: 'asteroid-2' }
-    state.selectedElement = { type: 'asteroid', data: state.mapSnapshot.asteroids[0] }
 
     renderWithState(state)
 
@@ -122,7 +127,6 @@ describe('MapPage hubs', () => {
   it('renders the hub panel with the prices of the market feed when a hub is selected', async () => {
     const state = buildBaseState()
     state.selectedElementRef = { type: 'hub', id: 'ares_depot' }
-    state.selectedElement = { type: 'hub', data: state.mapSnapshot.hubs[0] }
 
     renderWithState(state)
 
@@ -139,7 +143,6 @@ describe('MapPage hubs', () => {
     const api = stubMarketApi()
     const state = buildBaseState()
     state.selectedElementRef = { type: 'hub', id: 'ares_depot' }
-    state.selectedElement = { type: 'hub', data: state.mapSnapshot.hubs[0] }
 
     renderWithState(state)
 
@@ -377,5 +380,251 @@ describe('MapPage camera', () => {
       )
     expect(ringsAt(300, 400)).toHaveLength(1)
     expect(ringsAt(9000, 9000)).toHaveLength(0)
+  })
+})
+
+describe('MapPage cycler', () => {
+  /** The cycler of the fixture week, on the fixture path. */
+  const cycler: MapCycler = {
+    id: 'week-1',
+    opensAtMs: FIXTURE_WEEK.opensAt,
+    closesAtMs: FIXTURE_WEEK.closesAt,
+    path: FIXTURE_CYCLER_PATH,
+  }
+  /** jsdom loads no image, so the cycler is drawn as a disk of a third of its 48 px icon. */
+  const CYCLER_DISK_RADIUS = 48 / 3
+
+  function withCycler() {
+    const state = buildBaseState()
+    state.mapSnapshot = { ...state.mapSnapshot, cycler }
+    return state
+  }
+
+  /** The camera of the latest draw, from the world border (see `MapPage camera`). */
+  function drawnCamera(spies: CanvasContextSpies) {
+    const border = spies.strokeRect.mock.lastCall
+    if (!border) {
+      throw new Error('world_border_not_drawn')
+    }
+    const [offsetX, offsetY, width] = border
+    return { offsetX, offsetY, scale: width / 10000 }
+  }
+
+  /** The centres of the disks of the cycler drawn so far, in map units. */
+  function drawnCyclerPositions(spies: CanvasContextSpies) {
+    const { offsetX, offsetY, scale } = drawnCamera(spies)
+    return spies.arc.mock.calls
+      .filter(([, , radius]) => radius === CYCLER_DISK_RADIUS)
+      .map(([x, y]) => ({ x: (x - offsetX) / scale, y: (y - offsetY) / scale }))
+  }
+
+  function positionAt(atMs: number) {
+    return cyclerPosition(FIXTURE_CYCLER_PATH, FIXTURE_WEEK, atMs)
+  }
+
+  it('draws the cycler with its own icon at cyclerPosition of the clock, on its path split there', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(FIXTURE_WEDNESDAY_NOON)
+    stubCanvasViewport({ width: 800, height: 600 })
+    const spies = captureCanvasDrawing()
+
+    renderWithState(withCycler())
+
+    const position = positionAt(FIXTURE_WEDNESDAY_NOON)
+    const drawn = drawnCyclerPositions(spies).at(-1)
+    expect(drawn?.x).toBeCloseTo(position.x, 6)
+    expect(drawn?.y).toBeCloseTo(position.y, 6)
+    const { offsetX, offsetY, scale } = drawnCamera(spies)
+    const screen = (point: { x: number; y: number }) => [
+      point.x * scale + offsetX,
+      point.y * scale + offsetY,
+    ]
+    // The part flown, from the entry point, and the part ahead, to the exit point.
+    expect(spies.moveTo.mock.calls).toContainEqual(screen(FIXTURE_CYCLER_PATH.entry))
+    expect(spies.lineTo.mock.calls).toContainEqual(screen(position))
+    expect(spies.moveTo.mock.calls).toContainEqual(screen(position))
+    expect(spies.lineTo.mock.calls).toContainEqual(screen(FIXTURE_CYCLER_PATH.exit))
+  })
+
+  it('draws it at the entry point at opens_at, and near the exit point just before closes_at', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    stubCanvasViewport({ width: 800, height: 600 })
+
+    vi.setSystemTime(FIXTURE_WEEK.opensAt)
+    const atOpening = captureCanvasDrawing()
+    const view = renderWithState(withCycler())
+    expect(drawnCyclerPositions(atOpening).at(-1)).toEqual(FIXTURE_CYCLER_PATH.entry)
+    view.unmount()
+
+    vi.setSystemTime(FIXTURE_WEEK.closesAt - 1)
+    const beforeClosing = captureCanvasDrawing()
+    renderWithState(withCycler())
+    const last = drawnCyclerPositions(beforeClosing).at(-1)
+    expect(last?.x).toBeCloseTo(FIXTURE_CYCLER_PATH.exit.x, 1)
+    expect(last?.y).toBeCloseTo(FIXTURE_CYCLER_PATH.exit.y, 1)
+  })
+
+  it('moves the cycler when the clock advances, without a request', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(FIXTURE_WEDNESDAY_NOON)
+    const api = stubMarketApi()
+    stubCanvasViewport({ width: 800, height: 600 })
+    const spies = captureCanvasDrawing()
+    renderWithState(withCycler())
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    const requests = api.requests.length
+    const before = drawnCyclerPositions(spies).at(-1)
+
+    // An hour later, then one tick of the cycler's timer.
+    vi.setSystemTime(FIXTURE_WEDNESDAY_NOON + 3_600_000 - CYCLER_TICK_MS)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CYCLER_TICK_MS)
+    })
+
+    const after = drawnCyclerPositions(spies).at(-1)
+    const expected = positionAt(FIXTURE_WEDNESDAY_NOON + 3_600_000)
+    expect(after).not.toEqual(before)
+    expect(after?.x).toBeCloseTo(expected.x, 6)
+    expect(after?.y).toBeCloseTo(expected.y, 6)
+    expect(api.requests).toHaveLength(requests)
+  })
+
+  it('loads the map again when the week of the cycler ends', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(FIXTURE_WEEK.closesAt - 60_000)
+    stubCanvasViewport({ width: 800, height: 600 })
+    const state = withCycler()
+    renderWithState(state)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(59_000)
+    })
+    expect(state.refreshMapSnapshot).not.toHaveBeenCalled()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    expect(state.refreshMapSnapshot).toHaveBeenCalledTimes(1)
+  })
+
+  it('loads the map again a little later while the map loaded still holds the cycler of a week that is over', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(FIXTURE_WEEK.closesAt - 1_000)
+    stubCanvasViewport({ width: 800, height: 600 })
+    const state = withCycler()
+    const view = renderWithState(state)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    expect(state.refreshMapSnapshot).toHaveBeenCalledTimes(1)
+
+    // The API's clock is behind the browser's: the load answers the same week's cycler again.
+    const reloaded = { ...state, mapSnapshot: { ...state.mapSnapshot, cycler: { ...cycler } } }
+    view.rerender(
+      <MemoryRouter>
+        <StationContext.Provider value={reloaded}>
+          <CatalogTestProvider>
+            <MapPage />
+          </CatalogTestProvider>
+        </StationContext.Provider>
+      </MemoryRouter>,
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CYCLER_RELOAD_RETRY_MS - 1)
+    })
+    expect(state.refreshMapSnapshot).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    expect(state.refreshMapSnapshot).toHaveBeenCalledTimes(2)
+  })
+
+  it('tries the load at the end of the week again when it fails', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(FIXTURE_WEEK.closesAt - 1_000)
+    stubCanvasViewport({ width: 800, height: 600 })
+    const state = withCycler()
+    const refreshMapSnapshot = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValue(undefined)
+    state.refreshMapSnapshot = refreshMapSnapshot
+    renderWithState(state)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    expect(refreshMapSnapshot).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CYCLER_RELOAD_RETRY_MS)
+    })
+    expect(refreshMapSnapshot).toHaveBeenCalledTimes(2)
+    // The second load succeeded: nothing more until the map holds another cycler.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CYCLER_RELOAD_RETRY_MS * 3)
+    })
+    expect(refreshMapSnapshot).toHaveBeenCalledTimes(2)
+  })
+
+  it('selects the cycler on a click, and opens its panel once selected', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(FIXTURE_WEDNESDAY_NOON)
+    stubCanvasViewport({ width: 800, height: 600 })
+    const spies = captureCanvasDrawing()
+    const state = withCycler()
+    const view = renderWithState(state)
+
+    const { offsetX, offsetY, scale } = drawnCamera(spies)
+    const position = positionAt(FIXTURE_WEDNESDAY_NOON)
+    const canvas = document.querySelector('canvas')!
+    fireEvent.pointerUp(canvas, {
+      clientX: position.x * scale + offsetX,
+      clientY: position.y * scale + offsetY,
+    })
+    expect(state.setSelectedElementRef).toHaveBeenCalledWith({ type: 'cycler', id: 'week-1' })
+
+    view.rerender(
+      <MemoryRouter>
+        <StationContext.Provider
+          value={{ ...state, selectedElementRef: { type: 'cycler', id: 'week-1' } }}
+        >
+          <CatalogTestProvider>
+            <MapPage />
+          </CatalogTestProvider>
+        </StationContext.Provider>
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('heading', { name: 'Aldrin Cycler' })).toBeInTheDocument()
+    expect(screen.getByText('Selected: Aldrin Cycler')).toBeInTheDocument()
+    expect(await screen.findByRole('listitem', { name: 'Metal Plates' })).toBeInTheDocument()
+  })
+
+  it('draws the freighter of a delivery trip toward its stored meeting point', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    // A quarter of the way out of `buildDeliveryTrip`, which flies from 12:00 to 14:00.
+    vi.setSystemTime(Date.parse('2026-12-16T12:30:00.000Z'))
+    stubMarketApi({
+      listTrips: () =>
+        routeResponse(apiRoutes.trade.listTrips, 200, { trips: [buildDeliveryTrip()] }),
+    })
+    stubCanvasViewport({ width: 800, height: 600 })
+    const spies = captureCanvasDrawing()
+    renderWithState(buildBaseState())
+
+    // From the station at (140, -25) toward the meeting point (5 000, 4 500).
+    const freighter = { x: 140 + (5_000 - 140) * 0.25, y: -25 + (4_500 + 25) * 0.25 }
+    await waitFor(() => {
+      const { offsetX, offsetY, scale } = drawnCamera(spies)
+      expect(spies.arc).toHaveBeenCalledWith(
+        freighter.x * scale + offsetX,
+        freighter.y * scale + offsetY,
+        4,
+        0,
+        Math.PI * 2,
+      )
+    })
+    const { offsetX, offsetY, scale } = drawnCamera(spies)
+    expect(spies.lineTo).toHaveBeenCalledWith(5_000 * scale + offsetX, 4_500 * scale + offsetY)
   })
 })

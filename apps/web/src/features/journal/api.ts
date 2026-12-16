@@ -1,4 +1,4 @@
-import { apiRoutes } from '@beltwork/contracts'
+import { apiRoutes, type AwaySummary } from '@beltwork/contracts'
 import { callRoute } from '../../api/contractClient'
 import type { JournalEventsPage, JournalFilters } from '../../types/app'
 import { toJournalEventsPage } from './journalMapping'
@@ -35,4 +35,27 @@ export async function fetchJournalEvents(
   })
 
   return toJournalEventsPage(payload)
+}
+
+/**
+ * Loads the "While you were away" summary waiting for the player, if any
+ * (`GET /v1/journal/away-summary`). The API settles the station before it reads.
+ *
+ * @returns The summary, or `null` when none is waiting.
+ */
+export async function fetchAwaySummary(): Promise<AwaySummary | null> {
+  const payload = await callRoute(apiRoutes.journal.awaySummary)
+  return payload.summary
+}
+
+/**
+ * Marks the summary of an absence as seen (`POST /v1/journal/away-summary/seen`), so the API stops
+ * offering it.
+ *
+ * @param since The `since` of the summary.
+ * @returns Whether the API cleared a waiting summary.
+ */
+export async function markAwaySummarySeen(since: string): Promise<boolean> {
+  const payload = await callRoute(apiRoutes.journal.awaySummarySeen, { body: { since } })
+  return payload.cleared
 }

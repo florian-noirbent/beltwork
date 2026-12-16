@@ -43,8 +43,8 @@ App root:
 
 - `api/`: the HTTP client driven by the route contracts (`contractClient.ts`) and its error
   classes (`errors.ts`), shared by every feature (section 7.4)
-- `features/`: domain-facing modules (auth, catalog, station, journal, market, contracts, wallet
-  and leaderboard API, context and state)
+- `features/`: domain-facing modules (auth, catalog, station, journal, market, contracts, wallet,
+  leaderboard and objectives API, context and state)
 - `hooks/`: state orchestration hooks (session and station state) and shared hooks such as the
   clock (`useNowMs`) and polling (`usePollingFeed`)
 - `pages/`: route-level screens and page-scoped submodules
@@ -128,6 +128,7 @@ graph TD
     W --> I[JournalNotificationsProvider]
     I --> J[StationLayout]
     J --> O[CatalogProvider]
+    O --> AW[AwaySummaryDialog]
     O --> K["/station/* -> StationPage"]
     O --> L["/journal -> JournalPage"]
     O --> M["/map -> MapPage"]
@@ -215,7 +216,21 @@ query parameter.
 - Real refresh button that reloads the station snapshot, then the map snapshot, and updates the
   shell timestamp on success
 - Shell-wide completion banner overlay for newly detected journal events
+- The "While you were away" dialog (`components/station/AwaySummaryDialog.tsx`, roadmap item
+  `P8-02`). It sits inside `CatalogProvider`, next to the page, and on mount reads
+  `GET /v1/journal/away-summary`. When a summary waits, it marks it seen at once
+  (`POST /v1/journal/away-summary/seen`), so it is shown once per return even if the page is
+  reloaded, and shows a modal dialog with the time away, the number of journal entries, one section
+  per kind (mining, construction, production, hub trips, deliveries, contracts closed, warnings,
+  from `awaySummarySections` of `awaySummaryModel.ts`, in the catalog's names) and a link to the
+  journal. An absence that left no journal entry and no closed contract shows nothing, and a failed
+  request shows nothing either. The dialog reads only on mount: an absence that a tab left open records
+  later is shown at the next load of the page. The completion banners seed their anchor with the
+  newest entry when the shell mounts, so the entries of the absence already in the journal appear
+  in the dialog and not as banners; an entry that the settle of the first reads writes after that
+  seed can also appear as a banner
 - The station status bar (`StationStatusBar`, section 10)
+- The guided first session in the sidebar (`FirstSessionObjectives`, sections 7.10 and 10)
 - Disconnect behavior and route return to `/login`
 
 ### 6.7 Contracts Route Surface
@@ -264,13 +279,19 @@ Files:
   only then (section 11.2)
 - `iconPaths.ts`: icon path conventions: the folder of each icon family under
   `/assets/icons` (`getIconPath(family, iconId)`), the fallback icon of each family, and the
-  asteroid, station and hub icons, which are not in the catalog. A hub's icon depends on its
-  operator (`getHubIconPath(operator)`, `hubs/hub_mars.png` and `hubs/hub_moon.png`, entries of
+  asteroid, station, hub and cycler icons, which are not in the catalog. A hub's icon depends on
+  its operator (`getHubIconPath(operator)`, `hubs/hub_mars.png` and `hubs/hub_moon.png`, entries of
   `gameconfig/game_assets.json`); while it is missing, the map draws the hub as a disk in its
-  operator's colour, and an `<img>` falls back to the station icon
-- `mapElements.ts`: `toMapElements(snapshot)`, the selectable elements of a map snapshot in
-  drawing order (stations, hubs, asteroids), and `selectionOnMap(selection, snapshot)`, the
-  selection kept after a map reload (the same element while the snapshot still holds it)
+  operator's colour, and an `<img>` falls back to the station icon. The Aldrin Cycler has one icon
+  (`getCyclerIconPath()`, `cyclers/aldrin_cycler.png`, roadmap item `P7-11`), drawn as an amber
+  disk while it is missing
+- `mapElements.ts`: `toMapElements(snapshot)`, the selectable elements of a map snapshot that
+  stand still, in drawing order (stations, hubs, asteroids); `placeCycler(cycler, nowMs)`, the
+  week's cycler at an instant with `cyclerPosition` of `@beltwork/domain` (`null` before its week
+  opens and from its `closesAtMs` on); `withPlacedCycler(elements, placed)`, the elements with the
+  placed cycler last; `findMapElement(elements, ref)`, the element a selection or a hover names; and
+  `selectionOnMap(selection, snapshot)`, the selection kept after a map reload (the same element
+  while the snapshot still holds it, the cycler while it is the same week's)
 
 What this feature owns:
 
@@ -283,7 +304,9 @@ What this feature owns:
   `MapArea` and sends it as the `bbox` query parameter of `GET /v1/map`. The map page calls it
   without an area today, so it loads the whole world. The `MapSnapshot` it returns holds the
   trading hubs (`hubs`: id, name, operator and position, decision D10), the player's `scanArea`
-  (`null` without a built scanner) and, on every asteroid, `inScanRange` (decision D18).
+  (`null` without a built scanner), on every asteroid, `inScanRange` (decision D18), and the
+  week's `cycler` (`MapCycler`: the week's id, `opensAtMs`, `closesAtMs` and the stored path, with
+  no position, ADR-0011).
 - Icon path conventions. Which icon a resource, building type or blueprint uses comes from the
   catalog (section 7.5); this feature only knows where each family of icons lives.
 
@@ -291,7 +314,8 @@ What this feature owns:
 
 Files:
 
-- `api.ts`: journal HTTP call, through `callRoute` (section 7.4)
+- `api.ts`: journal HTTP calls, through `callRoute` (section 7.4): a page of the journal, and the
+  read and seen mark of the "While you were away" summary (section 6.6)
 - `journalMapping.ts`: maps the parsed journal page body to the view models of `types/app.ts`
 - `journalNotificationsContext.ts`: context object and value type for completion banners
 - `JournalNotificationsProvider.tsx`: detects new journal events after each shell refresh and
@@ -443,7 +467,8 @@ Files:
 - `marketModels.ts`: the view models of the page (`MarketHub`, `MarketCommodity`,
   `MarketTradeDock`, `MarketTrip`, `MarketSnapshot`) and their mapping from `GET /v1/hubs` and
   `GET /v1/trade/trips`; the snapshot holds the `Wallet` of `features/wallet` (section 7.7). A
-  `MarketTrip` goes to a hub (`hubId`) or to the cycler (`destination: 'cycler'`, `hubId: null`).
+  `MarketTrip` goes to a hub (`hubId`) or to the cycler (`destination: 'cycler'`, `hubId: null`,
+  and the `meetingPoint` fixed at commit, where the map draws its freighter going).
   A commodity keeps its pricing
   parameters in the shape of the domain's hub pricing (`HubCommodityParameters`).
 - `api.ts`: the calls through `callRoute` (section 7.4). `fetchMarketSnapshot()` loads the hubs
@@ -605,6 +630,24 @@ Files:
   `pastWeekOpenings`, the `PAST_WEEKS_OFFERED` (8) weeks the selector offers, a setting of the page
   and not a game rule.
 
+## 7.10 Objectives Feature (`features/objectives`)
+
+The data of the guided first session (roadmap item `P8-01`), which the shell shows
+(`FirstSessionObjectives`, section 10).
+
+- `api.ts`: `fetchObjectives()` calls `GET /v1/objectives` through `callRoute` (section 7.4) and
+  returns the parsed body.
+- `objectivesModel.ts`: `summarizeObjectives` counts the objectives that are done and picks the
+  next one, the first of the list that is not done. An objective done out of order counts, and
+  the list blocks nothing. `isObjectiveDone` reads `completed_at`.
+- `useObjectives.ts`: loads the list once the first station snapshot is in or has failed
+  (`playerStation` or `inventoryError` of the station state), and again whenever
+  `snapshotRefreshRevision` changes (section 8.2): after a station action, a due-event refresh or
+  the refresh button. Each of these settles the station, which writes the journal entry that
+  completes an objective, and the route itself settles nothing, so the first load waits for the
+  first snapshot instead of racing it and the list follows the station without a poll of its own. A failed load keeps the last list, and a response that arrives after a newer request
+  or after the shell unmounted is dropped. It returns `null` until the first load succeeds.
+
 ## 8. Hooks Layer (Role of `hooks/`)
 
 ## 8.1 `useSessionProfileState`
@@ -634,7 +677,9 @@ Owns:
   `activeMiningOperations`,
   `stationStatus` (the constraint figures of the snapshot, `null` before the first one)
 - Map data: `mapSnapshot`, `mapEntities` (`toMapElements`: stations, hubs, asteroids), selection
-  refs
+  refs. It resolves no selected element: the cycler moves and is not one of `mapEntities`, so the
+  map page places it at its own clock and resolves the selected element among its own elements
+  (section 9.3)
 - Loading/error state for map/station actions: `inventoryError`, `mapError`, `isMapLoading`,
   `isStationActionPending` (also exposed as `isBuildingPending`), `isShellRefreshPending`
 - Actions: `refreshMapSnapshot`, `refreshStationSnapshot`, `refreshShellData`,
@@ -740,14 +785,25 @@ Core responsibilities:
   and the wallet every 10 seconds while the page is visible, once for the whole page: the hub
   panel takes its prices from it through the panel context (`MapPanelContext.market`), and the
   freighters are drawn from its trips
-- Freighter overlays: the freighter of each trip to a hub drawn like a rig, as a dot on a dashed
-  line from the station to the hub, in violet where a rig is blue (`drawFreighterTripOverlays` of
-  `pages/map/render/freighterTrips.ts`, which shares `drawCraftOnRoute` of `mapCanvas.ts` with the
-  rigs). Its position comes from the trip's times (`freighterLeg`, `freighterPosition`): out from
-  the launch to the arrival, back from the arrival to the return. The page moves it with a clock of
-  its own (`useNowMs`, every 250 ms) while the feed reports a trip to a hub that is not completed
-  (`hasActiveHubTrip`). A delivery trip to the Aldrin Cycler is not drawn yet (roadmap item
-  `P7-11`)
+- Freighter overlays: the freighter of each trip drawn like a rig, as a dot on a dashed line from
+  the station to the trip's destination (`tripDestination`): the hub of a trip to a hub, in violet
+  where a rig is blue, or the meeting point of a delivery trip, stored at commit, in the amber of
+  the cycler (`drawFreighterTripOverlays` of `pages/map/render/freighterTrips.ts`, which shares
+  `drawCraftOnRoute` of `mapCanvas.ts` with the rigs). Its position comes from the trip's times
+  (`freighterLeg`, `freighterPosition`): out from the launch to the arrival, back from the arrival
+  to the return. The page moves it with a clock of its own (`useNowMs`, every 250 ms) while the
+  feed reports a trip that is not completed (`hasActiveFreighterTrip`)
+- The Aldrin Cycler (roadmap item `P7-11`): the week's cycler of the map snapshot, placed with
+  `placeCycler` at a clock of the page's own (`useNowMs`, every `CYCLER_TICK_MS`, 5 seconds, while
+  the snapshot has a cycler), so it moves with no request. Its path is drawn under the entities,
+  split at its position: the part flown from the entry point faint and dashed, the part ahead to
+  the exit point solid (`drawCyclerPath` of `pages/map/render/cyclerPath.ts`). The placed cycler is
+  the last of the page's elements (`withPlacedCycler`), drawn with its own icon and selected,
+  hovered and hit like any element; the page resolves the selected and the hovered element among
+  them (`findMapElement`). At the cycler's `closesAtMs` the page loads the map again
+  (`refreshMapSnapshot`), which brings the next week's cycler. The browser's clock may be ahead of
+  the API's, so while the map loaded still holds a cycler whose week is over for the browser, or
+  the load fails, the page loads the map again every `CYCLER_RELOAD_RETRY_MS` (10 seconds)
 - Right-side panel rendering via `AbstractPanel`; the asteroid panel scans, sends a rig when one
   is free, and recalls the player's operations on that asteroid. It disables the scan when the
   map snapshot has no `scanArea` or the asteroid is not `inScanRange`. It disables the launch
@@ -767,6 +823,18 @@ Core responsibilities:
   that a trip needs a Trade Dock and only links to the hub on the market. It has a loading state,
   an error with a retry, a stale note, and a line for a player without a station (no distance or
   trip time)
+- The cycler panel (`pages/map/panels/CyclerPanel.tsx`) shows where the cycler is and when it
+  leaves the map, with the time left, on a clock of its own (every second). It reads the contracts
+  feed (`useContractsFeed`, section 7.9, polled while the panel is open) for the distance from the
+  station now and the figures of `cyclerReach` (the trip that leaves now, the nearest pass and the
+  last instant for a delivery, the `CyclerReachFigures` of the contracts page), which move with
+  the clock without a request. At the Trade Dock gate (`stationGate`) it lists the week's
+  contracts, each with its issuer, its reward per unit and its progress, and a "Deliver" link to
+  the trip builder for the cycler (`contractDeliveryPath`) while `canDeliver` holds, or why not
+  (filled, closed, out of reach); below the gate it names the level that opens contracts, or says
+  the station has no Trade Dock, and lists none. Everyone sees it, a guest and a station without a
+  Trade Dock too. It has a loading state, an error with a retry, and a line for a player without a
+  station
 
 ## 9.4 `StationHomePage`
 
@@ -882,7 +950,9 @@ Contracts screen responsibilities (`pages/ContractsPage.tsx` and `pages/contract
   the level that opens contracts and the station's level, and offers no delivery
 - `CyclerSummary`, for the current week and a player with a station: the trip that leaves now (out
   and back), the cycler's nearest pass and the trip then, and the last instant for a delivery,
-  from `cyclerReach` with a clock of one second (`useNowMs`), so they move without a request
+  from `cyclerReach` with a clock of one second (`useNowMs`), so they move without a request. Its
+  list of figures is `CyclerReachFigures`, which the cycler panel of the map shows too (section
+  9.3)
 - The contracts grouped by issuer, in the order of the hubs, each a `ContractCard`: the resource
   and the reward per unit, a progress bar of the units delivered against the demand, the time left
   (or when it was filled, or that the week is over), the player's own contribution, for the current
@@ -907,11 +977,22 @@ Contracts screen responsibilities (`pages/ContractsPage.tsx` and `pages/contract
 - Shared disconnect and real refresh controls
 - Shared completion banner overlay that remains visible while navigating authenticated pages
 - The player's credits (`WalletBalance`) and the station status bar above every authenticated page
+- The guided first session (`FirstSessionObjectives`) in the sidebar, which scrolls when it is
+  taller than the window
 
 `components/station/WalletBalance.tsx` (roadmap item `P7-05`) shows the `wallet` of `useWallet`
 (section 7.7): the balance the player can spend and the credits in transit, with a link to the
 account page, which lists the ledger entries. It shows a loading state, an error state when the
 first load failed, and "No wallet" for a player created before the ledger.
+
+`components/station/FirstSessionObjectives.tsx` (roadmap item `P8-01`) shows the summary of
+`useObjectives` (section 7.10) once it is loaded: "First session: N of M done", then every
+objective in the order of the config, the done ones struck through, and the hint of the next one
+under its title (`aria-current="step"`). The hints say how to do each objective with what the
+client shows: the page, the panel and the button. Once every objective is done it says so. The
+list is a `details` element, open at first, that the player can fold away; it blocks nothing.
+Contracts are late game (decision D30), so no objective names one. `FirstSessionObjectivesView`
+renders a given summary, for tests.
 
 `components/station/StationStatusBar.tsx` (roadmap item `P4-06`) shows the `stationStatus` of
 `useStationState`, the `status` of the last station snapshot, which `features/station/snapshotMapping.ts`
@@ -1175,6 +1256,7 @@ Defined in `pages/map/render/mapCanvas.ts`:
 - `drawEntity(...)` draws icon + selection ring
 - `drawScanArea(...)` and `drawScanRangeMarkers(...)` (`scanArea.ts`) draw the scan disk and the
   rings of the asteroids in range
+- `drawCyclerPath(...)` (`cyclerPath.ts`) draws the cycler's path split at its position
 - `findNearestEntityHit(...)` performs hit-test in world coordinates
 
 ## 13.3 Station Camera

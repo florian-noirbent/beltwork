@@ -4848,6 +4848,30 @@ the harness also reports how fast the money supply grows.
   advances with no request sent; the panel with and without a Trade Dock, below and at the gate; a
   freighter on a delivery trip is drawn towards its meeting point. `docs/route.md` and
   `docs/web_architecture.md` updated.
+- **As built:** `GET /v1/map` gains `cycler` (`mapCyclerSchema`): the `week_id`, `opens_at`,
+  `closes_at` and stored `path` (`cyclerPathSchema`, shared with `GET /v1/contracts`) of the week
+  that contains the request's clock time, with no position, and `null` only for a server whose
+  clock is behind another's. The `bbox` does not cut it. The reader `readMapCycler` of
+  `services/map.service.ts` calls `currentContractWeek`, the read path of the contract routes, so a
+  read is one short transaction that reads the week's row without a lock and creates the week only
+  when it has no row; `MapReadScope` gains the clock time `at`. A map read of a week that has its
+  row is six statements, which the scale test counts. Since the first read of a week now inserts
+  contracts that name the issuing hubs, the API tests that read the map create the hub rows first
+  (`clearTestDatabaseWithIssuingHubs` of `test/contractFixtures.ts`), as the world bootstrap does.
+  On the web, the map snapshot gains `cycler` (`MapCycler`), the map page places it with
+  `placeCycler` (`cyclerPosition` at its own clock, every 5 seconds, with no request), draws its
+  path split at its position (`pages/map/render/cyclerPath.ts`) and draws it with its own icon
+  (`aldrin_cycler`, a new entry of `game_assets.json` whose PNG is not generated yet, so the map
+  draws an amber disk) as a selectable element, and loads the map again at `closes_at`, and every
+  10 seconds after it until the load brings the next week's cycler (a browser clock ahead of the
+  API's, or a failed load). The selected and hovered elements are resolved by the page among the
+  elements with the placed cycler (`findMapElement`), and the station state no longer resolves a
+  selected element. `CyclerPanel.tsx` reads the contracts feed while it is open, and reuses the
+  `CyclerReachFigures` of the contracts page, split out of `CyclerSummary`. A delivery trip's
+  `MarketTrip` gains its `meetingPoint`, and the freighters of delivery trips are drawn in amber
+  toward it and back (`tripDestination`; `hasActiveHubTrip` became `hasActiveFreighterTrip`).
+  `docs/route.md`, `docs/architecture.md`, `docs/web_architecture.md`, `gameconfig/README.md` and
+  `AGENT.md` describe it.
 - **Depends on:** P6-18, P7-09, P7-10. **Lane:** B.
 
 ### P7-05 Wallet and Trade Dock in the station UI
@@ -5258,6 +5282,30 @@ this a finished portfolio piece.
 - **Acceptance:** Tests for completion detection. A test of the config: no objective refers to a
   contract or a delivery. A new player can finish the list using only what
   the UI shows.
+- **As built:** nine objectives in `gameconfig/objectives.json`: send a mining rig, build life
+  support, build the radiators, build the refinery, refine metal plates, upgrade a building to level
+  2, build a Trade Dock, sell goods at a hub, and bring a building to level 3. Life support is in
+  the list because the refinery requires it as well as the radiators (`P7-12`), and the hint of the
+  rig asks for both while it flies, as the first-hour scenario plays it. Each objective has a goal
+  of one of five kinds (`rig_reaches_asteroid`, `building_built`, `building_upgraded`,
+  `factory_batch_finished`, `hub_sale`), and each kind names one journal event type and the
+  metadata the settle sequence already writes, so the item adds no journal entry, no table and no
+  migration. A launch writes no journal entry, so the rig counts when it reaches its asteroid; a
+  continuous factory job writes none either, so the plates count when a batch finishes, and the
+  hint asks for one; a sale counts when the freighter reaches the hub with proceeds. The read model
+  is `GET /v1/objectives` (`DrizzleObjectiveJournal`, one statement with one subquery per
+  objective), which gives each objective the instant of its first matching entry, in any order. The
+  web component is the sidebar list of the shell (`FirstSessionObjectives`), which reloads after
+  every refresh of the station snapshots and can be folded away. Beyond the acceptance, the schema
+  refuses a title or a hint that names a contract, a delivery or the cycler and has no goal kind
+  for them, and four reference rules check the config: the buildings and blueprints exist, every
+  goal can be reached (no startup building to build, no level above `max_level`), the list follows
+  the prerequisites from the startup buildings, and no upgrade goal that the Trade Dock can complete
+  reaches `min_trade_dock_level`. The hints name the pages, panels and buttons of the web client
+  (Map, Scan, Deploy mining rig, an empty slot, Batch, Start production, Upgrade to level 2, Market,
+  Sell, Review trip, Confirm trip). `gameconfig/README.md`, `docs/route.md` (section 1.13),
+  `docs/architecture.md` (section 4.20), `docs/web_architecture.md` (sections 6.6, 7.10 and 10),
+  the GDD (section 9.2) and `AGENT.md` describe them.
 - **Depends on:** P7-04. **Lane:** A.
 
 ### P8-02 "While you were away" summary
@@ -5267,7 +5315,42 @@ this a finished portfolio piece.
   delivered), warnings. It also shows the final result of the contracts the player contributed to
   and that closed since the last visit, read from the contract rows: a contract's close writes
   nothing to a station's journal, because that would be a write from outside the station.
-- **Files:** `services/journal.service.ts` (aggregate query), contracts, web shell.
+- **As built:** a return is recorded by the authentication step, in the statement that already
+  moves `players.last_seen_at` (`recordPlayerConnection`): a request that comes more than
+  `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` (default 1800, and the environment refuses a value that is not
+  greater than `LAST_SEEN_THROTTLE_SECONDS`) after the stored `last_seen_at` sets the new column
+  `players.away_since` (migration `0026`) to that last connection, and keeps an earlier value while a
+  summary still waits, so one summary covers two absences in a row. `GET /v1/journal/away-summary`
+  answers `{ "summary": null }` while `away_since` is unset. Otherwise it settles the station up to
+  the clock's time, so the entries of changes that came due and that no wake wrote yet are in the
+  journal, then adds up the entries dated after `away_since` and at or before that time with SQL
+  aggregates over their metadata (`summariseJournalPeriod` in `services/journal.service.ts`): the
+  resources of the rigs that came home, the highest level each building type reached, the batches
+  and cycles per blueprint, the hub arrivals with their `released_credits` and the goods of the hub
+  returns, the cycler meetings with their `reward_credits` and the lines of the commits of those
+  trips (the goods delivered), and the number of `warning` entries with the newest five
+  (`AWAY_SUMMARY_WARNING_LIMIT`). The contracts are read from the contract rows
+  (`readClosedContractResults`, with the new repository read `listDeliveredContractsClosedIn`):
+  each contract the player delivered to whose week closed in the period, with its final progress,
+  the player's units, reward and rank. Reading changes nothing. `POST /v1/journal/away-summary/seen`
+  with the summary's `since` clears `away_since` only when it still holds that value, so a late
+  request cannot clear a newer absence; it needs no idempotency key. The web shell's
+  `AwaySummaryDialog` (inside `CatalogProvider`) reads the summary when it mounts, marks it seen at
+  once, which makes it shown once per return even across a reload, and shows a dialog with one
+  section per kind, in the catalog's names, unless the absence left no journal entry and no closed
+  contract. Continuous factory production writes no journal entry (ADR-0006), so "items produced"
+  counts the batches that finished and their cycles, not units. A tab that keeps
+  sending requests (a visible market or contracts page polls) keeps `last_seen_at` fresh and
+  records no absence. A tab left open that sends nothing for longer than the minimum (a hidden
+  tab, or a station with no change due) records one at its next request, and the dialog, which
+  reads only when the shell mounts, shows that summary at the next load of the page. Tests: the fixed journal set of
+  `routes/away-summary.routes.test.ts` (every kind, both edges of the period, another player's
+  entries, a closed and an open contract, shown once, a second absence, a stale seen mark, and the
+  settle on read), `infra/player-connections.test.ts` (when a return is recorded),
+  `infra/contract.repository.test.ts`, `env-schema.test.ts`, and the web model and dialog tests.
+- **Files:** `services/journal.service.ts` (aggregate query), `routes/journal.routes.ts`,
+  `infra/player-connections.ts`, `infra/contract.repository.ts`, migration `0026`,
+  `packages/contracts/src/journal.ts`, `components/station/AwaySummaryDialog.tsx` in the web shell.
 - **Acceptance:** Tests with a fixed journal set. Shown once per return.
 - **Depends on:** P6-05, P5-09. **Lane:** A.
 
@@ -5338,6 +5421,20 @@ this a finished portfolio piece.
 - **Files:** `server.ts`, `services/auth.service.ts`, `services/session.service.ts`, CI workflow.
 - **Acceptance:** Tests for each control. A short `docs/security.md` lists threats and controls.
 - **Depends on:** P0-11. **Lane:** D.
+- **As built:** the controls live in other files than the list above. The security headers and the
+  origin check are an `onRequest` hook of `http/security.ts`, registered by `registerHttpPlugins`
+  (`http/plugins.ts`); a refused origin answers the new request-level code `403 origin_not_allowed`.
+  The nginx image sends headers of its own (`apps/web/security-headers.conf`), with a
+  Content-Security-Policy that leaves scripts, styles and connections to `P8-07`. Session rotation
+  is in `routes/auth.routes.ts` and `services/session.service.ts` (`replaceSession`,
+  `revokeSessionByToken`). The password rules are `newPasswordSchema` of `packages/contracts`
+  (8 to 128 characters), and a sign-in without an account still hashes the password
+  (`verifySignInPassword`). Every state-changing route now names a rate-limit budget: a third
+  budget, `write` (`WRITE_RATE_LIMIT_MAX`, default 300 per minute), covers the commands that had
+  none. Abandoned guests are deleted by the world-scoped event `world.guests.cleanup.v1`
+  (`services/guest-cleanup.service.ts`), scheduled by the world bootstrap. CI runs
+  `npm run audit:deps`. The pass also fixed a `500` on a cookie with an invalid percent-encoding.
+  `docs/security.md` lists the threats, the controls and the risks left open for the owner.
 
 ### P8-07 Deployment
 

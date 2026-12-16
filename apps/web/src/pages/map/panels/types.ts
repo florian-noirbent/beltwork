@@ -7,6 +7,7 @@ import type {
   MapHub,
   MapPanelContext,
   MapStation,
+  PlacedMapCycler,
 } from '../../../types/app'
 
 export type MapEntityPanelProps<TData> = {
@@ -52,4 +53,5 @@ export type MapEntityRendererRegistry = {
   station: MapEntityRenderer<MapStation>
   hub: MapEntityRenderer<MapHub>
   asteroid: MapEntityRenderer<MapAsteroid>
+  cycler: MapEntityRenderer<PlacedMapCycler>
 }

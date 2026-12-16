@@ -199,6 +199,18 @@ export function toMapSnapshot(payload: MapSnapshotResponse): MapSnapshot {
             y: payload.scan_area.y,
             rangeUnits: payload.scan_area.range_units,
           },
+    cycler:
+      payload.cycler === null
+        ? null
+        : {
+            id: payload.cycler.week_id,
+            opensAtMs: Date.parse(payload.cycler.opens_at),
+            closesAtMs: Date.parse(payload.cycler.closes_at),
+            path: {
+              entry: { x: payload.cycler.path.entry.x, y: payload.cycler.path.entry.y },
+              exit: { x: payload.cycler.path.exit.x, y: payload.cycler.path.exit.y },
+            },
+          },
   }
 }
 

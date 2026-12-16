@@ -240,6 +240,7 @@ export const buildMapSnapshotResponse = fixtureBuilder(mapSnapshotResponseSchema
   hubs: [],
   asteroids: [],
   scan_area: { x: 140, y: -25, range_units: 1200 },
+  cycler: null,
 })
 
 /**
