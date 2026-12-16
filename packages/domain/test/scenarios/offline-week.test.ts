@@ -138,6 +138,47 @@ describe('offline week', () => {
     expect(water?.dryAt ?? 0).toBeGreaterThanOrEqual(trip.station.lastSimulatedAt + 3 * HOUR_MS)
   })
 
+  it('fails with the burn rates of before the constraint pass: the load lasts under three hours', () => {
+    // 0.05 water per second in the reactor and 0.03 in life support: 90 water last 18.75 minutes.
+    const changed = configCopy()
+    for (const [buildingId, rate] of Object.entries({ fusion_reactor: 0.05, life_support: 0.03 })) {
+      const building = changed.buildings.buildings.find((candidate) => candidate.id === buildingId)
+      if (!building?.operational_rules?.consumes_per_sec) {
+        throw new Error(`${buildingId} burns nothing`)
+      }
+      building.operational_rules.consumes_per_sec = { water: rate }
+    }
+
+    const { trip } = playOfflineWeek(changed)
+    if (!trip.ok) {
+      throw new Error(`the dry station refuses the launch: ${trip.refusal}`)
+    }
+
+    const [water] = burnedResources(trip.station, scenarioRules(changed).station)
+    expect(water?.dryAt).toBe(trip.station.lastSimulatedAt + 1_125_000)
+    expect(water?.dryAt ?? Infinity).toBeLessThan(trip.station.lastSimulatedAt + 3 * HOUR_MS)
+  })
+
+  it('fails with the radiators of before the constraint pass: the trip restores power, not full speed', () => {
+    // 3.6 heat units per second at level 1: the refinery is slowed by heat once the rig is home.
+    const changed = configCopy()
+    const radiators = changed.buildings.buildings.find((building) => building.id === 'radiators')
+    const scaling = radiators?.level_scaling[0]
+    if (scaling?.stat !== 'heat_dissipation_hps') {
+      throw new Error('the radiators have no dissipation stat')
+    }
+    scaling.base = 3.6
+
+    const { trip } = playOfflineWeek(changed)
+    if (!trip.ok) {
+      throw new Error(`the dry station refuses the launch: ${trip.refusal}`)
+    }
+
+    const efficiency = stationEfficiency(trip.station, scenarioRules(changed).station)
+    expect(efficiency.powerPermille).toBe(1000)
+    expect(efficiency.stationPermille).toBeLessThan(1000)
+  })
+
   it('fails when the baseline is zero: the dry station cannot launch the rig', () => {
     const changed = configCopy()
     const reactor = changed.buildings.buildings.find((building) => building.id === 'fusion_reactor')

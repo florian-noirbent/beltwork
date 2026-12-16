@@ -263,8 +263,10 @@ export function withBuildingLevels(
  * @param station The station, with no job on these factories.
  * @param jobs The blueprint that each factory building type runs.
  * @param rules The station rules.
- * @returns The station after the start pass.
- * @throws Error when the station lacks a factory or refuses a job.
+ * @returns The station after the start pass, every one of these jobs running.
+ * @throws Error when the station lacks a factory or refuses a job, or when a job does not run after
+ *   the start pass (the station is over capacity, for one), so that a factor is never read from a
+ *   station whose factories stand still.
  */
 export function withRunningJobs(
   station: StationState,
@@ -289,7 +291,14 @@ export function withRunningJobs(
     }
     state = started.state
   }
-  return runStartPass(state, rules).state
+  const running = runStartPass(state, rules).state
+  for (const buildingType of Object.keys(jobs)) {
+    const job = running.buildings.find((candidate) => candidate.buildingType === buildingType)?.job
+    if (job?.status !== 'running') {
+      throw new Error(`the job of ${buildingType} does not run: ${job?.blockedReason ?? 'no job'}`)
+    }
+  }
+  return running
 }
 
 /**

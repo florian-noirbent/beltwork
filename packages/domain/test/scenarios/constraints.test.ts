@@ -105,6 +105,17 @@ function factoryPairs(changed: GameConfig = config): [string, string][] {
 /** The levels of the station of two factories: the assembler's prerequisites at level 2. */
 const TWO_FACTORY_LEVELS = { refinery: 2, life_support: 2, assembler: 1 }
 
+/** A copy of the repository's config whose radiators dissipate `base` heat units per second at level 1. */
+function withRadiatorBase(base: number): GameConfig {
+  const changed = configCopy()
+  const scaling = buildingOf(changed, 'radiators').level_scaling[0]
+  if (scaling?.stat !== 'heat_dissipation_hps') {
+    throw new Error('the radiators have no dissipation stat')
+  }
+  scaling.base = base
+  return changed
+}
+
 describe('constraint scenarios: storage', () => {
   it('holds about ten full rig loads at level 1', () => {
     const loads = storageRigLoads(config, scenarioRules(config), 1)
@@ -179,12 +190,7 @@ describe('constraint scenarios: power and heat', () => {
 
   it('slows one factory with the radiators of before the constraint pass', () => {
     // 3.6 heat units per second at level 1, the value at the date of ADR-0007.
-    const changed = configCopy()
-    const scaling = buildingOf(changed, 'radiators').level_scaling[0]
-    if (scaling?.stat !== 'heat_dissipation_hps') {
-      throw new Error('the radiators have no dissipation stat')
-    }
-    scaling.base = 3.6
+    const changed = withRadiatorBase(3.6)
 
     const station = runningStation(changed, {}, { refinery: 'refine_metal_plates' })
 
@@ -192,6 +198,35 @@ describe('constraint scenarios: power and heat', () => {
       1000,
     )
   })
+
+  it.each(factoryPairs())(
+    'leaves two factories slowed at the target level with the radiators of before the constraint pass: %s with %s',
+    (refinery, assembler) => {
+      const changed = withRadiatorBase(3.6)
+
+      const upgraded = runningStation(
+        changed,
+        { ...TWO_FACTORY_LEVELS, radiators: TWO_FACTORY_RADIATOR_LEVEL },
+        { refinery, assembler },
+      )
+
+      expect(
+        stationEfficiency(upgraded, scenarioRules(changed).station).stationPermille,
+      ).toBeLessThan(1000)
+    },
+  )
+
+  it.each(factoryPairs())(
+    'asks no investment for a second factory with radiators that dissipate twice as much: %s with %s',
+    (refinery, assembler) => {
+      // 15 heat units per second at level 1: the second factory would run at full speed at once.
+      const changed = withRadiatorBase(15)
+
+      const station = runningStation(changed, TWO_FACTORY_LEVELS, { refinery, assembler })
+
+      expect(stationEfficiency(station, scenarioRules(changed).station).stationPermille).toBe(1000)
+    },
+  )
 })
 
 describe('constraint scenarios: water', () => {

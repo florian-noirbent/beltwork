@@ -160,6 +160,24 @@ describe('first-hour scenario', () => {
     expect(result.firstDryAfterMs, report(result)).toBeNull()
   })
 
+  it('runs dry in the first session when the kit holds only the water that life support costs', () => {
+    // The burn rates of before the constraint pass (0.05 and 0.03 water per second) do not miss
+    // this target: the first rig came home before the kit's water was burned. A kit of 80 water
+    // does: life support takes all of it, and the reactor is dry until the first rig is home.
+    const config = configCopy()
+    const water = config.newStation.startup_resources.find(
+      (resource) => resource.resource_key === 'water',
+    )
+    if (!water) {
+      throw new Error('the kit has no water')
+    }
+    water.amount = 80
+
+    const result = playFirstSession(config)
+
+    expect(result.firstDryAfterMs, report(result)).not.toBeNull()
+  })
+
   it('misses the first session when the Trade Dock costs three times as much', () => {
     const result = playFirstSession(withCostTimes('trade_dock', 3))
 
