@@ -121,6 +121,7 @@ export function useStationState() {
     hubs: [],
     asteroids: [],
     scanArea: null,
+    cycler: null,
   })
   const [inventoryError, setInventoryError] = useState<string | null>(null)
   const [mapError, setMapError] = useState<string | null>(null)
@@ -132,19 +133,6 @@ export function useStationState() {
   const lastDueRefreshStartedAtMsRef = useRef<number | null>(null)
 
   const mapEntities = useMemo<MapElement[]>(() => toMapElements(mapSnapshot), [mapSnapshot])
-
-  const selectedElement = useMemo<MapElement | null>(() => {
-    if (!selectedElementRef) {
-      return null
-    }
-
-    return (
-      mapEntities.find(
-        (entity) =>
-          entity.type === selectedElementRef.type && entity.data.id === selectedElementRef.id,
-      ) ?? null
-    )
-  }, [mapEntities, selectedElementRef])
 
   function clearSelectedElement() {
     setSelectedElementRef(null)
@@ -414,6 +402,7 @@ export function useStationState() {
           hubs: [],
           asteroids: [],
           scanArea: null,
+          cycler: null,
         })
         setSelectedElementRef(null)
         setMapError('unavailable')
@@ -452,7 +441,6 @@ export function useStationState() {
     isBuildingPending: isStationActionPending,
     isShellRefreshPending,
     snapshotRefreshRevision,
-    selectedElement,
     selectedElementRef,
     setSelectedElementRef,
     clearSelectedElement,

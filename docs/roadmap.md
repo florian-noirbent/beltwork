@@ -4848,6 +4848,30 @@ the harness also reports how fast the money supply grows.
   advances with no request sent; the panel with and without a Trade Dock, below and at the gate; a
   freighter on a delivery trip is drawn towards its meeting point. `docs/route.md` and
   `docs/web_architecture.md` updated.
+- **As built:** `GET /v1/map` gains `cycler` (`mapCyclerSchema`): the `week_id`, `opens_at`,
+  `closes_at` and stored `path` (`cyclerPathSchema`, shared with `GET /v1/contracts`) of the week
+  that contains the request's clock time, with no position, and `null` only for a server whose
+  clock is behind another's. The `bbox` does not cut it. The reader `readMapCycler` of
+  `services/map.service.ts` calls `currentContractWeek`, the read path of the contract routes, so a
+  read is one short transaction that reads the week's row without a lock and creates the week only
+  when it has no row; `MapReadScope` gains the clock time `at`. A map read of a week that has its
+  row is six statements, which the scale test counts. Since the first read of a week now inserts
+  contracts that name the issuing hubs, the API tests that read the map create the hub rows first
+  (`clearTestDatabaseWithIssuingHubs` of `test/contractFixtures.ts`), as the world bootstrap does.
+  On the web, the map snapshot gains `cycler` (`MapCycler`), the map page places it with
+  `placeCycler` (`cyclerPosition` at its own clock, every 5 seconds, with no request), draws its
+  path split at its position (`pages/map/render/cyclerPath.ts`) and draws it with its own icon
+  (`aldrin_cycler`, a new entry of `game_assets.json` whose PNG is not generated yet, so the map
+  draws an amber disk) as a selectable element, and loads the map again at `closes_at`, and every
+  10 seconds after it until the load brings the next week's cycler (a browser clock ahead of the
+  API's, or a failed load). The selected and hovered elements are resolved by the page among the
+  elements with the placed cycler (`findMapElement`), and the station state no longer resolves a
+  selected element. `CyclerPanel.tsx` reads the contracts feed while it is open, and reuses the
+  `CyclerReachFigures` of the contracts page, split out of `CyclerSummary`. A delivery trip's
+  `MarketTrip` gains its `meetingPoint`, and the freighters of delivery trips are drawn in amber
+  toward it and back (`tripDestination`; `hasActiveHubTrip` became `hasActiveFreighterTrip`).
+  `docs/route.md`, `docs/architecture.md`, `docs/web_architecture.md`, `gameconfig/README.md` and
+  `AGENT.md` describe it.
 - **Depends on:** P6-18, P7-09, P7-10. **Lane:** B.
 
 ### P7-05 Wallet and Trade Dock in the station UI
