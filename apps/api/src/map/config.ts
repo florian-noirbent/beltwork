@@ -1,5 +1,14 @@
 import type { GameCatalog } from '@beltwork/game-config'
-import type { Point, SpawnDistances, WorldBounds } from '@beltwork/domain'
+import {
+  levelOneScanRangeUnits,
+  scannerRulesFromCatalog,
+  type Point,
+  type SpawnDistances,
+  type StationScanGuaranteeRule,
+  type WorldBounds,
+} from '@beltwork/domain'
+
+const MS_PER_SECOND = 1000
 
 /**
  * World map settings from `gameconfig/map.json`, with the hub positions of `gameconfig/hubs.json`,
@@ -17,6 +26,15 @@ export type MapRules = {
   }
   asteroidSpawnRules: {
     targetNonDepletedAsteroids: number
+    /** Seeds the belt top-ups, with the instant of each (`asteroidBeltTopUpSeed`). */
+    seed: string
+    /** Time between two scheduled belt top-ups, in milliseconds. */
+    topUpIntervalMs: number
+    /**
+     * The station scan guarantee with its range, the level 1 scan range of the scanner rules
+     * (`levelOneScanRangeUnits`), or `null` when it is off.
+     */
+    stationScanGuarantee: StationScanGuaranteeRule | null
   }
   /** Positions of the hubs, which new stations and asteroids keep `minHubDistance` from. */
   hubPoints: Point[]
@@ -47,9 +65,29 @@ export function mapRules(catalog: GameCatalog): MapRules {
     },
     asteroidSpawnRules: {
       targetNonDepletedAsteroids: config.asteroid_spawn_rules.target_non_depleted_asteroids,
+      seed: config.asteroid_spawn_rules.seed,
+      topUpIntervalMs: config.asteroid_spawn_rules.top_up_interval_sec * MS_PER_SECOND,
+      stationScanGuarantee: stationScanGuaranteeRule(catalog),
     },
     hubPoints: catalog.config.hubs.hubs.map((hub) => ({ x: hub.x, y: hub.y })),
   }
+}
+
+/**
+ * The station scan guarantee of `map.json` as the belt top-up applies it: its count, and the
+ * level 1 scan range of the scanner rules as its range.
+ *
+ * @param catalog Validated game catalog.
+ * @returns The rule, or `null` when the guarantee is off or, which the config check
+ *   `stat-references-exist` refuses, no building scans.
+ */
+function stationScanGuaranteeRule(catalog: GameCatalog): StationScanGuaranteeRule | null {
+  const guarantee = catalog.config.map.asteroid_spawn_rules.station_scan_guarantee
+  if (!guarantee.enabled) {
+    return null
+  }
+  const rangeUnits = levelOneScanRangeUnits(scannerRulesFromCatalog(catalog))
+  return rangeUnits === null ? null : { rangeUnits, minAsteroids: guarantee.min_asteroids }
 }
 
 /**
