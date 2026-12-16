@@ -906,6 +906,29 @@ describe.runIf(runDbTests)('trade routes', () => {
       expectStatus(await quote(world, trader, [purchase('water', 21)]), 409)
     })
 
+    it('holds the cap when one player commits purchases at the same instant', async () => {
+      const world = await startWorld({ hubs: smallWater() })
+      // A Trade Dock of level 5 has three freighters, so no commit is refused for a freighter.
+      const trader = await joinTrader(world.app, { tradeDockLevel: 5 })
+
+      // Three purchases of 20 against a cap of 50: each commit reads the station's purchases under
+      // the station lock, so the third to get the lock sees the 40 units of the two before it.
+      const answers = await Promise.all(
+        [1, 2, 3].map(() => commit(world, trader, [purchase('water', 20)])),
+      )
+
+      expect(answers.map((answer) => answer.statusCode).sort()).toEqual([200, 200, 409])
+      expect(answers.find((answer) => answer.statusCode === 409)?.json()).toMatchObject({
+        error: 'player_buy_limit',
+        details: [{ resource_id: 'water', quantity: 20, max_quantity: 10 }],
+      })
+      const bought = await pool.query<{ units: string }>(
+        "select coalesce(sum(quantity), 0)::text as units from trade_trip_lines where side = 'purchase'",
+      )
+      expect(bought.rows[0]?.units).toBe('40')
+      expect(await stockOf('water')).toBe(60)
+    })
+
     it('counts the purchases of each hub apart', async () => {
       const otherHub = testHubsConfig.hubs.find((hub) => hub.id !== HUB_ID)
       expect(otherHub?.commodities.map((commodity) => commodity.resource_id)).toContain('water')
