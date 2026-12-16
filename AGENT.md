@@ -224,6 +224,7 @@ pull request:
 - `docs/architecture.md`: the API architecture.
 - `docs/web_architecture.md`: the web client architecture.
 - `docs/route.md`: every HTTP route.
+- `docs/security.md`: the threats, the controls that answer them and the known risks.
 - `docs/database.md`: every table and index.
 - `docs/style-guide.md`: lint and formatting rules.
 - `gameconfig/README.md`: the game config files.
