@@ -703,8 +703,11 @@ Current runtime behavior:
 - Each station has at most one wake row (`station.wake.v1`), due at its wake instant
   (`nextWakeAt`, ADR-0003, section 3): the first instant at which the station changes without a
   command in a way that someone outside it may see, such as the finish of an upgrade, the end of a
-  mining phase, the arrival or the return of a trade trip, a factory batch that finishes or a job
-  that becomes blocked. A factory cycle end that only adds outputs, the instant the water runs dry
+  mining phase, the arrival or the return of a trade trip, a factory batch that finishes, or a
+  change that writes a journal entry of a watched condition (`P4-07`): a job that becomes blocked,
+  a throttle, storage over capacity or a burned resource that runs dry when it begins, and the
+  summary of a condition record that closes. A factory cycle end that only adds outputs, a
+  condition that comes back within its 30-minute hold, the close of a record that writes no entry
   and the instant burning brings the station back within its storage capacity are skipped. When
   nothing of that kind happens within the wake look-ahead (six to twelve hours), the row is due at
   the first change after it. Every

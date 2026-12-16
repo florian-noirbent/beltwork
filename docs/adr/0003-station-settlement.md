@@ -225,9 +225,10 @@ must never move them; the upgrade, mining and trade trip instants are fixed when
 
 Amended on 2026-12-16, as roadmap item `P4-07` built it: the constraint conditions write journal
 entries, so the rule above makes their instants wake instants without a change of its own. The
-instant a burned resource runs dry writes a supply warning, so the wake is due at it. A job that
-becomes blocked is a wake instant only when it writes an entry, which it no longer does when it
-blocks again within 30 minutes of its last wait. The instant a condition record closes, 30 minutes
+instant a burned resource runs dry writes a supply warning, so the wake is due at it, unless the
+resource came back less than 30 minutes before, which continues its record without a new warning.
+A job that becomes blocked is a wake instant only when it writes an entry, which it no longer does
+when it blocks again within 30 minutes of its last wait. The instant a condition record closes, 30 minutes
 after the condition last cleared, writes the `info` entry that summarises it, so the wake is due at
 it, and `nextChangeAt` reports it too. The term of the conditions is quiet, so a condition that
 changes without writing an entry wakes no one.

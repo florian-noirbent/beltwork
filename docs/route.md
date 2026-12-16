@@ -543,8 +543,9 @@ Notes:
 - `next_change_at` is the instant at which the station next changes without a command (`null`
   when nothing will): the end of a running factory cycle, the finish of a construction or an
   upgrade, the end of a mining phase, the arrival or the return of a trade trip, the instant a
-  burned resource runs dry, or the instant burning brings an over-capacity station within its
-  capacity, whichever comes first. What the snapshot shows goes stale then, so a client that shows
+  burned resource runs dry, the instant burning brings an over-capacity station within its
+  capacity, or the end of the 30-minute hold of a journal condition that has cleared (roadmap item
+  `P4-07`), whichever comes first. What the snapshot shows goes stale then, so a client that shows
   it asks for a new one at that instant, as the web app does (`useStationState`). The station's
   wake event may be due later ([ADR-0003](adr/0003-station-settlement.md), section 3). It is
   also `null` when the next change is after the year 9999, which a timestamp cannot name: a

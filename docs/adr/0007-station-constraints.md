@@ -343,7 +343,7 @@ reports both:
 - the **fits instant** at which burning brings an over-capacity station to capacity (section 8).
 
 Continuous consumption up to an instant `t` is applied before step 2 of section 6 of ADR-0006, as
-that section already states. At a dry instant or a fits instant the four steps of that section run
+that section already states. At a dry instant or a fits instant the steps of that section run
 like at any other instant. The power, heat and station factors are not instants of their own: they
 change only when a building's level, a building's state or the supply changes, which all happen at
 instants the simulation already processes (a level change, a cycle start or end, a rig launch or

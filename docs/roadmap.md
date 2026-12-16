@@ -2308,9 +2308,9 @@ is what creates trade.
   code, like the wake window, because it decides only how the journal groups what happened. It is
   longer than the longest cycle at the efficiency floor (12 minutes), so a wait between two cycles
   always falls within it. The watch is a fifth instant step, `conditions`, after the other four
-  (`stationConditionsTerm`), and the fast path of the factory floor observes the conditions after
-  every factor change and stops at a record's close instant, so the entries and their instants are
-  the same however the settle is split, which the property test of `simulate.property.test.ts`
+  (`stationConditionsTerm`), and the fast path of the factory floor observes the conditions at
+  every cycle end it replays, after the station factor, and stops at a record's close instant, so
+  the entries and their instants are the same however the settle is split, which the property test of `simulate.property.test.ts`
   and the split tests check. Two consequences: the instant a burned resource runs dry now writes a
   warning, so it is a wake instant and a wake row waits for it; and a record's close instant is a
   change of the station, so `nextChangeAt` reports it. The API writes the entries with three new

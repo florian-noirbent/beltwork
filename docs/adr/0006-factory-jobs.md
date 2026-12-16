@@ -232,8 +232,9 @@ contention always resolves the same way.
 
 **Commands.** A command is applied at the settle instant (ADR-0003, section 2), after the
 simulation has brought the station to it. Every command that changes the inventory, a level or a
-job then runs the start pass and step 4 again at the same instant. Starting a job, stopping one or
-cancelling a construction with its refund may therefore let a blocked job start at once. As a
+job then runs the start pass and step 4 again at the same instant, and, since `P4-07`, step 5.
+Starting a job, stopping one or cancelling a construction with its refund may therefore let a
+blocked job start at once. As a
 result, a stored station state never holds a blocked job that could start.
 
 The same holds for an event handler that changes the inventory as step 4 of its settle instead of

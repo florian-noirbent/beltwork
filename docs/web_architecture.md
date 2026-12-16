@@ -481,9 +481,9 @@ Important behavior:
 - Due-event refresh: the station snapshot carries `nextChangeAt` (`next_change_at` of the API),
   the instant at which the station next changes without a command: the end of a running factory
   cycle, the finish of a construction or an upgrade, the end of a mining phase, the arrival or the
-  return of a trade trip, or an instant of the water burn. One effect schedules one timeout for it
-  and then reloads the station snapshot. The hook does not scan the buildings and mining operations
-  for finish times: the API computes the instant with the simulation (`nextChangeAt` of the
+  return of a trade trip, an instant of the water burn, or the end of the hold of a journal
+  condition record (`P4-07`). One effect schedules one timeout for it and then reloads the
+  station snapshot. The hook does not scan the buildings and mining operations for finish times: the API computes the instant with the simulation (`nextChangeAt` of the
   domain), so a change the client does not know about, such as the instant water runs dry, is
   covered too. The refresh instant is the next change of the state and not the later instant of the
   station's wake event (ADR-0003, section 3): an open panel would otherwise show a stale inventory
