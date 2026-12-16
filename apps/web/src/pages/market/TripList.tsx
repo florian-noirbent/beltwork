@@ -1,8 +1,9 @@
 import { useCatalog } from '../../features/catalog/useCatalog'
 import type { MarketHub, MarketTrip } from '../../features/market/marketModels'
+import { formatCredits } from '../../features/wallet/creditsFormat'
 import { useNowMs } from '../../hooks/useNowMs'
 import { stationSectionTitleClassName, stationSectionWrapperClassName } from '../styles'
-import { formatCredits, formatUnits } from './marketFormat'
+import { formatUnits } from './marketFormat'
 import { tripCountdownText } from './marketPresentation'
 
 type TripListProps = {

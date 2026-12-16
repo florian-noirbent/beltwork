@@ -78,15 +78,15 @@ build served by nginx.
 
 ### 3.1 Authenticated Shell and Routes
 
-Authenticated routes are mounted under one shell (`StationLayout` + `StationProvider` + journal notification provider). Inside the shell, `CatalogProvider` loads the game catalog (`GET /v1/catalog`) and renders the page only once it is ready, with a retry when the request fails:
+Authenticated routes are mounted under one shell (`StationLayout` + `StationProvider` + `WalletProvider` + journal notification provider). The shell header shows the player's credits and credits in transit (`P7-05`). Inside the shell, `CatalogProvider` loads the game catalog (`GET /v1/catalog`) and renders the page only once it is ready, with a retry when the request fails:
 
 - `/station`: station canvas home
 - `/journal`: player journal history
 - `/map`: map canvas
-- `/market`: hub market and trip builder (`?hub=<id>` opens one hub; `docs/web_architecture.md`,
-  section 9.6)
+- `/market`: hub market and trip builder (`?hub=<id>` opens one hub, `?sell=<resourceId>` opens a
+  sale of one resource; `docs/web_architecture.md`, sections 6.4 and 9.6)
 - `/leaderboard`: net worth leaderboard of all players (`docs/web_architecture.md`, section 9.7)
-- `/account`: account settings
+- `/account`: account settings, the wallet balances and the ledger entries
 
 Unauthenticated route:
 

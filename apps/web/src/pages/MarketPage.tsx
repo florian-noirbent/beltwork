@@ -1,6 +1,9 @@
+import { useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { hubForSale, MARKET_SELL_PARAM } from '../features/market/sellShortcut'
 import { useMarketFeed } from '../features/market/useMarketFeed'
 import { useStation } from '../features/station/useStation'
+import { useWallet } from '../features/wallet/useWallet'
 import { HubList } from './market/HubList'
 import { HubMarket } from './market/HubMarket'
 import { TripList } from './market/TripList'
@@ -13,19 +16,49 @@ export const MARKET_HUB_PARAM = 'hub'
  * Route `/market`: the hubs with their distance and trip time, the commodities and price chart of
  * the selected hub with its trip builder, and the player's trips with their countdowns. The hub
  * comes from `?hub=<id>`, so a link can open the builder of one hub; without one, or with an id no
- * hub has, the first hub is shown. The data comes from `useMarketFeed`, which polls while the page
- * is visible.
+ * hub has, the first hub is shown. With `?sell=<resourceId>` and no hub, the page opens the hub of
+ * `hubForSale` and writes it to the URL, so that the hub stays open when a later poll or the
+ * player's own sale moves the bids; it waits for the station's inventory, which fills the sale
+ * line. The data comes from `useMarketFeed`, which polls while the
+ * page is visible.
  */
 export function MarketPage() {
   const feed = useMarketFeed()
-  const { refreshStationSnapshot } = useStation()
+  const { refreshStationSnapshot, stationStatus, inventoryError } = useStation()
+  const { refresh: refreshWallet } = useWallet()
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedHubId = searchParams.get(MARKET_HUB_PARAM)
+  const saleResourceId = searchParams.get(MARKET_SELL_PARAM)
 
-  if (feed.snapshot === null) {
+  const loadedHubs = feed.snapshot?.hubs ?? null
+  /** The hub the sell shortcut opens, when the URL names a sale and no hub of the market. */
+  const saleHubIdToPin =
+    loadedHubs === null ||
+    saleResourceId === null ||
+    loadedHubs.some((hub) => hub.id === requestedHubId)
+      ? null
+      : ((hubForSale(loadedHubs, saleResourceId) ?? loadedHubs[0])?.id ?? null)
+
+  useEffect(() => {
+    if (saleHubIdToPin !== null && saleResourceId !== null) {
+      setSearchParams(
+        { [MARKET_HUB_PARAM]: saleHubIdToPin, [MARKET_SELL_PARAM]: saleResourceId },
+        { replace: true },
+      )
+    }
+  }, [saleHubIdToPin, saleResourceId, setSearchParams])
+
+  /**
+   * The sell shortcut fills its sale line from the inventory when the hub opens, so on a direct
+   * load of its address the page waits for the first station snapshot (or its failure).
+   */
+  const awaitsInventory =
+    saleResourceId !== null && stationStatus === null && inventoryError === null
+
+  if (feed.snapshot === null || awaitsInventory) {
     return (
       <section aria-label="Market" className={stationSectionWrapperClassName}>
-        {feed.status === 'error' ? (
+        {feed.snapshot === null && feed.status === 'error' ? (
           <div role="alert" className="grid gap-2 text-sm text-rose-200">
             <p>The market could not be loaded.</p>
             <button
@@ -44,10 +77,15 @@ export function MarketPage() {
   }
 
   const { hubs, tradeDock, trips, wallet } = feed.snapshot
-  const selectedHub = hubs.find((hub) => hub.id === requestedHubId) ?? hubs[0] ?? null
+  const selectedHub =
+    hubs.find((hub) => hub.id === requestedHubId) ??
+    (saleResourceId === null ? undefined : hubForSale(hubs, saleResourceId)) ??
+    hubs[0] ??
+    null
 
   function handleCommitted() {
     feed.refresh()
+    refreshWallet()
     void refreshStationSnapshot()
   }
 
@@ -73,6 +111,7 @@ export function MarketPage() {
           tradeDock={tradeDock}
           trips={trips}
           wallet={wallet}
+          saleResourceId={saleResourceId}
           onCommitted={handleCommitted}
         />
       )}

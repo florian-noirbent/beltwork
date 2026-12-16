@@ -8,8 +8,9 @@ import {
   type MarketHub,
   type MarketTradeDock,
   type MarketTrip,
-  type MarketWallet,
 } from '../../features/market/marketModels'
+import { formatCredits } from '../../features/wallet/creditsFormat'
+import type { Wallet } from '../../features/wallet/walletModels'
 import { hubStockLimitDetailsOf, priceMovedDetailsOf } from '../../features/market/tradeErrors'
 import {
   commitLinesOf,
@@ -31,13 +32,7 @@ import {
 } from '../../features/market/tripEstimate'
 import { useNowMs } from '../../hooks/useNowMs'
 import { stationButtonClassName, stationFieldClassName, stationLabelClassName } from '../styles'
-import {
-  formatClockTime,
-  formatCredits,
-  formatDurationMs,
-  formatRate,
-  formatUnits,
-} from './marketFormat'
+import { formatClockTime, formatDurationMs, formatRate, formatUnits } from './marketFormat'
 import { tradeErrorMessage } from './marketPresentation'
 
 type TripBuilderProps = {
@@ -45,7 +40,7 @@ type TripBuilderProps = {
   /** The player's Trade Dock; the builder is closed without one. */
   tradeDock: MarketTradeDock | null
   trips: readonly MarketTrip[]
-  wallet: MarketWallet | null
+  wallet: Wallet | null
   /** Units of each resource the station holds, by resource id. */
   heldUnits: ReadonlyMap<string, number>
   state: TripBuilderState
