@@ -7,7 +7,12 @@ import {
   requestUuidSchema,
   singleQueryValueSchema,
 } from './common.js'
-import { apiErrorSchema, invalidPayloadErrorSchema, unauthorizedErrorSchema } from './errors.js'
+import {
+  apiErrorSchema,
+  invalidPayloadErrorSchema,
+  unauthorizedErrorSchema,
+  rateLimitedErrorSchema,
+} from './errors.js'
 import { hubOperatorSchema } from './hub.js'
 import type { RouteContract } from './route.js'
 
@@ -195,12 +200,14 @@ export const mapRoutes = {
     summary:
       "Store or refresh the player's scan snapshot of an asteroid within the station's scan range.",
     params: asteroidParamsSchema,
+    rateLimit: 'write',
     responses: {
       200: asteroidScanResponseSchema,
       400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
       404: apiErrorSchema(['station_not_found', 'asteroid_not_found']),
       409: apiErrorSchema(['scanner_required', 'out_of_range']),
+      429: rateLimitedErrorSchema,
     },
   },
 } as const satisfies Record<string, RouteContract>

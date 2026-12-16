@@ -692,12 +692,13 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   controls answer.
 - Rate limit (`rateLimitPlugin`, `http/rate-limit.ts`, built on `@fastify/rate-limit`): a route
   contract names its budget (`rateLimit`) and then declares `429 rate_limited`
-  (`rateLimitedRoutes` lists them; `docs/route.md` section 1.2). The `auth` budget (sign-in, guest
-  creation and credential changes) allows `AUTH_RATE_LIMIT_MAX` requests per
-  `AUTH_RATE_LIMIT_WINDOW_MS`, and the `trade` budget (the hub and delivery quotes and the trip
-  commit, [ADR-0013](adr/0013-market-abuse-guards.md)) `TRADE_RATE_LIMIT_MAX` per
-  `TRADE_RATE_LIMIT_WINDOW_MS`. Each budget has a limiter and a store of its own, so the two are
-  counted apart, each per client IP address. The check is an `onRequest`
+  (`rateLimitedRoutes` lists them; `docs/route.md` section 1.2), and every route that changes
+  state names one. The `auth` budget (sign-in, guest creation and credential changes) allows
+  `AUTH_RATE_LIMIT_MAX` requests per `AUTH_RATE_LIMIT_WINDOW_MS`, the `trade` budget (the hub and
+  delivery quotes and the trip commit, [ADR-0013](adr/0013-market-abuse-guards.md))
+  `TRADE_RATE_LIMIT_MAX` per `TRADE_RATE_LIMIT_WINDOW_MS`, and the `write` budget (every other
+  `POST`, `PUT`, `PATCH` and `DELETE`) `WRITE_RATE_LIMIT_MAX` per `WRITE_RATE_LIMIT_WINDOW_MS`. Each budget has a limiter and a store of its own, so the budgets
+  are counted apart, each per client IP address. The check is an `onRequest`
   hook, so it runs before the body is read and before the session and input checks of
   `registerContractRoute`. Over budget it answers `429 rate_limited` with `retry-after` and
   `x-ratelimit-*` headers, sent with `sendErrorCode` (`http/error-handler.ts`), the error

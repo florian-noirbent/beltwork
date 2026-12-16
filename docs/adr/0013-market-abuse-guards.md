@@ -137,6 +137,12 @@ routes; players behind one address share its budget, which is why the trade budg
 one player clicking through the trip builder needs (the live estimate runs in the browser and sends
 no request).
 
+Amended by roadmap item `P8-06` (security pass): a third budget, `write`, now covers every other
+route that changes state (the station, production and mining commands, the asteroid scan and the
+logout), `WRITE_RATE_LIMIT_MAX` (default 300) per `WRITE_RATE_LIMIT_WINDOW_MS`, so every `POST`,
+`PUT`, `PATCH` and `DELETE` of the API names a budget. The two budgets above are unchanged and still
+counted apart from it ([`docs/security.md`](../security.md)).
+
 ### 6. The threat model
 
 | Threat                                                                       | What the design does                                                                                                                                                                                                                                                                                               | Status    |

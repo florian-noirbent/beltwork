@@ -203,8 +203,10 @@ export const authRoutes = {
     method: 'POST',
     path: '/v1/session/logout',
     summary: 'Revoke the session, if any, and clear the cookie.',
+    rateLimit: 'write',
     responses: {
       200: logoutResponseSchema,
+      429: rateLimitedErrorSchema,
     },
   },
 } as const satisfies Record<string, RouteContract>

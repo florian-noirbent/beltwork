@@ -429,10 +429,16 @@ describe('route contracts', () => {
       status: 401 as const,
       max: env.TRADE_RATE_LIMIT_MAX,
     }
+    const launch = {
+      route: apiRoutes.mining.startOperation,
+      status: 401 as const,
+      max: env.WRITE_RATE_LIMIT_MAX,
+    }
 
     it.each([
       ['auth', login, commit],
       ['trade', commit, login],
+      ['write', launch, commit],
     ] as const)(
       'answers 429 rate_limited on every route of the %s budget once it is used, and not on the other budget',
       async (budget, used, other) => {
