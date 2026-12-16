@@ -37,6 +37,7 @@ export function buildStationContextValue(
       hubs: [],
       asteroids: [],
       scanArea: { x: 0, y: 0, rangeUnits: 1200 },
+      cycler: null,
     },
     mapError: null,
     isMapLoading: false,

@@ -1,11 +1,14 @@
 import {
   getAsteroidIconPath,
+  getCyclerIconPath,
   getDefaultAsteroidIconPath,
   getHubIconPath,
   getStationIconPath,
 } from '../../../features/station/iconPaths'
-import { hubOperatorName } from '../../market/marketPresentation'
+import { CYCLER_NAME, hubOperatorName } from '../../market/marketPresentation'
+import { CYCLER_COLOR } from '../render/cyclerPath'
 import { AsteroidPanel } from './AsteroidPanel'
+import { CyclerPanel } from './CyclerPanel'
 import { HubPanel } from './HubPanel'
 import { formatCoordinates } from './panelUtils'
 import { StationPanel } from './StationPanel'
@@ -93,10 +96,39 @@ const asteroidRenderer: MapEntityRendererRegistry['asteroid'] = {
   renderPanel: ({ data, context }) => <AsteroidPanel asteroid={data} context={context} />,
 }
 
+/**
+ * The Aldrin Cycler of the week (ADR-0011, section 2), placed by the map page at its own clock, so
+ * its coordinates are those of the instant drawn. It is drawn with its own icon, or an amber disk
+ * until the icon loads.
+ */
+const cyclerRenderer: MapEntityRendererRegistry['cycler'] = {
+  type: 'cycler',
+  getLabel: () => CYCLER_NAME,
+  getCoordinates: (data) => ({ x: data.x, y: data.y }),
+  getIconPath: () => getCyclerIconPath(),
+  getIconSize: () => 48,
+  getFallbackColor: () => CYCLER_COLOR,
+  getSelectionStyle: () => ({
+    strokeStyle: '#fcd34d',
+    lineWidth: 2,
+    radiusScale: 0.72,
+  }),
+  getHitRadius: (_data, scale) => (48 * 0.5) / scale,
+  renderTooltip: (data) => (
+    <>
+      <p className="font-semibold text-sky-100">{CYCLER_NAME}</p>
+      <p>Collects the deliveries of this week's contracts</p>
+      <p>{formatCoordinates(data.x, data.y)}</p>
+    </>
+  ),
+  renderPanel: ({ data }) => <CyclerPanel cycler={data} />,
+}
+
 export const entityRenderers: MapEntityRendererRegistry = {
   station: stationRenderer,
   hub: hubRenderer,
   asteroid: asteroidRenderer,
+  cycler: cyclerRenderer,
 }
 
 /**
@@ -115,5 +147,7 @@ export const withMapEntityRenderer: WithMapEntityRenderer = (element, visit) => 
       return visit(entityRenderers.hub, element.data)
     case 'asteroid':
       return visit(entityRenderers.asteroid, element.data)
+    case 'cycler':
+      return visit(entityRenderers.cycler, element.data)
   }
 }

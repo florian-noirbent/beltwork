@@ -10,7 +10,7 @@ import {
   stopProduction,
   upgradeStationBuilding,
 } from '../features/station/api'
-import { selectionOnMap, toMapElements } from '../features/station/mapElements'
+import { findMapElement, selectionOnMap, toMapElements } from '../features/station/mapElements'
 import type {
   ActiveMiningOperationRow,
   BuildableBuildingRow,
@@ -121,6 +121,7 @@ export function useStationState() {
     hubs: [],
     asteroids: [],
     scanArea: null,
+    cycler: null,
   })
   const [inventoryError, setInventoryError] = useState<string | null>(null)
   const [mapError, setMapError] = useState<string | null>(null)
@@ -133,18 +134,12 @@ export function useStationState() {
 
   const mapEntities = useMemo<MapElement[]>(() => toMapElements(mapSnapshot), [mapSnapshot])
 
-  const selectedElement = useMemo<MapElement | null>(() => {
-    if (!selectedElementRef) {
-      return null
-    }
-
-    return (
-      mapEntities.find(
-        (entity) =>
-          entity.type === selectedElementRef.type && entity.data.id === selectedElementRef.id,
-      ) ?? null
-    )
-  }, [mapEntities, selectedElementRef])
+  // The cycler is not among these elements: the map page places it at its own clock and resolves
+  // a selection of it itself.
+  const selectedElement = useMemo<MapElement | null>(
+    () => findMapElement(mapEntities, selectedElementRef),
+    [mapEntities, selectedElementRef],
+  )
 
   function clearSelectedElement() {
     setSelectedElementRef(null)
@@ -414,6 +409,7 @@ export function useStationState() {
           hubs: [],
           asteroids: [],
           scanArea: null,
+          cycler: null,
         })
         setSelectedElementRef(null)
         setMapError('unavailable')
