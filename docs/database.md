@@ -62,6 +62,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0023_delivery_trips.sql`               | Delivery trips to the Aldrin Cycler join the trip tables ([ADR-0011](adr/0011-delivery-contracts.md), section 7; roadmap item `P6-17`): adds `deliver` to `trade_side`, makes `trade_trips.hub_id` nullable, adds `trade_trips.contract_week_id`, `meet_x` and `meet_y` with the checks `trade_trips_destination_chk` and `trade_trips_meeting_point_chk`, relaxes `trade_trips_legs_chk` for trips to the cycler, and adds `trade_trip_lines.contract_id` with the check `trade_trip_lines_contract_chk`. Existing trips go to a hub and keep their rows unchanged. No wipe is needed. |
 | `0024_delivery_line_contract_week.sql`  | Adds `trade_trip_lines.contract_week_id` with the check `trade_trip_lines_contract_week_chk` and the unique indexes `trade_trips_id_contract_week_unique_idx` and `contracts_id_contract_week_unique_idx`, and replaces the foreign key of `trade_trip_lines.contract_id` with the composite foreign keys `trade_trip_lines_trip_week_fk` and `trade_trip_lines_contract_week_fk`, so that a delivery line's contract belongs to its trip's contract week (roadmap item `P6-18`). An existing delivery line takes the week of its trip. No wipe is needed.                              |
 | `0025_station_conditions.sql`           | Creates `station_condition_kind` and `station_conditions` (section `station_conditions`; roadmap item `P4-07`), and opens a record for every factory job already `blocked`, dated at the earlier of its `updated_at` and the station's `last_simulated_at`, so the job is not warned about twice. A station already throttled, over capacity or dry writes its warning at the next instant that its settle runs. No wipe is needed.                                                                                                                                                     |
+| `0026_away_summary.sql`                 | Adds `players.away_since`, the start of the absence whose "While you were away" summary waits (roadmap item `P8-02`). Existing players start with none: their next return after an absence sets it. No wipe is needed.                                                                                                                                                                                                                                                                                                                                                                  |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -167,10 +168,11 @@ clause.
   then inserts the new week's row and its contracts. A delivery to the predecessor week therefore
   commits either before the creation reads its progress or after the successor exists. The path on
   the row never changes, so no read takes the lock.
-- **Connection rows.** `players.last_seen_at` and `player_connection_days` are outside the lock
-  order. The authentication step writes them for the player who makes the request, in one
-  statement of its own, before the request's transaction starts and while no lock is held. The
-  count of a new contract reads the connection days without a lock.
+- **Connection rows.** `players.last_seen_at`, `players.away_since` and `player_connection_days`
+  are outside the lock order. The authentication step writes them for the player who makes the
+  request, in one statement of its own, before the request's transaction starts and while no lock
+  is held. The count of a new contract reads the connection days without a lock, and
+  `POST /v1/journal/away-summary/seen` clears `away_since` in a statement of its own.
 - **Ledger accounts.** `lockLedgerAccountRows` locks the accounts of a ledger transaction one
   row at a time in ascending id, and the ledger posts only after it. Two transactions that post to
   the same `contract` accounts or the treasury therefore wait for each other instead of
@@ -316,16 +318,17 @@ Key constraints:
 - Primary key: `id`
 - Unique email when present (`email IS NOT NULL`)
 
-| Column          | Type                  | Description                                                        |
-| --------------- | --------------------- | ------------------------------------------------------------------ |
-| `id`            | `uuid`                | Player id.                                                         |
-| `display_name`  | `text`                | Display name.                                                      |
-| `email`         | `text \| null`        | Email for local/google accounts.                                   |
-| `password_hash` | `text \| null`        | Password hash for local auth.                                      |
-| `auth_type`     | `auth_type`           | `guest`, `local`, or `google`.                                     |
-| `last_seen_at`  | `timestamptz \| null` | The player's last connection (below); `null` before the first one. |
-| `created_at`    | `timestamptz`         | Creation timestamp.                                                |
-| `updated_at`    | `timestamptz`         | Last update timestamp.                                             |
+| Column          | Type                  | Description                                                               |
+| --------------- | --------------------- | ------------------------------------------------------------------------- |
+| `id`            | `uuid`                | Player id.                                                                |
+| `display_name`  | `text`                | Display name.                                                             |
+| `email`         | `text \| null`        | Email for local/google accounts.                                          |
+| `password_hash` | `text \| null`        | Password hash for local auth.                                             |
+| `auth_type`     | `auth_type`           | `guest`, `local`, or `google`.                                            |
+| `last_seen_at`  | `timestamptz \| null` | The player's last connection (below); `null` before the first one.        |
+| `away_since`    | `timestamptz \| null` | Start of the absence whose summary waits (below); `null` when none waits. |
+| `created_at`    | `timestamptz`         | Creation timestamp.                                                       |
+| `updated_at`    | `timestamptz`         | Last update timestamp.                                                    |
 
 Current runtime behavior:
 
@@ -336,6 +339,12 @@ Current runtime behavior:
   with `greatest`, when it is `null`, older than `LAST_SEEN_THROTTLE_SECONDS` (300 by default) or in
   an earlier UTC day. So it never moves back, and it is written at most once per throttle on one
   day but always on the first connection of a day. The worker never writes it.
+- `away_since` is the start of the absence whose "While you were away" summary the player has not
+  seen yet (roadmap item `P8-02`). The same statement that moves `last_seen_at` sets it to the
+  stored `last_seen_at` when that lies more than `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` (1800 by
+  default) before the request, unless it is already set, in which case the earlier start is kept.
+  `POST /v1/journal/away-summary/seen` sets it back to `null`, only when it still holds the `since`
+  the client sent. Like `last_seen_at`, it is outside the lock order (section "Row locks").
 
 ### `player_identities`
 

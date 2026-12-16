@@ -20,7 +20,9 @@ Every route handles a request in the same order:
    request counts as a connection of its player, for the daily active players that size the
    delivery contracts (D32): the player's last connection date and the row of the UTC day are
    recorded before the route does its own work, at most once every `LAST_SEEN_THROTTLE_SECONDS`
-   (300 by default) on one day (`docs/database.md`, `players` and `player_connection_days`).
+   (300 by default) on one day (`docs/database.md`, `players` and `player_connection_days`). A
+   request more than `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` after the last connection also starts the
+   "While you were away" summary (section 1.6).
 3. The inputs the contract declares are validated in the order path parameters, query, body,
    then, on an idempotent command (section 1.10), the `Idempotency-Key` header. When any is invalid
    the route answers `400 invalid_payload`, and `details` lists the issues of every invalid input,
@@ -772,9 +774,11 @@ simulation ends each phase at its own time.
 
 Contracts: `apiRoutes.journal` (`packages/contracts/src/journal.ts`).
 
-| Method | Path                 | Contract     | Purpose                                          | Input schemas                    | 200 body                      | Errors                                    |
-| ------ | -------------------- | ------------ | ------------------------------------------------ | -------------------------------- | ----------------------------- | ----------------------------------------- |
-| `GET`  | `/v1/journal/events` | `listEvents` | Page through the player's journal, newest first. | query `journalEventsQuerySchema` | `journalEventsResponseSchema` | `400 invalid_payload`, `401 unauthorized` |
+| Method | Path                            | Contract          | Purpose                                                                      | Input schemas                       | 200 body                        | Errors                                    |
+| ------ | ------------------------------- | ----------------- | ---------------------------------------------------------------------------- | ----------------------------------- | ------------------------------- | ----------------------------------------- |
+| `GET`  | `/v1/journal/events`            | `listEvents`      | Page through the player's journal, newest first.                             | query `journalEventsQuerySchema`    | `journalEventsResponseSchema`   | `400 invalid_payload`, `401 unauthorized` |
+| `GET`  | `/v1/journal/away-summary`      | `awaySummary`     | Settle the station and read the "While you were away" summary, if one waits. | none                                | `awaySummaryResponseSchema`     | `401 unauthorized`                        |
+| `POST` | `/v1/journal/away-summary/seen` | `awaySummarySeen` | Mark the waiting summary as seen, so it is shown once.                       | body `awaySummarySeenRequestSchema` | `awaySummarySeenResponseSchema` | `400 invalid_payload`, `401 unauthorized` |
 
 Query parameters, all optional and each given at most once:
 
@@ -797,7 +801,7 @@ Query parameters, all optional and each given at most once:
 The response holds up to 20 `events` (`id`, `event_type`, `importance`, `description`,
 `occurred_at`) and `next_cursor`, which is `null` on the last page.
 
-The journal route reads the stored entries and settles nothing. An entry of a change that is due
+`GET /v1/journal/events` reads the stored entries and settles nothing. An entry of a change that is due
 but not yet settled appears once the station is settled: by its wake event, or by the next read
 of `GET /v1/station` or command, with the change's own `occurred_at`. A completed construction has
 the event type `station.building.construction.completed.v1`. A completed upgrade keeps the event
@@ -831,6 +835,50 @@ back within the 30 minutes writes no new warning.
 
 The `info` entries read, for example, `Factories are no longer slowed down. It slowed down 3 times
 since the first warning.`
+
+### "While you were away" Summary
+
+Roadmap item `P8-02`. A summary waits for the player after an absence: the authentication step
+(section 1, step 2) treats a request that comes more than `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` (1800
+by default) after the player's stored last connection as a return, and records that last connection
+as `players.away_since`. While a summary waits, a further return keeps the earlier start, so one
+summary covers both absences. A first connection is no return. A tab left open keeps the last
+connection fresh with its requests, so it gets no summary.
+
+`GET /v1/journal/away-summary` answers `{ "summary": null }` when no summary waits. Otherwise it
+settles the player's station up to the clock's time, as `GET /v1/station` does, so the entries of
+changes that came due during the absence are written, and answers `{ "summary": { ... } }` with:
+
+- `since`: the last connection before the absence; `until`: the clock's time of the read. The
+  journal entries counted are those dated after `since` and at or before `until`.
+- `entry_count`: the number of those entries, of every type.
+- `resources_mined`: `{ resource_key, amount }` per resource, the cargo of the mining rigs that came
+  home (`station.mining.rig.returned.v1`).
+- `buildings_completed`: `{ building_type, level }` per building type, the highest level a
+  construction (level 1) or an upgrade reached.
+- `factory_batches`: `{ blueprint_id, batches, cycles }` per blueprint, the batches that finished
+  and their cycles in all. Production outside a batch writes no entry, so it is not counted.
+- `hub_trips`: `arrivals`, the freighters that reached a hub; `proceeds_credits`, the sale proceeds
+  those arrivals moved to the wallet; `goods_received`, the goods bought that came home.
+- `deliveries`: `meetings`, the freighters that met the Aldrin Cycler; `reward_credits`, the
+  contract rewards those meetings moved to the wallet; `goods_delivered`, the goods of those trips,
+  from the entries of their commits, whenever the commit was.
+- `warnings`: `count`, the `warning` entries, and `latest`, the newest five
+  (`AWAY_SUMMARY_WARNING_LIMIT`), newest first, in the shape of a journal event.
+- `contracts`: each contract the player delivered to whose week closed after `since` and at or
+  before `until`, read from the contract rows, since a contract's close writes no journal entry:
+  `contract_id`, `hub_id`, `resource_id`, `closed_at`, `demand_units`, `committed_units`, `filled`,
+  `reward_per_unit_credits`, `own_units`, `own_reward_credits` (`own_units` times the reward per
+  unit), `rank` and `total_contributors`.
+
+Every list is sorted by its key (contracts by close, then hub and resource), and an empty list
+means nothing of that kind. Reading changes nothing: the summary waits until it is marked seen.
+
+`POST /v1/journal/away-summary/seen` with `{ "since": "<the summary's since>" }` clears the waiting
+summary and answers `{ "cleared": true }`. When no summary waits, or the waiting one has another
+`since` (the player left and came back again after the summary was read), it changes nothing and
+answers `{ "cleared": false }`. Sending it twice is harmless, so the route reads no
+`Idempotency-Key`. A `since` that is not an ISO date-time answers `400 invalid_payload`.
 
 ## 1.7 Catalog
 

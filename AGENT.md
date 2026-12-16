@@ -44,7 +44,10 @@ documents that match the code matter as much as features.
   `gameconfig/new-station.json`. Every amount is a whole number of units (D3,
   [ADR-0004](docs/adr/0004-quantities-and-data-policy.md)). A journal page lists the station's
   events, and banners announce the new ones: completions, and warnings such as a factory job
-  that became blocked.
+  that became blocked. After an absence of more than 30 minutes (`AWAY_SUMMARY_MIN_ABSENCE_SECONDS`), the shell shows a "While you were
+  away" dialog once, which adds up the journal of the absence (resources mined, buildings
+  finished, batches, freighter trips, warnings) and the results of the contracts the player
+  delivered to that closed meanwhile (`P8-02`).
 - **Storage capacity.** The storage building's level gives the station a capacity, and every unit
   takes its volume ([ADR-0007](docs/adr/0007-station-constraints.md), section 8). While the
   inventory takes more room than the capacity, no rig can be launched (`409 storage_full`) and the

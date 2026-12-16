@@ -128,6 +128,7 @@ graph TD
     W --> I[JournalNotificationsProvider]
     I --> J[StationLayout]
     J --> O[CatalogProvider]
+    O --> AW[AwaySummaryDialog]
     O --> K["/station/* -> StationPage"]
     O --> L["/journal -> JournalPage"]
     O --> M["/map -> MapPage"]
@@ -215,6 +216,16 @@ query parameter.
 - Real refresh button that reloads the station snapshot, then the map snapshot, and updates the
   shell timestamp on success
 - Shell-wide completion banner overlay for newly detected journal events
+- The "While you were away" dialog (`components/station/AwaySummaryDialog.tsx`, roadmap item
+  `P8-02`). It sits inside `CatalogProvider`, next to the page, and on mount reads
+  `GET /v1/journal/away-summary`. When a summary waits, it marks it seen at once
+  (`POST /v1/journal/away-summary/seen`), so it is shown once per return even if the page is
+  reloaded, and shows a modal dialog with the time away, the number of journal entries, one section
+  per kind (mining, construction, production, hub trips, deliveries, contracts closed, warnings,
+  from `awaySummarySections` of `awaySummaryModel.ts`, in the catalog's names) and a link to the
+  journal. An absence that left no journal entry and no closed contract shows nothing, and a failed
+  request shows nothing either. The completion banners seed their anchor with the newest entry when
+  the shell mounts, so the entries of the absence appear in the dialog and not as banners
 - The station status bar (`StationStatusBar`, section 10)
 - Disconnect behavior and route return to `/login`
 
@@ -291,7 +302,8 @@ What this feature owns:
 
 Files:
 
-- `api.ts`: journal HTTP call, through `callRoute` (section 7.4)
+- `api.ts`: journal HTTP calls, through `callRoute` (section 7.4): a page of the journal, and the
+  read and seen mark of the "While you were away" summary (section 6.6)
 - `journalMapping.ts`: maps the parsed journal page body to the view models of `types/app.ts`
 - `journalNotificationsContext.ts`: context object and value type for completion banners
 - `JournalNotificationsProvider.tsx`: detects new journal events after each shell refresh and
