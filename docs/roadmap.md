@@ -4531,8 +4531,9 @@ owner confirmed (D32, point 4).
   delivery trips too (`freighterTripSchema`, told apart by `destination`), because each one takes a
   freighter, and the market page's trip list shows them with the Aldrin Cycler as destination. The
   return of a delivery trip writes an `important` journal entry, like the return of a trip to a
-  hub. Tests: `routes/contract.routes.test.ts` (every acceptance case above, and two
-  deliveries that both fit committed to one contract at the same instant),
+  hub. Tests: `routes/contract.routes.test.ts` (every acceptance case above, two
+  deliveries that both fit committed to one contract at the same instant, and the lock order of
+  the commit: station, cycler, contract account),
   `routes/contracts.test.ts` (every declared response), `station/commands/delivery-trip.test.ts`,
   and the migration and table checks in `db/migrations.test.ts` and
   `infra/station.repository.delivery-trips.test.ts`.

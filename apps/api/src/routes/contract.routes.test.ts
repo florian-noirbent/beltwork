@@ -44,7 +44,12 @@ import {
   type TestDeliveryContracts,
 } from '../test/deliveryTripFixtures.js'
 import { bootstrapTestHubs } from '../test/hubFixtures.js'
-import { holdCyclerLock, holdHubLock, waitUntilBlockedBy } from '../test/rowLocks.js'
+import {
+  beginHeldTransaction,
+  holdCyclerLock,
+  holdHubLock,
+  waitUntilBlockedBy,
+} from '../test/rowLocks.js'
 import { createTestClock, type TestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { testGameConfig } from '../test/testGameConfig.js'
@@ -611,8 +616,7 @@ describe.runIf(runDbTests)('contract routes', () => {
       )
       expect(quoteTooLate.details).toEqual(tooLate.details)
 
-      // A second station that commits at the last instant of the first is accepted, as is the first
-      // station's commit at its own last instant.
+      // One millisecond earlier, at the station's last instant, the same commit is accepted.
       world.clock.set(new Date(last))
       const body = await delivered(commitDelivery(world, trader, lines))
       expect(Date.parse(body.trip.arrive_at)).toBeLessThan(WEEK.closesAt)
@@ -884,6 +888,44 @@ describe.runIf(runDbTests)('contract routes', () => {
     })
   })
 
+  describe('lock order', () => {
+    it('takes the station lock, then the cycler lock, then the contract account (ADR-0003, section 5)', async () => {
+      const world = await startWorld()
+      const trader = await joinDeliverer(world)
+      // Another transaction posts to the issuer's contract account and holds its row.
+      const heldAccount = await beginHeldTransaction()
+      let commit: Promise<LightMyRequestResponse> | undefined
+      try {
+        await heldAccount.query(
+          `select id from accounts where kind = 'contract' and hub_id = $1 for no key update`,
+          [HUB_ID],
+        )
+        commit = commitDelivery(world, trader, [deliver(world.contracts.marsContractId, 1)])
+        await waitUntilBlockedBy(heldAccount.pid)
+
+        // The commit waits for the account, its last lock, and holds the two before it.
+        for (const [table, id] of [
+          ['stations', trader.stationId],
+          ['contract_weeks', world.contracts.contractWeekId],
+        ] as const) {
+          await expect(
+            pool.query(`select id from ${table} where id = $1 for no key update nowait`, [id]),
+            table,
+          ).rejects.toMatchObject({ code: '55P03' })
+        }
+        // It has written no progress yet that another transaction could see.
+        const [contract] = await db
+          .select({ committed: contracts.committedUnits })
+          .from(contracts)
+          .where(eq(contracts.id, world.contracts.marsContractId))
+        expect(contract?.committed).toBe(0)
+      } finally {
+        await heldAccount.commit()
+      }
+      await delivered(commit)
+    })
+  })
+
   describe('reads', () => {
     it('gives the current week with its path, the station facts and each contract with its predecessor', async () => {
       const world = await startWorld()
@@ -983,6 +1025,12 @@ describe.runIf(runDbTests)('contract routes', () => {
       // A partly filled contract is followed by a better paid one (ADR-0011, section 5).
       expect(mars?.previous).toEqual({ reward_per_unit_credits: 3_000, demand_units: 800 })
       expect(mars?.reward_per_unit_credits).toBeGreaterThan(3_000)
+      // ... within one weekly step and the template's price range (0.5 to 2 times the base value).
+      const { priceRange, controller } = templateOf('ares_depot')
+      expect(mars?.reward_per_unit_credits).toBeLessThanOrEqual(
+        Math.min(priceRange.maxCredits, Math.floor((3_000 * controller.maxStepPermille) / 1000)),
+      )
+      expect(priceRange).toEqual({ minCredits: 1_500, maxCredits: 6_000 })
       expect(mars?.committed_units).toBe(0)
     })
   })
