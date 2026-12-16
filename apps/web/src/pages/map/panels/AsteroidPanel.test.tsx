@@ -1,12 +1,12 @@
 import { apiRoutes } from '@beltwork/contracts'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { StationContext } from '../../../features/station/stationContext'
 import { buildStationContextValue } from '../../../test/fixtures/stationContext'
 import { ApiRequestError } from '../../../api/errors'
 import { AsteroidPanel } from './AsteroidPanel'
 import { CatalogTestProvider } from '../../../test/fixtures/CatalogTestProvider'
-import type { MapAsteroid } from '../../../types/app'
+import type { ActiveMiningOperationRow, MapAsteroid } from '../../../types/app'
 
 const scanAsteroidMock = vi.fn<(asteroidId: string) => Promise<void>>(async () => {})
 
@@ -171,6 +171,7 @@ describe('AsteroidPanel', () => {
         estimatedAsteroidRemainingUnits: 500,
         asteroidRemainingUnitsAtLaunch: 500,
         miningRateUnitsPerMin: 60,
+        travelMs: 300_000,
       },
       {
         id: 'bbbbbbb2-0000-0000-0000-000000000002',
@@ -185,6 +186,7 @@ describe('AsteroidPanel', () => {
         estimatedAsteroidRemainingUnits: 400,
         asteroidRemainingUnitsAtLaunch: null,
         miningRateUnitsPerMin: 60,
+        travelMs: 300_000,
       },
     ]
     state.uiNowMs = Date.parse('2026-03-11T12:00:30.000Z')
@@ -365,6 +367,137 @@ describe('AsteroidPanel', () => {
 
       expect(
         screen.getByText('Mining rate of a rig sent now: n/a (no built mining docks)'),
+      ).toBeInTheDocument()
+    })
+  })
+
+  describe('trip preview and launch readiness', () => {
+    const rich: MapAsteroid = {
+      id: 'ast-t',
+      // 1 500 map units from the station: 5 minutes each way at 300 per minute.
+      x: 900,
+      y: 1200,
+      isScanned: true,
+      inScanRange: true,
+      name: 'Rich',
+      yieldMultiplier: 1,
+      composition: { metals: 0.7, conductors: 0.2, water: 0.1 },
+      scannedRemainingUnits: 5000,
+    }
+
+    function renderTrip(
+      asteroid: MapAsteroid,
+      overrides: Parameters<typeof buildStationContextValue>[0] = {},
+    ) {
+      const state = buildStationContextValue({
+        playerStation: { id: 'station-1', x: 0, y: 0 },
+        miningRig: { cargoUnits: 120, moveSpeedUnitsPerMin: 300 },
+        docksMiningRateUnitsPerMin: 60,
+        ...overrides,
+      })
+      render(
+        <StationContext.Provider value={state}>
+          <CatalogTestProvider>
+            <AsteroidPanel asteroid={asteroid} context={{ onClose: vi.fn() }} />
+          </CatalogTestProvider>
+        </StationContext.Provider>,
+      )
+      return state
+    }
+
+    function tripSection() {
+      return within(screen.getByText('Trip of a rig sent now').parentElement!)
+    }
+
+    it('previews the haul per resource and the time of each part of the trip', () => {
+      renderTrip(rich)
+
+      const trip = tripSection()
+      expect(trip.getByText('Haul: 120 units')).toBeInTheDocument()
+      // 120 units split 70, 20 and 10 percent; `water` is "Water Ice" in the catalog fixture.
+      expect(trip.getByText('Metals').nextSibling).toHaveTextContent('84')
+      expect(trip.getByText('Conductors').nextSibling).toHaveTextContent('24')
+      expect(trip.getByText('Water Ice').nextSibling).toHaveTextContent('12')
+      expect(trip.getByText('Flight out: 5 min')).toBeInTheDocument()
+      // 120 units at 60 per minute.
+      expect(trip.getByText('Mining: 2 min')).toBeInTheDocument()
+      expect(trip.getByText('Flight home: 5 min')).toBeInTheDocument()
+      expect(trip.getByText('Round trip: 12 min')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Deploy mining rig' })).toBeEnabled()
+    })
+
+    it('takes only the units the last scan found on an asteroid with fewer than the cargo', () => {
+      renderTrip({ ...rich, scannedRemainingUnits: 30 })
+
+      expect(tripSection().getByText('Haul: 30 units')).toBeInTheDocument()
+      // 30 units at 60 per minute, between two flights of 5 minutes.
+      expect(tripSection().getByText('Round trip: 10 min 30 s')).toBeInTheDocument()
+    })
+
+    it('disables the launch at an asteroid whose last scan found no units left', () => {
+      const state = renderTrip({ ...rich, scannedRemainingUnits: 0 })
+
+      expect(tripSection().getByText('No units left at the last scan.')).toBeInTheDocument()
+      const deploy = screen.getByRole('button', { name: 'Asteroid exhausted' })
+      expect(deploy).toBeDisabled()
+      fireEvent.click(deploy)
+      expect(state.deployMiningRigToAsteroid).not.toHaveBeenCalled()
+      expect(
+        screen.getByText(
+          'Your last scan found no units left on this asteroid. Scan it again, or pick another one.',
+        ),
+      ).toBeInTheDocument()
+    })
+
+    it('disables the launch without built docks and says to build them', () => {
+      renderTrip(rich, { miningRig: null, docksMiningRateUnitsPerMin: null, miningRigCapacity: 0 })
+
+      expect(tripSection().getByText('Unavailable')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'No mining docks' })).toBeDisabled()
+      expect(
+        screen.getByText('No built mining docks. Build the Mining Docks to send rigs.'),
+      ).toBeInTheDocument()
+    })
+
+    it('disables the launch while every rig is out and says why', () => {
+      const operation: ActiveMiningOperationRow = {
+        id: 'op-out',
+        asteroidId: 'ast-other',
+        status: 'mining',
+        phaseStartedAt: '2026-03-11T12:00:00.000Z',
+        phaseFinishAt: '2026-03-11T12:10:00.000Z',
+        returnOriginProgress: null,
+        quantity: 0,
+        quantityTarget: 120,
+        cargoCapacity: 120,
+        estimatedAsteroidRemainingUnits: null,
+        asteroidRemainingUnitsAtLaunch: null,
+        miningRateUnitsPerMin: 60,
+        travelMs: 300_000,
+      }
+      renderTrip(rich, { activeMiningOperations: [operation], miningRigCapacity: 1 })
+
+      expect(screen.getByRole('button', { name: 'No rig available' })).toBeDisabled()
+      expect(
+        screen.getByText(
+          'Every rig is out. Wait for one to come home, recall one, or upgrade the docks for more rigs.',
+        ),
+      ).toBeInTheDocument()
+    })
+
+    it('names the cause when the API refuses a launch with asteroid_exhausted', async () => {
+      const state = buildStationContextValue()
+      vi.mocked(state.deployMiningRigToAsteroid).mockRejectedValueOnce(
+        new ApiRequestError(apiRoutes.mining.startOperation, 409, 'asteroid_exhausted'),
+      )
+      renderTrip(rich, { deployMiningRigToAsteroid: state.deployMiningRigToAsteroid })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Deploy mining rig' }))
+
+      expect(
+        await screen.findByText(/^Your last scan found no units left on this asteroid/, {
+          selector: '.text-amber-200',
+        }),
       ).toBeInTheDocument()
     })
   })
