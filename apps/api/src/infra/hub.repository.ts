@@ -17,8 +17,9 @@ import { accounts, hubCommodities, hubs, hubTrades } from '../db/schema.js'
 /**
  * `HubRepository` and `HubPriceHistory` over Drizzle: the tables `hubs`, `hub_commodities` and
  * `hub_trades`, and the hub's row of `accounts`. It is stateless, so one instance serves every
- * transaction. The history reads use the index `hub_trades_hub_resource_occurred_idx`
- * (`hub_id`, `resource_id`, `occurred_at`, `id`) for every row they look at.
+ * transaction. The history reads find the rows of a commodity with the index
+ * `hub_trades_hub_resource_occurred_idx` (`hub_id`, `resource_id`, `occurred_at`, `id`) and its first
+ * `retune` with the partial index `hub_trades_hub_resource_retune_idx`.
  */
 export class DrizzleHubRepository implements HubRepository<Tx>, HubPriceHistory<Tx> {
   async ensureHub(tx: Tx, hubId: string): Promise<boolean> {

@@ -19,6 +19,7 @@ const runDbTests = process.env.RUN_DB_TESTS === '1'
 const repository = new DrizzleHubRepository()
 const HUB_ID = 'ares_depot'
 const HISTORY_INDEX = 'hub_trades_hub_resource_occurred_idx'
+const RETUNE_INDEX = 'hub_trades_hub_resource_retune_idx'
 
 const PARAMETERS: StoredHubParameters = {
   targetStock: 10_000,
@@ -178,7 +179,7 @@ describe.runIf(runDbTests)('DrizzleHubRepository history reads', () => {
     ])
   })
 
-  it('serves every history read from the index on hub, resource, time and id', async () => {
+  it('serves every history read from the history index, and the first retune from the retune index', async () => {
     await clearTestDatabase()
     await seedHub(['water', 'metals'])
     await append(
@@ -204,6 +205,8 @@ describe.runIf(runDbTests)('DrizzleHubRepository history reads', () => {
 
     const reads = statements.filter(({ sql }) => sql.includes('"hub_trades"'))
     expect(reads).toHaveLength(3)
+    // The opening price of the history and of the windows looks up the first retune.
+    expect(reads.filter(({ sql }) => sql.includes(`= 'retune'`))).toHaveLength(2)
     const client = await pool.connect()
     try {
       await client.query('begin')
@@ -213,6 +216,9 @@ describe.runIf(runDbTests)('DrizzleHubRepository history reads', () => {
         const plan = await client.query<{ 'QUERY PLAN': string }>(`explain ${sql}`, params)
         const text = plan.rows.map((line) => line['QUERY PLAN']).join('\n')
         expect(text).toContain(HISTORY_INDEX)
+        if (sql.includes(`= 'retune'`)) {
+          expect(text).toContain(RETUNE_INDEX)
+        }
         expect(text).not.toMatch(/Seq Scan on hub_trades/)
       }
     } finally {
