@@ -84,6 +84,8 @@ The app uses React Context for app-wide state sharing:
 
 - `AuthSessionProvider` wraps the whole app
 - `StationProvider` wraps authenticated routes
+- `WalletProvider` wraps the authenticated shell inside `StationProvider` and holds the player's
+  balances (section 7.7)
 - `JournalNotificationsProvider` wraps the authenticated shell and reacts to refresh-driven journal updates
 - `CatalogProvider` wraps the authenticated pages inside `StationLayout`, and renders them only
   once the game catalog is loaded (section 7.5)
@@ -136,7 +138,7 @@ completion banners are driven separately by journal polling after successful ref
 `CatalogProvider` sits inside `StationLayout`, so the shell (navigation, logout, banners) shows
 at once and the catalog loads in parallel with the station; only the page waits for it.
 `WalletProvider` sits inside `StationProvider`, because it loads the balances again each time the
-station snapshots are reloaded (section 7.7).
+station's refresh revision rises (`snapshotRefreshRevision`, section 7.7).
 
 ## 6. Route Architecture and Responsibilities
 
@@ -180,7 +182,8 @@ that bids the most for the resource among those that buy it now, and the trip bu
 a sale line of it (section 7.6). The page then writes that hub to the URL (`hub`, replacing the
 history entry), so the hub and the trip being built stay when a later poll, or the player's own
 sale, moves the highest bid to another hub. When no hub buys the resource now, the first hub is
-opened and written. Choosing a hub in the list drops `sell`.
+opened and written. With a Trade Dock, the trip section of a hub that does not buy the resource
+now says so. Choosing a hub in the list drops `sell`.
 
 ### 6.5 Authenticated Shell
 
@@ -228,6 +231,9 @@ Files:
 - `stationContext.ts`: context object and `StationContextValue` type
 - `StationProvider.tsx`: context provider for station/map state
 - `useStation.ts`: context access hook
+- `tradeDock.ts`: `hasBuiltTradeDock(buildings)`, whether the station has a Trade Dock at level 1
+  or more, which it needs to trade (decision D22); the storage panel shows its "Sell" shortcut
+  only then (section 11.2)
 - `iconPaths.ts`: icon path conventions: the folder of each icon family under
   `/assets/icons` (`getIconPath(family, iconId)`), the fallback icon of each family, and the
   asteroid and station icons, which are not in the catalog
@@ -673,7 +679,8 @@ Market screen responsibilities (`pages/MarketPage.tsx` and `pages/market/`):
   (`useNowMs`) and the prices the commit fixed
 - With `?sell=<resourceId>` it opens the hub of `hubForSale`, writes it to the URL (section 6.4)
   and gives `HubMarket` the resource, whose trip builder then starts with a sale line of it
-  (section 7.6)
+  (section 7.6). The line's quantity comes from the inventory, so the page shows its loading state
+  until the first station snapshot has answered (or failed)
 - After a commit it refreshes the feed, the station snapshot, whose inventory the trip changed,
   and the shell's wallet (`useWallet().refresh`)
 

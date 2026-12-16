@@ -4713,7 +4713,7 @@ the harness also reports how fast the money supply grows.
   says so, and a direct load of the address waits for the station's inventory, which fills the
   line. Following D22 and the API, the link shows only
   with a built Trade Dock (`features/station/tradeDock.ts`). Guests see all of it like any player.
-  No construction panel shows credits (D8). `docs/web_architecture.md` (sections 3, 5, 6.4, 6.5,
+  No construction panel shows credits (D8). `docs/web_architecture.md` (sections 3, 4.3, 5, 6.4, 6.5, 7.2,
   7.6, 7.7, 9.2, 9.6, 10, 11.2, 14 and 15), `docs/route.md`, `docs/architecture.md` and `AGENT.md`
   describe it.
 - **Depends on:** P6-05. **Lane:** A.
