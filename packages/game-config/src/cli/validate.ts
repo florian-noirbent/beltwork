@@ -29,6 +29,7 @@ async function main(): Promise<void> {
       `${catalog.asteroidTemplatesById.size} asteroid templates`,
       `${catalog.hubsById.size} hubs`,
       `${contractTemplateCount(catalog)} contract templates`,
+      `${catalog.config.objectives.objectives.length} objectives`,
     ].join(', ')
     process.stdout.write(`Game config is valid (${dir}): ${counts}.\n`)
   } catch (error) {

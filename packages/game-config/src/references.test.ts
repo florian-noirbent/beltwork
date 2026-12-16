@@ -31,6 +31,10 @@ import {
   hubDistanceLeavesRoom,
   hubPositionsInsideWorld,
   MAX_HUB_EXCLUSION_SHARE,
+  objectiveGoalsReachable,
+  objectiveReferencesExist,
+  objectivesFollowPrerequisites,
+  objectivesStayBelowContractGate,
   REFERENCE_RULES,
   scanRangeGrows,
   statIncreaseCostsArePaid,
@@ -1340,6 +1344,221 @@ describe(freighterOutrunsCycler.name, () => {
       }),
     ).toEqual([
       'buildings.json at buildings[8].operational_rules.freighter.move_speed_units_per_min: 300 units per minute is not faster than the fastest cycler, 308.6577 units per minute on the map of map.json, so a freighter could never meet it',
+    ])
+  })
+})
+
+/** Path of the goal of the objective at `index` of `objectives.json`. */
+const goalAt = (index: number) => ['objectives', 'objectives', index, 'goal'] as const
+
+describe(objectiveReferencesExist.name, () => {
+  it('reports a building that is not defined', () => {
+    expect(
+      issuesAfter(objectiveReferencesExist, (config) =>
+        setAt(config, [...goalAt(1), 'building_id'], 'shipyard'),
+      ),
+    ).toEqual([
+      `objectives.json at objectives[1].goal.building_id: unknown building "shipyard" (not defined in buildings.json; known: ${KNOWN_BUILDINGS})`,
+    ])
+  })
+
+  it('reports an upgrade of a building that is not defined', () => {
+    expect(
+      issuesAfter(objectiveReferencesExist, (config) =>
+        setAt(config, [...goalAt(5), 'building_id'], 'shipyard'),
+      ),
+    ).toEqual([
+      `objectives.json at objectives[5].goal.building_id: unknown building "shipyard" (not defined in buildings.json; known: ${KNOWN_BUILDINGS})`,
+    ])
+  })
+
+  it('reports a blueprint that is not defined', () => {
+    expect(
+      issuesAfter(objectiveReferencesExist, (config) =>
+        setAt(config, [...goalAt(4), 'blueprint_id'], 'refine_gold'),
+      ),
+    ).toEqual([
+      'objectives.json at objectives[4].goal.blueprint_id: unknown blueprint "refine_gold" (not defined in blueprints.json; known: assemble_emergency_coolant_pack, assemble_rig_kits, assemble_station_parts, refine_coolant_cells, refine_metal_plates, refine_polymer_parts, refine_wire_spools)',
+    ])
+  })
+})
+
+describe(objectiveGoalsReachable.name, () => {
+  it('reports a building to build that the station starts with', () => {
+    expect(
+      issuesAfter(objectiveGoalsReachable, (config) =>
+        setAt(config, [...goalAt(1), 'building_id'], 'mining_docks'),
+      ),
+    ).toEqual([
+      'objectives.json at objectives[1].goal.building_id: "mining_docks" is a startup building of new-station.json: a station starts with it and never constructs it, so the objective could never be done',
+    ])
+  })
+
+  it('accepts an upgrade of a startup building', () => {
+    expect(
+      issuesAfter(objectiveGoalsReachable, (config) =>
+        setAt(config, goalAt(5), {
+          kind: 'building_upgraded',
+          building_id: 'mining_docks',
+          level: 2,
+        }),
+      ),
+    ).toEqual([])
+  })
+
+  it('reports an upgrade above the max level of its building', () => {
+    expect(
+      issuesAfter(objectiveGoalsReachable, (config) =>
+        setAt(config, goalAt(5), {
+          kind: 'building_upgraded',
+          building_id: 'scanner_survey',
+          level: 9,
+        }),
+      ),
+    ).toEqual([
+      'objectives.json at objectives[5].goal.level: level 9 is above the max_level of "scanner_survey", 8, so the objective could never be done',
+    ])
+  })
+
+  it('bounds an upgrade of any building by the highest max level', () => {
+    expect(
+      issuesAfter(objectiveGoalsReachable, (config) => setAt(config, [...goalAt(5), 'level'], 12)),
+    ).toEqual([])
+    expect(
+      issuesAfter(objectiveGoalsReachable, (config) => setAt(config, [...goalAt(5), 'level'], 13)),
+    ).toEqual([
+      'objectives.json at objectives[5].goal.level: level 13 is above the highest max_level of buildings.json, 12, so the objective could never be done',
+    ])
+  })
+
+  it('leaves an unknown building to objective-references-exist', () => {
+    expect(
+      issuesAfter(objectiveGoalsReachable, (config) =>
+        setAt(config, goalAt(5), { kind: 'building_upgraded', building_id: 'shipyard', level: 99 }),
+      ),
+    ).toEqual([])
+  })
+})
+
+describe(objectivesFollowPrerequisites.name, () => {
+  /** The real objectives without the one at `index`. */
+  const without = (config: GameConfig, index: number) =>
+    config.objectives.objectives.splice(index, 1)
+
+  it('reports a building whose prerequisites come later in the list', () => {
+    expect(issuesAfter(objectivesFollowPrerequisites, (config) => without(config, 2))).toEqual([
+      'objectives.json at objectives[2].goal: needs "radiators" at level 1, which neither a startup building of new-station.json nor an earlier objective provides',
+    ])
+  })
+
+  it('reports a batch before its factory, and a sale before the Trade Dock', () => {
+    expect(
+      issuesAfter(objectivesFollowPrerequisites, (config) => {
+        without(config, 6)
+        without(config, 3)
+      }),
+    ).toEqual([
+      'objectives.json at objectives[3].goal: needs "refinery" at level 1, which neither a startup building of new-station.json nor an earlier objective provides',
+      'objectives.json at objectives[5].goal: needs "trade_dock" at level 1, which neither a startup building of new-station.json nor an earlier objective provides',
+    ])
+  })
+
+  it('reports a blueprint whose unlock level no earlier objective reaches', () => {
+    expect(
+      issuesAfter(objectivesFollowPrerequisites, (config) =>
+        setAt(config, ['blueprints', 'blueprints', 0, 'unlock_prereqs', 'building_level_min'], 2),
+      ),
+    ).toEqual([
+      'objectives.json at objectives[4].goal: needs "refinery" at level 2, which neither a startup building of new-station.json nor an earlier objective provides',
+    ])
+  })
+
+  it('counts the level an earlier upgrade of a named building reaches', () => {
+    expect(
+      issuesAfter(objectivesFollowPrerequisites, (config) => {
+        setAt(config, ['blueprints', 'blueprints', 0, 'unlock_prereqs', 'building_level_min'], 2)
+        setAt(config, goalAt(4), { kind: 'building_upgraded', building_id: 'refinery', level: 2 })
+        setAt(config, goalAt(5), {
+          kind: 'factory_batch_finished',
+          blueprint_id: 'refine_metal_plates',
+        })
+      }),
+    ).toEqual([])
+  })
+
+  it('reports an upgrade of a building that is not built yet', () => {
+    expect(
+      issuesAfter(objectivesFollowPrerequisites, (config) =>
+        setAt(config, goalAt(0), { kind: 'building_upgraded', building_id: 'refinery', level: 2 }),
+      ),
+    ).toEqual([
+      'objectives.json at objectives[0].goal: needs "refinery" at level 1, which neither a startup building of new-station.json nor an earlier objective provides',
+    ])
+  })
+
+  it('reports a rig when no startup building docks one', () => {
+    expect(
+      issuesAfter(objectivesFollowPrerequisites, (config) =>
+        config.newStation.startup_buildings.splice(3, 1),
+      ),
+    ).toEqual([
+      'objectives.json at objectives[0].goal: needs "mining_docks" at level 1, which neither a startup building of new-station.json nor an earlier objective provides',
+    ])
+  })
+})
+
+describe(objectivesStayBelowContractGate.name, () => {
+  it('accepts an upgrade of the Trade Dock below the gate', () => {
+    expect(
+      issuesAfter(objectivesStayBelowContractGate, (config) =>
+        setAt(config, goalAt(5), {
+          kind: 'building_upgraded',
+          building_id: 'trade_dock',
+          level: 4,
+        }),
+      ),
+    ).toEqual([])
+  })
+
+  it('reports an upgrade of the Trade Dock to the gate', () => {
+    expect(
+      issuesAfter(objectivesStayBelowContractGate, (config) =>
+        setAt(config, goalAt(5), {
+          kind: 'building_upgraded',
+          building_id: 'trade_dock',
+          level: 5,
+        }),
+      ),
+    ).toEqual([
+      'objectives.json at objectives[5].goal.level: level 5 is at least the contract gate, min_trade_dock_level 5 of contracts.json, and the Trade Dock can complete this goal: the first session must not lead to a contract (decision D30)',
+    ])
+  })
+
+  it('reports an upgrade of any building to the gate, which the Trade Dock can complete', () => {
+    expect(
+      issuesAfter(objectivesStayBelowContractGate, (config) =>
+        setAt(config, [...goalAt(5), 'level'], 6),
+      ),
+    ).toEqual([
+      'objectives.json at objectives[5].goal.level: level 6 is at least the contract gate, min_trade_dock_level 5 of contracts.json, and the Trade Dock can complete this goal: the first session must not lead to a contract (decision D30)',
+    ])
+  })
+
+  it('accepts an upgrade of another building at or above the gate', () => {
+    expect(
+      issuesAfter(objectivesStayBelowContractGate, (config) =>
+        setAt(config, goalAt(5), { kind: 'building_upgraded', building_id: 'refinery', level: 5 }),
+      ),
+    ).toEqual([])
+  })
+
+  it('follows the gate of contracts.json', () => {
+    expect(
+      issuesAfter(objectivesStayBelowContractGate, (config) =>
+        setAt(config, ['contracts', 'min_trade_dock_level'], 3),
+      ),
+    ).toEqual([
+      'objectives.json at objectives[8].goal.level: level 3 is at least the contract gate, min_trade_dock_level 3 of contracts.json, and the Trade Dock can complete this goal: the first session must not lead to a contract (decision D30)',
     ])
   })
 })

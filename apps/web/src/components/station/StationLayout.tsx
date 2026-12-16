@@ -11,6 +11,7 @@ import { journalEventTypeLabel } from '../../features/journal/journalEventTypes'
 import { useJournalNotifications } from '../../features/journal/useJournalNotifications'
 import { useStation } from '../../features/station/useStation'
 import { stationSectionTitleClassName, stationButtonClassName } from '../../pages/styles'
+import { FirstSessionObjectives } from './FirstSessionObjectives'
 import { StationStatusBar } from './StationStatusBar'
 import { WalletBalance } from './WalletBalance'
 
@@ -59,7 +60,7 @@ export function StationLayout({ children }: StationLayoutProps) {
       ) : null}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-slate-300/20 bg-slate-950/90 p-4 shadow-2xl backdrop-blur-md transition-transform lg:translate-x-0 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}
+        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col overflow-y-auto border-r border-slate-300/20 bg-slate-950/90 p-4 shadow-2xl backdrop-blur-md transition-transform lg:translate-x-0 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}
       >
         <div className="pt-4">
           <section aria-label="Station status" className={`grid gap-2 p-4`}>
@@ -139,6 +140,8 @@ export function StationLayout({ children }: StationLayoutProps) {
             Account settings
           </NavLink>
         </nav>
+
+        <FirstSessionObjectives />
 
         <div className="mt-auto flex gap-2">
           <button

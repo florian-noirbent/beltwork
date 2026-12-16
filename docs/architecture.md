@@ -78,7 +78,7 @@ build served by nginx.
 
 ### 3.1 Authenticated Shell and Routes
 
-Authenticated routes are mounted under one shell (`StationLayout` + `StationProvider` + `WalletProvider` + journal notification provider). The shell header shows the player's credits and credits in transit (`P7-05`). Inside the shell, `CatalogProvider` loads the game catalog (`GET /v1/catalog`) and renders the page only once it is ready, with a retry when the request fails:
+Authenticated routes are mounted under one shell (`StationLayout` + `StationProvider` + `WalletProvider` + journal notification provider). The shell header shows the player's credits and credits in transit (`P7-05`), and its sidebar the objectives of the guided first session (`P8-01`, section 4.20). Inside the shell, `CatalogProvider` loads the game catalog (`GET /v1/catalog`) and renders the page only once it is ready, with a retry when the request fails:
 
 - `/station`: station canvas home
 - `/journal`: player journal history
@@ -277,6 +277,10 @@ Contracts:
 Leaderboard:
 
 - `GET /v1/leaderboard`
+
+First session objectives:
+
+- `GET /v1/objectives`
 
 Health:
 
@@ -2206,6 +2210,39 @@ the input; `application/leaderboard/*.test.ts` the cache, the valuation and the 
 `routes/leaderboard.routes.test.ts` a fixed data set on Postgres (accounts, inventory, trips in
 every phase, buildings, a tie and a player without accounts), the cache time and that the read
 settles no station.
+
+### 4.20 Guided First Session
+
+Roadmap item `P8-01`. The objectives of the first session are config (`gameconfig/objectives.json`,
+`objectivesConfigSchema` of `@beltwork/game-config`), and an objective is done once the player's
+journal holds an entry that its goal names. Nothing records progress apart from the journal, and
+nothing in the game waits for an objective. The list leads to station upgrades, with a sale at a
+hub as the way to turn a surplus into credits; no goal kind refers to a contract (decision D30).
+
+| Layer       | Where                                                                  | What                                                                                                                                                                                                                          |
+| ----------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Game config | `packages/game-config/src/schemas/objectives.ts`                       | The goal kinds, the text check against contract words (`CONTRACT_TERMS`), and four reference rules: references exist, goals are reachable, the list follows the prerequisites, and no upgrade goal reaches the contract gate. |
+| Port        | `application/ports/objective-journal.ts`                               | `JournalEntryMatch` (an event type, metadata values that must be equal, metadata numbers with a lower bound) and `ObjectiveJournalReader` (`firstMatchedAt`).                                                                 |
+| Application | `application/objectives/objective-progress.ts`                         | `journalEntryMatchOfGoal`, the journal entry of each goal kind, and `readObjectiveProgress`, the response.                                                                                                                    |
+| Adapter     | `infra/objective-journal.ts`                                           | `DrizzleObjectiveJournal`: one statement, the player's row with one scalar subquery per objective, the `min` of the `occurred_at` of the matching rows of `player_journal_entries`.                                           |
+| Services    | `services/objectives.service.ts`                                       | `getObjectivesForPlayer`: the adapter and the objectives of the catalog.                                                                                                                                                      |
+| HTTP        | `routes/objectives.routes.ts`                                          | `GET /v1/objectives` (`docs/route.md`, section 1.13).                                                                                                                                                                         |
+| Web         | `features/objectives`, `components/station/FirstSessionObjectives.tsx` | The shell's list (`docs/web_architecture.md`, sections 7.10 and 10).                                                                                                                                                          |
+
+**No settle.** The route reads the journal as written, takes no lock and writes nothing. The entry
+of an objective is written by the settle that applies its change, so an objective is done from the
+next settle after that instant; the web client loads the list after the first station snapshot
+and again after every refresh of the station snapshots, and each of them settles the station.
+
+**Tests.** `packages/game-config/src/schemas/objectives.test.ts` checks the real list (radiators
+before the refinery, and no objective that refers to a contract or a delivery) and the schema, and
+`references.test.ts` the four rules; `application/objectives/objective-progress.test.ts` the match
+of each goal kind and the response; `infra/objective-journal.test.ts` the matches on Postgres
+against rows written with the settle's own journal records (the earliest entry, a level reached
+later, a purchase-only trip and a contract reward that are not sales, another player's entries,
+a value that is not a number); `routes/objectives.routes.test.ts` a construction that completes an
+objective through the route and the settle; `routes/contracts.test.ts` the body against the
+contract.
 
 ## 5. Persistence and Data Ownership
 

@@ -1,6 +1,5 @@
 import type { StationSnapshotResponse } from '@beltwork/contracts'
 import { STATION_CONDITION_HOLD_MS } from '@beltwork/domain'
-import { parseGameCatalog } from '@beltwork/game-config'
 import { and, eq } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { describe, expect, it } from 'vitest'
@@ -17,7 +16,7 @@ import {
   placeBuilding,
 } from '../test/stationFixtures.js'
 import { createTestClock } from '../test/testClock.js'
-import { testGameCatalog } from '../test/testGameConfig.js'
+import { parseTestGameCatalog, testGameCatalog } from '../test/testGameConfig.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
 import { apiGameConfigFromCatalog } from '../game-config.js'
@@ -150,7 +149,7 @@ describe('power and water on a mining launch', () => {
       await clearTestDatabase()
       const config = testGameCatalog.config
       const unchecked = apiGameConfigFromCatalog(
-        parseGameCatalog({
+        parseTestGameCatalog({
           ...config,
           buildings: {
             ...config.buildings,

@@ -1427,6 +1427,25 @@ filled in part. `409 cycler_out_of_reach` (`cyclerOutOfReachErrorSchema`) has on
 `message`, `last_delivery_at`, the station's last instant for a delivery this week (or `null`),
 and `closes_at`.
 
+## 1.13 First Session Objectives
+
+Contracts: `apiRoutes.objective` (`packages/contracts/src/objectives.ts`).
+
+| Method | Path             | Contract         | Purpose                                                                 | Input schemas | 200 body                   | Errors             |
+| ------ | ---------------- | ---------------- | ----------------------------------------------------------------------- | ------------- | -------------------------- | ------------------ |
+| `GET`  | `/v1/objectives` | `listObjectives` | The objectives of the guided first session, with the caller's progress. | none          | `objectivesResponseSchema` | `401 unauthorized` |
+
+The response holds `objectives`: every objective of `gameconfig/objectives.json`, in the order of
+the file (roadmap item `P8-01`), each with its `id`, `title` and `hint` from the config, and
+`completed_at`, the instant of the earliest entry of the caller's journal that completes it, or
+`null` while there is none. The goal of each objective names one journal event type and the
+metadata of the entry (`gameconfig/README.md`, `objectives.json`), so an objective done out of the
+order of the list is done too, and stays done. No goal matches a contract entry (decision D30).
+
+The route reads the journal as written in one statement: it settles no station, takes no lock and
+writes nothing. An objective is done once the settle that writes its entry has run, which the web
+client's next refresh of the station snapshot triggers.
+
 ## 2. Frontend Route Contract (Implemented)
 
 | Path           | Auth Required | Purpose                                                                                                                                                                                                             |

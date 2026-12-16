@@ -7,6 +7,7 @@ import { journalRoutes } from './journal.js'
 import { leaderboardRoutes } from './leaderboard.js'
 import { mapRoutes } from './map.js'
 import { miningRoutes } from './mining.js'
+import { objectiveRoutes } from './objectives.js'
 import { productionRoutes } from './production.js'
 import type { RouteContract } from './route.js'
 import { stationRoutes } from './station.js'
@@ -31,6 +32,7 @@ export const apiRoutes = {
   trade: tradeRoutes,
   contract: contractRoutes,
   leaderboard: leaderboardRoutes,
+  objective: objectiveRoutes,
 } as const satisfies Record<string, Record<string, RouteContract>>
 
 /** Name of a route in `apiRoutes`, as `<area>.<route>`, for example `station.getStation`. */
