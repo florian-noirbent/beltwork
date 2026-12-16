@@ -240,35 +240,56 @@ describe('DrizzleStationRepository with delivery trips', () => {
       const refused = [
         [
           'both destinations',
+          'trade_trips_destination_chk',
           trip('hub_id, contract_week_id, meet_x, meet_y', `'${hubId}', '${week}', 1, 1`),
         ],
-        ['no destination', trip('meet_x, meet_y', '1, 1')],
+        ['no destination', 'trade_trips_destination_chk', trip('meet_x, meet_y', '1, 1')],
         [
           'no destination and no meeting point',
+          'trade_trips_destination_chk',
           `insert into trade_trips (station_id, phase, launched_at, arrive_at, return_at) values ('${STATION_ID}', 'outbound', now(), now(), now())`,
         ],
-        ['a contract week without a meeting point', trip('contract_week_id', `'${week}'`)],
-        ['half a meeting point', trip('contract_week_id, meet_x', `'${week}', 1`)],
-        ['a meeting point on a trip to a hub', trip('hub_id, meet_x, meet_y', `'${hubId}', 1, 1`)],
+        [
+          'a contract week without a meeting point',
+          'trade_trips_meeting_point_chk',
+          trip('contract_week_id', `'${week}'`),
+        ],
+        [
+          'half a meeting point',
+          'trade_trips_meeting_point_chk',
+          trip('contract_week_id, meet_x', `'${week}', 1`),
+        ],
+        [
+          'a meeting point on a trip to a hub',
+          'trade_trips_meeting_point_chk',
+          trip('hub_id, meet_x, meet_y', `'${hubId}', 1, 1`),
+        ],
         [
           'a delivery that returns before it meets the cycler',
+          'trade_trips_legs_chk',
           `update trade_trips set return_at = arrive_at - interval '1 millisecond' where id = '${tripId}'`,
         ],
         [
           'a delivery line without a contract',
+          'trade_trip_lines_contract_chk',
           `update trade_trip_lines set contract_id = null where trip_id = '${tripId}'`,
         ],
         [
           'a sale line with a contract',
+          'trade_trip_lines_contract_chk',
           `update trade_trip_lines set side = 'sale' where trip_id = '${tripId}'`,
         ],
         [
           'a delivery line with a commission',
+          'trade_trip_lines_purchase_commission_chk',
           `update trade_trip_lines set commission_credits = 1 where trip_id = '${tripId}'`,
         ],
       ] as const
-      for (const [name, statement] of refused) {
-        await expect(db.execute(sql.raw(statement)), name).rejects.toThrow()
+      // Each row is refused by the check it breaks, not by another one.
+      for (const [name, constraint, statement] of refused) {
+        await expect(db.execute(sql.raw(statement)), name).rejects.toMatchObject({
+          cause: { constraint },
+        })
       }
 
       // The two legs of a delivery trip may differ.
