@@ -151,6 +151,34 @@ describe('launchMiningOperation', () => {
     })
   })
 
+  it('refuses an asteroid the player has never scanned, after the rig and existence checks', () => {
+    const unscanned = { ...launchInput, estimatedAsteroidRemainingUnits: null }
+    expect(launchMiningOperation(unscanned)).toEqual({
+      ok: false,
+      refusal: { code: 'scan_required' },
+    })
+    expect(launchMiningOperation({ ...unscanned, rigSlots: 0 })).toEqual({
+      ok: false,
+      refusal: { code: 'no_available_mining_rig' },
+    })
+    expect(launchMiningOperation({ ...unscanned, asteroid: null })).toEqual({
+      ok: false,
+      refusal: { code: 'asteroid_not_found' },
+    })
+    // Before the exhaustion and station checks: an unscanned asteroid shows the player nothing.
+    expect(
+      launchMiningOperation({
+        ...unscanned,
+        asteroid: { ...launchInput.asteroid!, remainingUnits: 0, isDepleted: true },
+        stationOverCapacity: true,
+      }),
+    ).toEqual({ ok: false, refusal: { code: 'scan_required' } })
+    // A scan that saw 0 units still counts: the launch is then decided on the asteroid's units.
+    expect(launchMiningOperation({ ...launchInput, estimatedAsteroidRemainingUnits: 0 }).ok).toBe(
+      true,
+    )
+  })
+
   it.each([
     ['a depleted asteroid', { remainingUnits: 50, isDepleted: true }],
     ['an asteroid with no units left', { remainingUnits: 0, isDepleted: false }],
