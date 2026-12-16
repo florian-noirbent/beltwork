@@ -5,7 +5,11 @@ import type {
   StationSnapshotResponse,
 } from '@beltwork/contracts'
 import { eq } from 'drizzle-orm'
+import { toQuantity, type DeliveryTrip, type StationJournalEntry } from '@beltwork/domain'
 import { describe, expect, it } from 'vitest'
+import { deliveryTripCommittedJournalRecord } from '../application/contract/delivery-journal.js'
+import type { StationJournalRecord } from '../application/ports/station-journal.js'
+import { toStationJournalRecord } from '../application/station-journal-records.js'
 import { db } from '../db/client.js'
 import { contractContributions, playerJournalEntries, players, stations } from '../db/schema.js'
 import {
@@ -24,6 +28,7 @@ import {
   testConstruction,
 } from '../test/stationFixtures.js'
 import { createTestClock } from '../test/testClock.js'
+import { testGameCatalog } from '../test/testGameConfig.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { buildTestServer, buildTestServerWithServices } from '../test/testServer.js'
 
@@ -354,6 +359,118 @@ describe.runIf(runDbTests)('the "While you were away" summary (P8-02)', () => {
       entry_count: 1,
       resources_mined: resources({ iron_ore: 555 }),
       contracts: [],
+    })
+  })
+
+  it('reads the metadata that the journal writers store', async () => {
+    await clearTestDatabase()
+    const pilot = await startPlayer()
+    // The rows come from the builders the settle sequence and the delivery commit use, so a
+    // metadata key that one of them renames fails here instead of leaving a silent zero.
+    const trip: DeliveryTrip = {
+      id: 'trip-cycler',
+      destination: 'cycler',
+      contractWeekId: 'week-1',
+      meetingPoint: { x: 10, y: 20 },
+      launchedAt: at(-2).getTime(),
+      arriveAt: at(2).getTime(),
+      returnAt: at(6).getTime(),
+      phase: 'outbound',
+      lines: [
+        {
+          side: 'deliver',
+          contractId: 'contract-1',
+          resourceId: 'station_parts',
+          quantity: 3,
+          totalCredits: 1_200,
+          commissionCredits: 0,
+        },
+      ],
+    }
+    const occurredAt = at(2).getTime()
+    const entries: StationJournalEntry[] = [
+      {
+        kind: 'mining_rig_returned',
+        occurredAt,
+        operationId: 'op-1',
+        asteroidId: 'asteroid-1',
+        returnReason: 'cargo_full',
+        cargo: new Map([['iron_ore', toQuantity(70)]]),
+      },
+      {
+        kind: 'building_construction_completed',
+        occurredAt,
+        buildingId: 'b-1',
+        buildingType: 'radiators',
+      },
+      {
+        kind: 'building_upgrade_completed',
+        occurredAt,
+        buildingId: 'b-2',
+        buildingType: 'storage',
+        level: 3,
+      },
+      {
+        kind: 'factory_batch_finished',
+        occurredAt,
+        buildingId: 'b-3',
+        buildingType: 'refinery',
+        blueprintId: 'refine_metal_plates',
+        cyclesCompleted: 4,
+      },
+      { kind: 'trade_trip_arrived', occurredAt, tripId: 't-1', hubId: 'hub', releasedCredits: 420 },
+      {
+        kind: 'trade_trip_returned',
+        occurredAt,
+        tripId: 't-1',
+        hubId: 'hub',
+        cargo: new Map([['water_ice', 12]]),
+      },
+      {
+        kind: 'delivery_trip_arrived',
+        occurredAt,
+        tripId: trip.id,
+        contractWeekId: trip.contractWeekId,
+        rewardCredits: 1_200,
+      },
+    ]
+    const records: StationJournalRecord[] = [
+      deliveryTripCommittedJournalRecord(trip, testGameCatalog),
+      ...entries.map((entry) => toStationJournalRecord(entry, testGameCatalog)),
+    ]
+    await insertJournal(
+      pilot.playerId,
+      pilot.stationId,
+      records.map((record) => ({
+        eventType: record.eventType,
+        importance: record.importance,
+        occurredAt: new Date(record.occurredAt),
+        metadata: { ...record.metadata },
+        description: record.description,
+      })),
+    )
+
+    pilot.clock.set(BACK_AT)
+    const { summary } = await readSummary(pilot)
+
+    expect(summary).toMatchObject({
+      entry_count: 7,
+      resources_mined: resources({ iron_ore: 70 }),
+      buildings_completed: [
+        { building_type: 'radiators', level: 1 },
+        { building_type: 'storage', level: 3 },
+      ],
+      factory_batches: [{ blueprint_id: 'refine_metal_plates', batches: 1, cycles: 4 }],
+      hub_trips: {
+        arrivals: 1,
+        proceeds_credits: 420,
+        goods_received: resources({ water_ice: 12 }),
+      },
+      deliveries: {
+        meetings: 1,
+        reward_credits: 1_200,
+        goods_delivered: resources({ station_parts: 3 }),
+      },
     })
   })
 
