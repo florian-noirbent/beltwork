@@ -139,6 +139,20 @@ describe('parseEnv', () => {
     })
   })
 
+  describe('trade rate limit', () => {
+    it('defaults to 120 requests per minute', () => {
+      const env = parseEnv({})
+      expect(env.TRADE_RATE_LIMIT_MAX).toBe(120)
+      expect(env.TRADE_RATE_LIMIT_WINDOW_MS).toBe(60_000)
+    })
+
+    it('reads integers from the environment and refuses zero', () => {
+      expect(parseEnv({ TRADE_RATE_LIMIT_MAX: '7' }).TRADE_RATE_LIMIT_MAX).toBe(7)
+      expect(refusal({ TRADE_RATE_LIMIT_MAX: '0' })).toMatch(/TRADE_RATE_LIMIT_MAX/)
+      expect(refusal({ TRADE_RATE_LIMIT_WINDOW_MS: '-1' })).toMatch(/TRADE_RATE_LIMIT_WINDOW_MS/)
+    })
+  })
+
   describe('TRUST_PROXY', () => {
     it('trusts no proxy by default', () => {
       expect(parseEnv({}).TRUST_PROXY).toBe(false)

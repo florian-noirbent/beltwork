@@ -14,7 +14,7 @@ import {
 import { notModifiedResponseSchema } from './common.js'
 import { IDEMPOTENCY_KEY_MAX_LENGTH, idempotencyKeySchema } from './idempotency.js'
 import { notReadyReasonSchema, type NotReadyResponse } from './health.js'
-import type { RouteContract } from './route.js'
+import { RATE_LIMIT_BUDGETS, type RouteContract } from './route.js'
 import { apiRoutes, listApiRoutes } from './routes.js'
 
 /** Union of the body types a route declares for its error statuses (400 and above). */
@@ -59,6 +59,23 @@ const sampleErrorBodies: ApiErrorResponse[] = [
         max_quantity: 3,
       },
     ],
+  },
+  ...(['trade_size_limit', 'player_buy_limit'] as const).map((error) => ({
+    error,
+    details: [
+      {
+        message: 'over the cap',
+        path: ['lines', 1],
+        resource_id: 'water',
+        side: 'purchase',
+        quantity: 10,
+        max_quantity: 3,
+      },
+    ],
+  })),
+  {
+    error: 'zero_proceeds',
+    details: [{ message: 'pays nothing', path: ['lines', 0], resource_id: 'slag', quantity: 1 }],
   },
   {
     error: 'price_moved',
@@ -212,9 +229,19 @@ describe('apiRoutes', () => {
     expectTypeOf<AnyErrorResponseBody>().not.toExtend<ApiErrorResponse>()
   })
 
-  it('declares 429 rate_limited on the routes that sign in, create players or change credentials', () => {
+  it('declares 429 rate_limited on exactly the routes that name a rate-limit budget', () => {
     const rateLimited = routes.filter(({ route }) => declaredSchema(route, 429) !== undefined)
-    expect(rateLimited.map(({ name }) => name)).toEqual([
+    const budgeted = routes.filter(({ route }) => route.rateLimit !== undefined)
+    expect(rateLimited.map(({ name }) => name)).toEqual(budgeted.map(({ name }) => name))
+    for (const { name, route } of rateLimited) {
+      expect(declaredSchema(route, 429), name).toBe(rateLimitedErrorSchema)
+      expect(RATE_LIMIT_BUDGETS, name).toContain(route.rateLimit)
+    }
+  })
+
+  it('rate-limits sign-in, player creation and credentials on the auth budget', () => {
+    const auth = routes.filter(({ route }) => route.rateLimit === 'auth')
+    expect(auth.map(({ name }) => name)).toEqual([
       'auth.startNow',
       'auth.login',
       'auth.loginAlias',
@@ -222,9 +249,15 @@ describe('apiRoutes', () => {
       'auth.googleLink',
       'auth.accountSettings',
     ])
-    for (const { name, route } of rateLimited) {
-      expect(declaredSchema(route, 429), name).toBe(rateLimitedErrorSchema)
-    }
+  })
+
+  it('rate-limits the quotes and the trip commit on the trade budget (ADR-0013)', () => {
+    const trade = routes.filter(({ route }) => route.rateLimit === 'trade')
+    expect(trade.map(({ name }) => name)).toEqual([
+      'hub.createQuote',
+      'trade.commitTrip',
+      'contract.createQuote',
+    ])
   })
 
   it('marks the station, production, mining and trade commands idempotent, with 422 idempotency_key_reused', () => {
@@ -258,10 +291,16 @@ describe('apiRoutes', () => {
 
   it('requires the details of the trade refusals that carry them, and only on those codes', () => {
     const conflict = declaredSchema(apiRoutes.trade.commitTrip, 409)
-    const [stockLimit, priceMoved] = sampleErrorBodies.slice(-2)
-    expect(conflict?.safeParse(stockLimit).success).toBe(true)
-    expect(conflict?.safeParse(priceMoved).success).toBe(true)
+    const [stockLimit, sizeLimit, buyLimit, zeroProceeds, priceMoved] = sampleErrorBodies.slice(-5)
+    for (const body of [stockLimit, sizeLimit, buyLimit, zeroProceeds, priceMoved]) {
+      expect(conflict?.safeParse(body).success, body?.error).toBe(true)
+      expect(declaredSchema(apiRoutes.hub.createQuote, 409)?.safeParse(body).success).toBe(
+        body?.error !== 'price_moved',
+      )
+    }
     expect(conflict?.safeParse({ error: 'hub_stock_limit' }).success).toBe(false)
+    expect(conflict?.safeParse({ error: 'zero_proceeds' }).success).toBe(false)
+    expect(conflict?.safeParse({ ...zeroProceeds, error: 'trade_size_limit' }).success).toBe(false)
     expect(conflict?.safeParse({ error: 'price_moved', details: [{ message: 'x' }] }).success).toBe(
       false,
     )

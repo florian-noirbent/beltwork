@@ -5,7 +5,8 @@ import type {
   MarketTrip,
   MarketTripLine,
 } from '../../features/market/marketModels'
-import { formatDurationMs } from './marketFormat'
+import type { QuantityLimitCode } from '../../features/market/tradeErrors'
+import { formatDurationMs, formatUnits } from './marketFormat'
 
 /** Texts of the market page that depend on its data. */
 
@@ -32,6 +33,31 @@ export function notSoldMark(commodity: MarketCommodity): string | null {
   return commodity.maxPurchaseUnits === 0 ? 'Stock empty: not selling' : null
 }
 
+/**
+ * Why a line does not fit, and the largest quantity that does: the text beside a line that a
+ * quantity cap refused. Each cap has its own text, because what the player can do differs: wait
+ * for the hub's stock to move, split the line over several trips, or wait for the buy window
+ * (ADR-0013).
+ *
+ * @param cap The cap that refused the line: the code of the refusal.
+ * @param maxQuantity The largest quantity the cap allows, which may be zero.
+ * @returns The text to show.
+ */
+export function quantityLimitMessage(cap: QuantityLimitCode, maxQuantity: number): string {
+  switch (cap) {
+    case 'hub_stock_limit':
+      return maxQuantity > 0
+        ? `The hub can take at most ${formatUnits(maxQuantity)} now.`
+        : 'The hub takes none now.'
+    case 'trade_size_limit':
+      return `One line moves at most ${formatUnits(maxQuantity)} of this commodity at this hub. Send the rest on another trip.`
+    case 'player_buy_limit':
+      return maxQuantity > 0
+        ? `You have nearly reached your buy limit for this commodity at this hub: at most ${formatUnits(maxQuantity)} more for now.`
+        : 'You have reached your buy limit for this commodity at this hub. It frees up as your earlier purchases age; other hubs are not affected.'
+  }
+}
+
 const ERROR_MESSAGES: Partial<Record<ApiErrorCode, string>> = {
   trade_dock_required: 'Your station needs a Trade Dock to trade.',
   no_free_freighter: 'Every freighter is away. Wait for one to come home.',
@@ -40,6 +66,8 @@ const ERROR_MESSAGES: Partial<Record<ApiErrorCode, string>> = {
   insufficient_inventory: 'Your station does not hold the goods to sell.',
   insufficient_funds: 'Your wallet cannot pay for the purchases.',
   storage_full: 'Your storage cannot hold the goods bought.',
+  zero_proceeds: 'A sale would pay nothing once the commission is taken.',
+  rate_limited: 'Too many market requests. Wait a moment and try again.',
   hub_not_found: 'This hub is no longer open.',
   station_not_found: 'You have no station yet.',
   wallet_not_found: 'Your account has no wallet.',

@@ -10,7 +10,7 @@ import { clearTestDatabase } from '../test/testDatabase.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
 import { insertCommittedTradeTrip } from '../test/tradeTripFixtures.js'
 import type { AppServices } from '../types/api.js'
-import { processDueDomainEventsOnce } from './domain-events.service.js'
+import { runDueEvents } from '../test/dueEvents.js'
 
 /**
  * Acceptance tests of trade trips in the station settle (roadmap item P6-13, ADR-0009, section 5):
@@ -169,13 +169,6 @@ async function expectLedgerBalanced(): Promise<void> {
   expect(result.rows).toEqual([{ total: '0', mismatched: '0' }])
 }
 
-/** Runs the worker's processor until nothing is due at the clock time. */
-async function runWorker(services: AppServices): Promise<void> {
-  while ((await processDueDomainEventsOnce(services)) > 0) {
-    // Each pass settles the due wake rows; a settle may move a wake row to a later due time.
-  }
-}
-
 describe('trade trips in the settle', () => {
   it.runIf(runDbTests)(
     'moves the proceeds to the wallet on the first read after arrive_at, with a ledger entry and a journal entry dated then',
@@ -271,7 +264,7 @@ describe('trade trips in the settle', () => {
       })
       expect(await water(world, ada)).toBe(STARTING_WATER + 200)
     }
-    await runWorker(world.services)
+    await runDueEvents(world.services)
 
     expect(await playerEntries(ada.playerId)).toEqual(entries)
     expect(await tripJournal(ada.stationId)).toEqual(journal)
@@ -295,9 +288,9 @@ describe('trade trips in the settle', () => {
 
       // The worker reaches the arrival late, then the return.
       world.clock.set(new Date(ARRIVE_AT + 60_000))
-      await runWorker(world.services)
+      await runDueEvents(world.services)
       world.clock.set(new Date(RETURN_AT + 60_000))
-      await runWorker(world.services)
+      await runDueEvents(world.services)
       expect(await tripPhases(served.stationId)).toEqual(['completed'])
       expect(await tripPhases(offline.stationId)).toEqual(['outbound'])
 

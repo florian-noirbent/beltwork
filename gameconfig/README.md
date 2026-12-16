@@ -516,8 +516,8 @@ reads the hub positions, to keep new stations and asteroids `min_hub_distance` (
 from them. The world bootstrap creates the hubs from it, with their stocks at `target_stock`, and
 stores the parameters of each commodity (`apps/api`, roadmap `P6-12`); `GET /v1/hubs` prices the
 stored stocks with them. The trade quote and the trip commit (`POST /v1/hubs/:hubId/quotes`,
-`POST /v1/trade/trips`, roadmap `P6-05`) read the hubs, their positions and
-`min_commission_rate` from it, and price with the stored parameters.
+`POST /v1/trade/trips`, roadmap `P6-05`) read the hubs, their positions,
+`min_commission_rate` and `market_guards` from it, and price with the stored parameters.
 
 - `defaults`: `elasticity` and `spread`, used by every commodity that does not give its own.
 - `min_commission_rate`: the floor under the commission on sales, a fraction in `[0, 1)`. The
@@ -533,6 +533,24 @@ stored stocks with them. The trade quote and the trip commit (`POST /v1/hubs/:hu
   the player back to the confirmation step (roadmap section 12, point 3). The player can change it
   on the market page; the API applies no tolerance of its own and serves the default in
   `GET /v1/catalog`. Added by `P7-04`.
+- `market_guards`: the caps that keep one player from moving a hub's market too far
+  ([ADR-0013](../docs/adr/0013-market-abuse-guards.md), roadmap `P7-07`). Each cap is a share of
+  the commodity's `target_stock`, rounded down to whole units, so it scales with each market. The
+  quote and the trip commit refuse a line beyond a cap, and the error details give the largest
+  quantity the cap allows. The first values are placeholders that the tuning item `P8-08` sets.
+  - `max_trade_ratio` (0.2): one trade line, a sale or a purchase, moves at most
+    `floor(max_trade_ratio * target_stock)` units, or the line is refused with
+    `trade_size_limit`. A single line therefore moves the spot price by at most the factor
+    `exp(elasticity * max_trade_ratio)`, about 1.22 with an elasticity of 1.
+  - `max_player_buy_ratio` (0.5) and `buy_window_hours` (24): one player buys at most
+    `floor(max_player_buy_ratio * target_stock)` units of one hub commodity within any
+    `buy_window_hours` hours, counted from the purchase lines of the player's own trips committed
+    in that time, whatever their number. A purchase beyond it is refused with `player_buy_limit`.
+    It slows the cornering of a commodity and does not rule it out. Sales have no such cap.
+
+  Both ratios are in `(0, 1]` and `buy_window_hours` is a whole number of at least 1. The schema
+  refuses a ratio that allows less than one unit of a commodity. Added by `P7-07`.
+
 - `freighter_slot_stat` (`max_active_freighters`) and `commission_rate_stat` (`commission_rate`):
   the Trade Dock stats of `buildings.json` that give the number of freighters at a level and the
   commission rate at a level, the way `asteroids.json` names `rig_slot_stat`. Used by the Trade

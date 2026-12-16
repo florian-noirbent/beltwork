@@ -73,3 +73,4 @@ reverses a decision of the record still needs a new ADR that supersedes it.
 | [0010](0010-mining-reservation.md)         | The mining haul is reserved at launch                   | Accepted | D15                                   |
 | [0011](0011-delivery-contracts.md)         | Delivery contracts and the Aldrin Cycler                | Accepted | D23 to D32                            |
 | [0012](0012-net-worth-leaderboard.md)      | Net worth leaderboard                                   | Proposed | none                                  |
+| [0013](0013-market-abuse-guards.md)        | Market abuse guards and threat model                    | Proposed | none                                  |

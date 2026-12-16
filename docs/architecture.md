@@ -668,10 +668,14 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
 - CORS (`corsOrigin`, `http/plugins.ts`): production allows only `WEB_APP_URL` (reduced to its
   origin), with credentials. Development and test reflect any origin, so the Vite dev server, a
   preview build or a LAN address work without configuration.
-- Rate limit (`rateLimitPlugin`, `http/rate-limit.ts`, built on `@fastify/rate-limit`): the
-  routes whose contract declares `429 rate_limited` (sign-in, guest creation and credential
-  changes; `docs/route.md` section 1.2) share one budget per client IP address,
-  `AUTH_RATE_LIMIT_MAX` requests per `AUTH_RATE_LIMIT_WINDOW_MS`. The check is an `onRequest`
+- Rate limit (`rateLimitPlugin`, `http/rate-limit.ts`, built on `@fastify/rate-limit`): a route
+  contract names its budget (`rateLimit`) and then declares `429 rate_limited`
+  (`rateLimitedRoutes` lists them; `docs/route.md` section 1.2). The `auth` budget (sign-in, guest
+  creation and credential changes) allows `AUTH_RATE_LIMIT_MAX` requests per
+  `AUTH_RATE_LIMIT_WINDOW_MS`, and the `trade` budget (the hub and delivery quotes and the trip
+  commit, [ADR-0013](adr/0013-market-abuse-guards.md)) `TRADE_RATE_LIMIT_MAX` per
+  `TRADE_RATE_LIMIT_WINDOW_MS`. Each budget has a limiter and a store of its own, so the two are
+  counted apart, each per client IP address. The check is an `onRequest`
   hook, so it runs before the body is read and before the session and input checks of
   `registerContractRoute`. Over budget it answers `429 rate_limited` with `retry-after` and
   `x-ratelimit-*` headers, sent with `sendErrorCode` (`http/error-handler.ts`), the error
@@ -1148,6 +1152,7 @@ constraints and the market to it.
 | `src/hub/parameters.ts`              | `HubCommodityParameters`, the pricing parameters of one commodity at one hub, and the checks of parameters, stocks and trade quantities.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `src/hub/pricing.ts`                 | Hub prices (roadmap section 12, point 2): spot, bid, ask, price range, tradable quantities, the curve integral, `quoteSale` and `quotePurchase`. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `src/hub/trip.ts`                    | `quoteTrip`: prices every line of a trip against one hub, with the commission on sales, the totals and the new stocks, or a typed refusal; and the committed trip (`P6-13`, `P6-17`): `TradeTrip`, the union of `HubTradeTrip` (destination `hub`, with `HubTradeTripLine`s) and `DeliveryTrip` (destination `cycler`, with its contract week, its meeting point and `DeliveryTripLine`s), told apart by `isDeliveryTrip` and `isDeliveryTripLine`, and its phase (`TRADE_TRIP_PHASES`: `outbound`, `returning`, `completed`), `tradeTripCommitCredits` (the credits a commit moves: the gross proceeds, the commission, the delivery rewards, the purchases paid from the transit credits and from the wallet, and what stays in transit), `tradeTripTransitCredits` (what the trip leaves in transit: the net proceeds plus the rewards minus the purchases, at least zero), `tradeTripCargoHome` (the goods of its purchase lines) and `tradeTripNextChangeAt`.                                                                                                                                                                                                                                                  |
+| `src/hub/guards.ts`                  | The market guards (ADR-0013, `P7-07`): `MarketGuardRules` from `market_guards` of `hubs.json` (`marketGuardRulesFromConfig`), `maxLineUnits` (the line cap), `playerBuyCapUnits` and `playerBuyRoomUnits` (the buy cap and what is left of it), `buyWindowStart` (the sliding window) and `TripGuards`, the argument of `quoteTrip`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `src/hub/trade-dock.ts`              | The Trade Dock (ADR-0009, section 7; `P6-07`): `tradeDockRulesFromCatalog` reads its freighter, its two level stats and `min_commission_rate`; `stationTradeDockLevel` (zero without a built dock), `maxActiveFreighters`, `saleCommissionRate` (the larger of the level's `commission_rate` and the floor) and `tradeDockLevelStats`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `src/contract/week.ts`               | `WEEK_MS` and `weekOf`: the contract week, the ISO week in UTC, `[opensAt, closesAt)`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `src/contract/cycler.ts`             | The Aldrin Cycler (ADR-0011, sections 2 and 7): `cyclerPath`, `cyclerPosition`, `meetCycler`, `lastDeliveryInstant` and `closestApproach`. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -1319,7 +1324,12 @@ constraints and the market to it.
   line (`saleCommission`, rounded up), the totals and the new stocks, or a refusal
   (`commodity_not_traded` for a commodity the hub does not list and for a sale line of one it does
   not buy, `hub_stock_limit` with every line that does not fit, or `price_moved` with the fresh
-  quote when a line is worse than its `limitTotalCredits`). Stocks, quantities and credits are whole
+  quote when a line is worse than its `limitTotalCredits`). Given the market guards of the player
+  (`TripGuards`, `src/hub/guards.ts`, [ADR-0013](adr/0013-market-abuse-guards.md)), it also refuses,
+  before the stock limits, a line above `maxLineUnits` with `trade_size_limit` and a purchase above
+  the room left under the player's buy cap (`playerBuyRoomUnits`) with `player_buy_limit`; with or
+  without them, after the stock limits, it refuses a sale whose proceeds after commission are zero
+  with `zero_proceeds`. Stocks, quantities and credits are whole
   numbers, parameters are arguments and no function takes a time. A refusal is a returned value,
   not an error. The hub state of the API (section 4.16) prices `GET /v1/hubs` and the retune rows of
   the world bootstrap with these functions.
@@ -1899,29 +1909,66 @@ each one takes a freighter of the station.
 
 **Trade commands.** Roadmap item `P6-05`, ADR-0009, section 8; `docs/route.md`, section 1.9.
 
-| Layer       | Where                                                        | What                                                                                                                                                                                           |
-| ----------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ports       | `application/ports/trade-trips.ts`                           | `TradeTripQueries`: `findTradingStation` (the station, its position and its Trade Dock level, in one statement) and `listTrips`.                                                               |
-| Application | `application/trade/`                                         | `quoteTrade` (the quote), `commitTradeTripForPlayer` (the commit), `listTradeTripsForPlayer`, the refusal errors (`trade-errors.ts`), the response mappers and the journal record of a launch. |
-| Adapters    | `infra/trade-trip-queries.ts`, `infra/station.repository.ts` | `DrizzleTradeTripQueries`; the station repository inserts the trip rows and posts the commit transaction (section 4.13).                                                                       |
-| Services    | `services/trade.service.ts`                                  | The config of the commands, the trip ids, the clock and the trade counters (section 4.14).                                                                                                     |
-| HTTP        | `routes/trade.routes.ts`, `routes/hub.routes.ts`             | `POST /v1/trade/trips`, `GET /v1/trade/trips` and `POST /v1/hubs/:hubId/quotes`.                                                                                                               |
+| Layer       | Where                                                        | What                                                                                                                                                                                                                                 |
+| ----------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Ports       | `application/ports/trade-trips.ts`                           | `TradeTripQueries`: `findTradingStation` (the station, its position and its Trade Dock level, in one statement), `listTrips` and `purchasedUnitsSince` (the purchases of the buy window).                                            |
+| Application | `application/trade/`                                         | `quoteTrade` (the quote), `commitTradeTripForPlayer` (the commit), `listTradeTripsForPlayer`, `readTripGuards` (`trade-guards.ts`), the refusal errors (`trade-errors.ts`), the response mappers and the journal record of a launch. |
+| Adapters    | `infra/trade-trip-queries.ts`, `infra/station.repository.ts` | `DrizzleTradeTripQueries`; the station repository inserts the trip rows and posts the commit transaction (section 4.13).                                                                                                             |
+| Services    | `services/trade.service.ts`                                  | The config of the commands, the trip ids, the clock and the trade counters (section 4.14).                                                                                                                                           |
+| HTTP        | `routes/trade.routes.ts`, `routes/hub.routes.ts`             | `POST /v1/trade/trips`, `GET /v1/trade/trips` and `POST /v1/hubs/:hubId/quotes`.                                                                                                                                                     |
 
 `POST /v1/trade/trips` with the destination `cycler` goes to the delivery commit of section 4.18
 (`services/trade.service.ts` dispatches on the body). A trip to a hub with a delivery line, or to
 the cycler with a sale or a purchase line, is refused with `409 trip_mixed_destination` before
 anything is read (`requireTradeLines`, `requireDeliveryLines`).
 
-The quote reads the station and the hub's commodities with no lock and writes nothing. The commit
-is one idempotent station command (section 4.17) in one transaction, in the lock order of ADR-0003:
-the station lock and the settle, then the hub lock, a fresh `quoteTrip` on the stored stocks at
-the commission rate of the dock's level (never below `min_commission_rate`), and the check of each
-line's `limit_total_credits` (`price_moved`). The command `commitTradeTrip` adds the trip and moves
+The quote reads the station, its purchases at the hub within the buy window and the hub's
+commodities with no lock and writes nothing. The commit is one idempotent station command (section
+4.17) in one transaction, in the lock order of ADR-0003: the station lock and the settle, the
+checks of the station, the read of the station's purchases at the hub within the buy window
+(`readTripGuards`: station-owned trip rows, which the station lock covers, so the market guards of
+[ADR-0013](adr/0013-market-abuse-guards.md) need no lock of their own), then the hub lock, a fresh
+`quoteTrip` on the stored stocks at the commission rate of the dock's level (never below
+`min_commission_rate`) with the guards, and the check of each line's `limit_total_credits`
+(`price_moved`). The command `commitTradeTrip` adds the trip and moves
 the goods and credits; the station repository saves them with the ledger transaction (the accounts
 are locked last, by the ledger); then, still under the hub lock, the commit stores the new stocks,
 appends one `hub_trades` row per line and writes the `station.trade.trip.committed.v1` journal
 entry. A refusal rolls everything back. The stock moves at commit, so the next seller gets the
 lower price at once, long before the freighter arrives.
+
+**Concurrency and invariant suite.** Roadmap item `P6-09`. `routes/trade.concurrency.test.ts`
+drives the trade and delivery routes from parallel clients against Postgres, with the injected
+clock, and then reads the invariants of the roadmap's section 3.2 from the stored rows. Its random
+run sends 360 operations in 30 rounds of 12 at one clock instant each (quotes, trips to both hubs,
+deliveries, station, wallet and contract reads), with the worker running beside about a third of
+the rounds and a retune of one commodity beside one, and moves the clock 20 to 50 minutes after
+each round, across the boundary of a contract week. Every operation must answer `200` or `409`,
+so a deadlock, which would answer `500`, fails the run, and so does a handler that failed. The
+checks run after every round, with freighters on their way and credits in transit, and once more
+when every freighter is home. Each operation is drawn from `seededRandom01` of a seed that the
+failure message names; `BELTWORK_INVARIANT_SEED` draws the same operations again, though Postgres
+may grant the locks in another order. Three targeted tests hold the commits behind a held lock
+(`test/rowLocks.ts`) so that they meet at one instant: two trips at one hub, two deliveries for
+the last units of a contract, and the creation of the next week beside six deliveries. A property
+test commits a trade trip, a delivery, a mining launch and an upgrade through the routes, settles
+the station in one to six reads, and compares the stored station and journal with one run of
+`simulateStation` from the stored state.
+
+The checks are in `test/invariants.ts`, each returning one sentence per violation:
+`ledgerViolations` (balanced transactions, balances that equal their entries, no negative player
+balance, the account kinds each entry kind may move between, and the money supply equal to the
+faucet entries minus the sink entries), `hubViolations` (every `hub_trades` row replayed through
+`quoteSale` and `quotePurchase` in commit order, from the seed and with the parameters of each
+period, to the stored totals and stocks, the trip lines to each hub equal to its trade rows, and
+the `hub_sale`, `commission` and `hub_purchase` entries of each hub account equal to the credits
+of those lines), `contractViolations` (paths, progress, `filled_at`, terms, rewards, budgets and
+the contract accounts), `tripViolations` (one destination per trip, the meeting of each delivery
+trip with the cycler, and every transit balance equal to what the player's trips on their
+outbound leg will release), `eventViolations` (no handler failed) and `trackedUnits` (the units in inventories,
+hub stocks, purchases on their way and deliveries, which trades and deliveries never change). The
+requests are in `test/tradeRequests.ts`, shared with the route tests, and `test/dueEvents.ts` runs
+the due events as a worker would.
 
 ### 4.17 Idempotent Commands
 
@@ -2071,7 +2118,9 @@ counted as a rejected command.
 
 **Tests.** `routes/contract.routes.test.ts` holds the route tests of the reads, the quote and the
 delivery commit (the cycler, the shared demand, the gate, the week boundary and the locks), and
-`routes/contracts.test.ts` checks their bodies against the contracts.
+`routes/contracts.test.ts` checks their bodies against the contracts. Two deliveries for the last
+units of a contract, and the creation of a week beside delivery commits, are tested in the
+concurrency suite of section 4.16.
 `application/contract/ensure-contract-week.test.ts` checks the order of the steps
 against an in-memory store; `services/contract-week.test.ts` the sizing, the path, the
 independence from the caller and the time, and the concurrency on Postgres;

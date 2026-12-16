@@ -1,17 +1,29 @@
-import { listApiRoutes, RATE_LIMITED_ERROR_CODE, type RouteContract } from '@beltwork/contracts'
+import {
+  listApiRoutes,
+  RATE_LIMIT_BUDGETS,
+  RATE_LIMITED_ERROR_CODE,
+  type RateLimitBudget,
+  type RouteContract,
+} from '@beltwork/contracts'
 import rateLimit from '@fastify/rate-limit'
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import fastifyPlugin from 'fastify-plugin'
 import { sendErrorCode } from './error-handler.js'
 
-/** Budget of each client on the rate-limited routes. */
-export type RateLimitSettings = {
-  /** Requests one client (IP address) may send to the rate-limited routes per window. */
+/** The size of one rate-limit budget, per client. */
+export type RateLimitBudgetSettings = {
+  /** Requests one client (IP address) may send to the routes of the budget per window. */
   max: number
   /** Length of the window, in milliseconds. */
   timeWindowMs: number
-  /** Routes to limit. Defaults to `rateLimitedRouteKeys()`. */
-  routeKeys?: ReadonlySet<string>
+}
+
+/** The budgets of the rate limit, and the routes that draw on each. */
+export type RateLimitSettings = {
+  /** The size of every budget of `RATE_LIMIT_BUDGETS`. */
+  budgets: Readonly<Record<RateLimitBudget, RateLimitBudgetSettings>>
+  /** The budget of each limited route, by route key. Defaults to `rateLimitedRoutes()`. */
+  routes?: ReadonlyMap<string, RateLimitBudget>
 }
 
 /**
@@ -26,37 +38,44 @@ function routeKey(method: string, path: string): string {
 }
 
 /**
- * Lists the routes that are rate-limited: those whose contract declares `429 rate_limited`.
+ * Lists the routes that are rate-limited, with their budget: those whose contract names a
+ * `rateLimit` budget, which are the routes that declare `429 rate_limited`.
  *
  * @param routes Route contracts. Defaults to every route of `apiRoutes`.
- * @returns The `"<METHOD> <path>"` key of each rate-limited route.
+ * @returns The budget of each rate-limited route, by its `"<METHOD> <path>"` key.
  */
-export function rateLimitedRouteKeys(
+export function rateLimitedRoutes(
   routes: readonly RouteContract[] = listApiRoutes().map(({ route }) => route),
-): ReadonlySet<string> {
-  return new Set(
-    routes
-      .filter((route) => route.responses[429] !== undefined)
-      .map((route) => routeKey(route.method, route.path)),
+): ReadonlyMap<string, RateLimitBudget> {
+  return new Map(
+    routes.flatMap((route) =>
+      route.rateLimit === undefined
+        ? []
+        : [[routeKey(route.method, route.path), route.rateLimit] as const],
+    ),
   )
 }
 
 const rateLimitPluginBody: FastifyPluginAsync<RateLimitSettings> = async (app, settings) => {
-  const routeKeys = settings.routeKeys ?? rateLimitedRouteKeys()
-  await app.register(rateLimit, {
-    global: false,
-    max: settings.max,
-    timeWindow: settings.timeWindowMs,
-  })
-  const checkRateLimit = app.createRateLimit()
+  const routes = settings.routes ?? rateLimitedRoutes()
+  await app.register(rateLimit, { global: false })
+  // One limiter per budget: each has a store of its own, so the budgets never count each other.
+  const limiters = new Map(
+    RATE_LIMIT_BUDGETS.map((budget) => {
+      const { max, timeWindowMs } = settings.budgets[budget]
+      return [budget, app.createRateLimit({ max, timeWindow: timeWindowMs })] as const
+    }),
+  )
 
-  const isRateLimited = (request: FastifyRequest) => {
+  const limiterOf = (request: FastifyRequest) => {
     const { method, url } = request.routeOptions
-    return url !== undefined && routeKeys.has(routeKey(method.toString(), url))
+    const budget = url === undefined ? undefined : routes.get(routeKey(method.toString(), url))
+    return budget === undefined ? undefined : limiters.get(budget)
   }
 
   app.addHook('onRequest', async (request, reply) => {
-    if (!isRateLimited(request)) {
+    const checkRateLimit = limiterOf(request)
+    if (checkRateLimit === undefined) {
       return
     }
 
@@ -79,17 +98,25 @@ const rateLimitPluginBody: FastifyPluginAsync<RateLimitSettings> = async (app, s
 }
 
 /**
- * Rate-limits the routes whose contract declares `429 rate_limited`: sign-in, guest creation and
- * credential changes, which create rows or check secrets and so are what a script would abuse.
+ * Rate-limits the routes whose contract names a budget (`rateLimit`, and so declares `429
+ * rate_limited`). There are two budgets (`RATE_LIMIT_BUDGETS`): `auth`, for sign-in, guest creation
+ * and credential changes, which create rows or check secrets, and `trade`, for the hub and delivery
+ * quotes and the trip commit, which a script could call in a loop to watch or race the hubs
+ * (ADR-0013).
  *
- * Every rate-limited route draws on one budget per client IP address, kept in memory by this
- * process (`@fastify/rate-limit`). A request over the budget answers `429 { "error":
- * "rate_limited" }` with a `retry-after` header, before its input is read, so invalid requests
- * count too. The hook sends that envelope itself with `sendErrorCode`, the error handler's send
- * path, so it needs no error handler and no handler ever throws `rate_limited`. Every response of a rate-limited route carries the `x-ratelimit-*` headers.
+ * Each budget is counted per client IP address, kept in memory by this process
+ * (`@fastify/rate-limit`), and the budgets are counted apart: a client that used up its trade
+ * budget can still sign in. A request over its budget answers `429 { "error": "rate_limited" }`
+ * with a `retry-after` header, before its input is read and before its session is checked, so
+ * invalid and unauthenticated requests count too. The hook sends that envelope itself with
+ * `sendErrorCode`, the error handler's send path, so it needs no error handler and no handler ever
+ * throws `rate_limited`. Every response of a rate-limited route carries the `x-ratelimit-*`
+ * headers of its budget.
  *
  * The client is `request.ip`. Behind a reverse proxy that address is the proxy's, so all clients
- * would share one budget: such a deployment must set Fastify's `trustProxy`.
+ * would share one budget: such a deployment must set Fastify's `trustProxy`. Players behind one
+ * address (a shared network) share its budgets, which is why the trade budget is larger than one
+ * player needs.
  *
  * Registered with `app.register(rateLimitPlugin, settings)`. It is not encapsulated: its hook
  * applies to every route of the instance it is registered on.

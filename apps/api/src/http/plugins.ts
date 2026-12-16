@@ -37,8 +37,8 @@ export function httpServerOptions(env: Pick<Env, 'TRUST_PROXY'>): FastifyServerO
 
 /**
  * Registers the HTTP plugins that every route shares: CORS (`corsOrigin`) and the rate limit of
- * the routes whose contract declares `429 rate_limited` (`rateLimitPlugin`). Called before the
- * routes are registered.
+ * the routes whose contract declares `429 rate_limited` (`rateLimitPlugin`), with its `auth` and
+ * `trade` budgets from the environment. Called before the routes are registered.
  *
  * @param app Fastify instance.
  * @param env Parsed environment.
@@ -50,7 +50,9 @@ export function registerHttpPlugins(app: FastifyInstance, env: Env): void {
     methods: ['GET', 'HEAD', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
   })
   void app.register(rateLimitPlugin, {
-    max: env.AUTH_RATE_LIMIT_MAX,
-    timeWindowMs: env.AUTH_RATE_LIMIT_WINDOW_MS,
+    budgets: {
+      auth: { max: env.AUTH_RATE_LIMIT_MAX, timeWindowMs: env.AUTH_RATE_LIMIT_WINDOW_MS },
+      trade: { max: env.TRADE_RATE_LIMIT_MAX, timeWindowMs: env.TRADE_RATE_LIMIT_WINDOW_MS },
+    },
   })
 }
