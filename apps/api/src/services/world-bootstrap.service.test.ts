@@ -18,6 +18,7 @@ import { clearTestDatabase } from '../test/testDatabase.js'
 import { ASTEROID_BELT_TOP_UP_EVENT_TYPE } from './asteroid-belt.service.js'
 import { CONTRACT_WEEK_OPEN_EVENT_TYPE } from './contract.service.js'
 import { IDEMPOTENCY_KEYS_CLEANUP_EVENT_TYPE } from './idempotency-keys-cleanup.service.js'
+import { GUEST_CLEANUP_EVENT_TYPE } from './guest-cleanup.service.js'
 import { bootstrapWorld, describeWorldBootstrapReport } from './world-bootstrap.service.js'
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
@@ -131,6 +132,7 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
       openEvent: 'created',
     })
     expect(report.idempotencyKeys).toEqual({ cleanupEvent: 'created' })
+    expect(report.guests).toEqual({ cleanupEvent: 'created' })
     expect(describeWorldBootstrapReport(report)).toEqual([
       `Asteroid belt: generated ${target}, non-depleted ${target}/${target}.`,
       'Asteroid belt: scheduled the top-up event.',
@@ -138,6 +140,7 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
       `Hubs: created ${hubCount} hubs and ${commodityCount} commodities, retuned 0 commodities.`,
       `Contracts: created ${issuerCount} contract accounts, created the current week, scheduled the week opening.`,
       'Idempotency keys: scheduled the cleanup event.',
+      'Guests: scheduled the cleanup event.',
     ])
     const contractState = await snapshotContractState()
     const path = cyclerPath(
@@ -252,6 +255,7 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
       openEvent: 'existing',
     })
     expect(second.idempotencyKeys).toEqual({ cleanupEvent: 'existing' })
+    expect(second.guests).toEqual({ cleanupEvent: 'existing' })
     expect(describeWorldBootstrapReport(second)).toEqual([
       `Asteroid belt: nothing to generate, non-depleted ${target}/${target}.`,
       'Asteroid belt: nothing to schedule, the top-up event exists.',
@@ -259,6 +263,7 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
       'Hubs: nothing to create or retune.',
       'Contracts: no contract account to create, the current week exists, the week opening is scheduled.',
       'Idempotency keys: nothing to schedule, the cleanup event exists.',
+      'Guests: nothing to schedule, the cleanup event exists.',
     ])
     expect(afterTwice).toEqual(afterOnce)
   })
@@ -310,6 +315,11 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
       'existing',
     ])
     expect(await snapshotCleanupEvents()).toHaveLength(1)
+    expect(reports.map((report) => report.guests.cleanupEvent).sort()).toEqual([
+      'created',
+      'existing',
+    ])
+    expect(await snapshotWorldEvents(GUEST_CLEANUP_EVENT_TYPE)).toHaveLength(1)
     expect(reports.map((report) => report.asteroidBeltSchedule.topUpEvent).sort()).toEqual([
       'created',
       'existing',

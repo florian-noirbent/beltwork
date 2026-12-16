@@ -1,4 +1,4 @@
-import { gt, and, eq, isNull, ne } from 'drizzle-orm'
+import { gt, and, eq, isNull, ne, type SQL } from 'drizzle-orm'
 import { randomBytes } from 'node:crypto'
 import { sessions, players } from '../db/schema.js'
 import type { AppServices } from '../types/api.js'
@@ -168,13 +168,26 @@ export async function revokeSessionAndDeleteEphemeralGuestIfNeeded(
 /**
  * Deletes a player in a transaction that holds their station's lock first, if they have a
  * station, so that the cascade to the station's rows follows the lock order of ADR-0003.
+ *
+ * @param services The station ports.
+ * @param playerId Player to delete.
+ * @param onlyIf A condition on `players` the row must still meet under the lock, if any.
+ * @returns Whether the player was deleted.
  */
-async function deletePlayerUnderStationLock(services: AppServices, playerId: string) {
-  await services.stationTransactions.run(async (tx) => {
+export async function deletePlayerUnderStationLock(
+  services: Pick<AppServices, 'stationTransactions' | 'stationRepository'>,
+  playerId: string,
+  onlyIf?: SQL,
+): Promise<boolean> {
+  return services.stationTransactions.run(async (tx) => {
     const stationId = await services.stationRepository.findStationIdOfPlayer(tx, playerId)
     if (stationId !== null) {
       await services.stationTransactions.lockStation(tx, stationId)
     }
-    await tx.delete(players).where(eq(players.id, playerId))
+    const deleted = await tx
+      .delete(players)
+      .where(and(eq(players.id, playerId), onlyIf))
+      .returning({ id: players.id })
+    return deleted.length > 0
   })
 }

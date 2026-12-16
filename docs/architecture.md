@@ -751,9 +751,19 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
   needs the hub rows of the fourth step. The sixth, `ensureIdempotencyKeysCleanupScheduled`
   (`services/idempotency-keys-cleanup.service.ts`), inserts the row of the world-scoped event that
   deletes old idempotency keys (section 4.17) when it is missing; its fixed `idempotency_key` keeps
-  the world at one. The bootstrap takes the database, the catalog and the clock, which seeds and
+  the world at one. The seventh, `ensureGuestCleanupScheduled`
+  (`services/guest-cleanup.service.ts`), does the same for the event that deletes abandoned
+  guests (below). The bootstrap takes the database, the catalog and the clock, which seeds and
   dates the new asteroids, dates the `retune` rows and names the current contract week
   (`Pick<AppServices, 'db' | 'catalog' | 'clock'>`); the commands pass the system clock.
+- Guest cleanup (roadmap item `P8-06`): the world-scoped event `world.guests.cleanup.v1`
+  (`handlers/guest-cleanup.handler.ts`) runs every hour. It deletes up to
+  `GUEST_CLEANUP_BATCH_SIZE` (100) guests that nobody can sign in as any more
+  (`abandonedGuestCondition`: no email, no password, no linked identity, no live session, created
+  at least a day before the event's `due_at`) and moves its row one hour later. Its own
+  transaction locks no station; each deletion runs in a transaction of its own that takes the
+  guest's station lock first and checks the condition again (`deletePlayerUnderStationLock`,
+  `services/session.service.ts`), like the deletion at logout.
 - Belt replenishment (roadmap item `P5-04`): a top-up, `topUpAsteroidBeltInTransaction`
   (`services/asteroid-belt.service.ts`), takes the `asteroidBeltTopUp` advisory lock, so two
   top-ups never overlap and cannot overfill the belt, reads the stations and the asteroids without
@@ -902,8 +912,9 @@ no station lock and must never take one (ADR-0003, section 5): `withStationLock`
 transaction that claimed a world-scoped event, and the throw counts as a failed attempt. Inserts
 take their scope columns from `stationEventScope(stationId)` or `WORLD_EVENT_SCOPE`
 (`services/domain-events/event-scope.ts`).
-Three world-scoped event types exist today: the cleanup of idempotency keys,
-`world.idempotency_keys.cleanup.v1` (section 4.17), the belt top-up,
+Four world-scoped event types exist today: the cleanup of idempotency keys,
+`world.idempotency_keys.cleanup.v1` (section 4.17), the cleanup of abandoned guests,
+`world.guests.cleanup.v1` (section 4.8), the belt top-up,
 `world.asteroid_belt.top_up.v1` (section 4.8), and the opening of a contract week,
 `contracts.week.open.v1` (section 4.18). Every other event type is station-scoped. A row whose
 handler has the other scope is

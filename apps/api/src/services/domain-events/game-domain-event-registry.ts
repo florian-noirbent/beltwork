@@ -8,6 +8,7 @@ import {
 } from '../mining.service.js'
 import { ASTEROID_BELT_TOP_UP_EVENT_TYPE } from '../asteroid-belt.service.js'
 import { IDEMPOTENCY_KEYS_CLEANUP_EVENT_TYPE } from '../idempotency-keys-cleanup.service.js'
+import { GUEST_CLEANUP_EVENT_TYPE } from '../guest-cleanup.service.js'
 import { CONTRACT_WEEK_OPEN_EVENT_TYPE } from '../contract.service.js'
 import {
   registerStationDomainEventHandler,
@@ -16,6 +17,7 @@ import {
 } from './types.js'
 import { asteroidBeltTopUpEventHandler } from './handlers/asteroid-belt-top-up.handler.js'
 import { contractWeekOpenEventHandler } from './handlers/contract-week-open.handler.js'
+import { guestCleanupEventHandler } from './handlers/guest-cleanup.handler.js'
 import { idempotencyKeysCleanupEventHandler } from './handlers/idempotency-keys-cleanup.handler.js'
 import { stationBuildingUpgradeFinalizeEventHandler } from './handlers/station-building-upgrade-finalize.handler.js'
 import { stationMiningPhaseEndEventHandler } from './handlers/station-mining-phase-end.handler.js'
@@ -25,9 +27,11 @@ import { stationWakeEventHandler } from './handlers/station-wake.handler.js'
  * The handlers of the game's event types. The station-scoped ones settle the station at the
  * event's `due_at` (ADR-0003, section 1): `station.wake.v1` does nothing more, and the old upgrade
  * event and the three old mining events, which nothing schedules any more, then delete their row.
- * The world-scoped handlers take no station lock: `world.idempotency_keys.cleanup.v1` deletes old
- * idempotency keys, `world.asteroid_belt.top_up.v1` tops the asteroid belt up, and
- * `contracts.week.open.v1` ensures the current contract week.
+ * The world-scoped handlers take no station lock in their own transaction:
+ * `world.idempotency_keys.cleanup.v1` deletes old idempotency keys, `world.guests.cleanup.v1`
+ * deletes abandoned guests (each in a transaction of its own, under the guest's station lock),
+ * `world.asteroid_belt.top_up.v1` tops the asteroid belt up, and `contracts.week.open.v1` ensures
+ * the current contract week.
  *
  * @returns The registry.
  */
@@ -49,6 +53,7 @@ export function buildGameDomainEventHandlerRegistry(): DomainEventHandlerRegistr
     [IDEMPOTENCY_KEYS_CLEANUP_EVENT_TYPE]: registerWorldDomainEventHandler(
       idempotencyKeysCleanupEventHandler,
     ),
+    [GUEST_CLEANUP_EVENT_TYPE]: registerWorldDomainEventHandler(guestCleanupEventHandler),
     [ASTEROID_BELT_TOP_UP_EVENT_TYPE]: registerWorldDomainEventHandler(
       asteroidBeltTopUpEventHandler,
     ),
