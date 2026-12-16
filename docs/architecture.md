@@ -78,14 +78,15 @@ build served by nginx.
 
 ### 3.1 Authenticated Shell and Routes
 
-Authenticated routes are mounted under one shell (`StationLayout` + `StationProvider` + journal notification provider). Inside the shell, `CatalogProvider` loads the game catalog (`GET /v1/catalog`) and renders the page only once it is ready, with a retry when the request fails:
+Authenticated routes are mounted under one shell (`StationLayout` + `StationProvider` + `WalletProvider` + journal notification provider). The shell header shows the player's credits and credits in transit (`P7-05`). Inside the shell, `CatalogProvider` loads the game catalog (`GET /v1/catalog`) and renders the page only once it is ready, with a retry when the request fails:
 
 - `/station`: station canvas home
 - `/journal`: player journal history
 - `/map`: map canvas
-- `/market`: hub market and trip builder (`?hub=<id>` opens one hub; `docs/web_architecture.md`,
-  section 9.6)
-- `/account`: account settings
+- `/market`: hub market and trip builder (`?hub=<id>` opens one hub, `?sell=<resourceId>` opens a
+  sale of one resource; `docs/web_architecture.md`, sections 6.4 and 9.6)
+- `/leaderboard`: net worth leaderboard of all players (`docs/web_architecture.md`, section 9.7)
+- `/account`: account settings, the wallet balances and the ledger entries
 
 Unauthenticated route:
 
@@ -263,6 +264,10 @@ Contracts:
 - `GET /v1/contracts`
 - `GET /v1/contracts/:contractId/leaderboard`
 - `POST /v1/contracts/quotes`
+
+Leaderboard:
+
+- `GET /v1/leaderboard`
 
 Health:
 
@@ -652,6 +657,8 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   of an idempotent command is kept for its key (section 4.17).
   `LAST_SEEN_THROTTLE_SECONDS` (a whole number of seconds, default 300) is the least time between
   two writes of a player's last connection date on one UTC day (section 4.18).
+  `LEADERBOARD_CACHE_SECONDS` (a whole number of seconds, default 60) is how long one API process
+  serves the same net worth leaderboard (section 4.19).
   `METRICS_TOKEN` is the bearer token of `GET /metrics`, and `WORKER_METRICS_PORT` (1 to 65535,
   unset by default) turns on the worker's metrics server (section 4.14).
 - Production refusals (`NODE_ENV=production`): the default `SESSION_COOKIE_SECRET` (it is public),
@@ -1136,6 +1143,7 @@ constraints and the market to it.
 | `src/contract/controller.ts`         | The weekly controller (ADR-0011, section 5): `contractPriceRange`, `activePlayerDays`, `contractBudget`, `nextReward`, `contractDemand` and `sizeContract`, which runs the four for a new contract.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `src/contract/delivery.ts`           | `quoteDeliveryTrip`: the rewards, the new progress and the trip times of a delivery trip, or a typed refusal; and `deliveryAllowed`, the Trade Dock gate.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `src/contract/leaderboard.ts`        | `rankContributions`: the participation leaderboard of a contract, a total order.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `src/net-worth/net-worth.ts`         | `netWorthCalculator`, the net worth of a player at the base values of the config (credits, inventory, goods on freighters and the construction cost of every paid building level), with `paidBuildingLevel`; and `rankNetWorths`, the order of the net worth leaderboard, with shared ranks ([ADR-0012](adr/0012-net-worth-leaderboard.md)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `src/ledger/accounts.ts`             | The account kinds of the ledger ([ADR-0008](adr/0008-currency-and-ledger.md), section 2): `ACCOUNT_KINDS`, the player kinds (`wallet`, `transit`) and the system kinds (`hub`, `contract`, `treasury`), and `LedgerAccount`, what a movement check needs to know of an account.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `src/ledger/entry-kinds.ts`          | `LEDGER_ENTRY_KINDS` and `LEDGER_ENTRY_KIND_RULES`: the tag of every entry kind (`faucet`, `sink` or `transfer`) and the account kinds its movements may leave and reach (ADR-0008, section 4), with `ledgerEntryTag`, `isAllowedMovement` and `moneySupplyChange`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `src/ledger/transaction.ts`          | `ledgerPostings`: checks the movements of one ledger transaction and turns each into a negative and a positive posting of its kind, so the postings sum to zero; and `accountBalanceChanges`, the net change of each account, in ascending account id.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -1994,7 +2002,8 @@ station facts: `last_delivery_at` (`lastDeliveryInstant`, `null` when no instant
 enough for a freighter to meet the cycler) and `closest_approach_at` (`closestApproach`), and the Trade Dock gate.
 `GET /v1/contracts/:contractId/leaderboard` pages the board by an offset in an opaque cursor; a
 page read while the contract is still open can shift by a row when the order changes between two
-pages.
+pages. These are the participation leaderboards of the contracts (ADR-0011, section 9,
+`docs/route.md`, section 1.12), not the net worth leaderboard of all players (section 4.19).
 
 **Delivery quote and commit.** `quoteDelivery` reads the station, the contracts named and their
 week without a lock, refuses a station below the gate (`contract_locked`) and quotes the trip at
@@ -2023,6 +2032,34 @@ against an in-memory store; `services/contract-week.test.ts` the sizing, the pat
 independence from the caller and the time, and the concurrency on Postgres;
 `services/contract-week-open.test.ts` the event; `infra/player-connections.test.ts` and
 `routes/player-connection.routes.test.ts` the connections and the count.
+
+### 4.19 Net Worth Leaderboard
+
+Roadmap item `P7-08`, as decided in [ADR-0012](adr/0012-net-worth-leaderboard.md). One board ranks
+every player who has a station by net worth, counted at the `base_value_credits` of the config and
+never at a hub price. It is not the participation leaderboard of a contract (ADR-0011, section 9).
+
+| Layer       | Where                                                                                           | What                                                                                                                                                                                                                                  |
+| ----------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Domain      | `packages/domain/src/net-worth`                                                                 | `netWorthCalculator` and `rankNetWorths` (section 4.12).                                                                                                                                                                              |
+| Port        | `application/ports/net-worth-holdings.ts`                                                       | `NetWorthHoldingsReader` (`readAll`): what every player with a station holds, as stored, read from one snapshot.                                                                                                                      |
+| Application | `application/leaderboard/net-worth-leaderboard.ts`, `application/leaderboard/expiring-value.ts` | `netWorthValuationFromCatalog`, `computeNetWorthBoard` (read, count, rank), `toNetWorthLeaderboardResponse` (the top and the caller's row), and `createExpiringValue`, a value kept for a fixed time with at most one load at a time. |
+| Adapter     | `infra/net-worth-holdings.ts`                                                                   | `DrizzleNetWorthHoldings`: four statements (players with their station and accounts, inventory, purchase lines of trips that are not completed, buildings) in one read-only `REPEATABLE READ` transaction.                            |
+| Services    | `services/leaderboard.service.ts`                                                               | `createNetWorthLeaderboard`: the valuation, computed once, the adapter and the cache of the whole board for `LEADERBOARD_CACHE_SECONDS`, by the injected clock.                                                                       |
+| HTTP        | `routes/leaderboard.routes.ts`                                                                  | `GET /v1/leaderboard` (`docs/route.md`, section 1.11). The route module builds one leaderboard per server, so each API process keeps its own cache.                                                                                   |
+
+**No settle.** The board reads every station as its last settle stored it, takes no lock and
+writes nothing. A station's factory output and burned resources since that settle (the quiet
+changes of ADR-0003, section 3) reach the board at its next settle, which the wake bounds to about
+twelve hours while the worker runs. Credits in transit and goods on a freighter are counted at
+commit, so an arrival or a return that no settle has applied yet changes nothing.
+
+**Tests.** `packages/domain/src/net-worth/net-worth.test.ts` checks the parts, the paid level, the
+saturation and the order, with property tests for the sum and for an order that does not depend on
+the input; `application/leaderboard/*.test.ts` the cache, the valuation and the response;
+`routes/leaderboard.routes.test.ts` a fixed data set on Postgres (accounts, inventory, trips in
+every phase, buildings, a tie and a player without accounts), the cache time and that the read
+settles no station.
 
 ## 5. Persistence and Data Ownership
 

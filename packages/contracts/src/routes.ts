@@ -4,6 +4,7 @@ import { contractRoutes } from './contract.js'
 import { healthRoutes } from './health.js'
 import { hubRoutes } from './hub.js'
 import { journalRoutes } from './journal.js'
+import { leaderboardRoutes } from './leaderboard.js'
 import { mapRoutes } from './map.js'
 import { miningRoutes } from './mining.js'
 import { productionRoutes } from './production.js'
@@ -29,6 +30,7 @@ export const apiRoutes = {
   hub: hubRoutes,
   trade: tradeRoutes,
   contract: contractRoutes,
+  leaderboard: leaderboardRoutes,
 } as const satisfies Record<string, Record<string, RouteContract>>
 
 /** Name of a route in `apiRoutes`, as `<area>.<route>`, for example `station.getStation`. */

@@ -1,11 +1,12 @@
 import { apiRoutes } from '@beltwork/contracts'
 import { priceRange, quoteTrip } from '@beltwork/domain'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { hubStateOf } from '../features/market/tripEstimate'
+import { MARKET_FEED_POLL_MS } from '../features/market/useMarketFeed'
 import { toMarketHub } from '../features/market/marketModels'
-import { StationContext } from '../features/station/stationContext'
+import { StationContext, type StationContextValue } from '../features/station/stationContext'
 import { fixtureId, requestErrorResponse, routeResponse } from '../test/fixtures/apiResponses'
 import { CatalogTestProvider } from '../test/fixtures/CatalogTestProvider'
 import { stubMarketApi } from '../test/fixtures/marketApi'
@@ -17,24 +18,35 @@ import {
   buildTradeTrip,
 } from '../test/fixtures/marketResponses'
 import { buildStationContextValue } from '../test/fixtures/stationContext'
+import { buildStationStatusRow } from '../test/fixtures/stationRows'
+import { buildWalletContextValue } from '../test/fixtures/walletContext'
+import { formatCredits } from '../features/wallet/creditsFormat'
+import { WalletContext } from '../features/wallet/walletContext'
 import { MarketPage } from './MarketPage'
-import { formatCredits, formatUnitPrice } from './market/marketFormat'
+import { formatUnitPrice } from './market/marketFormat'
 
 /** The test catalog's default tolerance: 20 thousandths (`buildCatalogResponse`). */
 const DEFAULT_TOLERANCE_PERMILLE = 20
 
-function renderMarket(path = '/market') {
-  const station = buildStationContextValue({ inventory: [{ resourceKey: 'water', amount: 200 }] })
+function renderMarket(path = '/market', stationOverrides: Partial<StationContextValue> = {}) {
+  const station = buildStationContextValue({
+    inventory: [{ resourceKey: 'water', amount: 200 }],
+    stationStatus: buildStationStatusRow(),
+    ...stationOverrides,
+  })
+  const wallet = buildWalletContextValue()
   render(
     <MemoryRouter initialEntries={[path]}>
       <StationContext.Provider value={station}>
-        <CatalogTestProvider>
-          <MarketPage />
-        </CatalogTestProvider>
+        <WalletContext.Provider value={wallet}>
+          <CatalogTestProvider>
+            <MarketPage />
+          </CatalogTestProvider>
+        </WalletContext.Provider>
       </StationContext.Provider>
     </MemoryRouter>,
   )
-  return { station }
+  return { station, wallet }
 }
 
 /** Waits for the market of a hub to show. */
@@ -100,6 +112,128 @@ describe('MarketPage', () => {
     expect(await findHubMarket('Tranquility Relay')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Trip' })).toHaveTextContent(
       'Trip to Tranquility Relay',
+    )
+  })
+
+  it('opens a sale from the sell shortcut at the hub that pays the most, filled with what fits', async () => {
+    stubMarketApi()
+    renderMarket('/market?sell=water')
+
+    // Tranquility Relay holds less water than Ares, so it bids more for it.
+    expect(await findHubMarket('Tranquility Relay')).toBeInTheDocument()
+    const sale = screen.getByRole('listitem', { name: 'Sale of Water Ice' })
+    // The station holds 200, a freighter carries 500 and the hub buys more than that.
+    expect(within(sale).getByRole('spinbutton', { name: 'Quantity of Water Ice' })).toHaveValue(200)
+  })
+
+  it('waits for the station inventory before it fills the sale of the sell shortcut', async () => {
+    stubMarketApi()
+    const view = (station: StationContextValue) => (
+      <MemoryRouter initialEntries={['/market?sell=water']}>
+        <StationContext.Provider value={station}>
+          <WalletContext.Provider value={buildWalletContextValue()}>
+            <CatalogTestProvider>
+              <MarketPage />
+            </CatalogTestProvider>
+          </WalletContext.Provider>
+        </StationContext.Provider>
+      </MemoryRouter>
+    )
+    // A direct load of the address: the market answers before the first station snapshot.
+    const { rerender } = render(
+      view(buildStationContextValue({ inventory: [], stationStatus: null })),
+    )
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(screen.getByText('Loading the market...')).toBeInTheDocument()
+
+    rerender(
+      view(
+        buildStationContextValue({
+          inventory: [{ resourceKey: 'water', amount: 200 }],
+          stationStatus: buildStationStatusRow(),
+        }),
+      ),
+    )
+
+    expect(await findHubMarket('Tranquility Relay')).toBeInTheDocument()
+    expect(screen.getByRole('spinbutton', { name: 'Quantity of Water Ice' })).toHaveValue(200)
+  })
+
+  it('keeps the hub and the sale of the sell shortcut when a later poll moves the highest bid', async () => {
+    vi.useFakeTimers()
+    let relayWaterStock = 500
+    const api = stubMarketApi({
+      listHubs: () =>
+        routeResponse(
+          apiRoutes.hub.listHubs,
+          200,
+          buildHubsResponse({
+            hubs: [
+              buildHub(),
+              buildHub({
+                id: 'tranquility_relay',
+                name: 'Tranquility Relay',
+                commodities: [buildPricedHubCommodity('water', relayWaterStock)],
+              }),
+            ],
+          }),
+        ),
+    })
+    renderMarket('/market?sell=water')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByRole('region', { name: 'Market of Tranquility Relay' })).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Quantity of Water Ice' }), {
+      target: { value: '120' },
+    })
+
+    // The relay now holds more water than Ares, so Ares bids more.
+    relayWaterStock = 1_500
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(MARKET_FEED_POLL_MS)
+    })
+
+    expect(api.requestsTo('listHubs').length).toBeGreaterThan(1)
+    expect(screen.getByRole('region', { name: 'Market of Tranquility Relay' })).toBeInTheDocument()
+    expect(screen.getByRole('spinbutton', { name: 'Quantity of Water Ice' })).toHaveValue(120)
+  })
+
+  it('opens the sale at the hub named in the URL, with no line for a commodity the hub does not trade', async () => {
+    stubMarketApi()
+    renderMarket('/market?sell=metals&hub=tranquility_relay')
+
+    expect(await findHubMarket('Tranquility Relay')).toBeInTheDocument()
+    expect(screen.queryByRole('listitem', { name: 'Sale of Metals' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'Trip' })).toHaveTextContent(
+      'Tranquility Relay does not buy Metals now. Choose another hub to sell it.',
+    )
+  })
+
+  it('opens the first hub and says so when no hub buys the resource of the sell shortcut', async () => {
+    stubMarketApi()
+    renderMarket('/market?sell=conductors')
+
+    expect(await findHubMarket('Ares Freight Depot')).toBeInTheDocument()
+    expect(screen.queryByRole('listitem', { name: 'Sale of Conductors' })).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Ares Freight Depot does not buy Conductors now.',
+    )
+  })
+
+  it('opens no sale from the sell shortcut without a Trade Dock', async () => {
+    stubMarketApi({
+      listHubs: () =>
+        routeResponse(apiRoutes.hub.listHubs, 200, buildHubsResponse({ trade_dock: null })),
+    })
+    renderMarket('/market?sell=water')
+
+    expect(await findHubMarket('Tranquility Relay')).toBeInTheDocument()
+    expect(screen.queryByRole('listitem', { name: 'Sale of Water Ice' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'Trip' })).toHaveTextContent(
+      'Build a Trade Dock on your station',
     )
   })
 
@@ -201,7 +335,7 @@ describe('MarketPage', () => {
 
   it('sends each line with its quote adjusted by the tolerance, then shows the final prices', async () => {
     const api = stubMarketApi()
-    const { station } = renderMarket()
+    const { station, wallet } = renderMarket()
 
     await sellWater(10)
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Price tolerance (%)' }), {
@@ -231,6 +365,8 @@ describe('MarketPage', () => {
     })
     expect(commit?.headers.get('idempotency-key')).toMatch(/^[0-9a-f]{32}$/)
     expect(station.refreshStationSnapshot).toHaveBeenCalled()
+    // The shell header shows the balances after the commit.
+    expect(wallet.refresh).toHaveBeenCalled()
   })
 
   it('shows the new quote on price_moved and asks again, with new limits', async () => {

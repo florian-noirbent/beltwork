@@ -1037,7 +1037,7 @@ Refusals: `404 hub_not_found` for a hub that `gameconfig/hubs.json` does not lis
 `POST /v1/trade/trips` commits a trip and sends a freighter. It is an idempotent command
 (section 1.10). A trip goes to one hub or to the week's Aldrin Cycler, never to both. This section
 is the trip to a hub; the delivery trip to the cycler, with the body
-`{ "destination": "cycler", "lines": [...] }`, is in section 1.11. A trip to a hub with a delivery
+`{ "destination": "cycler", "lines": [...] }`, is in section 1.12. A trip to a hub with a delivery
 line, or to the cycler with a sale or a purchase line, answers `409 trip_mixed_destination` before
 anything is read.
 
@@ -1101,7 +1101,7 @@ Refusals, the first that applies, in this order; none changes any row:
 `GET /v1/trade/trips` settles the station, as `GET /v1/station` does, and answers
 `{ "trips": [...] }`: every trip of the player's station that is not `completed`, and the 20 most
 recent completed ones, newest launch first. It lists the trips to hubs and the delivery trips to
-the Aldrin Cycler (section 1.11) alike, each a `freighterTripSchema` told apart by `destination`,
+the Aldrin Cycler (section 1.12) alike, each a `freighterTripSchema` told apart by `destination`,
 because each one takes a freighter of the Trade Dock.
 
 ## 1.10 Idempotent Commands
@@ -1158,12 +1158,48 @@ a new response field must be optional for the retention of the keys, or the stor
 The web client sends a new key with each command and repeats the request with the same key after
 a network failure or a `502`, `503` or `504` (`docs/web_architecture.md`, section 7.4).
 
-## 1.11 Delivery Contracts
+## 1.11 Leaderboard
+
+Contracts: `apiRoutes.leaderboard` (`packages/contracts/src/leaderboard.ts`).
+
+| Method | Path              | Contract         | Purpose                                                      | Input schemas | 200 body                            | Errors             |
+| ------ | ----------------- | ---------------- | ------------------------------------------------------------ | ------------- | ----------------------------------- | ------------------ |
+| `GET`  | `/v1/leaderboard` | `getLeaderboard` | Every player ranked by net worth, with the caller's own row. | none          | `netWorthLeaderboardResponseSchema` | `401 unauthorized` |
+
+This is the net worth leaderboard of [ADR-0012](adr/0012-net-worth-leaderboard.md), one board of
+all players. The participation leaderboard of each delivery contract (ADR-0011, section 9) is a
+different board, read with `GET /v1/contracts/:contractId/leaderboard` (section 1.12). The
+response holds:
+
+- `computed_at`: when the board was computed;
+- `player_count`: the players on the board, every player who has a station;
+- `entries`: the top of the board in rank order, at most `NET_WORTH_LEADERBOARD_TOP_SIZE` (50)
+  rows, each with `rank`, `display_name`, `net_worth_credits` and `is_own`, which marks the
+  caller's row. Players with the same net worth share a rank and the next rank skips as many places
+  ("1, 2, 2, 4"); within a shared rank the rows are ordered by player id. No player id is shown;
+- `own`: the caller's row wherever it stands, with the parts of their net worth in whole credits:
+  `credits` (wallet and transit account), `inventory_credits`, `freighter_cargo_credits` (goods
+  bought at a hub that are on a freighter) and `buildings_credits` (the construction cost of every
+  level of every building, including a level under construction). `own` is `null` for a caller who
+  was not on the board when it was computed, such as a player who joined after `computed_at`.
+
+Goods and building costs count at the `base_value_credits` of each resource, never at a hub price.
+The route reads every station as its last settle stored it: it settles no station, takes no lock
+and writes nothing, so a station's factory output since its last settle shows from its next one
+(ADR-0012, section 4). Each API process computes the board at most once per
+`LEADERBOARD_CACHE_SECONDS` (60 by default), counted by the clock from the start of the
+computation, and every caller in that time reads the same board.
+
+## 1.12 Delivery Contracts
 
 Contracts: `apiRoutes.contract` (`packages/contracts/src/contract.ts`) and the delivery side of
 `apiRoutes.trade.commitTrip`. The design is [ADR-0011](adr/0011-delivery-contracts.md). Every
 player, a guest too, may read the contracts and deliver to them; a delivery needs a Trade Dock of
 at least `min_trade_dock_level` (`gameconfig/contracts.json`, decision D30).
+
+Each contract has its own participation leaderboard (ADR-0011, section 9), which ranks the players
+who delivered to that contract by units. It is not the net worth leaderboard of section 1.11
+(`GET /v1/leaderboard`, ADR-0012), which ranks every player.
 
 | Method | Path                                    | Contract         | Purpose                                                                       | Input schemas                                                                    | 200 body                            | Errors                                                                                                                                                                             |
 | ------ | --------------------------------------- | ---------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1209,12 +1245,13 @@ delivery to the contract. More units rank first; equal units rank by the earlier
 
 ### Contract Leaderboard
 
-`GET /v1/contracts/:contractId/leaderboard` reads one page of a contract's board, of any week,
-without a lock: `contract_id`, `total_contributors`, at most `CONTRACT_LEADERBOARD_PAGE_SIZE` (50)
-`entries` in the board's order, and `next_cursor`, the opaque `cursor` of the next page, or `null`
-on the last page. A cursor the route did not make answers `400 invalid_payload`. The board of a
-closed contract never changes. While a contract is still open, a player who delivers between two
-page reads can move from one page to another, so a row can be seen twice or missed.
+`GET /v1/contracts/:contractId/leaderboard` reads one page of a contract's participation board
+(not the net worth board of section 1.11), of any week, without a lock: `contract_id`,
+`total_contributors`, at most `CONTRACT_LEADERBOARD_PAGE_SIZE` (50) `entries` in the board's
+order, and `next_cursor`, the opaque `cursor` of the next page, or `null` on the last page. A
+cursor the route did not make answers `400 invalid_payload`. The board of a closed contract never
+changes. While a contract is still open, a player who delivers between two page reads can move
+from one page to another, so a row can be seen twice or missed.
 
 ### Delivery Quote
 
@@ -1290,21 +1327,22 @@ and `closes_at`.
 
 ## 2. Frontend Route Contract (Implemented)
 
-| Path         | Auth Required | Purpose                                               |
-| ------------ | ------------- | ----------------------------------------------------- |
-| `/`          | Conditional   | Redirects to `/station` (auth) or `/login` (no auth). |
-| `/login`     | No            | Sign in / Start now entry page.                       |
-| `/station`   | Yes           | Station canvas home page.                             |
-| `/station/*` | Yes           | Station-area not-found for unknown station subpaths.  |
-| `/journal`   | Yes           | Player journal history.                               |
-| `/map`       | Yes           | World map canvas page.                                |
-| `/market`    | Yes           | Hub market and trip builder; `?hub=<id>` opens a hub. |
-| `/account`   | Yes           | Account settings page.                                |
-| `*`          | Conditional   | Any other path redirects like `/`.                    |
+| Path           | Auth Required | Purpose                                                                                  |
+| -------------- | ------------- | ---------------------------------------------------------------------------------------- |
+| `/`            | Conditional   | Redirects to `/station` (auth) or `/login` (no auth).                                    |
+| `/login`       | No            | Sign in / Start now entry page.                                                          |
+| `/station`     | Yes           | Station canvas home page.                                                                |
+| `/station/*`   | Yes           | Station-area not-found for unknown station subpaths.                                     |
+| `/journal`     | Yes           | Player journal history.                                                                  |
+| `/map`         | Yes           | World map canvas page.                                                                   |
+| `/market`      | Yes           | Hub market and trip builder; `?hub=<id>` opens a hub, `?sell=<resourceId>` opens a sale. |
+| `/leaderboard` | Yes           | Net worth leaderboard of all players.                                                    |
+| `/account`     | Yes           | Account settings page, with the wallet balances and the ledger entries.                  |
+| `*`            | Conditional   | Any other path redirects like `/`.                                                       |
 
-Canonical authenticated routes are `/station`, `/journal`, `/map`, `/market`, `/account`. An authenticated
-route without a session redirects to `/login`, and `/login` with a session redirects to
-`/station`.
+Canonical authenticated routes are `/station`, `/journal`, `/map`, `/market`, `/leaderboard`,
+`/account`. An authenticated route without a session redirects to `/login`, and `/login` with a
+session redirects to `/station`.
 
 Legacy path notes:
 
@@ -1330,7 +1368,7 @@ Error responses, from a route or not, use one envelope, `apiErrorResponseSchema`
   (`apiErrorDetailSchema`). For a contract input they are its Zod issues. The two trade refusals
   and the two delivery refusals have their own detail schemas (`hubStockLimitErrorSchema`,
   `priceMovedErrorSchema`, section 1.9; `contractDemandLimitErrorSchema`,
-  `cyclerOutOfReachErrorSchema`, section 1.11).
+  `cyclerOutOfReachErrorSchema`, section 1.12).
 
 The only route that answers an error status without the envelope is `GET /ready`, whose `503` is
 `{ "status": "not_ready", "reason": "..." }`. The `200` of `GET /metrics` is text, not JSON; its

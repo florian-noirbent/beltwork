@@ -67,6 +67,11 @@ import {
   walletResponseSchema,
   type WalletEntry,
 } from './wallet.js'
+import {
+  NET_WORTH_LEADERBOARD_TOP_SIZE,
+  netWorthLeaderboardResponseSchema,
+  type NetWorthLeaderboardResponse,
+} from './leaderboard.js'
 import { mapQuerySchema, mapSnapshotResponseSchema, type MapSnapshotResponse } from './map.js'
 import { startMiningOperationRequestSchema } from './mining.js'
 import { startProductionRequestSchema } from './production.js'
@@ -1211,5 +1216,44 @@ describe('delivery schemas', () => {
     }
     expect(cyclerOutOfReachErrorSchema.parse(outOfReach)).toEqual(outOfReach)
     expect(apiErrorResponseSchema.safeParse(outOfReach).success).toBe(true)
+  })
+})
+
+describe('leaderboard schemas', () => {
+  const board: NetWorthLeaderboardResponse = {
+    computed_at: '2026-03-11T18:00:00.000Z',
+    player_count: 2,
+    entries: [
+      { rank: 1, display_name: 'Ada', net_worth_credits: 9_000, is_own: false },
+      { rank: 2, display_name: 'Ben', net_worth_credits: 4_000, is_own: true },
+    ],
+    own: {
+      rank: 2,
+      display_name: 'Ben',
+      net_worth_credits: 4_000,
+      credits: 1_000,
+      inventory_credits: 1_500,
+      freighter_cargo_credits: 500,
+      buildings_credits: 1_000,
+    },
+  }
+
+  it("accepts a board with the caller's row, or without one", () => {
+    expect(netWorthLeaderboardResponseSchema.parse(board)).toEqual(board)
+    expect(netWorthLeaderboardResponseSchema.parse({ ...board, own: null }).own).toBeNull()
+  })
+
+  it('refuses a rank of zero, a negative net worth and more rows than the top', () => {
+    const [first] = board.entries
+    if (!first) {
+      throw new Error('the sample board has rows')
+    }
+    const parse = (entries: unknown[]) =>
+      netWorthLeaderboardResponseSchema.safeParse({ ...board, entries }).success
+    expect(parse([{ ...first, rank: 0 }])).toBe(false)
+    expect(parse([{ ...first, net_worth_credits: -1 }])).toBe(false)
+    expect(parse(Array.from({ length: NET_WORTH_LEADERBOARD_TOP_SIZE + 1 }, () => first))).toBe(
+      false,
+    )
   })
 })

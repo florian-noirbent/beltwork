@@ -1,6 +1,9 @@
 import { render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { renderBuildingPanel } from './buildingPanels'
+import { CatalogTestProvider } from '../../../test/fixtures/CatalogTestProvider'
+import { stubMarketApi } from '../../../test/fixtures/marketApi'
 import { buildStationPanelContext } from '../../../test/fixtures/stationRows'
 import type { BuildingPanelData } from './types'
 
@@ -20,16 +23,21 @@ function panelData(buildingType: string, buildingName: string): BuildingPanelDat
 }
 
 describe('renderBuildingPanel', () => {
-  it('shows the Trade Dock panel for a trade_dock', () => {
+  it('shows the Trade Dock panel for a trade_dock', async () => {
+    stubMarketApi()
     render(
-      renderBuildingPanel({
-        data: panelData('trade_dock', 'Trade Dock'),
-        context: buildStationPanelContext(),
-      }),
+      <MemoryRouter>
+        <CatalogTestProvider>
+          {renderBuildingPanel({
+            data: panelData('trade_dock', 'Trade Dock'),
+            context: buildStationPanelContext(),
+          })}
+        </CatalogTestProvider>
+      </MemoryRouter>,
     )
 
     expect(screen.getByRole('heading', { name: 'Trade Dock' })).toBeInTheDocument()
-    expect(screen.getByText('Freighters and trade trips placeholder.')).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Open the market' })).toBeInTheDocument()
     expect(screen.queryByText('Type: trade_dock')).not.toBeInTheDocument()
   })
 

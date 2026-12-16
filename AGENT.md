@@ -81,7 +81,8 @@ documents that match the code matter as much as features.
   `gameconfig/new-station.json`, paid from the world's treasury through a double-entry ledger
   ([ADR-0008](docs/adr/0008-currency-and-ledger.md)). `GET /v1/wallet` and
   `GET /v1/wallet/entries` read it. A player earns and spends credits by trading with the hubs
-  (below). The market page of the web client shows the balance; the ledger list is `P7-05`.
+  (below). The shell header of the web client shows the balance and the credits in transit, and the
+  account page lists the ledger entries.
 - **Hubs.** The world bootstrap creates the trading hubs of `gameconfig/hubs.json`, each with a
   ledger account and its commodities at their target stock ([ADR-0009](docs/adr/0009-hub-markets.md)).
   `GET /v1/hubs` shows their stocks, price estimates, 24-hour price change and traded volume, and
@@ -95,7 +96,8 @@ documents that match the code matter as much as features.
   is home, also while the player is away. `POST /v1/hubs/:hubId/quotes` estimates a trip and
   `GET /v1/trade/trips` lists the player's trips. The market page (`/market`) builds a trip with a
   live estimate priced in the browser with the domain's hub pricing, confirms it with a quote and
-  commits it with a price tolerance; the wallet and the Trade Dock in the station UI are `P7-05`.
+  commits it with a price tolerance. The Trade Dock panel of the station shows the freighters, the
+  trips and the commission, and the storage panel has a "Sell" shortcut to the market.
 - **Production.** The API starts and stops a factory job in the refinery or the assembler
   (`PUT` and `DELETE /v1/station/buildings/:buildingId/production`,
   [ADR-0006](docs/adr/0006-factory-jobs.md)): a blueprint runs continuously or for a batch of
