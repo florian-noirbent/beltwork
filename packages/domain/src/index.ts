@@ -232,6 +232,7 @@ export { runStartPass, simulateStation } from './station/simulate.js'
 export { allocateResourceBreakdown } from './mining/cargo.js'
 export { minedQuantityByElapsedMs, miningDurationMs, travelDurationMs } from './mining/durations.js'
 export { miningHaulUnits } from './mining/haul.js'
+export { miningOperationHomeAt, type MiningHomeAtInput } from './mining/home-at.js'
 export {
   previewMiningTrip,
   type MiningTripPreview,
