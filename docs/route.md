@@ -1150,17 +1150,17 @@ a network failure or a `502`, `503` or `504` (`docs/web_architecture.md`, sectio
 
 ## 2. Frontend Route Contract (Implemented)
 
-| Path         | Auth Required | Purpose                                               |
-| ------------ | ------------- | ----------------------------------------------------- |
-| `/`          | Conditional   | Redirects to `/station` (auth) or `/login` (no auth). |
-| `/login`     | No            | Sign in / Start now entry page.                       |
-| `/station`   | Yes           | Station canvas home page.                             |
-| `/station/*` | Yes           | Station-area not-found for unknown station subpaths.  |
-| `/journal`   | Yes           | Player journal history.                               |
-| `/map`       | Yes           | World map canvas page.                                |
-| `/market`    | Yes           | Hub market and trip builder; `?hub=<id>` opens a hub. |
-| `/account`   | Yes           | Account settings page.                                |
-| `*`          | Conditional   | Any other path redirects like `/`.                    |
+| Path         | Auth Required | Purpose                                                                                  |
+| ------------ | ------------- | ---------------------------------------------------------------------------------------- |
+| `/`          | Conditional   | Redirects to `/station` (auth) or `/login` (no auth).                                    |
+| `/login`     | No            | Sign in / Start now entry page.                                                          |
+| `/station`   | Yes           | Station canvas home page.                                                                |
+| `/station/*` | Yes           | Station-area not-found for unknown station subpaths.                                     |
+| `/journal`   | Yes           | Player journal history.                                                                  |
+| `/map`       | Yes           | World map canvas page.                                                                   |
+| `/market`    | Yes           | Hub market and trip builder; `?hub=<id>` opens a hub, `?sell=<resourceId>` opens a sale. |
+| `/account`   | Yes           | Account settings page, with the wallet balances and the ledger entries.                  |
+| `*`          | Conditional   | Any other path redirects like `/`.                                                       |
 
 Canonical authenticated routes are `/station`, `/journal`, `/map`, `/market`, `/account`. An authenticated
 route without a session redirects to `/login`, and `/login` with a session redirects to
