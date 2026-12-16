@@ -111,14 +111,41 @@ describe('useCanvasCamera', () => {
     expect(harness.camera.view).toEqual({ scale: 0.5, offset: { x: -200, y: 0 } })
   })
 
-  it('clamps the stored offset again when the canvas is resized, keeping the scale', () => {
+  it('applies the initial view again when the canvas is resized before the page sets a view', () => {
+    const viewport = stubCanvasViewport({ width: 800, height: 600 })
+    // Centres x = 1000 of the scene, as the map centres the player's station.
+    const harness = renderCamera({
+      scene: wideScene,
+      getInitialView: (canvasSize) => ({
+        scale: 1,
+        offset: { x: canvasSize.width / 2 - 1000, y: 0 },
+      }),
+      clampOffset: clampToScene,
+    })
+    expect(harness.camera.view).toEqual({ scale: 1, offset: { x: -600, y: 0 } })
+
+    // The layout above the canvas settles, for example once the shell's status bar has loaded.
+    act(() => {
+      viewport.resize({ width: 600, height: 500 })
+    })
+    expect(harness.camera.canvasSize).toEqual({ width: 600, height: 500 })
+    expect(harness.camera.view).toEqual({ scale: 1, offset: { x: -700, y: 0 } })
+  })
+
+  it('keeps the view the page set when the canvas is resized, clamping its offset', () => {
     const viewport = stubCanvasViewport({ width: 800, height: 600 })
     const harness = renderCamera({
       scene: wideScene,
-      getInitialView: () => ({ scale: 1, offset: { x: -1200, y: 0 } }),
+      getInitialView: (canvasSize) => ({
+        scale: 1,
+        offset: { x: canvasSize.width / 2 - 1000, y: 0 },
+      }),
       clampOffset: clampToScene,
     })
 
+    act(() => {
+      harness.camera.setView({ scale: 1, offset: { x: -1200, y: 0 } })
+    })
     act(() => {
       viewport.resize({ width: 1500, height: 600 })
     })

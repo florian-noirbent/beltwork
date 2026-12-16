@@ -69,7 +69,7 @@ export function StationLayout({ children }: StationLayoutProps) {
   return (
     <section
       aria-label="Station page"
-      className="box-border min-h-0 flex-1 w-full pb-5 pt-4 lg:pl-72 flex flex-col"
+      className="box-border min-h-full w-full pb-5 pt-4 lg:pl-72 flex flex-col"
     >
       {isSidebarOpen ? (
         <div
@@ -190,7 +190,7 @@ export function StationLayout({ children }: StationLayoutProps) {
         </div>
       </aside>
 
-      <div className="relative z-20 mb-4 lg:hidden">
+      <div className="mb-4 lg:hidden">
         <button
           type="button"
           aria-expanded={isSidebarOpen}

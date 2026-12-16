@@ -4,6 +4,7 @@ import {
   stationImageSize,
   stationSlotLayout,
 } from '../../apps/web/src/pages/station/slotLayout'
+import { expectShellAboveCanvas } from './shell'
 
 /**
  * How far above a slot's centre the tests click, in station image pixels. The page selects the
@@ -26,11 +27,16 @@ export class StationScreen {
     this.scene = page.getByRole('region', { name: 'Station page canvas' })
   }
 
-  /** Loads the page, so it shows the station as the API has it now, and waits for the canvas. */
+  /**
+   * Loads the page, so it shows the station as the API has it now, waits for the canvas, and
+   * checks that the canvas leaves the shell's credits and status bar visible above it.
+   */
   async open(): Promise<void> {
     await this.page.goto('/station')
-    await expect(this.scene.locator('canvas')).toBeVisible()
+    const canvas = this.scene.locator('canvas')
+    await expect(canvas).toBeVisible()
     await expect(this.page.getByRole('region', { name: 'Station constraints' })).toBeVisible()
+    await expectShellAboveCanvas(this.page, canvas)
   }
 
   /**

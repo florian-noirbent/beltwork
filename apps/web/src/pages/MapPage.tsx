@@ -21,6 +21,7 @@ import { drawFreighterTripOverlays, hasActiveFreighterTrip } from './map/render/
 import { clampMapCameraOffset, initialMapView, zoomMapViewAt } from './map/render/mapCamera'
 import { drawScanArea, drawScanRangeMarkers } from './map/render/scanArea'
 import { useCanvasCamera, type CameraOffset, type CanvasSize } from './render/useCanvasCamera'
+import { canvasOverlayClassName, canvasPageClassName, canvasViewportClassName } from './styles'
 
 const DRAG_THRESHOLD_MOUSE_PX = 4
 const DRAG_THRESHOLD_TOUCH_PX = 12
@@ -337,12 +338,9 @@ export function MapPage() {
     : null
 
   return (
-    <section
-      aria-label="Map page canvas"
-      className="fixed inset-y-0 left-0 right-0 z-10 overflow-hidden bg-slate-950 lg:left-72"
-    >
-      <div ref={containerRef} className="relative h-full w-full overflow-hidden">
-        <div className="pointer-events-none absolute left-3 top-20 z-10 flex flex-wrap gap-2 lg:top-3">
+    <section aria-label="Map page canvas" className={canvasPageClassName}>
+      <div ref={containerRef} className={canvasViewportClassName}>
+        <div className={canvasOverlayClassName}>
           <span className="rounded-md bg-slate-900/75 px-2 py-1 text-xs text-slate-200">
             Entities: {elements.length}
           </span>

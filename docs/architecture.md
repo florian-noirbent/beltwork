@@ -114,7 +114,8 @@ Additional behavior:
 
 ### 3.2 Station Page
 
-The station home is a full-screen canvas scene:
+The station home is a canvas scene that fills the shell below the credits and the station status
+bar:
 
 - Background image: `public/assets/page/station_map.png`
 - Fixed slot layout: 10 slots
@@ -160,7 +161,8 @@ Panel actions:
 
 ### 3.3 Map Page
 
-Map is a full-screen canvas with entity renderers and right-side panel:
+Map is a canvas that fills the shell below the credits and the station status bar, with entity
+renderers and right-side panel:
 
 - Camera pan/zoom is clamped to API world bounds.
 - Background draws world border rectangle (no origin cross lines).
