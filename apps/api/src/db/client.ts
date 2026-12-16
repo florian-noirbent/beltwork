@@ -4,7 +4,8 @@ import { env } from '../config.js'
 import { activeDatabaseUrl } from '../env-schema.js'
 import type { AppLogger } from '../types/api.js'
 
-const databaseUrl = activeDatabaseUrl(env)
+/** The URL of the database of this process: `DATABASE_URL`, or `DATABASE_URL_TEST` in test. */
+export const databaseUrl = activeDatabaseUrl(env)
 
 if (env.NODE_ENV === 'test' && databaseUrl === env.DATABASE_URL) {
   throw new Error('DATABASE_URL_TEST must differ from DATABASE_URL when NODE_ENV is test')

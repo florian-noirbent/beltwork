@@ -13,13 +13,17 @@ import type {
 import type { Tx } from '../db/client.js'
 import { withHubLock } from '../db/row-locks.js'
 import { accounts, hubCommodities, hubs, hubTrades } from '../db/schema.js'
+import { notifyLiveUpdate } from './live-update-channel.js'
 
 /**
  * `HubRepository` and `HubPriceHistory` over Drizzle: the tables `hubs`, `hub_commodities` and
  * `hub_trades`, and the hub's row of `accounts`. It is stateless, so one instance serves every
  * transaction. The history reads find the rows of a commodity with the index
  * `hub_trades_hub_resource_occurred_idx` (`hub_id`, `resource_id`, `occurred_at`, `id`) and its first
- * `retune` with the partial index `hub_trades_hub_resource_retune_idx`.
+ * `retune` with the partial index `hub_trades_hub_resource_retune_idx`. Every write that moves a
+ * price (a new commodity, new parameters, a new stock) sends a `hub_prices` notification of the hub
+ * (`notifyLiveUpdate`, ADR-0014), which PostgreSQL delivers once per hub when the caller's
+ * transaction commits.
  */
 export class DrizzleHubRepository implements HubRepository<Tx>, HubPriceHistory<Tx> {
   async ensureHub(tx: Tx, hubId: string): Promise<boolean> {
@@ -69,6 +73,7 @@ export class DrizzleHubRepository implements HubRepository<Tx>, HubPriceHistory<
       stock: commodity.stock,
       ...parameterColumns(commodity.parameters),
     })
+    await notifyLiveUpdate(tx, { kind: 'hub_prices', hubId: commodity.hubId })
   }
 
   async updateParameters(
@@ -81,10 +86,12 @@ export class DrizzleHubRepository implements HubRepository<Tx>, HubPriceHistory<
       .update(hubCommodities)
       .set(parameterColumns(parameters))
       .where(commodityKey(hubId, resourceId))
+    await notifyLiveUpdate(tx, { kind: 'hub_prices', hubId })
   }
 
   async updateStock(tx: Tx, hubId: string, resourceId: string, stock: number): Promise<void> {
     await tx.update(hubCommodities).set({ stock }).where(commodityKey(hubId, resourceId))
+    await notifyLiveUpdate(tx, { kind: 'hub_prices', hubId })
   }
 
   async appendTrades(tx: Tx, records: readonly HubTradeRecord[]): Promise<void> {
