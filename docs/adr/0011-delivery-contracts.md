@@ -251,6 +251,14 @@ sections 14 to 18 keep the values at the date of this record: read their prices 
 lower than today's, and the Trade Dock at level 3 of section 14 as a dock at the gate. The reasons
 are in `gameconfig/README.md`.
 
+**Note of 2026-12-16 on the final values.** The final balance pass (`P8-08`) changed the base
+budgets to 5,000,000 credits for `station_parts` and 3,100,000 for `rig_kits`, the same sum, so
+that the bots of the harness are paid the same multiple of the reference value for both. It kept
+every other value of this record and changed no rule. What the harness measures on these values,
+among it that the reward does not settle inside its range and that a group that holds back is
+paid more per unit, is in `gameconfig/README.md` ("Final balance pass"), with the questions it
+leaves to the owner.
+
 ### 4. Daily active players (D32)
 
 The owner decided that the count is taken from each player's last connection date and that every

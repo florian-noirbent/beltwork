@@ -176,6 +176,12 @@ every purchase of it. The first values, 0.2, 0.5 and 24 hours, are placeholders:
 by at most `exp(0.2)`, about 1.22 times, at an elasticity of 1, and one player needs two days to buy
 the seed of a commodity, at rising prices.
 
+**Note of 2026-12-16.** The final balance pass (`P8-08`) kept the three values and froze them. The
+harness could not tune them, because none of its bots reaches a cap. Two targets of
+`packages/domain/test/scenarios/balance.test.ts` now hold them: a full freighter trades one line
+of any commodity (the smallest cap is 600 units against a cargo of 500), and one player needs at
+least two days to buy as many units as a seed stock holds.
+
 ## Consequences
 
 - **The caps are testable without a database.** They are pure functions of the parameters, the stock
@@ -196,7 +202,7 @@ the seed of a commodity, at rising prices.
   - sales get no cap per player while the owner's `max_stock` rule stands;
   - a route that a script could call in a loop to watch or race the market names the `trade`
     budget.
-- **Follow-up work:** `P8-08` tunes the three values. `P8-06` adds the guards against account farming
+- **Follow-up work:** `P8-08` tunes the three values (it kept them, see the note in section 7). `P8-06` adds the guards against account farming
   that the cornering and the contract budget rely on. The harness (`P7-06`) can report how often the
   caps refuse a line.
 
