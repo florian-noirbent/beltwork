@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { requestErrorResponse, routeResponse } from '../test/fixtures/apiResponses'
 import { LeaderboardPage } from './LeaderboardPage'
+import { expectNoAxeViolations } from '../test/axe'
 
 const route = apiRoutes.leaderboard.getLeaderboard
 
@@ -34,9 +35,10 @@ describe('LeaderboardPage', () => {
   it("shows the ranking with the player's row marked, and the parts of their net worth", async () => {
     vi.spyOn(window, 'fetch').mockResolvedValue(routeResponse(route, 200, board()))
 
-    render(<LeaderboardPage />)
+    const { container } = render(<LeaderboardPage />)
 
     const ranking = await screen.findByRole('list', { name: /net worth ranking/i })
+    await expectNoAxeViolations(container)
     const rows = within(ranking).getAllByRole('listitem')
     expect(rows.map((row) => row.textContent)).toEqual([
       '#1Pilot Ada90,000 cr',
@@ -92,10 +94,11 @@ describe('LeaderboardPage', () => {
       .mockResolvedValueOnce(requestErrorResponse(500, { error: 'internal_error' }))
       .mockResolvedValueOnce(routeResponse(route, 200, board()))
 
-    render(<LeaderboardPage />)
+    const { container } = render(<LeaderboardPage />)
 
-    expect(screen.getByText(/loading the board/i)).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(/loading the board/i)
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not be loaded/i)
+    await expectNoAxeViolations(container)
 
     fireEvent.click(screen.getByRole('button', { name: /refresh/i }))
 

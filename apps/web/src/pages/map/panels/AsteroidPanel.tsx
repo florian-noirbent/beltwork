@@ -16,6 +16,7 @@ import { scanAsteroid } from '../../../features/station/api'
 import { useStation } from '../../../features/station/useStation'
 import type { MapAsteroid, MapPanelContext } from '../../../types/app'
 import { formatCoordinates } from './panelUtils'
+import { EmptyState } from '../../../components/feedback/StateMessages'
 
 /**
  * Shown when the API refuses a launch with `409 storage_full`: the station is over its storage
@@ -260,7 +261,7 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
       <div className="grid gap-2 rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-100">
         <p className="m-0 font-semibold text-sky-100">Mining rig activity</p>
         {asteroidOperations.length === 0 ? (
-          <p className="m-0 text-slate-300">No active mining operation on this asteroid.</p>
+          <EmptyState>No active mining operation on this asteroid.</EmptyState>
         ) : (
           <ul className="m-0 grid list-none gap-2 p-0">
             {asteroidOperations.map((operation) => (
@@ -367,7 +368,7 @@ function renderTripPreview(trip: TripPreviewResult, resourceName: (resourceId: s
     return <p className="text-slate-300">Unavailable</p>
   }
   if (trip.kind === 'exhausted') {
-    return <p className="text-slate-300">No units left at the last scan.</p>
+    return <EmptyState>No units left at the last scan.</EmptyState>
   }
 
   const { preview } = trip

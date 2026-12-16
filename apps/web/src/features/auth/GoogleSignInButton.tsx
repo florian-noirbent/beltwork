@@ -161,5 +161,11 @@ export function GoogleSignInButton({ mode, onSuccess, onError }: GoogleSignInBut
     }
   }, [clientId, mode, onError, onSuccess])
 
-  return <div ref={containerRef} aria-label={mode === 'login' ? 'Google sign in' : 'Google link'} />
+  return (
+    <div
+      ref={containerRef}
+      role="group"
+      aria-label={mode === 'login' ? 'Google sign in' : 'Google link'}
+    />
+  )
 }

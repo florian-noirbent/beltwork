@@ -18,7 +18,9 @@ recommendations. Each file's section states the intent of its values, and the tw
 targets name the scenario test that holds each one. A second agent reviewed the iteration against
 published game design resources (`P7-13`): "Review of the balancing pass" below lists its sources,
 its findings, the one recipe it changed and its questions for the owner. The economy harness
-measures the values (`P7-06`), and the final balance pass tunes them (`P8-08`).
+measures the values (`P7-06`), and the final balance pass tuned and froze them (`P8-08`): "Final
+balance pass" below states the two values it changed, what the harness measured before and after,
+and the findings that no value can fix, as questions for the owner.
 
 ## Validation
 
@@ -549,7 +551,8 @@ stored stocks with them. The trade quote and the trip commit (`POST /v1/hubs/:hu
   ([ADR-0013](../docs/adr/0013-market-abuse-guards.md), roadmap `P7-07`). Each cap is a share of
   the commodity's `target_stock`, rounded down to whole units, so it scales with each market. The
   quote and the trip commit refuse a line beyond a cap, and the error details give the largest
-  quantity the cap allows. The first values are placeholders that the tuning item `P8-08` sets.
+  quantity the cap allows. The final balance pass (`P8-08`) kept the first values and froze them;
+  the two targets they hold are under "Final balance pass".
   - `max_trade_ratio` (0.2): one trade line, a sale or a purchase, moves at most
     `floor(max_trade_ratio * target_stock)` units, or the line is refused with
     `trade_size_limit`. A single line therefore moves the spot price by at most the factor
@@ -738,22 +741,28 @@ resource to request it. Each template has:
   `ceil(1000 / (1000 - target_fill_permille))` units at `p_max` (7 units with a target of 850), so
   that the smallest contract has a whole demand in the target band (ADR-0011, section 5).
 
-Intent of the values (`P7-12`). The Ares Freight Depot (Mars) requests `station_parts` and the
-Tranquility Relay (the Moon) `rig_kits`, each seeded at its reference value (9,000 and 7,200
-credits). The controller values and the cycler are unchanged: the price range and the target band
-are the owner's (D27), and the step, the player floor and the edge margin had no reason to move.
+Intent of the values (`P7-12`, with the budgets split again by `P8-08`). The Ares Freight Depot
+(Mars) requests `station_parts` and the Tranquility Relay (the Moon) `rig_kits`, each seeded at its
+reference value (9,000 and 7,200 credits). The controller values and the cycler are unchanged: the
+price range and the target band are the owner's (D27), and the step, the player floor and the edge
+margin had no reason to move (the final balance pass measured the step and the margin in the
+harness and kept them, see "Final balance pass").
 
-- **Budgets.** `base_budget_credits` is 4,500,000 for `station_parts` and 3,600,000 for
-  `rig_kits`, so each first contract asks for 500 units per daily active player. Before the pass
-  the budgets were 29,500,000 and 28,300,000 credits, the whole week of an assembler at level 5
-  for each template and each player: about 20 times a hub's stock, more than a station can mine
-  the inputs of, and 5,780 times the starting grant per player and week (the review of `P6-14`).
-  The new budgets have two anchors, both held by `balance.test.ts`:
-  - 500 units are 12 percent (`rig_kits`) and 15 percent (`station_parts`) of what one assembler
-    at level 1 makes in a week without a pause (`SEED_DEMAND_SHARE_OF_FACTORY_WEEK`, a tenth to a
+- **Budgets.** `base_budget_credits` is 5,000,000 for `station_parts` and 3,100,000 for
+  `rig_kits`, so a first contract asks for 555 station parts or 430 rig kits per daily active
+  player. Before the balancing pass the budgets were 29,500,000 and 28,300,000 credits, the whole
+  week of an assembler at level 5 for each template and each player: about 20 times a hub's stock,
+  more than a station can mine the inputs of, and 5,780 times the starting grant per player and
+  week (the review of `P6-14`). The balancing pass set 4,500,000 and 3,600,000 credits, 500 units
+  of each, and the final balance pass moved 500,000 credits from rig kits to station parts,
+  because the bots of the harness were paid 0.97 times the reference value for a rig kit and 0.79
+  times for a station part (the reason and the figures are under "Final balance pass"). The sum
+  is unchanged. The budgets have two anchors, both held by `balance.test.ts`:
+  - 430 rig kits are 10.7 percent and 555 station parts 16.5 percent of what one assembler at
+    level 1 makes in a week without a pause (`SEED_DEMAND_SHARE_OF_FACTORY_WEEK`, a tenth to a
     third). The daily active players include every new player and every player who is busy
     upgrading, so the average player delivers a small part of what one factory can make, and the
-    range of the reward (0.5 to 2 times) moves the demand between 250 and 1,000 units from there.
+    range of the reward (0.5 to 2 times) moves the demand between half and twice those units.
   - The two contracts of a week can pay 8,100,000 credits per daily active player
     (`weeklyBudgetPerDailyActivePlayer`, checked by a test), 1.8 times the reference value of what
     one rig mines in a week of three sessions a day and two launches a session, 42 loads of
@@ -862,7 +871,7 @@ before the refinery, which requires them (`P4-08`, `P7-12`), so no refinery runs
 floor. Metal Plating is the first blueprint of the refinery and the plates sell at Ares Freight Depot. The
 first upgrade is any building to level 2, and the last objective any building to level 3: the
 first three levels fit in a session (`P7-12`). Neither reaches the contract gate (level 5 of the
-Trade Dock). The final balance pass (`P8-08`) may tune the list with the rest of the config.
+Trade Dock). The final balance pass (`P8-08`) left the list as it is.
 
 ### `game_assets.json` and `page-assets.json`: standalone generated images
 
@@ -994,7 +1003,9 @@ The balancing pass (`P7-12`) added these targets for the values it decided. They
 targets above: each is a constant of `packages/domain/test/scenarios/balance.test.ts`, the tools
 that compute the figures (`balance.ts`) are pure functions of a config, and each target has a test
 that a config which misses it fails, most of them with the values of before the pass. The review
-(`P7-13`) added the target of the raw resources.
+(`P7-13`) added the target of the raw resources, and the final balance pass (`P8-08`) the two
+targets of the market guards. Its one target that needs a run of the harness is not in this table:
+it is in `packages/domain/test/harness/tuning.test.ts` and under "Final balance pass".
 
 | Target                                                                                                                                                                         | Figure with these files                                                                                                                                               |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1005,7 +1016,9 @@ that a config which misses it fails, most of them with the values of before the 
 | Every base price of a hub is 0.8 to 1.4 times the reference value of its resource (`HUB_BASE_PRICE_RATIO`).                                                                    | 0.8 (the Moon's water) to 1.4 (Mars's water).                                                                                                                         |
 | At its seed stock no hub sells a contract resource below the seed reward of its contract.                                                                                      | The lowest ask is 7,202.5 credits for a rig kit at the Tranquility Relay, against 7,200.                                                                              |
 | The contracts of a week can pay, per daily active player, one to three times the reference value of what one rig mines in that week (`WEEKLY_BUDGET_IN_RIG_WEEKS`).            | 8,100,000 credits against 42 loads of 109,500: 1.76 times. Before the pass, 12 times.                                                                                 |
-| A first contract asks, per daily active player, for a tenth to a third of the week of one factory at level 1 (`SEED_DEMAND_SHARE_OF_FACTORY_WEEK`).                            | 500 units: 12 percent for rig kits and 15 percent for station parts. Before the pass, 1.5 times that week for each.                                                   |
+| A first contract asks, per daily active player, for a tenth to a third of the week of one factory at level 1 (`SEED_DEMAND_SHARE_OF_FACTORY_WEEK`).                            | 430 rig kits, 10.7 percent, and 555 station parts, 16.5 percent (`P8-08`; 500 units of each before it). Before the balancing pass, 1.5 times that week for each.      |
+| The trade size cap lets a full freighter trade one line of any commodity (`market_guards.max_trade_ratio`, added by `P8-08`).                                                  | The smallest cap is 600 units, a fifth of a seed stock of 3,000, against a cargo of 500. A cap of a tenth would refuse a freighter of rig kits.                       |
+| One player needs at least two days to buy as many units as a commodity's seed stock holds (`MIN_DAYS_TO_BUY_A_SEED_STOCK`, added by `P8-08`).                                  | Two days: half the seed stock within any 24 hours. A cap of the whole seed stock would allow it in one.                                                               |
 | Deliveries open at a Trade Dock level that costs an advanced component (D30).                                                                                                  | The gate is level 5, the first level that costs station parts. Before the pass it was level 3.                                                                        |
 | One rig load keeps a refinery at level 1 working for 1.5 to 3 hours (`REFINERY_HOURS_PER_RIG_LOAD`).                                                                           | 1.7 hours: 33 cycles of plates, 3 of wire and 15 of polymer parts. Before the pass, 51 minutes.                                                                       |
 | Levels 1 to 3 of every building take at most 15 minutes each (`IN_SESSION_LEVEL`, `IN_SESSION_MINUTES`).                                                                       | At most 12.5 minutes, level 3 of the assembler.                                                                                                                       |
@@ -1314,10 +1327,200 @@ Each would change a decision of the owner or of the GDD, so the review changed n
   session is the intent, the targets should count one launch, and the contract budgets follow.
   The review left the rig as the pass did.
 
+## Final balance pass
+
+Roadmap item `P8-08` tuned the reviewed values with the economy harness
+(`packages/domain/test/harness/`, `npm run economy:simulate`) and froze the config. It changed two
+values, the two contract budgets, and no rule and no schema. This section states what it changed
+and why, what it tried and kept, the figures the harness reports before and after, and the
+findings that no value can fix, each as a question for the owner.
+
+The pass kept the owner's decisions fixed: credits are for trading and are never a building cost
+(D8); a hub's stock moves only with trades, so a hub stops buying at `max_stock` and selling at
+zero (D21); contracts are late game behind the Trade Dock (D30); and a contract's reward stays
+between 0.5 and 2 times the reference value, with the owner's target band (D27).
+
+Every figure below is from the default bots of the harness, which stand for the players who
+deliver most (`packages/domain/test/harness/README.md`). "The main run" is the run of
+`economy.test.ts`: eight weeks, 10 daily active players, 14 from the fifth week on. "The long
+runs" are four runs of 26 weeks with 10 daily active players and four cycler seeds
+(`--seed aldrin-cycler-1`, `s2`, `s3` and `s4`), and a figure of the long runs is their mean.
+
+### What the pass changed
+
+| File             | Value                                  | Before    | After     |
+| ---------------- | -------------------------------------- | --------- | --------- |
+| `contracts.json` | `station_parts`, `base_budget_credits` | 4,500,000 | 5,000,000 |
+| `contracts.json` | `rig_kits`, `base_budget_credits`      | 3,600,000 | 3,100,000 |
+
+**The budgets are split so that both templates pay the same multiple of their reference value.**
+With 500 units of each template per daily active player, the bots delivered more station parts
+than rig kits (about 6,200 against 5,000 a week in the 26 weeks of the default seed), so the
+controller paid less for a station part and more for a rig kit: 0.79 and 0.97 times the reference value over the long runs,
+and 1.08 and 1.37 times with 14 daily active players. A rig kit then left 31 percent over the
+reference value of its inputs and a station part 11 percent, so rig kits were the better product
+for the same factory. The pass moved 500,000 credits from the budget of rig kits to that of
+station parts. Both templates now settle at the same multiple, 0.91 and 0.92 times the reference
+value with 10 daily active players and 1.18 and 1.19 times with 14, which leaves 28 and 23 percent
+over the inputs with 10. The sum of the budgets is unchanged at 8,100,000 credits per daily active
+player and week, so the pass adds no credits. A first contract asks for 555 station parts and 430
+rig kits per daily active player.
+
+The target is `MAX_SETTLE_MULTIPLE_RATIO` of `packages/domain/test/harness/tuning.test.ts`: over
+twelve weeks, with 10 and with 14 daily active players, the mean rewards of the templates, each as
+a multiple of its reference value, differ by a factor of at most 1.1. The test also shows that the
+budgets of before the pass miss it (a factor of 1.17 and 1.22), that no reward is at a limit of
+its range in those runs, and that the rewards settle below the seeds with 10 players and above
+them with 14.
+
+### What the pass measured and kept
+
+| Value                                                         | What the harness shows                                                                                                                                                                                                                                                            | Decision                                                                                                                      |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `seed_price_credits` (9,000 and 7,200, the reference values)  | Where a reward settles is the budget divided by what the players deliver, so it moves with the number of daily active players: 0.63 times the reference value with 7, 0.91 with 10 and 1.18 with 14, for the same bots.                                                           | Kept. The seeds lie between the settle points of the main run's two player counts.                                            |
+| `base_budget_credits`, the sum (8,100,000)                    | No reward is at a limit of its range with 10 or 14 daily active players. With 7, which is the same as budgets 30 percent lower, a reward is at the bottom of its range in 3 to 10 of 26 weeks.                                                                                    | Kept. A lower sum pushes the rewards to the bottom of the range.                                                              |
+| `max_step_permille` (1250)                                    | With 1100 or 1150 the rewards do not settle sooner: a contract is filled on target in 5.5 to 7.5 of 26 weeks against 7.2 to 8.5 with 1250 (long runs, on the budgets of before the pass).                                                                                         | Kept. The reward moves because the weekly supply moves, not because the step is too large.                                    |
+| `cycler.edge_margin_permille` (100)                           | The corner contractor needs about 21 minutes to the cycler with a margin of 0, 100, 300 or 450. The centre needs 10.2, 9.4, 7.8 and 7.1 minutes, so a larger margin only widens the gap.                                                                                          | Kept. No margin brings a corner nearer to the path.                                                                           |
+| `min_trade_dock_level` (5)                                    | The latecomer, a new station that builds nothing but the way to the gate in three sessions a day, delivers for the first time 7.3 days after it joins.                                                                                                                            | Kept, with question Q10.                                                                                                      |
+| `market_guards` (0.2, 0.5, 24 hours)                          | No bot reaches a cap: the bots buy 1,797 units in a whole run. The values are frozen with two targets of `balance.test.ts`: a full freighter trades one line of any commodity, and one player needs two days to buy a seed stock.                                                 | Kept and frozen.                                                                                                              |
+| The hub commodities, `defaults` and `min_commission_rate`     | The ratio of sinks to faucets counts the hubs net, and the bots sell to the hubs and do not buy, so no spread, commission or stock moves it (question Q4). A larger `max_stock` only delays the hour at which a market is full.                                                   | Kept. The stocks are not sized to a player count either, since no world has one yet (recommendation 5 of the balancing pass). |
+| `mining_speed_units_per_min` of the rig (60)                  | With 100, a rig round trip takes 8.0 to 13.8 minutes instead of 10.8 to 16.0. The small stations then fill their storage sooner with goods no hub buys and stop: the small contractor delivers 9,677 units instead of 19,710 and the latecomer 361 instead of 11,500 (long runs). | Kept, with questions Q3 and Q7.                                                                                               |
+| The last level of the mining docks and of the Trade Dock (R5) | Not a harness figure. Moving a rig slot or a freighter to level 10 needs another form of the stat, which is a schema change.                                                                                                                                                      | Kept, as the review left it.                                                                                                  |
+
+The rows on the step and on the edge margin were measured on the budgets of before the pass; the
+others on the final values. The hub parameters are unchanged, so deploying this config to a world with trades writes no
+`retune` row: every hub stock holds the same units as before and the price history is untouched
+(the rule of `P6-12`, tested in `apps/api/src/application/hub/bootstrap-hubs.test.ts`). The new
+budgets apply to the contracts of the next week, and an open contract keeps the values it was
+created with (`apps/api/src/services/contract-week.test.ts`).
+
+### Results
+
+The main run, before and after the pass:
+
+| Figure                                                             | Before the pass                                                                     | After the pass                        |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------- | ------------------------------------- |
+| Budgets per daily active player and week                           | 8,100,000 credits                                                                   | 8,100,000 credits                     |
+| Credits the contracts issued per daily active player and week      | 7,681,980 (95 percent of the budgets)                                               | 7,526,194 (93 percent of the budgets) |
+| Growth of the money supply per daily active player and week        | 7,888,988 credits                                                                   | 7,737,520 credits                     |
+| Ratio of sinks to faucets, hubs net, against `sink_faucet_target`  | 0 in every week, below 400 to 1000                                                  | 0 in every week, below 400 to 1000    |
+| Reward of `station_parts` in the last three weeks                  | 7,823, 9,778 and 9,909 credits                                                      | 8,541, 9,272 and 11,590 credits       |
+| Reward of `rig_kits` in the last three weeks                       | 7,656, 7,656 and 9,570 credits                                                      | 6,216, 7,770 and 9,712 credits        |
+| Weeks a reward spent at a limit of its range                       | 0                                                                                   | 0                                     |
+| Credits per unit of the delivering bots, competing                 | 8,381 for 87,996 units                                                              | 8,345 for 86,576 units                |
+| Credits per unit of the delivering bots, holding back as a group   | 13,810 for 51,616 units                                                             | 14,004 for 50,888 units               |
+| Outbound time to the cycler: centre, middle of an edge, corner     | 9.4, 19.1 and 22.3 minutes                                                          | 9.3, 19.4 and 22.2 minutes            |
+| Rig round trip of a medium station, by asteroid template           | 10.8 to 16.0 minutes                                                                | 10.8 to 16.0 minutes                  |
+| Markets that fill and stay full, with the hour they are first full | metals 104, carbon materials 165, conductors 189, wire spools 237, metal plates 608 | the same, metal plates at hour 668    |
+
+The long runs, before and after the pass:
+
+| Figure                                                         | Before the pass        | After the pass         |
+| -------------------------------------------------------------- | ---------------------- | ---------------------- |
+| Mean reward of `station_parts`, in credits and reference value | 7,086 credits, 0.79    | 8,181 credits, 0.91    |
+| Mean reward of `rig_kits`, in credits and reference value      | 6,990 credits, 0.97    | 6,606 credits, 0.92    |
+| The same with 14 daily active players                          | 1.08 and 1.37          | 1.18 and 1.19          |
+| Weeks of 26 in which a contract is filled on target            | 8.5 and 7.2            | 6.8 and 6.5            |
+| Weeks of 26 in which a contract is not filled                  | 8.2 and 9.2            | 9.5 and 9.5            |
+| Units delivered and credits per unit                           | 288,077 units at 6,860 | 270,463 units at 7,297 |
+| Growth of the money supply per daily active player and week    | 7,687,203 credits      | 7,677,225 credits      |
+| Outbound time to the cycler, centre and corner                 | 9.4 and 20.8 minutes   | 9.4 and 21.0 minutes   |
+
+Read against the pacing targets of the item:
+
+- **Contracts that all active players together fill in most of a week.** The target time is 142.8
+  hours, 85 percent of the week. In the long runs a contract is filled on target in about 7 weeks
+  of 26, filled earlier in about 10 and not filled in about 9, and a contract that is not filled
+  takes 82 percent of its demand on average in the main run. The reward does not settle inside its
+  range (question Q8), so "the fill time at which each template settled" is this spread and not
+  one number. The units delivered fall with the new split because the contracts ask for fewer
+  units at a higher mean reward; the credits paid are the same.
+- **The first weeks are spent on station upgrades, and no target expects a delivery from a new
+  player.** The shortest way to the gate takes 7.3 days (question Q10).
+- **Sessions of 5 to 15 minutes.** A rig round trip takes 10.8 to 16.5 minutes (8.3 to 14.1 for
+  the station with every building at its last level), so only a session of the full 15 minutes
+  launches a rig twice (questions Q3 and Q7).
+- **A first upgrade and a first sale within the first session.** `first-hour.test.ts` holds both
+  on a new world. In a world whose raw markets are full, a new player can sell only water, and
+  nothing once the water markets are full, which they are from the 19th and the 24th week of the
+  long run with the default seed (question Q1).
+
+### Findings that no value can fix: questions for the owner
+
+Each of these follows from a rule and not from a value, so the pass changed nothing for it. Q1 to
+Q3 are the questions of the review above, and the figures here add to them.
+
+- **Q1, again. The hub markets fill and stay full, and then the stations that sell stop.** The
+  five markets above are full within the first four weeks and stay full to the end of every run.
+  The miner, the refiner and the dumper bring home their last rig load in the second week and the
+  hauler in the fourth: from then on their storage is full of goods that no hub buys, and each
+  has about 1,000 launches refused with `storage_full` in 26 weeks. A larger `max_stock` moves the
+  hour and not the outcome, since nothing takes goods out of a hub but a purchase. With the return
+  to `target_stock` that the game does not have (`--drift-half-life-days 3`), only metals is full
+  for long, 182 of the 1,344 hours of the main run, and the money supply grows faster, by
+  8,562,993 credits per daily active player and week, because the hubs keep paying. The pass added
+  no drift, as the owner's question is open.
+- **Q3, again. Should a session hold two rig trips?** The value is known:
+  `mining_speed_units_per_min` 100 gives round trips of 8.0 to 13.8 minutes. The pass did not set
+  it, because in the harness faster rigs make the small stations stop sooner (the table above):
+  more ore reaches a station whose surplus no hub buys. It is safe to set once Q1 or Q7 is
+  answered.
+- **Q4. The ratio of sinks to faucets is 0 and `sink_faucet_target` asks for 400 to 1000.** The
+  ratio counts the hubs net, and in every week the hubs pay out more than they take in, so the
+  sinks are zero. Gross, the commission and the purchases are 0 to 12 thousandths of the faucets.
+  No spread, commission or stock changes that: credits leave the players only when they buy at a
+  hub, a hub sells only its seed and what players sold it, and nothing a station builds costs
+  credits. A good that only hubs sell (`hub_buys` false) runs out, since its stock never comes
+  back. Should the target be dropped, or should the game get a sink that renews, which needs a
+  rule (recommendation 4 of the balancing pass)? One part of the figure is the harness and not the
+  game: no bot buys inputs, although a full hub sells metals for a fifth of their reference value
+  and the contractors' factories stand idle half of the time. A contractor bot that buys at a
+  full hub would show how much of the ratio, and of Q1, rational buyers recover. That is a change
+  of the harness (`P7-06`), not of a value.
+- **Q5. The money supply grows by about 7.7 million credits per daily active player and week.**
+  That is the contract budgets, of which the contracts issue 93 percent. The sum of the budgets
+  cannot go down without a rule change: a reward is tied to the reference value by the owner's
+  range, so budgets 30 percent lower put the rewards at 0.63 times the reference value and at the
+  bottom of the range in 3 to 10 weeks of 26, below the inputs of a unit. Is this growth accepted,
+  given that prices follow stocks and not the money supply?
+- **Q6. Contractors that hold back as a group are paid more per unit.** In the main run the group
+  gets 14,004 credits per unit against 8,345 when the bots compete, for 41 percent fewer units and
+  about the same credits. Over the 26 weeks of the default seed it is 15,492 against 7,045, with
+  both rewards at the top of their range in 22 weeks. The rule itself does this: a contract that is not filled pays more
+  the week after, and the budget buys fewer units at a higher reward. A smaller step only delays
+  it (the reward reaches the top in the fifth week with 1250 and would in the ninth with 1100).
+  It takes every deliverer acting together. Is that accepted, or should the rule change, for
+  example a budget that shrinks with a contract left unfilled?
+- **Q7. A station whose storage is full of goods that no hub buys cannot empty it.** A launch is
+  refused and a factory is blocked while the station is over capacity, a full hub refuses the
+  sale, and the game has no way to discard goods. In the harness this stops the four selling bots
+  for good (Q1). In the long runs the small contractor delivers for the last time between the
+  10th and the 22nd week, depending on the seed, and the latecomer stops in the fifth week in one
+  run of four. Should a station be able to discard goods?
+- **Q8. The reward does not settle inside its price range.** The supply of a week moves by more
+  than the target band is wide: the cycler's path changes, and a contractor that waits for the
+  closest approach delivers nothing in some weeks and two weeks of production in the next. The
+  step is not the cause (the table above). The band is the owner's decision: with
+  `target_fill_permille` 700 in place of 850, which the pass measured and did not set, a contract
+  is filled on target in 9.8 to 12 weeks of 26 instead of 6.5 to 6.8.
+- **Q9. A corner station's trip to the cycler takes 2.2 to 2.4 times as long as the centre's.**
+  It is geometry: the centre is near every path between opposite sides and a corner is not, and
+  the edge margin does not help (the table above). A faster freighter shortens both trips and
+  keeps the ratio. The corner contractor is paid the same reward per unit and delivers 8 percent
+  fewer units than its twin at the centre in the long runs. The owner accepted the difference in
+  freighter time when the cycler was designed (roadmap section 4); is it still accepted at this
+  size?
+- **Q10. Is a week to the gate late enough?** The latecomer delivers 7.3 days after it joins, with
+  one rig, a refinery at level 2 and an assembler at level 2. The gate is level 5 because that is
+  the first level of the Trade Dock that costs station parts. Levels 6 and 7 cost about 17 more
+  station parts and about an hour and a half of building, so a higher gate adds little time. Making contracts
+  later needs a steeper cost of the Trade Dock, which the pass did not judge without the owner's
+  view of how many weeks "late game" means.
+
 ## Notes
 
-- The values are a first iteration (roadmap item `P7-12`), reviewed by `P7-13` and to be tuned by
-  `P8-08`. Times are in seconds, masses in kilograms, volumes in cubic meters, power in kW, and
+- The values are the first iteration of roadmap item `P7-12`, reviewed by `P7-13`, then tuned and
+  frozen by `P8-08` ("Final balance pass"). Times are in seconds, masses in kilograms, volumes in cubic meters, power in kW, and
   heat in abstract heat-units per second.
 - The world bootstrap creates the hub state from `hubs.json`, and the trade routes of the API
   trade against it (roadmap `P6-05`). A change of a commodity's parameters reaches the prices

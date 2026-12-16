@@ -10,6 +10,21 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+/*
+ * A visible focus ring for keyboard users (roadmap item P8-03). The browser default is thin and
+ * dark, and hard to see on the dark surfaces of the app. A pointer click does not show it.
+ *
+ * The rule sits in the base layer: a rule outside every layer would win over each Tailwind
+ * utility, and the `outline-none` of the dialog elements, which take the focus only so that the
+ * next Tab starts inside them, would do nothing.
+ */
+@layer base {
+  :focus-visible {
+    outline: 2px solid --theme(--color-sky-300);
+    outline-offset: 2px;
+  }
+}
+
 body {
   margin: 0;
   min-width: 320px;

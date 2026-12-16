@@ -1,6 +1,8 @@
-import type { SubmitEvent } from 'react'
+import type { ReactNode, SubmitEvent } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import './App.css'
+import { AppErrorBoundary, RouteErrorBoundary } from './components/errors/RouteErrorBoundary'
+import { LoadingState } from './components/feedback/StateMessages'
 import { AwaySummaryDialog } from './components/station/AwaySummaryDialog'
 import { StationLayout } from './components/station/StationLayout'
 import { AuthSessionProvider } from './features/auth/AuthSessionProvider'
@@ -18,6 +20,32 @@ import { MapPage } from './pages/MapPage'
 import { MarketPage } from './pages/MarketPage'
 import { StationPage } from './pages/StationPage'
 
+/** A page of the authenticated shell: its route path, its name for the error fallback, the page. */
+type ShellPage = {
+  path: string
+  name: string
+  element: ReactNode
+}
+
+/**
+ * The pages of the authenticated shell. Each one renders inside its own error boundary
+ * (`RouteErrorBoundary`), and a path under one of them shows the station background.
+ */
+const SHELL_PAGES: readonly ShellPage[] = [
+  { path: '/station/*', name: 'station', element: <StationPage /> },
+  { path: '/journal', name: 'journal', element: <JournalPage /> },
+  { path: '/map', name: 'map', element: <MapPage /> },
+  { path: '/market', name: 'market', element: <MarketPage /> },
+  { path: '/contracts', name: 'contracts', element: <ContractsPage /> },
+  { path: '/leaderboard', name: 'leaderboard', element: <LeaderboardPage /> },
+  { path: '/account', name: 'account', element: <AccountPage /> },
+]
+
+/** The path prefix of a shell page: its path without the trailing `/*`. */
+function shellPathPrefix(page: ShellPage): string {
+  return page.path.replace(/\/\*$/, '')
+}
+
 /**
  * Root web application shell and route composition.
  *
@@ -29,16 +57,9 @@ function AppRoutes() {
   const { hasSession, isBootstrapping, startNowAsGuest, signIn, signInWithGoogleToken } =
     useAuthSession()
 
-  const screen =
-    location.pathname.startsWith('/station') ||
-    location.pathname.startsWith('/journal') ||
-    location.pathname.startsWith('/map') ||
-    location.pathname.startsWith('/market') ||
-    location.pathname.startsWith('/contracts') ||
-    location.pathname.startsWith('/leaderboard') ||
-    location.pathname.startsWith('/account')
-      ? 'station'
-      : 'login'
+  const screen = SHELL_PAGES.some((page) => location.pathname.startsWith(shellPathPrefix(page)))
+    ? 'station'
+    : 'login'
 
   /**
    * Starts a guest session and routes to station view.
@@ -70,7 +91,11 @@ function AppRoutes() {
   }
 
   if (isBootstrapping) {
-    return null
+    return (
+      <main className="grid h-screen place-items-center bg-slate-950 p-5 text-slate-100">
+        <LoadingState>Starting Beltwork...</LoadingState>
+      </main>
+    )
   }
 
   return (
@@ -86,11 +111,13 @@ function AppRoutes() {
               hasSession ? (
                 <Navigate replace to="/station" />
               ) : (
-                <LoginPage
-                  onSignIn={handleSignIn}
-                  onStartNow={handleStartNowAsGuest}
-                  onGoogleSignIn={handleGoogleSignIn}
-                />
+                <RouteErrorBoundary pageName="login">
+                  <LoginPage
+                    onSignIn={handleSignIn}
+                    onStartNow={handleStartNowAsGuest}
+                    onGoogleSignIn={handleGoogleSignIn}
+                  />
+                </RouteErrorBoundary>
               )
             }
           />
@@ -114,13 +141,17 @@ function AppRoutes() {
               )
             }
           >
-            <Route path="/station/*" element={<StationPage />} />
-            <Route path="/journal" element={<JournalPage />} />
-            <Route path="/map" element={<MapPage />} />
-            <Route path="/market" element={<MarketPage />} />
-            <Route path="/contracts" element={<ContractsPage />} />
-            <Route path="/leaderboard" element={<LeaderboardPage />} />
-            <Route path="/account" element={<AccountPage />} />
+            {SHELL_PAGES.map((page) => (
+              <Route
+                key={page.path}
+                path={page.path}
+                element={
+                  <RouteErrorBoundary pageName={page.name} homePath="/station">
+                    {page.element}
+                  </RouteErrorBoundary>
+                }
+              />
+            ))}
           </Route>
           <Route path="*" element={<Navigate replace to={hasSession ? '/station' : '/login'} />} />
         </Routes>
@@ -131,9 +162,11 @@ function AppRoutes() {
 
 function App() {
   return (
-    <AuthSessionProvider>
-      <AppRoutes />
-    </AuthSessionProvider>
+    <AppErrorBoundary>
+      <AuthSessionProvider>
+        <AppRoutes />
+      </AuthSessionProvider>
+    </AppErrorBoundary>
   )
 }
 

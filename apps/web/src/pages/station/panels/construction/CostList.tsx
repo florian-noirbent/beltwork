@@ -1,6 +1,7 @@
 import { CatalogIcon } from '../../../../components/catalog/CatalogIcon'
 import { useCatalog } from '../../../../features/catalog/useCatalog'
 import type { CostLine } from './constructionOrder'
+import { EmptyState } from '../../../../components/feedback/StateMessages'
 
 const amountFormat = new Intl.NumberFormat('en-US')
 
@@ -18,7 +19,7 @@ export function CostList({ lines }: CostListProps) {
   const { resources } = useCatalog()
 
   if (lines.length === 0) {
-    return <p className="m-0 text-xs text-slate-300">No resource cost.</p>
+    return <EmptyState size="xs">No resource cost.</EmptyState>
   }
 
   return (

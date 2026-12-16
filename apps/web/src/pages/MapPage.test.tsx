@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { StationContext, type StationContextValue } from '../features/station/stationContext'
+import { expectNoAxeViolations } from '../test/axe'
 import { captureCanvasDrawing, type CanvasContextSpies } from '../test/fixtures/canvasContext'
 import { stubCanvasViewport } from '../test/fixtures/canvasViewport'
 import { buildStationContextValue, toMapEntities } from '../test/fixtures/stationContext'
@@ -82,9 +83,10 @@ describe('MapPage details panel', () => {
 
     renderWithState(state)
 
-    expect(screen.getByText('Station')).toBeInTheDocument()
-    expect(screen.getByText('Commander Base')).toBeInTheDocument()
-    expect(screen.getByText('X: 140 | Y: -25')).toBeInTheDocument()
+    const panel = within(screen.getByRole('dialog', { name: 'Commander Base' }))
+    expect(panel.getByText('Station')).toBeInTheDocument()
+    expect(panel.getByText('Commander Base')).toBeInTheDocument()
+    expect(panel.getByText('X: 140 | Y: -25')).toBeInTheDocument()
   })
 
   it('renders scanned asteroid details and action placeholder message', async () => {
@@ -120,6 +122,64 @@ describe('MapPage details panel', () => {
     expect(screen.getByText('Unknown Asteroid')).toBeInTheDocument()
     expect(screen.getByText('Yield multiplier: Unknown (scan required)')).toBeInTheDocument()
     expect(screen.getByText('Resources: Unknown (scan required)')).toBeInTheDocument()
+  })
+})
+
+describe('MapPage keyboard access and accessibility', () => {
+  it('names every element in the keyboard list, and a button selects its element', async () => {
+    const state = buildBaseState()
+    const { container } = renderWithState(state)
+
+    fireEvent.click(screen.getByText('Map elements (3)'))
+    expect(
+      within(screen.getByRole('list', { name: 'Stations' })).getByRole('button', {
+        name: 'Commander Base',
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Trading hubs' })).toHaveTextContent(
+      'Ares Freight Depot',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Metal-Rich Fragment at 300, 400' }))
+    expect(state.setSelectedElementRef).toHaveBeenCalledWith({ type: 'asteroid', id: 'asteroid-1' })
+    await expectNoAxeViolations(container)
+  })
+
+  it('opens the panel as a dialog that takes the focus and closes on Escape or Close', async () => {
+    const state = buildBaseState()
+    state.selectedElementRef = { type: 'station', id: 'station-1' }
+    const { container } = renderWithState(state)
+
+    const panel = screen.getByRole('dialog', { name: 'Commander Base' })
+    expect(panel).toHaveFocus()
+    expect(
+      screen.getByRole('button', { name: 'Commander Base', current: true }),
+    ).toBeInTheDocument()
+    await expectNoAxeViolations(container)
+
+    fireEvent.keyDown(panel, { key: 'Escape' })
+    expect(state.clearSelectedElement).toHaveBeenCalledTimes(1)
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close' }))
+    expect(state.clearSelectedElement).toHaveBeenCalledTimes(2)
+  })
+
+  it('closes the panel when a pointer goes down on the backdrop, without selecting under it', () => {
+    // The player station is drawn at (172, 7) in this viewport (see 'MapPage camera').
+    stubCanvasViewport({ width: 800, height: 600 })
+    const state = buildBaseState()
+    state.selectedElementRef = { type: 'hub', id: 'ares_depot' }
+    renderWithState(state)
+
+    fireEvent.pointerDown(screen.getByTestId('side-panel-backdrop'))
+    expect(state.clearSelectedElement).toHaveBeenCalledTimes(1)
+    // The pointer up that follows lands on the canvas, over the station: it selects nothing.
+    const canvas = document.querySelector('canvas')
+    expect(canvas).not.toBeNull()
+    fireEvent.pointerUp(canvas!, { clientX: 172, clientY: 7 })
+    expect(state.setSelectedElementRef).not.toHaveBeenCalled()
+
+    // The next click on the station selects it.
+    fireEvent.pointerUp(canvas!, { clientX: 172, clientY: 7 })
+    expect(state.setSelectedElementRef).toHaveBeenCalledWith({ type: 'station', id: 'station-1' })
   })
 })
 

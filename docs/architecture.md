@@ -102,6 +102,11 @@ Additional behavior:
 - `/station/*` unknown subpaths render a station-area not-found view.
 - After an absence, the shell shows a "While you were away" dialog once (`AwaySummaryDialog`,
   `docs/web_architecture.md`, section 6.6).
+- Every page renders inside its own error boundary, so a page that fails to render shows a
+  fallback with a retry while the shell keeps working, and one boundary around the whole app offers
+  a reload (`P8-03`). Pages show their requests with shared loading, error and empty states, the
+  map and station panels and the dialogs work from the keyboard, and the component tests run axe on
+  every page (`docs/web_architecture.md`, sections 10.1 and 15.2).
 - Legacy prefixed/nested route variants are removed from the canonical route set.
 
 ### 3.2 Station Page
@@ -1533,7 +1538,8 @@ constraints and the market to it.
   and an in-memory ledger checked by `ledgerPostings`, and reports prices, stocks, contract
   rewards, faucets and sinks, the money supply and the bots' incomes. It sits under `test/` like
   the scenarios, with the same ESLint block, tsconfig and Vitest config, and is not in the build.
-  `economy.test.ts` asserts the rules of the design over eight weeks in CI, and
+  `economy.test.ts` asserts the rules of the design over eight weeks in CI, `tuning.test.ts`
+  holds the target that the final balance pass (`P8-08`) tuned the contract budgets toward, and
   `npm run economy:simulate` prints the report of a long run. Its command line, `simulate.ts`, is
   the one file of the package that may read `process` (the ESLint block
   `beltwork/domain-harness-cli`); the harness it runs stays deterministic. Its `README.md`

@@ -7,6 +7,7 @@ import type { MapHub } from '../../../types/app'
 import { formatDurationMs, formatUnitPrice, formatUnits } from '../../market/marketFormat'
 import { hubOperatorName, notBoughtMark, notSoldMark } from '../../market/marketPresentation'
 import { formatCoordinates } from './panelUtils'
+import { EmptyState, ErrorState, LoadingState } from '../../../components/feedback/StateMessages'
 
 const boxClassName =
   'rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-200'
@@ -49,24 +50,15 @@ export function HubPanel({ hub, market }: HubPanelProps) {
 function HubMarketFigures({ hubId, market }: { hubId: string; market: MarketFeed }) {
   if (market.snapshot === null) {
     return market.status === 'error' ? (
-      <div role="alert" className="grid gap-2 text-sm text-rose-200">
-        <p className="m-0">The prices of this hub could not be loaded.</p>
-        <button
-          type="button"
-          onClick={market.refresh}
-          className="justify-self-start rounded border border-slate-300/30 px-2 py-0.5 text-xs text-slate-100 transition hover:bg-slate-700/40"
-        >
-          Retry
-        </button>
-      </div>
+      <ErrorState message="The prices of this hub could not be loaded." onRetry={market.refresh} />
     ) : (
-      <p className="text-sm text-slate-300">Loading the prices of this hub...</p>
+      <LoadingState>Loading the prices of this hub...</LoadingState>
     )
   }
 
   const marketHub = market.snapshot.hubs.find((candidate) => candidate.id === hubId)
   if (marketHub === undefined) {
-    return <p className="text-sm text-slate-300">This hub has no market open.</p>
+    return <EmptyState>This hub has no market open.</EmptyState>
   }
   const hasTradeDock = market.snapshot.tradeDock !== null
 

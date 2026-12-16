@@ -16,9 +16,17 @@ export function WalletBalance() {
 
   let content
   if (status === 'loading') {
-    content = <span className="text-slate-300">Loading credits...</span>
+    content = (
+      <span role="status" className="text-slate-300">
+        Loading credits...
+      </span>
+    )
   } else if (status === 'error') {
-    content = <span className="text-amber-200">Credits unavailable</span>
+    content = (
+      <span role="alert" className="text-amber-200">
+        Credits unavailable
+      </span>
+    )
   } else if (wallet === null) {
     content = <span className="text-slate-300">No wallet</span>
   } else {
