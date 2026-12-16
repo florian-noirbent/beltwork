@@ -2,12 +2,8 @@ import type { StationFactoryJobStatus } from '@beltwork/contracts'
 import { ProgressBar } from '../../../../components/ProgressBar'
 import { useCatalog } from '../../../../features/catalog/useCatalog'
 import type { FactoryJobRow } from '../../../../types/app'
-import {
-  cycleDurationSeconds,
-  cycleProgress,
-  cycleSecondsLeft,
-  formatDuration,
-} from './factoryPanelModel'
+import { formatDuration } from '../../../../components/formatDuration'
+import { cycleDurationSeconds, cycleProgress, cycleSecondsLeft } from './factoryPanelModel'
 
 const statusLabel: Record<StationFactoryJobStatus, string> = {
   running: 'Running',
