@@ -53,6 +53,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0018_trade_trips.sql`                  | Creates `trade_trip_phase`, `trade_side`, `trade_trips` and `trade_trip_lines` ([ADR-0009](adr/0009-hub-markets.md), section 5; sections `trade_trips` and `trade_trip_lines`). No wipe is needed: no trip exists before the trip commit of roadmap item `P6-05`.                                                                                                                                                                                                                                               |
 | `0019_mining_rate.sql`                  | Fixes the mining rate of an operation at launch (roadmap item `P5-02`): adds `mining_operations.mining_rate_units_per_min` with its check, `60` for existing rows (the rate the code applied to them), and drops the unused `rig_power`, `distance_multiplier` and `idempotency_key` with its index. No wipe is needed.                                                                                                                                                                                         |
 | `0020_trade_trips_station_launched.sql` | Adds the index `trade_trips_station_launched_idx` on `trade_trips (station_id, launched_at, id)` for the trip list of `GET /v1/trade/trips` (roadmap item `P6-05`). No wipe is needed.                                                                                                                                                                                                                                                                                                                          |
+| `0021_hub_trades_retune.sql`            | Adds the partial index `hub_trades_hub_resource_retune_idx` on `hub_trades (hub_id, resource_id, occurred_at, id)` where `kind = 'retune'`, with which the price history and the 24-hour market statistics find the first `retune` of a commodity (roadmap item `P6-08`). No wipe is needed.                                                                                                                                                                                                                    |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -136,7 +137,8 @@ clause.
   per statement); transactions on two hubs run in parallel. A trade commit (roadmap item `P6-05`)
   takes it after its station lock and before the ledger locks its accounts. The world bootstrap takes it as the first lock of its
   transaction for each hub, before it stores changed parameters. No read of a hub takes it:
-  `GET /v1/hubs` reads `hub_commodities` without a lock.
+  `GET /v1/hubs` reads `hub_commodities` and `hub_trades` without a lock, and so does the price
+  history.
 - **Ledger accounts.** `lockLedgerAccountRows` locks the accounts of a ledger transaction one
   row at a time in ascending id, and the ledger posts only after it. Two transactions that post to
   the same `contract` accounts or the treasury therefore wait for each other instead of
@@ -816,6 +818,11 @@ Current runtime behavior:
   the config lists the commodity again, it is traded again from the stock that was kept.
 - `GET /v1/hubs` prices the stored stock with the stored parameters, so a change of the config
   shows only after the bootstrap has stored it.
+- `GET /v1/hubs` and `GET /v1/hubs/:hubId/commodities/:resource/history` read `hub_trades` without
+  a lock for the 24-hour statistics and the price history. They show the stored `spot_price_after`
+  and `spot_price_before`, and before the first row of a commodity its seed price, the base price
+  at its target stock: the `previous_base_price` of its first `retune`, or its `base_price` when it
+  has none.
 - Only the trip commit of roadmap item `P6-05` changes a stock, under the hub lock, at the commit.
 
 ### `hub_trades`
@@ -833,8 +840,12 @@ Key constraints:
 - Primary key: `id` (`bigint`, generated always as identity)
 - Foreign key: `(hub_id, resource_id) -> hub_commodities (hub_id, resource_id)` (no `ON DELETE`
   action, `hub_trades_hub_commodity_fk`)
-- Index `(hub_id, resource_id, occurred_at, id)` for the price history of a commodity (roadmap item
-  `P6-08`)
+- Index `hub_trades_hub_resource_occurred_idx` on `(hub_id, resource_id, occurred_at, id)`: the
+  price history and the 24-hour market statistics (roadmap item `P6-08`) read with it the last row
+  of a commodity at or before an instant and its rows in a time range
+- Partial index `hub_trades_hub_resource_retune_idx` on `(hub_id, resource_id, occurred_at, id)`
+  where `kind = 'retune'`: the same reads find with it the first `retune` of a commodity, whose
+  `previous_base_price` is the seed price, without reading its trades
 - Check `hub_trades_quantity_chk`: a `retune` row has `quantity = 0`, `total_credits = 0` and a
   `spot_price_before`; a `sale` or `purchase` row has `quantity >= 1`, `total_credits >= 0` and no
   `spot_price_before`

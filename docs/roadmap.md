@@ -3946,6 +3946,24 @@ owner confirmed (D32, point 4).
   line at the last price) and a range with a retune in it: the points before the retune are the
   same before and after the parameters change. An index supports the query (checked with
   `EXPLAIN` in the PR description). `docs/route.md` updated.
+- **As built:** the time range is a preset, the query parameter `range` (`24h` by default, `7d`
+  or `30d`, `HUB_PRICE_HISTORY_RANGES` in the contracts), which ends at the time of the request and
+  has a bucket width of one hour, six hours or one day. The boundaries are the two ends of the
+  range and the multiples of the bucket width since the Unix epoch between them, so they stay on
+  the full hours from one poll to the next. A point has `at`, `spot_price_credits` and `source`
+  (`sale`, `purchase`, `retune` or `boundary`); the rows at an instant come before its boundary.
+  Before the first row of a commodity, the price is its seed price, the base price at target
+  stock: the `previous_base_price` of its first `retune`, or its stored `base_price`. The reads are
+  the port `HubPriceHistory` (`application/ports/hub-price-history.ts`), which
+  `DrizzleHubRepository` implements beside `HubRepository`, and the read model is
+  `application/hub/price-history.ts`. The route answers `404 hub_not_found` and, as the quote does,
+  `409 commodity_not_traded`. `GET /v1/hubs` gains, per commodity, `spot_price_24h_ago_credits`,
+  `spot_price_change_24h_credits` and `traded_units_24h`, over the 24 hours before the request
+  (a trade at exactly the start of the window sets the opening price and is not counted). The
+  index of `P6-12` on `(hub_id, resource_id, occurred_at, id)` serves the rows of a range and the
+  last row at or before an instant; finding the first `retune` needed a partial index on the `retune`
+  rows, added by migration `0021_hub_trades_retune`. `infra/hub.repository.history.test.ts` checks
+  both with `EXPLAIN`.
 - **Depends on:** P6-05. **Lane:** E.
 
 ### P6-14 Contract config
