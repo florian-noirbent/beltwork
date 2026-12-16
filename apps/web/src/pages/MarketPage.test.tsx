@@ -314,6 +314,7 @@ describe('MarketPage', () => {
       hubStateOf(toMarketHub(buildHub())),
       [{ resourceId: 'water', side: 'sale', quantity: 120 }],
       0.05,
+      null,
     )
     if (!quote.ok) {
       throw new Error('the fixture sale must fit')
@@ -442,9 +443,7 @@ describe('MarketPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Review trip' }))
 
     const sale = await screen.findByRole('listitem', { name: 'Sale of Water Ice' })
-    expect(await within(sale).findByRole('alert')).toHaveTextContent(
-      'The hub can take at most 4 now.',
-    )
+    expect(await within(sale).findByRole('alert')).toHaveTextContent('At most 4 can be traded now.')
     expect(screen.getByRole('button', { name: 'Review trip' })).toBeDisabled()
 
     fireEvent.click(within(sale).getByRole('button', { name: 'Use 4' }))
@@ -454,6 +453,34 @@ describe('MarketPage', () => {
     expect(screen.getByRole('button', { name: 'Review trip' })).toBeEnabled()
   })
 
+  it('offers the largest line of the hub on trade_size_limit of the commit', async () => {
+    stubMarketApi({
+      commitTrip: () =>
+        routeResponse(apiRoutes.trade.commitTrip, 409, {
+          error: 'trade_size_limit',
+          details: [
+            {
+              message: 'water: at most 3 in one line',
+              path: ['lines', 0],
+              resource_id: 'water',
+              side: 'sale',
+              quantity: 10,
+              max_quantity: 3,
+            },
+          ],
+        }),
+    })
+    renderMarket()
+
+    await sellWater(10)
+    fireEvent.click(screen.getByRole('button', { name: 'Review trip' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm trip' }))
+
+    const sale = await screen.findByRole('listitem', { name: 'Sale of Water Ice' })
+    expect(await within(sale).findByRole('alert')).toHaveTextContent('At most 3 can be traded now.')
+    expect(screen.getByRole('button', { name: 'Review trip' })).toBeDisabled()
+  })
+
   it('shows the largest quantity that fits from the estimate, before any request', async () => {
     const api = stubMarketApi()
     renderMarket()
@@ -461,7 +488,7 @@ describe('MarketPage', () => {
     await sellWater(1_500)
 
     const sale = screen.getByRole('listitem', { name: 'Sale of Water Ice' })
-    expect(within(sale).getByRole('alert')).toHaveTextContent('The hub can take at most 1,000 now.')
+    expect(within(sale).getByRole('alert')).toHaveTextContent('At most 1,000 can be traded now.')
     expect(screen.getByRole('button', { name: 'Review trip' })).toBeDisabled()
     expect(api.requestsTo('createQuote')).toEqual([])
   })

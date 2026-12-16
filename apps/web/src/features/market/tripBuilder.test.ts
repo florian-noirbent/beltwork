@@ -50,7 +50,7 @@ describe('tripBuilderReducer', () => {
 
   it('goes back to editing on hub_stock_limit with the largest quantity that fits, until the line changes', () => {
     const refused = tripBuilderReducer(confirming(), {
-      type: 'stockLimitRefused',
+      type: 'quantityLimitRefused',
       details: [
         {
           message: 'water: the hub can take at most 4',

@@ -11,7 +11,7 @@ import {
 } from '../../features/market/marketModels'
 import { formatCredits } from '../../features/wallet/creditsFormat'
 import type { Wallet } from '../../features/wallet/walletModels'
-import { hubStockLimitDetailsOf, priceMovedDetailsOf } from '../../features/market/tradeErrors'
+import { priceMovedDetailsOf, quantityLimitDetailsOf } from '../../features/market/tradeErrors'
 import {
   commitLinesOf,
   confirmedQuoteOf,
@@ -57,7 +57,8 @@ const smallButtonClassName =
 const disabledButtonClassName = 'disabled:cursor-not-allowed disabled:opacity-60'
 
 /**
- * The largest quantity of each line that fits the hub, from the API's refusal or the estimate.
+ * The largest quantity of each line that fits, from the API's refusal by a quantity cap or from the
+ * estimate's stock limits.
  *
  * @param state The builder state.
  * @param estimate The live estimate.
@@ -116,9 +117,9 @@ export function TripBuilder({
         idempotencyKey: newIdempotencyKey(),
       })
     } catch (error) {
-      const stockLimits = hubStockLimitDetailsOf(error)
-      if (stockLimits !== null) {
-        dispatch({ type: 'stockLimitRefused', details: stockLimits })
+      const quantityLimits = quantityLimitDetailsOf(error)
+      if (quantityLimits !== null) {
+        dispatch({ type: 'quantityLimitRefused', details: quantityLimits })
         return
       }
       dispatch({ type: 'requestFailed', message: tradeErrorMessage(error) })
@@ -141,9 +142,9 @@ export function TripBuilder({
         dispatch({ type: 'priceMoved', details: moved, idempotencyKey: newIdempotencyKey() })
         return
       }
-      const stockLimits = hubStockLimitDetailsOf(error)
-      if (stockLimits !== null) {
-        dispatch({ type: 'stockLimitRefused', details: stockLimits })
+      const quantityLimits = quantityLimitDetailsOf(error)
+      if (quantityLimits !== null) {
+        dispatch({ type: 'quantityLimitRefused', details: quantityLimits })
         return
       }
       dispatch({ type: 'requestFailed', message: tradeErrorMessage(error) })
@@ -345,8 +346,8 @@ export function TripBuilder({
                 {maxQuantity === undefined ? null : (
                   <span role="alert" className="flex items-center gap-2 text-xs text-amber-200">
                     {maxQuantity > 0
-                      ? `The hub can take at most ${formatUnits(maxQuantity)} now.`
-                      : `The hub takes none now.`}
+                      ? `At most ${formatUnits(maxQuantity)} can be traded now.`
+                      : `None can be traded now.`}
                     {maxQuantity > 0 ? (
                       <button
                         type="button"
@@ -391,6 +392,11 @@ export function TripBuilder({
       ) : null}
       {estimate?.kind === 'not_traded' ? (
         <p className="text-xs text-amber-200">The hub does not take one of these lines.</p>
+      ) : null}
+      {estimate?.kind === 'zero_proceeds' ? (
+        <p className="text-xs text-amber-200">
+          A sale would pay nothing once the commission is taken. Sell more or elsewhere.
+        </p>
       ) : null}
       {!hasFreeFreighter ? (
         <p className="text-xs text-amber-200">Every freighter is away.</p>

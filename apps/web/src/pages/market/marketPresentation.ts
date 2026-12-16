@@ -40,6 +40,8 @@ const ERROR_MESSAGES: Partial<Record<ApiErrorCode, string>> = {
   insufficient_inventory: 'Your station does not hold the goods to sell.',
   insufficient_funds: 'Your wallet cannot pay for the purchases.',
   storage_full: 'Your storage cannot hold the goods bought.',
+  zero_proceeds: 'A sale would pay nothing once the commission is taken.',
+  rate_limited: 'Too many market requests. Wait a moment and try again.',
   hub_not_found: 'This hub is no longer open.',
   station_not_found: 'You have no station yet.',
   wallet_not_found: 'Your account has no wallet.',
