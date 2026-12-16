@@ -1,6 +1,6 @@
-import { gt, and, eq, isNull, ne, type SQL } from 'drizzle-orm'
+import { gt, and, eq, exists, isNull, ne, not, sql, type SQL } from 'drizzle-orm'
 import { randomBytes } from 'node:crypto'
-import { sessions, players } from '../db/schema.js'
+import { playerIdentities, sessions, players } from '../db/schema.js'
 import type { AppServices } from '../types/api.js'
 
 const SESSION_DURATION_MS = 30 * 24 * 60 * 60 * 1000
@@ -110,15 +110,43 @@ export async function touchSessionLastSeen(
 }
 
 /**
- * Revokes a session, and deletes its player when they are a guest without an email or a
- * password, who could never sign in again.
+ * The condition that makes a player a guest without credentials: no sign-in route leads to them,
+ * so only a live session reaches what they own. They are a guest (`auth_type = 'guest'`) with no
+ * email, no password and no linked identity. A guest keeps `auth_type` `guest` with a linked
+ * Google identity when the link stopped at `409 email_already_used` (`docs/security.md`); Google
+ * sign-in still leads to that player, so they are not one of these.
+ *
+ * @returns A condition on `players`.
+ */
+export function guestWithoutCredentialsCondition(): SQL {
+  const condition = and(
+    eq(players.authType, 'guest'),
+    isNull(players.email),
+    isNull(players.passwordHash),
+    not(
+      exists(
+        sql`(select 1 from ${playerIdentities} where ${playerIdentities.playerId} = ${players.id})`,
+      ),
+    ),
+  )
+  // `and` of defined conditions is always defined; the check satisfies its type.
+  if (condition === undefined) {
+    throw new Error('guestWithoutCredentialsCondition: empty condition')
+  }
+  return condition
+}
+
+/**
+ * Revokes a session, and deletes its player when they are a guest without credentials
+ * (`guestWithoutCredentialsCondition`), who could never sign in again.
  *
  * The deletion cascades to the player's station and to every row of it, and sets `player_id` to
  * `null` on their wallet and transit accounts (ADR-0008). It runs in a transaction that first
  * takes the station lock (ADR-0003, sections 4 and 5), so it waits for a settle of that station
  * in progress and never deadlocks with one: without it, the `DELETE` would lock the player's row
  * and then wait for the station row, while a settle holding the station lock waits for the
- * player's row to insert a journal entry that references it.
+ * player's row to insert a journal entry that references it. The condition is checked again under
+ * the lock, so a guest who saved credentials in between is kept.
  *
  * @param services Application services.
  * @param sessionToken Token of the session to revoke.
@@ -147,21 +175,17 @@ export async function revokeSessionAndDeleteEphemeralGuestIfNeeded(
     })
     .where(eq(sessions.id, sessionRow.id))
 
-  const [player] = await services.db
-    .select({
-      id: players.id,
-      authType: players.authType,
-      email: players.email,
-      passwordHash: players.passwordHash,
-    })
+  const isGuestWithoutCredentials = and(
+    eq(players.id, sessionRow.playerId),
+    guestWithoutCredentialsCondition(),
+  )
+  const [guest] = await services.db
+    .select({ id: players.id })
     .from(players)
-    .where(eq(players.id, sessionRow.playerId))
+    .where(isGuestWithoutCredentials)
     .limit(1)
-
-  const isGuestWithoutCredentials =
-    player?.authType === 'guest' && !player.email && !player.passwordHash
-  if (isGuestWithoutCredentials) {
-    await deletePlayerUnderStationLock(services, player.id)
+  if (guest) {
+    await deletePlayerUnderStationLock(services, guest.id, guestWithoutCredentialsCondition())
   }
 }
 

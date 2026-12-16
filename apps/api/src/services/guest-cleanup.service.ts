@@ -1,8 +1,11 @@
 import { and, asc, eq, exists, gt, isNull, lte, not, sql, type SQL } from 'drizzle-orm'
-import { domainEvents, playerIdentities, players, sessions } from '../db/schema.js'
+import { domainEvents, players, sessions } from '../db/schema.js'
 import type { AppServices } from '../types/api.js'
 import { WORLD_EVENT_SCOPE } from './domain-events/event-scope.js'
-import { deletePlayerUnderStationLock } from './session.service.js'
+import {
+  deletePlayerUnderStationLock,
+  guestWithoutCredentialsCondition,
+} from './session.service.js'
 
 /**
  * The world-scoped event that deletes abandoned guests (roadmap item `P8-06`). There is one row of
@@ -40,8 +43,8 @@ export type GuestCleanupScheduleReport = {
  * The condition that makes a player an abandoned guest at an instant: nobody can ever sign in as
  * them again, so nothing they own can be reached.
  *
- * - They are a guest (`auth_type = 'guest'`) with no email, no password and no linked identity, so
- *   no sign-in route leads to them.
+ * - They are a guest without credentials (`guestWithoutCredentialsCondition`: no email, no
+ *   password and no linked identity), so no sign-in route leads to them.
  * - None of their sessions is live: each is revoked or expired at `at`. A session is never
  *   extended, so one that is not live never becomes live again.
  * - They were created at least `ABANDONED_GUEST_MIN_AGE_MS` before `at`.
@@ -51,15 +54,8 @@ export type GuestCleanupScheduleReport = {
  */
 export function abandonedGuestCondition(at: Date): SQL {
   const condition = and(
-    eq(players.authType, 'guest'),
-    isNull(players.email),
-    isNull(players.passwordHash),
+    guestWithoutCredentialsCondition(),
     lte(players.createdAt, new Date(at.getTime() - ABANDONED_GUEST_MIN_AGE_MS)),
-    not(
-      exists(
-        sql`(select 1 from ${playerIdentities} where ${playerIdentities.playerId} = ${players.id})`,
-      ),
-    ),
     not(
       exists(
         sql`(select 1 from ${sessions} where ${and(
