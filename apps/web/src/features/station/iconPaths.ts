@@ -3,9 +3,11 @@
  *
  * Each family of icons has its own folder, the one `scripts/generate-assets-openai.mjs` writes to.
  * Which icon a resource, building type or blueprint uses is not decided here: the catalog
- * (`features/catalog`) gives each entry its icon id, from `gameconfig/`. Asteroid and station
+ * (`features/catalog`) gives each entry its icon id, from `gameconfig/`. Asteroid, station and hub
  * icons are not in the catalog, so their paths are built here.
  */
+
+import type { HubOperator } from '@beltwork/contracts'
 
 const ICON_ROOT = '/assets/icons'
 
@@ -16,6 +18,7 @@ const iconFamilyFolders = {
   blueprint: 'blueprints',
   asteroid: 'asteroids',
   station: 'stations',
+  hub: 'hubs',
 } as const
 
 /** A family of generated icons. */
@@ -41,6 +44,9 @@ export const iconFallbackPaths: Readonly<Record<IconFamily, string>> = {
   blueprint: getIconPath('blueprint', 'bp_refine_metal_plates'),
   asteroid: getIconPath('asteroid', 'ast_common_chondrite'),
   station: getIconPath('station', 'default_station'),
+  // The hub icons are not generated yet (`gameconfig/README.md`, "Icon generation"), so a hub
+  // falls back to the station icon, which is.
+  hub: getIconPath('station', 'default_station'),
 }
 
 /**
@@ -59,4 +65,14 @@ export function getDefaultAsteroidIconPath(): string {
 /** @returns The icon of a station on the map. */
 export function getStationIconPath(): string {
   return iconFallbackPaths.station
+}
+
+/**
+ * @param operator Who runs the hub.
+ * @returns The icon of a hub on the map: one per operator, such as
+ *   `/assets/icons/hubs/hub_mars.png` (entries `hub_mars` and `hub_moon` of
+ *   `gameconfig/game_assets.json`).
+ */
+export function getHubIconPath(operator: HubOperator): string {
+  return getIconPath('hub', `hub_${operator}`)
 }

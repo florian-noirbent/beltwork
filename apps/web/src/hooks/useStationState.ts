@@ -10,6 +10,7 @@ import {
   stopProduction,
   upgradeStationBuilding,
 } from '../features/station/api'
+import { selectionOnMap, toMapElements } from '../features/station/mapElements'
 import type {
   ActiveMiningOperationRow,
   BuildableBuildingRow,
@@ -117,6 +118,7 @@ export function useStationState() {
   const [mapSnapshot, setMapSnapshot] = useState<MapSnapshot>({
     worldBounds: defaultWorldBounds,
     stations: [],
+    hubs: [],
     asteroids: [],
     scanArea: null,
   })
@@ -129,13 +131,7 @@ export function useStationState() {
   /** Start of the last due-event reload, in epoch milliseconds (`dueEventRefreshDelayMs`). */
   const lastDueRefreshStartedAtMsRef = useRef<number | null>(null)
 
-  const mapEntities = useMemo<MapElement[]>(
-    () => [
-      ...mapSnapshot.stations.map((station) => ({ type: 'station' as const, data: station })),
-      ...mapSnapshot.asteroids.map((asteroid) => ({ type: 'asteroid' as const, data: asteroid })),
-    ],
-    [mapSnapshot.asteroids, mapSnapshot.stations],
-  )
+  const mapEntities = useMemo<MapElement[]>(() => toMapElements(mapSnapshot), [mapSnapshot])
 
   const selectedElement = useMemo<MapElement | null>(() => {
     if (!selectedElementRef) {
@@ -161,19 +157,7 @@ export function useStationState() {
   const refreshMapSnapshot = useCallback(async () => {
     const nextMapSnapshot = await fetchMapSnapshot()
     setMapSnapshot(nextMapSnapshot)
-    setSelectedElementRef((previous) => {
-      if (!previous) {
-        return null
-      }
-      if (previous.type === 'asteroid') {
-        return nextMapSnapshot.asteroids.some((asteroid) => asteroid.id === previous.id)
-          ? previous
-          : null
-      }
-      return nextMapSnapshot.stations.some((station) => station.id === previous.id)
-        ? previous
-        : null
-    })
+    setSelectedElementRef((previous) => selectionOnMap(previous, nextMapSnapshot))
   }, [])
 
   const applyStationSnapshot = useCallback(
@@ -417,19 +401,7 @@ export function useStationState() {
         }
 
         setMapSnapshot(nextMapSnapshot)
-        setSelectedElementRef((previous) => {
-          if (!previous) {
-            return null
-          }
-          if (previous.type === 'asteroid') {
-            return nextMapSnapshot.asteroids.some((asteroid) => asteroid.id === previous.id)
-              ? previous
-              : null
-          }
-          return nextMapSnapshot.stations.some((station) => station.id === previous.id)
-            ? previous
-            : null
-        })
+        setSelectedElementRef((previous) => selectionOnMap(previous, nextMapSnapshot))
         setMapError(null)
       } catch {
         if (!isMounted) {
@@ -439,6 +411,7 @@ export function useStationState() {
         setMapSnapshot({
           worldBounds: defaultWorldBounds,
           stations: [],
+          hubs: [],
           asteroids: [],
           scanArea: null,
         })

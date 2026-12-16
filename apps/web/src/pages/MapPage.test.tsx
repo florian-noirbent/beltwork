@@ -1,5 +1,7 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { apiRoutes } from '@beltwork/contracts'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { StationContext, type StationContextValue } from '../features/station/stationContext'
 import { captureCanvasDrawing, type CanvasContextSpies } from '../test/fixtures/canvasContext'
 import { stubCanvasViewport } from '../test/fixtures/canvasViewport'
@@ -8,6 +10,9 @@ import type { MapSnapshot } from '../types/app'
 import { MapPage } from './MapPage'
 import { IN_RANGE_RING_RADIUS_PX } from './map/render/scanArea'
 import { CatalogTestProvider } from '../test/fixtures/CatalogTestProvider'
+import { routeResponse } from '../test/fixtures/apiResponses'
+import { stubMarketApi } from '../test/fixtures/marketApi'
+import { buildTradeTrip } from '../test/fixtures/marketResponses'
 
 const scanAsteroidMock = vi.fn<(asteroidId: string) => Promise<void>>(async () => {})
 
@@ -19,6 +24,8 @@ function buildBaseState() {
   const mapSnapshot: MapSnapshot = {
     worldBounds: { minX: 0, maxX: 10000, minY: 0, maxY: 10000 },
     stations: [{ id: 'station-1', name: 'Commander Base', x: 140, y: -25 }],
+    // The hub of the market fixtures (`buildHubsResponse`), at the same place.
+    hubs: [{ id: 'ares_depot', name: 'Ares Freight Depot', operator: 'mars', x: 1500, y: 0 }],
     asteroids: [
       {
         id: 'asteroid-1',
@@ -45,13 +52,20 @@ function buildBaseState() {
 
 function renderWithState(state: StationContextValue) {
   return render(
-    <StationContext.Provider value={state}>
-      <CatalogTestProvider>
-        <MapPage />
-      </CatalogTestProvider>
-    </StationContext.Provider>,
+    <MemoryRouter>
+      <StationContext.Provider value={state}>
+        <CatalogTestProvider>
+          <MapPage />
+        </CatalogTestProvider>
+      </StationContext.Provider>
+    </MemoryRouter>,
   )
 }
+
+// The map page polls the market feed for the hub panel and the freighters.
+beforeEach(() => {
+  stubMarketApi()
+})
 
 describe('MapPage details panel', () => {
   it('renders station details when a station is selected', () => {
@@ -101,6 +115,24 @@ describe('MapPage details panel', () => {
     expect(screen.getByText('Unknown Asteroid')).toBeInTheDocument()
     expect(screen.getByText('Yield multiplier: Unknown (scan required)')).toBeInTheDocument()
     expect(screen.getByText('Resources: Unknown (scan required)')).toBeInTheDocument()
+  })
+})
+
+describe('MapPage hubs', () => {
+  it('renders the hub panel with the prices of the market feed when a hub is selected', async () => {
+    const state = buildBaseState()
+    state.selectedElementRef = { type: 'hub', id: 'ares_depot' }
+    state.selectedElement = { type: 'hub', data: state.mapSnapshot.hubs[0] }
+
+    renderWithState(state)
+
+    expect(screen.getByText('Trading hub')).toBeInTheDocument()
+    expect(screen.getByText('Run by Mars')).toBeInTheDocument()
+    expect(await screen.findByText('1,500 units')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Plan a trip to this hub' })).toHaveAttribute(
+      'href',
+      '/market?hub=ares_depot',
+    )
   })
 })
 
@@ -257,6 +289,49 @@ describe('MapPage camera', () => {
     expect(camera.scale).toBeCloseTo(1.1)
     expect((400 - camera.offsetX) / camera.scale).toBeCloseTo(368)
     expect((300 - camera.offsetY) / camera.scale).toBeCloseTo(268)
+  })
+
+  it('draws each hub, in the colour of its operator until its icon loads', () => {
+    stubCanvasViewport({ width: 800, height: 600 })
+    const spies = captureCanvasDrawing()
+    renderWithState(buildBaseState())
+
+    const { offsetX, offsetY, scale } = getDrawnCamera(spies)
+    // jsdom loads no image, so the hub is drawn as a disk of a third of its 52 px icon.
+    expect(spies.arc).toHaveBeenCalledWith(
+      1500 * scale + offsetX,
+      0 * scale + offsetY,
+      52 / 3,
+      0,
+      Math.PI * 2,
+    )
+  })
+
+  it('draws the freighter of a trip to a hub on its route, like a rig', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    // A fifth of the way out of `buildTradeTrip`, which flies from 12:00 to 12:05.
+    vi.setSystemTime(Date.parse('2026-12-16T12:01:00.000Z'))
+    stubMarketApi({
+      listTrips: () => routeResponse(apiRoutes.trade.listTrips, 200, { trips: [buildTradeTrip()] }),
+    })
+    stubCanvasViewport({ width: 800, height: 600 })
+    const spies = captureCanvasDrawing()
+    renderWithState(buildBaseState())
+
+    // From the station at (140, -25) toward the hub at (1500, 0).
+    const freighter = { x: 140 + (1500 - 140) * 0.2, y: -25 + 25 * 0.2 }
+    await waitFor(() => {
+      const { offsetX, offsetY, scale } = getDrawnCamera(spies)
+      expect(spies.arc).toHaveBeenCalledWith(
+        freighter.x * scale + offsetX,
+        freighter.y * scale + offsetY,
+        4,
+        0,
+        Math.PI * 2,
+      )
+    })
+    const { offsetX, offsetY, scale } = getDrawnCamera(spies)
+    expect(spies.lineTo).toHaveBeenCalledWith(1500 * scale + offsetX, 0 * scale + offsetY)
   })
 
   it('draws the scan area around the station and rings the asteroids in range', () => {

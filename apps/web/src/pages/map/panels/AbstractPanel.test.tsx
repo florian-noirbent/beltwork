@@ -1,12 +1,15 @@
 import { render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { StationContext } from '../../../features/station/stationContext'
 import { buildStationContextValue } from '../../../test/fixtures/stationContext'
 import { AbstractPanel } from './AbstractPanel'
 import { CatalogTestProvider } from '../../../test/fixtures/CatalogTestProvider'
+import { buildMarketFeed } from '../../../test/fixtures/mapPanelContext'
 
 const baseProps = {
   onClose: vi.fn(),
+  market: buildMarketFeed(),
 }
 
 describe('AbstractPanel', () => {
@@ -57,5 +60,34 @@ describe('AbstractPanel', () => {
 
     expect(screen.getByText('Asteroid')).toBeInTheDocument()
     expect(screen.getByText('Metal-Rich Fragment')).toBeInTheDocument()
+  })
+
+  it('renders the hub panel, fed by the market feed it is given, when the selected element is a hub', () => {
+    render(
+      <MemoryRouter>
+        <StationContext.Provider value={stationState}>
+          <CatalogTestProvider>
+            <AbstractPanel
+              {...baseProps}
+              selectedElement={{
+                type: 'hub',
+                data: {
+                  id: 'ares_depot',
+                  name: 'Ares Freight Depot',
+                  operator: 'mars',
+                  x: 1500,
+                  y: 0,
+                },
+              }}
+            />
+          </CatalogTestProvider>
+        </StationContext.Provider>
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByText('Trading hub')).toBeInTheDocument()
+    expect(screen.getByText('Ares Freight Depot')).toBeInTheDocument()
+    // The distance comes from the market feed of the props.
+    expect(screen.getByText('1,500 units')).toBeInTheDocument()
   })
 })

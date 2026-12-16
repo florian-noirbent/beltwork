@@ -77,4 +77,30 @@ describe('entityRenderers', () => {
       asteroid.getHitRadius({ id: 'a-1', x: 0, y: 0, isScanned: false, inScanRange: true }, 1),
     ).toBeGreaterThan(0)
   })
+
+  it('draws a hub with the icon and the fallback colour of its operator', () => {
+    const hub = entityRenderers.hub
+    const mars = {
+      id: 'ares_depot',
+      name: 'Ares Freight Depot',
+      operator: 'mars' as const,
+      x: 8,
+      y: 9,
+    }
+    const moon = { ...mars, id: 'tranquility_relay', operator: 'moon' as const }
+
+    expect(hub.getLabel(mars)).toBe('Ares Freight Depot')
+    expect(hub.getCoordinates(mars)).toEqual({ x: 8, y: 9 })
+    expect(hub.getIconPath(mars)).toBe('/assets/icons/hubs/hub_mars.png')
+    expect(hub.getIconPath(moon)).toBe('/assets/icons/hubs/hub_moon.png')
+    expect(hub.getFallbackColor(mars)).not.toBe(hub.getFallbackColor(moon))
+    // A hub is drawn larger than a station, and its hit radius follows its icon on screen.
+    expect(hub.getIconSize(mars)).toBeGreaterThan(entityRenderers.station.getIconSize(mars))
+    expect(hub.getHitRadius(mars, 2)).toBe(hub.getIconSize(mars) / 2 / 2)
+
+    const result = render(<div>{hub.renderTooltip(mars)}</div>)
+    expect(result.getByText('Ares Freight Depot')).toBeInTheDocument()
+    expect(result.getByText('Trading hub run by Mars')).toBeInTheDocument()
+    expect(result.getByText('X: 8 | Y: 9')).toBeInTheDocument()
+  })
 })

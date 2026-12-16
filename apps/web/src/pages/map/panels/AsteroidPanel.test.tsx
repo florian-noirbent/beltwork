@@ -6,6 +6,7 @@ import { buildStationContextValue } from '../../../test/fixtures/stationContext'
 import { ApiRequestError } from '../../../api/errors'
 import { AsteroidPanel } from './AsteroidPanel'
 import { CatalogTestProvider } from '../../../test/fixtures/CatalogTestProvider'
+import { buildMapPanelContext } from '../../../test/fixtures/mapPanelContext'
 import type { ActiveMiningOperationRow, MapAsteroid } from '../../../types/app'
 
 const scanAsteroidMock = vi.fn<(asteroidId: string) => Promise<void>>(async () => {})
@@ -27,7 +28,7 @@ describe('AsteroidPanel', () => {
         <CatalogTestProvider>
           <AsteroidPanel
             asteroid={{ id: 'ast-1', x: 10, y: 20, isScanned: false, inScanRange: true }}
-            context={{ onClose: vi.fn() }}
+            context={buildMapPanelContext()}
           />
         </CatalogTestProvider>
       </StationContext.Provider>,
@@ -49,7 +50,7 @@ describe('AsteroidPanel', () => {
         <CatalogTestProvider>
           <AsteroidPanel
             asteroid={{ id: 'ast-2', x: 10, y: 20, isScanned: false, inScanRange: true }}
-            context={{ onClose: vi.fn() }}
+            context={buildMapPanelContext()}
           />
         </CatalogTestProvider>
       </StationContext.Provider>,
@@ -69,7 +70,7 @@ describe('AsteroidPanel', () => {
         <CatalogTestProvider>
           <AsteroidPanel
             asteroid={{ id: 'ast-3', x: 10, y: 20, isScanned: true, inScanRange: true }}
-            context={{ onClose: vi.fn() }}
+            context={buildMapPanelContext()}
           />
         </CatalogTestProvider>
       </StationContext.Provider>,
@@ -92,7 +93,7 @@ describe('AsteroidPanel', () => {
         <CatalogTestProvider>
           <AsteroidPanel
             asteroid={{ id: 'ast-7', x: 10, y: 20, isScanned: true, inScanRange: true }}
-            context={{ onClose: vi.fn() }}
+            context={buildMapPanelContext()}
           />
         </CatalogTestProvider>
       </StationContext.Provider>,
@@ -116,7 +117,7 @@ describe('AsteroidPanel', () => {
         <CatalogTestProvider>
           <AsteroidPanel
             asteroid={{ id: 'ast-8', x: 10, y: 20, isScanned: true, inScanRange: true }}
-            context={{ onClose: vi.fn() }}
+            context={buildMapPanelContext()}
           />
         </CatalogTestProvider>
       </StationContext.Provider>,
@@ -142,7 +143,7 @@ describe('AsteroidPanel', () => {
         <CatalogTestProvider>
           <AsteroidPanel
             asteroid={{ id: 'ast-8', x: 10, y: 20, isScanned: true, inScanRange: true }}
-            context={{ onClose: vi.fn() }}
+            context={buildMapPanelContext()}
           />
         </CatalogTestProvider>
       </StationContext.Provider>,
@@ -203,7 +204,7 @@ describe('AsteroidPanel', () => {
               inScanRange: true,
               name: 'Target',
             }}
-            context={{ onClose: vi.fn() }}
+            context={buildMapPanelContext()}
           />
         </CatalogTestProvider>
       </StationContext.Provider>,
@@ -229,7 +230,7 @@ describe('AsteroidPanel', () => {
               inScanRange: true,
               name: 'Quiet Rock',
             }}
-            context={{ onClose: vi.fn() }}
+            context={buildMapPanelContext()}
           />
         </CatalogTestProvider>
       </StationContext.Provider>,
@@ -243,7 +244,7 @@ describe('AsteroidPanel', () => {
       render(
         <StationContext.Provider value={state}>
           <CatalogTestProvider>
-            <AsteroidPanel asteroid={asteroid} context={{ onClose: vi.fn() }} />
+            <AsteroidPanel asteroid={asteroid} context={buildMapPanelContext()} />
           </CatalogTestProvider>
         </StationContext.Provider>,
       )
@@ -347,7 +348,7 @@ describe('AsteroidPanel', () => {
                 name: 'Rich',
                 yieldMultiplier,
               }}
-              context={{ onClose: vi.fn() }}
+              context={buildMapPanelContext()}
             />
           </CatalogTestProvider>
         </StationContext.Provider>,
@@ -398,7 +399,7 @@ describe('AsteroidPanel', () => {
       render(
         <StationContext.Provider value={state}>
           <CatalogTestProvider>
-            <AsteroidPanel asteroid={asteroid} context={{ onClose: vi.fn() }} />
+            <AsteroidPanel asteroid={asteroid} context={buildMapPanelContext()} />
           </CatalogTestProvider>
         </StationContext.Provider>,
       )

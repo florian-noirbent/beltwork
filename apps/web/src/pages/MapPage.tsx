@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react'
+import type { MarketTrip } from '../features/market/marketModels'
+import { useMarketFeed } from '../features/market/useMarketFeed'
 import { useStation } from '../features/station/useStation'
+import { useNowMs } from '../hooks/useNowMs'
 import type { MapElement, MapElementRef, MapWorldBounds } from '../types/app'
 import { AbstractPanel } from './map/panels/AbstractPanel'
 import { withMapEntityRenderer } from './map/panels/entityRenderers'
@@ -11,6 +14,7 @@ import {
   findNearestEntityHit,
   type CameraState,
 } from './map/render/mapCanvas'
+import { drawFreighterTripOverlays, hasActiveHubTrip } from './map/render/freighterTrips'
 import { drawScanArea, drawScanRangeMarkers } from './map/render/scanArea'
 import { useCanvasCamera, type CameraOffset, type CanvasSize } from './render/useCanvasCamera'
 
@@ -19,6 +23,9 @@ const MAX_SCALE = 4
 const DRAG_THRESHOLD_MOUSE_PX = 4
 const DRAG_THRESHOLD_TOUCH_PX = 12
 const INITIAL_SCALE = 1
+const NO_TRIPS: readonly MarketTrip[] = []
+/** Milliseconds between two moves of the freighters on the map, as for the rigs. */
+const FREIGHTER_TICK_MS = 250
 
 function clampToWorld(
   offset: CameraOffset,
@@ -50,6 +57,10 @@ export function MapPage() {
     setSelectedElementRef,
     clearSelectedElement,
   } = useStation()
+  // The hubs' prices for the hub panel and the player's trips for the freighters, polled while the
+  // page is visible (decision D12).
+  const market = useMarketFeed()
+  const trips = market.snapshot?.trips ?? NO_TRIPS
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map())
@@ -95,6 +106,13 @@ export function MapPage() {
       ) ?? null
     )
   }, [hoveredElementRef, mapEntities])
+
+  const hubById = useMemo(
+    () => new Map(mapSnapshot.hubs.map((hub) => [hub.id, { x: hub.x, y: hub.y }])),
+    [mapSnapshot.hubs],
+  )
+  // The freighters move on a timer of their own while a trip to a hub is not completed.
+  const freighterNowMs = useNowMs(hasActiveHubTrip(trips), FREIGHTER_TICK_MS)
 
   const asteroidById = useMemo(
     () =>
@@ -157,10 +175,19 @@ export function MapPage() {
       asteroidById,
       nowMs: uiNowMs,
     })
+
+    drawFreighterTripOverlays(context, camera, {
+      playerStation: playerAnchor,
+      trips,
+      hubById,
+      nowMs: freighterNowMs,
+    })
   }, [
     activeMiningOperations,
     asteroidById,
     canvasSize,
+    freighterNowMs,
+    hubById,
     imageVersion,
     mapEntities,
     mapSnapshot.asteroids,
@@ -170,6 +197,7 @@ export function MapPage() {
     playerAnchor,
     scale,
     selectedElementRef,
+    trips,
     uiNowMs,
   ])
 
@@ -374,7 +402,11 @@ export function MapPage() {
           />
         ) : null}
 
-        <AbstractPanel selectedElement={selectedElement} onClose={clearSelectedElement} />
+        <AbstractPanel
+          selectedElement={selectedElement}
+          onClose={clearSelectedElement}
+          market={market}
+        />
       </div>
     </section>
   )

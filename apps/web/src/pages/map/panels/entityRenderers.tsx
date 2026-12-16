@@ -1,9 +1,12 @@
 import {
   getAsteroidIconPath,
   getDefaultAsteroidIconPath,
+  getHubIconPath,
   getStationIconPath,
 } from '../../../features/station/iconPaths'
+import { hubOperatorName } from '../../market/marketPresentation'
 import { AsteroidPanel } from './AsteroidPanel'
+import { HubPanel } from './HubPanel'
 import { formatCoordinates } from './panelUtils'
 import { StationPanel } from './StationPanel'
 import type { MapEntityRendererRegistry, WithMapEntityRenderer } from './types'
@@ -28,6 +31,38 @@ const stationRenderer: MapEntityRendererRegistry['station'] = {
     </>
   ),
   renderPanel: ({ data }) => <StationPanel station={data} />,
+}
+
+/**
+ * The colour a hub is drawn in while its icon is not loaded, by operator: the red of Mars and the
+ * grey of the Moon.
+ */
+const hubFallbackColors = {
+  mars: '#f87171',
+  moon: '#cbd5e1',
+} as const
+
+const hubRenderer: MapEntityRendererRegistry['hub'] = {
+  type: 'hub',
+  getLabel: (data) => data.name,
+  getCoordinates: (data) => ({ x: data.x, y: data.y }),
+  getIconPath: (data) => getHubIconPath(data.operator),
+  getIconSize: () => 52,
+  getFallbackColor: (data) => hubFallbackColors[data.operator],
+  getSelectionStyle: () => ({
+    strokeStyle: '#c4b5fd',
+    lineWidth: 2,
+    radiusScale: 0.72,
+  }),
+  getHitRadius: (_data, scale) => (52 * 0.5) / scale,
+  renderTooltip: (data) => (
+    <>
+      <p className="font-semibold text-sky-100">{data.name}</p>
+      <p>Trading hub run by {hubOperatorName(data.operator)}</p>
+      <p>{formatCoordinates(data.x, data.y)}</p>
+    </>
+  ),
+  renderPanel: ({ data, context }) => <HubPanel hub={data} market={context.market} />,
 }
 
 const asteroidRenderer: MapEntityRendererRegistry['asteroid'] = {
@@ -60,6 +95,7 @@ const asteroidRenderer: MapEntityRendererRegistry['asteroid'] = {
 
 export const entityRenderers: MapEntityRendererRegistry = {
   station: stationRenderer,
+  hub: hubRenderer,
   asteroid: asteroidRenderer,
 }
 
@@ -75,6 +111,8 @@ export const withMapEntityRenderer: WithMapEntityRenderer = (element, visit) => 
   switch (element.type) {
     case 'station':
       return visit(entityRenderers.station, element.data)
+    case 'hub':
+      return visit(entityRenderers.hub, element.data)
     case 'asteroid':
       return visit(entityRenderers.asteroid, element.data)
   }
