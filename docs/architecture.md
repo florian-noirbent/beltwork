@@ -569,15 +569,21 @@ blocked job start. A start is never refused for missing inputs. Both routes take
   and `y`; their prices are served by `GET /v1/hubs`
 - `asteroids[]`, each with `in_scan_range`
 - `scan_area { x, y, range_units }` of the reader's station, or `null` without a built scanner
+- `cycler { week_id, opens_at, closes_at, path }`: the Aldrin Cycler of the week that contains the
+  request's clock time, with its stored path and no position (ADR-0011, section 2), or `null` in
+  the one case of a server whose clock is behind another's
 
 Asteroids can be scanned per player; scanned rows include additional details such as
 `name`, `yield_multiplier`, `composition`, and scanned snapshot metadata. An optional `bbox` query
-parameter limits `stations`, `hubs` and `asteroids` to a rectangle (`docs/route.md` section 1.4).
+parameter limits `stations`, `hubs` and `asteroids` to a rectangle (`docs/route.md` section 1.4);
+it does not cut the scan area or the cycler.
 
 Read model (`services/map.service.ts`):
 
-- `getMapSnapshot(services, scope)` builds the response for a `MapReadScope`: the reading player
-  and an area, or `null` for the whole world. It takes no lock and writes nothing.
+- `getMapSnapshot(services, scope)` builds the response for a `MapReadScope`: the reading player,
+  an area, or `null` for the whole world, and the clock time of the request. It takes no lock and
+  writes nothing, except the creation of the current contract week when that week has no row
+  (`readMapCycler` below).
 - Each part of the map comes from one reader, a `MapReader<Part>`: `readMapStations` joins
   `stations` to `players` for the names, `readMapAsteroidRows` reads the asteroids of the map
   (`isOnMap` of `infra/map-asteroids.ts`: not depleted, or depleted while an operation that has
@@ -585,11 +591,16 @@ Read model (`services/map.service.ts`):
   `scanned_asteroids`, and `readMapScanArea` reads the reader's station with its built scanner
   buildings (a left join to `station_buildings`) and computes the scan area with
   `stationScanArea` of `@beltwork/domain` (decision D18). Each reader selects only the columns it
-  returns, and the first two filter by the area in SQL (both tables have an index on `x, y`). The
-  three readers run together, so a map read costs three queries, whatever the number of rows.
+  returns, and the first two filter by the area in SQL (both tables have an index on `x, y`).
   `readMapHubs` takes the hubs from the game config and keeps those in the area, without a query.
-  The map does not settle the station, so the scan area uses the scanner level of the last
-  settle.
+  `readMapCycler` reads the week of the scope's time with `currentContractWeek`, the read path of
+  the contract routes (section 4.18): one short transaction that reads the week's row without a
+  lock, and only when the row is missing the creation of the week with its path and its contracts
+  (`ensureContractWeek`) in a transaction of its own, so a new week's cycler shows with the worker
+  stopped. `toMapCycler` turns the row into the response's `cycler`. The readers run together, so
+  a map read of a week that has its row costs six statements (three queries, and the `begin`, the
+  read and the `commit` of the cycler's transaction), whatever the number of rows. The map does not
+  settle the station, so the scan area uses the scanner level of the last settle.
 - `scanAsteroidForPlayer` runs the use case `scanAsteroid` (`application/scan-asteroid.ts`)
   behind `POST /v1/asteroids/:id/scan` on the Drizzle adapter `DrizzleAsteroidScans`
   (`infra/asteroid-scans.ts`, port `application/ports/asteroid-scans.ts`). The scan is a station
@@ -599,7 +610,7 @@ Read model (`services/map.service.ts`):
 - `toMapAsteroid` is the pure projection of an asteroid row, its scan and the reader's scan area
   into the contract's scanned or unscanned entry.
 - A new part of the map is one more reader and one more field of the contract. Roadmap item
-  P7-09 added the hubs this way, and P7-11 adds the Aldrin Cycler.
+  P7-09 added the hubs this way, and P7-11 the Aldrin Cycler.
 
 ### 4.6 Game Config
 
@@ -2360,5 +2371,4 @@ the same transaction.
 
 ## 7. Future Work (Not Implemented Yet)
 
-- The Aldrin Cycler on the map of the web client (`P7-11`): `GET /v1/contracts` serves the week's
-  cycler path, but the map does not draw it yet. The map draws the hubs since `P7-09`.
+The work that is not built yet is planned in [`roadmap.md`](roadmap.md).
