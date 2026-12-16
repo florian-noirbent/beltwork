@@ -5,6 +5,7 @@ import {
   CHART_PADDING,
   chartPointsOf,
   chartPriceBounds,
+  chartSummary,
   drawPriceChart,
   stepLineVertices,
 } from './priceChartCanvas'
@@ -26,6 +27,23 @@ describe('chartPriceBounds', () => {
 
   it('adds a tenth of the price when it never moved', () => {
     expect(chartPriceBounds([{ atMs: 0, price: 50 }])).toEqual({ low: 45, high: 55 })
+  })
+})
+
+describe('chartSummary', () => {
+  it('says the first and the last price, and the lowest and highest between them', () => {
+    expect(
+      chartSummary([
+        { atMs: 0, price: 100 },
+        { atMs: 1, price: 120.5 },
+        { atMs: 2, price: 80 },
+        { atMs: 3, price: 95 },
+      ]),
+    ).toBe('from 100.00 cr to 95.00 cr, lowest 80.00 cr, highest 120.50 cr')
+  })
+
+  it('has nothing to say about an empty history', () => {
+    expect(chartSummary([])).toBeNull()
   })
 })
 

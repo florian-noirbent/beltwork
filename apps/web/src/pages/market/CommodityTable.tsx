@@ -109,7 +109,6 @@ export function CommodityTable({
                   <span className="flex gap-1">
                     <button
                       aria-label={`Chart of ${name}`}
-
                       type="button"
                       className={smallButtonClassName}
                       aria-pressed={commodity.resourceId === chartResourceId}
@@ -121,7 +120,6 @@ export function CommodityTable({
                       <>
                         <button
                           aria-label={`Sell ${name}`}
-
                           type="button"
                           className={smallButtonClassName}
                           disabled={isLined || notBought !== null}
@@ -131,7 +129,6 @@ export function CommodityTable({
                         </button>
                         <button
                           aria-label={`Buy ${name}`}
-
                           type="button"
                           className={smallButtonClassName}
                           disabled={isLined || notSold !== null}

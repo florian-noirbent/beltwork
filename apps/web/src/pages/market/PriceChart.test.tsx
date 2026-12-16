@@ -7,6 +7,9 @@ import { stubMarketApi } from '../../test/fixtures/marketApi'
 import { buildPriceHistoryResponse } from '../../test/fixtures/marketResponses'
 import { PriceChart } from './PriceChart'
 
+/** The price history fixture in words: it opens at 100 and a sale takes it to 90. */
+const SUMMARY = 'from 100.00 cr to 90.00 cr, lowest 90.00 cr, highest 100.00 cr'
+
 function renderChart(spotPriceCredits = 90) {
   return render(
     <CatalogTestProvider>
@@ -21,10 +24,14 @@ describe('PriceChart', () => {
     renderChart()
 
     expect(screen.getByText('Loading prices...')).toBeInTheDocument()
-    expect(await screen.findByLabelText('Spot price of Water Ice over 24h')).toBeVisible()
+    expect(
+      await screen.findByRole('img', { name: `Spot price of Water Ice over 24h: ${SUMMARY}` }),
+    ).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: '7d' }))
 
-    expect(await screen.findByLabelText('Spot price of Water Ice over 7d')).toBeVisible()
+    expect(
+      await screen.findByRole('img', { name: `Spot price of Water Ice over 7d: ${SUMMARY}` }),
+    ).toBeVisible()
     expect(
       api
         .requestsTo('getPriceHistory')
@@ -38,7 +45,7 @@ describe('PriceChart', () => {
   it('loads the history again when the spot price moves', async () => {
     const api = stubMarketApi()
     const { rerender } = renderChart(90)
-    await screen.findByLabelText('Spot price of Water Ice over 24h')
+    await screen.findByRole('img', { name: `Spot price of Water Ice over 24h: ${SUMMARY}` })
 
     rerender(
       <CatalogTestProvider>
@@ -47,7 +54,7 @@ describe('PriceChart', () => {
     )
 
     await screen.findByText('Loading prices...')
-    await screen.findByLabelText('Spot price of Water Ice over 24h')
+    await screen.findByRole('img', { name: `Spot price of Water Ice over 24h: ${SUMMARY}` })
     expect(api.requestsTo('getPriceHistory')).toHaveLength(2)
   })
 
@@ -67,6 +74,8 @@ describe('PriceChart', () => {
     failing = false
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
 
-    expect(await screen.findByLabelText('Spot price of Water Ice over 24h')).toBeVisible()
+    expect(
+      await screen.findByRole('img', { name: `Spot price of Water Ice over 24h: ${SUMMARY}` }),
+    ).toBeVisible()
   })
 })

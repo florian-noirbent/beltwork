@@ -59,6 +59,23 @@ export function chartPriceBounds(points: readonly ChartPoint[]): { low: number; 
 }
 
 /**
+ * The chart in words, for a reader who cannot see the canvas: the price at the start of the range,
+ * the price at its end, and the lowest and highest price in between.
+ *
+ * @param points The points, in time order.
+ * @returns The text, or `null` for an empty history.
+ */
+export function chartSummary(points: readonly ChartPoint[]): string | null {
+  const first = points[0]
+  const last = points[points.length - 1]
+  if (first === undefined || last === undefined) {
+    return null
+  }
+  const prices = points.map((point) => point.price)
+  return `from ${formatUnitPrice(first.price)} to ${formatUnitPrice(last.price)}, lowest ${formatUnitPrice(Math.min(...prices))}, highest ${formatUnitPrice(Math.max(...prices))}`
+}
+
+/**
  * The vertices of the step line, in canvas pixels: from each point, a horizontal segment to the
  * time of the next point, then a vertical one to its price.
  *

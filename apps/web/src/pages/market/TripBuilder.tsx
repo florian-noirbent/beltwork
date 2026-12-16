@@ -335,7 +335,6 @@ export function TripBuilder({
                   />
                   <button
                     aria-label={`Remove ${name}`}
-
                     type="button"
                     className={smallButtonClassName}
                     onClick={() => dispatch({ type: 'removeLine', key: line.key })}

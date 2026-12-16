@@ -6,7 +6,7 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import { fetchPriceHistory } from '../../features/market/api'
-import { chartPointsOf, drawPriceChart, type ChartSize } from './priceChartCanvas'
+import { chartPointsOf, chartSummary, drawPriceChart, type ChartSize } from './priceChartCanvas'
 
 type PriceChartProps = {
   hubId: string
@@ -29,7 +29,8 @@ type ChartState =
 
 /**
  * The spot price of one hub commodity over 24 hours, 7 days or 30 days, drawn on a canvas from
- * `GET /v1/hubs/:hubId/commodities/:resource/history`.
+ * `GET /v1/hubs/:hubId/commodities/:resource/history`. The canvas is an image whose accessible name
+ * says the same in words (`chartSummary`).
  */
 export function PriceChart({ hubId, resourceId, spotPriceCredits }: PriceChartProps) {
   const { resources } = useCatalog()
@@ -69,6 +70,9 @@ export function PriceChart({ hubId, resourceId, spotPriceCredits }: PriceChartPr
   }, [chart, key])
 
   const name = resources.name(resourceId)
+  // The canvas is a picture to assistive technology, so its name carries what the line shows.
+  const summary =
+    state.status === 'ready' ? chartSummary(chartPointsOf(state.history).points) : null
   return (
     <section aria-label={`Price chart of ${name}`} className="grid gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -106,7 +110,8 @@ export function PriceChart({ hubId, resourceId, spotPriceCredits }: PriceChartPr
         ref={canvasRef}
         width={CHART_SIZE.width}
         height={CHART_SIZE.height}
-        aria-label={`Spot price of ${name} over ${range}`}
+        role="img"
+        aria-label={`Spot price of ${name} over ${range}${summary === null ? '' : `: ${summary}`}`}
         className={`h-auto w-full rounded-lg bg-slate-950/50 ${state.status === 'ready' ? '' : 'hidden'}`}
       />
     </section>

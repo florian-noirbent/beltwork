@@ -594,7 +594,9 @@ Market screen responsibilities (`pages/MarketPage.tsx` and `pages/market/`):
   sold and cannot be added as a purchase (`marketPresentation.ts`)
 - `PriceChart`: the spot price of one commodity over 24 hours, 7 days or 30 days, drawn on a
   canvas (`priceChartCanvas.ts`) as the step function of `GET /v1/hubs/:hubId/commodities/:resource/history`.
-  It loads the history again when the feed shows a new spot price
+  It loads the history again when the feed shows a new spot price. The canvas has the role `img`,
+  and its accessible name says the first, last, lowest and highest price of the range
+  (`chartSummary`)
 - `TripBuilder`: sale and purchase lines, a cargo bar per leg against the freighter's
   `cargo_units`, the live estimate with the commission, the arrival and return times of a trip
   that leaves now, and the price tolerance; then the quote to confirm with the limit of each line,
