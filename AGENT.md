@@ -73,12 +73,19 @@ documents that match the code matter as much as features.
 - **Credits.** Every new player gets a wallet with the starting credits of
   `gameconfig/new-station.json`, paid from the world's treasury through a double-entry ledger
   ([ADR-0008](docs/adr/0008-currency-and-ledger.md)). `GET /v1/wallet` and
-  `GET /v1/wallet/entries` read it. Nothing spends or earns credits yet, and the web client does
-  not show them.
+  `GET /v1/wallet/entries` read it. A player earns and spends credits by trading with the hubs
+  (below), and the web client does not show them.
 - **Hubs.** The world bootstrap creates the trading hubs of `gameconfig/hubs.json`, each with a
   ledger account and its commodities at their target stock ([ADR-0009](docs/adr/0009-hub-markets.md)).
-  `GET /v1/hubs` shows their stocks and price estimates. Nobody can trade with them yet, and the
-  web client does not show them.
+  `GET /v1/hubs` shows their stocks and price estimates, and the web client does not show them.
+- **Trade.** A station with a built Trade Dock sends a freighter to a hub and back
+  (`POST /v1/trade/trips`): the trip sells goods of the station, buys goods of the hub, or both.
+  The commit prices every line on the hub's stock, under the hub's lock, and moves the stock at
+  once, so the price is final and the next trader is priced on the new stock. The proceeds reach
+  the wallet when the freighter arrives at the hub and the goods bought reach the inventory when it
+  is home, also while the player is away. `POST /v1/hubs/:hubId/quotes` estimates a trip and
+  `GET /v1/trade/trips` lists the player's trips. The web client has no trade screen yet
+  (`P7-04`, `P7-05`).
 - **Production.** The API starts and stops a factory job in the refinery or the assembler
   (`PUT` and `DELETE /v1/station/buildings/:buildingId/production`,
   [ADR-0006](docs/adr/0006-factory-jobs.md)): a blueprint runs continuously or for a batch of
@@ -89,10 +96,10 @@ documents that match the code matter as much as features.
   (`packages/domain/test/scenarios/first-hour.test.ts`) checks that a refinery stands within 20
   minutes. The web client has no factory panel yet (`P3-06`).
 
-Not built yet: the factory screens, trading with credits (trips, freighters, the Trade Dock),
-delivery contracts and the Aldrin Cycler. The roadmap plans each of them. The config of the
-contracts and the cycler (`gameconfig/contracts.json`, `P6-14`) is validated at boot, and no code
-reads it yet.
+Not built yet: the factory screens, the trade screens, delivery contracts and the Aldrin Cycler.
+The roadmap plans each of them.
+The config of the contracts and the cycler (`gameconfig/contracts.json`, `P6-14`) is validated at
+boot, and no code reads it yet.
 
 ## Identity and Authentication
 

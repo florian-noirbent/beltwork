@@ -866,6 +866,8 @@ export const tradeTrips = pgTable(
     index('trade_trips_station_active_idx')
       .on(table.stationId)
       .where(sql`${table.phase} <> 'completed'`),
+    // The latest trips of a station, for `GET /v1/trade/trips` (roadmap item P6-05).
+    index('trade_trips_station_launched_idx').on(table.stationId, table.launchedAt, table.id),
     check(
       'trade_trips_legs_chk',
       sql`${table.arriveAt} >= ${table.launchedAt} and ${table.returnAt} - ${table.arriveAt} = ${table.arriveAt} - ${table.launchedAt}`,

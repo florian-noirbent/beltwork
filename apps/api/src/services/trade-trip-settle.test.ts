@@ -14,7 +14,7 @@ import { processDueDomainEventsOnce } from './domain-events.service.js'
 
 /**
  * Acceptance tests of trade trips in the station settle (roadmap item P6-13, ADR-0009, section 5):
- * with trip rows inserted by the test, as the trip commit of P6-05 will write them, the proceeds
+ * with trip rows inserted by the test, as the trip commit of P6-05 writes them, the proceeds
  * reach the wallet at `arrive_at` and the goods the inventory at `return_at`, on the first read or
  * by the wake event, each once, dated at its instant, and the ledger stays balanced.
  */

@@ -605,7 +605,8 @@ Query parameters, all optional and each given at most once:
   (`JOURNAL_EVENT_TYPE_REGISTRY` in `packages/contracts/src/journal.ts`):
   `station.building.construction.completed.v1`, `station.building.upgrade.finalize.v1`,
   `station.mining.rig.arrived.v1`, `station.mining.rig.returned.v1`,
-  `station.trade.trip.arrived.v1`, `station.trade.trip.returned.v1`,
+  `station.trade.trip.committed.v1`, `station.trade.trip.arrived.v1`,
+  `station.trade.trip.returned.v1`,
   `station.factory.batch.finished.v1` and `station.factory.blocked.v1`. Any other value answers
   `400 invalid_payload`.
 - `cursor`: the `next_cursor` of a previous page. A cursor that cannot be decoded answers
@@ -706,20 +707,25 @@ The response holds up to 50 `entries` of the player's wallet and transit account
 - `amount_credits`: the signed change of the account, positive when credits reached it, never zero;
 - `effective_at`: the effective time of the command or settle that wrote it.
 
-Today only `starting_grant` entries are written; the trade and contract items of roadmap Phase 6
-write the other kinds. The other side of each movement (the treasury, a hub or a contract account)
+A new player gets a `starting_grant`. A trade trip commit (section 1.9) writes `hub_sale`,
+`commission` and `hub_purchase` entries, and the arrival of its trip a `transit_release`. The
+contract items of roadmap Phase 6 write `contract_reward`. The other side of each movement (the treasury, a hub or a contract account)
 is not shown.
 
 Both routes answer `404 wallet_not_found` for a player who has no wallet: a player created before
 migration `0011_wallet_ledger` (roadmap section 3.8). Every player created since has one.
 
-## 1.9 Hubs
+## 1.9 Hubs and Trade
 
-Contracts: `apiRoutes.hub` (`packages/contracts/src/hub.ts`).
+Contracts: `apiRoutes.hub` (`packages/contracts/src/hub.ts`) and `apiRoutes.trade`
+(`packages/contracts/src/trade.ts`).
 
-| Method | Path       | Contract   | Purpose                                                        | Input schemas | 200 body             | Errors             |
-| ------ | ---------- | ---------- | -------------------------------------------------------------- | ------------- | -------------------- | ------------------ |
-| `GET`  | `/v1/hubs` | `listHubs` | The trading hubs, their positions, stocks and price estimates. | none          | `hubsResponseSchema` | `401 unauthorized` |
+| Method | Path                     | Contract      | Purpose                                                           | Input schemas                                                 | 200 body                        | Errors                                                                                                                                                                                                                                                                                                                                     |
+| ------ | ------------------------ | ------------- | ----------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET`  | `/v1/hubs`               | `listHubs`    | The trading hubs, their positions, stocks and price estimates.    | none                                                          | `hubsResponseSchema`            | `401 unauthorized`                                                                                                                                                                                                                                                                                                                         |
+| `POST` | `/v1/hubs/:hubId/quotes` | `createQuote` | Price a trip at one hub, binding nobody.                          | params `hubQuoteParamsSchema`, body `tradeQuoteRequestSchema` | `tradeQuoteResponseSchema`      | `400 invalid_payload`, `401 unauthorized`, `404 station_not_found \| hub_not_found`, `409 trade_dock_required \| commodity_not_traded \| hub_stock_limit`                                                                                                                                                                                  |
+| `POST` | `/v1/trade/trips`        | `commitTrip`  | Commit a trip: sell and buy at the fresh price, send a freighter. | body `tradeTripRequestSchema`, `Idempotency-Key` header       | `tradeTripCommitResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `404 station_not_found \| hub_not_found \| wallet_not_found`, `409 trade_dock_required \| no_free_freighter \| cargo_capacity_exceeded \| insufficient_inventory \| storage_full \| commodity_not_traded \| hub_stock_limit \| price_moved \| insufficient_funds`, `422 idempotency_key_reused` |
+| `GET`  | `/v1/trade/trips`        | `listTrips`   | The player's active trips and the most recent completed ones.     | none                                                          | `tradeTripsResponseSchema`      | `401 unauthorized`, `404 station_not_found`                                                                                                                                                                                                                                                                                                |
 
 `GET /v1/hubs` lists every hub of `gameconfig/hubs.json`, in the order of the file
 ([ADR-0009](adr/0009-hub-markets.md)). It takes no lock and writes nothing: it reads the player's
@@ -749,14 +755,107 @@ for as long as nobody trades that commodity at that hub, however much time passe
   zero when the stock is at or above its maximum and always zero when `hub_buys` is false;
 - `max_purchase_units`: the most a player can still buy, the whole stock.
 
-The quotes and trades of roadmap item `P6-05` use the same prices, from `@beltwork/domain`.
+The quotes and trades below use the same prices, from `@beltwork/domain`.
+
+### Trade Quote
+
+`POST /v1/hubs/:hubId/quotes` prices a trip of one freighter to the hub `hubId`
+([ADR-0009](adr/0009-hub-markets.md), sections 3 and 8). It takes no lock, writes nothing and
+does not settle the station. The body is `{ "lines": [...] }`, at least one line, each with
+`resource_id`, `side` (`sale` or `purchase`) and `quantity` (a whole number of at least 1). A
+trip trades a commodity at most once: a second line for the same `resource_id` answers
+`400 invalid_payload` with the path `["lines", index, "resource_id"]`.
+
+The answer (`tradeQuoteResponseSchema`) has `hub_id`, `commission_rate` (the rate of a sale at
+the station's Trade Dock level, never below `min_commission_rate`), `leg_duration_ms` (the
+flight time of one leg; a trip takes two), the totals `gross_proceeds_credits`,
+`commission_credits`, `net_proceeds_credits` and `purchase_cost_credits`, and one entry per line:
+
+- `resource_id`, `side`, `quantity`;
+- `total_credits`: the proceeds of a sale, rounded down, or the cost of a purchase, rounded up,
+  before commission, and `average_unit_price_credits`, that total over the quantity, not rounded;
+- `commission_credits`: the commission of a sale, rounded up; zero for a purchase;
+- `max_quantity`: the largest quantity of this side the hub can take now, `max_stock` minus the
+  stock for a sale and the stock for a purchase;
+- `stock_after_units` and `spot_price_after_credits`: the hub's stock and spot price after the line.
+
+The lines are priced one after another on the stored stocks, so the same request gives the same
+answer until someone trades at that hub, however much time passes. A commit with the same lines
+right after the quote gets the same totals.
+
+Refusals: `404 hub_not_found` for a hub that `gameconfig/hubs.json` does not list,
+`404 station_not_found`, `409 trade_dock_required` for a station without a built Trade Dock,
+`409 commodity_not_traded` for a commodity the hub does not list or, on a sale, one whose
+`hub_buys` is false, and `409 hub_stock_limit` with details (below).
+
+### Trade Trip Commit
+
+`POST /v1/trade/trips` commits a trip and sends a freighter. It is an idempotent command
+(section 1.10). The body is `{ "hub_id": "...", "lines": [...] }` with the lines of a quote, each
+with a required `limit_total_credits`: the least proceeds the player accepts for a sale, or the
+most they pay for a purchase, before commission. A client usually sends the `total_credits` of a
+quote, or a margin around it.
+
+In one transaction, the route locks and settles the station, checks it, locks the hub, prices
+every line again on the stock it finds under the lock, at the commission rate of the dock's level,
+and refuses the trip when a line is worse than its limit. Otherwise the price is final (D19):
+
+- the goods sold leave the inventory at once;
+- the hub pays the gross proceeds into the player's `transit` account (`hub_sale`) and takes the
+  commission back (`commission`); a purchase is paid first from those net proceeds and then from
+  the wallet (`hub_purchase`); the ledger entries are dated at the commit (`GET /v1/wallet/entries`);
+- the hub's stock moves now, so the next quote or commit at that hub, by anyone, is priced on it;
+- the freighter reaches the hub at `arrive_at`, when the credits left in transit move to the
+  wallet, and is home at `return_at` with the goods bought, which then reach the inventory. Both
+  happen at their times whether or not the player is online (the settle and its wake event,
+  section 1.3);
+- the journal gets a `station.trade.trip.committed.v1` entry (`Trade launch`).
+
+The answer (`tradeTripCommitResponseSchema`) is `{ "trip": ..., "wallet": ... }`: the trip as
+committed and the balances after the commit, as `GET /v1/wallet` gives them. A trip
+(`tradeTripSchema`) has `id`, `hub_id`, `phase` (`outbound`, `returning` or `completed`),
+`launched_at`, `arrive_at`, `return_at`, `transit_credits` (what the arrival releases) and its
+lines, each with `resource_id`, `side`, `quantity`, `total_credits` and `commission_credits`.
+
+Refusals, the first that applies, in this order; none changes any row:
+
+1. `404 hub_not_found` (no such hub in the config), `404 station_not_found`, and
+   `404 wallet_not_found` for a player created before the ledger (section 1.8).
+2. The station, before the hub is locked: `409 trade_dock_required` (no built Trade Dock),
+   `409 no_free_freighter` (as many trips away as the dock's `max_active_freighters`),
+   `409 cargo_capacity_exceeded` (the units sold, or the units bought, exceed the freighter's
+   cargo on that leg), `409 insufficient_inventory` (the station lacks goods it sells) and
+   `409 storage_full` (the goods bought would not fit in the storage, counting the inventory
+   left after the sale and the goods every trip still away brings home).
+3. The hub: `404 hub_not_found` when the world bootstrap has not created the configured hub
+   yet, then `409 commodity_not_traded`, then `409 hub_stock_limit`, then `409 price_moved`.
+4. The wallet: `409 insufficient_funds` when the net proceeds and the wallet together cannot pay
+   the purchases.
+
+**Details.** Two refusals carry `details`, one entry per line, with `message`, `path`
+(`["lines", index]`), `resource_id`, `side` and `quantity`:
+
+- `409 hub_stock_limit` (`hubStockLimitErrorSchema`) lists every line that would take the stock
+  above `max_stock` (a sale) or below zero (a purchase), with `max_quantity`, the largest
+  quantity of that side that fits now. A line is never filled in part, and the whole trip is
+  refused, also its valid lines.
+- `409 price_moved` (`priceMovedErrorSchema`) lists every line of the trip with its fresh
+  `total_credits`, `commission_credits`, the `limit_total_credits` sent, and `moved`, true for a
+  line worse than its limit. The client can show the new price and commit again.
+
+### Trade Trips
+
+`GET /v1/trade/trips` settles the station, as `GET /v1/station` does, and answers
+`{ "trips": [...] }`: every trip of the player's station that is not `completed`, and the 20 most
+recent completed ones, newest launch first.
 
 ## 1.10 Idempotent Commands
 
 A command a client may need to send again, because it does not know whether the first request ran
 (the connection dropped, a proxy answered `504`), is marked `idempotent: true` in its contract.
 Today these are `POST /v1/station/buildings`, `PATCH /v1/station/buildings/:buildingId`,
-`PUT` and `DELETE /v1/station/buildings/:buildingId/production`, `POST /v1/mining/operations` and `PATCH /v1/mining/operations/:operationId`. Each later command
+`PUT` and `DELETE /v1/station/buildings/:buildingId/production`, `POST /v1/mining/operations`,
+`PATCH /v1/mining/operations/:operationId` and `POST /v1/trade/trips`. Each later command
 route is idempotent from its first version (roadmap, section 3.7).
 
 Such a route reads the optional `Idempotency-Key` header (`IDEMPOTENCY_KEY_HEADER`,
@@ -831,9 +930,11 @@ Error responses, from a route or not, use one envelope, `apiErrorResponseSchema`
   route contract narrows it to the codes listed in section 1 for each status
   (`apiErrorSchema([...codes])`), so every error body a route declares is an `ApiErrorResponse`
   (checked by `packages/contracts/src/routes.test.ts`).
-- `details` is present only with `400 invalid_payload` (`invalidPayloadErrorSchema`). It lists the
-  issues of the rejected input: each has a `message`, and usually a `code` and a `path`
-  (`apiErrorDetailSchema`). For a contract input they are its Zod issues.
+- `details` is present only with `400 invalid_payload` (`invalidPayloadErrorSchema`),
+  `409 hub_stock_limit` and `409 price_moved` (`DETAILED_ERROR_CODES`). With `invalid_payload` it
+  lists the issues of the rejected input: each has a `message`, and usually a `code` and a `path`
+  (`apiErrorDetailSchema`). For a contract input they are its Zod issues. The two trade refusals
+  have their own detail schemas (`hubStockLimitErrorSchema`, `priceMovedErrorSchema`, section 1.9).
 
 The only route that answers an error status without the envelope is `GET /ready`, whose `503` is
 `{ "status": "not_ready", "reason": "..." }`. The `200` of `GET /metrics` is text, not JSON; its
@@ -847,54 +948,63 @@ package does not compile. `packages/contracts/src/routes.test.ts` checks that ev
 declares each code under this status, and `apps/api/src/http/error-handler.test.ts` holds the same
 table written out by hand, so moving a code to another status fails a test.
 
-| Code                                 | Status | Sent when                                                                               |
-| ------------------------------------ | ------ | --------------------------------------------------------------------------------------- |
-| `invalid_payload`                    | `400`  | An input fails its contract schema or a route rule, or Fastify cannot read the body     |
-| `unsupported_building_type`          | `400`  | The building type is not in the catalog or not enabled                                  |
-| `invalid_batch_count`                | `400`  | A batch has more cycles than `global_rules.max_batch_cycles`                            |
-| `invalid_slot_index`                 | `400`  | The slot index is out of range (declared, unreachable: section 1.3)                     |
-| `unauthorized`                       | `401`  | The route needs a session and the cookie gives none                                     |
-| `invalid_credentials`                | `401`  | Unknown email, no password set, or wrong password                                       |
-| `invalid_google_token`               | `401`  | The Google ID token is rejected                                                         |
-| `google_email_not_verified`          | `401`  | The Google account's email is not verified                                              |
-| `player_not_found`                   | `404`  | The player of the request no longer exists                                              |
-| `station_not_found`                  | `404`  | The player has no station                                                               |
-| `building_not_found`                 | `404`  | No building of the player's station has this id                                         |
-| `blueprint_not_found`                | `404`  | No blueprint of the config has this id                                                  |
-| `factory_job_not_found`              | `404`  | The building has no factory job to stop                                                 |
-| `asteroid_not_found`                 | `404`  | The asteroid does not exist (for a scan: or is depleted with no active operation on it) |
-| `operation_not_found`                | `404`  | No mining operation of the player's station has this id                                 |
-| `wallet_not_found`                   | `404`  | The player has no wallet: they were created before the ledger existed                   |
-| `not_found`                          | `404`  | No route matches the method and path                                                    |
-| `request_timeout`                    | `408`  | The client did not send the request in time (HTTP server timeout)                       |
-| `google_identity_in_use`             | `409`  | The Google identity is linked to another player                                         |
-| `email_already_used`                 | `409`  | Another player has this email (known bug: section 1.2)                                  |
-| `slot_occupied`                      | `409`  | The station slot already holds a building                                               |
-| `building_type_already_exists`       | `409`  | The station already has a building of this type                                         |
-| `building_already_upgrading`         | `409`  | The building's upgrade to its next level already runs                                   |
-| `max_level_reached`                  | `409`  | The building is at its `max_level`, so it cannot be upgraded                            |
-| `prerequisite_not_met`               | `409`  | The station does not meet a prerequisite of the level it asks to build or upgrade to    |
-| `life_support_level_too_low`         | `409`  | The factory's next level is above the level that the station's life support allows      |
-| `construction_queue_full`            | `409`  | A construction or an upgrade already runs on the station                                |
-| `insufficient_resources`             | `409`  | The station does not hold the cost of the construction or the upgrade                   |
-| `construction_not_running`           | `409`  | The building runs no construction or upgrade to cancel                                  |
-| `blueprint_not_runnable_in_building` | `409`  | The blueprint runs in another building type                                             |
-| `building_under_construction`        | `409`  | The building is under construction, so it can neither run a factory job nor be upgraded |
-| `building_level_too_low`             | `409`  | The building's level is below the blueprint's `building_level_min`                      |
-| `no_available_mining_rig`            | `409`  | The station has no free mining rig                                                      |
-| `asteroid_exhausted`                 | `409`  | The asteroid has no unreserved unit left for a mining launch                            |
-| `scanner_required`                   | `409`  | The station has no built scanner, so it cannot scan                                     |
-| `out_of_range`                       | `409`  | The asteroid lies beyond the station's scan range                                       |
-| `scan_required`                      | `409`  | The player has never scanned the asteroid, so no rig can be sent to it                  |
-| `storage_full`                       | `409`  | The station is over its storage capacity, so no rig can be launched                     |
-| `insufficient_power`                 | `409`  | The station generates too little power to carry the docks with a new rig away           |
-| `operation_not_recallable`           | `409`  | The mining operation is already returning                                               |
-| `idempotency_key_reused`             | `422`  | The player used the `Idempotency-Key` for another request (section 1.10)                |
-| `payload_too_large`                  | `413`  | The body is larger than Fastify's body limit (1 MiB)                                    |
-| `unsupported_media_type`             | `415`  | The body's content type has no parser (the API reads JSON and plain text)               |
-| `rate_limited`                       | `429`  | The client used its budget on the rate-limited routes (section 1.2)                     |
-| `request_header_too_large`           | `431`  | The request headers exceed the HTTP server's limit (16 KiB by default)                  |
-| `internal_error`                     | `500`  | Any unexpected failure                                                                  |
+| Code                                 | Status | Sent when                                                                                                         |
+| ------------------------------------ | ------ | ----------------------------------------------------------------------------------------------------------------- |
+| `invalid_payload`                    | `400`  | An input fails its contract schema or a route rule, or Fastify cannot read the body                               |
+| `unsupported_building_type`          | `400`  | The building type is not in the catalog or not enabled                                                            |
+| `invalid_batch_count`                | `400`  | A batch has more cycles than `global_rules.max_batch_cycles`                                                      |
+| `invalid_slot_index`                 | `400`  | The slot index is out of range (declared, unreachable: section 1.3)                                               |
+| `unauthorized`                       | `401`  | The route needs a session and the cookie gives none                                                               |
+| `invalid_credentials`                | `401`  | Unknown email, no password set, or wrong password                                                                 |
+| `invalid_google_token`               | `401`  | The Google ID token is rejected                                                                                   |
+| `google_email_not_verified`          | `401`  | The Google account's email is not verified                                                                        |
+| `player_not_found`                   | `404`  | The player of the request no longer exists                                                                        |
+| `station_not_found`                  | `404`  | The player has no station                                                                                         |
+| `building_not_found`                 | `404`  | No building of the player's station has this id                                                                   |
+| `blueprint_not_found`                | `404`  | No blueprint of the config has this id                                                                            |
+| `factory_job_not_found`              | `404`  | The building has no factory job to stop                                                                           |
+| `asteroid_not_found`                 | `404`  | The asteroid does not exist (for a scan: or is depleted with no active operation on it)                           |
+| `operation_not_found`                | `404`  | No mining operation of the player's station has this id                                                           |
+| `wallet_not_found`                   | `404`  | The player has no wallet: they were created before the ledger existed                                             |
+| `hub_not_found`                      | `404`  | No hub of the config has this id, or the world bootstrap has not created it                                       |
+| `not_found`                          | `404`  | No route matches the method and path                                                                              |
+| `request_timeout`                    | `408`  | The client did not send the request in time (HTTP server timeout)                                                 |
+| `google_identity_in_use`             | `409`  | The Google identity is linked to another player                                                                   |
+| `email_already_used`                 | `409`  | Another player has this email (known bug: section 1.2)                                                            |
+| `slot_occupied`                      | `409`  | The station slot already holds a building                                                                         |
+| `building_type_already_exists`       | `409`  | The station already has a building of this type                                                                   |
+| `building_already_upgrading`         | `409`  | The building's upgrade to its next level already runs                                                             |
+| `max_level_reached`                  | `409`  | The building is at its `max_level`, so it cannot be upgraded                                                      |
+| `prerequisite_not_met`               | `409`  | The station does not meet a prerequisite of the level it asks to build or upgrade to                              |
+| `life_support_level_too_low`         | `409`  | The factory's next level is above the level that the station's life support allows                                |
+| `construction_queue_full`            | `409`  | A construction or an upgrade already runs on the station                                                          |
+| `insufficient_resources`             | `409`  | The station does not hold the cost of the construction or the upgrade                                             |
+| `construction_not_running`           | `409`  | The building runs no construction or upgrade to cancel                                                            |
+| `blueprint_not_runnable_in_building` | `409`  | The blueprint runs in another building type                                                                       |
+| `building_under_construction`        | `409`  | The building is under construction, so it can neither run a factory job nor be upgraded                           |
+| `building_level_too_low`             | `409`  | The building's level is below the blueprint's `building_level_min`                                                |
+| `no_available_mining_rig`            | `409`  | The station has no free mining rig                                                                                |
+| `asteroid_exhausted`                 | `409`  | The asteroid has no unreserved unit left for a mining launch                                                      |
+| `scanner_required`                   | `409`  | The station has no built scanner, so it cannot scan                                                               |
+| `out_of_range`                       | `409`  | The asteroid lies beyond the station's scan range                                                                 |
+| `scan_required`                      | `409`  | The player has never scanned the asteroid, so no rig can be sent to it                                            |
+| `storage_full`                       | `409`  | The station is over its storage capacity, so no rig can be launched, or the goods a trade trip buys would not fit |
+| `insufficient_power`                 | `409`  | The station generates too little power to carry the docks with a new rig away                                     |
+| `operation_not_recallable`           | `409`  | The mining operation is already returning                                                                         |
+| `trade_dock_required`                | `409`  | The station has no built Trade Dock, so it cannot trade                                                           |
+| `no_free_freighter`                  | `409`  | Every freighter of the Trade Dock is away on a trip                                                               |
+| `cargo_capacity_exceeded`            | `409`  | The units of one leg of the trip exceed the freighter's cargo                                                     |
+| `commodity_not_traded`               | `409`  | The hub does not trade the commodity, or does not buy it                                                          |
+| `insufficient_inventory`             | `409`  | The station does not hold the goods it sells                                                                      |
+| `insufficient_funds`                 | `409`  | The net proceeds and the wallet together cannot pay the purchases                                                 |
+| `hub_stock_limit`                    | `409`  | A line would take the hub's stock above `max_stock` or below zero (with details)                                  |
+| `price_moved`                        | `409`  | A line's fresh price is worse than its `limit_total_credits` (with details)                                       |
+| `idempotency_key_reused`             | `422`  | The player used the `Idempotency-Key` for another request (section 1.10)                                          |
+| `payload_too_large`                  | `413`  | The body is larger than Fastify's body limit (1 MiB)                                                              |
+| `unsupported_media_type`             | `415`  | The body's content type has no parser (the API reads JSON and plain text)                                         |
+| `rate_limited`                       | `429`  | The client used its budget on the rate-limited routes (section 1.2)                                               |
+| `request_header_too_large`           | `431`  | The request headers exceed the HTTP server's limit (16 KiB by default)                                            |
+| `internal_error`                     | `500`  | Any unexpected failure                                                                                            |
 
 ### 3.2 Errors Outside the Route Contracts
 
@@ -952,8 +1062,10 @@ Responses that are not the envelope, or not complete:
 ### 3.3 Where Errors Are Mapped
 
 Routes and services never choose an error status. They throw `ApiError`
-(`apps/api/src/errors/api-error.ts`) with a code; `StationBuildError` and `MiningOperationError`
-are subclasses that narrow the codes of the station and mining commands. The codes of section 3.2
+(`apps/api/src/errors/api-error.ts`) with a code; `StationBuildError`, `MiningOperationError` and
+`TradeError` are subclasses that narrow the codes of the station, mining and trade commands. A code
+of `DETAILED_ERROR_CODES` other than `invalid_payload` (`hub_stock_limit`, `price_moved`) is
+thrown only with its `details`, which the type of `ApiError` requires. The codes of section 3.2
 other than `invalid_payload`, and `rate_limited`, are reserved (`RESERVED_ERROR_CODES`) and cannot
 be thrown: only the error handler sends the first, and only the rate-limit hook
 (`apps/api/src/http/rate-limit.ts`) sends `429 rate_limited`, before the session check and the

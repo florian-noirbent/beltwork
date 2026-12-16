@@ -94,6 +94,15 @@ export class DrizzleLedger implements Ledger<Tx>, LedgerQueries<Tx> {
     return wallet && transit ? { wallet, transit } : null
   }
 
+  async findHubAccountId(tx: Tx, hubId: string): Promise<string | null> {
+    const [row] = await tx
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(and(eq(accounts.kind, 'hub'), eq(accounts.hubId, hubId)))
+      .limit(1)
+    return row?.id ?? null
+  }
+
   async findTreasuryAccountId(tx: Tx): Promise<string | null> {
     const [row] = await tx
       .select({ id: accounts.id })

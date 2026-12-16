@@ -1,12 +1,8 @@
-import type { INVALID_PAYLOAD_ERROR_CODE } from '@beltwork/contracts'
 import type { DomainError, DomainErrorCode } from '@beltwork/domain'
-import { ApiError, type ThrowableErrorCode } from './api-error.js'
+import { ApiError, type PlainErrorCode } from './api-error.js'
 
 /** An `ApiError` code a domain code can map to: any throwable code that needs no `details`. */
-export type DomainMappedApiErrorCode = Exclude<
-  ThrowableErrorCode,
-  typeof INVALID_PAYLOAD_ERROR_CODE
->
+export type DomainMappedApiErrorCode = PlainErrorCode
 
 /** For each domain code, the `ApiError` code it answers, or `null` when it can only be a bug. */
 export type DomainErrorApiCodes = Readonly<Record<DomainErrorCode, DomainMappedApiErrorCode | null>>

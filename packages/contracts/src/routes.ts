@@ -8,6 +8,7 @@ import { miningRoutes } from './mining.js'
 import { productionRoutes } from './production.js'
 import type { RouteContract } from './route.js'
 import { stationRoutes } from './station.js'
+import { tradeRoutes } from './trade.js'
 import { walletRoutes } from './wallet.js'
 
 /**
@@ -25,6 +26,7 @@ export const apiRoutes = {
   catalog: catalogRoutes,
   wallet: walletRoutes,
   hub: hubRoutes,
+  trade: tradeRoutes,
 } as const satisfies Record<string, Record<string, RouteContract>>
 
 /** Name of a route in `apiRoutes`, as `<area>.<route>`, for example `station.getStation`. */

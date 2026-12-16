@@ -1,7 +1,13 @@
 import { z } from 'zod'
 import { coordinateSchema, countSchema } from './common.js'
-import { unauthorizedErrorSchema } from './errors.js'
+import { apiErrorSchema, invalidPayloadErrorSchema, unauthorizedErrorSchema } from './errors.js'
 import type { RouteContract } from './route.js'
+import {
+  hubQuoteParamsSchema,
+  hubStockLimitErrorSchema,
+  tradeQuoteRequestSchema,
+  tradeQuoteResponseSchema,
+} from './trade.js'
 
 /**
  * Who runs a hub: the values of `hubOperatorSchema` of `@beltwork/game-config`, which this package
@@ -89,6 +95,24 @@ export const hubRoutes = {
     responses: {
       200: hubsResponseSchema,
       401: unauthorizedErrorSchema,
+    },
+  },
+  createQuote: {
+    method: 'POST',
+    path: '/v1/hubs/:hubId/quotes',
+    summary:
+      "Price exact trade lines at a hub for the player's station, read without a lock: an estimate that binds nobody.",
+    params: hubQuoteParamsSchema,
+    body: tradeQuoteRequestSchema,
+    responses: {
+      200: tradeQuoteResponseSchema,
+      400: invalidPayloadErrorSchema,
+      401: unauthorizedErrorSchema,
+      404: apiErrorSchema(['station_not_found', 'hub_not_found']),
+      409: z.union([
+        apiErrorSchema(['trade_dock_required', 'commodity_not_traded']),
+        hubStockLimitErrorSchema,
+      ]),
     },
   },
 } as const satisfies Record<string, RouteContract>

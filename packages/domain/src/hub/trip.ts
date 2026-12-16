@@ -328,10 +328,72 @@ export interface TradeTrip {
 }
 
 /**
+ * How the credits of a trip move at its commit (ADR-0009, sections 5 and 6), all in whole credits.
+ * The commit posts them as one ledger transaction, in this order and only the amounts above zero:
+ * `hub_sale` of `grossProceedsCredits` from the hub to transit, `commission` of
+ * `commissionCredits` from transit to the hub, `hub_purchase` of `purchaseFromTransitCredits` from
+ * transit to the hub and `hub_purchase` of `purchaseFromWalletCredits` from the wallet to the hub.
+ */
+export interface TradeTripCommitCredits {
+  /** Sum of the sale totals, before commission. */
+  readonly grossProceedsCredits: number
+  /** Sum of the commissions of the sale lines. */
+  readonly commissionCredits: number
+  /** Sum of the purchase totals. */
+  readonly purchaseCostCredits: number
+  /** The part of the purchase cost that the net proceeds pay: `min(net proceeds, purchase cost)`. */
+  readonly purchaseFromTransitCredits: number
+  /** The rest of the purchase cost, which the wallet pays at commit. */
+  readonly purchaseFromWalletCredits: number
+  /**
+   * What the commit leaves in transit, which the settle moves to the wallet at `arriveAt`: the net
+   * proceeds minus `purchaseFromTransitCredits`, at least zero.
+   */
+  readonly transitCredits: number
+}
+
+/**
+ * The credit movements of a trip's commit, computed from its lines alone: the net proceeds of the
+ * sale lines pay the purchases first, and the wallet pays the rest (ADR-0009, section 5).
+ *
+ * @example
+ * // ADR-0009, section 10: 46 332 of proceeds, 2 317 of commission, a purchase of 21 106.
+ * tradeTripCommitCredits(trip.lines)
+ * // { grossProceedsCredits: 46_332, commissionCredits: 2_317, purchaseCostCredits: 21_106,
+ * //   purchaseFromTransitCredits: 21_106, purchaseFromWalletCredits: 0, transitCredits: 22_909 }
+ *
+ * @param lines The lines of a trip, priced.
+ * @returns The amounts, whole credits of at least zero.
+ */
+export function tradeTripCommitCredits(lines: readonly TradeTripLine[]): TradeTripCommitCredits {
+  let grossProceedsCredits = 0
+  let commissionCredits = 0
+  let purchaseCostCredits = 0
+  for (const line of lines) {
+    if (line.side === 'sale') {
+      grossProceedsCredits += line.totalCredits
+      commissionCredits += line.commissionCredits
+    } else {
+      purchaseCostCredits += line.totalCredits
+    }
+  }
+  const netProceedsCredits = grossProceedsCredits - commissionCredits
+  const purchaseFromTransitCredits = Math.min(netProceedsCredits, purchaseCostCredits)
+  return {
+    grossProceedsCredits,
+    commissionCredits,
+    purchaseCostCredits,
+    purchaseFromTransitCredits,
+    purchaseFromWalletCredits: purchaseCostCredits - purchaseFromTransitCredits,
+    transitCredits: netProceedsCredits - purchaseFromTransitCredits,
+  }
+}
+
+/**
  * The credits a trip leaves in the player's transit account at commit, which the settle moves to
  * the wallet at `arriveAt` (ADR-0009, sections 5 and 6): the net proceeds of the sale lines minus
  * the part of the purchase cost that they paid, and zero when the purchases cost as much or more,
- * since the wallet then paid the rest.
+ * since the wallet then paid the rest. It is `transitCredits` of {@link tradeTripCommitCredits}.
  *
  * @example
  * // ADR-0009, section 10: 46 332 of proceeds, 2 317 of commission, a purchase of 21 106.
@@ -341,16 +403,7 @@ export interface TradeTrip {
  * @returns Whole credits, at least zero.
  */
 export function tradeTripTransitCredits(lines: readonly TradeTripLine[]): number {
-  let netProceeds = 0
-  let purchaseCost = 0
-  for (const line of lines) {
-    if (line.side === 'sale') {
-      netProceeds += line.totalCredits - line.commissionCredits
-    } else {
-      purchaseCost += line.totalCredits
-    }
-  }
-  return Math.max(0, netProceeds - purchaseCost)
+  return tradeTripCommitCredits(lines).transitCredits
 }
 
 /**

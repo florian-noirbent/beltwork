@@ -68,6 +68,7 @@ export function createAppServices(options: BuildServerOptions, logger: AppLogger
     miningDockRig: options.miningDockRig,
     stationRules: options.stationRules,
     scannerRules: options.scannerRules,
+    tradeDock: options.tradeDock,
     domainEventHandlers: buildGameDomainEventHandlerRegistry(),
   }
 }

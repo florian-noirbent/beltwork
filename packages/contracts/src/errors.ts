@@ -64,6 +64,15 @@ export const API_ERROR_CODES = [
   'storage_full',
   'insufficient_power',
   'wallet_not_found',
+  'hub_not_found',
+  'trade_dock_required',
+  'no_free_freighter',
+  'cargo_capacity_exceeded',
+  'commodity_not_traded',
+  'insufficient_inventory',
+  'insufficient_funds',
+  'hub_stock_limit',
+  'price_moved',
   'idempotency_key_reused',
   'rate_limited',
   'not_found',
@@ -105,6 +114,7 @@ export const API_ERROR_STATUS = {
   asteroid_not_found: 404,
   operation_not_found: 404,
   wallet_not_found: 404,
+  hub_not_found: 404,
   not_found: 404,
   request_timeout: 408,
   google_identity_in_use: 409,
@@ -129,6 +139,14 @@ export const API_ERROR_STATUS = {
   operation_not_recallable: 409,
   storage_full: 409,
   insufficient_power: 409,
+  trade_dock_required: 409,
+  no_free_freighter: 409,
+  cargo_capacity_exceeded: 409,
+  commodity_not_traded: 409,
+  insufficient_inventory: 409,
+  insufficient_funds: 409,
+  hub_stock_limit: 409,
+  price_moved: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
   idempotency_key_reused: 422,
@@ -157,6 +175,21 @@ export type ApiErrorResponse = z.infer<typeof apiErrorResponseSchema>
 /** Error code returned with status 400 when a body, path parameter or query fails validation. */
 export const INVALID_PAYLOAD_ERROR_CODE = 'invalid_payload' satisfies ApiErrorCode
 
+/**
+ * The codes whose envelope always carries `details`: `invalid_payload`, with the issues of the
+ * rejected input, and the trade refusals that tell the client what would be accepted instead,
+ * `hub_stock_limit` (the largest quantity of each refused line) and `price_moved` (the fresh
+ * price of every line). Every other code is sent without `details`.
+ */
+export const DETAILED_ERROR_CODES = [
+  INVALID_PAYLOAD_ERROR_CODE,
+  'hub_stock_limit',
+  'price_moved',
+] as const satisfies readonly ApiErrorCode[]
+
+/** A code from `DETAILED_ERROR_CODES`. */
+export type DetailedErrorCode = (typeof DETAILED_ERROR_CODES)[number]
+
 /** Error code returned with status 401 when a route that needs a session gets none. */
 export const UNAUTHORIZED_ERROR_CODE = 'unauthorized' satisfies ApiErrorCode
 
@@ -183,6 +216,27 @@ export function apiErrorSchema<const Codes extends readonly [ApiErrorCode, ...Ap
 ) {
   return z.strictObject({
     error: z.enum(codes),
+  })
+}
+
+/**
+ * Error envelope of one code whose `details` have a shape of their own, for the codes of
+ * `DETAILED_ERROR_CODES` other than `invalid_payload`. The detail schema must accept only objects
+ * that are also an `ApiErrorDetail` (a `message`, and a `path` when there is one), so that the body
+ * is still an `ApiErrorResponse`.
+ *
+ * @param code The code.
+ * @param detail Schema of one entry of `details`.
+ * @returns Strict object schema `{ error: code, details: [detail, ...] }`. The API always sends at
+ *   least one entry; like `invalidPayloadErrorSchema`, the schema does not require one.
+ */
+export function apiErrorWithDetailsSchema<
+  const Code extends DetailedErrorCode,
+  Detail extends z.ZodType<ApiErrorDetail>,
+>(code: Code, detail: Detail) {
+  return z.strictObject({
+    error: z.literal(code),
+    details: z.array(detail),
   })
 }
 
