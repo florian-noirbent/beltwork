@@ -1718,6 +1718,21 @@ describe('route contracts', () => {
       expect(body.own?.rank).toBe(1)
     })
 
+    it('objective routes', async () => {
+      await clearTestDatabase()
+      const app = buildContractTestServer()
+      const route = apiRoutes.objective.listObjectives
+      const cookie = await startGuestSession(app)
+
+      const body = expectContractResponse(
+        route,
+        200,
+        await app.inject({ method: 'GET', url: route.path, headers: { cookie } }),
+      )
+      expect(body.objectives.length).toBeGreaterThan(0)
+      expect(body.objectives.every((objective) => objective.completed_at === null)).toBe(true)
+    })
+
     // Must stay the last test of the file. It reads `exercisedResponses`, which every other test
     // fills, and relies on Vitest running the tests of a file in order, in one worker.
     it('exercised every declared response that HTTP can produce', ({ task, skip }) => {

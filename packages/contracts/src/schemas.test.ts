@@ -75,6 +75,7 @@ import {
   netWorthLeaderboardResponseSchema,
   type NetWorthLeaderboardResponse,
 } from './leaderboard.js'
+import { objectivesResponseSchema, type ObjectivesResponse } from './objectives.js'
 import { mapQuerySchema, mapSnapshotResponseSchema, type MapSnapshotResponse } from './map.js'
 import { startMiningOperationRequestSchema } from './mining.js'
 import { startProductionRequestSchema } from './production.js'
@@ -1314,5 +1315,39 @@ describe('leaderboard schemas', () => {
     expect(parse(Array.from({ length: NET_WORTH_LEADERBOARD_TOP_SIZE + 1 }, () => first))).toBe(
       false,
     )
+  })
+})
+
+describe('objectives schemas', () => {
+  const body: ObjectivesResponse = {
+    objectives: [
+      {
+        id: 'send_rig',
+        title: 'Send a mining rig',
+        hint: 'Open the Map.',
+        completed_at: '2026-03-11T18:00:00.000Z',
+      },
+      {
+        id: 'build_refinery',
+        title: 'Build a Refinery',
+        hint: 'Select a slot.',
+        completed_at: null,
+      },
+    ],
+  }
+
+  it('accepts objectives that are done and not done', () => {
+    expect(objectivesResponseSchema.parse(body)).toEqual(body)
+  })
+
+  it('refuses a completion that is not an instant, and an unknown key', () => {
+    const [first] = body.objectives
+    if (!first) {
+      throw new Error('the sample body has objectives')
+    }
+    const parse = (objective: unknown) =>
+      objectivesResponseSchema.safeParse({ objectives: [objective] }).success
+    expect(parse({ ...first, completed_at: 'yesterday' })).toBe(false)
+    expect(parse({ ...first, done: true })).toBe(false)
   })
 })
