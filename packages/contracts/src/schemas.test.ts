@@ -120,6 +120,7 @@ const stationSnapshot: StationSnapshotResponse = {
   ],
   mining_rig_capacity: 1,
   docks_mining_rate_units_per_min: 65.4,
+  mining_rig: { cargo_units: 600, move_speed_units_per_min: 300 },
   active_mining_operations: [
     {
       id: '2b3c4d5e-6f7a-4b2c-9d3e-4f5a6b7c8d9e',
@@ -134,6 +135,7 @@ const stationSnapshot: StationSnapshotResponse = {
       estimated_asteroid_remaining_units: null,
       asteroid_remaining_units_at_launch: 900,
       mining_rate_units_per_min: 75.21,
+      travel_ms: 240_000,
     },
   ],
   status: {
@@ -508,6 +510,31 @@ describe('response schemas', () => {
     expect(withRates(0, 60)).toBe(false)
     expect(withRates(65.4, 0)).toBe(false)
     expect(withRates(65.4, null)).toBe(false)
+  })
+
+  it('takes the rig of the docks, or null without docks', () => {
+    const withRig = (rig: unknown) =>
+      stationSnapshotResponseSchema.safeParse({ ...stationSnapshot, mining_rig: rig }).success
+    expect(withRig(null)).toBe(true)
+    expect(withRig({ cargo_units: 600, move_speed_units_per_min: 12.5 })).toBe(true)
+    expect(withRig({ cargo_units: 0, move_speed_units_per_min: 300 })).toBe(false)
+    expect(withRig({ cargo_units: 1.5, move_speed_units_per_min: 300 })).toBe(false)
+    expect(withRig({ cargo_units: 600, move_speed_units_per_min: 0 })).toBe(false)
+    expect(withRig(undefined)).toBe(false)
+  })
+
+  it('takes the flight time of an operation in whole milliseconds', () => {
+    const [operation] = stationSnapshot.active_mining_operations
+    const withTravel = (travelMs: unknown) =>
+      stationSnapshotResponseSchema.safeParse({
+        ...stationSnapshot,
+        active_mining_operations: [{ ...operation, travel_ms: travelMs }],
+      }).success
+    expect(withTravel(0)).toBe(true)
+    expect(withTravel(240_000)).toBe(true)
+    expect(withTravel(-1)).toBe(false)
+    expect(withTravel(0.5)).toBe(false)
+    expect(withTravel(undefined)).toBe(false)
   })
 
   it('takes the next change as an instant, or null, and requires it', () => {
