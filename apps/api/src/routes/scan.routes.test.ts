@@ -18,7 +18,7 @@ import {
   TEST_UPGRADE_FUNDS,
 } from '../test/stationFixtures.js'
 import { createTestClock, type TestClock } from '../test/testClock.js'
-import { clearTestDatabase } from '../test/testDatabase.js'
+import { clearTestDatabaseWithIssuingHubs } from '../test/contractFixtures.js'
 import { testGameConfig } from '../test/testGameConfig.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
 
@@ -45,7 +45,7 @@ type Pilot = {
 
 /** A new guest whose station starts bare (`testGameConfig`): no scanner until a test places one. */
 async function startPilot(): Promise<Pilot> {
-  await clearTestDatabase()
+  await clearTestDatabaseWithIssuingHubs()
   const clock = createTestClock()
   const { app } = buildTestServerWithServices({ checkReadiness: async () => {}, clock })
   const started = await app.inject({ method: 'POST', url: '/v1/session/start-now' })

@@ -7,7 +7,7 @@ import { asteroid, scannedAsteroids, stations } from '../db/schema.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { buildLaunchSupport, placeBuilding, readTestStationId } from '../test/stationFixtures.js'
 import { createTestClock } from '../test/testClock.js'
-import { clearTestDatabase } from '../test/testDatabase.js'
+import { clearTestDatabaseWithIssuingHubs } from '../test/contractFixtures.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
@@ -20,7 +20,7 @@ const runDbTests = process.env.RUN_DB_TESTS === '1'
  */
 describe.runIf(runDbTests)('mining trip preview', () => {
   it('equals the launch the server makes from the same inputs', async () => {
-    await clearTestDatabase()
+    await clearTestDatabaseWithIssuingHubs()
     const clock = createTestClock()
     const { app } = buildTestServerWithServices({ checkReadiness: async () => {}, clock })
     const startNowResponse = await app.inject({ method: 'POST', url: '/v1/session/start-now' })

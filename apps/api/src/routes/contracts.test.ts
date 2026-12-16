@@ -29,7 +29,11 @@ import { createTestServices } from '../test/createTestServices.js'
 import { bootstrapTestHubs } from '../test/hubFixtures.js'
 import { recordScan } from '../test/miningFixtures.js'
 import { joinTrader, TEST_TRADE_DOCK_SLOT } from '../test/tradeTripFixtures.js'
-import { insertWeekRow, weekAfter } from '../test/contractFixtures.js'
+import {
+  clearTestDatabaseWithIssuingHubs,
+  insertWeekRow,
+  weekAfter,
+} from '../test/contractFixtures.js'
 import {
   DELIVERY_TEST_WEEK,
   EXAMPLE_CYCLER_PATH,
@@ -967,7 +971,7 @@ describe('route contracts', () => {
     })
 
     it('map routes', async () => {
-      await clearTestDatabase()
+      await clearTestDatabaseWithIssuingHubs()
       const app = buildContractTestServer()
       const routes = apiRoutes.map
       const cookie = await startGuestSession(app)
