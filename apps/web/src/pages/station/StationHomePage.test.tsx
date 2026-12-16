@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { StationContext, type StationContextValue } from '../../features/station/stationContext'
@@ -69,6 +70,52 @@ function renderWithState(state: StationContextValue) {
       </Routes>
     </MemoryRouter>,
   )
+}
+
+/** A storage building under construction in slot 1, half way through a one-hour build. */
+function buildConstructingStorage() {
+  return {
+    id: 'building-1',
+    type: 'storage',
+    level: 0,
+    status: 'constructing' as const,
+    upgradeStartedAt: new Date(Date.now() - 1_800_000).toISOString(),
+    upgradeFinishAt: new Date(Date.now() + 1_800_000).toISOString(),
+    slotIndex: 1,
+    factoryJob: null,
+    nextLevel: { ...FREE_NEXT_LEVEL, level: 1 },
+  }
+}
+
+/**
+ * Renders the page over a station whose cancel applies a snapshot without the cancelled building,
+ * as `useStationState` does with the snapshot the API answers.
+ *
+ * @returns The cancel spy.
+ */
+function renderWithCancellableConstruction() {
+  const cancelConstructionById = vi.fn<(buildingId: string) => Promise<void>>()
+
+  function CancellableStation() {
+    const [buildings, setBuildings] = useState([buildConstructingStorage()])
+    cancelConstructionById.mockImplementation(async (buildingId) => {
+      setBuildings((current) => current.filter((building) => building.id !== buildingId))
+    })
+    return (
+      <StationContext.Provider value={buildBaseState({ buildings, cancelConstructionById })}>
+        <CatalogTestProvider>
+          <StationHomePage />
+        </CatalogTestProvider>
+      </StationContext.Provider>
+    )
+  }
+
+  render(
+    <MemoryRouter initialEntries={['/station']}>
+      <CancellableStation />
+    </MemoryRouter>,
+  )
+  return cancelConstructionById
 }
 
 function clickSlotOne() {
@@ -245,6 +292,42 @@ describe('StationHomePage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Build failed. Please try again.')
     expect(refreshStationSnapshot).not.toHaveBeenCalled()
+  })
+
+  it('cancels a construction and then shows the panel of the empty slot', async () => {
+    const cancelConstructionById = renderWithCancellableConstruction()
+
+    await waitFor(() => expect(screen.getByLabelText(/station page canvas/i)).toBeInTheDocument())
+    clickSlotOneBuilding()
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel construction' }))
+
+    await waitFor(() => expect(cancelConstructionById).toHaveBeenCalledWith('building-1'))
+    expect(await screen.findByRole('heading', { name: /empty slot #1/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Build Storage' })).toBeInTheDocument()
+  })
+
+  it('shows a cancel refusal by its code and reloads the station snapshot', async () => {
+    const cancelConstructionById = vi.fn(async () => {
+      throw new ApiRequestError(apiRoutes.station.updateBuilding, 409, 'construction_not_running')
+    })
+    const refreshStationSnapshot = vi.fn(async () => {})
+    renderWithState(
+      buildBaseState({
+        buildings: [buildConstructingStorage()],
+        cancelConstructionById,
+        refreshStationSnapshot,
+      }),
+    )
+
+    await waitFor(() => expect(screen.getByLabelText(/station page canvas/i)).toBeInTheDocument())
+    clickSlotOneBuilding()
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel construction' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The building has no construction or upgrade to cancel any more.',
+    )
+    expect(cancelConstructionById).toHaveBeenCalledWith('building-1')
+    expect(refreshStationSnapshot).toHaveBeenCalledTimes(1)
   })
 
   it('navigates to map from scanner and survey panel', async () => {
