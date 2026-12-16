@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react'
 import type { MarketTrip } from '../features/market/marketModels'
 import { useMarketFeed } from '../features/market/useMarketFeed'
+import { findMapElement, placeCycler, withPlacedCycler } from '../features/station/mapElements'
 import { useStation } from '../features/station/useStation'
 import { useNowMs } from '../hooks/useNowMs'
 import type { MapElement, MapElementRef, MapWorldBounds } from '../types/app'
@@ -14,7 +15,8 @@ import {
   findNearestEntityHit,
   type CameraState,
 } from './map/render/mapCanvas'
-import { drawFreighterTripOverlays, hasActiveHubTrip } from './map/render/freighterTrips'
+import { CYCLER_RELOAD_RETRY_MS, CYCLER_TICK_MS, drawCyclerPath } from './map/render/cyclerPath'
+import { drawFreighterTripOverlays, hasActiveFreighterTrip } from './map/render/freighterTrips'
 import { drawScanArea, drawScanRangeMarkers } from './map/render/scanArea'
 import { useCanvasCamera, type CameraOffset, type CanvasSize } from './render/useCanvasCamera'
 
@@ -52,10 +54,10 @@ export function MapPage() {
     isMapLoading,
     playerAnchor,
     uiNowMs,
-    selectedElement,
     selectedElementRef,
     setSelectedElementRef,
     clearSelectedElement,
+    refreshMapSnapshot,
   } = useStation()
   // The hubs' prices for the hub panel and the player's trips for the freighters, polled while the
   // page is visible (decision D12).
@@ -94,25 +96,55 @@ export function MapPage() {
   const [hoverPosition, setHoverPosition] = useState<{ x: number; y: number } | null>(null)
   const [imageVersion, setImageVersion] = useState(0)
 
-  const hoveredElement = useMemo<MapElement | null>(() => {
-    if (!hoveredElementRef) {
-      return null
-    }
+  // The cycler moves on a timer of its own, computed in the browser from its week's path with no
+  // request (`placeCycler`), and is drawn and selected like any other element.
+  const cyclerNowMs = useNowMs(mapSnapshot.cycler !== null, CYCLER_TICK_MS)
+  const placedCycler = useMemo(
+    () => (mapSnapshot.cycler === null ? null : placeCycler(mapSnapshot.cycler, cyclerNowMs)),
+    [mapSnapshot.cycler, cyclerNowMs],
+  )
+  const elements = useMemo(
+    () => withPlacedCycler(mapEntities, placedCycler),
+    [mapEntities, placedCycler],
+  )
+  const selectedElement = useMemo<MapElement | null>(
+    () => findMapElement(elements, selectedElementRef),
+    [elements, selectedElementRef],
+  )
+  const hoveredElement = useMemo<MapElement | null>(
+    () => findMapElement(elements, hoveredElementRef),
+    [elements, hoveredElementRef],
+  )
 
-    return (
-      mapEntities.find(
-        (entity) =>
-          entity.type === hoveredElementRef.type && entity.data.id === hoveredElementRef.id,
-      ) ?? null
-    )
-  }, [hoveredElementRef, mapEntities])
+  // When the cycler's week ends, it leaves the map: load the map again for the next week's. The
+  // effect runs again for each cycler loaded. One whose week is already over here (this clock is
+  // ahead of the API's) and a load that failed are tried again a little later.
+  const loadedCycler = mapSnapshot.cycler
+  useEffect(() => {
+    if (loadedCycler === null) {
+      return
+    }
+    let timer: ReturnType<typeof setTimeout>
+    const reloadIn = (delayMs: number) => {
+      timer = setTimeout(() => {
+        refreshMapSnapshot().catch(() => {
+          reloadIn(CYCLER_RELOAD_RETRY_MS)
+        })
+      }, delayMs)
+    }
+    const untilClosesMs = loadedCycler.closesAtMs - Date.now()
+    reloadIn(untilClosesMs > 0 ? untilClosesMs : CYCLER_RELOAD_RETRY_MS)
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [loadedCycler, refreshMapSnapshot])
 
   const hubById = useMemo(
     () => new Map(mapSnapshot.hubs.map((hub) => [hub.id, { x: hub.x, y: hub.y }])),
     [mapSnapshot.hubs],
   )
-  // The freighters move on a timer of their own while a trip to a hub is not completed.
-  const freighterNowMs = useNowMs(hasActiveHubTrip(trips), FREIGHTER_TICK_MS)
+  // The freighters move on a timer of their own while a trip is not completed.
+  const freighterNowMs = useNowMs(hasActiveFreighterTrip(trips), FREIGHTER_TICK_MS)
 
   const asteroidById = useMemo(
     () =>
@@ -154,8 +186,11 @@ export function MapPage() {
     )
     drawScanArea(context, camera, mapSnapshot.scanArea)
     drawScanRangeMarkers(context, camera, mapSnapshot.asteroids)
+    if (placedCycler !== null) {
+      drawCyclerPath(context, camera, placedCycler)
+    }
 
-    for (const entity of mapEntities) {
+    for (const entity of elements) {
       drawEntity(
         context,
         entity,
@@ -186,14 +221,15 @@ export function MapPage() {
     activeMiningOperations,
     asteroidById,
     canvasSize,
+    elements,
     freighterNowMs,
     hubById,
     imageVersion,
-    mapEntities,
     mapSnapshot.asteroids,
     mapSnapshot.scanArea,
     mapSnapshot.worldBounds,
     offset,
+    placedCycler,
     playerAnchor,
     scale,
     selectedElementRef,
@@ -218,7 +254,7 @@ export function MapPage() {
   }
 
   function findNearestHit(worldX: number, worldY: number): MapElementRef | null {
-    return findNearestEntityHit(worldX, worldY, mapEntities, scale, withMapEntityRenderer)
+    return findNearestEntityHit(worldX, worldY, elements, scale, withMapEntityRenderer)
   }
 
   function handlePointerDown(event: PointerEvent<HTMLCanvasElement>) {
@@ -330,7 +366,7 @@ export function MapPage() {
       <div ref={containerRef} className="relative h-full w-full overflow-hidden">
         <div className="pointer-events-none absolute left-3 top-3 z-10 flex flex-wrap gap-2">
           <span className="rounded-md bg-slate-900/75 px-2 py-1 text-xs text-slate-200">
-            Entities: {mapEntities.length}
+            Entities: {elements.length}
           </span>
           <span className="rounded-md bg-slate-900/75 px-2 py-1 text-xs text-slate-200">
             Zoom: {(scale * 100).toFixed(0)}%

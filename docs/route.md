@@ -638,7 +638,7 @@ Contracts: `apiRoutes.map` (`packages/contracts/src/map.ts`). Both routes return
 
 | Method | Path                     | Contract       | Purpose                                                                                                         | Input schemas                 | 200 body                     | Errors                                                                                                                           |
 | ------ | ------------------------ | -------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/v1/map`                | `getMap`       | World bounds, stations, hubs and asteroids for the map view.                                                    | query `mapQuerySchema`        | `mapSnapshotResponseSchema`  | `400 invalid_payload`                                                                                                            |
+| `GET`  | `/v1/map`                | `getMap`       | World bounds, stations, hubs, asteroids and the week's Aldrin Cycler for the map view.                          | query `mapQuerySchema`        | `mapSnapshotResponseSchema`  | `400 invalid_payload`                                                                                                            |
 | `POST` | `/v1/asteroids/:id/scan` | `scanAsteroid` | Store or refresh the player's scan snapshot of an asteroid that the map lists, within the station's scan range. | params `asteroidParamsSchema` | `asteroidScanResponseSchema` | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found`, `409 scanner_required \| out_of_range`, `429 rate_limited` |
 
 ### Map Query
@@ -677,11 +677,25 @@ the station, so it reads the scanner level of the station's last settle: an upgr
 finished since shows at the next settle (`GET /v1/station`, any station command, the station's
 wake event). The scan settles first, so it is never refused for that lag.
 
+`cycler` is the Aldrin Cycler of the contract week that contains the request's clock time
+(ADR-0011, section 2): `week_id`, the week's `opens_at` and `closes_at`, and `path`, its stored
+`entry` and `exit` points (`cyclerPathSchema`, the `cycler_path` of `GET /v1/contracts`). It has no
+position: the cycler is at `entry` at `opens_at`, at `exit` at `closes_at` and moves in a straight
+line at constant speed in between, so a client computes where it is at any instant with
+`cyclerPosition` of `@beltwork/domain`. The `bbox` does not cut it. Every player sees it, a guest
+and a station without a Trade Dock too. From `closes_at` on, the route answers the cycler of the
+next week. When the week of the current time has no row yet, the route first creates the week, its
+cycler and its contracts, as `GET /v1/contracts` does (section 1.12), so a stopped worker does not
+hide them. `cycler` is `null` only when that week has no row and a later week has one, which only a
+server whose clock is behind another's can meet.
+
 The route reads the map with one query for the stations, joined to their owners' names, one query
-for the asteroids, joined to the reader's own scans, and one query for the reader's station and
-its scanner buildings, and takes the hubs from the game config (`getMapSnapshot` in
-`apps/api/src/services/map.service.ts`). The number of queries does not grow with the number of
-stations, players, hubs or asteroids, and the route takes no lock.
+for the asteroids, joined to the reader's own scans, one query for the reader's station and its
+scanner buildings, and one short transaction that reads the current week's row, and takes the
+hubs from the game config (`getMapSnapshot` in `apps/api/src/services/map.service.ts`). The number
+of queries does not grow with the number of stations, players, hubs or asteroids. The route takes
+no lock and writes nothing, except the creation of a week that has no row, in a transaction of its
+own.
 
 ### Asteroid Scan
 
@@ -697,7 +711,7 @@ the scan, not the range.
 
 ### Map Snapshot Response Shape
 
-`mapSnapshotResponseSchema`. A hub is `mapHubSchema`. An asteroid is either `unscannedMapAsteroidSchema` (position and
+`mapSnapshotResponseSchema`. A hub is `mapHubSchema`, and the cycler `mapCyclerSchema`. An asteroid is either `unscannedMapAsteroidSchema` (position and
 `in_scan_range` only) or `scannedMapAsteroidSchema`, told apart by `is_scanned`. A scanned asteroid adds `template_id`,
 `scanned_remaining_units`, `scanned_at`, and `name`, `yield_multiplier` and `composition` from the
 asteroid template (left out when the template is no longer in the config).
@@ -711,6 +725,9 @@ asteroid template (left out when the template is no longer in the config).
     "max_y": 10000
   },
   "stations": [{ "id": "station-uuid", "name": "Commander", "x": 1234, "y": 5678 }],
+  "hubs": [
+    { "id": "ares_depot", "name": "Ares Freight Depot", "operator": "mars", "x": 8400, "y": 1800 }
+  ],
   "asteroids": [
     { "id": "ast-uuid", "x": 2222, "y": 3333, "is_scanned": false, "in_scan_range": false },
     {
@@ -727,7 +744,13 @@ asteroid template (left out when the template is no longer in the config).
       "scanned_at": "2026-01-01T00:00:00.000Z"
     }
   ],
-  "scan_area": { "x": 1234, "y": 5678, "range_units": 1200 }
+  "scan_area": { "x": 1234, "y": 5678, "range_units": 1200 },
+  "cycler": {
+    "week_id": "week-uuid",
+    "opens_at": "2027-01-04T00:00:00.000Z",
+    "closes_at": "2027-01-11T00:00:00.000Z",
+    "path": { "entry": { "x": 0, "y": 3000 }, "exit": { "x": 10000, "y": 6000 } }
+  }
 }
 ```
 

@@ -3,17 +3,24 @@ import type { MapCoordinates } from '../../../types/app'
 import { drawCraftOnRoute, type CameraState, type CraftColors } from './mapCanvas'
 
 /**
- * The freighters of the player's trips to the hubs on the map, drawn like the mining rigs: a
- * dashed line from the station to the hub and a dot where the freighter is. The position is
- * computed in the browser from the trip's times, so it moves between two polls of the market feed.
- * A delivery trip to the Aldrin Cycler is not drawn here: its meeting point is on the cycler's
- * path, which the map does not show yet (roadmap item `P7-11`).
+ * The freighters of the player's trips on the map, drawn like the mining rigs: a dashed line from
+ * the station to the trip's destination and a dot where the freighter is. The destination of a
+ * trip to a hub is the hub; that of a delivery trip is the point where the freighter meets the
+ * Aldrin Cycler, fixed at commit (ADR-0011, section 7), so the freighter flies to that point and
+ * back while the cycler moves on. The position is computed in the browser from the trip's times, so
+ * it moves between two polls of the market feed.
  */
 
-/** The colours of a freighter: violet, apart from the blue of the rigs. */
-const FREIGHTER_COLORS: CraftColors = {
+/** The colours of a freighter on a trip to a hub: violet, apart from the blue of the rigs. */
+const HUB_TRIP_COLORS: CraftColors = {
   route: 'rgba(196, 181, 253, 0.82)',
   craft: 'rgba(196, 181, 253, 0.95)',
+}
+
+/** The colours of a freighter on a delivery trip: the amber of the cycler (`CYCLER_COLOR`). */
+const DELIVERY_TRIP_COLORS: CraftColors = {
+  route: 'rgba(245, 158, 11, 0.82)',
+  craft: 'rgba(245, 158, 11, 0.95)',
 }
 
 /** Where a freighter is on its trip: on which leg, and how far along it, from 0 to 1. */
@@ -56,35 +63,51 @@ function legProgress(startMs: number, endMs: number, nowMs: number): number {
 }
 
 /**
- * Where the freighter of a trip is on the map at an instant, between the station and the hub.
+ * Where the freighter of a trip is on the map at an instant, between the station and the trip's
+ * destination.
  *
  * @param station The player's station.
- * @param hub The hub of the trip.
+ * @param destination The hub of the trip, or the meeting point of a delivery trip.
  * @param leg Where the freighter is on its trip (`freighterLeg`).
  * @returns The map position of the freighter.
  */
 export function freighterPosition(
   station: MapCoordinates,
-  hub: MapCoordinates,
+  destination: MapCoordinates,
   leg: FreighterLeg,
 ): MapCoordinates {
-  const towardHub = leg.leg === 'outbound' ? leg.progress : 1 - leg.progress
+  const towardDestination = leg.leg === 'outbound' ? leg.progress : 1 - leg.progress
   return {
-    x: station.x + (hub.x - station.x) * towardHub,
-    y: station.y + (hub.y - station.y) * towardHub,
+    x: station.x + (destination.x - station.x) * towardDestination,
+    y: station.y + (destination.y - station.y) * towardDestination,
   }
 }
 
 /**
- * Whether a trip of the player to a hub is not completed, as the market feed last reported, so the
- * map moves its freighter on a timer. A freighter home since the last poll keeps the timer running
+ * Where a trip goes on the map: the hub of a trip to a hub, or the stored meeting point of a
+ * delivery trip.
+ *
+ * @param trip The trip.
+ * @param hubById The hubs of the map by id.
+ * @returns The destination, or `null` for a trip to a hub the map does not hold.
+ */
+export function tripDestination(
+  trip: MarketTrip,
+  hubById: ReadonlyMap<string, MapCoordinates>,
+): MapCoordinates | null {
+  return trip.destination === 'cycler' ? trip.meetingPoint : (hubById.get(trip.hubId) ?? null)
+}
+
+/**
+ * Whether a trip of the player is not completed, as the market feed last reported, so the map
+ * moves its freighter on a timer. A freighter home since the last poll keeps the timer running
  * until the next poll, and is not drawn (`freighterLeg`).
  *
- * @param trips The player's trips.
- * @returns `true` when a trip to a hub is outbound or returning.
+ * @param trips The player's trips, to hubs and to the cycler.
+ * @returns `true` when a trip is outbound or returning.
  */
-export function hasActiveHubTrip(trips: readonly MarketTrip[]): boolean {
-  return trips.some((trip) => trip.destination === 'hub' && trip.phase !== 'completed')
+export function hasActiveFreighterTrip(trips: readonly MarketTrip[]): boolean {
+  return trips.some((trip) => trip.phase !== 'completed')
 }
 
 type FreighterOverlayInput = {
@@ -95,8 +118,9 @@ type FreighterOverlayInput = {
 }
 
 /**
- * Draws the freighters of the player's trips to the hubs that are away at `nowMs`. A trip to a hub
- * the map does not hold (outside a loaded area, or no longer in the config) is not drawn.
+ * Draws the freighters of the player's trips that are away at `nowMs`: those of trips to a hub in
+ * violet, those of delivery trips in amber. A trip to a hub the map does not hold (outside a loaded
+ * area, or no longer in the config) is not drawn.
  *
  * @param context The 2D context of the map canvas.
  * @param camera The camera of the map.
@@ -117,20 +141,17 @@ export function drawFreighterTripOverlays(
   })
 
   for (const trip of input.trips) {
-    if (trip.destination !== 'hub') {
-      continue
-    }
-    const hub = input.hubById.get(trip.hubId)
+    const destination = tripDestination(trip, input.hubById)
     const leg = freighterLeg(trip, input.nowMs)
-    if (hub === undefined || leg === null) {
+    if (destination === null || leg === null) {
       continue
     }
     drawCraftOnRoute(
       context,
       toScreen(station),
-      toScreen(hub),
-      toScreen(freighterPosition(station, hub, leg)),
-      FREIGHTER_COLORS,
+      toScreen(destination),
+      toScreen(freighterPosition(station, destination, leg)),
+      trip.destination === 'cycler' ? DELIVERY_TRIP_COLORS : HUB_TRIP_COLORS,
     )
   }
 }

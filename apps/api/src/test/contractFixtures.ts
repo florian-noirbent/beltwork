@@ -14,6 +14,7 @@ import type { StoredContract } from '../application/ports/contract-repository.js
 import { db } from '../db/client.js'
 import { contracts, contractWeeks, hubs, playerConnectionDays, players } from '../db/schema.js'
 import { contractPorts } from '../services/contract.service.js'
+import { clearTestDatabase } from './testDatabase.js'
 import { testGameCatalog } from './testGameConfig.js'
 
 /** The contract rules of the repository's config. */
@@ -77,6 +78,16 @@ export async function insertIssuingHubs(rules: ContractWeekRules = testContractR
     .insert(hubs)
     .values(issuingHubIds(rules).map((id) => ({ id })))
     .onConflictDoNothing()
+}
+
+/**
+ * Empties the test database (`clearTestDatabase`) and creates the rows of the issuing hubs, as the
+ * world bootstrap does. A test that reads the map needs them: the map read creates the current
+ * contract week when it has no row (roadmap item `P7-11`), and its contracts name the issuing hubs.
+ */
+export async function clearTestDatabaseWithIssuingHubs(): Promise<void> {
+  await clearTestDatabase()
+  await insertIssuingHubs()
 }
 
 /**

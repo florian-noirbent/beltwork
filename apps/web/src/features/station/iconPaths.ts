@@ -3,8 +3,8 @@
  *
  * Each family of icons has its own folder, the one `scripts/generate-assets-openai.mjs` writes to.
  * Which icon a resource, building type or blueprint uses is not decided here: the catalog
- * (`features/catalog`) gives each entry its icon id, from `gameconfig/`. Asteroid, station and hub
- * icons are not in the catalog, so their paths are built here.
+ * (`features/catalog`) gives each entry its icon id, from `gameconfig/`. Asteroid, station, hub and
+ * cycler icons are not in the catalog, so their paths are built here.
  */
 
 import type { HubOperator } from '@beltwork/contracts'
@@ -19,6 +19,7 @@ const iconFamilyFolders = {
   asteroid: 'asteroids',
   station: 'stations',
   hub: 'hubs',
+  cycler: 'cyclers',
 } as const
 
 /** A family of generated icons. */
@@ -47,6 +48,9 @@ export const iconFallbackPaths: Readonly<Record<IconFamily, string>> = {
   // The hub icons are not generated yet (`gameconfig/README.md`, "Icon generation"), so a hub
   // falls back to the station icon, which is.
   hub: getIconPath('station', 'default_station'),
+  // The cycler icon is not generated yet either. The map draws an amber disk while an icon fails
+  // to load, so this fallback only serves an `<img>`.
+  cycler: getIconPath('station', 'default_station'),
 }
 
 /**
@@ -75,4 +79,12 @@ export function getStationIconPath(): string {
  */
 export function getHubIconPath(operator: HubOperator): string {
   return getIconPath('hub', `hub_${operator}`)
+}
+
+/**
+ * @returns The icon of the Aldrin Cycler on the map, `/assets/icons/cyclers/aldrin_cycler.png`
+ *   (entry `aldrin_cycler` of `gameconfig/game_assets.json`).
+ */
+export function getCyclerIconPath(): string {
+  return getIconPath('cycler', 'aldrin_cycler')
 }
