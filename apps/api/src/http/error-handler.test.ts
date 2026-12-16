@@ -40,6 +40,7 @@ const EXPECTED_STATUS: ReadonlyArray<readonly [ApiErrorCode, number]> = [
   ['invalid_credentials', 401],
   ['invalid_google_token', 401],
   ['google_email_not_verified', 401],
+  ['origin_not_allowed', 403],
   ['player_not_found', 404],
   ['station_not_found', 404],
   ['building_not_found', 404],

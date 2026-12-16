@@ -1452,6 +1452,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `invalid_credentials`                | `401`  | Unknown email, no password set, or wrong password                                                                 |
 | `invalid_google_token`               | `401`  | The Google ID token is rejected                                                                                   |
 | `google_email_not_verified`          | `401`  | The Google account's email is not verified                                                                        |
+| `origin_not_allowed`                 | `403`  | A `POST`, `PUT`, `PATCH` or `DELETE` comes from a browser origin the API does not serve (section 3.2)             |
 | `player_not_found`                   | `404`  | The player of the request no longer exists                                                                        |
 | `station_not_found`                  | `404`  | The player has no station                                                                                         |
 | `building_not_found`                 | `404`  | No building of the player's station has this id                                                                   |
@@ -1537,6 +1538,10 @@ once, in `requestErrorResponses` (`packages/contracts/src/errors.ts`):
 - `400 invalid_payload` too when the HTTP server cannot parse the request at all (malformed HTTP,
   answered by `answerClientError`, Fastify's `clientErrorHandler`). Its one detail is
   `{ "code": "<parser code, such as HPE_INVALID_METHOD>", "message": "The request is not valid HTTP" }`.
+- `403 origin_not_allowed` for a `POST`, `PUT`, `PATCH` or `DELETE` whose `Origin` header is not
+  the origin CORS allows: in production `WEB_APP_URL`, outside production any origin, so the check
+  only refuses in production. A request without `Origin` is not refused. The origin check runs
+  before the rate limit, the session and the input checks.
 - `404 not_found` for a method and path that no route serves.
 - `408 request_timeout` and `431 request_header_too_large`, as in the table above, also answered
   by `answerClientError`. After these and after malformed HTTP, the connection is closed.

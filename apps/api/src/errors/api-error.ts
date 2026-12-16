@@ -19,6 +19,8 @@ import {
  * - The rate-limit hook (`http/rate-limit.ts`) sends `rate_limited`, before the handler runs.
  *   The contracts of the rate-limited routes declare it, but a handler throwing it would claim a
  *   budget the hook did not count.
+ * - The origin check (`http/security.ts`) sends `origin_not_allowed`, before the handler runs, for
+ *   every route (`requestErrorResponses`).
  *
  * `invalid_payload` is not one of them: routes throw it for their own input rules (account
  * settings, journal cursor) and `registerContractRoute` for contract validation, and every route
@@ -32,6 +34,7 @@ export const RESERVED_ERROR_CODES = [
   'request_header_too_large',
   'internal_error',
   'rate_limited',
+  'origin_not_allowed',
 ] as const satisfies readonly ApiErrorCode[]
 
 /** A code no handler throws, from `RESERVED_ERROR_CODES`. */

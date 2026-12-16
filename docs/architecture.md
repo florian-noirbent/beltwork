@@ -342,8 +342,9 @@ each status code it sends. `docs/route.md` names the contract and schemas of eve
   compile in an `ApiError`: those only the error handler sends (`not_found`, `payload_too_large`,
   `unsupported_media_type`, `request_timeout`, `request_header_too_large`, `internal_error`), and
   `rate_limited`, which the contracts of the rate-limited routes declare but only the rate-limit
-  hook (`http/rate-limit.ts`) sends, before the handler, through the error handler's send path
-  (`sendErrorCode`). `registerContractRoute`
+  hook (`http/rate-limit.ts`) sends, and `origin_not_allowed`, which only the origin check
+  (`http/security.ts`) sends; both answer before the handler, through the error handler's send
+  path (`sendErrorCode`). `registerContractRoute`
   rethrows an `ApiError` its route's contract does not declare as an `UndeclaredApiError`, which
   answers `500`, so a route never sends an undeclared error. `registerErrorHandler`
   (`http/error-handler.ts`, installed by `buildServer`, which also passes `sendErrorResponse` as
@@ -680,6 +681,15 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
 - CORS (`corsOrigin`, `http/plugins.ts`): production allows only `WEB_APP_URL` (reduced to its
   origin), with credentials. Development and test reflect any origin, so the Vite dev server, a
   preview build or a LAN address work without configuration.
+- Security headers and origin check (`securityPlugin`, `http/security.ts`): an `onRequest` hook
+  adds `securityHeaders` to every response that reaches routing, errors included
+  (`Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `X-Content-Type-Options`,
+  `X-Frame-Options`, `Referrer-Policy`, `Cross-Origin-Resource-Policy`, and
+  `Strict-Transport-Security` in production only), and refuses a `POST`, `PUT`, `PATCH` or
+  `DELETE` whose `Origin` header is not the origin CORS allows with `403 origin_not_allowed`
+  (`isAllowedRequestOrigin`). A request without `Origin` is not refused, and outside production
+  every origin is allowed, as for CORS. [`docs/security.md`](security.md) lists the threats these
+  controls answer.
 - Rate limit (`rateLimitPlugin`, `http/rate-limit.ts`, built on `@fastify/rate-limit`): a route
   contract names its budget (`rateLimit`) and then declares `429 rate_limited`
   (`rateLimitedRoutes` lists them; `docs/route.md` section 1.2). The `auth` budget (sign-in, guest
@@ -706,8 +716,8 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   `httpServerOptions(env)`, and builds the services with `createAppServices` (`app-services.ts`),
   which the worker calls too. It adds the event backlog collector to the metrics, installs the
   error handler (`registerErrorHandler`) and the request hooks (`registerRequestObservability`,
-  section 4.14), and `registerHttpPlugins(app, env)` (`http/plugins.ts`) registers both plugins,
-  before the routes.
+  section 4.14), and `registerHttpPlugins(app, env)` (`http/plugins.ts`) registers CORS, the security plugin and
+  the rate limit, in that order, before the routes.
 
 ### 4.8 Database Lifecycle and World Bootstrap
 
