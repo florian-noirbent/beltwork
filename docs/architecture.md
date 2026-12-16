@@ -2192,8 +2192,8 @@ hub as the way to turn a surplus into credits; no goal kind refers to a contract
 
 **No settle.** The route reads the journal as written, takes no lock and writes nothing. The entry
 of an objective is written by the settle that applies its change, so an objective is done from the
-next settle after that instant; the web client loads the list again after every refresh of the
-station snapshots, and each refresh settles the station.
+next settle after that instant; the web client loads the list after the first station snapshot
+and again after every refresh of the station snapshots, and each of them settles the station.
 
 **Tests.** `packages/game-config/src/schemas/objectives.test.ts` checks the real list (radiators
 before the refinery, and no objective that refers to a contract or a delivery) and the schema, and

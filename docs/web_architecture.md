@@ -616,11 +616,12 @@ The data of the guided first session (roadmap item `P8-01`), which the shell sho
 - `objectivesModel.ts`: `summarizeObjectives` counts the objectives that are done and picks the
   next one, the first of the list that is not done. An objective done out of order counts, and
   the list blocks nothing. `isObjectiveDone` reads `completed_at`.
-- `useObjectives.ts`: loads the list when the shell mounts and again whenever
-  `snapshotRefreshRevision` of the station state changes (section 8.2): after a station action, a
-  due-event refresh or the refresh button. Each of these settles the station, which writes the
-  journal entry that completes an objective, so the list follows the station without a poll of
-  its own. A failed load keeps the last list, and a response that arrives after a newer request
+- `useObjectives.ts`: loads the list once the first station snapshot is in or has failed
+  (`playerStation` or `inventoryError` of the station state), and again whenever
+  `snapshotRefreshRevision` changes (section 8.2): after a station action, a due-event refresh or
+  the refresh button. Each of these settles the station, which writes the journal entry that
+  completes an objective, and the route itself settles nothing, so the first load waits for the
+  first snapshot instead of racing it and the list follows the station without a poll of its own. A failed load keeps the last list, and a response that arrives after a newer request
   or after the shell unmounted is dropped. It returns `null` until the first load succeeds.
 
 ## 8. Hooks Layer (Role of `hooks/`)

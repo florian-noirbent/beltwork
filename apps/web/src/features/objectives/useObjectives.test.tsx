@@ -2,7 +2,7 @@ import type { ObjectivesResponse } from '@beltwork/contracts'
 import { renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { StationContext } from '../station/stationContext'
+import { StationContext, type StationContextValue } from '../station/stationContext'
 import { buildObjectivesResponse } from '../../test/fixtures/objectiveResponses'
 import { buildStationContextValue } from '../../test/fixtures/stationContext'
 import { fetchObjectives } from './api'
@@ -12,11 +12,22 @@ vi.mock('./api', () => ({ fetchObjectives: vi.fn() }))
 
 const fetchObjectivesMock = vi.mocked(fetchObjectives)
 
-/** Renders the hook in a station context at a refresh revision that `rerender` can move. */
-function renderAtRevision(revision: number) {
+const LOADED_STATION: Partial<StationContextValue> = { playerStation: { id: 'st-1', x: 0, y: 0 } }
+
+/**
+ * Renders the hook in a station context at a refresh revision that `moveTo` can move. The station
+ * has its first snapshot unless `station` says otherwise, and `setStation` changes that.
+ */
+function renderAtRevision(
+  revision: number,
+  station: Partial<StationContextValue> = LOADED_STATION,
+) {
   let current = revision
+  let currentStation = station
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <StationContext.Provider value={buildStationContextValue({ snapshotRefreshRevision: current })}>
+    <StationContext.Provider
+      value={buildStationContextValue({ ...currentStation, snapshotRefreshRevision: current })}
+    >
       {children}
     </StationContext.Provider>
   )
@@ -25,6 +36,10 @@ function renderAtRevision(revision: number) {
     ...rendered,
     moveTo(next: number) {
       current = next
+      rendered.rerender()
+    },
+    setStation(next: Partial<StationContextValue>) {
+      currentStation = next
       rendered.rerender()
     },
   }
@@ -42,6 +57,25 @@ describe('useObjectives', () => {
     expect(result.current).toBeNull()
     await waitFor(() => expect(result.current?.doneCount).toBe(1))
     expect(result.current?.next?.id).toBe('build_radiators')
+  })
+
+  it('waits for the first station snapshot, whose request settles the station', async () => {
+    fetchObjectivesMock.mockResolvedValue(buildObjectivesResponse(['send_rig']))
+    const hook = renderAtRevision(0, {})
+    await Promise.resolve()
+    expect(fetchObjectivesMock).not.toHaveBeenCalled()
+
+    hook.setStation(LOADED_STATION)
+
+    await waitFor(() => expect(hook.result.current?.doneCount).toBe(1))
+    expect(fetchObjectivesMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('loads when the first station snapshot failed', async () => {
+    fetchObjectivesMock.mockResolvedValue(buildObjectivesResponse())
+    const hook = renderAtRevision(0, { inventoryError: 'unavailable' })
+
+    await waitFor(() => expect(hook.result.current?.doneCount).toBe(0))
   })
 
   it('loads again after a refresh of the station snapshots', async () => {
