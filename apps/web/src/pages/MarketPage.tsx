@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { hubForSale, MARKET_SELL_PARAM } from '../features/market/sellShortcut'
 import { useMarketFeed } from '../features/market/useMarketFeed'
@@ -15,8 +16,10 @@ export const MARKET_HUB_PARAM = 'hub'
  * Route `/market`: the hubs with their distance and trip time, the commodities and price chart of
  * the selected hub with its trip builder, and the player's trips with their countdowns. The hub
  * comes from `?hub=<id>`, so a link can open the builder of one hub; without one, or with an id no
- * hub has, the first hub is shown. The data comes from `useMarketFeed`, which polls while the page
- * is visible.
+ * hub has, the first hub is shown. With `?sell=<resourceId>` and no hub, the page opens the hub of
+ * `hubForSale` and writes it to the URL, so that the hub stays open when a later poll or the
+ * player's own sale moves the bids. The data comes from `useMarketFeed`, which polls while the
+ * page is visible.
  */
 export function MarketPage() {
   const feed = useMarketFeed()
@@ -25,6 +28,24 @@ export function MarketPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedHubId = searchParams.get(MARKET_HUB_PARAM)
   const saleResourceId = searchParams.get(MARKET_SELL_PARAM)
+
+  const loadedHubs = feed.snapshot?.hubs ?? null
+  /** The hub the sell shortcut opens, when the URL names a sale and no hub of the market. */
+  const saleHubIdToPin =
+    loadedHubs === null ||
+    saleResourceId === null ||
+    loadedHubs.some((hub) => hub.id === requestedHubId)
+      ? null
+      : ((hubForSale(loadedHubs, saleResourceId) ?? loadedHubs[0])?.id ?? null)
+
+  useEffect(() => {
+    if (saleHubIdToPin !== null && saleResourceId !== null) {
+      setSearchParams(
+        { [MARKET_HUB_PARAM]: saleHubIdToPin, [MARKET_SELL_PARAM]: saleResourceId },
+        { replace: true },
+      )
+    }
+  }, [saleHubIdToPin, saleResourceId, setSearchParams])
 
   if (feed.snapshot === null) {
     return (

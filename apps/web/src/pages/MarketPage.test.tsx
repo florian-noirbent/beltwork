@@ -1,9 +1,10 @@
 import { apiRoutes } from '@beltwork/contracts'
 import { priceRange, quoteTrip } from '@beltwork/domain'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { hubStateOf } from '../features/market/tripEstimate'
+import { MARKET_FEED_POLL_MS } from '../features/market/useMarketFeed'
 import { toMarketHub } from '../features/market/marketModels'
 import { StationContext } from '../features/station/stationContext'
 import { requestErrorResponse, routeResponse } from '../test/fixtures/apiResponses'
@@ -116,6 +117,46 @@ describe('MarketPage', () => {
     const sale = screen.getByRole('listitem', { name: 'Sale of Water Ice' })
     // The station holds 200, a freighter carries 500 and the hub buys more than that.
     expect(within(sale).getByRole('spinbutton', { name: 'Quantity of Water Ice' })).toHaveValue(200)
+  })
+
+  it('keeps the hub and the sale of the sell shortcut when a later poll moves the highest bid', async () => {
+    vi.useFakeTimers()
+    let relayWaterStock = 500
+    const api = stubMarketApi({
+      listHubs: () =>
+        routeResponse(
+          apiRoutes.hub.listHubs,
+          200,
+          buildHubsResponse({
+            hubs: [
+              buildHub(),
+              buildHub({
+                id: 'tranquility_relay',
+                name: 'Tranquility Relay',
+                commodities: [buildPricedHubCommodity('water', relayWaterStock)],
+              }),
+            ],
+          }),
+        ),
+    })
+    renderMarket('/market?sell=water')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByRole('region', { name: 'Market of Tranquility Relay' })).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Quantity of Water Ice' }), {
+      target: { value: '120' },
+    })
+
+    // The relay now holds more water than Ares, so Ares bids more.
+    relayWaterStock = 1_500
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(MARKET_FEED_POLL_MS)
+    })
+
+    expect(api.requestsTo('listHubs').length).toBeGreaterThan(1)
+    expect(screen.getByRole('region', { name: 'Market of Tranquility Relay' })).toBeInTheDocument()
+    expect(screen.getByRole('spinbutton', { name: 'Quantity of Water Ice' })).toHaveValue(120)
   })
 
   it('opens the sale at the hub named in the URL, with no line for a commodity the hub does not trade', async () => {
