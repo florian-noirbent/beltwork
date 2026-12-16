@@ -143,10 +143,12 @@ describe('heat rules and the station factor on the repository config', () => {
     ])
   })
 
+  // Rows b and c add the 6 000 W of the rig away (P5-07) to the figures of the record: power is
+  // still covered, so the factors do not change.
   it.each([
     ['a', {}, 0, 35_000, 5_000, 7_500, 1000, 60_000],
-    ['b', {}, 1, 49_000, 6_500, 7_500, 1000, 60_000],
-    ['c', { radiators: 3 }, 1, 49_000, 6_500, 10_443, 1000, 60_000],
+    ['b', {}, 1, 55_000, 6_500, 7_500, 1000, 60_000],
+    ['c', { radiators: 3 }, 1, 55_000, 6_500, 10_443, 1000, 60_000],
     ['d', { radiators: 3 }, 0, 35_000, 5_000, 10_443, 1000, 60_000],
   ])(
     'gives row %s of example 1 of ADR-0007',
@@ -203,13 +205,14 @@ describe('heat rules and the station factor on the repository config', () => {
       1,
     )
     const started = runStartPass(placed, rules).state
+    // The docks draw 61 393 W with the rig away (P5-07) instead of the record's 46 045 W.
     expect(stationEfficiency(started, rules)).toEqual({
-      power: { generationW: 120_000, demandW: 188_606 },
+      power: { generationW: 120_000, demandW: 203_954 },
       heat: { productionMhps: 18_099, dissipationMhps: 33_266 },
-      powerPermille: 636,
+      powerPermille: 588,
       heatPermille: 1000,
       lifeSupportDry: false,
-      stationPermille: 636,
+      stationPermille: 588,
     })
   })
 })

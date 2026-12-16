@@ -103,8 +103,10 @@ function exampleStation(levels: Record<string, number> = {}): StationBuildingSta
  * domain tests use fixed copies of the burn rates, draws and generation, because the domain may
  * not load the config. These tests read the real files: a config change that moves the power
  * figures of worked example 1 or the water figures of worked example 2 of ADR-0007 fails here.
- * The power figures are those of the record. The burn rates are those of the constraint pass
- * (roadmap item `P4-08`), a tenth of the record's, so example 2 lasts ten times as long here.
+ * The power figures are those of the record, and the rows with a rig away include the draw per rig
+ * that roadmap item `P5-07` added after the record, as its section 12 states. The burn rates are
+ * those of the constraint pass (roadmap item `P4-08`), a tenth of the record's, so example 2 lasts
+ * ten times as long here.
  */
 describe('water and power rules on the repository config', () => {
   let catalog: GameCatalog
@@ -157,7 +159,8 @@ describe('water and power rules on the repository config', () => {
     )
     expect(figures).toEqual({
       a: { generationW: 120_000, demandW: 35_000, power: 1000 },
-      b: { generationW: 120_000, demandW: 49_000, power: 1000 },
+      // The docks draw 18 000 W and 6 000 W for the rig away (P5-07).
+      b: { generationW: 120_000, demandW: 55_000, power: 1000 },
       e: { generationW: 120_000, demandW: 32_000, power: 1000 },
       f: { generationW: 80_000, demandW: 35_000, power: 1000 },
     })
@@ -178,9 +181,10 @@ describe('water and power rules on the repository config', () => {
       1_000,
       1,
     )
+    // The docks draw round((18 + 6) * 1.11^9 * 1000) = 61 393 W with the rig away (P5-07).
     const balance = stationPowerBalance(rowG, rules)
-    expect(balance).toEqual({ generationW: 120_000, demandW: 188_606 })
-    expect(powerPermille(balance)).toBe(636)
+    expect(balance).toEqual({ generationW: 120_000, demandW: 203_954 })
+    expect(powerPermille(balance)).toBe(588)
   })
 
   it('lets a dry reactor launch the rig of mining docks at their highest level', () => {
@@ -197,8 +201,30 @@ describe('water and power rules on the repository config', () => {
       0,
     )
     expect(stationPowerBalance(dry, rules).generationW).toBe(80_000)
-    expect(essentialDemandWithNewRigW(dry, rules)).toBe(61_045)
+    expect(essentialDemandWithNewRigW(dry, rules)).toBe(15_000 + 61_393)
     expect(isLaunchUnderpowered(dry, rules)).toBe(false)
+  })
+
+  it('refuses a dry station with docks at their highest level a second rig (P5-07)', () => {
+    const docks = catalog.config.buildings.buildings.find((entry) => entry.id === 'mining_docks')
+    expect(docks?.power_rules.active_kw_per_rig).toBe(6)
+    const dryWithOneRigAway = station(
+      [
+        building('fusion_reactor', 1),
+        building('storage', 2),
+        building('life_support', 3),
+        building('scanner_survey', 4),
+        building('mining_docks', 5, docks?.max_level ?? 1),
+        building('radiators', 6),
+      ],
+      0,
+      1,
+    )
+    // (18 + 2 * 6) * 1.11^9 = 76.741 kW for the docks with the new rig.
+    expect(essentialDemandWithNewRigW(dryWithOneRigAway, rules)).toBe(15_000 + 76_741)
+    expect(isLaunchUnderpowered(dryWithOneRigAway, rules)).toBe(true)
+    const unchecked: StationRules = { ...rules, power: { ...rules.power, launchPowerCheck: false } }
+    expect(isLaunchUnderpowered(dryWithOneRigAway, unchecked)).toBe(false)
   })
 
   it('runs the reactor and life support dry at the instant of example 2 of ADR-0007, at the retuned rates', () => {

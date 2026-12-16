@@ -20,7 +20,9 @@ import { buildTestServer } from '../test/testServer.js'
  * reactor, no radiators and no life support, so it runs at the floor for lack of power, and its
  * metals put it over capacity with a use beyond the safe integer range, which the status caps.
  * Roadmap item `P3-08` added the `next_change_at` of the station: the return of the third
- * operation, its first change. The rest of the body is as recorded.
+ * operation, its first change. Roadmap item `P5-07` added the draw of each rig away to the
+ * docks, so the `demand_w` of the three rigs away rose from 29 178 W to 51 356 W. The rest of the
+ * body is as recorded.
  * `<station-id>` stands for the id of the station that the guest start creates.
  */
 const EXPECTED_BODY = [
@@ -50,7 +52,7 @@ const EXPECTED_BODY = [
   '{"id":"radiators","name":"Radiators","cost":[{"resource_key":"metals","amount":55},{"resource_key":"water","amount":40}],"duration_sec":130,"unmet_prerequisites":[]},',
   '{"id":"trade_dock","name":"Trade Dock","cost":[{"resource_key":"metals","amount":70},{"resource_key":"conductors","amount":10},{"resource_key":"carbon_materials","amount":30}],"duration_sec":150,"unmet_prerequisites":[]}',
   '],',
-  '"status":{"power":{"generation_w":0,"demand_w":29178,"factor_permille":0},',
+  '"status":{"power":{"generation_w":0,"demand_w":51356,"factor_permille":0},',
   '"heat":{"production_mhps":2899,"dissipation_mhps":0,"factor_permille":0},',
   '"storage":{"used_cm3":9007199254740991,"capacity_cm3":60000000,"over_capacity":true},',
   '"burned_resources":[],"life_support_dry":false,"efficiency_permille":250,"slowdown_reason":"low_power","allowed_factory_level":0},',

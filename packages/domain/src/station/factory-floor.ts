@@ -488,12 +488,12 @@ export class FactoryFloor {
   /** The loads of the station factor, from the buildings of the state and the floor's jobs. */
   private computeLoads(): FloorLoads {
     const { rules } = this
+    const rigsAway = stationRigsAway(this.state)
     const loadOf = (building: StationBuildingState, active: boolean): FloorLoad => ({
-      drawW: buildingDrawW(building, rules, active),
+      drawW: buildingDrawW(building, rules, active, rigsAway),
       heatMhps: buildingHeatMhps(building, rules, active),
       generationW: buildingGenerationW(building, rules, active),
     })
-    const rigsAway = stationRigsAway(this.state)
     const fixed = { drawW: 0, heatMhps: 0, generationW: 0 }
     let dissipationMhps = 0
     const generators: FloorGenerator[] = []

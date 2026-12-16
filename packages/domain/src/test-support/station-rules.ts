@@ -6,7 +6,8 @@ import type { FactoryBlueprint, StationRules } from '../station/rules.js'
  * the ones its worked examples use, of the storage, water and power values at the date of
  * ADR-0007 (unit volumes in cm3, the capacity of storage, 60 m3 plus 40 m3 per level, the water
  * burn of the reactor and life support, and the draw and generation of every building, with the
- * working baseline of 80 kW and the launch check on, and the heat of every building with the
+ * working baseline of 80 kW and the launch check on, and no draw per rig, which roadmap item
+ * `P5-07` added later and the power tests set where they need it, and the heat of every building with the
  * radiators' dissipation and the working floor of 0.25), of the life support gate at the date of
  * roadmap item `P4-05`, and of two asteroid compositions at the
  * date of roadmap item `P5-09`. The domain may not load the config, so the
@@ -144,7 +145,10 @@ export const testStationRules: StationRules = {
       ['assembler', { idleKw: 6, role: { kind: 'factory', activeScalePerLevel: 1.12 } }],
       [
         'mining_docks',
-        { idleKw: 4, role: { kind: 'rig_dock', activeKw: 18, activeScalePerLevel: 1.11 } },
+        {
+          idleKw: 4,
+          role: { kind: 'rig_dock', activeKw: 18, activeKwPerRig: 0, activeScalePerLevel: 1.11 },
+        },
       ],
       ['radiators', { idleKw: 3, role: { kind: 'passive' } }],
     ]),
