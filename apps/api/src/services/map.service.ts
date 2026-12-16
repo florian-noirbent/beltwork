@@ -106,10 +106,12 @@ function isInArea(point: { x: number; y: number }, area: MapBoundingBox | null):
  * `gameconfig/hubs.json`. Hubs are fixed map entities of the config, so the read sends no query.
  * Their stocks and prices are left to `GET /v1/hubs`.
  */
-export const readMapHubs: MapReader<MapHub[]> = async ({ catalog }, { area }) => {
-  return catalog.config.hubs.hubs
-    .filter((hub) => isInArea(hub, area))
-    .map(({ id, name, operator, x, y }) => ({ id, name, operator, x, y }))
+export const readMapHubs: MapReader<MapHub[]> = ({ catalog }, { area }) => {
+  return Promise.resolve(
+    catalog.config.hubs.hubs
+      .filter((hub) => isInArea(hub, area))
+      .map(({ id, name, operator, x, y }) => ({ id, name, operator, x, y })),
+  )
 }
 
 /** One asteroid row with the reader's scan of it, if any. */
