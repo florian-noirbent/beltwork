@@ -8,12 +8,13 @@ export type ConstructionCommand = 'build' | 'upgrade' | 'cancel'
  * The sentence shown for each refusal of the build, upgrade and cancel routes: their `409` codes,
  * and the `404 building_not_found` of a building that no longer exists, such as a construction
  * cancelled in another tab. A refusal carries only its code; the panels show the details (missing
- * units, unmet prerequisites, the running job, the empty slot) from the station snapshot, which
- * the page reloads after a refusal.
+ * units, unmet prerequisites, the life support gate, the running job, the empty slot) from the
+ * station snapshot, which the page reloads after a refusal.
  */
 const refusalMessages: Partial<Record<ApiErrorCode, string>> = {
   insufficient_resources: 'The station does not hold the cost any more.',
   prerequisite_not_met: 'A prerequisite is not met.',
+  life_support_level_too_low: 'Life support does not allow this factory level yet.',
   construction_queue_full: 'Another construction or upgrade is already running.',
   max_level_reached: 'The building is already at its maximum level.',
   building_under_construction: 'The building is still under construction.',

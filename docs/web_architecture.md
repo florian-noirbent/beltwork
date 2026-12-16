@@ -9,7 +9,8 @@ The web app is a React SPA responsible for:
 
 - Authentication UX (`/login`, Start now, Google sign-in)
 - Authenticated gameplay shell (`/station`, `/journal`, `/map`, `/account`)
-- Station canvas interactions (slot selection, build, upgrade, cancel of a construction, recall of mining rigs)
+- Station canvas interactions (slot selection, build, upgrade, cancel of a construction or
+  upgrade, recall of mining rigs)
 - Journal history rendering
 - Map canvas interactions (pan/zoom/select/scan, sending and recalling mining rigs)
 - Rendering API state and sending player actions back to API
@@ -640,7 +641,8 @@ first.`), a busy construction queue (a building that is constructing or upgradin
   which can be behind the server (the reactor burns water between snapshots), so the API may
   still refuse an order the panel allows.
 - `constructionErrors.ts` gives the sentence of each refusal code of the build, upgrade and
-  cancel commands (`insufficient_resources`, `prerequisite_not_met`, `construction_queue_full`,
+  cancel commands (`insufficient_resources`, `prerequisite_not_met`,
+  `life_support_level_too_low`, `construction_queue_full`,
   `max_level_reached`, `building_under_construction`, `building_already_upgrading`,
   `slot_occupied`, `building_type_already_exists`, `construction_not_running`, and the
   `404 building_not_found` of a building that no longer exists, such as a construction cancelled

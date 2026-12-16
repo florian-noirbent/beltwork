@@ -1587,7 +1587,8 @@ level + 1)` later. It reads the definitions of every building of the catalog, so
   selected after a cancel: the answered snapshot no longer holds a cancelled construction, so the
   panel becomes the empty slot's. `constructionErrors.ts` gains the `cancel` command, the sentence
   of `construction_not_running` and that of `404 building_not_found`, which a construction already
-  cancelled in another tab answers (`docs/route.md`); both reload the snapshot. The button asks for
+  cancelled in another tab answers (`docs/route.md`); both reload the snapshot. It also gains the
+  sentence of `life_support_level_too_low`, the one `409` code of the upgrade route that had none. The button asks for
   no confirmation: a cancel gives the whole cost back, so a wrong click loses only the time spent.
 - **Files:** `apps/web/src/features/station/api.ts`, `hooks/useStationState.ts`,
   `pages/station/StationHomePage.tsx`, `pages/station/panels/construction/*`.

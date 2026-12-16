@@ -25,6 +25,19 @@ describe('construction errors', () => {
     expect(isConstructionRefusal(refusal('insufficient_resources'))).toBe(true)
   })
 
+  it('describes the life support gate of a factory upgrade', () => {
+    const gated = new ApiRequestError(
+      apiRoutes.station.updateBuilding,
+      409,
+      'life_support_level_too_low',
+    )
+
+    expect(constructionErrorMessage('upgrade', gated)).toBe(
+      'Life support does not allow this factory level yet.',
+    )
+    expect(isConstructionRefusal(gated)).toBe(true)
+  })
+
   it('describes the refusals of a cancel, including a building that is gone', () => {
     const finished = cancelRefusal(409, 'construction_not_running')
     const gone = cancelRefusal(404, 'building_not_found')
