@@ -141,9 +141,11 @@ export class DrizzleContractRepository implements ContractRepository<Tx> {
       .from(contractContributions)
       .leftJoin(players, eq(players.id, contractContributions.playerId))
       .where(eq(contractContributions.contractId, contractId))
-      // The order of `contract_contributions_leaderboard_idx` and of `rankContributions`.
+      // The order of `rankContributions`, spelled as `contract_contributions_leaderboard_idx`
+      // stores it (`units DESC NULLS LAST`): a plain `DESC` sorts nulls first, which the index
+      // cannot serve, and every page would then sort the whole board.
       .orderBy(
-        desc(contractContributions.units),
+        sql`${contractContributions.units} desc nulls last`,
         asc(contractContributions.reachedAt),
         sql`${contractContributions.playerId} asc nulls last`,
       )
