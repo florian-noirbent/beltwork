@@ -133,6 +133,24 @@ export function configPathOf(week: ContractWeek): CyclerPath {
   return cyclerPath(rules.cyclerSeed, week, rules.worldBounds, rules.edgeMarginPermille)
 }
 
+/**
+ * The id of a week's row.
+ *
+ * @param week The week.
+ * @returns The id.
+ * @throws Error when the week has no row.
+ */
+export async function weekIdOf(week: ContractWeek): Promise<string> {
+  const [row] = await db
+    .select({ id: contractWeeks.id })
+    .from(contractWeeks)
+    .where(eq(contractWeeks.opensAt, new Date(week.opensAt)))
+  if (!row) {
+    throw new Error(`the week of ${new Date(week.opensAt).toISOString()} has no row`)
+  }
+  return row.id
+}
+
 /** What a contract row inserted by a test has. */
 export type TestContractRow = {
   contractWeekId: string
