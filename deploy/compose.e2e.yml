@@ -1,0 +1,79 @@
+# End-to-end stack (roadmap items P8-04 and P8-07): the production stack of compose.yml, with
+# images built from this checkout the way the release workflow builds them, changed only where
+# the test clock needs it. `npm run e2e:stack` starts it as the Compose project `beltwork-e2e`:
+#
+#   docker compose --project-name beltwork-e2e --env-file deploy/e2e.env \
+#     --file deploy/compose.yml --file deploy/compose.e2e.yml up --build --detach --wait
+#
+# What differs from production, and why:
+#
+# - The API runs with NODE_ENV=development, because the environment schema refuses
+#   TEST_CLOCK_ENABLED in production. TEST_CLOCK_ENABLED serves POST /v1/test/clock/advance.
+# - The clock offset lives in the memory of the API process, so the API runs the domain event
+#   agent itself (RUN_WORKER_IN_PROCESS=true, polling every second) and the worker does not run:
+#   API and agent then share one clock. The two-process topology keeps its coverage in the API's
+#   integration tests (P1-08).
+# - The proxy serves plain HTTP on http://localhost:5174 (site address `:80`), since a test
+#   machine has no public domain for a certificate; WEB_APP_URL follows it.
+# - The database keeps its files in memory, so every stack starts empty.
+#
+# Everything else is production's: the images and their build arguments (but the Google client
+# id, which the release takes from a repository variable and this stack leaves empty), the proxy
+# and its routes, the one-shot migrate and bootstrap, the secrets (public test values from e2e.env), the
+# trusted proxy and the Content-Security-Policy of the web build.
+
+# The images the release workflow builds, from this checkout. The build arguments of the web
+# image are those of .github/workflows/release.yml: an empty VITE_API_URL (the API is on the web
+# app's origin) and no Google client id.
+x-api-build: &api-build
+  build:
+    context: ..
+    dockerfile: apps/api/Dockerfile
+
+services:
+  postgres:
+    volumes: !reset []
+    tmpfs:
+      - /var/lib/postgresql/data
+
+  migrate:
+    <<: *api-build
+    environment:
+      NODE_ENV: development
+
+  bootstrap:
+    <<: *api-build
+    environment:
+      NODE_ENV: development
+
+  api:
+    <<: *api-build
+    environment:
+      NODE_ENV: development
+      WEB_APP_URL: http://localhost:5174
+      TEST_CLOCK_ENABLED: 'true'
+      RUN_WORKER_IN_PROCESS: 'true'
+      # Events that an advance makes due run within a second.
+      DOMAIN_EVENTS_POLL_INTERVAL_MS: 1000
+
+  # API and agent share the clock of the API process, so no separate worker runs.
+  worker:
+    <<: *api-build
+    deploy:
+      replicas: 0
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_URL: ''
+        VITE_GOOGLE_CLIENT_ID: ''
+
+  proxy:
+    environment:
+      BELTWORK_SITE_ADDRESS: ':80'
+    ports: !override
+      - '127.0.0.1:5174:80'
+    volumes: !override
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
