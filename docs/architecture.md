@@ -1235,8 +1235,9 @@ constraints and the market to it.
   measured on a quiet machine, and a busy one can double them; before `P4-03`, without the burn,
   about 7 ms and 18 ms). The journal
   records the changes of a job, not its cycles (`P3-07`): `FactoryFloor` writes a
-  `factory_batch_finished` entry when a batch reaches its target, and a `factory_blocked` entry
-  when the start pass blocks a job that was not blocked for that reason already, so a job that
+  `factory_batch_finished` entry when a batch reaches its target, and the conditions step writes a
+  `factory_blocked` entry at the end of an instant at which the start pass blocked a job whose
+  condition has no record (`P4-07`, see the next item), so a job that
   retries at every later instant writes one entry, and the per-instant terms, the fast path and
   `runStartPass` return the same entries, at any station factor. A job that resumes and blocks
   again continues the condition record of its first block (`P4-07`, see the next item), so a
@@ -1259,7 +1260,14 @@ constraints and the market to it.
   (a blocked job writes it only when it blocked more than once). `runStartPass` runs the step too,
   and the fast path of the factory floor observes the conditions at each cycle end it replays,
   after the station factor (`FactoryFloor.observeConditions`), and stops at a close instant, so the entries are the same
-  however a settle is split.
+  however a settle is split. The floor observes again only after a cycle end at which a job
+  blocked, started after a block or completed, a burned resource ran out or came back, or the
+  station crossed its capacity, so the watch costs the benchmark above, whose jobs never block,
+  between 5 and 12 percent of its settle time (measured against the commit before `P4-07` on one
+  machine, the least of 40 runs each; the figures above were measured before it). A station whose
+  assembler at level 10 waits for a refinery at level 1 at almost every cycle observes at almost
+  every cycle end: its 30 days took about half as long again as before `P4-07`, and still less than
+  the level 10 case of the benchmark, which runs more cycles.
 - Trade trips (`P6-13`, [ADR-0009](adr/0009-hub-markets.md), section 5, and `P6-17`,
   [ADR-0011](adr/0011-delivery-contracts.md), section 7): the aggregate holds the station's trips
   to hubs and to the cycler that were not completed when it was loaded and its owner's two balances,

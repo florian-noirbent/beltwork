@@ -58,8 +58,8 @@ export interface StationTerm {
    * Whether no one outside the station sees the changes of this term at its instants, so the
    * station's wake event need not be due at them (ADR-0003, section 3, and `nextWakeAt`): a quiet
    * instant is a wake instant only when the simulation writes a journal entry there. The factory
-   * terms and the water term are quiet; a term without the flag is not, and each of its instants
-   * is a wake instant.
+   * terms, the station factor term, the water term and the station conditions term are quiet; a
+   * term without the flag is not, and each of its instants is a wake instant.
    *
    * `nextWakeAt` reads the instants of the terms that are not quiet before it simulates ahead, so
    * the changes of a quiet term must never move them. The upgrade, mining and trade trip instants
