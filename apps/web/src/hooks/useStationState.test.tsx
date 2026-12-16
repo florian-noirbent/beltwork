@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  cancelStationConstruction,
   createStationBuilding,
   fetchMapSnapshot,
   fetchStationSnapshot,
@@ -21,6 +22,7 @@ import {
 import { dueEventRefreshDelayMs, dueEventReloadsMap, useStationState } from './useStationState'
 
 vi.mock('../features/station/api', () => ({
+  cancelStationConstruction: vi.fn(),
   createStationBuilding: vi.fn(),
   fetchMapSnapshot: vi.fn(),
   fetchStationSnapshot: vi.fn(),
@@ -274,6 +276,48 @@ describe('useStationState', () => {
 
     expect(result.current.buildings[0]?.status).toBe('idle')
     expect(vi.mocked(fetchStationSnapshot)).toHaveBeenCalledTimes(2)
+  })
+
+  it('cancels a construction with the snapshot the API answers, and no longer reloads at its finish', async () => {
+    const now = new Date('2026-03-11T18:30:00.000Z')
+    vi.setSystemTime(now)
+    vi.mocked(fetchMapSnapshot).mockResolvedValue(toMapSnapshot(buildMapSnapshotResponse()))
+
+    const constructingStorage = buildStationBuilding({
+      building_type: 'storage',
+      level: 0,
+      status: 'constructing',
+      upgrade_started_at: new Date(now.getTime() - 1_000).toISOString(),
+      upgrade_finish_at: new Date(now.getTime() + 2_000).toISOString(),
+    })
+    vi.mocked(fetchStationSnapshot).mockResolvedValue(
+      toStationSnapshot(
+        buildStationSnapshotResponse({
+          buildings: [constructingStorage],
+          next_change_at: constructingStorage.upgrade_finish_at,
+        }),
+      ),
+    )
+    vi.mocked(cancelStationConstruction).mockResolvedValue(
+      toStationSnapshot(buildStationSnapshotResponse({ buildings: [], next_change_at: null })),
+    )
+
+    const { result } = renderHook(() => useStationState())
+    await flushLoads()
+    expect(result.current.buildings).toHaveLength(1)
+
+    await act(async () => {
+      await result.current.cancelConstructionById(constructingStorage.id)
+    })
+    expect(vi.mocked(cancelStationConstruction)).toHaveBeenCalledWith(constructingStorage.id)
+    expect(result.current.buildings).toEqual([])
+    expect(result.current.isStationActionPending).toBe(false)
+    expect(result.current.snapshotRefreshRevision).toBe(1)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000)
+    })
+    expect(vi.mocked(fetchStationSnapshot)).toHaveBeenCalledTimes(1)
   })
 
   it('reloads once a second, not back to back, while the snapshot keeps a past next change', async () => {

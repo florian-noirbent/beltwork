@@ -149,7 +149,7 @@ describe('BuildingPanelShell', () => {
       '25',
     )
     expect(screen.getByText('Time left: 3m 00s')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /upgrade/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^upgrad/i })).not.toBeInTheDocument()
 
     act(() => {
       vi.advanceTimersByTime(60_000)
@@ -179,6 +179,87 @@ describe('BuildingPanelShell', () => {
       '50',
     )
     expect(screen.getByText('Time left: 30s')).toBeInTheDocument()
+  })
+
+  it('cancels the running upgrade on click and says the full cost comes back', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-03-12T17:01:00.000Z'))
+    const onCancelConstruction = vi.fn(async () => {})
+    renderShell(
+      {
+        status: 'upgrading',
+        upgrade_started_at: '2026-03-12T17:00:00.000Z',
+        upgrade_finish_at: '2026-03-12T17:04:00.000Z',
+        next_level: NEXT_LEVEL,
+      },
+      buildStationPanelContext({ onCancelConstruction }),
+    )
+
+    expect(
+      screen.getByText('Cancelling gives the full cost back to the station.'),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel upgrade' }))
+    expect(onCancelConstruction).toHaveBeenCalledWith(fixtureId(201))
+  })
+
+  it('cancels a construction on click', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-03-12T17:00:30.000Z'))
+    const onCancelConstruction = vi.fn(async () => {})
+    renderShell(
+      {
+        level: 0,
+        status: 'constructing',
+        upgrade_started_at: '2026-03-12T17:00:00.000Z',
+        upgrade_finish_at: '2026-03-12T17:01:00.000Z',
+        next_level: { ...NEXT_LEVEL, level: 1 },
+      },
+      buildStationPanelContext({ onCancelConstruction }),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel construction' }))
+    expect(onCancelConstruction).toHaveBeenCalledWith(fixtureId(201))
+  })
+
+  it('shows no cancel button on an idle building', () => {
+    renderShell({ next_level: { ...NEXT_LEVEL, cost: [] } })
+
+    expect(screen.queryByRole('button', { name: /cancel/i })).not.toBeInTheDocument()
+    expect(screen.queryByText(/full cost back/)).not.toBeInTheDocument()
+  })
+
+  it('hides the cancel button once the finish is past, since the job has completed', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-03-12T17:03:59.000Z'))
+    renderShell({
+      status: 'upgrading',
+      upgrade_started_at: '2026-03-12T17:00:00.000Z',
+      upgrade_finish_at: '2026-03-12T17:04:00.000Z',
+      next_level: NEXT_LEVEL,
+    })
+    expect(screen.getByRole('button', { name: 'Cancel upgrade' })).toBeInTheDocument()
+
+    act(() => {
+      vi.advanceTimersByTime(1_000)
+    })
+    expect(screen.getByText('Finishing...')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /cancel/i })).not.toBeInTheDocument()
+  })
+
+  it('disables the cancel while a station action is pending', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-03-12T17:01:00.000Z'))
+    renderShell(
+      {
+        status: 'upgrading',
+        upgrade_started_at: '2026-03-12T17:00:00.000Z',
+        upgrade_finish_at: '2026-03-12T17:04:00.000Z',
+        next_level: NEXT_LEVEL,
+      },
+      buildStationPanelContext({ isActionPending: true }),
+    )
+
+    expect(screen.getByRole('button', { name: 'Cancel upgrade' })).toBeDisabled()
   })
 
   it('says the maximum level is reached when there is no next level', () => {
