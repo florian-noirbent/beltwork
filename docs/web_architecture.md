@@ -44,7 +44,8 @@ App root:
   classes (`errors.ts`), shared by every feature (section 7.4)
 - `features/`: domain-facing modules (auth, catalog, station, journal, market, wallet and
   leaderboard API, context and state)
-- `hooks/`: state orchestration hooks (session and station state)
+- `hooks/`: state orchestration hooks (session and station state) and shared hooks such as the
+  clock (`useNowMs`) and polling (`usePollingFeed`)
 - `pages/`: route-level screens and page-scoped submodules
 - `components/`: shared UI (`StationLayout`, `MiningOperationCard`)
 - `types/`: shared front-end types
@@ -424,12 +425,9 @@ Files:
   a player without a station has no trip (`404 station_not_found`) and one created before the
   ledger no wallet (`404 wallet_not_found`). `fetchPriceHistory`, `requestQuote` and `commitTrip` call the price
   history, the quote and the commit; `commitTrip` sends the idempotency key of the confirmation.
-- `useMarketFeed.ts`: the hook that polls the snapshot (decision D12: polling behind one hook, so
-  the transport can change). It loads at once and every `MARKET_FEED_POLL_MS` (10 seconds) while
-  the page is visible, and sends nothing while it is hidden (Page Visibility API); when the page
-  becomes visible again it loads at once. A failed poll keeps the last snapshot and marks it stale;
-  a first load that fails gives the `error` status. `refresh()` loads at once and restarts the
-  interval, which the page calls after a commit.
+- `useMarketFeed.ts`: the hook that polls the snapshot every `MARKET_FEED_POLL_MS` (10 seconds)
+  while the page is visible, through `usePollingFeed` (section 8.3). `refresh()` loads at once and
+  restarts the interval, which the page calls after a commit.
 - `tripEstimate.ts`: the live estimate of the trip builder. `estimateTrip` prices the filled lines
   with `quoteTrip` of `@beltwork/domain` on the stocks and parameters of the last snapshot, the
   same function the quote route calls, so the estimate needs no request per keystroke. It returns
@@ -586,6 +584,16 @@ Important behavior:
   `uiNowMs` every 250 ms, so the mining cards, map overlays and factory progress bars advance
   between snapshots. The construction countdown has its own clock (`useNowMs`, section 11.2).
 - Increments a shared refresh revision after successful shell refreshes, due-event refreshes, and successful station actions
+
+## 8.3 `usePollingFeed`
+
+The polling behind the feed of the market page (`useMarketFeed`, section 7.6), decision D12: polling behind one hook, so the transport can
+change. It takes a stable `load` function and a period. It loads at once and then every period
+while the page is visible, and sends nothing while it is hidden (Page Visibility API); when the
+page becomes visible again it loads at once. A period of `null` loads once, for data that does not
+change. A failed poll keeps the last snapshot and marks it stale (`isStale`); a first load that
+fails gives the `error` status. An answer older than the last load started is dropped. `refresh()`
+loads at once and restarts the interval.
 
 ## 9. Page Layer (Role of `pages/`)
 
