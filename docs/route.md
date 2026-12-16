@@ -819,11 +819,11 @@ simulation ends each phase at its own time.
 
 Contracts: `apiRoutes.journal` (`packages/contracts/src/journal.ts`).
 
-| Method | Path                            | Contract          | Purpose                                                                      | Input schemas                       | 200 body                        | Errors                                    |
-| ------ | ------------------------------- | ----------------- | ---------------------------------------------------------------------------- | ----------------------------------- | ------------------------------- | ----------------------------------------- |
-| `GET`  | `/v1/journal/events`            | `listEvents`      | Page through the player's journal, newest first.                             | query `journalEventsQuerySchema`    | `journalEventsResponseSchema`   | `400 invalid_payload`, `401 unauthorized` |
-| `GET`  | `/v1/journal/away-summary`      | `awaySummary`     | Settle the station and read the "While you were away" summary, if one waits. | none                                | `awaySummaryResponseSchema`     | `401 unauthorized`                        |
-| `POST` | `/v1/journal/away-summary/seen` | `awaySummarySeen` | Mark the waiting summary as seen, so it is shown once.                       | body `awaySummarySeenRequestSchema` | `awaySummarySeenResponseSchema` | `400 invalid_payload`, `401 unauthorized` |
+| Method | Path                            | Contract          | Purpose                                                                      | Input schemas                       | 200 body                        | Errors                                                        |
+| ------ | ------------------------------- | ----------------- | ---------------------------------------------------------------------------- | ----------------------------------- | ------------------------------- | ------------------------------------------------------------- |
+| `GET`  | `/v1/journal/events`            | `listEvents`      | Page through the player's journal, newest first.                             | query `journalEventsQuerySchema`    | `journalEventsResponseSchema`   | `400 invalid_payload`, `401 unauthorized`                     |
+| `GET`  | `/v1/journal/away-summary`      | `awaySummary`     | Settle the station and read the "While you were away" summary, if one waits. | none                                | `awaySummaryResponseSchema`     | `401 unauthorized`                                            |
+| `POST` | `/v1/journal/away-summary/seen` | `awaySummarySeen` | Mark the waiting summary as seen, so it is shown once.                       | body `awaySummarySeenRequestSchema` | `awaySummarySeenResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `429 rate_limited` |
 
 Query parameters, all optional and each given at most once:
 

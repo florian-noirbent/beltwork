@@ -271,6 +271,7 @@ describe('apiRoutes', () => {
       'map.scanAsteroid',
       'mining.startOperation',
       'mining.recallOperation',
+      'journal.awaySummarySeen',
     ])
     for (const { name, route } of routes) {
       if (route.method !== 'GET') {

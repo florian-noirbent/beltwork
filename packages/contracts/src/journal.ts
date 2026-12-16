@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import { countSchema, entityIdSchema, isoDateTimeSchema, singleQueryValueSchema } from './common.js'
-import { invalidPayloadErrorSchema, unauthorizedErrorSchema } from './errors.js'
+import {
+  invalidPayloadErrorSchema,
+  rateLimitedErrorSchema,
+  unauthorizedErrorSchema,
+} from './errors.js'
 import type { RouteContract } from './route.js'
 import { resourceAmountSchema } from './station.js'
 
@@ -295,10 +299,12 @@ export const journalRoutes = {
     path: '/v1/journal/away-summary/seen',
     summary: 'Mark the waiting "While you were away" summary as seen, so it is shown once.',
     body: awaySummarySeenRequestSchema,
+    rateLimit: 'write',
     responses: {
       200: awaySummarySeenResponseSchema,
       400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
+      429: rateLimitedErrorSchema,
     },
   },
 } as const satisfies Record<string, RouteContract>
