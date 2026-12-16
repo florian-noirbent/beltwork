@@ -64,23 +64,47 @@ describe('dueEventRefreshDelayMs', () => {
 
 describe('dueEventReloadsMap', () => {
   const phaseEndingAt = (phaseFinishAt: string | null) => ({ phaseFinishAt })
+  const upgradeEndingAt = (upgradeFinishAt: string | null) => ({
+    status: 'upgrading' as const,
+    upgradeFinishAt,
+  })
 
   it('reloads the map when a mining phase ends at or before the next change', () => {
     const dueAtMs = Date.parse('2026-03-11T18:00:00.000Z')
-    expect(dueEventReloadsMap([phaseEndingAt('2026-03-11T18:00:00.000Z')], dueAtMs)).toBe(true)
+    expect(dueEventReloadsMap([phaseEndingAt('2026-03-11T18:00:00.000Z')], [], dueAtMs)).toBe(true)
     expect(
       dueEventReloadsMap(
         [phaseEndingAt('2026-03-11T19:00:00.000Z'), phaseEndingAt('2026-03-11T17:59:00.000Z')],
+        [],
         dueAtMs,
       ),
     ).toBe(true)
   })
 
-  it('leaves the map when no mining phase ends by the next change', () => {
+  it('reloads the map when a construction or an upgrade finishes by the next change', () => {
+    // A scanner that reaches a new level changes the scan area of the map (decision D18).
     const dueAtMs = Date.parse('2026-03-11T18:00:00.000Z')
-    expect(dueEventReloadsMap([], dueAtMs)).toBe(false)
-    expect(dueEventReloadsMap([phaseEndingAt('2026-03-11T18:00:00.001Z')], dueAtMs)).toBe(false)
-    expect(dueEventReloadsMap([phaseEndingAt(null)], dueAtMs)).toBe(false)
+    expect(dueEventReloadsMap([], [upgradeEndingAt('2026-03-11T18:00:00.000Z')], dueAtMs)).toBe(
+      true,
+    )
+    expect(
+      dueEventReloadsMap(
+        [],
+        [{ status: 'constructing', upgradeFinishAt: '2026-03-11T17:00:00.000Z' }],
+        dueAtMs,
+      ),
+    ).toBe(true)
+  })
+
+  it('leaves the map when no mining phase ends and no building finishes by the next change', () => {
+    const dueAtMs = Date.parse('2026-03-11T18:00:00.000Z')
+    expect(dueEventReloadsMap([], [], dueAtMs)).toBe(false)
+    expect(dueEventReloadsMap([phaseEndingAt('2026-03-11T18:00:00.001Z')], [], dueAtMs)).toBe(false)
+    expect(dueEventReloadsMap([phaseEndingAt(null)], [], dueAtMs)).toBe(false)
+    expect(dueEventReloadsMap([], [upgradeEndingAt('2026-03-11T18:00:00.001Z')], dueAtMs)).toBe(
+      false,
+    )
+    expect(dueEventReloadsMap([], [{ status: 'idle', upgradeFinishAt: null }], dueAtMs)).toBe(false)
   })
 })
 
@@ -145,6 +169,61 @@ describe('useStationState', () => {
 
     expect(result.current.buildings[0]?.status).toBe('idle')
     expect(vi.mocked(fetchStationSnapshot)).toHaveBeenCalledTimes(2)
+  })
+
+  it('reloads the map only after the station at a finish time, so the map sees the settled station', async () => {
+    const now = new Date('2026-03-11T18:30:00.000Z')
+    vi.setSystemTime(now)
+    vi.mocked(fetchMapSnapshot).mockResolvedValue(toMapSnapshot(buildMapSnapshotResponse()))
+
+    const upgradingScanner = buildStationBuilding({
+      building_type: 'scanner_survey',
+      status: 'upgrading',
+      upgrade_finish_at: new Date(now.getTime() + 1_000).toISOString(),
+      slot_index: 2,
+    })
+    const upgrading = toStationSnapshot(
+      buildStationSnapshotResponse({
+        buildings: [upgradingScanner],
+        next_change_at: upgradingScanner.upgrade_finish_at,
+      }),
+    )
+    const upgraded = toStationSnapshot(
+      buildStationSnapshotResponse({
+        buildings: [{ ...upgradingScanner, level: 2, status: 'idle', upgrade_finish_at: null }],
+      }),
+    )
+    // The reload of the station at the finish time stays open until the test settles it.
+    let settleStation: (snapshot: typeof upgraded) => void = () => {}
+    vi.mocked(fetchStationSnapshot)
+      .mockResolvedValueOnce(upgrading)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            settleStation = resolve
+          }),
+      )
+
+    renderHook(() => useStationState())
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    const mapReadsBefore = vi.mocked(fetchMapSnapshot).mock.calls.length
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    expect(vi.mocked(fetchStationSnapshot)).toHaveBeenCalledTimes(2)
+    // The station has not answered: its settle may not have run, so the map is not read yet.
+    expect(vi.mocked(fetchMapSnapshot)).toHaveBeenCalledTimes(mapReadsBefore)
+
+    await act(async () => {
+      settleStation(upgraded)
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(vi.mocked(fetchMapSnapshot)).toHaveBeenCalledTimes(mapReadsBefore + 1)
   })
 
   it('refreshes station snapshot at construction finish time', async () => {

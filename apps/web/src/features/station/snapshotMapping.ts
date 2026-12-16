@@ -5,6 +5,7 @@ import type {
   MapSnapshotResponse,
   StationFactoryJob,
   StationSnapshotResponse,
+  StationStatus,
 } from '@beltwork/contracts'
 import type {
   ConstructionLevelRow,
@@ -12,6 +13,7 @@ import type {
   MapAsteroid,
   MapSnapshot,
   StationSnapshot,
+  StationStatusRow,
 } from '../../types/app'
 
 /**
@@ -44,7 +46,12 @@ export function toStationSnapshot(payload: StationSnapshotResponse): StationSnap
       slotIndex: building.slot_index,
       factoryJob: building.factory_job === null ? null : toFactoryJobRow(building.factory_job),
       nextLevel: building.next_level
-        ? { level: building.next_level.level, ...toConstructionLevel(building.next_level) }
+        ? {
+            level: building.next_level.level,
+            ...toConstructionLevel(building.next_level),
+            effects: building.next_level.effects.map((effect) => ({ ...effect })),
+            lifeSupportGateLevel: building.next_level.life_support_gate?.allowed_level ?? null,
+          }
         : null,
     })),
     buildableBuildings: payload.buildable_buildings.map((building) => ({
@@ -68,7 +75,44 @@ export function toStationSnapshot(payload: StationSnapshotResponse): StationSnap
       asteroidRemainingUnitsAtLaunch: operation.asteroid_remaining_units_at_launch,
       miningRateUnitsPerMin: operation.mining_rate_units_per_min,
     })),
+    status: toStationStatusRow(payload.status),
     nextChangeAt: payload.next_change_at,
+  }
+}
+
+/**
+ * Maps the constraint figures of the station body.
+ *
+ * @param status The `status` of the station body.
+ * @returns The status view model.
+ */
+function toStationStatusRow(status: StationStatus): StationStatusRow {
+  return {
+    power: {
+      generationW: status.power.generation_w,
+      demandW: status.power.demand_w,
+      factorPermille: status.power.factor_permille,
+    },
+    heat: {
+      productionMhps: status.heat.production_mhps,
+      dissipationMhps: status.heat.dissipation_mhps,
+      factorPermille: status.heat.factor_permille,
+    },
+    storage: {
+      usedCm3: status.storage.used_cm3,
+      capacityCm3: status.storage.capacity_cm3,
+      overCapacity: status.storage.over_capacity,
+    },
+    burnedResources: status.burned_resources.map((resource) => ({
+      resourceKey: resource.resource_key,
+      rateMillionthsPerMs: resource.rate_millionths_per_ms,
+      dry: resource.dry,
+      dryAt: resource.dry_at,
+    })),
+    lifeSupportDry: status.life_support_dry,
+    efficiencyPermille: status.efficiency_permille,
+    slowdownReason: status.slowdown_reason,
+    allowedFactoryLevel: status.allowed_factory_level,
   }
 }
 
@@ -132,6 +176,14 @@ export function toMapSnapshot(payload: MapSnapshotResponse): MapSnapshot {
       y: station.y,
     })),
     asteroids: payload.asteroids.map(toMapAsteroid),
+    scanArea:
+      payload.scan_area === null
+        ? null
+        : {
+            x: payload.scan_area.x,
+            y: payload.scan_area.y,
+            rangeUnits: payload.scan_area.range_units,
+          },
   }
 }
 
@@ -143,7 +195,13 @@ export function toMapSnapshot(payload: MapSnapshotResponse): MapSnapshot {
  */
 function toMapAsteroid(asteroid: MapAsteroidResponse): MapAsteroid {
   if (!asteroid.is_scanned) {
-    return { id: asteroid.id, x: asteroid.x, y: asteroid.y, isScanned: false }
+    return {
+      id: asteroid.id,
+      x: asteroid.x,
+      y: asteroid.y,
+      isScanned: false,
+      inScanRange: asteroid.in_scan_range,
+    }
   }
 
   return {
@@ -151,6 +209,7 @@ function toMapAsteroid(asteroid: MapAsteroidResponse): MapAsteroid {
     x: asteroid.x,
     y: asteroid.y,
     isScanned: true,
+    inScanRange: asteroid.in_scan_range,
     name: asteroid.name,
     yieldMultiplier: asteroid.yield_multiplier,
     composition: asteroid.composition,

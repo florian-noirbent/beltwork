@@ -83,6 +83,15 @@ export interface Ledger<TTx> {
   findPlayerAccounts(tx: TTx, playerId: string): Promise<PlayerAccounts | null>
 
   /**
+   * Finds the account of a hub, which the hub bootstrap creates with the hub (`ensureHub`).
+   *
+   * @param tx Transaction of the caller.
+   * @param hubId Config id of the hub.
+   * @returns Its id, or `null` when the hub has no account.
+   */
+  findHubAccountId(tx: TTx, hubId: string): Promise<string | null>
+
+  /**
    * Finds the treasury, which the world bootstrap creates.
    *
    * @param tx Transaction of the caller.

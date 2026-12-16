@@ -194,13 +194,13 @@ export function activeFactoryJob(
  * and its dry baseline while it is idle. Any other building, and a generator under construction,
  * generates nothing.
  *
- * @param building A building of the station.
+ * @param building A building of the station, or any value with its type and level.
  * @param rules The station rules.
  * @param active Whether the building is active (`isBuildingActive`).
  * @returns Whole watts.
  */
 export function buildingGenerationW(
-  building: StationBuildingState,
+  building: Pick<StationBuildingState, 'buildingType' | 'level'>,
   rules: StationRules,
   active: boolean,
 ): number {

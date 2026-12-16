@@ -1,11 +1,30 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { allowedFactoryLevel, type FactoryGateScaling } from './factory-gate.js'
+import {
+  allowedFactoryLevel,
+  buildingFactoryGate,
+  type FactoryGateScaling,
+} from './factory-gate.js'
 
 // The gate of life support in gameconfig/buildings.json: 1, plus 1 per level.
 const gateScaling: FactoryGateScaling = new Map([
   ['life_support', { stat: 'max_factory_level_gate', base: 1, per_level_add: 1 }],
 ])
+
+describe('buildingFactoryGate', () => {
+  it('is the gate stat of a built gate building at its level, rounded down', () => {
+    expect(buildingFactoryGate({ buildingType: 'life_support', level: 4 }, gateScaling)).toBe(4)
+    const scaling: FactoryGateScaling = new Map([
+      ['life_support', { stat: 'max_factory_level_gate', base: 1.5, per_level_multiplier: 1.5 }],
+    ])
+    expect(buildingFactoryGate({ buildingType: 'life_support', level: 3 }, scaling)).toBe(3)
+  })
+
+  it('is 0 for a gate building under construction and for any other building', () => {
+    expect(buildingFactoryGate({ buildingType: 'life_support', level: 0 }, gateScaling)).toBe(0)
+    expect(buildingFactoryGate({ buildingType: 'storage', level: 4 }, gateScaling)).toBe(0)
+  })
+})
 
 describe('allowedFactoryLevel', () => {
   it('allows a factory the level of life support, at every level', () => {

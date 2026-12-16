@@ -1,4 +1,5 @@
 import {
+  tradeTripCommitCredits,
   tradeTripTransitCredits,
   type LedgerMovement,
   type TradeTrip,
@@ -133,4 +134,61 @@ export function transitReleaseMovement(
     toAccountId: accounts.wallet.id,
     amount: release.credits,
   }
+}
+
+/** The accounts that the ledger transaction of a trip commit moves credits between. */
+export interface TradeTripCommitAccounts {
+  /** The `hub` account of the trip's hub. */
+  readonly hub: string
+  readonly wallet: string
+  readonly transit: string
+}
+
+/**
+ * The movements of the ledger transaction of a trip commit (ADR-0009, section 6), from the trip's
+ * lines alone (`tradeTripCommitCredits`), in this order and only those of at least one credit:
+ * `hub_sale` of the gross proceeds from the hub to transit, `commission` from transit to the hub,
+ * then `hub_purchase` of the purchase cost, from transit as far as the net proceeds cover it and
+ * from the wallet for the rest.
+ *
+ * @example
+ * // ADR-0009, section 10: hub_sale 46 332, commission 2 317, hub_purchase 21 106 from transit.
+ * tradeTripCommitMovements(trip.lines, { hub, wallet, transit })
+ *
+ * @param lines The trip's lines.
+ * @param ids The hub account and the player's two accounts.
+ * @returns The movements, each of at least one credit; empty when every amount is zero.
+ */
+export function tradeTripCommitMovements(
+  lines: readonly TradeTripLine[],
+  ids: TradeTripCommitAccounts,
+): LedgerMovement[] {
+  const credits = tradeTripCommitCredits(lines)
+  const movements: LedgerMovement[] = [
+    {
+      kind: 'hub_sale',
+      fromAccountId: ids.hub,
+      toAccountId: ids.transit,
+      amount: credits.grossProceedsCredits,
+    },
+    {
+      kind: 'commission',
+      fromAccountId: ids.transit,
+      toAccountId: ids.hub,
+      amount: credits.commissionCredits,
+    },
+    {
+      kind: 'hub_purchase',
+      fromAccountId: ids.transit,
+      toAccountId: ids.hub,
+      amount: credits.purchaseFromTransitCredits,
+    },
+    {
+      kind: 'hub_purchase',
+      fromAccountId: ids.wallet,
+      toAccountId: ids.hub,
+      amount: credits.purchaseFromWalletCredits,
+    },
+  ]
+  return movements.filter((movement) => movement.amount > 0)
 }

@@ -16,6 +16,7 @@ describe('journal event types', () => {
     ['station.building.upgrade.finalize.v1', 'Upgrade'],
     ['station.mining.rig.arrived.v1', 'Mining'],
     ['station.mining.rig.returned.v1', 'Return'],
+    ['station.trade.trip.committed.v1', 'Trade launch'],
     ['station.trade.trip.arrived.v1', 'Trade arrival'],
     ['station.trade.trip.returned.v1', 'Trade return'],
     ['station.factory.batch.finished.v1', 'Batch finished'],

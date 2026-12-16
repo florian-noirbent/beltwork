@@ -24,6 +24,7 @@ function buildBaseState() {
         x: 300,
         y: 400,
         isScanned: true,
+        inScanRange: true,
         name: 'Metal-Rich Fragment',
         yieldMultiplier: 1.15,
         scannedRemainingUnits: 999,
@@ -31,6 +32,7 @@ function buildBaseState() {
         composition: { metals: 0.7, conductors: 0.15, carbon_materials: 0.1, water: 0.05 },
       },
     ],
+    scanArea: { x: 140, y: -25, rangeUnits: 1200 },
   }
   return buildStationContextValue({
     mapSnapshot,
@@ -85,7 +87,9 @@ describe('MapPage details panel', () => {
 
   it('renders unknown placeholders for unscanned asteroid', () => {
     const state = buildBaseState()
-    state.mapSnapshot.asteroids = [{ id: 'asteroid-2', x: 500, y: 600, isScanned: false }]
+    state.mapSnapshot.asteroids = [
+      { id: 'asteroid-2', x: 500, y: 600, isScanned: false, inScanRange: true },
+    ]
     state.mapEntities = toMapEntities(state.mapSnapshot)
     state.selectedElementRef = { type: 'asteroid', id: 'asteroid-2' }
     state.selectedElement = { type: 'asteroid', data: state.mapSnapshot.asteroids[0] }

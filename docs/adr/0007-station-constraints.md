@@ -267,7 +267,9 @@ factor changes. Section 9 lists when the factor can change.
 
 **Slowdown reason.** When `station_permille` is below 1000, the factory panel names one reason
 (`P4-06`): `no_water` when life support is dry, otherwise `low_power` when `power_permille` is not
-above `heat_permille`, and `too_hot` when it is.
+above `heat_permille`, and `too_hot` when it is. `P4-06` reads it from the factors of the state
+that the station snapshot shows (`stationSlowdownReason`), which are the factors of a cycle that
+starts at that instant, so every running or blocked job names the reason of its next cycle.
 
 ### 8. Storage: capacity, use and the soft cap (D7)
 

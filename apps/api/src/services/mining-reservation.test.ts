@@ -13,6 +13,7 @@ import { createTestServices } from '../test/createTestServices.js'
 import {
   insertMiningAsteroid,
   launchRig,
+  recordScan,
   seedMiningStation,
   selectAsteroidUnits,
 } from '../test/miningFixtures.js'
@@ -176,6 +177,7 @@ describe.runIf(runDbTests)('mining with the haul fixed at launch', () => {
     await placeBuilding(app, cookie, 'mining_docks', 1)
     await buildLaunchSupport(app, cookie)
     const asteroidId = await insertMiningAsteroid(station.x + 300, station.y + 400, 1_000)
+    await recordScan(station.id, asteroidId)
 
     const launch = await app.inject({
       method: 'POST',

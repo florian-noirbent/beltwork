@@ -1,5 +1,6 @@
 import { allocateResourceBreakdown } from '@beltwork/domain'
 import { and, eq } from 'drizzle-orm'
+import type { FastifyInstance } from 'fastify'
 import { describe, expect, it } from 'vitest'
 import { formatJournalResourceList } from '../application/catalog-names.js'
 import { db, pool } from '../db/client.js'
@@ -8,6 +9,7 @@ import { asteroidCompositionForTemplate } from '../services/mining-config.servic
 import { testGameCatalog, testGameConfig } from '../test/testGameConfig.js'
 import { processDueDomainEventsOnce } from '../services/domain-events.service.js'
 import { IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS } from '../services/mining.service.js'
+import { recordScan } from '../test/miningFixtures.js'
 import { createTestClock } from '../test/testClock.js'
 import { buildTestServer, buildTestServerWithServices } from '../test/testServer.js'
 import type { AuthenticatedSessionResponse, StationSnapshotResponse } from '@beltwork/contracts'
@@ -70,6 +72,14 @@ async function countOldMiningEvents(): Promise<number> {
     `select count(*)::integer as count from domain_events where event_type like 'station.mining.%'`,
   )
   return queryResult.rows[0]?.count ?? 0
+}
+
+/**
+ * Records the scan of an asteroid by the player of a session (`recordScan`), which a launch needs
+ * (decision D18).
+ */
+async function recordPlayerScan(app: FastifyInstance, cookie: string, asteroidId: string) {
+  await recordScan(await readTestStationId(app, cookie), asteroidId)
 }
 
 describe('mining routes', () => {
@@ -243,6 +253,7 @@ describe('mining routes', () => {
         url: '/v1/station',
         headers: { cookie: cookiePair },
       })
+      await recordPlayerScan(app, cookiePair, targetAsteroid.id)
       const startOperationResponse = await app.inject({
         method: 'POST',
         url: '/v1/mining/operations',
@@ -302,6 +313,7 @@ describe('mining routes', () => {
         })
         .returning({ id: asteroid.id })
 
+      await recordPlayerScan(app, cookiePair, targetAsteroid.id)
       const startOperationResponse = await app.inject({
         method: 'POST',
         url: '/v1/mining/operations',
@@ -344,13 +356,15 @@ describe('mining routes', () => {
         await buildLaunchSupport(app, cookie)
         return cookie
       }
-      const launch = (cookie: string, asteroidId: string) =>
-        app.inject({
+      const launch = async (cookie: string, asteroidId: string) => {
+        await recordPlayerScan(app, cookie, asteroidId)
+        return app.inject({
           method: 'POST',
           url: '/v1/mining/operations',
           headers: { cookie },
           payload: { asteroid_id: asteroidId },
         })
+      }
 
       const [targetAsteroid] = await db
         .insert(asteroid)
@@ -460,6 +474,7 @@ describe('mining routes', () => {
         })
         .returning({ id: asteroid.id })
 
+      await recordPlayerScan(app, cookiePair, targetAsteroid.id)
       const startOperationResponse = await app.inject({
         method: 'POST',
         url: '/v1/mining/operations',
@@ -675,6 +690,7 @@ describe('mining routes', () => {
         })
         .returning({ id: asteroid.id })
 
+      await recordPlayerScan(app, cookiePair, targetAsteroid.id)
       const startOperationResponse = await app.inject({
         method: 'POST',
         url: '/v1/mining/operations',
@@ -797,6 +813,7 @@ describe('mining routes', () => {
         })
         .returning({ id: asteroid.id })
 
+      await recordPlayerScan(app, cookiePair, targetAsteroid.id)
       const startOperationResponse = await app.inject({
         method: 'POST',
         url: '/v1/mining/operations',
@@ -925,6 +942,7 @@ describe('mining routes', () => {
         })
         .returning({ id: asteroid.id })
 
+      await recordPlayerScan(app, cookiePair, targetAsteroid.id)
       const startOperationResponse = await app.inject({
         method: 'POST',
         url: '/v1/mining/operations',
@@ -1063,6 +1081,7 @@ describe('mining routes', () => {
         })
         .returning({ id: asteroid.id })
 
+      await recordPlayerScan(app, cookiePair, targetAsteroid.id)
       const startOperationResponse = await app.inject({
         method: 'POST',
         url: '/v1/mining/operations',
@@ -1164,6 +1183,7 @@ describe('mining routes', () => {
         })
         .returning({ id: asteroid.id })
 
+      await recordPlayerScan(app, cookiePair, targetAsteroid.id)
       const startOperationResponse = await app.inject({
         method: 'POST',
         url: '/v1/mining/operations',

@@ -2,6 +2,8 @@ import { useCatalog } from '../../../features/catalog/useCatalog'
 import { iconFallbackPaths } from '../../../features/station/iconPaths'
 import type { BuildingPanelProps } from './types'
 import { BuildingPanelShell } from './BuildingPanelShell'
+import { PanelFigureList } from './status/PanelFigureList'
+import { storageFigures } from './status/stationPanelFigures'
 
 const resourceAmountFormat = new Intl.NumberFormat('en-US')
 
@@ -10,11 +12,17 @@ function formatResourceAmount(amount: number) {
   return resourceAmountFormat.format(amount)
 }
 
+/**
+ * Storage: the station's use against its capacity (ADR-0007, section 8), and its inventory. The
+ * next level shows the capacity it adds.
+ */
 export function StoragePanel({ data, context }: BuildingPanelProps) {
   const { resources } = useCatalog()
+  const status = context.stationStatus
 
   return (
-    <BuildingPanelShell placeholder="Station inventory overview." data={data} context={context}>
+    <BuildingPanelShell data={data} context={context}>
+      {status ? <PanelFigureList title="Storage" figures={storageFigures(status)} /> : null}
       <div className="grid gap-2 rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-100">
         <p className="m-0 text-slate-200">Inventory</p>
 

@@ -27,10 +27,46 @@ const STORAGE_FULL_MESSAGE =
 const INSUFFICIENT_POWER_MESSAGE =
   'Not enough power to launch a rig. Build or upgrade the fusion reactor before you launch.'
 
+/**
+ * Shown when the station has no built scanner (decision D18): the map body has no scan area, and
+ * the API refuses a scan with `409 scanner_required`.
+ */
+const SCANNER_REQUIRED_MESSAGE = 'No built scanner. Build the Scanner and Survey to scan asteroids.'
+
+/**
+ * Shown when the asteroid lies beyond the station's scan range: the map marks it out of range,
+ * and the API refuses a scan with `409 out_of_range`.
+ */
+const OUT_OF_RANGE_MESSAGE =
+  'This asteroid is beyond your scanner range. Upgrade the scanner to reach it.'
+
+/** Shown when the player has never scanned the asteroid: the API refuses a launch with `409 scan_required`. */
+const SCAN_REQUIRED_MESSAGE = 'Scan this asteroid before you send a rig to it.'
+
 /** The messages of the launch refusals whose cause the player can act on, by error code. */
 const LAUNCH_REFUSAL_MESSAGES: Readonly<Partial<Record<ApiErrorCode, string>>> = {
   storage_full: STORAGE_FULL_MESSAGE,
   insufficient_power: INSUFFICIENT_POWER_MESSAGE,
+  scan_required: SCAN_REQUIRED_MESSAGE,
+}
+
+/** The messages of the scan refusals, by error code. */
+const SCAN_REFUSAL_MESSAGES: Readonly<Partial<Record<ApiErrorCode, string>>> = {
+  scanner_required: SCANNER_REQUIRED_MESSAGE,
+  out_of_range: OUT_OF_RANGE_MESSAGE,
+}
+
+/**
+ * Why the scan button is disabled, from the map: the station has no scan area, or the asteroid
+ * lies outside it. The server decides again on every scan.
+ *
+ * @returns The reason shown under the button, or `null` when the player may scan.
+ */
+function scanBlockedReason(hasScanArea: boolean, asteroid: MapAsteroid): string | null {
+  if (!hasScanArea) {
+    return SCANNER_REQUIRED_MESSAGE
+  }
+  return asteroid.inScanRange ? null : OUT_OF_RANGE_MESSAGE
 }
 
 type AsteroidPanelProps = {
@@ -49,10 +85,12 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
     deployMiningRigToAsteroid,
     recallMiningOperationById,
     isStationActionPending,
+    mapSnapshot,
     miningRigCapacity,
     refreshMapSnapshot,
     uiNowMs,
   } = useStation()
+  const scanBlocked = scanBlockedReason(mapSnapshot.scanArea !== null, asteroid)
   const asteroidOperations = activeMiningOperations.filter(
     (operation) => operation.asteroidId === asteroid.id,
   )
@@ -71,8 +109,12 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
         // Keep success message if scan worked even if refresh request fails.
       }
       setActionMessage(`Scan completed for target ${asteroid.id}.`)
-    } catch {
-      setActionMessage(`Scan failed for target ${asteroid.id}.`)
+    } catch (error) {
+      const code = apiErrorCodeOf(error)
+      setActionMessage(
+        (code === null ? undefined : SCAN_REFUSAL_MESSAGES[code]) ??
+          `Scan failed for target ${asteroid.id}.`,
+      )
     }
   }
 
@@ -161,27 +203,43 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
         <p className="text-sm font-semibold text-sky-100">Actions</p>
         <button
           type="button"
-          className="rounded-md border border-slate-300/35 bg-slate-800/75 px-3 py-2 text-left text-sm text-slate-100 transition hover:bg-slate-700/80"
+          disabled={scanBlocked !== null}
+          className="rounded-md border border-slate-300/35 bg-slate-800/75 px-3 py-2 text-left text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
           onClick={() => {
             void handleScanAsteroid()
           }}
         >
           Scan
         </button>
+        {scanBlocked ? <p className="text-xs text-slate-300">{scanBlocked}</p> : null}
         <button
           type="button"
-          disabled={isStationActionPending || !hasAvailableRig}
+          disabled={isStationActionPending || !hasAvailableRig || !isScanned}
           className="rounded-md border border-slate-300/35 bg-slate-800/75 px-3 py-2 text-left text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
           onClick={() => {
             void handleDeployMiningRig()
           }}
         >
-          {hasAvailableRig ? 'Deploy mining rig' : 'No rig available'}
+          {deployLabel(hasAvailableRig, isScanned)}
         </button>
+        {isScanned ? null : <p className="text-xs text-slate-300">{SCAN_REQUIRED_MESSAGE}</p>}
         {actionMessage ? <p className="text-xs text-amber-200">{actionMessage}</p> : null}
       </div>
     </div>
   )
+}
+
+/**
+ * The label of the deploy button: why it is disabled, or the action.
+ *
+ * @param hasAvailableRig Whether the station has a rig that is not out.
+ * @param isScanned Whether the player has scanned the asteroid, which a launch needs.
+ */
+function deployLabel(hasAvailableRig: boolean, isScanned: boolean) {
+  if (!hasAvailableRig) {
+    return 'No rig available'
+  }
+  return isScanned ? 'Deploy mining rig' : 'Scan required'
 }
 
 function formatTimestamp(value: string | undefined) {

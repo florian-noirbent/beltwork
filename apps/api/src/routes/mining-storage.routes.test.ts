@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify'
 import { describe, expect, it } from 'vitest'
 import { db, pool } from '../db/client.js'
 import { asteroid, miningOperations, stationInventory } from '../db/schema.js'
+import { recordScan } from '../test/miningFixtures.js'
 import { processDueDomainEventsOnce } from '../services/domain-events.service.js'
 import { asteroidCompositionForTemplate } from '../services/mining-config.service.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
@@ -43,7 +44,7 @@ async function buildDocks(app: FastifyInstance, pilot: Pilot): Promise<void> {
   await placeBuilding(app, pilot.cookie, 'mining_docks', 1)
 }
 
-/** An asteroid of 300 units at the station's position, so a trip is short. */
+/** An asteroid of 300 units at the station's position, so a trip is short, scanned by the pilot. */
 async function insertAsteroidAt(pilot: Pilot, seed = 'storage-seed'): Promise<string> {
   const [target] = await db
     .insert(asteroid)
@@ -59,6 +60,7 @@ async function insertAsteroidAt(pilot: Pilot, seed = 'storage-seed'): Promise<st
   if (!target) {
     throw new Error('no asteroid inserted')
   }
+  await recordScan(pilot.station.id, target.id)
   return target.id
 }
 

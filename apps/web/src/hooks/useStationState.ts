@@ -19,6 +19,7 @@ import type {
   MapSnapshot,
   ProductionOrder,
   StationSnapshot,
+  StationStatusRow,
 } from '../types/app'
 
 const defaultWorldBounds = {
@@ -62,22 +63,28 @@ export function dueEventRefreshDelayMs(
 }
 
 /**
- * Whether the due-event reload at a station's next change reloads the map as well: only when a
- * mining operation ends a phase by then, since a rig that reaches its asteroid, ends mining or
- * comes home is the only change of the station that the map shows. A factory cycle end, an
- * upgrade or a trade trip leaves the map as it is.
+ * Whether the due-event reload at a station's next change reloads the map as well, after the
+ * station (`refreshStationThenMap`): when a mining operation ends a phase by then, since a rig
+ * that reaches its asteroid, ends mining or comes home changes what the map shows, and when a
+ * construction or an upgrade finishes by then, since a scanner that reaches a new level changes
+ * the scan area of the map (decision D18). The client does not know which building types scan, so
+ * any finish reloads the map. A factory cycle end, a trade trip or a dry instant leaves the map as
+ * it is.
  *
  * @param operations The station's active mining operations.
+ * @param buildings The station's buildings.
  * @param dueAtMs The station's next change, in epoch milliseconds.
- * @returns `true` when the map is reloaded with the station.
+ * @returns `true` when the map is reloaded after the station.
  */
 export function dueEventReloadsMap(
   operations: readonly Pick<ActiveMiningOperationRow, 'phaseFinishAt'>[],
+  buildings: readonly Pick<BuildingRow, 'status' | 'upgradeFinishAt'>[],
   dueAtMs: number,
 ): boolean {
-  return operations.some(
-    (operation) =>
-      operation.phaseFinishAt !== null && Date.parse(operation.phaseFinishAt) <= dueAtMs,
+  const endsBy = (finishAt: string | null) => finishAt !== null && Date.parse(finishAt) <= dueAtMs
+  return (
+    operations.some((operation) => endsBy(operation.phaseFinishAt)) ||
+    buildings.some((building) => building.status !== 'idle' && endsBy(building.upgradeFinishAt))
   )
 }
 
@@ -101,11 +108,14 @@ export function useStationState() {
   )
   /** `next_change_at` of the last station snapshot: when the due-event refresh reloads. */
   const [nextChangeAt, setNextChangeAt] = useState<string | null>(null)
+  /** The station's constraint figures of the last snapshot, `null` until the first one. */
+  const [stationStatus, setStationStatus] = useState<StationStatusRow | null>(null)
   const [uiNowMs, setUiNowMs] = useState(() => Date.now())
   const [mapSnapshot, setMapSnapshot] = useState<MapSnapshot>({
     worldBounds: defaultWorldBounds,
     stations: [],
     asteroids: [],
+    scanArea: null,
   })
   const [inventoryError, setInventoryError] = useState<string | null>(null)
   const [mapError, setMapError] = useState<string | null>(null)
@@ -177,6 +187,7 @@ export function useStationState() {
       setDocksMiningRateUnitsPerMin(stationSnapshot.docksMiningRateUnitsPerMin)
       setActiveMiningOperations(stationSnapshot.activeMiningOperations)
       setNextChangeAt(stationSnapshot.nextChangeAt)
+      setStationStatus(stationSnapshot.status)
       setInventoryError(null)
     },
     [],
@@ -187,10 +198,22 @@ export function useStationState() {
     applyStationSnapshot(stationSnapshot)
   }, [applyStationSnapshot])
 
+  /**
+   * Reloads the station, then the map, in that order. `GET /v1/station` settles the station and
+   * `GET /v1/map` does not: it reads the scanner level of the last settle for the scan area
+   * (decision D18). Read after the station, the map sees a scanner upgrade that has just finished;
+   * read at the same time, it could miss it and keep the scan of a newly reachable asteroid
+   * disabled.
+   */
+  const refreshStationThenMap = useCallback(async () => {
+    await refreshStationSnapshot()
+    await refreshMapSnapshot()
+  }, [refreshMapSnapshot, refreshStationSnapshot])
+
   const refreshShellData = useCallback(async () => {
     setIsShellRefreshPending(true)
     try {
-      await Promise.all([refreshStationSnapshot(), refreshMapSnapshot()])
+      await refreshStationThenMap()
       markSnapshotsRefreshed()
       return true
     } catch {
@@ -198,7 +221,7 @@ export function useStationState() {
     } finally {
       setIsShellRefreshPending(false)
     }
-  }, [markSnapshotsRefreshed, refreshMapSnapshot, refreshStationSnapshot])
+  }, [markSnapshotsRefreshed, refreshStationThenMap])
 
   /**
    * Runs a station command: marks an action pending while it runs, then applies the station
@@ -256,7 +279,7 @@ export function useStationState() {
       return
     }
 
-    const reloadsMap = dueEventReloadsMap(activeMiningOperations, dueAtMs)
+    const reloadsMap = dueEventReloadsMap(activeMiningOperations, buildings, dueAtMs)
     const initialDelayMs = dueEventRefreshDelayMs(
       dueAtMs,
       Date.now(),
@@ -268,7 +291,7 @@ export function useStationState() {
     const refreshSnapshots = async () => {
       lastDueRefreshStartedAtMsRef.current = Date.now()
       try {
-        await Promise.all([refreshStationSnapshot(), ...(reloadsMap ? [refreshMapSnapshot()] : [])])
+        await (reloadsMap ? refreshStationThenMap() : refreshStationSnapshot())
         markSnapshotsRefreshed()
       } catch {
         return
@@ -301,10 +324,11 @@ export function useStationState() {
     }
   }, [
     activeMiningOperations,
+    buildings,
     markSnapshotsRefreshed,
     nextChangeAt,
-    refreshMapSnapshot,
     refreshStationSnapshot,
+    refreshStationThenMap,
   ])
 
   useEffect(() => {
@@ -403,7 +427,12 @@ export function useStationState() {
           return
         }
 
-        setMapSnapshot({ worldBounds: defaultWorldBounds, stations: [], asteroids: [] })
+        setMapSnapshot({
+          worldBounds: defaultWorldBounds,
+          stations: [],
+          asteroids: [],
+          scanArea: null,
+        })
         setSelectedElementRef(null)
         setMapError('unavailable')
       } finally {
@@ -434,6 +463,7 @@ export function useStationState() {
     miningRigCapacity,
     docksMiningRateUnitsPerMin,
     activeMiningOperations,
+    stationStatus,
     uiNowMs,
     isStationActionPending,
     isBuildingPending: isStationActionPending,

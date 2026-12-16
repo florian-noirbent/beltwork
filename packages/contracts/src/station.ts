@@ -72,8 +72,11 @@ export type StationFactorySlowdownReason = z.infer<typeof stationFactorySlowdown
  * - `blocked_reason` is set only while `blocked`.
  * - `cycle_started_at` and `cycle_finish_at` are set only while `running`: the cycle in progress,
  *   whose inputs are taken and whose outputs arrive at its finish.
- * - `slowdown_reason` names why the station runs its cycles below full speed. The API sends `null`
- *   until roadmap item `P4-06` fills it; the factory panel already shows it.
+ * - `slowdown_reason` names why the station runs below full speed: the `slowdown_reason` of the
+ *   snapshot's `status`, the reason of the factor that a cycle starting at the snapshot's instant
+ *   gets, for a job that is `running` or `blocked`. It is `null` at full speed and for a
+ *   `completed` job, which starts no cycle. A running cycle keeps the duration of the factor at its
+ *   start (ADR-0007, section 7), so the reason speaks of the job's next cycle.
  */
 export const stationFactoryJobSchema = z.strictObject({
   blueprint_id: z.string(),
@@ -116,12 +119,64 @@ const constructionLevelShape = {
 }
 
 /**
+ * A station constraint stat that a building gives (ADR-0007), as a level changes it:
+ *
+ * - `power_generation_w`: the generation of a generator while it is supplied with water, in whole
+ *   watts. A dry generator gives its baseline whatever its level.
+ * - `heat_dissipation_mhps`: the heat it dissipates, in thousandths of a heat unit per second.
+ * - `storage_capacity_cm3`: the storage capacity it gives, in whole cubic centimetres.
+ * - `factory_level_gate`: the highest factory level it allows (the life support gate).
+ */
+export const buildingLevelEffectKindSchema = z.enum([
+  'power_generation_w',
+  'heat_dissipation_mhps',
+  'storage_capacity_cm3',
+  'factory_level_gate',
+])
+
+export type BuildingLevelEffectKind = z.infer<typeof buildingLevelEffectKindSchema>
+
+/**
+ * One stat of {@link buildingLevelEffectKindSchema} at the building's `current` level (0 while it
+ * is under construction) and at the `next` one.
+ */
+export const buildingLevelEffectSchema = z.strictObject({
+  kind: buildingLevelEffectKindSchema,
+  current: countSchema,
+  next: countSchema,
+})
+
+export type BuildingLevelEffect = z.infer<typeof buildingLevelEffectSchema>
+
+/**
+ * The life support gate that refuses a factory's next level: the highest level that the station's
+ * life support allows a factory, below the next level.
+ */
+export const lifeSupportGateSchema = z.strictObject({
+  allowed_level: countSchema,
+})
+
+export type LifeSupportGate = z.infer<typeof lifeSupportGateSchema>
+
+/**
  * The level after a placed building's current one, `level`, with what reaching it takes
- * (`constructionLevelShape`).
+ * (`constructionLevelShape`), and:
+ *
+ * - `effects`: the station constraint stats the building gives, at its current level and at
+ *   `level`, in the order of {@link buildingLevelEffectKindSchema}. Empty for a building that gives
+ *   none, such as a factory.
+ * - `life_support_gate`: set when the building is a factory and `level` is above the level that
+ *   the station's life support allows (`allowed_level`). The upgrade is then refused with
+ *   `life_support_level_too_low`, which the API checks after the prerequisites and before the
+ *   construction queue. `null` otherwise. The gate is a field of the next level, like the unmet
+ *   prerequisites, because it is a condition of reaching that level: a building at its maximum
+ *   level has no next level and no gate to show.
  */
 export const buildingNextLevelSchema = z.strictObject({
   level: z.int().min(1),
   ...constructionLevelShape,
+  effects: z.array(buildingLevelEffectSchema),
+  life_support_gate: lifeSupportGateSchema.nullable(),
 })
 
 export type BuildingNextLevel = z.infer<typeof buildingNextLevelSchema>
@@ -195,6 +250,79 @@ export const activeMiningOperationSchema = z.strictObject({
 
 export type ActiveMiningOperation = z.infer<typeof activeMiningOperationSchema>
 
+/** Generation against demand (ADR-0007, section 4), in whole watts. */
+export const stationPowerStatusSchema = z.strictObject({
+  generation_w: countSchema,
+  demand_w: countSchema,
+  /** `min(1000, floor(1000 * generation / demand))`, 1000 when nothing draws. */
+  factor_permille: z.int().min(0).max(1000),
+})
+
+/** Heat produced against dissipation (ADR-0007, section 5), in thousandths of a heat unit per second. */
+export const stationHeatStatusSchema = z.strictObject({
+  production_mhps: countSchema,
+  dissipation_mhps: countSchema,
+  /** `min(1000, floor(1000 * dissipation / production))`, 1000 when nothing produces heat. */
+  factor_permille: z.int().min(0).max(1000),
+})
+
+/** Storage use against capacity (ADR-0007, section 8), in whole cubic centimetres. */
+export const stationStorageStatusSchema = z.strictObject({
+  used_cm3: countSchema,
+  /** 0 without built storage. */
+  capacity_cm3: countSchema,
+  /**
+   * Whether the use is above the capacity: factory cycles do not start and mining launches are
+   * refused with `storage_full`. Exactly full is not over.
+   */
+  over_capacity: z.boolean(),
+})
+
+/**
+ * A resource that the station's buildings burn continuously (ADR-0007, section 6).
+ *
+ * - `rate_millionths_per_ms`: the total burn rate, in millionths of a unit per millisecond (`80`
+ *   for a reactor and life support burning 0.05 and 0.03 water per second).
+ * - `dry`: the station holds none of it, so its consumers are dry.
+ * - `dry_at`: the instant it runs dry at this rate. It holds while nothing else takes or adds the
+ *   resource: a factory input, a rig's cargo or a purchase moves it. `null` while it is dry, and
+ *   for an instant after the year 9999, which a timestamp cannot name: `dry` tells the two apart.
+ */
+export const stationBurnedResourceSchema = z.strictObject({
+  resource_key: z.string(),
+  rate_millionths_per_ms: z.int().positive(),
+  dry: z.boolean(),
+  dry_at: isoDateTimeSchema.nullable(),
+})
+
+/**
+ * The station's constraint figures at the instant of the snapshot (ADR-0007, roadmap item
+ * `P4-06`):
+ *
+ * - `power`, `heat` and `storage`: the three balances.
+ * - `burned_resources`: every resource the station burns, in resource key order.
+ * - `life_support_dry`: built life support lacks a resource it burns, which holds the efficiency
+ *   at the floor.
+ * - `efficiency_permille`: the station efficiency factor of ADR-0007, section 7, in thousandths: a
+ *   factory cycle that starts now runs at this share of its full speed.
+ * - `slowdown_reason`: why `efficiency_permille` is below 1000 (`no_water`, `low_power` or
+ *   `too_hot`, chosen as section 7 says), or `null` at full speed.
+ * - `allowed_factory_level`: the highest level that life support allows a factory, 0 without
+ *   built life support.
+ */
+export const stationStatusSchema = z.strictObject({
+  power: stationPowerStatusSchema,
+  heat: stationHeatStatusSchema,
+  storage: stationStorageStatusSchema,
+  burned_resources: z.array(stationBurnedResourceSchema),
+  life_support_dry: z.boolean(),
+  efficiency_permille: z.int().min(1).max(1000),
+  slowdown_reason: stationFactorySlowdownReasonSchema.nullable(),
+  allowed_factory_level: countSchema,
+})
+
+export type StationStatus = z.infer<typeof stationStatusSchema>
+
 /**
  * The player's station. Returned by `GET /v1/station` and by every command that changes the
  * station (build, upgrade, start and stop production, start and recall mining), so the client
@@ -207,12 +335,15 @@ export type ActiveMiningOperation = z.infer<typeof activeMiningOperationSchema>
  *   their level. A launch at an asteroid multiplies it by the asteroid's `yield_multiplier`
  *   (`GET /v1/map`) and stores the result on the operation (`mining_rate_units_per_min`). `null`
  *   without built docks.
+ * - `status` is the station's constraint figures ({@link stationStatusSchema}).
  * - `next_change_at` is the instant at which the station next changes by itself, without a command
  *   (`nextChangeAt` of the domain): the end of a running factory cycle, the finish of a
  *   construction or an upgrade, the end of a mining phase, the arrival or the return of a trade
  *   trip, the instant a burned resource runs dry, or the instant burning brings an over-capacity
  *   station to its capacity. What the snapshot shows goes stale then, so a client that shows it
- *   asks for a new one at that instant. `null` when nothing will change without a command.
+ *   asks for a new one at that instant. `null` when nothing will change without a command, and
+ *   when the next change is after the year 9999, which a timestamp cannot name (a dry instant of
+ *   a station that holds billions of units of a burned resource, as for `dry_at`).
  */
 export const stationSnapshotResponseSchema = z.strictObject({
   id: entityIdSchema,
@@ -224,6 +355,7 @@ export const stationSnapshotResponseSchema = z.strictObject({
   mining_rig_capacity: countSchema,
   docks_mining_rate_units_per_min: z.number().positive().nullable(),
   active_mining_operations: z.array(activeMiningOperationSchema),
+  status: stationStatusSchema,
   next_change_at: isoDateTimeSchema.nullable(),
 })
 

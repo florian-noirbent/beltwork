@@ -19,6 +19,14 @@ import {
 } from './common.js'
 import { apiErrorResponseSchema, apiErrorSchema } from './errors.js'
 import {
+  hubStockLimitErrorSchema,
+  priceMovedErrorSchema,
+  tradeQuoteRequestSchema,
+  tradeTripRequestSchema,
+  tradeTripSchema,
+  type TradeTripResponse,
+} from './trade.js'
+import {
   hubCommoditySchema,
   hubSchema,
   hubsResponseSchema,
@@ -68,6 +76,8 @@ const stationSnapshot: StationSnapshotResponse = {
         cost: [{ resource_key: 'metals', amount: 136 }],
         duration_sec: 315,
         unmet_prerequisites: [],
+        effects: [{ kind: 'power_generation_w', current: 120_000, next: 153_600 }],
+        life_support_gate: null,
       },
     },
     {
@@ -118,6 +128,23 @@ const stationSnapshot: StationSnapshotResponse = {
       mining_rate_units_per_min: 75.21,
     },
   ],
+  status: {
+    power: { generation_w: 120_000, demand_w: 49_000, factor_permille: 1000 },
+    heat: { production_mhps: 6_500, dissipation_mhps: 3_600, factor_permille: 553 },
+    storage: { used_cm3: 80_000, capacity_cm3: 60_000_000, over_capacity: false },
+    burned_resources: [
+      {
+        resource_key: 'water',
+        rate_millionths_per_ms: 80,
+        dry: false,
+        dry_at: '2026-12-13T10:20:50.000Z',
+      },
+    ],
+    life_support_dry: false,
+    efficiency_permille: 553,
+    slowdown_reason: 'too_hot',
+    allowed_factory_level: 3,
+  },
   next_change_at: '2026-12-13T10:05:00.000Z',
 }
 
@@ -242,6 +269,7 @@ describe('journal event type registry', () => {
       'station.building.upgrade.finalize.v1',
       'station.mining.rig.arrived.v1',
       'station.mining.rig.returned.v1',
+      'station.trade.trip.committed.v1',
       'station.trade.trip.arrived.v1',
       'station.trade.trip.returned.v1',
       'station.factory.batch.finished.v1',
@@ -387,6 +415,60 @@ describe('response schemas', () => {
     expect(withSlowdownReason(undefined)).toBe(false)
   })
 
+  it('accepts next level effects of the four kinds and a life support gate', () => {
+    const [building] = stationSnapshot.buildings
+    const withNextLevel = (changes: Record<string, unknown>) =>
+      stationSnapshotResponseSchema.safeParse({
+        ...stationSnapshot,
+        buildings: [{ ...building, next_level: { ...building?.next_level, ...changes } }],
+      }).success
+    expect(
+      withNextLevel({
+        effects: [
+          { kind: 'heat_dissipation_mhps', current: 0, next: 3_600 },
+          { kind: 'storage_capacity_cm3', current: 60_000_000, next: 100_000_000 },
+          { kind: 'factory_level_gate', current: 3, next: 4 },
+        ],
+      }),
+    ).toBe(true)
+    expect(withNextLevel({ effects: [], life_support_gate: { allowed_level: 0 } })).toBe(true)
+    expect(withNextLevel({ effects: [{ kind: 'mining_rate', current: 1, next: 2 }] })).toBe(false)
+    expect(
+      withNextLevel({ effects: [{ kind: 'factory_level_gate', current: 1.5, next: 2 }] }),
+    ).toBe(false)
+    expect(withNextLevel({ life_support_gate: { allowed_level: -1 } })).toBe(false)
+    expect(withNextLevel({ life_support_gate: undefined })).toBe(false)
+  })
+
+  it('accepts a status with whole figures and factors from the floor to 1000', () => {
+    const withStatus = (changes: Record<string, unknown>) =>
+      stationSnapshotResponseSchema.safeParse({
+        ...stationSnapshot,
+        status: { ...stationSnapshot.status, ...changes },
+      }).success
+    expect(
+      withStatus({ life_support_dry: true, efficiency_permille: 250, slowdown_reason: 'no_water' }),
+    ).toBe(true)
+    expect(withStatus({ burned_resources: [], slowdown_reason: null })).toBe(true)
+    expect(
+      withStatus({
+        burned_resources: [
+          { resource_key: 'water', rate_millionths_per_ms: 80, dry: true, dry_at: null },
+        ],
+      }),
+    ).toBe(true)
+    expect(withStatus({ efficiency_permille: 0 })).toBe(false)
+    expect(withStatus({ efficiency_permille: 1001 })).toBe(false)
+    expect(withStatus({ power: { generation_w: 1.5, demand_w: 0, factor_permille: 1000 } })).toBe(
+      false,
+    )
+    expect(
+      withStatus({ heat: { production_mhps: 1, dissipation_mhps: 0, factor_permille: -1 } }),
+    ).toBe(false)
+    expect(withStatus({ slowdown_reason: 'storage_full' })).toBe(false)
+    expect(withStatus({ allowed_factory_level: undefined })).toBe(false)
+  })
+
   it('accepts a buildable building with whole costs, a positive duration and levels', () => {
     const [buildable] = stationSnapshot.buildable_buildings
     const withBuildable = (changes: Record<string, unknown>) =>
@@ -453,12 +535,13 @@ describe('response schemas', () => {
       world_bounds: { min_x: 0, max_x: 10_000, min_y: 0, max_y: 10_000 },
       stations: [{ id: stationSnapshot.id, x: 1, y: 2, name: 'Pilot' }],
       asteroids: [
-        { id: stationSnapshot.id, x: 3, y: 4, is_scanned: false },
+        { id: stationSnapshot.id, x: 3, y: 4, is_scanned: false, in_scan_range: true },
         {
           id: '1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d',
           x: 5,
           y: 6,
           is_scanned: true,
+          in_scan_range: false,
           name: 'Metal-Rich Fragment',
           yield_multiplier: 1.15,
           composition: { metals: 0.7, water: 0.3 },
@@ -467,14 +550,44 @@ describe('response schemas', () => {
           scanned_at: '2026-12-13T10:00:00.000Z',
         },
       ],
+      scan_area: { x: 1, y: 2, range_units: 1200 },
     }
     expect(mapSnapshotResponseSchema.parse(map)).toEqual(map)
 
     const unscannedWithDetails = {
       ...map,
-      asteroids: [{ id: stationSnapshot.id, x: 3, y: 4, is_scanned: false, name: 'Leak' }],
+      asteroids: [
+        {
+          id: stationSnapshot.id,
+          x: 3,
+          y: 4,
+          is_scanned: false,
+          in_scan_range: true,
+          name: 'Leak',
+        },
+      ],
     }
     expect(mapSnapshotResponseSchema.safeParse(unscannedWithDetails).success).toBe(false)
+  })
+
+  it('takes a null scan area, and refuses a scan range that is not above 0', () => {
+    const map: MapSnapshotResponse = {
+      world_bounds: { min_x: 0, max_x: 10_000, min_y: 0, max_y: 10_000 },
+      stations: [],
+      asteroids: [{ id: stationSnapshot.id, x: 3, y: 4, is_scanned: false, in_scan_range: false }],
+      scan_area: null,
+    }
+    expect(mapSnapshotResponseSchema.parse(map)).toEqual(map)
+    expect(
+      mapSnapshotResponseSchema.safeParse({ ...map, scan_area: { x: 0, y: 0, range_units: 0 } })
+        .success,
+    ).toBe(false)
+    expect(
+      mapSnapshotResponseSchema.safeParse({
+        ...map,
+        asteroids: [{ ...map.asteroids[0], in_scan_range: undefined }],
+      }).success,
+    ).toBe(false)
   })
 
   it('accepts both session bootstrap variants', () => {
@@ -673,5 +786,97 @@ describe('hub schemas', () => {
       false,
     )
     expect(hubSchema.safeParse({ ...hub, operator: 'earth' }).success).toBe(false)
+  })
+})
+
+describe('trade schemas', () => {
+  const sale = { resource_id: 'metal_plates', side: 'sale', quantity: 100 } as const
+  const purchase = { resource_id: 'water', side: 'purchase', quantity: 200 } as const
+
+  it('takes quote lines without a limit and commit lines with one', () => {
+    expect(tradeQuoteRequestSchema.parse({ lines: [sale, purchase] })).toEqual({
+      lines: [sale, purchase],
+    })
+    const commit = {
+      hub_id: 'ares_depot',
+      lines: [
+        { ...sale, limit_total_credits: 46_000 },
+        { ...purchase, limit_total_credits: 21_500 },
+      ],
+    }
+    expect(tradeTripRequestSchema.parse(commit)).toEqual(commit)
+  })
+
+  it('requires the limit on every commit line', () => {
+    expect(tradeTripRequestSchema.safeParse({ hub_id: 'ares_depot', lines: [sale] }).success).toBe(
+      false,
+    )
+    expect(
+      tradeTripRequestSchema.safeParse({
+        hub_id: 'ares_depot',
+        lines: [{ ...sale, limit_total_credits: -1 }],
+      }).success,
+    ).toBe(false)
+  })
+
+  it('refuses no line, a commodity named twice, a quantity below 1 and an unknown side', () => {
+    expect(tradeQuoteRequestSchema.safeParse({ lines: [] }).success).toBe(false)
+    const twice = tradeQuoteRequestSchema.safeParse({
+      lines: [sale, { ...sale, side: 'purchase' }],
+    })
+    expect(twice.success).toBe(false)
+    expect(twice.error?.issues[0]?.path).toEqual(['lines', 1, 'resource_id'])
+    expect(tradeQuoteRequestSchema.safeParse({ lines: [{ ...sale, quantity: 0 }] }).success).toBe(
+      false,
+    )
+    expect(tradeQuoteRequestSchema.safeParse({ lines: [{ ...sale, quantity: 1.5 }] }).success).toBe(
+      false,
+    )
+    expect(
+      tradeQuoteRequestSchema.safeParse({ lines: [{ ...sale, side: 'deliver' }] }).success,
+    ).toBe(false)
+  })
+
+  it('accepts a trip with its times and lines', () => {
+    const trip: TradeTripResponse = {
+      id: '00000000-0000-4000-8000-000000000001',
+      hub_id: 'ares_depot',
+      phase: 'outbound',
+      launched_at: '2026-12-15T10:00:00.000Z',
+      arrive_at: '2026-12-15T10:15:00.000Z',
+      return_at: '2026-12-15T10:30:00.000Z',
+      transit_credits: 22_909,
+      lines: [{ ...sale, total_credits: 46_332, commission_credits: 2_317 }],
+    }
+    expect(tradeTripSchema.parse(trip)).toEqual(trip)
+    expect(tradeTripSchema.safeParse({ ...trip, phase: 'recalled' }).success).toBe(false)
+  })
+
+  it('gives a stock limit refusal and a moved price their details, which are API error details', () => {
+    const stockLimit = {
+      error: 'hub_stock_limit',
+      details: [
+        {
+          message: 'sale of 100 water is above the stock limit',
+          path: ['lines', 1],
+          resource_id: 'water',
+          side: 'sale',
+          quantity: 100,
+          max_quantity: 40,
+        },
+      ],
+    }
+    expect(hubStockLimitErrorSchema.parse(stockLimit)).toEqual(stockLimit)
+    expect(apiErrorResponseSchema.safeParse(stockLimit).success).toBe(true)
+    expect(
+      hubStockLimitErrorSchema.safeParse({
+        ...stockLimit,
+        details: [{ ...stockLimit.details[0], max_quantity: undefined }],
+      }).success,
+    ).toBe(false)
+    expect(
+      priceMovedErrorSchema.safeParse({ error: 'price_moved', details: stockLimit.details })
+        .success,
+    ).toBe(false)
   })
 })

@@ -14,8 +14,8 @@ type ConstructionRequirementsProps = {
 
 /**
  * What ordering one construction level takes: its cost with the owned amounts, its duration, and
- * each reason it cannot be ordered now (unmet prerequisites, a busy queue). Missing resources show
- * in the cost list itself.
+ * each reason it cannot be ordered now (unmet prerequisites, the life support gate, a busy queue).
+ * Missing resources show in the cost list itself.
  */
 export function ConstructionRequirements({
   durationSec,
@@ -50,6 +50,15 @@ function BlockerNotice({ blocker }: { blocker: ConstructionBlocker }) {
           ))}
         </ul>
       </div>
+    )
+  }
+
+  if (blocker.kind === 'life_support_gate') {
+    return (
+      <p className="m-0 text-xs text-amber-200">
+        Life support allows factories up to level {blocker.allowedLevel}: upgrade{' '}
+        {buildings.name('life_support')} first.
+      </p>
     )
   }
 

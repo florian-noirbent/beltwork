@@ -10,6 +10,7 @@ import {
   stationBuildings,
   stations,
 } from '../../db/schema.js'
+import { recordScan } from '../../test/miningFixtures.js'
 import { getSessionCookiePair } from '../../test/sessionCookie.js'
 import { createTestClock, type TestClock } from '../../test/testClock.js'
 import { clearTestDatabase } from '../../test/testDatabase.js'
@@ -67,6 +68,7 @@ async function launchMiningOperation(): Promise<LaunchedOperation> {
       isDepleted: false,
     })
     .returning({ id: asteroid.id })
+  await recordScan(station.id, targetAsteroid.id)
 
   const launchResponse = await app.inject({
     method: 'POST',

@@ -14,6 +14,20 @@ import type { StationState } from './state.js'
  * duration of every cycle that started at that instant with it.
  */
 
+/**
+ * Why a station runs its factories' cycles below full speed (ADR-0007, section 7), one reason at
+ * a time:
+ *
+ * - `no_water`: life support is dry, which holds the factor at the floor;
+ * - `low_power`: generation covers less of the demand than dissipation covers of the heat, or
+ *   exactly as much;
+ * - `too_hot`: dissipation covers less of the heat than generation covers of the demand.
+ */
+export const SLOWDOWN_REASONS = ['low_power', 'too_hot', 'no_water'] as const
+
+/** A reason from `SLOWDOWN_REASONS`. */
+export type SlowdownReason = (typeof SLOWDOWN_REASONS)[number]
+
 /** Generation and demand, heat and dissipation, and the factors of a station at one instant. */
 export interface StationEfficiency {
   /** Generation and demand, in whole watts. */
@@ -105,4 +119,33 @@ export function stationEfficiency(station: StationState, rules: StationRules): S
       lifeSupportDry,
     ),
   }
+}
+
+/**
+ * The one reason why a station runs below full speed (ADR-0007, section 7): none while the station
+ * factor is full speed, otherwise `no_water` while life support is dry, `low_power` while the power
+ * factor is not above the heat factor, and `too_hot` while it is. A dry station with a floor of
+ * 1000 runs at full speed, so it has no reason.
+ *
+ * @example
+ * // Row g of example 1 of ADR-0007: power 636, heat 882.
+ * stationSlowdownReason({ powerPermille: 636, heatPermille: 882, lifeSupportDry: false, stationPermille: 636 })
+ * // 'low_power'
+ *
+ * @param efficiency The factors of the station (`stationEfficiency`).
+ * @returns The reason, or `null` at full speed.
+ */
+export function stationSlowdownReason(
+  efficiency: Pick<
+    StationEfficiency,
+    'powerPermille' | 'heatPermille' | 'lifeSupportDry' | 'stationPermille'
+  >,
+): SlowdownReason | null {
+  if (efficiency.stationPermille >= PERMILLE) {
+    return null
+  }
+  if (efficiency.lifeSupportDry) {
+    return 'no_water'
+  }
+  return efficiency.powerPermille <= efficiency.heatPermille ? 'low_power' : 'too_hot'
 }

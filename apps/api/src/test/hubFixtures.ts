@@ -51,7 +51,7 @@ export function hubsConfigWith(
 }
 
 /**
- * Commits trade lines at a hub the way the trip commit of roadmap item `P6-05` will move the hub
+ * Commits trade lines at a hub the way the trip commit of roadmap item `P6-05` moves the hub
  * state: under the hub lock it prices the lines with `quoteTrip` on the stored stocks, stores the new
  * stocks and appends one `hub_trades` row per line. It stands in for that commit in tests; it moves
  * no goods and no credits.

@@ -26,6 +26,8 @@ import { IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS } from '../services/mining.service.
 import { registerErrorHandler } from '../http/error-handler.js'
 import { createTestServices } from '../test/createTestServices.js'
 import { bootstrapTestHubs } from '../test/hubFixtures.js'
+import { recordScan } from '../test/miningFixtures.js'
+import { joinTrader, TEST_TRADE_DOCK_SLOT } from '../test/tradeTripFixtures.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import {
   insertBuilding,
@@ -36,7 +38,7 @@ import {
 } from '../test/stationFixtures.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
-import { testGameCatalog } from '../test/testGameConfig.js'
+import { testGameCatalog, testGameConfig } from '../test/testGameConfig.js'
 import { buildTestServer } from '../test/testServer.js'
 import type { GoogleIdentityClaims } from '../types/api.js'
 import { registerApiRoutes } from './index.js'
@@ -358,7 +360,7 @@ describe('route contracts', () => {
 
       for (const { route } of protectedRoutes) {
         // Inputs are left invalid on purpose: the session is checked before any input.
-        const url = fillPath(route, { buildingId: 'x', id: 'x', operationId: 'x' })
+        const url = fillPath(route, { buildingId: 'x', id: 'x', operationId: 'x', hubId: 'x' })
         const response = await app.inject({ method: route.method, url })
         const body = expectContractResponse(route, 401, response)
         expect(body).toEqual({ error: 'unauthorized' })
@@ -937,8 +939,18 @@ describe('route contracts', () => {
       const app = buildContractTestServer()
       const routes = apiRoutes.map
       const cookie = await startGuestSession(app)
-      const scannedId = await insertAsteroid(100, 200)
-      await insertAsteroid(300, 400)
+      const station = expectContractResponse(
+        apiRoutes.station.getStation,
+        200,
+        await app.inject({
+          method: 'GET',
+          url: apiRoutes.station.getStation.path,
+          headers: { cookie },
+        }),
+      )
+      const scannedId = await insertAsteroid(station.x + 100, station.y + 200)
+      await insertAsteroid(station.x + 300, station.y + 400)
+      const farId = await insertAsteroid(station.x + 5_000, station.y)
 
       const scan = (id: string) =>
         app.inject({
@@ -947,7 +959,14 @@ describe('route contracts', () => {
           headers: { cookie },
         })
       expectContractResponse(routes.scanAsteroid, 400, await scan('not-a-uuid'))
+      expect(expectContractResponse(routes.scanAsteroid, 409, await scan(scannedId))).toEqual({
+        error: 'scanner_required',
+      })
+      await placeBuilding(app, cookie, 'scanner_survey', 1)
       expectContractResponse(routes.scanAsteroid, 404, await scan(unknownUuid))
+      expect(expectContractResponse(routes.scanAsteroid, 409, await scan(farId))).toEqual({
+        error: 'out_of_range',
+      })
       expectContractResponse(routes.scanAsteroid, 200, await scan(scannedId))
 
       const map = expectContractResponse(
@@ -955,14 +974,15 @@ describe('route contracts', () => {
         200,
         await app.inject({ method: 'GET', url: routes.getMap.path, headers: { cookie } }),
       )
-      expect(map.asteroids.map((row) => row.is_scanned).sort()).toEqual([false, true])
+      expect(map.asteroids.map((row) => row.is_scanned).sort()).toEqual([false, false, true])
+      expect(map.scan_area).toMatchObject({ x: station.x, y: station.y })
 
       const boxedMap = expectContractResponse(
         routes.getMap,
         200,
         await app.inject({
           method: 'GET',
-          url: `${routes.getMap.path}?bbox=0,0,200,200`,
+          url: `${routes.getMap.path}?bbox=${station.x},${station.y},${station.x + 200},${station.y + 200}`,
           headers: { cookie },
         }),
       )
@@ -976,6 +996,11 @@ describe('route contracts', () => {
           headers: { cookie },
         }),
       )
+
+      await db.delete(stations)
+      expect(expectContractResponse(routes.scanAsteroid, 404, await scan(scannedId))).toEqual({
+        error: 'station_not_found',
+      })
     })
 
     it('mining routes', async () => {
@@ -1005,6 +1030,8 @@ describe('route contracts', () => {
         })
 
       expectContractResponse(routes.startOperation, 400, await start({ asteroid_id: 'x' }))
+      const stationId = await readTestStationId(app, cookie)
+      await recordScan(stationId, asteroidId)
       // No mining docks yet, so the station has no rig.
       expectContractResponse(routes.startOperation, 409, await start({ asteroid_id: asteroidId }))
 
@@ -1028,7 +1055,17 @@ describe('route contracts', () => {
       ).toEqual({ error: 'insufficient_power' })
       await placeBuilding(app, cookie, 'fusion_reactor', 3)
       expectContractResponse(routes.startOperation, 404, await start({ asteroid_id: unknownUuid }))
+      // The player has not scanned this asteroid (decision D18).
+      const unscannedAsteroidId = await insertAsteroid(70, 100)
+      expect(
+        expectContractResponse(
+          routes.startOperation,
+          409,
+          await start({ asteroid_id: unscannedAsteroidId }),
+        ),
+      ).toEqual({ error: 'scan_required' })
       const exhaustedAsteroidId = await insertAsteroid(60, 90)
+      await recordScan(stationId, exhaustedAsteroidId)
       await db
         .update(asteroid)
         .set({ remainingUnits: 0, isDepleted: true })
@@ -1248,6 +1285,158 @@ describe('route contracts', () => {
         testGameCatalog.config.hubs.hubs.map((hub) => hub.id),
       )
       expect(body.hubs.every((hub) => hub.distance_units !== null)).toBe(true)
+    })
+
+    it('trade routes', async () => {
+      await clearTestDatabase()
+      await bootstrapTestHubs()
+      const app = buildContractTestServer()
+      const { createQuote } = apiRoutes.hub
+      const { commitTrip, listTrips } = apiRoutes.trade
+      const hubId = 'ares_depot'
+      const cargo = testGameConfig.tradeDock.freighter.cargoUnits
+      const trader = await joinTrader(app, { inventory: { metals: cargo - 1 } })
+      const sell = (quantity: number, limit = 0) => ({
+        resource_id: 'metals',
+        side: 'sale' as const,
+        quantity,
+        limit_total_credits: limit,
+      })
+      const buy = (resourceId: string, quantity: number) => ({
+        resource_id: resourceId,
+        side: 'purchase' as const,
+        quantity,
+        limit_total_credits: 1_000_000_000,
+      })
+      const quoteAt = (cookie: string, hub: string, lines: unknown) =>
+        app.inject({
+          method: 'POST',
+          url: fillPath(createQuote, { hubId: hub }),
+          headers: { cookie },
+          payload: { lines },
+        })
+      const commitAs = (cookie: string, lines: unknown, key?: string, hub = hubId) =>
+        app.inject({
+          method: 'POST',
+          url: commitTrip.path,
+          headers: { cookie, ...idempotencyHeader(key) },
+          payload: { hub_id: hub, lines },
+        })
+      const list = (cookie: string) =>
+        app.inject({ method: 'GET', url: listTrips.path, headers: { cookie } })
+      const quoteLine = (resourceId: string, side: string, quantity: number) => [
+        { resource_id: resourceId, side, quantity },
+      ]
+
+      // Quotes.
+      const estimate = expectContractResponse(
+        createQuote,
+        200,
+        await quoteAt(trader.cookie, hubId, quoteLine('metals', 'sale', 10)),
+      )
+      expect(estimate.lines[0]?.total_credits).toBeGreaterThan(0)
+      expectContractResponse(createQuote, 400, await quoteAt(trader.cookie, hubId, []))
+      expectContractResponse(
+        createQuote,
+        404,
+        await quoteAt(trader.cookie, 'no_such_hub', quoteLine('water', 'purchase', 1)),
+      )
+      expectContractResponse(
+        createQuote,
+        409,
+        await quoteAt(trader.cookie, hubId, quoteLine('polymer_parts', 'sale', 1)),
+      )
+      const quoteLimit = expectContractResponse(
+        createQuote,
+        409,
+        await quoteAt(trader.cookie, hubId, quoteLine('water', 'purchase', 1_000_000)),
+      )
+      expect(quoteLimit).toMatchObject({ error: 'hub_stock_limit' })
+
+      // Refused commits, before any trip leaves.
+      expectContractResponse(commitTrip, 400, await commitAs(trader.cookie, []))
+      expectContractResponse(
+        commitTrip,
+        404,
+        await commitAs(trader.cookie, [buy('water', 1)], undefined, 'no_such_hub'),
+      )
+      expectContractResponse(commitTrip, 409, await commitAs(trader.cookie, [sell(cargo + 1)]))
+      expectContractResponse(commitTrip, 409, await commitAs(trader.cookie, [sell(cargo)]))
+      expectContractResponse(
+        commitTrip,
+        409,
+        await commitAs(trader.cookie, [buy('polymer_parts', 1)]),
+      )
+      // A purchase above the stock that still fits in the freighter.
+      await pool.query(
+        "update hub_commodities set stock = 5 where hub_id = $1 and resource_id = 'wire_spools'",
+        [hubId],
+      )
+      const commitLimit = expectContractResponse(
+        commitTrip,
+        409,
+        await commitAs(trader.cookie, [buy('wire_spools', 6)]),
+      )
+      expect(commitLimit).toMatchObject({ error: 'hub_stock_limit' })
+      expectContractResponse(
+        commitTrip,
+        409,
+        await commitAs(trader.cookie, [buy('station_parts', 100)]),
+      )
+      const moved = expectContractResponse(
+        commitTrip,
+        409,
+        await commitAs(trader.cookie, [sell(10, 1_000_000_000)]),
+      )
+      expect(moved).toMatchObject({ error: 'price_moved' })
+
+      // A trip, its replay, a reused key, and the trip in the list.
+      const trip = expectContractResponse(
+        commitTrip,
+        200,
+        await commitAs(trader.cookie, [sell(10)], 'trade-key'),
+      )
+      expect(
+        expectContractResponse(
+          commitTrip,
+          200,
+          await commitAs(trader.cookie, [sell(10)], 'trade-key'),
+        ),
+      ).toEqual(trip)
+      expectContractResponse(
+        commitTrip,
+        422,
+        await commitAs(trader.cookie, [sell(11)], 'trade-key'),
+      )
+      expect(expectContractResponse(listTrips, 200, await list(trader.cookie)).trips).toEqual([
+        trip.trip,
+      ])
+      expectContractResponse(commitTrip, 409, await commitAs(trader.cookie, [sell(10)]))
+
+      // A station without a Trade Dock, and one whose storage is full.
+      const cookie = await startGuestSession(app)
+      const stationId = await readTestStationId(app, cookie)
+      expectContractResponse(
+        createQuote,
+        409,
+        await quoteAt(cookie, hubId, quoteLine('water', 'purchase', 1)),
+      )
+      expectContractResponse(commitTrip, 409, await commitAs(cookie, [buy('water', 1)]))
+      await insertBuilding(stationId, 'trade_dock', TEST_TRADE_DOCK_SLOT, 1)
+      await setStationInventory(stationId, { water: 1_000_000 })
+      expectContractResponse(commitTrip, 409, await commitAs(cookie, [buy('water', 1)]))
+
+      // A player created before the ledger has no wallet, then a player without a station.
+      await pool.query('truncate table ledger_entries, accounts')
+      expectContractResponse(commitTrip, 404, await commitAs(cookie, [buy('water', 1)]))
+      await pool.query('delete from stations')
+      expectContractResponse(
+        createQuote,
+        404,
+        await quoteAt(cookie, hubId, quoteLine('water', 'purchase', 1)),
+      )
+      expectContractResponse(commitTrip, 404, await commitAs(cookie, [buy('water', 1)]))
+      expectContractResponse(listTrips, 404, await list(cookie))
     })
 
     // Must stay the last test of the file. It reads `exercisedResponses`, which every other test

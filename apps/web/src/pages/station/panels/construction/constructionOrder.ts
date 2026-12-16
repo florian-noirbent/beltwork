@@ -18,11 +18,13 @@ export type CostLine = ResourceAmountRow & {
 
 /**
  * Why a construction or an upgrade cannot be ordered now, in the order the API checks them
- * (`docs/route.md`): unmet prerequisites (`prerequisite_not_met`), a busy construction queue
+ * (`docs/route.md`): unmet prerequisites (`prerequisite_not_met`), the life support gate of a
+ * factory's next level (`life_support_level_too_low`), a busy construction queue
  * (`construction_queue_full`) and missing resources (`insufficient_resources`).
  */
 export type ConstructionBlocker =
   | { kind: 'prerequisites_not_met'; prerequisites: UnmetPrerequisiteRow[] }
+  | { kind: 'life_support_gate'; allowedLevel: number }
   | { kind: 'queue_busy'; runningJob: BuildingRow }
   | { kind: 'missing_resources'; lines: CostLine[] }
 
@@ -71,18 +73,19 @@ export function findRunningConstructionJob(buildings: BuildingRow[]): BuildingRo
  * Says whether a construction level can be ordered with the station as the last snapshot shows
  * it, and why not.
  *
- * The prerequisites come from the snapshot, which the API computed. The queue and the
- * affordability are read from the snapshot's buildings and inventory, which may be behind the
- * server (the reactor burns water between snapshots), so the API may still refuse an order this
- * allows.
+ * The prerequisites and the life support gate come from the snapshot, which the API computed. The
+ * queue and the affordability are read from the snapshot's buildings and inventory, which may be
+ * behind the server (the reactor burns water between snapshots), so the API may still refuse an
+ * order this allows.
  *
- * @param level The level to order: a buildable entry or a building's next level.
+ * @param level The level to order: a buildable entry or a building's next level, which may carry
+ *   the level that life support allows a factory (`lifeSupportGateLevel`).
  * @param inventory The station's inventory.
  * @param buildings The station's buildings.
  * @returns The cost lines, the blockers in the API's order, and whether the order may be sent.
  */
 export function assessConstructionOrder(
-  level: ConstructionLevelRow,
+  level: ConstructionLevelRow & { lifeSupportGateLevel?: number | null },
   inventory: InventoryRow[],
   buildings: BuildingRow[],
 ): ConstructionOrderAssessment {
@@ -91,6 +94,10 @@ export function assessConstructionOrder(
 
   if (level.unmetPrerequisites.length > 0) {
     blockers.push({ kind: 'prerequisites_not_met', prerequisites: level.unmetPrerequisites })
+  }
+
+  if (level.lifeSupportGateLevel !== undefined && level.lifeSupportGateLevel !== null) {
+    blockers.push({ kind: 'life_support_gate', allowedLevel: level.lifeSupportGateLevel })
   }
 
   const runningJob = findRunningConstructionJob(buildings)

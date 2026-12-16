@@ -3,9 +3,14 @@ import { describe, expect, it } from 'vitest'
 import { db } from '../db/client.js'
 import { asteroid, players, scannedAsteroids, stations } from '../db/schema.js'
 import { buildTestServer } from '../test/testServer.js'
-import type { AuthenticatedSessionResponse, MapSnapshotResponse } from '@beltwork/contracts'
+import type {
+  AuthenticatedSessionResponse,
+  MapSnapshotResponse,
+  StationSnapshotResponse,
+} from '@beltwork/contracts'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
+import { placeBuilding } from '../test/stationFixtures.js'
 
 describe('map routes', () => {
   it('requires authentication for map snapshot', async () => {
@@ -132,6 +137,7 @@ describe('map routes', () => {
       expect(scanned).toMatchObject({
         id: scannedAsteroid.id,
         is_scanned: true,
+        in_scan_range: false,
         name: 'Metal-Rich Fragment',
         yield_multiplier: 1.15,
         composition: {
@@ -148,11 +154,14 @@ describe('map routes', () => {
       }
       expect(typeof scanned.scanned_at).toBe('string')
 
+      // The reader's station has no scanner, so it has no scan area and nothing is in range.
+      expect(payload.scan_area).toBeNull()
       expect(unscanned).toEqual({
         id: unscannedAsteroid.id,
         x: 300,
         y: 400,
         is_scanned: false,
+        in_scan_range: false,
       })
       expect(Object.hasOwn(unscanned, 'template_id')).toBe(false)
       expect(Object.hasOwn(unscanned, 'name')).toBe(false)
@@ -297,13 +306,21 @@ describe('map routes', () => {
         headers: { cookie: cookiePair },
       })
       const currentPlayerId = bootstrapResponse.json<AuthenticatedSessionResponse>().profile.id
+      // A scan needs a built scanner and the asteroid within its range (decision D18).
+      await placeBuilding(app, cookiePair, 'scanner_survey', 1)
+      const station = await app.inject({
+        method: 'GET',
+        url: '/v1/station',
+        headers: { cookie: cookiePair },
+      })
+      const { x, y } = station.json<StationSnapshotResponse>()
 
       const [targetAsteroid] = await db
         .insert(asteroid)
         .values({
           templateId: 'metal_rich',
-          x: 12,
-          y: 34,
+          x: x + 12,
+          y: y + 34,
           remainingUnits: 333,
           seed: 'scan-seed',
           isDepleted: false,

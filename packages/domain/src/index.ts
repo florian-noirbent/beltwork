@@ -47,7 +47,11 @@ export {
   type ConstructionCurve,
   type ResourceQuantities,
 } from './construction/level-cost.js'
-export { allowedFactoryLevel, type FactoryGateScaling } from './construction/factory-gate.js'
+export {
+  allowedFactoryLevel,
+  buildingFactoryGate,
+  type FactoryGateScaling,
+} from './construction/factory-gate.js'
 export {
   isPrerequisiteMet,
   parsePrerequisite,
@@ -111,6 +115,7 @@ export {
   type StationRulesCatalog,
 } from './station/rules.js'
 export {
+  buildingCapacityCm3,
   CUBIC_CENTIMETRES_PER_CUBIC_METRE,
   cubicMetresToWholeCm3,
   isStationOverCapacity,
@@ -131,6 +136,17 @@ export {
   type CancelResult,
 } from './station/commands/cancel.js'
 export { debitCost, refundCost, resourceShortfall } from './station/commands/cost.js'
+export {
+  commitTradeTrip,
+  tradeTripLegMs,
+  tradeTripStationRefusal,
+  type TradeTripCargoLine,
+  type TradeTripCommitRefusal,
+  type TradeTripCommitResult,
+  type TradeTripOrder,
+  type TradeTripRules,
+  type TradeTripStationRefusal,
+} from './station/commands/trade-trip.js'
 export {
   upgradeStationBuilding,
   type UpgradeRefusal,
@@ -166,26 +182,39 @@ export {
 } from './station/heat.js'
 export {
   efficiencyFloorPermille,
+  SLOWDOWN_REASONS,
   stationEfficiency,
   stationFactorPermille,
+  stationSlowdownReason,
+  type SlowdownReason,
   type StationEfficiency,
 } from './station/efficiency.js'
+export {
+  BUILDING_LEVEL_EFFECT_KINDS,
+  buildingLevelEffects,
+  type BuildingLevelEffect,
+  type BuildingLevelEffectKind,
+} from './station/level-effects.js'
 export { coveragePermille, PERMILLE } from './station/permille.js'
 export {
+  factoryLevelGate,
   isBuiltLifeSupport,
   isLifeSupportDry,
   type LifeSupportRules,
 } from './station/life-support.js'
 export {
+  burnedResources,
   burnFor,
   burnRates,
   consumptionRateMillionthsPerMs,
   fuelMillionths,
   isBuildingSupplied,
   nextConsumptionChangeAt,
+  type BurnedResource,
   type ConsumptionRate,
   type ConsumptionRules,
 } from './station/water.js'
+export { stationStatus, type StationStatus, type StorageStatus } from './station/status.js'
 export type {
   BuildingConstructionCompletedEntry,
   BuildingUpgradeCompletedEntry,
@@ -245,6 +274,17 @@ export type {
   MiningRigReturnedEntry,
 } from './mining/journal.js'
 export {
+  isInScanArea,
+  scannerRulesFromCatalog,
+  scanRangeUnits,
+  scanRefusal,
+  stationScanArea,
+  type ScanArea,
+  type ScannerRules,
+  type ScannerRulesCatalog,
+  type ScanRefusal,
+} from './scanner/range.js'
+export {
   assertHubCommodityParameters,
   assertHubStock,
   hubBuysCommodity,
@@ -273,6 +313,7 @@ export {
   saleCommission,
   TRADE_TRIP_PHASES,
   tradeTripCargoHome,
+  tradeTripCommitCredits,
   tradeTripNextChangeAt,
   tradeTripTransitCredits,
   type HubCommodityState,
@@ -280,6 +321,7 @@ export {
   type QuotedTradeLine,
   type StockLimitBreach,
   type TradeTrip,
+  type TradeTripCommitCredits,
   type TradeTripLine,
   type TradeTripPhase,
   type TripQuote,

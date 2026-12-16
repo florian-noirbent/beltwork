@@ -9,6 +9,7 @@ import { journalEventTypeLabel } from '../../features/journal/journalEventTypes'
 import { useJournalNotifications } from '../../features/journal/useJournalNotifications'
 import { useStation } from '../../features/station/useStation'
 import { stationSectionTitleClassName, stationButtonClassName } from '../../pages/styles'
+import { StationStatusBar } from './StationStatusBar'
 
 type StationLayoutProps = {
   children: ReactNode
@@ -18,7 +19,7 @@ export function StationLayout({ children }: StationLayoutProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const navigate = useNavigate()
   const { disconnect, lastUpdatedAt, profile, refreshLastUpdatedAt } = useAuthSession()
-  const { isShellRefreshPending, refreshShellData } = useStation()
+  const { isShellRefreshPending, refreshShellData, stationStatus } = useStation()
   const { notifications, dismissNotification } = useJournalNotifications()
 
   const navLinkClassName =
@@ -172,6 +173,8 @@ export function StationLayout({ children }: StationLayoutProps) {
           )
         })}
       </div>
+
+      <StationStatusBar status={stationStatus} />
 
       <div className="min-w-0 min-h-0 flex-1 flex flex-col overflow-hidden">{children}</div>
     </section>

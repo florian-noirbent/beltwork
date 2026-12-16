@@ -529,7 +529,7 @@ describe('settleStation', () => {
           remainingUnits: 10_000,
           isDepleted: false,
         },
-        estimatedAsteroidRemainingUnits: null,
+        estimatedAsteroidRemainingUnits: 10_000,
         stationOverCapacity: false,
         launchUnderpowered: false,
       })

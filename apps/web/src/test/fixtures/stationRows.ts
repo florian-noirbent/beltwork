@@ -1,12 +1,13 @@
-import type { BuildableBuilding, StationBuilding } from '@beltwork/contracts'
+import type { BuildableBuilding, StationBuilding, StationStatus } from '@beltwork/contracts'
 import { vi } from 'vitest'
 import { toStationSnapshot } from '../../features/station/snapshotMapping'
 import type { StationPanelContext } from '../../pages/station/panels/types'
-import type { BuildableBuildingRow, BuildingRow } from '../../types/app'
+import type { BuildableBuildingRow, BuildingRow, StationStatusRow } from '../../types/app'
 import {
   buildBuildableBuilding,
   buildStationBuilding,
   buildStationSnapshotResponse,
+  buildStationStatus,
 } from './apiResponses'
 
 /**
@@ -43,7 +44,20 @@ export function buildBuildableBuildingRow(
 }
 
 /**
- * Builds the context the station panels receive, with an empty station and spy actions.
+ * Builds a station status view model.
+ *
+ * @param overrides Fields of the `stationStatusSchema` body that replace the defaults of
+ *   `buildStationStatus` (a station at full speed).
+ * @returns The mapped `StationStatusRow`.
+ */
+export function buildStationStatusRow(overrides: Partial<StationStatus> = {}): StationStatusRow {
+  return toStationSnapshot(buildStationSnapshotResponse({ status: buildStationStatus(overrides) }))
+    .status
+}
+
+/**
+ * Builds the context the station panels receive, with an empty station at full speed and spy
+ * actions.
  *
  * @param overrides Fields that replace the defaults.
  * @returns A complete `StationPanelContext`.
@@ -57,6 +71,7 @@ export function buildStationPanelContext(
     buildableBuildings: [],
     miningRigCapacity: 1,
     activeMiningOperations: [],
+    stationStatus: buildStationStatusRow(),
     uiNowMs: Date.now(),
     isActionPending: false,
     actionError: null,

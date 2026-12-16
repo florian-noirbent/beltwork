@@ -12,7 +12,14 @@ import { ApiRequestError } from '../../api/errors'
 import { apiRoutes } from '@beltwork/contracts'
 
 /** A next level that costs nothing and has no prerequisite, so its upgrade is always allowed. */
-const FREE_NEXT_LEVEL = { level: 2, cost: [], durationSec: 60, unmetPrerequisites: [] }
+const FREE_NEXT_LEVEL = {
+  level: 2,
+  cost: [],
+  durationSec: 60,
+  unmetPrerequisites: [],
+  effects: [],
+  lifeSupportGateLevel: null,
+}
 
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(

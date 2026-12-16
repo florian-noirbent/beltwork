@@ -47,7 +47,7 @@ export type StationCommandPreparation<TTx> = (
 
 /**
  * What started a settle, a label of `beltwork_station_settle_duration_seconds`: `read` for
- * `GET /v1/station` and `GET /v1/wallet`, `command` for a station or mining command, `event` for
+ * `GET /v1/station` and `GET /v1/wallet`, `command` for a station, mining or scan command, `event` for
  * an event handler.
  */
 export type SettleTrigger = 'read' | 'command' | 'event'

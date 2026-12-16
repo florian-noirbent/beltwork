@@ -103,9 +103,17 @@ describe('starter station', () => {
     },
   )
 
-  it.runIf(runDbTests)('lets a new station launch a rig at once', async () => {
+  it.runIf(runDbTests)('lets a new station scan an asteroid and launch a rig at once', async () => {
     const pilot = await startPilot()
     const asteroidId = await insertAsteroidAt(pilot.station)
+
+    // The pre-built core includes the scanner (decision D18), so the station can scan at once.
+    const scan = await pilot.app.inject({
+      method: 'POST',
+      url: `/v1/asteroids/${asteroidId}/scan`,
+      headers: { cookie: pilot.cookie },
+    })
+    expect(scan.statusCode, scan.body).toBe(200)
 
     const response = await pilot.app.inject({
       method: 'POST',

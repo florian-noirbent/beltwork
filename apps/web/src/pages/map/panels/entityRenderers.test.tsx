@@ -11,7 +11,7 @@ describe('entityRenderers', () => {
   })
 
   it('returns unknown label for unscanned asteroid via renderer', () => {
-    const asteroid = { id: 'ast-1', x: 30, y: 40, isScanned: false as const }
+    const asteroid = { id: 'ast-1', x: 30, y: 40, isScanned: false, inScanRange: true as const }
 
     expect(entityRenderers.asteroid.getLabel(asteroid)).toBe('Unknown Asteroid')
     expect(entityRenderers.asteroid.getCoordinates(asteroid)).toEqual({ x: 30, y: 40 })
@@ -25,6 +25,7 @@ describe('entityRenderers', () => {
           x: 1,
           y: 2,
           isScanned: true,
+          inScanRange: true,
           name: 'Icy Rare Body',
         })}
       </div>,
@@ -45,11 +46,18 @@ describe('entityRenderers', () => {
     ).toBeGreaterThan(0)
     expect(station.getHitRadius({ id: 's-1', name: 'Base', x: 0, y: 0 }, 1)).toBeGreaterThan(0)
 
-    expect(asteroid.getIconPath({ id: 'a-1', x: 0, y: 0, isScanned: false })).toContain('asteroids')
-    expect(asteroid.getIconSize({ id: 'a-1', x: 0, y: 0, isScanned: false })).toBeGreaterThan(0)
     expect(
-      asteroid.getSelectionStyle({ id: 'a-1', x: 0, y: 0, isScanned: false }).radiusScale,
+      asteroid.getIconPath({ id: 'a-1', x: 0, y: 0, isScanned: false, inScanRange: true }),
+    ).toContain('asteroids')
+    expect(
+      asteroid.getIconSize({ id: 'a-1', x: 0, y: 0, isScanned: false, inScanRange: true }),
     ).toBeGreaterThan(0)
-    expect(asteroid.getHitRadius({ id: 'a-1', x: 0, y: 0, isScanned: false }, 1)).toBeGreaterThan(0)
+    expect(
+      asteroid.getSelectionStyle({ id: 'a-1', x: 0, y: 0, isScanned: false, inScanRange: true })
+        .radiusScale,
+    ).toBeGreaterThan(0)
+    expect(
+      asteroid.getHitRadius({ id: 'a-1', x: 0, y: 0, isScanned: false, inScanRange: true }, 1),
+    ).toBeGreaterThan(0)
   })
 })

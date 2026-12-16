@@ -391,6 +391,7 @@ export async function readStationSnapshot(
     miningDockRig: services.miningDockRig,
     activeMiningOperations: await readActiveMiningOperations(tx, station, services.miningDockRig),
     nextChangeAt: settled.nextChangeAt,
+    stationRules: services.stationRules,
   })
 }
 

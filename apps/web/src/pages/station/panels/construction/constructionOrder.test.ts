@@ -61,13 +61,14 @@ describe('assessConstructionOrder', () => {
     })
     const prerequisite = { buildingType: 'life_support', level: 1, currentLevel: 0 }
     const assessment = assessConstructionOrder(
-      { ...level, unmetPrerequisites: [prerequisite] },
+      { ...level, unmetPrerequisites: [prerequisite], lifeSupportGateLevel: 2 },
       [],
       [upgrading],
     )
 
     expect(assessment.blockers).toEqual([
       { kind: 'prerequisites_not_met', prerequisites: [prerequisite] },
+      { kind: 'life_support_gate', allowedLevel: 2 },
       { kind: 'queue_busy', runningJob: upgrading },
       {
         kind: 'missing_resources',
@@ -75,6 +76,33 @@ describe('assessConstructionOrder', () => {
       },
     ])
     expect(assessment.canOrder).toBe(false)
+  })
+})
+
+describe('assessConstructionOrder and the life support gate', () => {
+  const level = {
+    cost: [],
+    durationSec: 180,
+    unmetPrerequisites: [],
+  }
+
+  it('blocks a next level that the life support gate refuses, even at level 0 allowed', () => {
+    for (const allowedLevel of [0, 3]) {
+      const assessment = assessConstructionOrder(
+        { ...level, lifeSupportGateLevel: allowedLevel },
+        [],
+        [],
+      )
+      expect(assessment.blockers).toEqual([{ kind: 'life_support_gate', allowedLevel }])
+      expect(assessment.canOrder).toBe(false)
+    }
+  })
+
+  it('allows a level without a gate, and a buildable entry, which has none', () => {
+    expect(assessConstructionOrder({ ...level, lifeSupportGateLevel: null }, [], []).canOrder).toBe(
+      true,
+    )
+    expect(assessConstructionOrder(level, [], []).canOrder).toBe(true)
   })
 })
 
