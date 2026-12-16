@@ -62,7 +62,12 @@ one `api` container. Do not scale it until the limits move to a shared store.
 
 If a platform in front of the host terminates TLS itself (a load balancer that forwards plain
 HTTP), change the site address of the proxy to `:80` (the `BELTWORK_SITE_ADDRESS` of the `proxy`
-service), as the end-to-end stack does, and publish only port 80.
+service), as the end-to-end stack does, and publish only port 80. Caddy then sees the load
+balancer as the client and gives its address to the API, so all players would share one
+rate-limit budget. Name the load balancer's addresses in the global options of the `Caddyfile`
+(`servers { trusted_proxies static <ranges> }`), so that Caddy keeps the `X-Forwarded-For` it
+sends, and add them to `TRUST_PROXY` in `compose.yml` when they are not private addresses. The
+stack is tested without such a platform only.
 
 ## First setup
 
@@ -160,7 +165,9 @@ From this release on, the database holds players' stations, and the default of r
 ## Releasing
 
 A release is a version tag on `master`. Publishing is the owner's decision; the workflow never
-publishes from anything but a tag.
+publishes from anything but a pushed tag of the form `v<major>.<minor>.<patch>` (`v1.2.3`). A tag
+of another shape, such as the pre-release `v1.2.3-rc.1`, does not start it, and it does not check
+that the tagged commit is on `master`: that is step 1 below.
 
 1. Check that CI is green on the commit of `master` to release.
 2. Optionally, run the release workflow as a dry run first: Actions, Release, "Run workflow" on

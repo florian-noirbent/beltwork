@@ -5515,8 +5515,9 @@ this a finished portfolio piece.
   plugin (`apps/web/build/contentSecurityPolicy.ts`) that writes a `<meta>` policy into
   `index.html` from the build's own `VITE_*` values: the page's origin, the API's origin when it is
   another one, and Google Identity Services only with a client id; the nginx header keeps
-  `frame-ancestors`. `.github/workflows/release.yml` builds both images on a `v*.*.*` tag, runs the
-  golden path against the end-to-end stack on those exact images, and only then pushes them to
+  `frame-ancestors`. `.github/workflows/release.yml` builds both images on a
+  `v<major>.<minor>.<patch>` tag (no other shape of tag starts it), runs the golden path against
+  the end-to-end stack on those exact images, and only then pushes them to
   `ghcr.io/<owner>/beltwork-api` and `beltwork-web` (tags `1.2.3`, `1.2`, `sha-<commit>`, no
   `latest`); "Run workflow" and pull requests that change the images or `deploy/` run it as a dry
   run that pushes nothing. The end-to-end stack is now this production stack with the changes of
