@@ -34,7 +34,7 @@ export type OpenStreamRequest = {
   playerId: string
   sink: StreamSink
   /**
-   * Authenticates the stream's session again, at every heartbeat. `false`, or a failure, closes
+   * Checks the stream's session again, at every heartbeat. `false`, or a failure, closes
    * the stream: a session that ended (logout, expiry, a new sign-in) keeps no stream open.
    */
   isAuthorized: () => Promise<boolean>
@@ -88,7 +88,7 @@ class OpenStream {
     this.sink.end()
   }
 
-  /** Sends a heartbeat comment, then authenticates the session again. */
+  /** Sends a heartbeat comment, then checks the session again. */
   private async beat(): Promise<void> {
     this.send(formatStreamComment('heartbeat'))
     // A check still running from the last heartbeat (a slow database) is not doubled.
@@ -117,7 +117,7 @@ class OpenStream {
  * `PgLiveUpdateListener`) announces.
  *
  * - A stream starts with the `retry:` field (`STREAM_RETRY_MS`). Every `heartbeatMs` it sends a
- *   comment and authenticates its session again (`isAuthorized`); a stream whose session ended is
+ *   comment and checks its session again (`isAuthorized`); a stream whose session ended is
  *   closed.
  * - A `journal` update is sent as the `journal` event to the streams of its player only.
  * - A `hub_prices` update is sent as one `hub_prices` event to every stream: the first at once,

@@ -1,17 +1,19 @@
 import { apiRoutes } from '@beltwork/contracts'
-import { sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createLiveUpdateStreams } from '../app-services.js'
 import { env } from '../config.js'
 import { db } from '../db/client.js'
+import { playerConnectionDays, players } from '../db/schema.js'
 import { securityHeaders } from '../http/security.js'
 import { STREAM_RETRY_MS } from '../http/live-update-streams.js'
 import { LIVE_UPDATE_CHANNEL } from '../infra/live-update-channel.js'
 import { openTestEventStream, type TestEventStream } from '../test/eventStream.js'
 import { bootstrapTestHubs, testHubsConfig } from '../test/hubFixtures.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
+import { createTestClock, type TestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { createTestLogger } from '../test/testLogger.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
@@ -41,12 +43,15 @@ const openStreams: TestEventStream[] = []
 /**
  * A listening server with the hubs bootstrapped, whose streams beat every 50 milliseconds, merge
  * hub price changes over 20 milliseconds and allow two streams per player.
+ *
+ * @param clock The clock of the server, for a test that moves time.
  */
-async function startWorld(): Promise<World> {
+async function startWorld(clock: TestClock = createTestClock()): Promise<World> {
   await clearTestDatabase()
   await bootstrapTestHubs(testHubsConfig)
   const { app, services } = buildTestServerWithServices({
     checkReadiness: () => Promise.resolve(),
+    clock,
     liveUpdateStreams: createLiveUpdateStreams(
       {
         ...env,
@@ -199,6 +204,57 @@ describe.runIf(runDbTests)('stream routes', () => {
     await vi.waitFor(() => expect(stream.ended()).toBe(true))
     expect(world!.services.liveUpdateStreams.size).toBe(0)
     expect((await open(trader.cookie)).response.status).toBe(401)
+  })
+
+  it('records no connection of the player at a heartbeat: an open stream alone is an absence', async () => {
+    // Ten minutes before the end of a UTC day.
+    const openedAt = new Date('2026-03-11T23:50:00.000Z')
+    const clock = createTestClock(openedAt)
+    await startWorld(clock)
+    const trader = await joinTrader(world!.app)
+    const stream = await open(trader.cookie)
+    const readPlayer = async () => {
+      const [row] = await db
+        .select({ lastSeenAt: players.lastSeenAt, awaySince: players.awaySince })
+        .from(players)
+        .where(eq(players.id, trader.playerId))
+      return row
+    }
+    const readSessionLastSeen = async () => {
+      const result = await db.execute<{ last_seen_at: string }>(
+        sql`select last_seen_at from sessions where player_id = ${trader.playerId}`,
+      )
+      return result.rows.map((row) => new Date(row.last_seen_at))
+    }
+    const readDays = async () => {
+      const rows = await db
+        .select({ day: playerConnectionDays.day })
+        .from(playerConnectionDays)
+        .where(eq(playerConnectionDays.playerId, trader.playerId))
+      return rows.map(({ day }) => day)
+    }
+    const heartbeats = () => stream.messages.filter((message) => message === ': heartbeat').length
+
+    // The browser sends nothing for an hour, past midnight: only the heartbeats check the session.
+    clock.advance(60 * 60_000)
+    const before = heartbeats()
+    await vi.waitFor(() => expect(heartbeats()).toBeGreaterThanOrEqual(before + 3))
+
+    expect(stream.ended()).toBe(false)
+    expect(await readPlayer()).toEqual({ lastSeenAt: openedAt, awaySince: null })
+    expect(await readSessionLastSeen()).toEqual([openedAt])
+    expect(await readDays()).toEqual(['2026-03-11'])
+
+    // The next request of the browser is the connection: a new day (D32), after an absence (P8-02).
+    expect(env.AWAY_SUMMARY_MIN_ABSENCE_SECONDS).toBeLessThan(60 * 60)
+    const station = await world!.app.inject({
+      method: 'GET',
+      url: apiRoutes.station.getStation.path,
+      headers: { cookie: trader.cookie },
+    })
+    expect(station.statusCode).toBe(200)
+    expect(await readPlayer()).toEqual({ lastSeenAt: clock.now(), awaySince: openedAt })
+    expect((await readDays()).sort()).toEqual(['2026-03-11', '2026-03-12'])
   })
 
   it('ends every stream when the LISTEN connection is lost, and a stream opened again gets the events', async () => {

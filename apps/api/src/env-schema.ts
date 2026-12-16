@@ -172,8 +172,9 @@ const envSchema = z
     STREAM_MAX_TOTAL: z.coerce.number().int().positive().default(1000),
     /**
      * Milliseconds between two heartbeats of an open live update stream. Each heartbeat sends a
-     * comment line, which keeps proxies from closing an idle connection, and authenticates the
-     * stream's session again: a stream whose session ended is closed.
+     * comment line, which keeps proxies from closing an idle connection, and checks the stream's
+     * session again, without recording a connection of the player: a stream whose session ended is
+     * closed.
      */
     STREAM_HEARTBEAT_MS: z.coerce.number().int().positive().default(25_000),
     /**
