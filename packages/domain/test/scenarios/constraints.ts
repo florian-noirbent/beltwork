@@ -295,7 +295,7 @@ export function withRunningJobs(
   for (const buildingType of Object.keys(jobs)) {
     const job = running.buildings.find((candidate) => candidate.buildingType === buildingType)?.job
     if (job?.status !== 'running') {
-      throw new Error(`the job of ${buildingType} does not run: ${job?.blockedReason ?? 'no job'}`)
+      throw new Error(`the job of ${buildingType} does not run: ${job?.status ?? 'no job'}`)
     }
   }
   return running
