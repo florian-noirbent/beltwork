@@ -6,6 +6,7 @@ import {
   type RouteSuccessResponse,
 } from '@beltwork/contracts'
 import type { z } from 'zod'
+import { resolveApiBaseUrl } from './apiUrl'
 import { ApiContractError, ApiRequestError } from './errors'
 
 /**
@@ -84,12 +85,13 @@ type RouteCallArguments<Route extends RouteContract> =
     : [inputs: RouteCallInputs<Route>]
 
 /**
- * Base URL of the API, from `VITE_API_URL` at build time.
+ * Base URL of the API, from `VITE_API_URL` at build time (`resolveApiBaseUrl`).
  *
- * @returns The configured URL, or the local API when it is not set.
+ * @returns The configured URL, the local API when it is not set, or an empty string when the API
+ *   is on the web app's own origin.
  */
 export function apiBaseUrl(): string {
-  return import.meta.env.VITE_API_URL ?? 'http://localhost:3000'
+  return resolveApiBaseUrl(import.meta.env.VITE_API_URL)
 }
 
 /**

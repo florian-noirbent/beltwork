@@ -3,7 +3,8 @@ import { webUrl } from './support/environment'
 
 /**
  * Playwright configuration of the end-to-end suite (roadmap item `P8-04`). The suite runs against a
- * stack that is already up: `npm run e2e:stack` starts the `e2e` profile of `docker-compose.yml`.
+ * stack that is already up: `npm run e2e:stack` starts the production stack of `deploy/compose.yml`
+ * with the changes of `deploy/compose.e2e.yml` (roadmap item `P8-07`).
  *
  * One worker and no retry: the tests share one world and one API clock, which every advance moves
  * for all of them, and a test that only passes on a second try is a failure to fix, not to hide.

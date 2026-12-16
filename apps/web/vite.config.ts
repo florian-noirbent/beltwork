@@ -2,6 +2,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defaultClientConditions } from 'vite'
 import { defineConfig } from 'vitest/config'
+import { contentSecurityPolicyPlugin } from './build/contentSecurityPolicy'
 
 /**
  * Workspace packages (`@beltwork/contracts`) export their TypeScript sources under the
@@ -15,10 +16,11 @@ const conditions = ['@beltwork/source', ...defaultClientConditions]
 
 // https://vite.dev/config/
 /**
- * Web build, dev-server, and test configuration.
+ * Web build, dev-server, and test configuration. The production build writes its
+ * Content-Security-Policy into `index.html` (`build/contentSecurityPolicy.ts`).
  */
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), contentSecurityPolicyPlugin()],
   resolve: {
     conditions,
   },

@@ -191,7 +191,7 @@ station, and at the Trade Dock gate the week's contracts with their "Deliver" li
 - Database: PostgreSQL, with Drizzle ORM and Drizzle migrations.
 - Validation: Zod, for the game config, the environment and every HTTP request and response.
 - Tests: Vitest (with Testing Library in the web client), and Playwright for the end-to-end
-  golden path in `e2e/`, against the `e2e` profile of `docker-compose.yml` (`P8-04`).
+  golden path in `e2e/`, against the production stack of `deploy/` (`P8-04`, `P8-07`).
 - Node.js 26, pinned in `.nvmrc`.
 
 ## Module Boundaries
@@ -239,6 +239,9 @@ import rules are in section 3.1 of the roadmap.
   week) in the idempotent world bootstrap
   (`npm run world:bootstrap`, `apps/api/src/services/world-bootstrap.service.ts`), not in routes
   or migrations.
+- Every migration preserves player data and keeps the previous release working: no wipe, no
+  `db:reset`, existing rows converted and new concepts backfilled (`docs/deployment.md`,
+  "Migrations preserve player data").
 - Section 3 of the roadmap lists the standards every pull request follows. `npm run check` must
   pass, and the API tests must pass against PostgreSQL (root `README.md`, "Test database").
 
@@ -255,6 +258,7 @@ pull request:
 - `docs/route.md`: every HTTP route.
 - `docs/security.md`: the threats, the controls that answer them and the known risks.
 - `docs/database.md`: every table and index.
+- `docs/deployment.md`: the production stack, releases, rollback and backups.
 - `docs/style-guide.md`: lint and formatting rules.
 - `gameconfig/README.md`: the game config files.
 - `apps/web/README.md`: the web client workspace.

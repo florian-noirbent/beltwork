@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { formatCredits } from '../../apps/web/src/features/wallet/creditsFormat'
+import { recordContentSecurityPolicyViolations } from '../support/contentSecurityPolicy'
 import { GameApi, type ClockStepping } from '../support/gameApi'
 import { MapScreen } from '../support/mapScreen'
 import {
@@ -53,15 +54,22 @@ const MAX_RIG_TRIPS = 6
  * freighter to a hub and sees the credits. It plays through the web app as a player would, with
  * the API clock moved forward instead of waiting, and reads the API only to decide what to do
  * next. It follows the guided first session (`P8-01`) up to the sale, so the objectives the path
- * completes must show as done.
+ * completes must show as done. It runs under the Content-Security-Policy of the web build
+ * (`P8-07`), which must refuse nothing the app does on the way.
  */
 test('a new player mines, refines, sells at a hub and sees the credits', async ({ page }) => {
   const api = new GameApi(page.request)
   const stationScreen = new StationScreen(page)
   const mapScreen = new MapScreen(page)
+  const policyViolations = recordContentSecurityPolicyViolations(page)
 
   await test.step('start as a guest', async () => {
     await page.goto('/')
+    // The build's policy (apps/web/build/contentSecurityPolicy.ts) applies to every page.
+    await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveAttribute(
+      'content',
+      /^default-src 'self'; /,
+    )
     await page.getByRole('button', { name: 'Start now' }).click()
     await expect(page).toHaveURL(/\/station$/)
   })
@@ -211,5 +219,9 @@ test('a new player mines, refines, sells at a hub and sees the credits', async (
         list.getByRole('listitem').filter({ hasText: objective?.title ?? id }),
       ).toContainText('(done)')
     }
+  })
+
+  await test.step('see that the Content-Security-Policy refused nothing on the way', () => {
+    expect(policyViolations).toEqual([])
   })
 })

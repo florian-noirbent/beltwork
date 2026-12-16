@@ -72,7 +72,8 @@ The reasons behind the main design choices are recorded as Architecture Decision
 
 Docker Compose runs them as six services (section 4.9): `postgres`, the one-shot `migrate` and
 `bootstrap` commands of the API image, `api`, `worker` (the same image), and `web`, the static
-build served by nginx.
+build served by nginx. The production stack (`deploy/compose.yml`, `docs/deployment.md`) adds a
+seventh, `proxy`, which terminates TLS and serves the web app and the API on one origin.
 
 ## 3. Frontend Architecture
 
@@ -863,11 +864,15 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
    network.
 5. `web` is independent: it only serves files.
 
-The `e2e` profile repeats this chain for the end-to-end tests (roadmap item P8-04), as its own
-Compose project (`beltwork-e2e`): `e2e-postgres` (in memory, so always empty when it starts),
-`e2e-migrate`, `e2e-bootstrap`, then `e2e-api` with the test clock and the domain event agent in
-its process and no worker (section 4.10), and `e2e-web` built against it. README, "Docker", lists
-its ports and commands.
+The production stack, `deploy/compose.yml` (roadmap item P8-07, `docs/deployment.md`), runs the
+same chain on the images of a release, without published ports except those of `proxy`: Caddy,
+which obtains the TLS certificate, routes `/v1/*` to `api` and everything else to `web`, and so
+serves both on one origin. `migrate` and `bootstrap` run on every release. The end-to-end tests
+(roadmap item P8-04) run that stack, built from the checkout, with the changes of
+`deploy/compose.e2e.yml`, as their own Compose project (`beltwork-e2e`): the database in memory,
+so always empty when it starts, `api` with the test clock and the domain event agent in its
+process and no worker (section 4.10), and the proxy in plain HTTP on port 5174. README,
+"End-to-end stack", lists its commands.
 
 The four API services share one image (`apps/api/Dockerfile`, runs as the `node` user, contains
 `gameconfig/`, `apps/api/drizzle` and the run-time dependencies only, installed by a separate
@@ -898,16 +903,24 @@ unprivileged user on port 8080 (`apps/web/nginx.conf`, published on 5173):
   stay in subfolders of `assets/` (see the comment in `nginx.conf`).
 - Configuration: Vite compiles `VITE_API_URL` and `VITE_GOOGLE_CLIENT_ID` into the bundle, so they
   are build arguments of the image (Compose passes them from the shell or the root `.env`), not
-  run-time variables. Changing the API URL means rebuilding the web image.
+  run-time variables. Changing the API URL means rebuilding the web image. An empty
+  `VITE_API_URL` makes the app call the API on its own origin (`src/api/apiUrl.ts`): the release
+  images are built that way, so one image serves any domain behind the production proxy.
 - Security headers (`apps/web/security-headers.conf`, which every location of `nginx.conf`
   includes, because an `add_header` in a location replaces those of the server block):
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: strict-origin-when-cross-origin`, a `Permissions-Policy` that turns off the
-  camera, microphone, geolocation and payment, and a `Content-Security-Policy` limited to
-  `frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'`. It does not
-  restrict scripts, styles or connections yet: the app loads Google Identity Services and calls
-  the API on the origin of `VITE_API_URL`, a build argument, so that policy is left to the
-  deployment (roadmap item P8-07, [`docs/security.md`](security.md)).
+  camera, microphone, geolocation and payment, and a `Content-Security-Policy` header of
+  `frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'`.
+- Content-Security-Policy of the build (roadmap item P8-07, [`docs/security.md`](security.md)):
+  the Vite plugin of `apps/web/build/contentSecurityPolicy.ts` writes a
+  `<meta http-equiv="Content-Security-Policy">` as the first element of the `<head>` of
+  `index.html`, on `vite build` only. It is derived from the same `VITE_*` values the bundle is
+  compiled with: scripts, styles, images, fonts and connections from the page's own origin, plus
+  the origin of `VITE_API_URL` when it is another one, and the sources of Google Identity Services
+  only when `VITE_GOOGLE_CLIENT_ID` is set; no inline script or style, no worker, and no frame
+  but Google's. A browser enforces both policies, the header's and the build's. `frame-ancestors`
+  stays in the header, because browsers ignore it in a `<meta>` element.
 
 ### 4.10 Time and Deferred Events
 

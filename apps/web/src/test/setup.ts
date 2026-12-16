@@ -2,8 +2,8 @@
  * Shared Vitest setup for web tests.
  *
  * Registers DOM-specific matchers and enforces per-test isolation: every test starts with fresh
- * browser stubs, and everything a test installs (spies, fake timers, stubbed globals, mounted
- * React trees) is torn down after it, so no state leaks into the next test or file.
+ * browser stubs, and everything a test installs (spies, fake timers, stubbed globals and environment
+ * variables, mounted React trees) is torn down after it, so no state leaks into the next test or file.
  */
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
@@ -34,4 +34,5 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.clearAllMocks()
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
