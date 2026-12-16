@@ -1,6 +1,12 @@
 import { resolve } from 'node:path'
 import { GameConfigError } from '../issues.js'
+import type { GameCatalog } from '../catalog.js'
 import { defaultGameConfigDir, loadGameCatalog } from '../loader.js'
+
+/** How many templates the issuing hubs of `contracts.json` list together. */
+function contractTemplateCount(catalog: GameCatalog): number {
+  return catalog.config.contracts.issuers.reduce((sum, issuer) => sum + issuer.templates.length, 0)
+}
 
 /**
  * `npm run config:validate [-- <dir>]`: validates the game config and exits non-zero on error.
@@ -22,6 +28,7 @@ async function main(): Promise<void> {
       `${catalog.blueprintsById.size} blueprints`,
       `${catalog.asteroidTemplatesById.size} asteroid templates`,
       `${catalog.hubsById.size} hubs`,
+      `${contractTemplateCount(catalog)} contract templates`,
     ].join(', ')
     process.stdout.write(`Game config is valid (${dir}): ${counts}.\n`)
   } catch (error) {
