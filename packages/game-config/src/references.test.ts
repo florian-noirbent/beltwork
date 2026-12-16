@@ -127,6 +127,7 @@ describe(startupBuildingPrerequisitesMet.name, () => {
       ),
     ).toEqual([
       'new-station.json at startup_buildings[0].building_id: refinery requires life_support:1, which the startup buildings do not meet',
+      'new-station.json at startup_buildings[0].building_id: refinery requires radiators:1, which the startup buildings do not meet',
     ])
   })
 
@@ -1165,7 +1166,7 @@ describe(contractResourcesExist.name, () => {
 
 describe(contractSeedPricesInRange.name, () => {
   it('accepts a seed at either end of the price range', () => {
-    for (const seed of [1_500, 6_000]) {
+    for (const seed of [4_500, 18_000]) {
       expect(
         issuesAfter(contractSeedPricesInRange, (config) =>
           setAt(config, templatePath(0, 'seed_price_credits'), seed),
@@ -1177,12 +1178,12 @@ describe(contractSeedPricesInRange.name, () => {
   it('reports a seed just outside the price range', () => {
     expect(
       issuesAfter(contractSeedPricesInRange, (config) => {
-        setAt(config, templatePath(0, 'seed_price_credits'), 1_499)
-        setAt(config, templatePath(1, 'seed_price_credits'), 4_801)
+        setAt(config, templatePath(0, 'seed_price_credits'), 4_499)
+        setAt(config, templatePath(1, 'seed_price_credits'), 14_401)
       }),
     ).toEqual([
-      'contracts.json at issuers[0].templates[0].seed_price_credits: 1499 is outside the price range of "station_parts", 1500 to 6000 credits (reference value 3000)',
-      'contracts.json at issuers[1].templates[0].seed_price_credits: 4801 is outside the price range of "rig_kits", 1200 to 4800 credits (reference value 2400)',
+      'contracts.json at issuers[0].templates[0].seed_price_credits: 4499 is outside the price range of "station_parts", 4500 to 18000 credits (reference value 9000)',
+      'contracts.json at issuers[1].templates[0].seed_price_credits: 14401 is outside the price range of "rig_kits", 3600 to 14400 credits (reference value 7200)',
     ])
   })
 
@@ -1197,8 +1198,8 @@ describe(contractSeedPricesInRange.name, () => {
         setAt(config, ['contracts', 'min_price_permille'], 1_001),
       ),
     ).toEqual([
-      'contracts.json at issuers[0].templates[0].seed_price_credits: 3000 is outside the price range of "station_parts", 3003 to 6000 credits (reference value 3000)',
-      'contracts.json at issuers[1].templates[0].seed_price_credits: 2400 is outside the price range of "rig_kits", 2403 to 4800 credits (reference value 2400)',
+      'contracts.json at issuers[0].templates[0].seed_price_credits: 9000 is outside the price range of "station_parts", 9009 to 18000 credits (reference value 9000)',
+      'contracts.json at issuers[1].templates[0].seed_price_credits: 7200 is outside the price range of "rig_kits", 7208 to 14400 credits (reference value 7200)',
     ])
   })
 
@@ -1210,8 +1211,8 @@ describe(contractSeedPricesInRange.name, () => {
         setAt(config, ['resources', 'resources', 8, 'base_value_credits'], 2_500)
       }),
     ).toEqual([
-      // 3,000 credits: from ceil(3) to floor(3), so 3 credits is the whole range and 3,000 is out.
-      'contracts.json at issuers[0].templates[0].seed_price_credits: 3000 is outside the price range of "station_parts", 3 to 3 credits (reference value 3000)',
+      // 9,000 credits: from ceil(9) to floor(9), so 9 credits is the whole range and 9,000 is out.
+      'contracts.json at issuers[0].templates[0].seed_price_credits: 9000 is outside the price range of "station_parts", 9 to 9 credits (reference value 9000)',
       'contracts.json at issuers[1].templates[0].resource_id: the price range of "rig_kits" holds no whole number of credits (reference value 2500, from 3 to 2)',
     ])
   })
@@ -1227,10 +1228,10 @@ describe(contractSeedPricesInRange.name, () => {
 
 describe(contractBudgetsFillTargetBand.name, () => {
   it('accepts a budget that buys exactly 7 units at the highest price with the first values', () => {
-    // station_parts: p_max = 6,000 credits, ceil(1000 / 150) = 7 units.
+    // station_parts: p_max = 18,000 credits, ceil(1000 / 150) = 7 units.
     expect(
       issuesAfter(contractBudgetsFillTargetBand, (config) =>
-        setAt(config, templatePath(0, 'base_budget_credits'), 42_000),
+        setAt(config, templatePath(0, 'base_budget_credits'), 126_000),
       ),
     ).toEqual([])
   })
@@ -1238,31 +1239,31 @@ describe(contractBudgetsFillTargetBand.name, () => {
   it('reports a budget one credit short', () => {
     expect(
       issuesAfter(contractBudgetsFillTargetBand, (config) =>
-        setAt(config, templatePath(0, 'base_budget_credits'), 41_999),
+        setAt(config, templatePath(0, 'base_budget_credits'), 125_999),
       ),
     ).toEqual([
-      'contracts.json at issuers[0].templates[0].base_budget_credits: the smallest budget, 41999 credits (base_budget_credits times min_daily_active_players 1), buys fewer than 7 units at the highest price of "station_parts", 6000 credits: it needs at least 42000',
+      'contracts.json at issuers[0].templates[0].base_budget_credits: the smallest budget, 125999 credits (base_budget_credits times min_daily_active_players 1), buys fewer than 7 units at the highest price of "station_parts", 18000 credits: it needs at least 126000',
     ])
   })
 
   it('counts the floor of daily active players', () => {
     expect(
       issuesAfter(contractBudgetsFillTargetBand, (config) => {
-        setAt(config, templatePath(1, 'base_budget_credits'), 16_800)
+        setAt(config, templatePath(1, 'base_budget_credits'), 50_400)
         setAt(config, ['contracts', 'min_daily_active_players'], 2)
       }),
     ).toEqual([])
   })
 
   it('asks for more units when the target band narrows', () => {
-    // A target of 900 needs 10 units: 10 * 4,800 credits for rig_kits.
+    // A target of 900 needs 10 units: 10 * 14,400 credits for rig_kits.
     expect(
       issuesAfter(contractBudgetsFillTargetBand, (config) => {
-        setAt(config, templatePath(1, 'base_budget_credits'), 47_999)
+        setAt(config, templatePath(1, 'base_budget_credits'), 143_999)
         setAt(config, ['contracts', 'target_fill_permille'], 900)
       }),
     ).toEqual([
-      'contracts.json at issuers[1].templates[0].base_budget_credits: the smallest budget, 47999 credits (base_budget_credits times min_daily_active_players 1), buys fewer than 10 units at the highest price of "rig_kits", 4800 credits: it needs at least 48000',
+      'contracts.json at issuers[1].templates[0].base_budget_credits: the smallest budget, 143999 credits (base_budget_credits times min_daily_active_players 1), buys fewer than 10 units at the highest price of "rig_kits", 14400 credits: it needs at least 144000',
     ])
   })
 })

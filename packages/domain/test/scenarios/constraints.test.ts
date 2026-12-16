@@ -24,7 +24,9 @@ import { scenarioRules } from './first-hour.js'
  * the values that meet them are working values that the balancing pass (`P7-12`) owns and may
  * change together; a config change that breaks a target is fixed in the same pull request (roadmap
  * section 3.2). Each target also has a test that a config which misses it fails, so that the check
- * is known to bite.
+ * is known to bite. The balancing pass kept the storage, power and heat targets and moved the two
+ * water targets: the station burns at most a twentieth of what a rig brings home, and one rig load
+ * lasts a night of eight hours instead of three hours.
  */
 
 /** Storage at level 1 holds between 8 and 15 full rig loads of the sensible asteroid. */
@@ -33,9 +35,13 @@ const STORAGE_RIG_LOADS = { min: 8, max: 15 }
  * The water that the reactor and life support burn in an hour is at most this share of the water
  * that one rig brings home in an hour of continuous mining.
  */
-const MAX_BURN_SHARE_OF_RIG_WATER = 0.1
-/** One full rig load keeps the reactor and life support supplied for at least this many hours. */
-const MIN_HOURS_PER_RIG_LOAD = 3
+const MAX_BURN_SHARE_OF_RIG_WATER = 0.05
+/**
+ * One full rig load keeps the reactor and life support supplied for at least this many hours: a
+ * night, so that a player who sends a rig before leaving finds the station supplied the next
+ * morning.
+ */
+const MIN_HOURS_PER_RIG_LOAD = 8
 /** The level of the radiators at which the station of two factories runs at full speed again. */
 const TWO_FACTORY_RADIATOR_LEVEL = 3
 
@@ -230,28 +236,24 @@ describe('constraint scenarios: power and heat', () => {
 })
 
 describe('constraint scenarios: water', () => {
-  it('burns at most a tenth of the water that one rig brings home while it mines', () => {
-    // 28.8 water an hour against about 393: one 90-water load every 13.7 minutes.
-    expect(stationWaterBurnPerHour()).toBeCloseTo(28.8, 6)
+  it('burns at most a twentieth of the water that one rig brings home while it mines', () => {
+    // 10.8 water an hour against about 393: one 90-water load every 13.7 minutes.
+    expect(stationWaterBurnPerHour()).toBeCloseTo(10.8, 6)
     expect(stationWaterBurnPerHour()).toBeLessThanOrEqual(
       MAX_BURN_SHARE_OF_RIG_WATER * rigWaterPerHour(),
     )
   })
 
-  it('keeps the reactor and life support supplied for three hours with one rig load', () => {
+  it('keeps the reactor and life support supplied for a night of eight hours with one rig load', () => {
     expect(waterPerLoad()).toBe(90)
     expect(waterPerLoad() / stationWaterBurnPerHour()).toBeGreaterThanOrEqual(
       MIN_HOURS_PER_RIG_LOAD,
     )
   })
 
-  it('misses both targets with the burn rates of before the constraint pass', () => {
-    // 0.05 water per second in the reactor and 0.03 in life support, 288 water an hour.
+  /** A copy of the repository's config with other water burn rates, in units per second. */
+  function withBurnRates(rates: Readonly<Record<string, number>>): GameConfig {
     const changed = configCopy()
-    const rates = {
-      fusion_reactor: 0.05,
-      life_support: 0.03,
-    }
     for (const [buildingId, rate] of Object.entries(rates)) {
       const rules = buildingOf(changed, buildingId).operational_rules
       if (!rules?.consumes_per_sec) {
@@ -259,6 +261,22 @@ describe('constraint scenarios: water', () => {
       }
       rules.consumes_per_sec = { water: rate }
     }
+    return changed
+  }
+
+  it('misses the night with the burn rates of the constraint pass: one load lasted three hours', () => {
+    // 0.005 water per second in the reactor and 0.003 in life support, 28.8 water an hour.
+    const changed = withBurnRates({ fusion_reactor: 0.005, life_support: 0.003 })
+
+    expect(stationWaterBurnPerHour(changed)).toBeCloseTo(28.8, 6)
+    expect(waterPerLoad(changed) / stationWaterBurnPerHour(changed)).toBeLessThan(
+      MIN_HOURS_PER_RIG_LOAD,
+    )
+  })
+
+  it('misses both targets with the burn rates of before the constraint pass', () => {
+    // 0.05 water per second in the reactor and 0.03 in life support, 288 water an hour.
+    const changed = withBurnRates({ fusion_reactor: 0.05, life_support: 0.03 })
 
     expect(stationWaterBurnPerHour(changed)).toBeCloseTo(288, 6)
     expect(stationWaterBurnPerHour(changed)).toBeGreaterThan(

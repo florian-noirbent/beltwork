@@ -122,7 +122,9 @@ describe('factory rules on the repository config', () => {
     // radiators, so a floor of 1 keeps its cycles at full speed (ADR-0007, section 7).
     const fullSpeed: StationRules = { ...rules, efficiencyFloorPermille: 1000 }
     const started = runStartPass(placed, fullSpeed).state
-    const blockedAt = Date.parse('2027-01-04T10:03:11.328Z')
+    // Metal Plating lasts 120 seconds since the balancing pass (P7-12), twice the record's 60: a
+    // cycle at level 3 lasts ceil(120 000 / 1.2544) = 95 664 ms, and the fourth ends 382 656 ms in.
+    const blockedAt = Date.parse('2027-01-04T10:06:22.656Z')
 
     const { state } = simulateStation(started, start, blockedAt, fullSpeed)
 

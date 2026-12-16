@@ -227,8 +227,9 @@ describe.runIf(runDbTests)('mining with the haul fixed at launch', () => {
     expect(second.json()).toEqual({ error: 'operation_not_recallable' })
 
     // The completion event the recall cut short is dropped, and the rig brings its units home.
+    // Two days later the reactor has also burned its water, so no wake waits for that instant.
     const creditedBefore = (await stationOutcome(station.id)).inventory
-    clock.set(new Date(clock.now().getTime() + 86_400_000))
+    clock.set(new Date(clock.now().getTime() + 2 * 86_400_000))
     await processDueDomainEventsOnce(services)
     await processDueDomainEventsOnce(services)
     const outcome = await stationOutcome(station.id)

@@ -198,9 +198,9 @@ describe('storage capacity on a mining launch', () => {
       expect(operation?.quantity).toBe(300)
 
       const after = await inventoryOf(app, pilot)
-      // The reactor burns 0.005 water per second over the 1 260 seconds of the trip, 6.3 units.
-      // The unit that has started to burn has left the inventory (ADR-0007, section 6), so 7.
-      const burned = new Map([['water', 7]])
+      // The reactor burns 0.002 water per second over the 1 260 seconds of the trip, 2.52 units.
+      // The unit that has started to burn has left the inventory (ADR-0007, section 6), so 3.
+      const burned = new Map([['water', 3]])
       for (const [resourceKey, units] of cargo) {
         expect(after.get(resourceKey), resourceKey).toBe(
           (before.get(resourceKey) ?? 0) + units - (burned.get(resourceKey) ?? 0),

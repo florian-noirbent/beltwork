@@ -177,10 +177,10 @@ describe('starter station', () => {
 
       // The snapshot of the first read, at the creation instant, names the dry instant as its next
       // change. The burn is quiet (roadmap item P3-08): nothing outside the station sees the
-      // reactor run dry and it writes no journal entry, so the station has no wake row.
-      expect(pilot.station.next_change_at).toBe(
-        new Date(TEST_CLOCK_START.getTime() + (startingWater / waterPerSec) * 1000).toISOString(),
-      )
+      // reactor run dry and it writes no journal entry. The instant lies beyond the wake
+      // look-ahead (`wakeWindowEnd`), so the station's wake row waits for it.
+      const dryAt = new Date(TEST_CLOCK_START.getTime() + (startingWater / waterPerSec) * 1000)
+      expect(pilot.station.next_change_at).toBe(dryAt.toISOString())
       const wakes = await db
         .select({ dueAt: domainEvents.dueAt })
         .from(domainEvents)
@@ -190,12 +190,13 @@ describe('starter station', () => {
             eq(domainEvents.eventType, STATION_WAKE_EVENT_TYPE),
           ),
         )
-      expect(wakes).toEqual([])
+      expect(wakes).toEqual([{ dueAt: dryAt }])
 
       pilot.clock.advance(10 * 60_000)
 
+      // The unit that has started to burn has left the inventory (ADR-0007, section 6).
       expect(waterOf(await readStation(pilot.app, pilot.cookie))).toBe(
-        startingWater - waterPerSec * 600,
+        startingWater - Math.ceil(waterPerSec * 600),
       )
     },
   )

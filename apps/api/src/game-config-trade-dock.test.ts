@@ -54,12 +54,13 @@ describe('Trade Dock and building costs on the repository config', () => {
     ).not.toContain(rules.buildingType)
   })
 
-  it('gives the freighters and the commission of the first iteration at each level', () => {
-    expect(rules.minCommissionRate).toBe(0)
+  it('gives the freighters and the commission of the balancing pass (P7-12) at each level', () => {
+    // The floor is three percent, and the dock's own rate reaches it at its highest level.
+    expect(rules.minCommissionRate).toBe(0.03)
     expect(dockLevels().map((level) => maxActiveFreighters(rules, level))).toEqual([
       1, 1, 2, 2, 3, 3, 4, 4, 5, 5,
     ])
-    const expected = [0.06, 0.056, 0.052, 0.048, 0.044, 0.04, 0.036, 0.032, 0.028, 0.024]
+    const expected = [0.075, 0.07, 0.065, 0.06, 0.055, 0.05, 0.045, 0.04, 0.035, 0.03]
     dockLevels().forEach((level, index) => {
       expect(saleCommissionRate(rules, level), `level ${level}`).toBeCloseTo(
         expected[index] ?? Number.NaN,

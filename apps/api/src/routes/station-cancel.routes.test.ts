@@ -23,9 +23,9 @@ const LIFE_SUPPORT_LEVEL_1 = {
 }
 /**
  * Level 2 of storage: 50 * 1.55 = 77.5 metals and 25 * 1.55 = 38.75 carbon materials, rounded up,
- * and 120 * 1.4 = 168 seconds.
+ * and 120 * 1.7 = 204 seconds.
  */
-const STORAGE_LEVEL_2 = { cost: { metals: 78, carbon_materials: 39 }, durationMs: 168_000 }
+const STORAGE_LEVEL_2 = { cost: { metals: 78, carbon_materials: 39 }, durationMs: 204_000 }
 /** What every test station holds: enough for any job of these tests, and no more. */
 const HELD = { carbon_materials: 100, conductors: 100, metals: 200, water: 200 }
 
@@ -155,7 +155,7 @@ describe('PATCH /v1/station/buildings/:buildingId with { "action": "cancel" }', 
   )
 
   it.runIf(runDbTests)(
-    'ends a running upgrade at its level, refunds its cost and deletes its wake row',
+    'ends a running upgrade at its level, refunds its cost and moves the wake row back',
     async () => {
       await clearTestDatabase()
       const pilot = await startPilot()
@@ -164,12 +164,13 @@ describe('PATCH /v1/station/buildings/:buildingId with { "action": "cancel" }', 
       const idle = await snapshot(pilot)
       const before = inventoryOf(idle)
       // The reactor burns water, so the station changes next when it runs dry. The burn is quiet
-      // (roadmap item P3-08): the station has no wake row for it.
+      // (roadmap item P3-08), but the instant lies beyond the wake look-ahead (`wakeWindowEnd`),
+      // so the station's wake row waits for it.
       const dryAt = idle.next_change_at
       if (dryAt === null) {
         throw new Error('expected the dry instant of the reactor as the next change')
       }
-      expect(await wakeDueAt(pilot.stationId)).toEqual([])
+      expect(await wakeDueAt(pilot.stationId)).toEqual([new Date(dryAt)])
       const finishAt = new Date(T0 + STORAGE_LEVEL_2.durationMs)
       expect(Date.parse(dryAt)).toBeGreaterThan(finishAt.getTime())
 
@@ -198,7 +199,7 @@ describe('PATCH /v1/station/buildings/:buildingId with { "action": "cancel" }', 
         finish_at: null,
       })
       expect(station.next_change_at).toBe(dryAt)
-      expect(await wakeDueAt(pilot.stationId)).toEqual([])
+      expect(await wakeDueAt(pilot.stationId)).toEqual([new Date(dryAt)])
     },
   )
 

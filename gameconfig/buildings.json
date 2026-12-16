@@ -2,7 +2,7 @@
   "defaults": {
     "max_level": 10,
     "upgrade_cost_multiplier_per_level": 1.6,
-    "upgrade_time_multiplier_per_level": 1.45
+    "upgrade_time_multiplier_per_level": 1.7
   },
   "station_constraints": {
     "storage_capacity_stat": "inventory_capacity_m3",
@@ -30,15 +30,15 @@
       "base_build_time_sec": 180,
       "upgrade_curve": {
         "cost_multiplier_per_level": 1.6,
-        "time_multiplier_per_level": 1.45
+        "time_multiplier_per_level": 1.7
       },
       "level_extra_costs": [
         {
           "from_level": 5,
           "cost": {
-            "station_parts": 2
+            "station_parts": 4
           },
-          "cost_multiplier_per_level": 1.5
+          "cost_multiplier_per_level": 1.6
         }
       ],
       "power_rules": {
@@ -51,7 +51,7 @@
       },
       "operational_rules": {
         "consumes_per_sec": {
-          "water": 0.005
+          "water": 0.002
         },
         "dry_power_kw": 80
       },
@@ -59,7 +59,7 @@
         {
           "stat": "power_generation_kw",
           "base": 120,
-          "per_level_multiplier": 1.28
+          "per_level_multiplier": 1.1
         }
       ],
       "icon_visual_description": "compact fusion core unit with circular chamber, soft cyan plasma glow, safe contained design.",
@@ -81,15 +81,15 @@
       "base_build_time_sec": 120,
       "upgrade_curve": {
         "cost_multiplier_per_level": 1.55,
-        "time_multiplier_per_level": 1.4
+        "time_multiplier_per_level": 1.7
       },
       "level_extra_costs": [
         {
           "from_level": 6,
           "cost": {
-            "station_parts": 2
+            "station_parts": 4
           },
-          "cost_multiplier_per_level": 1.5
+          "cost_multiplier_per_level": 1.6
         }
       ],
       "power_rules": {
@@ -125,15 +125,15 @@
       "base_build_time_sec": 140,
       "upgrade_curve": {
         "cost_multiplier_per_level": 1.5,
-        "time_multiplier_per_level": 1.35
+        "time_multiplier_per_level": 1.7
       },
       "level_extra_costs": [
         {
           "from_level": 5,
           "cost": {
-            "station_parts": 2
+            "station_parts": 4
           },
-          "cost_multiplier_per_level": 1.5
+          "cost_multiplier_per_level": 1.6
         }
       ],
       "power_rules": {
@@ -144,7 +144,7 @@
       },
       "operational_rules": {
         "consumes_per_sec": {
-          "water": 0.003
+          "water": 0.001
         }
       },
       "level_scaling": [
@@ -173,15 +173,15 @@
       "base_build_time_sec": 110,
       "upgrade_curve": {
         "cost_multiplier_per_level": 1.52,
-        "time_multiplier_per_level": 1.35
+        "time_multiplier_per_level": 1.7
       },
       "level_extra_costs": [
         {
           "from_level": 5,
           "cost": {
-            "station_parts": 2
+            "station_parts": 4
           },
-          "cost_multiplier_per_level": 1.5
+          "cost_multiplier_per_level": 1.6
         }
       ],
       "power_rules": {
@@ -208,7 +208,7 @@
       "description": "Converts raw materials into components.",
       "max_level": 10,
       "unlock_prereqs": {
-        "buildings_required": ["life_support:1"]
+        "buildings_required": ["life_support:1", "radiators:1"]
       },
       "base_build_cost": {
         "metals": 70,
@@ -218,15 +218,15 @@
       "base_build_time_sec": 200,
       "upgrade_curve": {
         "cost_multiplier_per_level": 1.58,
-        "time_multiplier_per_level": 1.42
+        "time_multiplier_per_level": 1.7
       },
       "level_extra_costs": [
         {
           "from_level": 5,
           "cost": {
-            "station_parts": 2
+            "station_parts": 4
           },
-          "cost_multiplier_per_level": 1.5
+          "cost_multiplier_per_level": 1.6
         }
       ],
       "power_rules": {
@@ -269,15 +269,15 @@
       "base_build_time_sec": 260,
       "upgrade_curve": {
         "cost_multiplier_per_level": 1.62,
-        "time_multiplier_per_level": 1.46
+        "time_multiplier_per_level": 1.7
       },
       "level_extra_costs": [
         {
           "from_level": 5,
           "cost": {
-            "station_parts": 2
+            "station_parts": 4
           },
-          "cost_multiplier_per_level": 1.5
+          "cost_multiplier_per_level": 1.6
         }
       ],
       "power_rules": {
@@ -315,24 +315,24 @@
       "base_build_time_sec": 220,
       "upgrade_curve": {
         "cost_multiplier_per_level": 1.6,
-        "time_multiplier_per_level": 1.43
+        "time_multiplier_per_level": 1.7
       },
       "level_extra_costs": [
         {
           "from_level": 5,
           "cost": {
-            "station_parts": 2
+            "station_parts": 4
           },
-          "cost_multiplier_per_level": 1.5
+          "cost_multiplier_per_level": 1.6
         }
       ],
       "stat_increase_costs": [
         {
           "stat": "max_active_rigs",
           "cost": {
-            "rig_kits": 4
+            "rig_kits": 8
           },
-          "cost_multiplier_per_increase": 1.5
+          "cost_multiplier_per_increase": 2
         }
       ],
       "power_rules": {
@@ -379,21 +379,21 @@
         "buildings_required": []
       },
       "base_build_cost": {
-        "metals": 55,
+        "carbon_materials": 15,
         "water": 40
       },
       "base_build_time_sec": 130,
       "upgrade_curve": {
         "cost_multiplier_per_level": 1.5,
-        "time_multiplier_per_level": 1.34
+        "time_multiplier_per_level": 1.7
       },
       "level_extra_costs": [
         {
           "from_level": 5,
           "cost": {
-            "station_parts": 2
+            "station_parts": 4
           },
-          "cost_multiplier_per_level": 1.5
+          "cost_multiplier_per_level": 1.6
         }
       ],
       "power_rules": {
@@ -406,7 +406,7 @@
         {
           "stat": "heat_dissipation_hps",
           "base": 7.5,
-          "per_level_multiplier": 1.18
+          "per_level_multiplier": 1.15
         }
       ],
       "icon_visual_description": "fold-out radiator fins with cool blue thermal gradient and vent detail.",
@@ -429,15 +429,15 @@
       "base_build_time_sec": 150,
       "upgrade_curve": {
         "cost_multiplier_per_level": 1.6,
-        "time_multiplier_per_level": 1.45
+        "time_multiplier_per_level": 1.7
       },
       "level_extra_costs": [
         {
           "from_level": 5,
           "cost": {
-            "station_parts": 2
+            "station_parts": 4
           },
-          "cost_multiplier_per_level": 1.5
+          "cost_multiplier_per_level": 1.6
         }
       ],
       "power_rules": {
@@ -461,8 +461,8 @@
         },
         {
           "stat": "commission_rate",
-          "base": 0.06,
-          "per_level_add": -0.004,
+          "base": 0.075,
+          "per_level_add": -0.005,
           "semantics": "fraction_of_sale_proceeds"
         }
       ],

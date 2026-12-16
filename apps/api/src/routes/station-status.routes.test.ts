@@ -107,14 +107,14 @@ describe('station status', () => {
         power: { generation_w: 120_000, demand_w: 28_920, factor_permille: 1000 },
         heat: { production_mhps: 4_460, dissipation_mhps: 7_500, factor_permille: 1000 },
         storage: { used_cm3: useOf(snapshot), capacity_cm3: 60_000_000, over_capacity: false },
-        // The reactor and life support burn 0.005 and 0.003 water per second: 200 water last
-        // 200 000 000 / 8 ms.
+        // The reactor and life support burn 0.002 and 0.001 water per second: 200 water last
+        // ceil(200 000 000 / 3) ms.
         burned_resources: [
           {
             resource_key: 'water',
-            rate_millionths_per_ms: 8,
+            rate_millionths_per_ms: 3,
             dry: false,
-            dry_at: new Date(T0 + 25_000_000).toISOString(),
+            dry_at: new Date(T0 + 66_666_667).toISOString(),
           },
         ],
         life_support_dry: false,
@@ -130,7 +130,7 @@ describe('station status', () => {
         effects: [],
         life_support_gate: { allowed_level: 2 },
       })
-      // The constraint stats of each next level: 120 kW * 1.28, 7.5 hps * 1.18, 60 m3 + 40 m3, and
+      // The constraint stats of each next level: 120 kW * 1.1, 7.5 hps * 1.15, 60 m3 + 40 m3, and
       // a gate of 1 plus 1 per level.
       expect(
         ['fusion_reactor', 'radiators', 'storage', 'life_support'].map((type) => ({
@@ -141,12 +141,12 @@ describe('station status', () => {
       ).toEqual([
         {
           type: 'fusion_reactor',
-          effects: [{ kind: 'power_generation_w', current: 120_000, next: 153_600 }],
+          effects: [{ kind: 'power_generation_w', current: 120_000, next: 132_000 }],
           gate: null,
         },
         {
           type: 'radiators',
-          effects: [{ kind: 'heat_dissipation_mhps', current: 7_500, next: 8_850 }],
+          effects: [{ kind: 'heat_dissipation_mhps', current: 7_500, next: 8_625 }],
           gate: null,
         },
         {
@@ -185,7 +185,7 @@ describe('station status', () => {
       expect(snapshot.status).toMatchObject({
         power: { generation_w: 80_000, demand_w: 28_920, factor_permille: 1000 },
         burned_resources: [
-          { resource_key: 'water', rate_millionths_per_ms: 8, dry: true, dry_at: null },
+          { resource_key: 'water', rate_millionths_per_ms: 3, dry: true, dry_at: null },
         ],
         life_support_dry: true,
         efficiency_permille: 250,
