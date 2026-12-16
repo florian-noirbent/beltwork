@@ -177,7 +177,10 @@ id no hub has, the page opens the first hub. Choosing a hub in the list writes i
 The query parameter `sell` names a resource to sell (`/market?sell=<resourceId>`), which the
 "Sell" shortcut of the storage panel opens (section 11.2): without `hub`, the page opens the hub
 that bids the most for the resource among those that buy it now, and the trip builder starts with
-a sale line of it (section 7.6). Choosing another hub drops `sell`.
+a sale line of it (section 7.6). The page then writes that hub to the URL (`hub`, replacing the
+history entry), so the hub and the trip being built stay when a later poll, or the player's own
+sale, moves the highest bid to another hub. When no hub buys the resource now, the first hub is
+opened and written. Choosing a hub in the list drops `sell`.
 
 ### 6.5 Authenticated Shell
 
@@ -469,8 +472,10 @@ Files:
   page calls it after a commit. A failed load keeps the last balances; a first load that fails
   gives the `error` status.
 - `useWalletEntries.ts`: the ledger entries, newest first, a page at a time (`loadMore`). It loads
-  the first page again when its `reloadKey` changes, which drops the later pages loaded; the
-  account page passes the balances as the key, so an entry written by an arrival shows at the top.
+  the first page again when its `reloadKey` changes and on `reload()`, which drops the later pages
+  loaded; the account page passes the balances as the key, so an entry written by an arrival shows
+  at the top. `loadMore` does nothing while the first page is loading again, since a page that
+  follows the old first page would leave a gap under the new one.
 
 ## 8. Hooks Layer (Role of `hooks/`)
 
@@ -572,7 +577,8 @@ Account settings UI:
 - `pages/account/WalletLedger.tsx`: the wallet section, with the balances of `useWallet` and the
   ledger entries of `useWalletEntries` (section 7.7), each with its kind, its account (wallet or
   in transit), its signed amount and its time, a button that loads older entries, and its loading,
-  empty, no-wallet and error states (`pages/account/ledgerFormat.ts` formats the amounts and times)
+  empty, no-wallet and error states, the last with a retry (`pages/account/ledgerFormat.ts`
+  formats the amounts and times)
 
 ## 9.3 `MapPage`
 
@@ -665,8 +671,9 @@ Market screen responsibilities (`pages/MarketPage.tsx` and `pages/market/`):
   price is labelled as an estimate until the trip is confirmed
 - `TripList`: the player's trips, newest first, with live countdowns to the arrival and the return
   (`useNowMs`) and the prices the commit fixed
-- With `?sell=<resourceId>` it opens the hub of `hubForSale` and gives `HubMarket` the resource,
-  whose trip builder then starts with a sale line of it (section 7.6)
+- With `?sell=<resourceId>` it opens the hub of `hubForSale`, writes it to the URL (section 6.4)
+  and gives `HubMarket` the resource, whose trip builder then starts with a sale line of it
+  (section 7.6)
 - After a commit it refreshes the feed, the station snapshot, whose inventory the trip changed,
   and the shell's wallet (`useWallet().refresh`)
 
