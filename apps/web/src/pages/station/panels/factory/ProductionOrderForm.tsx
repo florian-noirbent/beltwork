@@ -1,11 +1,7 @@
 import { useId, useMemo, useState } from 'react'
 import type { InventoryRow, ProductionOrder } from '../../../../types/app'
-import {
-  formatDuration,
-  toProductionOrder,
-  type BlueprintOption,
-  type ProductionMode,
-} from './factoryPanelModel'
+import { formatDuration } from '../../../../components/formatDuration'
+import { toProductionOrder, type BlueprintOption, type ProductionMode } from './factoryPanelModel'
 import { RecipeLines } from './RecipeLines'
 
 type ProductionOrderFormProps = {

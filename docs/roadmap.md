@@ -2678,11 +2678,45 @@ multiplies its importance.
   panel previews the expected haul per resource and the round-trip time, and explains why a launch
   is disabled.
 - **Files:** `MiningDocksPanel.tsx`, `AsteroidPanel.tsx`, `MiningOperationCard.tsx`, a web import of
-  the domain duration and allocation functions.
-- **Open from `P5-03`:** The map canvas does not draw the scan range: the asteroid panel alone
-  says that an asteroid is out of range, after the player selects it. This item draws the
+  the domain duration and allocation functions, the station snapshot contract.
+- **From `P5-03`:** The map canvas did not draw the scan range: the asteroid panel alone said
+  that an asteroid is out of range, after the player selected it. This item draws the
   `scan_area` of `GET /v1/map` around the player's station (a renderer in
   `apps/web/src/pages/map/render/`) and tells the asteroids in range from the others.
+- **As built:** The client did not know the rig's cargo and speed, nor a trip's flight time, so
+  the item also changes the station snapshot: it gains `mining_rig` (`cargo_units` and
+  `move_speed_units_per_min` of the docks' rig, `null` without built docks) and each active
+  operation its `travel_ms`, the one-way flight time its launch fixed. The domain gains
+  `mining/haul.ts` (`miningHaulUnits`, the reservation rule, which `launchMiningOperation` now
+  reads), `mining/trip-preview.ts` (`previewMiningTrip`: the haul, its resources, the flight out,
+  the mining and the round trip of a launch now, or `null` when it would reserve nothing) and
+  `mining/home-at.ts` (`miningOperationHomeAt`: the instant a rig is home if nothing recalls it).
+  `mining/rate.ts` gains `miningRateAtAsteroid`, the docks' rate times a yield multiplier to the
+  millionth: `miningRateUnitsPerMin` now rounds the docks' rate first and then applies it, and the
+  web's `launchMiningRateUnitsPerMin` calls it on the docks' rate of the snapshot, so the rate of
+  a preview is the rate the launch stores. Before, the launch rounded the product of the three
+  exact factors, which is another millionth at some docks levels (level 5 at a yield of 1.15:
+  97.399131 against the client's 97.399132) and could move the end of the mining by a millisecond.
+  The web app depends on `@beltwork/domain` (ADR-0002 allowed it for read-only maths), and its
+  `components/mining/miningTrip.ts` maps the snapshot and the map to those two functions. The
+  operation card, which the mining docks panel and the asteroid panel share, shows the phase, the
+  cargo, when the current phase ends and when the rig is home, each as a countdown and a clock
+  time; the docks panel also counts the docked rigs. The asteroid panel previews the trip of a rig
+  sent now for a scanned asteroid, from the player's last scan, and disables the launch with a
+  label and a reason in this order: no built docks, every rig out, no scan, no units left at the
+  last scan; it names the new `asteroid_exhausted` refusal too. The map draws the scan disk under
+  the entities and rings every asteroid in range (`pages/map/render/scanArea.ts`), and the
+  asteroid tooltip says whether it is in range. Two engineering changes came with the import: the
+  web type checker reads the domain sources with `erasableSyntaxOnly`, so `FactoryFloor` and the
+  game-config `IdSet` declare their fields instead of using constructor parameter properties, and
+  `formatDuration` moved from the factory panel model to `components/formatDuration.ts`, shared by
+  both panels. Tests: `haul.test.ts`, `trip-preview.test.ts` and `home-at.test.ts` (each against
+  the transitions, with properties), `routes/mining-preview.routes.test.ts` (a preview made from
+  the station and map responses equals the launch, and the return instant holds in every phase),
+  the snapshot and contract tests for the two new fields, `miningTrip.test.ts`,
+  `MiningOperationCard.test.tsx`, `MiningDocksPanel.test.tsx`, the trip preview and launch
+  readiness cases of `AsteroidPanel.test.tsx`, `scanArea.test.ts`, the map page drawing test and
+  the tooltip test.
 - **Acceptance:** Component tests. The preview equals the server result for the same inputs (shared
   domain function).
 - **Depends on:** P5-02, P5-03, P4-06. **Lane:** D.

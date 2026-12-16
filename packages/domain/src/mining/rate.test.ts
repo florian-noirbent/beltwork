@@ -2,7 +2,11 @@ import type { LevelScaling } from '@beltwork/game-config'
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { testMiningRig } from '../test-support/station-rules.js'
-import { miningRateMultiplierForLevel, miningRateUnitsPerMin } from './rate.js'
+import {
+  miningRateAtAsteroid,
+  miningRateMultiplierForLevel,
+  miningRateUnitsPerMin,
+} from './rate.js'
 import { arriveAtAsteroid, completeMining, launchMiningOperation } from './transitions.js'
 
 /**
@@ -75,6 +79,45 @@ describe('miningRateUnitsPerMin', () => {
     ).toBe(65.4)
   })
 
+  it('is the docks rate, rounded, times the yield multiplier', () => {
+    // Docks at level 5: 60 * 1.09 ^ 4 = 84.6948966, shown as 84.694897. At a yield of 1.15 the
+    // exact product is 97.39913109, and the shown docks rate gives 97.39913155.
+    const docksRate = miningRateUnitsPerMin({
+      rigSpeedUnitsPerMin: 60,
+      docksRateMultiplier: 1.09 ** 4,
+      yieldMultiplier: 1,
+    })
+    expect(docksRate).toBe(84.694897)
+    expect(miningRateAtAsteroid(docksRate, 1.15)).toBe(97.399132)
+    expect(
+      miningRateUnitsPerMin({
+        rigSpeedUnitsPerMin: 60,
+        docksRateMultiplier: 1.09 ** 4,
+        yieldMultiplier: 1.15,
+      }),
+    ).toBe(97.399132)
+  })
+
+  it('equals the rate a client computes from the docks rate, for any factors', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 500 }),
+        fc.double({ min: 0.5, max: 20, noNaN: true }),
+        fc.option(fc.double({ min: 0.1, max: 3, noNaN: true }), { nil: null }),
+        (rigSpeedUnitsPerMin, docksRateMultiplier, yieldMultiplier) => {
+          const docksRate = miningRateUnitsPerMin({
+            rigSpeedUnitsPerMin,
+            docksRateMultiplier,
+            yieldMultiplier: 1,
+          })
+          expect(
+            miningRateUnitsPerMin({ rigSpeedUnitsPerMin, docksRateMultiplier, yieldMultiplier }),
+          ).toBe(miningRateAtAsteroid(docksRate, yieldMultiplier))
+        },
+      ),
+    )
+  })
+
   it('never falls when the docks level grows', () => {
     fc.assert(
       fc.property(
@@ -138,7 +181,8 @@ describe('hauls by template and docks level', () => {
     }
   }
 
-  // Rate: 60 * 1.09 ^ (level - 1) * yield, to the millionth. Mining time: ceil(600 / rate * 60 000) ms.
+  // Rate: the docks' rate, 60 * 1.09 ^ (level - 1) to the millionth, times the yield, to the
+  // millionth. Mining time: ceil(600 / rate * 60 000) ms.
   it.each([
     ['common_chondrite', 1, 60, 600_000],
     ['common_chondrite', 2, 65.4, 550_459],
@@ -148,8 +192,9 @@ describe('hauls by template and docks level', () => {
     ['carbonaceous', 10, 123.797917, 290_797],
     ['metal_rich', 1, 69, 521_740],
     ['metal_rich', 2, 75.21, 478_660],
-    ['metal_rich', 10, 149.860636, 240_224],
-    ['conductor_veined', 5, 88.929641, 404_815],
+    ['metal_rich', 10, 149.860637, 240_224],
+    // 84.694897 * 1.05 = 88.92964185. The exact product of the three factors is 88.92964143.
+    ['conductor_veined', 5, 88.929642, 404_815],
     ['icy_rare', 1, 78, 461_539],
     ['icy_rare', 10, 169.407676, 212_506],
   ] as const)(

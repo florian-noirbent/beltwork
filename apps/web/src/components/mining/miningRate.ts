@@ -1,11 +1,10 @@
-/** Millionths in one unit: the precision of a mining rate. */
-const MILLIONTHS = 1_000_000
+import { miningRateAtAsteroid } from '@beltwork/domain'
 
 /**
  * Units a rig launched now at an asteroid mines in one minute: the docks' rate of the station
  * snapshot times the asteroid's yield multiplier of the map, rounded to the nearest millionth.
- * It is the product and the rounding that `miningRateUnitsPerMin` of `@beltwork/domain` applies
- * at the launch, so the asteroid panel shows the rate the server stores on the operation
+ * It is `miningRateAtAsteroid` of `@beltwork/domain`, the function the launch applies to the same
+ * docks' rate, so the asteroid panel shows the rate the server stores on the operation
  * (`apps/api/src/routes/mining-rate.routes.test.ts` checks the two agree).
  *
  * @param docksRateUnitsPerMin `docks_mining_rate_units_per_min` of the station snapshot, or `null`
@@ -20,7 +19,7 @@ export function launchMiningRateUnitsPerMin(
   if (docksRateUnitsPerMin === null || yieldMultiplier === undefined) {
     return null
   }
-  return Math.round(docksRateUnitsPerMin * yieldMultiplier * MILLIONTHS) / MILLIONTHS
+  return miningRateAtAsteroid(docksRateUnitsPerMin, yieldMultiplier)
 }
 
 /**

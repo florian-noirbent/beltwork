@@ -72,6 +72,7 @@ const operation: ActiveMiningOperation = {
   estimated_asteroid_remaining_units: 900,
   asteroid_remaining_units_at_launch: 1200,
   mining_rate_units_per_min: 65.4,
+  travel_ms: 240_000,
 }
 
 /** A buildable entry of the context, with the construction values of `buildings.json`. */
@@ -179,6 +180,10 @@ describe('toStationSnapshot', () => {
       mining_rig_capacity: miningRigCapacityForLevel(3, rigSlotScaling),
       // 60 units per minute at docks level 3: 60 * 1.09 ^ 2, to the millionth.
       docks_mining_rate_units_per_min: 71.286,
+      mining_rig: {
+        cargo_units: testGameConfig.miningDockRig.cargoUnits,
+        move_speed_units_per_min: testGameConfig.miningDockRig.moveSpeedUnitsPerMin,
+      },
       active_mining_operations: [operation],
       buildable_buildings: [
         {
@@ -331,6 +336,7 @@ describe('toStationSnapshot', () => {
       'buildings',
       'mining_rig_capacity',
       'docks_mining_rate_units_per_min',
+      'mining_rig',
       'active_mining_operations',
       'buildable_buildings',
       'status',
@@ -347,6 +353,7 @@ describe('toStationSnapshot', () => {
     const snapshot = toStationSnapshot(withoutDocks, context)
     expect(snapshot.mining_rig_capacity).toBe(0)
     expect(snapshot.docks_mining_rate_units_per_min).toBeNull()
+    expect(snapshot.mining_rig).toBeNull()
   })
 
   it('shows docks under construction as constructing at level 0, with no rig capacity', () => {
@@ -382,6 +389,7 @@ describe('toStationSnapshot', () => {
     })
     expect(snapshot.mining_rig_capacity).toBe(0)
     expect(snapshot.docks_mining_rate_units_per_min).toBeNull()
+    expect(snapshot.mining_rig).toBeNull()
     expect(snapshot.buildable_buildings.map((building) => building.id)).not.toContain(
       'mining_docks',
     )

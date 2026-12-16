@@ -1,4 +1,5 @@
 import type { MapSnapshotResponse, StationSnapshotResponse } from '@beltwork/contracts'
+import { miningRateAtAsteroid } from '@beltwork/domain'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { db, pool } from '../db/client.js'
@@ -73,7 +74,7 @@ describe.runIf(runDbTests)('mining rate', () => {
     const [launched] = launchResponse.json<StationSnapshotResponse>().active_mining_operations
     // What the asteroid panel shows (docks rate times yield, to the millionth) is what is stored.
     expect(launched?.mining_rate_units_per_min).toBe(
-      Math.round(docksRate! * yieldMultiplier! * 1_000_000) / 1_000_000,
+      miningRateAtAsteroid(docksRate!, yieldMultiplier!),
     )
     expect(launched?.mining_rate_units_per_min).toBe(75.21)
     expect(launched?.quantity_target).toBe(600)
