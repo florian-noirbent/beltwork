@@ -334,6 +334,9 @@ What this feature owns:
 - The largest batch of a production order (`maxBatchCycles`, the `max_batch_cycles` of the
   response), which bounds the batch input of the factory panel, so the web app does not repeat
   the config value.
+- The default price tolerance of a trade line (`defaultPriceTolerancePermille`, the
+  `default_price_tolerance_permille` of the response), which the trip builder of the market page
+  starts with (section 7.6).
 - Icon paths. The response gives each entry an icon id from `gameconfig/` (such as `res_carbon`
   for `carbon_materials`), and `createCatalog` turns it into a path with `getIconPath` of
   `features/station/iconPaths.ts`.
@@ -353,7 +356,8 @@ Tests use the catalog fixture: `buildCatalogResponse(overrides)` in
 `src/test/fixtures/apiResponses.ts` is a small catalog parsed with `catalogResponseSchema`, in
 which some names differ from the id written in title case (`water` is "Water Ice") so a test can
 tell a catalog name from a formatted id. Its `max_batch_cycles` is 50, not the 1000 of the game
-config, so a test can tell the catalog's bound from a hard-coded one. `buildTestCatalog()` (`src/test/fixtures/catalog.ts`)
+config, so a test can tell the catalog's bound from a hard-coded one, and its
+`default_price_tolerance_permille` is 20, not the 10 of the game config, for the same reason. `buildTestCatalog()` (`src/test/fixtures/catalog.ts`)
 builds the `Catalog` from it, and `CatalogTestProvider` (`src/test/fixtures/CatalogTestProvider.tsx`)
 provides it ready to a component under test, without a request.
 

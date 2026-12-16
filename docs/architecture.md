@@ -589,8 +589,10 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   module level. Small pure projections, such as `mapRules` (`map/config.ts`), turn catalog data
   into the shapes services use.
 - Clients: `GET /v1/catalog` (`routes/catalog.routes.ts`) serves the part of the catalog that
-  clients display: resources, building types and blueprints, and `max_batch_cycles`, the largest
-  batch of a production order, which the factory panel bounds its input with. `toCatalogResponse`
+  clients display: resources, building types and blueprints, `max_batch_cycles`, the largest
+  batch of a production order, which the factory panel bounds its input with, and
+  `default_price_tolerance_permille` of `hubs.json`, the price tolerance the market page starts
+  each trade line with. `toCatalogResponse`
   (`services/catalog.service.ts`) builds it. It is a projection, not a copy of the files: costs, power,
   heat, level scaling and the image generator prompts stay on the server, and the blueprint
   `mode` is left out because ADR-0006 removes it. The body and its strong entity tag (the
@@ -1750,9 +1752,13 @@ lock. Each statement after the lock reads what the previous holder committed. Tw
 one hub run one after the other, two hubs run in parallel, and inserting a row that references a
 locked hub does not wait (`infra/hub.repository.test.ts`).
 
-**Reading.** `GET /v1/hubs` reads the player's station position and every commodity row, with no
-lock and no write, and prices each traded commodity with the domain: spot, bid and ask at the stock,
-the price range (the bid at `max_stock`, the ask at zero), and the largest sale and purchase. A
+**Reading.** `GET /v1/hubs` reads the player's station position and Trade Dock level
+(`TradeTripQueries.findTradingStation`, as a quote does) and every commodity row, with no lock and
+no write, and prices each traded commodity with the domain: spot, bid and ask at the stock, the
+price range (the bid at `max_stock`, the ask at zero), and the largest sale and purchase. It also
+returns the pricing parameters of each commodity, so that the web client prices exact lines with
+the same domain functions, the leg of a trip to each hub (`tradeTripLegMs`) and what the player's
+Trade Dock gives at its level (`tradeDockLevelStats`). A
 commodity whose `hub_buys` is false shows no bid and nothing the hub can still buy. These prices do
 not depend on the time: they stay the same until someone trades at that hub. In the same
 transaction, after the commodity rows (which are never deleted, so the second read covers every row

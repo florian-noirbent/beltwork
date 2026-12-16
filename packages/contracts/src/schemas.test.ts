@@ -37,9 +37,11 @@ import {
   hubPricePointSchema,
   hubSchema,
   hubsResponseSchema,
+  hubTradeDockSchema,
   type HubPriceHistoryResponse,
   type Hub,
   type HubCommodity,
+  type HubTradeDock,
 } from './hub.js'
 import {
   JOURNAL_EVENT_TYPE_REGISTRY,
@@ -667,6 +669,7 @@ describe('catalog schemas', () => {
       },
     ],
     max_batch_cycles: 1000,
+    default_price_tolerance_permille: 10,
   }
 
   it('accepts a full catalog', () => {
@@ -697,6 +700,18 @@ describe('catalog schemas', () => {
     expect(withMaxBatchCycles(0)).toBe(false)
     expect(withMaxBatchCycles(2.5)).toBe(false)
     expect(withMaxBatchCycles(undefined)).toBe(false)
+  })
+
+  it('requires a whole default_price_tolerance_permille in [0, 1000)', () => {
+    const withTolerance = (value: unknown) =>
+      catalogResponseSchema.safeParse({ ...catalog, default_price_tolerance_permille: value })
+        .success
+    expect(withTolerance(0)).toBe(true)
+    expect(withTolerance(999)).toBe(true)
+    expect(withTolerance(-1)).toBe(false)
+    expect(withTolerance(1000)).toBe(false)
+    expect(withTolerance(2.5)).toBe(false)
+    expect(withTolerance(undefined)).toBe(false)
   })
 
   it('accepts only an absent body for 304', () => {
@@ -751,6 +766,9 @@ describe('hub schemas', () => {
     stock_units: 20_000,
     target_stock_units: 20_000,
     max_stock_units: 50_000,
+    base_price_credits: 140,
+    elasticity: 1.2,
+    spread: 0.1,
     spot_price_credits: 140,
     bid_price_credits: 133,
     ask_price_credits: 147,
@@ -768,11 +786,33 @@ describe('hub schemas', () => {
     x: 8400,
     y: 1800,
     distance_units: 1250.5,
+    leg_duration_ms: 250_100,
     commodities: [commodity],
+  }
+  const tradeDock: HubTradeDock = {
+    level: 2,
+    commission_rate: 0.056,
+    cargo_units: 500,
+    max_active_freighters: 1,
   }
 
   it('accepts a hub with fractional prices and distance', () => {
-    expect(hubsResponseSchema.parse({ hubs: [hub] })).toEqual({ hubs: [hub] })
+    const body = { hubs: [hub], trade_dock: tradeDock }
+    expect(hubsResponseSchema.parse(body)).toEqual(body)
+  })
+
+  it('accepts no Trade Dock, and refuses one with a commission rate of 1 or a level of 0', () => {
+    expect(hubsResponseSchema.parse({ hubs: [], trade_dock: null }).trade_dock).toBeNull()
+    expect(hubTradeDockSchema.safeParse({ ...tradeDock, commission_rate: 1 }).success).toBe(false)
+    expect(hubTradeDockSchema.safeParse({ ...tradeDock, level: 0 }).success).toBe(false)
+  })
+
+  it('refuses a spread of 2 or more and a base price or elasticity of zero', () => {
+    expect(hubCommoditySchema.safeParse({ ...commodity, spread: 2 }).success).toBe(false)
+    expect(hubCommoditySchema.safeParse({ ...commodity, base_price_credits: 0 }).success).toBe(
+      false,
+    )
+    expect(hubCommoditySchema.safeParse({ ...commodity, elasticity: 0 }).success).toBe(false)
   })
 
   it('accepts no bid for a commodity the hub does not buy, and no distance without a station', () => {
@@ -783,9 +823,17 @@ describe('hub schemas', () => {
       price_range: { lowest_bid_credits: null, highest_ask_credits: 401.2 },
       max_sale_units: 0,
     }
-    expect(hubSchema.parse({ ...hub, distance_units: null, commodities: [sellOnly] })).toEqual({
+    expect(
+      hubSchema.parse({
+        ...hub,
+        distance_units: null,
+        leg_duration_ms: null,
+        commodities: [sellOnly],
+      }),
+    ).toEqual({
       ...hub,
       distance_units: null,
+      leg_duration_ms: null,
       commodities: [sellOnly],
     })
   })

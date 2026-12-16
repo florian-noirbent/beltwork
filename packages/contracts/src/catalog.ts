@@ -83,12 +83,17 @@ export type CatalogBlueprint = z.infer<typeof catalogBlueprintSchema>
  *
  * `max_batch_cycles` is `global_rules.max_batch_cycles` of `gameconfig/blueprints.json`: the
  * largest `batch_count` that `PUT /v1/station/buildings/:buildingId/production` accepts.
+ *
+ * `default_price_tolerance_permille` is `default_price_tolerance_permille` of `gameconfig/hubs.json`:
+ * the price tolerance, in thousandths, that a client applies by default to the estimate of a trade
+ * line to set its `limit_total_credits` (ADR-0009, section 3).
  */
 export const catalogResponseSchema = z.strictObject({
   resources: z.array(catalogResourceSchema),
   buildings: z.array(catalogBuildingSchema),
   blueprints: z.array(catalogBlueprintSchema),
   max_batch_cycles: z.int().positive(),
+  default_price_tolerance_permille: z.int().nonnegative().lt(1000),
 })
 
 export type CatalogResponse = z.infer<typeof catalogResponseSchema>
@@ -98,7 +103,7 @@ export const catalogRoutes = {
     method: 'GET',
     path: '/v1/catalog',
     summary:
-      'Game catalog: resources, building types, blueprints and the largest batch, with an ETag. Answers 304 when If-None-Match holds the current tag.',
+      'Game catalog: resources, building types, blueprints, the largest batch and the default price tolerance, with an ETag. Answers 304 when If-None-Match holds the current tag.',
     responses: {
       200: catalogResponseSchema,
       304: notModifiedResponseSchema,

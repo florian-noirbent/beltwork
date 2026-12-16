@@ -66,8 +66,9 @@ function toCatalogBlueprint(blueprint: CatalogBlueprintSource): CatalogBlueprint
  * build the body once and serve it for the life of the process.
  *
  * @param catalog Validated game catalog, loaded at boot.
- * @returns Resources, building types and blueprints, in the order of their config files, and the
- *   largest batch a production order may ask for (`global_rules.max_batch_cycles`).
+ * @returns Resources, building types and blueprints, in the order of their config files, the
+ *   largest batch a production order may ask for (`global_rules.max_batch_cycles`) and the default
+ *   price tolerance of a trade line (`default_price_tolerance_permille` of `hubs.json`).
  */
 export function toCatalogResponse(catalog: GameCatalog): CatalogResponse {
   return {
@@ -75,5 +76,6 @@ export function toCatalogResponse(catalog: GameCatalog): CatalogResponse {
     buildings: catalog.config.buildings.buildings.map(toCatalogBuilding),
     blueprints: catalog.config.blueprints.blueprints.map(toCatalogBlueprint),
     max_batch_cycles: catalog.config.blueprints.global_rules.max_batch_cycles,
+    default_price_tolerance_permille: catalog.config.hubs.default_price_tolerance_permille,
   }
 }

@@ -164,6 +164,15 @@ export function wholeMaxStockCost(pricing: HubCommodityPricing): number {
 export const minCommissionRateSchema = z.number().min(0).lt(1, 'must be below 1')
 
 /**
+ * `default_price_tolerance_permille`: the price tolerance a client applies by default to the
+ * estimate of a trade line, in thousandths, to set the line's `limit_total_credits` (ADR-0009,
+ * section 3). A whole number in `[0, 1000)`: a sale accepts proceeds down to the estimate times
+ * `1 - tolerance`, a purchase a cost up to the estimate times `1 + tolerance`. It is a default of
+ * the client, which the player can change; the API applies no tolerance of its own.
+ */
+export const priceTolerancePermilleSchema = z.int().nonnegative().lt(1000, 'must be below 1000')
+
+/**
  * Schema of `gameconfig/hubs.json`: the NPC trading hubs on the map and what each trades, and the
  * trade rules that do not belong to one hub.
  */
@@ -171,6 +180,7 @@ export const hubsConfigSchema = z
   .strictObject({
     defaults: hubDefaultsSchema,
     min_commission_rate: minCommissionRateSchema,
+    default_price_tolerance_permille: priceTolerancePermilleSchema,
     /**
      * The Trade Dock stat that gives a station its number of freighters, the way `asteroids.json`
      * names `rig_slot_stat`. It uses the stepped form of `level_scaling`.

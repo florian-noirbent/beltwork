@@ -52,6 +52,14 @@ describe('createCatalog', () => {
     expect(createCatalog(buildCatalogResponse({ max_batch_cycles: 7 })).maxBatchCycles).toBe(7)
   })
 
+  it('keeps the default price tolerance of a trade line', () => {
+    expect(catalog.defaultPriceTolerancePermille).toBe(20)
+    expect(
+      createCatalog(buildCatalogResponse({ default_price_tolerance_permille: 0 }))
+        .defaultPriceTolerancePermille,
+    ).toBe(0)
+  })
+
   it('uses the icon id of the config, not one derived from the entry id', () => {
     // `carbon_materials` uses the icon `res_carbon`.
     expect(catalog.resources.iconPath('carbon_materials')).toBe(
@@ -81,6 +89,7 @@ describe('createCatalog', () => {
       buildings: [],
       blueprints: [],
       max_batch_cycles: 1,
+      default_price_tolerance_permille: 0,
     })
     expect(empty.resources.all).toEqual([])
     expect(empty.buildings.name('storage')).toBe('storage')

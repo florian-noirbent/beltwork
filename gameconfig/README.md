@@ -347,6 +347,14 @@ stored stocks with them. The trade quote and the trip commit (`POST /v1/hubs/:hu
   (`saleCommissionRate` in `packages/domain`), so 0 sets no floor. Its working value is 0; the
   owner made it a config value on 2026-12-15 and the balancing pass (`P7-12`) sets it (ADR-0009,
   section 7). Added by `P6-07`.
+- `default_price_tolerance_permille`: the price tolerance, in thousandths, that the web client
+  applies by default to the estimate of each trade line to set its `limit_total_credits`, a whole
+  number in `[0, 1000)`. A sale accepts proceeds down to the estimate times `1 - tolerance`, a
+  purchase a cost up to the estimate times `1 + tolerance`. Its value is 10 (one percent), above
+  zero so that a small trade by another player between the estimate and the commit does not send
+  the player back to the confirmation step (roadmap section 12, point 3). The player can change it
+  on the market page; the API applies no tolerance of its own and serves the default in
+  `GET /v1/catalog`. Added by `P7-04`.
 - `freighter_slot_stat` (`max_active_freighters`) and `commission_rate_stat` (`commission_rate`):
   the Trade Dock stats of `buildings.json` that give the number of freighters at a level and the
   commission rate at a level, the way `asteroids.json` names `rig_slot_stat`. Used by the Trade

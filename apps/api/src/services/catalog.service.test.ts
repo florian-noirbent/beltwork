@@ -65,6 +65,12 @@ describe('toCatalogResponse', () => {
     }
   })
 
+  it('gives the default price tolerance of a trade line from hubs.json', () => {
+    expect(response.default_price_tolerance_permille).toBe(
+      config.hubs.default_price_tolerance_permille,
+    )
+  })
+
   it('gives the largest batch of a production order from global_rules.max_batch_cycles', () => {
     expect(response.max_batch_cycles).toBe(config.blueprints.global_rules.max_batch_cycles)
   })

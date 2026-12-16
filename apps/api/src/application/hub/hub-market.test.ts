@@ -1,5 +1,12 @@
 import { HUB_MARKET_STATS_WINDOW_MS } from '@beltwork/contracts'
-import { askPrice, bidPrice, priceRange, spotPrice } from '@beltwork/domain'
+import {
+  askPrice,
+  bidPrice,
+  priceRange,
+  spotPrice,
+  tradeTripLegMs,
+  type TradeDockRules,
+} from '@beltwork/domain'
 import { describe, expect, it } from 'vitest'
 import type { HubMarketWindow, HubPriceHistory } from '../ports/hub-price-history.js'
 import type {
@@ -7,8 +14,9 @@ import type {
   StoredHubCommodity,
   StoredHubParameters,
 } from '../ports/hub-repository.js'
+import type { TradingStation } from '../ports/trade-trips.js'
 import type { HubConfig, HubsConfig } from './hub-commodities.js'
-import { readHubMarket, toHubCommodityResponse } from './hub-market.js'
+import { readHubMarket, toHubCommodityResponse, toTradeDockResponse } from './hub-market.js'
 
 const PARAMETERS: StoredHubParameters = {
   targetStock: 10_000,
@@ -36,12 +44,37 @@ const OTHER_HUB: HubConfig = { ...HUB, id: 'tranquility_relay', name: 'Tranquili
 const HUBS: HubsConfig = {
   defaults: { elasticity: 1, spread: 0.1 },
   min_commission_rate: 0,
+  default_price_tolerance_permille: 10,
   freighter_slot_stat: 'max_active_freighters',
   commission_rate_stat: 'commission_rate',
   hubs: [HUB, OTHER_HUB],
 }
 
 const NOW = new Date('2026-12-16T12:00:00.000Z')
+
+/** Fixed Trade Dock rules, so that these tests do not change with `gameconfig/`. */
+const TRADE_DOCK: TradeDockRules = {
+  buildingType: 'trade_dock',
+  freighter: { cargoUnits: 500, moveSpeedUnitsPerMin: 300 },
+  freighterSlots: {
+    stat: 'max_active_freighters',
+    base: 1,
+    per_level_add_every_n_levels: 2,
+    add_value: 1,
+  },
+  commissionRate: { stat: 'commission_rate', base: 0.06, per_level_add: -0.004 },
+  minCommissionRate: 0.05,
+}
+
+const READER = 'player-1'
+
+/** The reader's station at the origin, with a Trade Dock of `tradeDockLevel`. */
+function stationAt(tradeDockLevel: number): TradingStation {
+  return { stationId: 'station-1', position: { x: 0, y: 0 }, tradeDockLevel }
+}
+
+/** The input of a read by {@link READER} at {@link NOW}. */
+const INPUT = { hubs: HUBS, tradeDock: TRADE_DOCK, playerId: READER, now: NOW }
 
 /** A quiet window: the price did not move and nothing was traded. */
 const QUIET = { openingSpotPrice: 100, tradedUnits: 0 }
@@ -65,6 +98,7 @@ function windowOf(
 function readOnlyPorts(
   rows: readonly StoredHubCommodity[],
   windows: readonly HubMarketWindow[] = rows.map((row) => windowOf(row)),
+  station: TradingStation | null = null,
 ) {
   const calls: string[] = []
   const refuse = (name: string) => () => {
@@ -96,6 +130,12 @@ function readOnlyPorts(
       transactions: { run: <T>(work: (tx: 'tx') => Promise<T>) => work('tx') },
       hubRepository,
       hubPriceHistory,
+      tradeTrips: {
+        findTradingStation: (_tx: 'tx', playerId: string, tradeDockType: string) => {
+          calls.push(`findTradingStation ${playerId} ${tradeDockType}`)
+          return Promise.resolve(station)
+        },
+      },
     },
   }
 }
@@ -110,6 +150,9 @@ describe('toHubCommodityResponse', () => {
       stock_units: 12_000,
       target_stock_units: 10_000,
       max_stock_units: 20_000,
+      base_price_credits: 100,
+      elasticity: 1,
+      spread: 0.1,
       spot_price_credits: spotPrice(PARAMETERS, 12_000),
       bid_price_credits: bidPrice(PARAMETERS, 12_000),
       ask_price_credits: askPrice(PARAMETERS, 12_000),
@@ -169,34 +212,50 @@ describe('toHubCommodityResponse', () => {
 })
 
 describe('readHubMarket', () => {
-  it('lists every configured hub in config order, with its traded commodities and distance', async () => {
+  it('lists every configured hub in config order, with its traded commodities, distance and leg', async () => {
     const water = commodity()
-    const { deps, calls } = readOnlyPorts([
+    const rows = [
       commodity({ resourceId: 'helium_3' }),
       water,
       commodity({ hubId: OTHER_HUB.id, resourceId: 'metals', stock: 1 }),
-    ])
+    ]
+    const { deps, calls } = readOnlyPorts(
+      rows,
+      rows.map((row) => windowOf(row)),
+      stationAt(1),
+    )
 
-    const response = await readHubMarket(deps, {
-      hubs: HUBS,
-      stationPosition: { x: 0, y: 0 },
-      now: NOW,
-    })
+    const response = await readHubMarket(deps, INPUT)
 
     expect(calls).toEqual([
+      `findTradingStation ${READER} trade_dock`,
       'listCommodities null',
       `readMarketWindows ${new Date(NOW.getTime() - HUB_MARKET_STATS_WINDOW_MS).toISOString()} ${NOW.toISOString()}`,
     ])
     expect(
-      response.hubs.map(({ id, distance_units, commodities }) => ({
+      response.hubs.map(({ id, distance_units, leg_duration_ms, commodities }) => ({
         id,
         distance_units,
+        leg_duration_ms,
         resources: commodities.map((entry) => entry.resource_id),
       })),
     ).toEqual([
-      { id: 'ares_depot', distance_units: 500, resources: ['water'] },
-      { id: 'tranquility_relay', distance_units: 400, resources: ['metals'] },
+      {
+        id: 'ares_depot',
+        distance_units: 500,
+        leg_duration_ms: tradeTripLegMs({ x: 0, y: 0 }, HUB, TRADE_DOCK.freighter),
+        resources: ['water'],
+      },
+      {
+        id: 'tranquility_relay',
+        distance_units: 400,
+        leg_duration_ms: tradeTripLegMs({ x: 0, y: 0 }, OTHER_HUB, TRADE_DOCK.freighter),
+        resources: ['metals'],
+      },
     ])
+    // 500 units at 300 units per minute: 100 seconds.
+    expect(response.hubs[0]?.leg_duration_ms).toBe(100_000)
+    expect(response.trade_dock).toEqual(toTradeDockResponse(stationAt(1), TRADE_DOCK))
     expect(response.hubs[0]).toMatchObject({
       name: 'Ares Freight Depot',
       operator: 'mars',
@@ -217,7 +276,7 @@ describe('readHubMarket', () => {
       ],
     )
 
-    const response = await readHubMarket(deps, { hubs: HUBS, stationPosition: null, now: NOW })
+    const response = await readHubMarket(deps, INPUT)
 
     expect(
       response.hubs.map((hub) =>
@@ -229,19 +288,55 @@ describe('readHubMarket', () => {
   it('fails when a listed commodity has no market window', async () => {
     const { deps } = readOnlyPorts([commodity()], [])
 
-    await expect(
-      readHubMarket(deps, { hubs: HUBS, stationPosition: null, now: NOW }),
-    ).rejects.toThrow('no market window for ares_depot/water')
+    await expect(readHubMarket(deps, INPUT)).rejects.toThrow(
+      'no market window for ares_depot/water',
+    )
   })
 
-  it('shows no distance to a reader without a station', async () => {
+  it('shows no distance, no leg and no Trade Dock to a reader without a station', async () => {
     const { deps } = readOnlyPorts([])
 
-    const response = await readHubMarket(deps, { hubs: HUBS, stationPosition: null, now: NOW })
+    const response = await readHubMarket(deps, INPUT)
 
-    expect(response.hubs.map((hub) => [hub.distance_units, hub.commodities])).toEqual([
-      [null, []],
-      [null, []],
+    expect(
+      response.hubs.map((hub) => [hub.distance_units, hub.leg_duration_ms, hub.commodities]),
+    ).toEqual([
+      [null, null, []],
+      [null, null, []],
     ])
+    expect(response.trade_dock).toBeNull()
+  })
+
+  it('shows the distance and the leg but no Trade Dock to a reader whose station has none', async () => {
+    const { deps } = readOnlyPorts([], [], stationAt(0))
+
+    const response = await readHubMarket(deps, INPUT)
+
+    expect(response.hubs.map((hub) => hub.distance_units)).toEqual([500, 400])
+    expect(response.hubs.every((hub) => hub.leg_duration_ms !== null)).toBe(true)
+    expect(response.trade_dock).toBeNull()
+  })
+})
+
+describe('toTradeDockResponse', () => {
+  it('gives the stats of the stored level, with the commission floor applied', () => {
+    expect(toTradeDockResponse(stationAt(1), TRADE_DOCK)).toEqual({
+      level: 1,
+      commission_rate: 0.06,
+      cargo_units: 500,
+      max_active_freighters: 1,
+    })
+    // Level 5: 0.06 - 4 * 0.004 = 0.044, below the floor of 0.05; freighters 1 + floor(4 / 2) = 3.
+    expect(toTradeDockResponse(stationAt(5), TRADE_DOCK)).toEqual({
+      level: 5,
+      commission_rate: 0.05,
+      cargo_units: 500,
+      max_active_freighters: 3,
+    })
+  })
+
+  it('gives null without a station or without a built Trade Dock', () => {
+    expect(toTradeDockResponse(null, TRADE_DOCK)).toBeNull()
+    expect(toTradeDockResponse(stationAt(0), TRADE_DOCK)).toBeNull()
   })
 })

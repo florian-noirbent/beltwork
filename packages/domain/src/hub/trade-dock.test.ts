@@ -87,6 +87,7 @@ function catalogWith(
       hubs: {
         defaults: { elasticity: 1, spread: 0.1 },
         min_commission_rate: minCommissionRate,
+        default_price_tolerance_permille: 10,
         freighter_slot_stat: 'max_active_freighters',
         commission_rate_stat: 'commission_rate',
         hubs: [],

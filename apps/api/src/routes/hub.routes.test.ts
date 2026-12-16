@@ -4,7 +4,13 @@ import type {
   StationSnapshotResponse,
 } from '@beltwork/contracts'
 import { hubPriceHistoryResponseSchema, hubsResponseSchema } from '@beltwork/contracts'
-import { distanceUnits, spotPrice, type TradeLine } from '@beltwork/domain'
+import {
+  distanceUnits,
+  spotPrice,
+  tradeDockLevelStats,
+  tradeTripLegMs,
+  type TradeLine,
+} from '@beltwork/domain'
 import { resolveHubCommodityPricing } from '@beltwork/game-config'
 import { hubParametersFromConfig } from '../application/hub/hub-commodities.js'
 import { describe, expect, it } from 'vitest'
@@ -15,6 +21,8 @@ import {
   testHubsConfig,
 } from '../test/hubFixtures.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
+import { testGameConfig } from '../test/testGameConfig.js'
+import { joinTrader } from '../test/tradeTripFixtures.js'
 import { createTestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { buildTestServer } from '../test/testServer.js'
@@ -60,6 +68,7 @@ async function startPlayer(start?: Date) {
 /** The response with the market statistics, which move as trades leave the 24-hour window, zeroed. */
 function withoutMarketStats(response: HubsResponse): HubsResponse {
   return {
+    ...response,
     hubs: response.hubs.map((hub) => ({
       ...hub,
       commodities: hub.commodities.map((commodity) => ({
@@ -110,6 +119,7 @@ describe('hub routes', () => {
           x: hub.x,
           y: hub.y,
           distance_units: distanceUnits(station, hub),
+          leg_duration_ms: tradeTripLegMs(station, hub, testGameConfig.tradeDock.freighter),
         })
         expect(shown.commodities.map((commodity) => commodity.resource_id)).toEqual(
           hub.commodities.map((commodity) => commodity.resource_id),
@@ -120,12 +130,41 @@ describe('hub routes', () => {
             stock_units: commodity.target_stock,
             target_stock_units: commodity.target_stock,
             max_stock_units: commodity.max_stock,
+            base_price_credits: commodity.base_price,
+            elasticity: commodity.elasticity ?? testHubsConfig.defaults.elasticity,
+            spread: commodity.spread ?? testHubsConfig.defaults.spread,
             spot_price_credits: commodity.base_price,
             max_sale_units: commodity.max_stock - commodity.target_stock,
             max_purchase_units: commodity.target_stock,
           })
         }
       }
+    },
+  )
+
+  it.runIf(runDbTests)(
+    'shows no Trade Dock to a guest whose station has none, and its stats to one who built it',
+    async () => {
+      await clearTestDatabase()
+      await bootstrapTestHubs()
+      const { listHubs } = await startPlayer()
+
+      expect((await listHubs()).trade_dock).toBeNull()
+
+      const app = buildTestServer({ checkReadiness: async () => {} })
+      const trader = await joinTrader(app, { tradeDockLevel: 3 })
+      const response = await app.inject({
+        method: 'GET',
+        url: '/v1/hubs',
+        headers: { cookie: trader.cookie },
+      })
+      const stats = tradeDockLevelStats(testGameConfig.tradeDock, 3)
+      expect(hubsResponseSchema.parse(response.json()).trade_dock).toEqual({
+        level: 3,
+        commission_rate: stats.commissionRate,
+        cargo_units: stats.freighter.cargoUnits,
+        max_active_freighters: stats.maxActiveFreighters,
+      })
     },
   )
 

@@ -3,14 +3,13 @@ import type {
   HubPriceHistoryResponse,
   HubsResponse,
 } from '@beltwork/contracts'
-import { eq } from 'drizzle-orm'
 import type { BootstrapHubsDeps } from '../application/hub/bootstrap-hubs.js'
 import { readHubMarket } from '../application/hub/hub-market.js'
 import { readHubPriceHistory } from '../application/hub/price-history.js'
 import type { HubPriceHistory } from '../application/ports/hub-price-history.js'
 import type { Tx } from '../db/client.js'
-import { stations } from '../db/schema.js'
 import { DrizzleHubRepository } from '../infra/hub.repository.js'
+import { DrizzleTradeTripQueries } from '../infra/trade-trip-queries.js'
 import { DrizzleTransactions } from '../infra/transactions.js'
 import type { AppServices } from '../types/api.js'
 
@@ -36,28 +35,27 @@ export function hubPorts(services: Pick<AppServices, 'db'>): HubPorts {
 
 /**
  * `GET /v1/hubs` for a player: the hubs with their estimates and the market statistics of the 24
- * hours before the clock time (`readHubMarket`), and the distance from the player's station. It
- * reads the station's position and the hub commodities without a lock and writes nothing; it does
- * not settle the station, whose position never changes.
+ * hours before the clock time, the distance and the leg of a trip from the player's station, and
+ * the player's Trade Dock (`readHubMarket`). It reads the station and the hub commodities without a
+ * lock and writes nothing; it does not settle the station.
  *
- * @param services Database, game config and clock.
+ * @param services Database, game config, Trade Dock rules and clock.
  * @param playerId The reader.
  * @returns The response body.
  */
-export async function getHubMarketForPlayer(
-  services: Pick<AppServices, 'db' | 'catalog' | 'clock'>,
+export function getHubMarketForPlayer(
+  services: Pick<AppServices, 'db' | 'catalog' | 'tradeDock' | 'clock'>,
   playerId: string,
 ): Promise<HubsResponse> {
-  const [station] = await services.db
-    .select({ x: stations.x, y: stations.y })
-    .from(stations)
-    .where(eq(stations.playerId, playerId))
-    .limit(1)
-  return readHubMarket(hubPorts(services), {
-    hubs: services.catalog.config.hubs,
-    stationPosition: station ?? null,
-    now: services.clock.now(),
-  })
+  return readHubMarket(
+    { ...hubPorts(services), tradeTrips: new DrizzleTradeTripQueries() },
+    {
+      hubs: services.catalog.config.hubs,
+      tradeDock: services.tradeDock,
+      playerId,
+      now: services.clock.now(),
+    },
+  )
 }
 
 /**

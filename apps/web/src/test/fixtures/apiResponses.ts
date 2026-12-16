@@ -234,7 +234,8 @@ export const buildMapSnapshotResponse = fixtureBuilder(mapSnapshotResponseSchema
  * refinery blueprints, the second from refinery level 2. Some names differ on purpose from the id
  * written in title case (`water` is "Water Ice", `scanner_survey` is "Survey Array"), so a test
  * can tell a catalog name from a formatted id. `max_batch_cycles` is 50, not the 1000 of the game
- * config, so a test can tell the catalog's bound from a hard-coded one.
+ * config, so a test can tell the catalog's bound from a hard-coded one, and
+ * `default_price_tolerance_permille` is 20, not the 10 of the game config, for the same reason.
  */
 export const buildCatalogResponse = fixtureBuilder(catalogResponseSchema, {
   resources: [
@@ -323,6 +324,7 @@ export const buildCatalogResponse = fixtureBuilder(catalogResponseSchema, {
     },
   ],
   max_batch_cycles: 50,
+  default_price_tolerance_permille: 20,
 })
 
 /** A routine journal entry. */
