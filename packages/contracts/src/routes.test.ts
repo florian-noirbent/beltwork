@@ -262,7 +262,9 @@ describe('apiRoutes', () => {
     expect(conflict?.safeParse(stockLimit).success).toBe(true)
     expect(conflict?.safeParse(priceMoved).success).toBe(true)
     expect(conflict?.safeParse({ error: 'hub_stock_limit' }).success).toBe(false)
-    expect(conflict?.safeParse({ error: 'price_moved', details: [] }).success).toBe(false)
+    expect(conflict?.safeParse({ error: 'price_moved', details: [{ message: 'x' }] }).success).toBe(
+      false,
+    )
     expect(conflict?.safeParse({ ...stockLimit, error: 'price_moved' }).success).toBe(false)
     expect(conflict?.safeParse({ error: 'storage_full' }).success).toBe(true)
     for (const code of DETAILED_ERROR_CODES) {

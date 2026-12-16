@@ -249,6 +249,7 @@ describe('journal event type registry', () => {
       'station.building.upgrade.finalize.v1',
       'station.mining.rig.arrived.v1',
       'station.mining.rig.returned.v1',
+      'station.trade.trip.committed.v1',
       'station.trade.trip.arrived.v1',
       'station.trade.trip.returned.v1',
       'station.factory.batch.finished.v1',

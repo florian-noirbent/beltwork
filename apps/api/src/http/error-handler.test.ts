@@ -18,12 +18,7 @@ import Fastify, {
 } from 'fastify'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { z } from 'zod'
-import {
-  ApiError,
-  RESERVED_ERROR_CODES,
-  type PlainErrorCode,
-  type ThrowableErrorCode,
-} from '../errors/api-error.js'
+import { ApiError, RESERVED_ERROR_CODES, type ThrowableErrorCode } from '../errors/api-error.js'
 import { REDACTED_QUERY_PARAMS, logSerializers } from '../utils/log-serializers.js'
 import {
   answerClientError,
@@ -217,7 +212,7 @@ describe('toErrorResponse', () => {
   )('answers ApiError %s with status %i', (code, status) => {
     const details = [{ message: 'detail' }]
     const detailed = isDetailed(code)
-    const error = detailed ? new ApiError(code, details) : new ApiError(code as PlainErrorCode)
+    const error = detailed ? new ApiError(code, details) : new ApiError(code)
 
     expect(toErrorResponse(error)).toEqual({
       status,

@@ -221,7 +221,8 @@ export function apiErrorSchema<const Codes extends readonly [ApiErrorCode, ...Ap
  *
  * @param code The code.
  * @param detail Schema of one entry of `details`.
- * @returns Strict object schema `{ error: code, details: [detail, ...] }`, with at least one entry.
+ * @returns Strict object schema `{ error: code, details: [detail, ...] }`. The API always sends at
+ *   least one entry; like `invalidPayloadErrorSchema`, the schema does not require one.
  */
 export function apiErrorWithDetailsSchema<
   const Code extends DetailedErrorCode,
@@ -229,7 +230,7 @@ export function apiErrorWithDetailsSchema<
 >(code: Code, detail: Detail) {
   return z.strictObject({
     error: z.literal(code),
-    details: z.array(detail).min(1),
+    details: z.array(detail),
   })
 }
 

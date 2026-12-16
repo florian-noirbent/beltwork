@@ -29,6 +29,7 @@ export interface JournalEventTypeDefinition {
  * - `station.building.upgrade.finalize.v1`: a building finished an upgrade.
  * - `station.mining.rig.arrived.v1` and `station.mining.rig.returned.v1`: a mining rig reached its
  *   asteroid, or came home with its cargo.
+ * - `station.trade.trip.committed.v1`: the player committed a trip to a hub, and a freighter left.
  * - `station.trade.trip.arrived.v1` and `station.trade.trip.returned.v1`: a freighter reached its
  *   hub, or came home with the goods it bought.
  * - `station.factory.batch.finished.v1`: a factory job in batch mode ran its last cycle.
@@ -39,6 +40,7 @@ export const JOURNAL_EVENT_TYPE_REGISTRY = {
   'station.building.upgrade.finalize.v1': { label: 'Upgrade' },
   'station.mining.rig.arrived.v1': { label: 'Mining' },
   'station.mining.rig.returned.v1': { label: 'Return' },
+  'station.trade.trip.committed.v1': { label: 'Trade launch' },
   'station.trade.trip.arrived.v1': { label: 'Trade arrival' },
   'station.trade.trip.returned.v1': { label: 'Trade return' },
   'station.factory.batch.finished.v1': { label: 'Batch finished' },
