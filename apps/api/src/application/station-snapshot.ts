@@ -219,6 +219,25 @@ function toFactoryJobSnapshot(
 }
 
 /**
+ * The last instant that a timestamp of the contracts can name, `9999-12-31T23:59:59.999Z`: a later
+ * one has a year of more than four digits, which `isoDateTimeSchema` refuses, and one past the
+ * range of `Date` has no ISO form at all.
+ */
+const LAST_ISO_INSTANT_MS = Date.UTC(9999, 11, 31, 23, 59, 59, 999)
+
+/**
+ * The `dry_at` of a burned resource: its dry instant as a timestamp, or `null` when it has none
+ * (it is dry already) or when the instant is after {@link LAST_ISO_INSTANT_MS}, which a station
+ * that holds billions of units of the resource reaches.
+ *
+ * @param dryAt The dry instant of the domain, in milliseconds since the epoch, or `null`.
+ * @returns The timestamp, or `null`.
+ */
+function toDryAt(dryAt: number | null): string | null {
+  return dryAt === null || dryAt > LAST_ISO_INSTANT_MS ? null : new Date(dryAt).toISOString()
+}
+
+/**
  * The snapshot form of the station status (`stationStatus`).
  *
  * @param status The status of the settled station.
@@ -246,7 +265,7 @@ function toStationStatus(status: StationStatus): StationStatusResponse {
       resource_key: resource.resourceKey,
       rate_millionths_per_ms: resource.millionthsPerMs,
       dry: resource.dry,
-      dry_at: resource.dryAt === null ? null : new Date(resource.dryAt).toISOString(),
+      dry_at: toDryAt(resource.dryAt),
     })),
     life_support_dry: efficiency.lifeSupportDry,
     efficiency_permille: efficiency.stationPermille,

@@ -1,6 +1,7 @@
 import {
   buildingLevelEffectKindSchema,
   stationFactorySlowdownReasonSchema,
+  stationStatusSchema,
   type ActiveMiningOperation,
 } from '@beltwork/contracts'
 import {
@@ -270,6 +271,31 @@ describe('toStationSnapshot', () => {
       slowdown_reason: 'no_water',
       allowed_factory_level: 2,
     })
+  })
+
+  it('sends no dry instant that a timestamp of the contract cannot name', () => {
+    const buildings = [built('fusion_reactor', 1, 1), built('life_support', 3, 2)]
+    const dryAtOf = (water: number) => {
+      const hoard: StationState = {
+        ...station,
+        buildings,
+        inventory: new Map([['water', toQuantity(water)]]),
+      }
+      const snapshot = toStationSnapshot(hoard, context)
+      expect(stationStatusSchema.safeParse(snapshot.status).success).toBe(true)
+      return snapshot.status.burned_resources.map((resource) => [resource.dry, resource.dry_at])
+    }
+    // At 80 millionths per ms, a unit of water lasts 12 500 ms.
+    const lastInstant = Date.UTC(9999, 11, 31, 23, 59, 59, 999)
+    const lastUnits = Math.floor((lastInstant - station.lastSimulatedAt) / 12_500)
+
+    expect(dryAtOf(lastUnits)).toEqual([
+      [false, new Date(station.lastSimulatedAt + lastUnits * 12_500).toISOString()],
+    ])
+    // Past the year 9999, then past the range of Date, then past the safe integers of the domain.
+    expect(dryAtOf(lastUnits + 1)).toEqual([[false, null]])
+    expect(dryAtOf(1_000_000_000_000)).toEqual([[false, null]])
+    expect(dryAtOf(Number.MAX_SAFE_INTEGER)).toEqual([[false, null]])
   })
 
   it('names the reasons and effect kinds of the domain, in the order of the contract', () => {

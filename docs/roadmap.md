@@ -2177,7 +2177,8 @@ is what creates trade.
 - **As built:** the domain gains `stationStatus` (`station/status.ts`): the balances and factors of
   `stationEfficiency`, the slowdown reason, the storage use (capped at `Number.MAX_SAFE_INTEGER`,
   which a sum of numbers would not give exactly) and capacity, every burned resource with its rate,
-  whether it is dry and its dry instant (`burnedResources` in `water.ts`), and the factory level
+  whether it is dry and its dry instant (`burnedResources` in `water.ts`; the snapshot sends no
+  `dry_at` after the year 9999, which its timestamps cannot name), and the factory level
   that life support allows. `stationSlowdownReason` (`efficiency.ts`) is the rule of ADR-0007,
   section 7, with `SLOWDOWN_REASONS`. `buildingLevelEffects` (`station/level-effects.ts`) gives the
   constraint stats that a building type gives at its current and next level (supplied generation,

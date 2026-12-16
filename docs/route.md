@@ -486,7 +486,9 @@ Notes:
     capacity.
   - `burned_resources`: each resource that the station's buildings burn (section 6), by
     `resource_key`, with the total `rate_millionths_per_ms`, whether it is `dry`, and `dry_at`, the
-    instant it runs dry at that rate if nothing else takes or adds it, `null` while it is dry.
+    instant it runs dry at that rate if nothing else takes or adds it. `dry_at` is `null` while it
+    is dry, and for an instant after the year 9999, which a timestamp cannot name (a station that
+    holds billions of units).
   - `life_support_dry`: built life support lacks a resource it burns.
   - `efficiency_permille`: the station efficiency factor of section 7, the share of full speed at
     which a cycle that starts now runs, never below the configured floor.

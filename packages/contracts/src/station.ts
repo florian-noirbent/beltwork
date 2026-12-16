@@ -284,8 +284,9 @@ export const stationStorageStatusSchema = z.strictObject({
  * - `rate_millionths_per_ms`: the total burn rate, in millionths of a unit per millisecond (`80`
  *   for a reactor and life support burning 0.05 and 0.03 water per second).
  * - `dry`: the station holds none of it, so its consumers are dry.
- * - `dry_at`: the instant it runs dry at this rate, or `null` while it is dry. It holds while
- *   nothing else takes or adds the resource: a factory input, a rig's cargo or a purchase moves it.
+ * - `dry_at`: the instant it runs dry at this rate. It holds while nothing else takes or adds the
+ *   resource: a factory input, a rig's cargo or a purchase moves it. `null` while it is dry, and
+ *   for an instant after the year 9999, which a timestamp cannot name: `dry` tells the two apart.
  */
 export const stationBurnedResourceSchema = z.strictObject({
   resource_key: z.string(),

@@ -628,8 +628,9 @@ the radiators; the highest factory level, whether life support is dry and the fa
 for life support; use, capacity and whether the station is over capacity for storage, above its
 inventory. The reactor and life support panels add `BurnedResourceList`: each resource the
 station burns, its rate per hour, and whether it is dry or how long it lasts at that rate, a
-countdown that advances every second (`useNowMs`). The effect of the next level shows in the
-construction section above.
+countdown that advances every second (`useNowMs`); a resource that is not dry and has no `dryAt`
+`lasts longer than the game can count`. The effect of the next level shows in the panel's
+construction section, which the section above describes.
 
 ## 11.3 Factory Panel
 

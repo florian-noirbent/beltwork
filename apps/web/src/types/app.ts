@@ -129,7 +129,10 @@ export type BurnedResourceRow = {
   rateMillionthsPerMs: number
   /** The station holds none of it, so its consumers are dry. */
   dry: boolean
-  /** When it runs dry at this rate if nothing else takes or adds it, or `null` while dry. */
+  /**
+   * When it runs dry at this rate if nothing else takes or adds it. `null` while dry, and for an
+   * instant too far for a timestamp (after the year 9999).
+   */
   dryAt: string | null
 }
 

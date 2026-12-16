@@ -97,6 +97,20 @@ describe('constraint panels', () => {
     })
   })
 
+  describe('burned resources', () => {
+    it('says that a resource without a dry instant that is not dry outlasts the count', () => {
+      renderPanel({ building_type: 'fusion_reactor' }, 'Fusion Reactor', {
+        burned_resources: [
+          { resource_key: 'water', rate_millionths_per_ms: 80, dry: false, dry_at: null },
+        ],
+      })
+
+      expect(screen.getByRole('list', { name: 'Burned resources' })).toHaveTextContent(
+        'Water Ice: burns 288 per hour, lasts longer than the game can count',
+      )
+    })
+  })
+
   describe('radiators', () => {
     it('shows heat against dissipation, throttled, and the dissipation of the next level', () => {
       renderPanel(
