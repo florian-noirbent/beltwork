@@ -1,6 +1,6 @@
 # ADR-0013: Market abuse guards and threat model
 
-- **Status:** Accepted
+- **Status:** Proposed
 - **Date:** 2026-12-16
 - **Roadmap decision:** none. It applies D13 (guest accounts and trading), D20 (no recall), D21 (no
   stock drift), D28 (no limit per player on a contract) and D32 (who counts as active), which the
@@ -179,7 +179,8 @@ the seed of a commodity, at rising prices.
 - **The quote route reads one more query.** It sums the station's purchases at the hub within the
   window, in the same transaction as its other reads.
 - **The live estimate of the web client does not apply the caps.** The quote route reports them, and
-  the trip builder offers the largest quantity each refusal allows, as it does for the stock limits.
+  the trip builder offers the largest quantity each refusal allows, as it does for the stock limits,
+  and says which cap refused the line.
 - **The trade routes answer `429 rate_limited`.** A client that sends more than the trade budget in a
   window waits for it to reset. The auth budget is unaffected.
 - **Rules every later change must respect:**

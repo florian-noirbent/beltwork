@@ -445,7 +445,10 @@ Files:
   of each line, still estimates), `committing` and `committed` (the trip at the prices the commit
   fixed). A refusal by a quantity cap of the quote or the commit (`409 hub_stock_limit`,
   `trade_size_limit` or `player_buy_limit`) goes back to `editing` with the largest quantity that
-  the cap allows for each refused line, which the player can take with one click. A
+  the cap allows for each refused line, which the player can take with one click, and with the cap
+  that refused (`refusedBy`), so that the line says why it does not fit (`quantityLimitMessage` in
+  `pages/market/marketPresentation.ts`: the hub's stock, the largest line, or the player's buy
+  limit). A
   `409 price_moved` of the commit stays in `confirming` with the fresh prices of the refusal,
   flagged as moved, and a new idempotency key: the player confirms again with new limits. Each
   confirmation has its own key, so a commit retried after a lost answer sends the trip at most
@@ -455,7 +458,7 @@ Files:
   and the tolerance.
 - `tradeErrors.ts`: reads the `details` of `409 price_moved` (`priceMovedDetailsOf`) and of the
   refusals by a quantity cap, `409 hub_stock_limit`, `trade_size_limit` and `player_buy_limit`
-  (`quantityLimitDetailsOf`), from the `body` of an `ApiRequestError` with the schemas of
+  (`quantityLimitRefusalOf`, which also gives the code of the cap), from the `body` of an `ApiRequestError` with the schemas of
   `@beltwork/contracts`.
 - `sellShortcut.ts`: the "Sell" shortcut of the storage panel (roadmap item `P7-05`).
   `marketSellPath` builds `/market?sell=<resourceId>` (`MARKET_SELL_PARAM`), `hubForSale` picks the

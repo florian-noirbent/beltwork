@@ -1,6 +1,7 @@
 import type { PriceMovedDetail, QuantityLimitDetail, TradeQuoteResponse } from '@beltwork/contracts'
 import type { MarketCommitLine, MarketTradeLine } from './api'
 import type { MarketTrip } from './marketModels'
+import type { QuantityLimitCode } from './tradeErrors'
 import { limitTotalCredits } from './tripEstimate'
 
 /**
@@ -69,6 +70,11 @@ export type TripBuilderState = {
    * cap. A change of the line clears its entry.
    */
   refusedMaxQuantities: Readonly<Record<string, number>>
+  /**
+   * The cap that refused the lines of `refusedMaxQuantities`, so that the builder can say why a
+   * line does not fit. One refusal names one cap. `null` before any refusal.
+   */
+  refusedBy: QuantityLimitCode | null
   /** The message of the last failed request, cleared by the next action. */
   error: string | null
 }
@@ -82,7 +88,11 @@ export type TripBuilderAction =
   | { type: 'setTolerance'; tolerancePermille: number }
   | { type: 'quoteStarted' }
   | { type: 'quoteSucceeded'; quote: ConfirmedQuote; idempotencyKey: string }
-  | { type: 'quantityLimitRefused'; details: readonly QuantityLimitDetail[] }
+  | {
+      type: 'quantityLimitRefused'
+      code: QuantityLimitCode
+      details: readonly QuantityLimitDetail[]
+    }
   | { type: 'requestFailed'; message: string }
   | { type: 'commitStarted' }
   | { type: 'priceMoved'; details: readonly PriceMovedDetail[]; idempotencyKey: string }
@@ -103,6 +113,7 @@ export function initialTripBuilderState(tolerancePermille: number): TripBuilderS
     tolerancePermille,
     step: { kind: 'editing' },
     refusedMaxQuantities: {},
+    refusedBy: null,
     error: null,
   }
 }
@@ -309,6 +320,7 @@ export function tripBuilderReducer(
           priceMoved: false,
         },
         refusedMaxQuantities: {},
+        refusedBy: null,
       }
     case 'quantityLimitRefused':
       return {
@@ -317,6 +329,7 @@ export function tripBuilderReducer(
         refusedMaxQuantities: Object.fromEntries(
           action.details.map((detail) => [detail.resource_id, detail.max_quantity]),
         ),
+        refusedBy: action.code,
         error: null,
       }
     case 'requestFailed':

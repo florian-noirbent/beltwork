@@ -20,8 +20,17 @@ const QUANTITY_LIMIT_SCHEMAS = {
   player_buy_limit: playerBuyLimitErrorSchema,
 } as const
 
+/** The code of a refusal by a quantity cap: it names the cap that refused the lines. */
+export type QuantityLimitCode = keyof typeof QUANTITY_LIMIT_SCHEMAS
+
+/** A refusal by a quantity cap: the cap, and the lines it refused. */
+export type QuantityLimitRefusal = {
+  readonly code: QuantityLimitCode
+  readonly details: QuantityLimitDetail[]
+}
+
 /** Whether an error code is one of the refusals by a quantity cap. */
-function isQuantityLimitCode(code: string | null): code is keyof typeof QUANTITY_LIMIT_SCHEMAS {
+function isQuantityLimitCode(code: string | null): code is QuantityLimitCode {
   return code !== null && Object.hasOwn(QUANTITY_LIMIT_SCHEMAS, code)
 }
 
@@ -45,12 +54,12 @@ export function priceMovedDetailsOf(error: unknown): PriceMovedDetail[] | null {
  * what the player may still buy of it in the buy window (`409 player_buy_limit`, ADR-0013).
  *
  * @param error Anything caught from a quote or a commit.
- * @returns The details, or `null` for any other error.
+ * @returns The cap that refused and the details, or `null` for any other error.
  */
-export function quantityLimitDetailsOf(error: unknown): QuantityLimitDetail[] | null {
+export function quantityLimitRefusalOf(error: unknown): QuantityLimitRefusal | null {
   if (!(error instanceof ApiRequestError) || !isQuantityLimitCode(error.code)) {
     return null
   }
   const parsed = QUANTITY_LIMIT_SCHEMAS[error.code].safeParse(error.body)
-  return parsed.success ? parsed.data.details : null
+  return parsed.success ? { code: error.code, details: parsed.data.details } : null
 }

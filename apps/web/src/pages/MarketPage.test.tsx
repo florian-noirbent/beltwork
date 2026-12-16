@@ -63,6 +63,14 @@ async function sellWater(quantity: number) {
   })
 }
 
+async function buyWater(quantity: number) {
+  const market = await findHubMarket('Ares Freight Depot')
+  fireEvent.click(within(market).getByRole('button', { name: 'Buy Water Ice' }))
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Quantity of Water Ice' }), {
+    target: { value: String(quantity) },
+  })
+}
+
 describe('MarketPage', () => {
   it('shows a loading state, then the hubs with their distance and trip time', async () => {
     stubMarketApi()
@@ -443,7 +451,9 @@ describe('MarketPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Review trip' }))
 
     const sale = await screen.findByRole('listitem', { name: 'Sale of Water Ice' })
-    expect(await within(sale).findByRole('alert')).toHaveTextContent('At most 4 can be traded now.')
+    expect(await within(sale).findByRole('alert')).toHaveTextContent(
+      'The hub can take at most 4 now.',
+    )
     expect(screen.getByRole('button', { name: 'Review trip' })).toBeDisabled()
 
     fireEvent.click(within(sale).getByRole('button', { name: 'Use 4' }))
@@ -477,7 +487,40 @@ describe('MarketPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Confirm trip' }))
 
     const sale = await screen.findByRole('listitem', { name: 'Sale of Water Ice' })
-    expect(await within(sale).findByRole('alert')).toHaveTextContent('At most 3 can be traded now.')
+    expect(await within(sale).findByRole('alert')).toHaveTextContent(
+      'One line moves at most 3 of this commodity at this hub. Send the rest on another trip.',
+    )
+    expect(within(sale).getByRole('button', { name: 'Use 3' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Review trip' })).toBeDisabled()
+  })
+
+  it('says that the buy limit is reached on player_buy_limit of the quote, and offers no quantity', async () => {
+    stubMarketApi({
+      createQuote: () =>
+        routeResponse(apiRoutes.hub.createQuote, 409, {
+          error: 'player_buy_limit',
+          details: [
+            {
+              message: 'water: nothing left in the buy window',
+              path: ['lines', 0],
+              resource_id: 'water',
+              side: 'purchase',
+              quantity: 10,
+              max_quantity: 0,
+            },
+          ],
+        }),
+    })
+    renderMarket()
+
+    await buyWater(10)
+    fireEvent.click(screen.getByRole('button', { name: 'Review trip' }))
+
+    const bought = await screen.findByRole('listitem', { name: 'Purchase of Water Ice' })
+    expect(await within(bought).findByRole('alert')).toHaveTextContent(
+      'You have reached your buy limit for this commodity at this hub.',
+    )
+    expect(within(bought).queryByRole('button', { name: /^Use/ })).toBeNull()
     expect(screen.getByRole('button', { name: 'Review trip' })).toBeDisabled()
   })
 
@@ -488,7 +531,7 @@ describe('MarketPage', () => {
     await sellWater(1_500)
 
     const sale = screen.getByRole('listitem', { name: 'Sale of Water Ice' })
-    expect(within(sale).getByRole('alert')).toHaveTextContent('At most 1,000 can be traded now.')
+    expect(within(sale).getByRole('alert')).toHaveTextContent('The hub can take at most 1,000 now.')
     expect(screen.getByRole('button', { name: 'Review trip' })).toBeDisabled()
     expect(api.requestsTo('createQuote')).toEqual([])
   })

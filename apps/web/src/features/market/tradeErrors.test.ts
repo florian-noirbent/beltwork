@@ -1,7 +1,7 @@
 import { apiRoutes } from '@beltwork/contracts'
 import { describe, expect, it } from 'vitest'
 import { ApiRequestError } from '../../api/errors'
-import { quantityLimitDetailsOf } from './tradeErrors'
+import { quantityLimitRefusalOf } from './tradeErrors'
 
 const detail = {
   message: 'at most 3',
@@ -21,24 +21,24 @@ function refusal(
   })
 }
 
-describe('quantityLimitDetailsOf', () => {
+describe('quantityLimitRefusalOf', () => {
   it.each(['hub_stock_limit', 'trade_size_limit', 'player_buy_limit'] as const)(
-    'reads the largest quantity of each line refused with %s',
+    'reads the cap and the largest quantity of each line refused with %s',
     (code) => {
-      expect(quantityLimitDetailsOf(refusal(code))).toEqual([detail])
+      expect(quantityLimitRefusalOf(refusal(code))).toEqual({ code, details: [detail] })
     },
   )
 
   it('ignores every other error', () => {
-    expect(quantityLimitDetailsOf(refusal('price_moved'))).toBeNull()
+    expect(quantityLimitRefusalOf(refusal('price_moved'))).toBeNull()
     expect(
-      quantityLimitDetailsOf(
+      quantityLimitRefusalOf(
         new ApiRequestError(apiRoutes.trade.commitTrip, 409, 'zero_proceeds', {
           error: 'zero_proceeds',
           details: [],
         }),
       ),
     ).toBeNull()
-    expect(quantityLimitDetailsOf(new Error('network'))).toBeNull()
+    expect(quantityLimitRefusalOf(new Error('network'))).toBeNull()
   })
 })
