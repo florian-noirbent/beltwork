@@ -4,6 +4,7 @@ import { formatDuration } from '../../../../components/formatDuration'
 import { toProductionOrder, type BlueprintOption, type ProductionMode } from './factoryPanelModel'
 import { RecipeLines } from './RecipeLines'
 import { EmptyState } from '../../../../components/feedback/StateMessages'
+import { stationButtonClassName } from '../../../styles'
 
 type ProductionOrderFormProps = {
   options: readonly BlueprintOption[]
@@ -182,7 +183,7 @@ export function ProductionOrderForm({
       <button
         type="submit"
         disabled={isActionPending || order === null}
-        className="rounded-md border border-teal-300/70 bg-gradient-to-br from-teal-500 to-cyan-700 px-3 py-2 text-sm text-teal-50 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+        className={`${stationButtonClassName} text-sm disabled:cursor-not-allowed disabled:opacity-60`}
       >
         {replacesJob ? 'Replace job' : 'Start production'}
       </button>

@@ -10,6 +10,15 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+/*
+ * A visible focus ring for keyboard users (roadmap item P8-03). The browser default is thin and
+ * dark, and hard to see on the dark surfaces of the app. A pointer click does not show it.
+ */
+:focus-visible {
+  outline: 2px solid --theme(--color-sky-300);
+  outline-offset: 2px;
+}
+
 body {
   margin: 0;
   min-width: 320px;
