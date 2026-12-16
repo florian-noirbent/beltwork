@@ -6,6 +6,7 @@ import {
   blueprintsAtLevel,
   burnPerHour,
   firstSessionStation,
+  HOUR_MS,
   playRigTrip,
   sensibleRigLoad,
   storageRigLoads,
@@ -67,7 +68,7 @@ function rigWaterPerHour(changed: GameConfig = config): number {
   if (!trip.ok) {
     throw new Error(`the first-session station refuses a launch: ${trip.refusal}`)
   }
-  return (waterPerLoad(changed) * 3_600_000) / trip.durationMs
+  return (waterPerLoad(changed) * HOUR_MS) / trip.durationMs
 }
 
 /** The water that the first-session station burns in an hour. */

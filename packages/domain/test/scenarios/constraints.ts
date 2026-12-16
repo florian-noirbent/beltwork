@@ -255,8 +255,8 @@ export function withBuildingLevels(
 }
 
 /**
- * A station whose factories run the given blueprints: the station receives ample inputs of each
- * blueprint (so that every cycle starts and the station stays well within its storage at the
+ * A station whose factories run the given blueprints: the station holds 1 000 units of every input
+ * of each blueprint (so that every cycle starts and the station stays within its storage at the
  * levels the scenarios use), each factory gets a continuous job, and the start pass starts them,
  * with the station factor that counts every one of them (ADR-0007, section 7).
  *
