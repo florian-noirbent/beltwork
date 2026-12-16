@@ -5630,19 +5630,21 @@ this a finished portfolio piece.
   before. The screenshots in `docs/images/` were taken from the local stack with the test clock of
   `P8-04`, after a guest had played the first session; the game's art is stored in Git LFS and the
   LFS server answered 404 for every object, so the canvas scenes and the icons show without their
-  images (a question in section 16). `CONTRIBUTING.md` gathers the setup, the checks, the database
-  tests, the commit and pull request conventions and the migration rules of section 3.8. The ADR
-  index (`docs/adr/README.md`) gains a table from each decision of section 4 to the record that
-  holds its reason. The GDD marks, section by section, what the MVP implements. Every file of
-  `docs/` was checked against the code (the paths, routes, tables, enums, environment variables,
-  scripts and domain modules it names, and every sentence about work still to come) and corrected
-  where it was no longer true, `AGENT.md` with it.
-  `HANDOFF.md`, a note between two agents from the middle of the project, was removed: its open
-  questions that still hold are in section 16 below, and the rest is either done or already in
-  this roadmap. Section 16 also points to the open risks of `docs/security.md` and the open
-  questions of `docs/deployment.md`. Taking the screenshots showed one defect that the documents
-  described wrongly: the station and map pages cover the credits and the status bar of the shell
-  (section 16.3). The item changes no code, so the documents now say so instead.
+  images (a question in section 16). The screenshots themselves are plain Git files, not LFS
+  objects: the environment that took them could not reach the LFS server to upload them, and plain
+  files render on GitHub whatever the state of that server. `CONTRIBUTING.md` gathers the setup, the
+  checks, the database tests, the commit and pull request conventions and the migration rules of
+  section 3.8. The ADR index (`docs/adr/README.md`) gains a table from each decision of section 4 to
+  the record that holds its reason. The GDD marks, section by section, what the MVP implements.
+  Every file of `docs/` was checked against the code (the paths, routes, tables, enums, environment
+  variables, scripts and domain modules it names, and every sentence about work still to come) and
+  corrected where it was no longer true, `AGENT.md` with it. `HANDOFF.md`, a note between two agents
+  from the middle of the project, was removed: its open questions that still hold are in section 16
+  below, and the rest is either done or already in this roadmap. Section 16 also points to the open
+  risks of `docs/security.md` and the open questions of `docs/deployment.md`. Taking the screenshots
+  showed one defect that the documents described wrongly: the station and map pages cover the
+  credits and the status bar of the shell (section 16.3). The item changes no code, so the documents
+  now say so instead.
 - **Depends on:** all other items. **Lane:** F.
 
 ### P8-10 Optional: push updates with Server-Sent Events
@@ -5791,8 +5793,11 @@ each needs the owner's choice of whether and when to fix it.
    is stored with Git LFS (`AGENT.md`, "Git LFS Asset Policy"), and on 2026-12-16 the LFS server of
    the repository answered 404 for all 36 objects, so a fresh clone gets text pointers instead of
    images and the station and map canvases draw without their art. The objects need to be pushed
-   again from a machine that has them (`git lfs push --all origin`). The screenshots of the
-   `README.md` were taken without them and should be taken again once they are back.
+   again from a machine that has them (`git lfs push --all origin`). The agent environment of
+   `P8-09` could not reach the LFS host (`lfs.github.com`), so an image committed under LFS from
+   such an environment is missing in the same way. The screenshots of the `README.md` were taken
+   without the art, are stored as plain Git files for that reason, and should be taken again once
+   the art is back.
 2. **A far-future wake instant.** `DrizzleStationWakeSchedule.schedule`
    (`apps/api/src/infra/station-wake-schedule.ts`) builds `new Date(dueAt)` with no bound. A wake
    instant beyond the range of a date (a very large water stock, for example) may fail the way

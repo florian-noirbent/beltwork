@@ -23,3 +23,6 @@
 *.webm filter=lfs diff=lfs merge=lfs -text
 *.blend filter=lfs diff=lfs merge=lfs -text
 *.png filter=lfs diff=lfs merge=lfs -text
+
+# Documentation screenshots are plain Git blobs, so that GitHub renders them without LFS.
+docs/images/*.png -filter -diff -merge -text

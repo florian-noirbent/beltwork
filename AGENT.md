@@ -295,8 +295,10 @@ Significant design decisions are recorded as ADRs, see [`docs/adr/README.md`](do
 
 ## Git LFS Asset Policy
 
-- Git LFS is used for game asset binaries, and for the documentation screenshots of
-  `docs/images/`, since they are PNG files too.
+- Git LFS is used for game asset binaries.
+- Exception: the documentation screenshots of `docs/images/` are plain Git files (a line of
+  `.gitattributes` turns the LFS filter off for them), so that GitHub renders them in `README.md`
+  whatever the state of the LFS server.
 - Tracked extensions: `*.png`, `*.jpg`, `*.jpeg`, `*.webp`, `*.gif`, `*.psd`, `*.aseprite`,
   `*.wav`, `*.mp3`, `*.ogg`, `*.flac`, `*.mp4`, `*.webm`, `*.glb`, `*.gltf`, `*.fbx`, `*.obj`,
   `*.blend`, `*.ttf`, `*.otf`, `*.zip`, `*.7z`.
