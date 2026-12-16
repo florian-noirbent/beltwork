@@ -3996,7 +3996,7 @@ owner confirmed (D32, point 4).
   `maxActiveFreighters`, `saleCommissionRate` and `tradeDockLevelStats`. The scenario takes a list
   of targets and builds the Trade Dock after the refinery, within 25 minutes; it also shows that a
   dock three times as expensive misses that budget. The dock's idle draw raises the bound of the
-  launch power check to 64 045 W (ADR-0007, section 10). `TradeDockPanel` is a stub until `P7-05`.
+  launch power check to 64 045 W (ADR-0007, section 10). `TradeDockPanel` was a stub until `P7-05`.
   The icon entry (`bld_trade_dock` and its visual description) is in `buildings.json`, but its
   image is not generated: until `npm run assets:generate` runs with an image provider, the station
   canvas draws a plain tile for the dock and the build list shows the fallback building icon.
@@ -4695,6 +4695,27 @@ the harness also reports how fast the money supply grows.
 - **Files:** `StationLayout.tsx`, `StoragePanel.tsx`, `TradeDockPanel.tsx`, `features/wallet/*`.
 - **Acceptance:** Component tests. The balance updates when a freighter arrives, without a full
   reload (the arrival is a term of `next_change_at`).
+- **As built:** the item needed no API change. The shell header (`WalletBalance` in
+  `components/station`, rendered by `StationLayout`) shows the balance and the credits in transit
+  from a `WalletProvider` (`features/wallet`), mounted inside `StationProvider`. It loads
+  `GET /v1/wallet` at once and again at each change of `snapshotRefreshRevision`, which the
+  due-event refresh at `next_change_at` raises, so a freighter's arrival shows without a reload; a
+  test drives the real `StationProvider` to the arrival with fake timers. The market page also
+  refreshes it after a commit. The ledger list is the wallet section of the account page
+  (`pages/account/WalletLedger.tsx`), which pages through `GET /v1/wallet/entries` and loads its
+  first page again when the balances change. The wallet fetch and its `Wallet` model moved from
+  `features/market` to `features/wallet`, which the market feed now uses. `TradeDockPanel` reads
+  `useMarketFeed` for the freighters away, the cargo of a leg, the commission and the trips (the
+  `TripList` of the market page) and links to `/market`. The storage panel's "Sell" link opens
+  `/market?sell=<resourceId>`, which opens the hub that bids the most for the resource with a sale
+  line filled in (`features/market/sellShortcut.ts`) and writes that hub to the URL, so a later
+  poll that moves the highest bid does not change the hub; a hub that does not buy the resource
+  says so, and a direct load of the address waits for the station's inventory, which fills the
+  line. Following D22 and the API, the link shows only
+  with a built Trade Dock (`features/station/tradeDock.ts`). Guests see all of it like any player.
+  No construction panel shows credits (D8). `docs/web_architecture.md` (sections 3, 4.3, 5, 6.4, 6.5, 7.2,
+  7.6, 7.7, 9.2, 9.6, 10, 11.2, 14 and 15), `docs/route.md`, `docs/architecture.md` and `AGENT.md`
+  describe it.
 - **Depends on:** P6-05. **Lane:** A.
 
 ### P7-12 Balancing pass: first iteration of all content values

@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { apiErrorCodeOf } from '../api/errors'
 import { GoogleSignInButton } from '../features/auth/GoogleSignInButton'
 import { useAuthSession } from '../features/auth/useAuthSession'
+import { WalletLedger } from './account/WalletLedger'
 import {
   stationButtonClassName,
   stationFieldClassName,
@@ -48,65 +49,68 @@ export function AccountPage() {
   }, [])
 
   return (
-    <section aria-label="Account settings page" className={stationSectionWrapperClassName}>
-      <h2 className={stationSectionTitleClassName}>Account settings</h2>
-      <p>Set email, password, and display name.</p>
-      <form onSubmit={saveSettings} className="grid gap-2">
-        <label htmlFor="settings-display-name" className={stationLabelClassName}>
-          Display name
-        </label>
-        <input
-          id="settings-display-name"
-          type="text"
-          value={settingsForm.displayName}
-          onChange={(event) => setSettingsDisplayName(event.target.value)}
-          className={stationFieldClassName}
-        />
+    <div className="grid min-h-0 content-start gap-4 overflow-y-auto pb-4">
+      <section aria-label="Account settings page" className={stationSectionWrapperClassName}>
+        <h2 className={stationSectionTitleClassName}>Account settings</h2>
+        <p>Set email, password, and display name.</p>
+        <form onSubmit={saveSettings} className="grid gap-2">
+          <label htmlFor="settings-display-name" className={stationLabelClassName}>
+            Display name
+          </label>
+          <input
+            id="settings-display-name"
+            type="text"
+            value={settingsForm.displayName}
+            onChange={(event) => setSettingsDisplayName(event.target.value)}
+            className={stationFieldClassName}
+          />
 
-        <label htmlFor="settings-email" className={stationLabelClassName}>
-          Email
-        </label>
-        <input
-          id="settings-email"
-          type="email"
-          value={settingsForm.email}
-          onChange={(event) => setSettingsEmail(event.target.value)}
-          className={stationFieldClassName}
-        />
+          <label htmlFor="settings-email" className={stationLabelClassName}>
+            Email
+          </label>
+          <input
+            id="settings-email"
+            type="email"
+            value={settingsForm.email}
+            onChange={(event) => setSettingsEmail(event.target.value)}
+            className={stationFieldClassName}
+          />
 
-        <label htmlFor="settings-password" className={stationLabelClassName}>
-          Password
-        </label>
-        <input
-          id="settings-password"
-          type="password"
-          value={settingsForm.password}
-          onChange={(event) => setSettingsPassword(event.target.value)}
-          className={stationFieldClassName}
-        />
+          <label htmlFor="settings-password" className={stationLabelClassName}>
+            Password
+          </label>
+          <input
+            id="settings-password"
+            type="password"
+            value={settingsForm.password}
+            onChange={(event) => setSettingsPassword(event.target.value)}
+            className={stationFieldClassName}
+          />
 
-        <button type="submit" className={stationButtonClassName}>
-          Save settings
-        </button>
-      </form>
+          <button type="submit" className={stationButtonClassName}>
+            Save settings
+          </button>
+        </form>
 
-      <div className="mt-4 grid gap-2">
-        {profile.googleLinked ? (
-          <p className={stationLabelClassName}>
-            Google Sign-In linked to: "{profile.googleLinkedEmail}"
-          </p>
-        ) : (
-          <>
-            <p className={stationLabelClassName}>Google Sign-In (not linked)</p>
-            <GoogleSignInButton
-              mode="link"
-              onSuccess={handleGoogleLink}
-              onError={handleGoogleLinkError}
-            />
-          </>
-        )}
-        {googleMessage ? <p className="text-sm text-slate-300">{googleMessage}</p> : null}
-      </div>
-    </section>
+        <div className="mt-4 grid gap-2">
+          {profile.googleLinked ? (
+            <p className={stationLabelClassName}>
+              Google Sign-In linked to: "{profile.googleLinkedEmail}"
+            </p>
+          ) : (
+            <>
+              <p className={stationLabelClassName}>Google Sign-In (not linked)</p>
+              <GoogleSignInButton
+                mode="link"
+                onSuccess={handleGoogleLink}
+                onError={handleGoogleLinkError}
+              />
+            </>
+          )}
+          {googleMessage ? <p className="text-sm text-slate-300">{googleMessage}</p> : null}
+        </div>
+      </section>
+      <WalletLedger />
+    </div>
   )
 }
