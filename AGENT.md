@@ -108,8 +108,8 @@ delivery contracts and the Aldrin Cycler. The roadmap plans each of them.
   an upgrade or a mining trip that completes).
 - A station is settled on request (ADR-0003): every read and command, and every event handler,
   first brings the station to its effective time in one locked transaction, with the pure
-  simulation of `packages/domain`, and keeps one wake event (`station.wake.v1`) at its next change
-  (`P1-07b`). Domain events are rows of the `domain_events` table, run by an agent that polls
+  simulation of `packages/domain`, and keeps one wake event (`station.wake.v1`) at its wake instant
+  (`P1-07b`; `nextWakeAt`, `P3-08`). Domain events are rows of the `domain_events` table, run by an agent that polls
   every 10 seconds, in the worker process or in the API (`P1-08`). Since `P5-09` mining is part
   of that simulation too, so a rig comes home with its cargo on any read after its return.
 - API code reads the current time only from `services.clock.now()` (`apps/api/src/clock.ts`). A

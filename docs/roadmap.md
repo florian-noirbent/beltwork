@@ -1880,7 +1880,10 @@ arrival` and `Trade return`, the page's labels, instead of `Trade`. The domain k
   ends at the end of the window after the one that holds the settle instant, in windows of six
   hours counted from the epoch (`wakeWindowEnd`, `STATION_WAKE_WINDOW_MS`); when nothing of those
   kinds happens before it, the wake is due at the first change at or after it, and the reads of
-  one window find the same wake and write no wake row. `SettledStation` carries both instants
+  one window find the same wake and write no wake row. A station whose jobs never block, and that
+  nothing else settles, is thus woken about every twelve hours: its wake falls at the start of a
+  window, and the look-ahead from there ends two windows later. On the benchmark station the
+  look-ahead costs about 1 ms per settle (`simulate.bench.ts` fails above 5 ms). `SettledStation` carries both instants
   (`nextChangeAt` and `wakeAt`); the settle schedules the wake at `wakeAt`, and the snapshot gains
   `next_change_at`, the next change, which every response that returns the snapshot carries. The
   web hook keeps the snapshot's `nextChangeAt`, schedules one timeout at it and no longer scans the

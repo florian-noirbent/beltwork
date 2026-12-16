@@ -215,8 +215,10 @@ at a job that becomes blocked, and not at a cycle end that only adds outputs, at
 that unblocks, or at the instant a burned resource runs dry. The look-ahead is bounded: when
 nothing of those kinds happens before the end of the window after the one that holds the settle
 instant (windows of six hours counted from the epoch, `STATION_WAKE_WINDOW_MS`), the wake is due at
-the first change at or after that end. A station that changes only quietly is woken about once per
-window, and the reads of one window find the same wake, so they do not move the row. The rule
+the first change at or after that end. Such a wake falls at the start of a window, and the
+look-ahead from there ends two windows later, so a station that changes only quietly, and that
+nothing else settles, is woken about every twelve hours. The reads of one window find the same
+wake, so they do not move the row. The rule
 reads the instants of the terms that are not quiet before it simulates ahead, so the quiet changes
 must never move them; the upgrade, mining and trade trip instants are fixed when they start.
 

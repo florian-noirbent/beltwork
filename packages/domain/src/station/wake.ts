@@ -7,9 +7,10 @@ import type { StationTerm } from './term.js'
 
 /**
  * Length of one wake window: the wake of a station looks ahead to the end of the window after the
- * one that holds the station's `lastSimulatedAt`, so at least one window and less than two
+ * one that holds the station's `lastSimulatedAt`, so more than one window and at most two
  * (`wakeWindowEnd`). A station whose only changes are quiet, such as a continuous factory job
- * with enough inputs, then has about one wake per window instead of one per cycle.
+ * with enough inputs, then has a wake about every two windows instead of one per cycle: the wake
+ * falls at the start of a window, and the look-ahead from there ends two windows later.
  */
 export const STATION_WAKE_WINDOW_MS = 6 * 3_600_000
 
@@ -80,7 +81,7 @@ export function nextWakeAtWithTerms(
  *
  * The rule looks ahead up to the end of the wake window (`wakeWindowEnd`): when nothing of the
  * kinds above happens before it, the wake is due at the first change at or after it, so a station
- * that changes quietly for days is woken about once per window. A change that is overdue (at or
+ * that changes quietly for days, and that nothing else settles, is woken about every two windows. A change that is overdue (at or
  * before `lastSimulatedAt`, possible only in a state stored before the settle sequence) is the
  * wake at once, as in `nextChangeAt`.
  *

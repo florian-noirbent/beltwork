@@ -456,7 +456,7 @@ construction or upgrade with a full refund:
   cancelled upgrade clears `upgrade_started_at` and `finish_at`, sets `status` back to `idle` and
   keeps the level and the factory job
 - the construction queue is free again, the settle runs the factory start pass, which the refund
-  may unblock, and the station's wake row moves to its next change or is deleted (section 6)
+  may unblock, and the station's wake row moves to its wake instant or is deleted (section 6)
 
 The three are commands of the settle sequence (`buildCommand`, `upgradeCommand` and
 `cancelCommand`, pure functions of the settled `StationState`): each runs a command of the domain
@@ -888,8 +888,8 @@ before their item. A rig's return
 credits its cargo in the mining term, before the factory start pass of the same instant
 (`STATION_TERMS`), so a factory job that the cargo lets start starts at the return (ADR-0006,
 section 6), and the dry and fits instants of the water that the cargo moves (`P4-03`) are part of
-the next change that the same settle writes to the wake row, with no settle of its own after the
-handler.
+the next change that the same settle computes, with no settle of its own after the handler. The
+two instants are quiet, so the wake row is not due at them (`nextWakeAt`, section 6).
 
 | Event type                             | Inserted by                                                          | Handler does                                                                                                    | Journal entry       |
 | -------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------- |
@@ -1783,7 +1783,8 @@ transaction:
 4. Apply the command, if any, in the domain, then the factory start pass at the same instant. A
    command that needs rows outside the aggregate, such as the asteroid of a mining command, reads
    and locks them first, after the simulation (`prepareCommand`).
-5. Save the state and journal entries, and schedule one wake event at the next change.
+5. Save the state and journal entries, and schedule one wake event at the wake instant
+   (`nextWakeAt`): the next change that someone outside the station may see.
 
 ```mermaid
 sequenceDiagram

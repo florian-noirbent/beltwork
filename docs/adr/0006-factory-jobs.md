@@ -344,8 +344,8 @@ blocked. At 12:01:20.358 the refinery adds `floor(6 * 1020 / 1000) = 6` coolant 
   write a journal entry, and at no other cycle end. This text first named a job that will unblock
   because a cycle elsewhere ends as a wake instant too. It is not one: an unblock writes no entry
   and no one outside the station sees it, which is the rule of ADR-0003, section 3, and the block
-  that may follow it is a wake instant through its entry. A job that never blocks causes one wake
-  per wake window of six hours.
+  that may follow it is a wake instant through its entry. A job that never blocks causes about one
+  wake every twelve hours, two wake windows of six hours, on a station that nothing else settles.
 - **The journal records changes, not cycles.** A batch that completes and a job that becomes
   blocked are journal entries. Each cycle is not (`P3-07`). As built, a job that resumes and
   blocks again writes one entry for each block, so a factory that a slower one feeds writes almost
