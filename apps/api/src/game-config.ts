@@ -1,5 +1,10 @@
 import { STATION_SLOT_COUNT } from '@beltwork/contracts'
-import { stationRulesFromCatalog, type StationRules } from '@beltwork/domain'
+import {
+  stationRulesFromCatalog,
+  tradeDockRulesFromCatalog,
+  type StationRules,
+  type TradeDockRules,
+} from '@beltwork/domain'
 import { GAME_CONFIG_FILES, GameConfigError, type GameCatalog } from '@beltwork/game-config'
 import { defaultGameConfigDir, loadGameCatalog } from '@beltwork/game-config/loader'
 import { miningDockRigConfig, type MiningDockRigConfig } from './services/mining-config.service.js'
@@ -15,6 +20,8 @@ export type ApiGameConfig = {
   miningDockRig: MiningDockRigConfig
   /** The game config that the station simulation reads (`stationRulesFromCatalog`). */
   stationRules: StationRules
+  /** The Trade Dock: its freighter, freighter slots and commission (`tradeDockRulesFromCatalog`). */
+  tradeDock: TradeDockRules
 }
 
 /**
@@ -48,9 +55,9 @@ export function assertStartupBuildingSlots(catalog: GameCatalog): void {
  * rules, so that a config without them fails here instead of on first use.
  *
  * @param catalog Validated game catalog.
- * @returns The catalog, the settings read from it and the station rules.
+ * @returns The catalog, the settings read from it, the station rules and the Trade Dock rules.
  * @throws GameConfigError naming a startup building outside the slots or a missing setting, such
- * as the mining docks rig.
+ * as the mining docks rig. A config without a Trade Dock fails its reference checks before.
  */
 export function apiGameConfigFromCatalog(catalog: GameCatalog): ApiGameConfig {
   assertStartupBuildingSlots(catalog)
@@ -59,6 +66,7 @@ export function apiGameConfigFromCatalog(catalog: GameCatalog): ApiGameConfig {
     catalog,
     miningDockRig,
     stationRules: stationRulesFromCatalog(catalog),
+    tradeDock: tradeDockRulesFromCatalog(catalog),
   }
 }
 

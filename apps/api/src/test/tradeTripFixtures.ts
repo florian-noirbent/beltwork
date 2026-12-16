@@ -1,11 +1,19 @@
 import { tradeTripTransitCredits, type TradeTripLine, type TradeTripPhase } from '@beltwork/domain'
 import { and, eq } from 'drizzle-orm'
+import type { FastifyInstance } from 'fastify'
 import { randomUUID } from 'node:crypto'
 import { db } from '../db/client.js'
 import { withStationLock } from '../db/row-locks.js'
-import { accounts, hubs, tradeTripLines, tradeTrips } from '../db/schema.js'
+import { accounts, hubs, stations, tradeTripLines, tradeTrips } from '../db/schema.js'
 import { DrizzleLedger } from '../infra/ledger.js'
 import { tradeTripCommitMovements } from '../infra/trade-trip-rows.js'
+import { getSessionCookiePair } from './sessionCookie.js'
+import {
+  insertBuilding,
+  readTestStationId,
+  setStationInventory,
+  TEST_STORAGE_SLOT,
+} from './stationFixtures.js'
 
 const ledger = new DrizzleLedger()
 
@@ -104,3 +112,52 @@ export async function insertCommittedTradeTrip(trip: TestTradeTrip): Promise<str
     return row.id
   })
 }
+
+/** A guest who can trade: their session, station and position. */
+export type TestTrader = {
+  readonly cookie: string
+  readonly playerId: string
+  readonly stationId: string
+  readonly position: { readonly x: number; readonly y: number }
+}
+
+/**
+ * Starts a guest session, creates its station with `GET /v1/station`, places a built Trade Dock
+ * and storage on it and sets its inventory: a player who can send a trip at once.
+ *
+ * @param app The test server.
+ * @param options The Trade Dock level (default 1), the storage level (default 5, 220 m3) and the
+ *   amounts to set in the inventory, beside the starting kit.
+ * @returns The trader.
+ */
+export async function joinTrader(
+  app: FastifyInstance,
+  options: {
+    readonly tradeDockLevel?: number
+    readonly storageLevel?: number
+    readonly inventory?: Readonly<Record<string, number>>
+  } = {},
+): Promise<TestTrader> {
+  const startNow = await app.inject({ method: 'POST', url: '/v1/session/start-now' })
+  const cookie = getSessionCookiePair(startNow.headers['set-cookie'])
+  const stationId = await readTestStationId(app, cookie)
+  const [station] = await db
+    .select({ playerId: stations.playerId, x: stations.x, y: stations.y })
+    .from(stations)
+    .where(eq(stations.id, stationId))
+  if (!station) {
+    throw new Error(`station ${stationId} not found`)
+  }
+  await insertBuilding(stationId, 'storage', TEST_STORAGE_SLOT, options.storageLevel ?? 5)
+  await insertBuilding(stationId, 'trade_dock', TEST_TRADE_DOCK_SLOT, options.tradeDockLevel ?? 1)
+  await setStationInventory(stationId, options.inventory ?? {})
+  return {
+    cookie,
+    playerId: station.playerId,
+    stationId,
+    position: { x: station.x, y: station.y },
+  }
+}
+
+/** The slot of the Trade Dock that {@link joinTrader} places, free beside the storage. */
+export const TEST_TRADE_DOCK_SLOT = 4
