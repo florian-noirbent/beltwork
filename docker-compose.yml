@@ -203,8 +203,10 @@ services:
       dockerfile: apps/web/Dockerfile
       args:
         VITE_API_URL: http://localhost:3001
+    # 127.0.0.1, not localhost: busybox wget may resolve localhost to ::1 first, and nginx listens
+    # on IPv4 only (the image's IPv6 entrypoint script cannot rewrite the copied config).
     healthcheck:
-      test: ['CMD', 'wget', '-q', '--spider', 'http://localhost:8080/']
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:8080/']
       interval: 2s
       timeout: 5s
       retries: 30
