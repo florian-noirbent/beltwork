@@ -126,7 +126,7 @@ describe('AsteroidPanel', () => {
 
     expect(
       await screen.findByText(
-        /^Not enough power to launch a rig\. Build or upgrade the fusion reactor/,
+        'Not enough power to launch this rig. Build or upgrade the fusion reactor, supply it with water, or wait for a rig to return.',
       ),
     ).toBeInTheDocument()
   })

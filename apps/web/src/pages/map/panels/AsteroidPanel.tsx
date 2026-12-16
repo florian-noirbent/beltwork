@@ -22,10 +22,13 @@ const STORAGE_FULL_MESSAGE =
 /**
  * Shown when the API refuses a launch with `409 insufficient_power`: the station generates less
  * power than its docks and other buildings that are not factories would draw with the rig away
- * (ADR-0007, section 10), which is also the case of a station without a fusion reactor.
+ * (ADR-0007, section 10). That is the case of a station without a fusion reactor, and, since each
+ * rig away draws power of its own (roadmap item `P5-07`), of a station whose reactor is too small
+ * or out of water for one more rig. A reactor without water gives the same baseline at every
+ * level, so the message names the water too.
  */
 const INSUFFICIENT_POWER_MESSAGE =
-  'Not enough power to launch a rig. Build or upgrade the fusion reactor before you launch.'
+  'Not enough power to launch this rig. Build or upgrade the fusion reactor, supply it with water, or wait for a rig to return.'
 
 /**
  * Shown when the station has no built scanner (decision D18): the map body has no scan area, and

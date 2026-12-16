@@ -2,7 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-15
-- **Amended:** 2026-12-16 (extra level costs of roadmap item `P3-09`, section 3 and Consequences)
+- **Amended:** 2026-12-16 (extra level costs of roadmap item `P3-09`, section 3 and Consequences),
+  2026-12-16 (stat increase costs of roadmap item `P5-07`, section 3 and Consequences)
 - **Roadmap decision:** D5 (station level) and D4 (construction queue)
 - **Supersedes:** none
 - **Superseded by:** none

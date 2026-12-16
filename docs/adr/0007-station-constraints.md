@@ -3,7 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-15
 - **Amended:** 2026-12-15 (the owner made the power check on a mining launch a config rule, D34,
-  section 10)
+  section 10), 2026-12-16 (the draw of each rig away of roadmap item `P5-07`, sections 4, 10, 11
+  and 12)
 - **Roadmap decision:** D6 (power and heat model), D7 (storage overflow), D17 (reactor and life
   support without water), and D34 (power check on a mining launch), which this record added as a
   recommended default and which the owner then decided as a config rule. It also fixes the unit of
