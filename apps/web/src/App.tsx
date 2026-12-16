@@ -11,6 +11,7 @@ import { AccountPage } from './pages/AccountPage'
 import { JournalPage } from './pages/JournalPage'
 import { LoginPage } from './pages/LoginPage'
 import { MapPage } from './pages/MapPage'
+import { MarketPage } from './pages/MarketPage'
 import { StationPage } from './pages/StationPage'
 
 /**
@@ -28,6 +29,7 @@ function AppRoutes() {
     location.pathname.startsWith('/station') ||
     location.pathname.startsWith('/journal') ||
     location.pathname.startsWith('/map') ||
+    location.pathname.startsWith('/market') ||
     location.pathname.startsWith('/account')
       ? 'station'
       : 'login'
@@ -106,6 +108,7 @@ function AppRoutes() {
             <Route path="/station/*" element={<StationPage />} />
             <Route path="/journal" element={<JournalPage />} />
             <Route path="/map" element={<MapPage />} />
+            <Route path="/market" element={<MarketPage />} />
             <Route path="/account" element={<AccountPage />} />
           </Route>
           <Route path="*" element={<Navigate replace to={hasSession ? '/station' : '/login'} />} />

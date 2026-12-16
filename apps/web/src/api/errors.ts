@@ -16,18 +16,31 @@ export class ApiRequestError extends Error {
    * or the status is one no contract declares (such as a proxy's `502`).
    */
   readonly code: ApiErrorCode | null
+  /**
+   * The body as the route's schema for the status parsed it, such as the `details` of a
+   * `409 price_moved`, or `null` for a status no contract declares. A caller that reads the
+   * details parses it again with the schema of its error.
+   */
+  readonly body: unknown
 
   /**
    * @param route Contract of the route that was called.
    * @param status HTTP status of the response.
    * @param code Error code of the `{ error }` envelope, or `null` when the declared body is not
    *   the envelope or the status is one no contract declares (such as a proxy's `502`).
+   * @param body The parsed body, or `null` (the default) when there is none to keep.
    */
-  constructor(route: RouteContract, status: number, code: ApiErrorCode | null) {
+  constructor(
+    route: RouteContract,
+    status: number,
+    code: ApiErrorCode | null,
+    body: unknown = null,
+  ) {
     super(`${route.method} ${route.path} answered ${status}${code ? ` ${code}` : ''}`)
     this.route = route
     this.status = status
     this.code = code
+    this.body = body
   }
 }
 

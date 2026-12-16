@@ -42,6 +42,7 @@ const HUB: HubConfig = {
 const HUBS: HubsConfig = {
   defaults: { elasticity: 1, spread: 0.1 },
   min_commission_rate: 0,
+  default_price_tolerance_permille: 10,
   freighter_slot_stat: 'max_active_freighters',
   commission_rate_stat: 'commission_rate',
   hubs: [HUB],

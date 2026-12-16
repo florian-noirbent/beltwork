@@ -3,8 +3,8 @@ import { getIconPath, iconFallbackPaths, type IconFamily } from '../station/icon
 
 /**
  * The game catalog as the web app reads it: the resources, building types and blueprints of
- * `GET /v1/catalog`, with each icon id turned into an image path, and lookups by id, and the
- * largest batch of a production order.
+ * `GET /v1/catalog`, with each icon id turned into an image path, and lookups by id, the largest
+ * batch of a production order and the default price tolerance of a trade line.
  *
  * The lookups never fail. An id the catalog does not list (an inventory line of a resource that a
  * later config removed, for example) gets its id as name and the fallback icon of its family, so a
@@ -74,6 +74,11 @@ export type Catalog = {
   readonly blueprints: CatalogSection<CatalogBlueprintEntry>
   /** The largest number of cycles a batch production order may ask for. */
   readonly maxBatchCycles: number
+  /**
+   * The price tolerance, in thousandths, that the trip builder of the market page starts each
+   * trade line with (`default_price_tolerance_permille` of `gameconfig/hubs.json`).
+   */
+  readonly defaultPriceTolerancePermille: number
 }
 
 /**
@@ -144,5 +149,6 @@ export function createCatalog(response: CatalogResponse): Catalog {
       'blueprint',
     ),
     maxBatchCycles: response.max_batch_cycles,
+    defaultPriceTolerancePermille: response.default_price_tolerance_permille,
   }
 }

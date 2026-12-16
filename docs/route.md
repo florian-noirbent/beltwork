@@ -803,15 +803,15 @@ roadmap item `P4-07` summarises them.
 
 Contracts: `apiRoutes.catalog` (`packages/contracts/src/catalog.ts`).
 
-| Method | Path          | Contract     | Purpose                                                                           | 200 body                | Other responses                                  |
-| ------ | ------------- | ------------ | --------------------------------------------------------------------------------- | ----------------------- | ------------------------------------------------ |
-| `GET`  | `/v1/catalog` | `getCatalog` | Resources, building types and blueprints of the game data, and the largest batch. | `catalogResponseSchema` | `304` with no body (`notModifiedResponseSchema`) |
+| Method | Path          | Contract     | Purpose                                                                                                       | 200 body                | Other responses                                  |
+| ------ | ------------- | ------------ | ------------------------------------------------------------------------------------------------------------- | ----------------------- | ------------------------------------------------ |
+| `GET`  | `/v1/catalog` | `getCatalog` | Resources, building types and blueprints of the game data, the largest batch and the default price tolerance. | `catalogResponseSchema` | `304` with no body (`notModifiedResponseSchema`) |
 
 The route needs no session: the catalog is the same for every player. It is built from the game
 config that the API validated at boot, and it does not change while the process runs. It is not
 rate-limited: the body is built once at boot, so a request reads nothing from the database.
 
-The body has three lists, each in the order of its config file, and one number:
+The body has three lists, each in the order of its config file, and two numbers:
 
 - `resources` (`catalogResourceSchema`): `id`, `name`, `icon` and `tags` (`raw`, `component`,
   `advanced_component`).
@@ -824,6 +824,10 @@ The body has three lists, each in the order of its config file, and one number:
 - `max_batch_cycles`: `global_rules.max_batch_cycles` of `gameconfig/blueprints.json`, the largest
   `batch_count` that `PUT /v1/station/buildings/:buildingId/production` accepts (section 1.3a), so
   a client bounds its batch input without repeating the config value.
+- `default_price_tolerance_permille`: `default_price_tolerance_permille` of `gameconfig/hubs.json`,
+  the price tolerance in thousandths that a client applies by default to the estimate of a trade
+  line to set its `limit_total_credits` (section 1.9, ADR-0009, section 3). The API applies no
+  tolerance of its own.
 
 `icon` is the asset id of the generated image, such as `res_metals`; the web client serves it from
 `/assets/icons/<family folder>/<icon>.png`. The response is a projection of the config: costs,
@@ -895,13 +899,18 @@ Contracts: `apiRoutes.hub` (`packages/contracts/src/hub.ts`) and `apiRoutes.trad
 | `GET`  | `/v1/trade/trips`                               | `listTrips`       | The player's active trips and the most recent completed ones.     | none                                                                     | `tradeTripsResponseSchema`      | `401 unauthorized`, `404 station_not_found`                                                                                                                                                                                                                                                                                                |
 
 `GET /v1/hubs` lists every hub of `gameconfig/hubs.json`, in the order of the file
-([ADR-0009](adr/0009-hub-markets.md)). It takes no lock and writes nothing: it reads the player's
-station position and the stored hub commodities, so it never waits for a trade, and it does not
-settle the station. Each hub (`hubSchema`) has:
+([ADR-0009](adr/0009-hub-markets.md)), and the player's Trade Dock. It takes no lock and writes
+nothing: it reads the player's station position, the stored level of its Trade Dock and the stored
+hub commodities, so it never waits for a trade, and it does not settle the station (a Trade Dock
+whose construction or upgrade finished after the station's last settle counts from that settle on,
+as in a quote). Each hub (`hubSchema`) has:
 
 - `id`, `name`, `operator` (`mars` or `moon`), `x` and `y`, from the config;
 - `distance_units`: the straight-line distance from the player's station, in map units, or `null`
   when the player has no station;
+- `leg_duration_ms`: how long one leg of a trip from the player's station to the hub lasts at the
+  speed of the Trade Dock's freighter (the return leg lasts as long), the `leg_duration_ms` a quote
+  for the hub answers, or `null` when the player has no station;
 - `commodities`: the commodities the hub trades, in the order of the config. A commodity is listed
   once the world bootstrap has stored it; one that the config no longer lists is not shown.
 
@@ -912,6 +921,10 @@ exact for as long as nobody trades that commodity at that hub, however much time
 - `resource_id` and `hub_buys`: false for a good the hub sells and never buys;
 - `stock_units`, `target_stock_units` and `max_stock_units`: the stock, which may lie above
   `max_stock_units` after a change of parameters, against its target and its maximum;
+- `base_price_credits`, `elasticity` and `spread`: the other pricing parameters last applied. With
+  the two stocks and `hub_buys`, they let a client price exact lines with the hub pricing of
+  `@beltwork/domain` (`quoteTrip`), as a quote does, without a request per keystroke. Such a price
+  is an estimate like the others;
 - `spot_price_credits`, `bid_price_credits` and `ask_price_credits`: the spot price at the stock,
   and what the hub pays and charges per unit for a very small trade, in credits per unit, not
   rounded. `bid_price_credits` is `null` when the hub does not buy the commodity;
@@ -935,6 +948,16 @@ These are the only fields that change while nobody trades, as trades leave the w
 - `traded_units_24h`: the units sold to and bought from the hub after that instant, up to the
   request, both sides together. A trade at exactly the start of the window sets the opening price
   and is not counted.
+
+The body also has `trade_dock` (`hubTradeDockSchema`): what the player's Trade Dock gives at its
+stored level, or `null` when the player has no station or no built Trade Dock, which a trip needs
+(`409 trade_dock_required`):
+
+- `level`: the stored level;
+- `commission_rate`: the commission rate of a sale at that level, the floor `min_commission_rate`
+  applied, the `commission_rate` a quote answers;
+- `cargo_units`: the units one leg of a trip carries at most;
+- `max_active_freighters`: how many trips can be away at once.
 
 The quotes and trades below use the same prices, from `@beltwork/domain`.
 
@@ -1135,10 +1158,11 @@ a network failure or a `502`, `503` or `504` (`docs/web_architecture.md`, sectio
 | `/station/*` | Yes           | Station-area not-found for unknown station subpaths.  |
 | `/journal`   | Yes           | Player journal history.                               |
 | `/map`       | Yes           | World map canvas page.                                |
+| `/market`    | Yes           | Hub market and trip builder; `?hub=<id>` opens a hub. |
 | `/account`   | Yes           | Account settings page.                                |
 | `*`          | Conditional   | Any other path redirects like `/`.                    |
 
-Canonical authenticated routes are `/station`, `/journal`, `/map`, `/account`. An authenticated
+Canonical authenticated routes are `/station`, `/journal`, `/map`, `/market`, `/account`. An authenticated
 route without a session redirects to `/login`, and `/login` with a session redirects to
 `/station`.
 

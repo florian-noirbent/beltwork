@@ -802,6 +802,28 @@ describe('hubsConfigSchema', () => {
     expect(issuesOf(hubsConfigSchema, file)).toEqual([`min_commission_rate: ${message}`])
   })
 
+  it('sets a default price tolerance of one percent in the first values', () => {
+    expect(hubsConfigSchema.parse(realFile('hubs')).default_price_tolerance_permille).toBe(10)
+  })
+
+  it.each([0, 10, 999])('accepts a default_price_tolerance_permille of %s', (permille) => {
+    const file = realFile('hubs')
+    setAt(file, ['default_price_tolerance_permille'], permille)
+    expect(issuesOf(hubsConfigSchema, file)).toEqual([])
+  })
+
+  it.each([
+    [-1, 'Too small: expected number to be >=0'],
+    [1000, 'must be below 1000'],
+    [2.5, 'Invalid input: expected int, received number'],
+  ])('rejects a default_price_tolerance_permille of %s', (permille, message) => {
+    const file = realFile('hubs')
+    setAt(file, ['default_price_tolerance_permille'], permille)
+    expect(issuesOf(hubsConfigSchema, file)).toEqual([
+      `default_price_tolerance_permille: ${message}`,
+    ])
+  })
+
   it('requires min_commission_rate and the two Trade Dock stat names', () => {
     const file = realFile('hubs')
     deleteAt(file, ['min_commission_rate'])

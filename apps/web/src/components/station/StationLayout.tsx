@@ -97,6 +97,15 @@ export function StationLayout({ children }: StationLayoutProps) {
             Map
           </NavLink>
           <NavLink
+            to="/market"
+            className={({ isActive }) =>
+              `${navLinkClassName} ${isActive ? activeNavLinkClassName : ''}`
+            }
+            onClick={() => setIsSidebarOpen(false)}
+          >
+            Market
+          </NavLink>
+          <NavLink
             to="/account"
             className={({ isActive }) =>
               `${navLinkClassName} ${isActive ? activeNavLinkClassName : ''}`

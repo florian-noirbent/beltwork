@@ -179,7 +179,11 @@ describe('callRoute', () => {
       )
 
       expect(error).toBeInstanceOf(ApiRequestError)
-      expect(error).toMatchObject({ status: 409, code: 'google_identity_in_use' })
+      expect(error).toMatchObject({
+        status: 409,
+        code: 'google_identity_in_use',
+        body: { error: 'google_identity_in_use' },
+      })
       expect(apiErrorCodeOf(error)).toBe('google_identity_in_use')
       // An error the contract declares is an expected outcome: only contract breaks are logged.
       expect(errorLog).not.toHaveBeenCalled()
@@ -218,7 +222,7 @@ describe('callRoute', () => {
       const error = await rejectionOf(() => callRoute(apiRoutes.station.getStation))
 
       expect(error).toBeInstanceOf(ApiRequestError)
-      expect(error).toMatchObject({ status: 502, code: null })
+      expect(error).toMatchObject({ status: 502, code: null, body: null })
       expect(apiErrorCodeOf(error)).toBeNull()
     })
 

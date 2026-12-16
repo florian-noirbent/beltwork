@@ -4593,6 +4593,23 @@ the harness also reports how fast the money supply grows.
   a stock of zero from the API, and a commodity whose stock is full or empty is marked as not
   bought or not sold by the hub. `docs/route.md` and `docs/web_architecture.md` updated.
   Empty, loading and error states exist.
+- **As built:** pricing in the browser needed data the API did not serve, so the item also
+  changes the API. `GET /v1/hubs` gains, per commodity, `base_price_credits`, `elasticity` and
+  `spread` (with the two stocks and `hub_buys`, the parameters `quoteTrip` takes), per hub
+  `leg_duration_ms` (one leg of a trip from the player's station), and the player's `trade_dock`
+  (level, commission rate, cargo units and freighters, `null` without a built Trade Dock). The
+  default tolerance is `default_price_tolerance_permille` of `hubs.json` (10, a whole number of
+  thousandths), served by `GET /v1/catalog`. The web app now depends on `@beltwork/domain`, so the
+  two constructor parameter properties of `packages/domain` and `packages/game-config` became
+  plain fields (the web type check sets `erasableSyntaxOnly`), and `ApiRequestError` keeps the
+  parsed error body, from which the page reads the `details` of `price_moved` and
+  `hub_stock_limit`. `useMarketFeed` polls the hubs, the trips and the wallet every 10 seconds
+  while the page is visible. A quote confirms the browser estimate before the confirmation step,
+  and the limits sent are the quote's totals adjusted by the tolerance. Each confirmation has its
+  own idempotency key. The page also shows the wallet balance, the freighters away and the units
+  of a sold commodity the station holds. The files are `pages/MarketPage.tsx`, `pages/market/**`,
+  `features/market/*`, `App.tsx` and `StationLayout.tsx`, and `docs/web_architecture.md`
+  (sections 6.4, 7.6 and 9.6), `docs/route.md` and `docs/architecture.md` describe them.
 - **Depends on:** P6-08. **Lane:** A.
 
 ### P7-09 Hubs on the map

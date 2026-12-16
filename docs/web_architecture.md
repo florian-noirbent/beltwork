@@ -42,7 +42,8 @@ App root:
 
 - `api/`: the HTTP client driven by the route contracts (`contractClient.ts`) and its error
   classes (`errors.ts`), shared by every feature (section 7.4)
-- `features/`: domain-facing modules (auth, catalog, station and journal API/context)
+- `features/`: domain-facing modules (auth, catalog, station, journal and market API, context and
+  state)
 - `hooks/`: state orchestration hooks (session and station state)
 - `pages/`: route-level screens and page-scoped submodules
 - `components/`: shared UI (`StationLayout`, `MiningOperationCard`)
@@ -124,6 +125,7 @@ graph TD
     O --> K["/station/* -> StationPage"]
     O --> L["/journal -> JournalPage"]
     O --> M["/map -> MapPage"]
+    O --> P["/market -> MarketPage"]
     O --> N["/account -> AccountPage"]
 ```
 
@@ -163,11 +165,18 @@ This intentionally rejects old nested sections like dashboard/factories/building
   labels each entry with its type's label (`features/journal/journalEventTypes.ts`)
 - Uses page-local loading, empty, and error states
 
-### 6.4 Authenticated Shell
+### 6.4 Market Route Surface
+
+`/market` renders `MarketPage` under the authenticated shell (section 9.6). The query parameter
+`hub` names the hub whose commodities and trip builder are open (`/market?hub=<id>`), so a link
+from elsewhere, such as a hub on the map, can open the builder of that hub. Without it, or with an
+id no hub has, the page opens the first hub. Choosing a hub in the list writes it to the URL.
+
+### 6.5 Authenticated Shell
 
 `StationLayout` provides:
 
-- Sidebar navigation: `/station`, `/journal`, `/map`, `/account`
+- Sidebar navigation: `/station`, `/journal`, `/map`, `/market`, `/account`
 - Commander/account summary
 - Real refresh button that reloads the station snapshot, then the map snapshot, and updates the
   shell timestamp on success
@@ -261,10 +270,13 @@ it:
 - `200`: the body is parsed with the contract's `200` schema and returned with its type.
 - An error status the contract declares, or one of `requestErrorResponses` (errors any request
   can get, such as `404 not_found` or `500 internal_error`): the body is parsed with the schema
-  of that status, and the call throws `ApiRequestError` (`src/api/errors.ts`) with the `status`
-  and the envelope's `code`. `apiErrorCodeOf(error)` reads the code, for example
-  `google_identity_in_use` in `AccountPage`.
-- A `5xx` that no contract declares (a proxy or gateway error): `ApiRequestError` with no code.
+  of that status, and the call throws `ApiRequestError` (`src/api/errors.ts`) with the `status`,
+  the envelope's `code` and the parsed `body`. `apiErrorCodeOf(error)` reads the code, for example
+  `google_identity_in_use` in `AccountPage`. A caller that needs the `details` of an error, such
+  as the market page for `409 price_moved` and `409 hub_stock_limit`, parses `body` again with
+  the schema of that error.
+- A `5xx` that no contract declares (a proxy or gateway error): `ApiRequestError` with no code
+  and a `null` body.
 - Anything else, a body that fails its schema, a body that is not JSON or another undeclared
   status: the call throws `ApiContractError`, whose `issues` list what failed. The body is never
   used. `callRoute` also writes the error to the console (`console.error`), since callers show
@@ -309,7 +321,9 @@ logged error out of the test output and to assert on it.
 bundles the package sources and does not need the packages to be built first, which the web
 Docker image relies on. The type checker reads those sources with the web app's options, so the
 packages use no syntax that `erasableSyntaxOnly` refuses, such as constructor parameter
-properties.
+properties. The web app imports the domain for
+read-only maths only (ADR-0002): the mining panels preview a trip with its mining rules, and the
+market page prices trade lines with its hub pricing (section 7.6).
 
 ## 7.5 Catalog Feature (`features/catalog`)
 
@@ -339,6 +353,9 @@ What this feature owns:
 - The largest batch of a production order (`maxBatchCycles`, the `max_batch_cycles` of the
   response), which bounds the batch input of the factory panel, so the web app does not repeat
   the config value.
+- The default price tolerance of a trade line (`defaultPriceTolerancePermille`, the
+  `default_price_tolerance_permille` of the response), which the trip builder of the market page
+  starts with (section 7.6).
 - Icon paths. The response gives each entry an icon id from `gameconfig/` (such as `res_carbon`
   for `carbon_materials`), and `createCatalog` turns it into a path with `getIconPath` of
   `features/station/iconPaths.ts`.
@@ -358,9 +375,60 @@ Tests use the catalog fixture: `buildCatalogResponse(overrides)` in
 `src/test/fixtures/apiResponses.ts` is a small catalog parsed with `catalogResponseSchema`, in
 which some names differ from the id written in title case (`water` is "Water Ice") so a test can
 tell a catalog name from a formatted id. Its `max_batch_cycles` is 50, not the 1000 of the game
-config, so a test can tell the catalog's bound from a hard-coded one. `buildTestCatalog()` (`src/test/fixtures/catalog.ts`)
+config, so a test can tell the catalog's bound from a hard-coded one, and its
+`default_price_tolerance_permille` is 20, not the 10 of the game config, for the same reason. `buildTestCatalog()` (`src/test/fixtures/catalog.ts`)
 builds the `Catalog` from it, and `CatalogTestProvider` (`src/test/fixtures/CatalogTestProvider.tsx`)
 provides it ready to a component under test, without a request.
+
+## 7.6 Market Feature (`features/market`)
+
+The data, the pricing and the trip state of the market page (`/market`, section 9.6), from the hub
+market design of ADR-0009. Every price the page shows before a commit is an estimate that binds
+nobody (ADR-0009, section 3).
+
+Files:
+
+- `marketModels.ts`: the view models of the page (`MarketHub`, `MarketCommodity`,
+  `MarketTradeDock`, `MarketTrip`, `MarketWallet`, `MarketSnapshot`) and their mapping from
+  `GET /v1/hubs`, `GET /v1/trade/trips` and `GET /v1/wallet`. A commodity keeps its pricing
+  parameters in the shape of the domain's hub pricing (`HubCommodityParameters`).
+- `api.ts`: the calls through `callRoute` (section 7.4). `fetchMarketSnapshot()` loads the hubs
+  with the Trade Dock, the trips and the wallet in parallel; a player without a station has no
+  trip (`404 station_not_found`) and one created before the ledger no wallet
+  (`404 wallet_not_found`). `fetchPriceHistory`, `requestQuote` and `commitTrip` call the price
+  history, the quote and the commit; `commitTrip` sends the idempotency key of the confirmation.
+- `useMarketFeed.ts`: the hook that polls the snapshot (decision D12: polling behind one hook, so
+  the transport can change). It loads at once and every `MARKET_FEED_POLL_MS` (10 seconds) while
+  the page is visible, and sends nothing while it is hidden (Page Visibility API); when the page
+  becomes visible again it loads at once. A failed poll keeps the last snapshot and marks it stale;
+  a first load that fails gives the `error` status. `refresh()` loads at once and restarts the
+  interval, which the page calls after a commit.
+- `tripEstimate.ts`: the live estimate of the trip builder. `estimateTrip` prices the filled lines
+  with `quoteTrip` of `@beltwork/domain` on the stocks and parameters of the last snapshot, the
+  same function the quote route calls, so the estimate needs no request per keystroke. It returns
+  the quote, or the largest quantity that fits each line the stock cannot take, or the lines the
+  hub does not trade. `limitTotalCredits` turns an estimate into the `limit_total_credits` of a
+  line: `floor(estimate * (1000 - tolerance) / 1000)` for a sale and
+  `ceil(estimate * (1000 + tolerance) / 1000)` for a purchase, the tolerance in thousandths.
+  `cargoLoad` sums the units of each leg and `activeTripCount` the freighters away.
+- `tripBuilder.ts`: the reducer of the trip builder. Its steps are `editing` (the player fills in
+  lines), `quoting` (the quote route confirms the estimate), `confirming` (the quote and the limit
+  of each line, still estimates), `committing` and `committed` (the trip at the prices the commit
+  fixed). A `409 hub_stock_limit` of the quote or the commit goes back to `editing` with the
+  largest quantity that fits each refused line, which the player can take with one click. A
+  `409 price_moved` of the commit stays in `confirming` with the fresh prices of the refusal,
+  flagged as moved, and a new idempotency key: the player confirms again with new limits. Each
+  confirmation has its own key, so a commit retried after a lost answer sends the trip at most
+  once. If the player changes the tolerance before that retry, the limits differ and the API
+  answers `422 idempotency_key_reused`, which the page reports as a trip already sent
+  (`tradeErrorMessage`). `commitLinesOf` builds the lines of the commit from the confirmed quote
+  and the tolerance.
+- `tradeErrors.ts`: reads the `details` of `409 price_moved` and `409 hub_stock_limit` from the
+  `body` of an `ApiRequestError` with the schemas of `@beltwork/contracts`.
+
+The tolerance starts at the catalog's `defaultPriceTolerancePermille` (one percent in the game
+config), above zero so that a small trade by another player between the estimate and the commit
+does not send the player back to the confirmation step. The player can change it in the builder.
 
 ## 8. Hooks Layer (Role of `hooks/`)
 
@@ -521,6 +589,37 @@ Journal history screen responsibilities:
 - Maps backend importance (`info`, `important`, `warning`) to UI colors
 - Shows loading, empty, and error states
 - Owns history filters and pagination UI only; shell banners are separate
+
+## 9.6 `MarketPage`
+
+Market screen responsibilities (`pages/MarketPage.tsx` and `pages/market/`):
+
+- Reads its data from `useMarketFeed` (section 7.6) and shows a loading state, a failure with a
+  retry, a note when a poll failed and the prices shown are the last loaded, and an empty state
+  when no hub is open
+- `HubList`: the hubs with their operator, distance from the station and the time of one leg of a
+  trip; the selected hub is the one of `?hub=<id>` (section 6.4)
+- `HubMarket`: the selected hub, mounted with the hub id as key so a trip being built belongs to
+  its hub. It holds the trip builder's reducer and the commodity whose chart is shown
+- `CommodityTable`: per commodity, the bid and ask estimates, the price range the hub can ever
+  reach (the bid at `max_stock` and the ask at a stock of zero, from the API), the stock against
+  its target and the 24-hour change. A commodity the hub does not buy, or whose stock is full, is
+  marked as not bought and cannot be added as a sale; one whose stock is empty is marked as not
+  sold and cannot be added as a purchase (`marketPresentation.ts`)
+- `PriceChart`: the spot price of one commodity over 24 hours, 7 days or 30 days, drawn on a
+  canvas (`priceChartCanvas.ts`) as the step function of `GET /v1/hubs/:hubId/commodities/:resource/history`.
+  It loads the history again when the feed shows a new spot price. The canvas has the role `img`,
+  and its accessible name says the first, last, lowest and highest price of the range
+  (`chartSummary`)
+- `TripBuilder`: sale and purchase lines, a cargo bar per leg against the freighter's
+  `cargo_units`, the live estimate with the commission, the arrival and return times of a trip
+  that leaves now, and the price tolerance; then the quote to confirm with the limit of each line,
+  and the committed trip with its final prices. It is closed without a Trade Dock, and its review
+  is disabled while every freighter is away, a leg carries too much or a line does not fit. Every
+  price is labelled as an estimate until the trip is confirmed
+- `TripList`: the player's trips, newest first, with live countdowns to the arrival and the return
+  (`useNowMs`) and the prices the commit fixed
+- After a commit it refreshes the feed and the station snapshot, whose inventory the trip changed
 
 ## 10. Components Layer (Role of `components/`)
 
@@ -842,6 +941,10 @@ Typed test doubles live in `src/test/fixtures/`:
 - `catalog.ts` (`buildTestCatalog()`) and `CatalogTestProvider.tsx` give components that call
   `useCatalog` a ready catalog built from that fixture (section 7.5). Every test that renders a
   page or panel under `CatalogProvider` in the app wraps it in `CatalogTestProvider`.
+- `marketResponses.ts` builds the bodies of the market routes with the builders of
+  `apiResponses.ts`; `buildPricedHubCommodity` prices a commodity with the domain, as the API
+  does. `marketApi.ts` (`stubMarketApi(handlers)`) stubs `fetch` with every route of the market
+  page, answering each with its fixture unless a test gives a handler, and records the requests.
 
 `src/test/fixtures/canvasViewport.ts` (`stubCanvasViewport(size)`) gives elements a fixed size and
 installs a `ResizeObserver` the test can trigger, for camera and hit-testing tests.

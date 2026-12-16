@@ -1,0 +1,375 @@
+import { apiRoutes } from '@beltwork/contracts'
+import { priceRange, quoteTrip } from '@beltwork/domain'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { describe, expect, it } from 'vitest'
+import { hubStateOf } from '../features/market/tripEstimate'
+import { toMarketHub } from '../features/market/marketModels'
+import { StationContext } from '../features/station/stationContext'
+import { requestErrorResponse, routeResponse } from '../test/fixtures/apiResponses'
+import { CatalogTestProvider } from '../test/fixtures/CatalogTestProvider'
+import { stubMarketApi } from '../test/fixtures/marketApi'
+import {
+  buildHub,
+  buildHubsResponse,
+  buildPricedHubCommodity,
+  buildTradeTrip,
+} from '../test/fixtures/marketResponses'
+import { buildStationContextValue } from '../test/fixtures/stationContext'
+import { MarketPage } from './MarketPage'
+import { formatCredits, formatUnitPrice } from './market/marketFormat'
+
+/** The test catalog's default tolerance: 20 thousandths (`buildCatalogResponse`). */
+const DEFAULT_TOLERANCE_PERMILLE = 20
+
+function renderMarket(path = '/market') {
+  const station = buildStationContextValue({ inventory: [{ resourceKey: 'water', amount: 200 }] })
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <StationContext.Provider value={station}>
+        <CatalogTestProvider>
+          <MarketPage />
+        </CatalogTestProvider>
+      </StationContext.Provider>
+    </MemoryRouter>,
+  )
+  return { station }
+}
+
+/** Waits for the market of a hub to show. */
+async function findHubMarket(hubName: string) {
+  return screen.findByRole('region', { name: `Market of ${hubName}` })
+}
+
+/** Adds a sale of water at the Ares depot and types its quantity. */
+async function sellWater(quantity: number) {
+  const market = await findHubMarket('Ares Freight Depot')
+  fireEvent.click(within(market).getByRole('button', { name: 'Sell Water Ice' }))
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Quantity of Water Ice' }), {
+    target: { value: String(quantity) },
+  })
+}
+
+describe('MarketPage', () => {
+  it('shows a loading state, then the hubs with their distance and trip time', async () => {
+    stubMarketApi()
+    renderMarket()
+
+    expect(screen.getByText('Loading the market...')).toBeInTheDocument()
+    const hubs = await screen.findByRole('region', { name: 'Hubs' })
+
+    expect(
+      within(hubs).getByRole('button', { name: /Ares Freight Depot.*1,500 units away.*5m 00s/ }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(
+      within(hubs).getByRole('button', { name: /Tranquility Relay.*Moon operator/ }),
+    ).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('shows the failure, and loads again on retry', async () => {
+    let failing = true
+    stubMarketApi({
+      listHubs: () =>
+        failing
+          ? requestErrorResponse(500, { error: 'internal_error' })
+          : routeResponse(apiRoutes.hub.listHubs, 200, buildHubsResponse()),
+    })
+    renderMarket()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The market could not be loaded.')
+    failing = false
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await findHubMarket('Ares Freight Depot')).toBeInTheDocument()
+  })
+
+  it('says so when no hub is open', async () => {
+    stubMarketApi({
+      listHubs: () => routeResponse(apiRoutes.hub.listHubs, 200, buildHubsResponse({ hubs: [] })),
+    })
+    renderMarket()
+
+    expect(await screen.findByText('No hub is open for trade.')).toBeInTheDocument()
+  })
+
+  it('opens the hub named in the URL', async () => {
+    stubMarketApi()
+    renderMarket('/market?hub=tranquility_relay')
+
+    expect(await findHubMarket('Tranquility Relay')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Trip' })).toHaveTextContent(
+      'Trip to Tranquility Relay',
+    )
+  })
+
+  it('labels prices as estimates and shows the price range of the API', async () => {
+    stubMarketApi()
+    renderMarket()
+
+    const market = await findHubMarket('Ares Freight Depot')
+    const water = within(market).getByRole('row', { name: 'Water Ice' })
+    const range = priceRange({
+      targetStock: 1_000,
+      maxStock: 2_000,
+      basePrice: 100,
+      elasticity: 1,
+      spread: 0.1,
+    })
+
+    expect(within(market).getByRole('columnheader', { name: 'Hub buys at (est.)' })).toBeVisible()
+    expect(market).toHaveTextContent('Prices are estimates per unit')
+    expect(water).toHaveTextContent(
+      `${formatUnitPrice(range.lowestBid)} to ${formatUnitPrice(range.highestAsk)}`,
+    )
+    expect(water).toHaveTextContent('1,000 / 1,000')
+  })
+
+  it('marks a commodity whose stock is full as not bought and one whose stock is empty as not sold', async () => {
+    stubMarketApi({
+      listHubs: () =>
+        routeResponse(
+          apiRoutes.hub.listHubs,
+          200,
+          buildHubsResponse({
+            hubs: [
+              buildHub({
+                commodities: [
+                  buildPricedHubCommodity('water', 2_000),
+                  buildPricedHubCommodity('metals', 0),
+                ],
+              }),
+            ],
+          }),
+        ),
+    })
+    renderMarket()
+
+    const market = await findHubMarket('Ares Freight Depot')
+    const water = within(market).getByRole('row', { name: 'Water Ice' })
+    const metals = within(market).getByRole('row', { name: 'Metals' })
+
+    expect(water).toHaveTextContent('Stock full: not buying')
+    expect(within(water).getByRole('button', { name: 'Sell Water Ice' })).toBeDisabled()
+    expect(within(water).getByRole('button', { name: 'Buy Water Ice' })).toBeEnabled()
+    expect(metals).toHaveTextContent('Stock empty: not selling')
+    expect(within(metals).getByRole('button', { name: 'Buy Metals' })).toBeDisabled()
+  })
+
+  it('asks for a Trade Dock before it lets the player build a trip', async () => {
+    stubMarketApi({
+      listHubs: () =>
+        routeResponse(apiRoutes.hub.listHubs, 200, buildHubsResponse({ trade_dock: null })),
+    })
+    renderMarket()
+
+    const market = await findHubMarket('Ares Freight Depot')
+    expect(within(market).queryByRole('button', { name: 'Sell Water Ice' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'Trip' })).toHaveTextContent(
+      'Build a Trade Dock on your station',
+    )
+  })
+
+  it('estimates a line in the browser with the domain pricing, with its limit and cargo', async () => {
+    stubMarketApi()
+    renderMarket()
+
+    await sellWater(120)
+
+    const quote = quoteTrip(
+      hubStateOf(toMarketHub(buildHub())),
+      [{ resourceId: 'water', side: 'sale', quantity: 120 }],
+      0.05,
+    )
+    if (!quote.ok) {
+      throw new Error('the fixture sale must fit')
+    }
+    const [line] = quote.quote.lines
+    const sale = screen.getByRole('listitem', { name: 'Sale of Water Ice' })
+    expect(sale).toHaveTextContent(`Estimate: ${formatCredits(line?.totalCredits ?? 0)}`)
+    expect(sale).toHaveTextContent(`commission ${formatCredits(line?.commissionCredits ?? 0)}`)
+    expect(sale).toHaveTextContent(
+      `Limit: ${formatCredits(Math.floor(((line?.totalCredits ?? 0) * (1000 - DEFAULT_TOLERANCE_PERMILLE)) / 1000))}`,
+    )
+    expect(sale).toHaveTextContent('Your station holds 200.')
+    expect(screen.getByRole('progressbar', { name: 'Outbound cargo' })).toHaveAttribute(
+      'aria-valuenow',
+      '24',
+    )
+    expect(screen.getByRole('region', { name: 'Trip' })).toHaveTextContent('in 5m 00s')
+  })
+
+  it('sends each line with its quote adjusted by the tolerance, then shows the final prices', async () => {
+    const api = stubMarketApi()
+    const { station } = renderMarket()
+
+    await sellWater(10)
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Price tolerance (%)' }), {
+      target: { value: '1.5' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Review trip' }))
+
+    const confirm = await screen.findByRole('region', { name: 'Confirm trip' })
+    expect(api.requestsTo('createQuote')[0]?.body).toEqual({
+      lines: [{ resource_id: 'water', side: 'sale', quantity: 10 }],
+    })
+    expect(confirm).toHaveTextContent('Estimated prices: they become final only when')
+    // The quote fixture prices the sale at 945: 945 * 985 / 1000 = 930.825.
+    expect(within(confirm).getByRole('row', { name: 'Quote of Water Ice' })).toHaveTextContent(
+      'at least 930 cr',
+    )
+
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Confirm trip' }))
+
+    expect(await screen.findByRole('region', { name: 'Trip sent' })).toHaveTextContent(
+      'Sold 10 Water Ice for 945 cr (commission 48 cr)',
+    )
+    const [commit] = api.requestsTo('commitTrip')
+    expect(commit?.body).toEqual({
+      hub_id: 'ares_depot',
+      lines: [{ resource_id: 'water', side: 'sale', quantity: 10, limit_total_credits: 930 }],
+    })
+    expect(commit?.headers.get('idempotency-key')).toMatch(/^[0-9a-f]{32}$/)
+    expect(station.refreshStationSnapshot).toHaveBeenCalled()
+  })
+
+  it('shows the new quote on price_moved and asks again, with new limits', async () => {
+    let commits = 0
+    const api = stubMarketApi({
+      commitTrip: () => {
+        commits += 1
+        return commits === 1
+          ? routeResponse(apiRoutes.trade.commitTrip, 409, {
+              error: 'price_moved',
+              details: [
+                {
+                  message: 'water: the price moved',
+                  path: ['lines', 0],
+                  resource_id: 'water',
+                  side: 'sale',
+                  quantity: 10,
+                  total_credits: 900,
+                  commission_credits: 45,
+                  limit_total_credits: 926,
+                  moved: true,
+                },
+              ],
+            })
+          : routeResponse(apiRoutes.trade.commitTrip, 200, {
+              trip: buildTradeTrip(),
+              wallet: { balance_credits: 5_000, in_transit_credits: 855 },
+            })
+      },
+    })
+    renderMarket()
+
+    await sellWater(10)
+    fireEvent.click(screen.getByRole('button', { name: 'Review trip' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm trip' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Prices moved since your estimate')
+    const confirm = screen.getByRole('region', { name: 'Confirm trip' })
+    // 900 * 980 / 1000 = 882.
+    expect(within(confirm).getByRole('row', { name: 'Quote of Water Ice' })).toHaveTextContent(
+      '900 cr45 crat least 882 cr',
+    )
+
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Confirm trip' }))
+    expect(await screen.findByRole('region', { name: 'Trip sent' })).toBeInTheDocument()
+
+    const [first, second] = api.requestsTo('commitTrip')
+    expect(first?.body).toMatchObject({ lines: [{ limit_total_credits: 926 }] })
+    expect(second?.body).toMatchObject({ lines: [{ limit_total_credits: 882 }] })
+    expect(second?.headers.get('idempotency-key')).not.toBe(first?.headers.get('idempotency-key'))
+  })
+
+  it('offers the largest quantity that fits on hub_stock_limit', async () => {
+    stubMarketApi({
+      createQuote: () =>
+        routeResponse(apiRoutes.hub.createQuote, 409, {
+          error: 'hub_stock_limit',
+          details: [
+            {
+              message: 'water: the hub can take at most 4',
+              path: ['lines', 0],
+              resource_id: 'water',
+              side: 'sale',
+              quantity: 10,
+              max_quantity: 4,
+            },
+          ],
+        }),
+    })
+    renderMarket()
+
+    await sellWater(10)
+    fireEvent.click(screen.getByRole('button', { name: 'Review trip' }))
+
+    const sale = await screen.findByRole('listitem', { name: 'Sale of Water Ice' })
+    expect(await within(sale).findByRole('alert')).toHaveTextContent(
+      'The hub can take at most 4 now.',
+    )
+    expect(screen.getByRole('button', { name: 'Review trip' })).toBeDisabled()
+
+    fireEvent.click(within(sale).getByRole('button', { name: 'Use 4' }))
+
+    expect(screen.getByRole('spinbutton', { name: 'Quantity of Water Ice' })).toHaveValue(4)
+    expect(within(sale).queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Review trip' })).toBeEnabled()
+  })
+
+  it('shows the largest quantity that fits from the estimate, before any request', async () => {
+    const api = stubMarketApi()
+    renderMarket()
+
+    await sellWater(1_500)
+
+    const sale = screen.getByRole('listitem', { name: 'Sale of Water Ice' })
+    expect(within(sale).getByRole('alert')).toHaveTextContent('The hub can take at most 1,000 now.')
+    expect(screen.getByRole('button', { name: 'Review trip' })).toBeDisabled()
+    expect(api.requestsTo('createQuote')).toEqual([])
+  })
+
+  it('shows the message of another refusal and stays on the confirmation', async () => {
+    stubMarketApi({
+      commitTrip: () =>
+        routeResponse(apiRoutes.trade.commitTrip, 409, { error: 'insufficient_inventory' }),
+    })
+    renderMarket()
+
+    await sellWater(10)
+    fireEvent.click(screen.getByRole('button', { name: 'Review trip' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm trip' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Your station does not hold the goods to sell.',
+    )
+    expect(screen.getByRole('region', { name: 'Confirm trip' })).toBeInTheDocument()
+  })
+
+  it('lists the trips with a countdown, and keeps the builder closed while every freighter is away', async () => {
+    const now = Date.now()
+    stubMarketApi({
+      listTrips: () =>
+        routeResponse(apiRoutes.trade.listTrips, 200, {
+          trips: [
+            buildTradeTrip({
+              launched_at: new Date(now - 60_000).toISOString(),
+              arrive_at: new Date(now + 125_000).toISOString(),
+              return_at: new Date(now + 425_000).toISOString(),
+            }),
+          ],
+        }),
+    })
+    renderMarket()
+
+    const trip = await screen.findByRole('listitem', { name: 'Trip to Ares Freight Depot' })
+    expect(trip).toHaveTextContent(/Outbound, arrives in 2m 0[45]s/)
+    expect(trip).toHaveTextContent('Sold 10 Water Ice for 945 cr')
+
+    await sellWater(10)
+    expect(screen.getByRole('region', { name: 'Trip' })).toHaveTextContent(
+      'Every freighter is away.',
+    )
+    expect(screen.getByRole('button', { name: 'Review trip' })).toBeDisabled()
+  })
+})

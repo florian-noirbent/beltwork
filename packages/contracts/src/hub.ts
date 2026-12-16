@@ -90,6 +90,17 @@ export const hubCommoditySchema = z.strictObject({
   target_stock_units: z.int().positive(),
   /** The hub buys nothing that would take its stock above it. */
   max_stock_units: z.int().positive(),
+  /**
+   * The base price (P0) last applied: the spot price at `target_stock_units`, in credits per unit.
+   * With `elasticity`, `spread`, the two stocks and `hub_buys`, these are the pricing parameters of
+   * the commodity, from which a client prices exact lines with the hub pricing of
+   * `@beltwork/domain` (`quoteTrip`), as the quote route does.
+   */
+  base_price_credits: z.number().positive(),
+  /** The elasticity (k) last applied: how fast the spot price moves with the stock. */
+  elasticity: z.number().positive(),
+  /** The spread last applied: `ask - bid` as a fraction of the spot price, in `[0, 2)`. */
+  spread: z.number().nonnegative().lt(2),
   spot_price_credits: unitPriceSchema,
   /** What the hub pays per unit for a very small sale; `null` when it does not buy the commodity. */
   bid_price_credits: unitPriceSchema.nullable(),
@@ -126,15 +137,39 @@ export const hubSchema = z.strictObject({
    * no station.
    */
   distance_units: z.number().nonnegative().nullable(),
+  /**
+   * Duration of one leg of a trip from the caller's station to the hub, in milliseconds, at the
+   * speed of the Trade Dock's freighter (the return leg lasts as long), or `null` when the caller
+   * has no station. It is the `leg_duration_ms` a quote for this hub answers.
+   */
+  leg_duration_ms: countSchema.nullable(),
   /** What the hub trades, in the order of `gameconfig/hubs.json`. */
   commodities: z.array(hubCommoditySchema),
 })
 
 export type Hub = z.infer<typeof hubSchema>
 
-/** `GET /v1/hubs` body: every hub, in the order of `gameconfig/hubs.json`. */
+/**
+ * What the caller's Trade Dock gives, at the level stored for it (as a quote reads it, without a
+ * settle): the commission rate of a sale, the floor `min_commission_rate` applied, the units one
+ * leg of a trip carries at most, and how many freighters can be away at once.
+ */
+export const hubTradeDockSchema = z.strictObject({
+  level: z.int().positive(),
+  commission_rate: z.number().nonnegative().lt(1),
+  cargo_units: z.int().positive(),
+  max_active_freighters: z.int().positive(),
+})
+
+export type HubTradeDock = z.infer<typeof hubTradeDockSchema>
+
+/**
+ * `GET /v1/hubs` body: every hub, in the order of `gameconfig/hubs.json`, and the caller's Trade
+ * Dock, `null` when the caller has no station or no built Trade Dock (a station needs one to trade).
+ */
 export const hubsResponseSchema = z.strictObject({
   hubs: z.array(hubSchema),
+  trade_dock: hubTradeDockSchema.nullable(),
 })
 
 export type HubsResponse = z.infer<typeof hubsResponseSchema>
