@@ -1,6 +1,12 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { ConstructionCurve } from '../construction/level-cost.js'
+import { buildStationBuilding, type BuildingConstruction } from '../station/commands/build.js'
+import { cancelStationConstruction } from '../station/commands/cancel.js'
+import { upgradeStationBuilding } from '../station/commands/upgrade.js'
+import { stationBuildingStatus, type StationState } from '../station/state.js'
+import { quantityMap } from '../test-support/quantity-map.js'
+import { testStationRules } from '../test-support/station-rules.js'
 import {
   netWorthCalculator,
   paidBuildingLevel,
@@ -144,6 +150,88 @@ describe('netWorthCalculator', () => {
         },
       ),
     )
+  })
+})
+
+describe('net worth across the construction commands', () => {
+  // The storage of `storage` above, with a cap and no prerequisite, as the commands take it.
+  const storageDefinition: BuildingConstruction = {
+    ...storage,
+    max_level: 12,
+    unlock_prereqs: { buildings_required: [] },
+  }
+  const definitions = new Map([['storage', storageDefinition]])
+  const netWorth = netWorthCalculator(valuation)
+  const AT = 60_000
+
+  /** The holdings of a station state, as the read model would read its rows. */
+  function holdingsOf(state: StationState): NetWorthHoldings {
+    return {
+      walletCredits: state.walletCredits,
+      transitCredits: state.transitCredits,
+      inventory: Object.fromEntries(state.inventory),
+      freighterCargo: {},
+      buildings: state.buildings.map((building) => ({
+        buildingType: building.buildingType,
+        level: building.level,
+        status: stationBuildingStatus(building),
+      })),
+    }
+  }
+
+  const empty: StationState = {
+    id: 'station-1',
+    playerId: 'player-1',
+    position: { x: 0, y: 0 },
+    lastSimulatedAt: AT,
+    buildings: [],
+    inventory: quantityMap([
+      ['metals', 1_000],
+      ['carbon_materials', 500],
+    ]),
+    consumptionRemainders: new Map(),
+    miningOperations: [],
+    tradeTrips: [],
+    walletCredits: 0,
+    transitCredits: 0,
+  }
+
+  it('is unchanged by a construction, its completion, an upgrade and their cancels', () => {
+    const before = netWorth(holdingsOf(empty)).totalCredits
+
+    const built = buildStationBuilding(empty, AT, {
+      id: 'b-storage',
+      buildingType: 'storage',
+      slotIndex: 1,
+      definition: storageDefinition,
+    })
+    expect(built.ok).toBe(true)
+    if (!built.ok) return
+    expect(netWorth(holdingsOf(built.state)).totalCredits).toBe(before)
+
+    const cancelled = cancelStationConstruction(built.state, AT, 'b-storage', definitions)
+    expect(cancelled.ok).toBe(true)
+    if (!cancelled.ok) return
+    expect(netWorth(holdingsOf(cancelled.state)).totalCredits).toBe(before)
+
+    const idle: StationState = {
+      ...built.state,
+      buildings: built.state.buildings.map((building) => ({
+        ...building,
+        level: 1,
+        upgrade: null,
+      })),
+    }
+    expect(netWorth(holdingsOf(idle)).totalCredits).toBe(before)
+    const upgraded = upgradeStationBuilding(idle, AT, 'b-storage', definitions, testStationRules)
+    expect(upgraded.ok).toBe(true)
+    if (!upgraded.ok) return
+    expect(netWorth(holdingsOf(upgraded.state)).totalCredits).toBe(before)
+
+    const upgradeCancelled = cancelStationConstruction(upgraded.state, AT, 'b-storage', definitions)
+    expect(upgradeCancelled.ok).toBe(true)
+    if (!upgradeCancelled.ok) return
+    expect(netWorth(holdingsOf(upgradeCancelled.state)).totalCredits).toBe(before)
   })
 })
 
