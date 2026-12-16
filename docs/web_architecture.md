@@ -643,9 +643,9 @@ Owns:
   `activeMiningOperations`,
   `stationStatus` (the constraint figures of the snapshot, `null` before the first one)
 - Map data: `mapSnapshot`, `mapEntities` (`toMapElements`: stations, hubs, asteroids), selection
-  refs. The selected element it resolves is one of `mapEntities`, so never the cycler, which moves:
-  the map page places the cycler at its own clock and resolves a selection of it itself (section
-  9.3)
+  refs. It resolves no selected element: the cycler moves and is not one of `mapEntities`, so the
+  map page places it at its own clock and resolves the selected element among its own elements
+  (section 9.3)
 - Loading/error state for map/station actions: `inventoryError`, `mapError`, `isMapLoading`,
   `isStationActionPending` (also exposed as `isBuildingPending`), `isShellRefreshPending`
 - Actions: `refreshMapSnapshot`, `refreshStationSnapshot`, `refreshShellData`,
@@ -767,7 +767,9 @@ Core responsibilities:
   the last of the page's elements (`withPlacedCycler`), drawn with its own icon and selected,
   hovered and hit like any element; the page resolves the selected and the hovered element among
   them (`findMapElement`). At the cycler's `closesAtMs` the page loads the map again
-  (`refreshMapSnapshot`), which brings the next week's cycler
+  (`refreshMapSnapshot`), which brings the next week's cycler. The browser's clock may be ahead of
+  the API's, so while the map loaded still holds a cycler whose week is over for the browser, or
+  the load fails, the page loads the map again every `CYCLER_RELOAD_RETRY_MS` (10 seconds)
 - Right-side panel rendering via `AbstractPanel`; the asteroid panel scans, sends a rig when one
   is free, and recalls the player's operations on that asteroid. It disables the scan when the
   map snapshot has no `scanArea` or the asteroid is not `inScanRange`. It disables the launch

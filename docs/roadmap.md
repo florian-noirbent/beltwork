@@ -4862,9 +4862,11 @@ the harness also reports how fast the money supply grows.
   `placeCycler` (`cyclerPosition` at its own clock, every 5 seconds, with no request), draws its
   path split at its position (`pages/map/render/cyclerPath.ts`) and draws it with its own icon
   (`aldrin_cycler`, a new entry of `game_assets.json` whose PNG is not generated yet, so the map
-  draws an amber disk) as a selectable element, and loads the map again at `closes_at`. The
-  selected and hovered elements are resolved by the page among the elements with the placed cycler
-  (`findMapElement`). `CyclerPanel.tsx` reads the contracts feed while it is open, and reuses the
+  draws an amber disk) as a selectable element, and loads the map again at `closes_at`, and every
+  10 seconds after it until the load brings the next week's cycler (a browser clock ahead of the
+  API's, or a failed load). The selected and hovered elements are resolved by the page among the
+  elements with the placed cycler (`findMapElement`), and the station state no longer resolves a
+  selected element. `CyclerPanel.tsx` reads the contracts feed while it is open, and reuses the
   `CyclerReachFigures` of the contracts page, split out of `CyclerSummary`. A delivery trip's
   `MarketTrip` gains its `meetingPoint`, and the freighters of delivery trips are drawn in amber
   toward it and back (`tripDestination`; `hasActiveHubTrip` became `hasActiveFreighterTrip`).
