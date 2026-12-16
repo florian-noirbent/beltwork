@@ -1,4 +1,8 @@
-import type { StationCondition, StationConditionRecord } from '../station/conditions.js'
+import type {
+  FactoryBlockedCondition,
+  StationCondition,
+  StationConditionRecord,
+} from '../station/conditions.js'
 import type { FactoryBlockedReason } from '../station/factory.js'
 
 /**
@@ -22,7 +26,7 @@ export function blockedCondition(
   buildingType: string,
   blueprintId: string,
   reason: FactoryBlockedReason = 'missing_inputs',
-): StationCondition {
+): FactoryBlockedCondition {
   return {
     kind: 'factory_blocked',
     buildingId: `b-${buildingType}`,

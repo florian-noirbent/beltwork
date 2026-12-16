@@ -19,7 +19,10 @@ import {
   StationConditionWatch,
   writesClearedEntry,
   type ObservedStationCondition,
+  type ResourceDryCondition,
   type StationCondition,
+  type StationThrottledCondition,
+  type StorageOverCapacityCondition,
 } from './conditions.js'
 import type { StationJournalEntry } from './journal.js'
 import { nextChangeAt } from './next-change.js'
@@ -30,9 +33,9 @@ const START = Date.UTC(2027, 0, 4, 8)
 const HOLD = STATION_CONDITION_HOLD_MS
 const HOUR = 3_600_000
 
-const THROTTLED: StationCondition = { kind: 'station_throttled' }
-const OVER_CAPACITY: StationCondition = { kind: 'storage_over_capacity' }
-const WATER_DRY: StationCondition = { kind: 'resource_dry', resourceKey: 'water' }
+const THROTTLED: StationThrottledCondition = { kind: 'station_throttled' }
+const OVER_CAPACITY: StorageOverCapacityCondition = { kind: 'storage_over_capacity' }
+const WATER_DRY: ResourceDryCondition = { kind: 'resource_dry', resourceKey: 'water' }
 const ASSEMBLER_WAITS = blockedCondition('assembler', 'assemble_emergency_coolant_pack')
 
 function station(
