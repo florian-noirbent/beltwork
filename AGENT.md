@@ -29,8 +29,8 @@ documents that match the code matter as much as features.
   inventory, needs the building's prerequisites and a free construction queue (one job per
   station), and completes after the time of that level in the config, when the station is next
   settled. A factory may not be upgraded above the level of life support (`P4-05`). The API cancels a running construction or upgrade with a full refund
-  (`PATCH /v1/station/buildings/:buildingId` with `{ "action": "cancel" }`); the web client has no
-  cancel button yet (`P2-06`).
+  (`PATCH /v1/station/buildings/:buildingId` with `{ "action": "cancel" }`), which the cancel
+  button of a building panel sends (`P2-08`).
 - **Map and mining.** The shared map is a canvas scene of the belt, with every station and
   asteroid. A player can scan an asteroid within the range of the station's built scanner, which
   grows with the scanner's level (`409 scanner_required`, `409 out_of_range`, decision D18), send

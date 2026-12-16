@@ -1471,7 +1471,7 @@ level + 1)` later. It reads the definitions of every building of the catalog, so
   `PATCH` body is now `updateStationBuildingRequestSchema`, a union on `action` of the upgrade body
   and the new `cancelStationBuildingRequestSchema`, and its contract is renamed from
   `upgradeBuilding` to `updateBuilding`, since it carries both actions (the web client's call was
-  renamed with it; the cancel button is `P2-06`). The route handler picks
+  renamed with it; the cancel button is `P2-08`). The route handler picks
   `upgradeStationBuildingForPlayer` or `cancelStationConstructionForPlayer` from the action. Route
   tests are in `routes/station-cancel.routes.test.ts`: a cancelled construction restores the
   inventory, deletes the row and the wake row and lets the same type be built in the slot again; a
@@ -1577,6 +1577,19 @@ level + 1)` later. It reads the definitions of every building of the catalog, so
   cancelled construction frees its slot, so the page then shows the empty slot's panel. A refusal
   (`409`, the job completed in the meantime) shows the sentence of its code and reloads the
   station snapshot, like the build and upgrade refusals (`constructionErrors.ts`).
+- **As built:** `cancelStationConstruction` (`features/station/api.ts`) sends the cancel and maps
+  the snapshot it answers, and `useStationState` runs it as `cancelConstructionById` through
+  `runStationCommand`, which applies that snapshot. The panel context gains
+  `onCancelConstruction`. `ConstructionProgress` shows `Cancel construction` or `Cancel upgrade`
+  with the line `Cancelling gives the full cost back to the station.`, disabled while a station
+  action is pending. It hides the button once the countdown reaches the finish (`Finishing...`),
+  since the API then answers `409 construction_not_running`. `StationHomePage` keeps the slot
+  selected after a cancel: the answered snapshot no longer holds a cancelled construction, so the
+  panel becomes the empty slot's. `constructionErrors.ts` gains the `cancel` command, the sentence
+  of `construction_not_running` and that of `404 building_not_found`, which a construction already
+  cancelled in another tab answers (`docs/route.md`); both reload the snapshot. It also gains the
+  sentence of `life_support_level_too_low`, the one `409` code of the upgrade route that had none. The button asks for
+  no confirmation: a cancel gives the whole cost back, so a wrong click loses only the time spent.
 - **Files:** `apps/web/src/features/station/api.ts`, `hooks/useStationState.ts`,
   `pages/station/StationHomePage.tsx`, `pages/station/panels/construction/*`.
 - **Acceptance:** Component tests: the button shows only while a construction or an upgrade runs,

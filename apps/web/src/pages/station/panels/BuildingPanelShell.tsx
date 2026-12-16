@@ -6,7 +6,8 @@ import { buildingStatusLabel } from './construction/constructionOrder'
 /**
  * Frame shared by every building panel: the building's name (from the catalog), slot, level and
  * status, the panel's own content, and its construction section (the running construction or
- * upgrade with its countdown, or the next level with its cost and the upgrade action).
+ * upgrade with its countdown and cancel button, or the next level with its cost and the upgrade
+ * action).
  */
 type BuildingPanelShellProps = {
   /** A line of text under the panel's content, for panels that have no content of their own yet. */

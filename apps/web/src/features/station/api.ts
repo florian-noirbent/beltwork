@@ -48,6 +48,22 @@ export async function upgradeStationBuilding(buildingId: string): Promise<Statio
 }
 
 /**
+ * Cancels the running construction or upgrade of a building. The API gives its full cost back; a
+ * cancelled construction removes the building, so its slot is empty in the snapshot it answers.
+ *
+ * @param buildingId The building whose construction or upgrade is cancelled.
+ * @returns The station after the request.
+ */
+export async function cancelStationConstruction(buildingId: string): Promise<StationSnapshot> {
+  return toStationSnapshot(
+    await callRoute(apiRoutes.station.updateBuilding, {
+      params: { buildingId },
+      body: { action: 'cancel' },
+    }),
+  )
+}
+
+/**
  * Starts a factory job in a building, replacing the job it has (ADR-0006, section 7). A start is
  * never refused for missing inputs: the job then shows as `blocked`.
  *
