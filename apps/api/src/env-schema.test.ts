@@ -199,6 +199,16 @@ describe('parseEnv', () => {
     })
   })
 
+  describe('LAST_SEEN_THROTTLE_SECONDS', () => {
+    it('defaults to five minutes and refuses zero and fractions', () => {
+      expect(parseEnv({}).LAST_SEEN_THROTTLE_SECONDS).toBe(300)
+      expect(parseEnv({ LAST_SEEN_THROTTLE_SECONDS: '60' }).LAST_SEEN_THROTTLE_SECONDS).toBe(60)
+      for (const value of ['0', '1.5']) {
+        expect(refusal({ LAST_SEEN_THROTTLE_SECONDS: value })).toMatch(/LAST_SEEN_THROTTLE_SECONDS/)
+      }
+    })
+  })
+
   describe('IDEMPOTENCY_KEY_RETENTION_HOURS', () => {
     it('defaults to 24 hours and refuses zero and fractions', () => {
       expect(parseEnv({}).IDEMPOTENCY_KEY_RETENTION_HOURS).toBe(24)

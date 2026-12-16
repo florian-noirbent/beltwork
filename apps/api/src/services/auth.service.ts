@@ -2,6 +2,7 @@ import type { AuthProfile } from '@beltwork/contracts'
 import { and, eq } from 'drizzle-orm'
 import { playerIdentities, players } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
+import { recordPlayerConnection } from '../infra/player-connections.js'
 import type { AppServices, GoogleIdentityClaims, ResolvedAuthSession } from '../types/api.js'
 import { parseCookies, decodeAndVerifySignedSessionCookieValue } from '../utils/cookies.js'
 import { isUniqueViolation, throwOnUniqueViolation } from '../utils/postgres-errors.js'
@@ -28,6 +29,24 @@ export type AuthRequest = {
   }
 }
 
+/**
+ * The authentication step of every route that reads a session: finds the active session of the
+ * request's signed cookie, and records the request as a connection of its player. Every
+ * authenticated route runs it before its own work (`requireSession`), so the writes below happen
+ * in statements of their own, before the request's transaction, while no lock is held (ADR-0011,
+ * section 10):
+ *
+ * - the session's `last_seen_at` becomes the clock's time;
+ * - the player's connection is recorded (`recordPlayerConnection`): `players.last_seen_at`, at most
+ *   once per `LAST_SEEN_THROTTLE_SECONDS` unless the UTC day changed, and the connection-day row of
+ *   the day when the day is new. Guests are recorded too.
+ *
+ * A request without a valid session writes nothing.
+ *
+ * @param services App services.
+ * @param request The request's headers.
+ * @returns The session and its player, or `null`.
+ */
 export async function resolveAuth(
   services: AppServices,
   request: AuthRequest,
@@ -48,6 +67,11 @@ export async function resolveAuth(
   }
 
   await touchSessionLastSeen(services, sessionRow.sessionId)
+  await recordPlayerConnection(services.db, {
+    playerId: sessionRow.playerId,
+    at: services.clock.now(),
+    throttleSeconds: services.env.LAST_SEEN_THROTTLE_SECONDS,
+  })
   return sessionRow
 }
 

@@ -145,6 +145,12 @@ const envSchema = z
      */
     IDEMPOTENCY_KEY_RETENTION_HOURS: z.coerce.number().int().positive().default(24),
     /**
+     * The least time between two writes of a player's `last_seen_at`, in seconds (ADR-0011, section
+     * 5). An authenticated request writes it when it is older than this or lies in an earlier UTC
+     * day, so the first connection of every day is always recorded.
+     */
+    LAST_SEEN_THROTTLE_SECONDS: z.coerce.number().int().positive().default(300),
+    /**
      * Bearer token a scrape of `GET /metrics` (and of the worker's metrics server) must send.
      * Optional outside production, where unset leaves the metrics open; required in production.
      */
