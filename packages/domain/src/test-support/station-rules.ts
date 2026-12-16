@@ -14,7 +14,9 @@ import type { FactoryBlueprint, StationRules } from '../station/rules.js'
  * tests keep these copies; `apps/api/src/game-config-factory.test.ts`,
  * `apps/api/src/game-config-storage.test.ts`, `apps/api/src/game-config-power.test.ts` and
  * `apps/api/src/game-config-heat.test.ts` check the worked examples against the real config through
- * `stationRulesFromCatalog`.
+ * `stationRulesFromCatalog`. The volumes, the water burn and the dissipation of the real config are
+ * those of the constraint pass (roadmap item `P4-08`), not these copies, so those tests state the
+ * figures that the retuned values give.
  */
 const blueprints: readonly FactoryBlueprint[] = [
   {

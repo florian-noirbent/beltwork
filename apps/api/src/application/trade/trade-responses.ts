@@ -3,7 +3,7 @@ import {
   tradableQuantities,
   tradeTripTransitCredits,
   type HubState,
-  type TradeTrip,
+  type HubTradeTrip,
   type TripQuote,
 } from '@beltwork/domain'
 
@@ -14,7 +14,7 @@ import {
  * @param trip A trip of the station.
  * @returns The trip of `POST /v1/trade/trips` and `GET /v1/trade/trips`.
  */
-export function toTradeTripResponse(trip: TradeTrip): TradeTripResponse {
+export function toTradeTripResponse(trip: HubTradeTrip): TradeTripResponse {
   return {
     id: trip.id,
     hub_id: trip.hubId,

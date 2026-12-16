@@ -8,7 +8,7 @@ import {
   tradeTripStationRefusal,
   type StationState,
   type TradeLine,
-  type TradeTrip,
+  type HubTradeTrip,
   type TradeTripRules,
   type TripQuote,
 } from '@beltwork/domain'
@@ -37,7 +37,7 @@ export type CommitTradeTripDeps<TTx> = IdempotentSettleDeps<TTx> & {
    * Called once for each trip this call committed, after its transaction committed: never for a
    * refused trip or for a replayed idempotency key.
    */
-  readonly observeCommittedTrip: (trip: TradeTrip) => void
+  readonly observeCommittedTrip: (trip: HubTradeTrip) => void
 }
 
 /** A trip commit request. */
@@ -127,7 +127,7 @@ export async function commitTradeTripForPlayer<TTx>(
 }
 
 /** The trip a command committed and the quote it was priced with, kept for the writes after the settle. */
-type Commit = { readonly trip: TradeTrip; readonly quote: TripQuote }
+type Commit = { readonly trip: HubTradeTrip; readonly quote: TripQuote }
 
 function commitHolder() {
   let held: Commit | null = null

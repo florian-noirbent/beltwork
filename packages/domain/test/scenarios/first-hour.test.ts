@@ -3,6 +3,7 @@ import { loadGameCatalog } from '@beltwork/game-config/loader'
 import { describe, expect, it } from 'vitest'
 import {
   buildPlan,
+  FIRST_SESSION_TARGETS,
   newScenarioStation,
   playFirstHour,
   sensibleAsteroid,
@@ -20,8 +21,9 @@ import {
 /** The refinery is built within 20 minutes of the station's creation. */
 const REFINERY_BUDGET_MS = 20 * 60_000
 /**
- * The Trade Dock is built within 25 minutes of the station's creation, after the refinery: a new
- * player reaches level 1 in the first session (roadmap decision D22, item `P6-07`).
+ * The Trade Dock is built within 25 minutes of the station's creation, after the refinery and the
+ * radiators: a new player reaches level 1 in the first session (roadmap decision D22, item
+ * `P6-07`), with the radiators that the constraint pass (`P4-08`) made one of the first steps.
  */
 const TRADE_DOCK_BUDGET_MS = 25 * 60_000
 /** The run stops after two hours, far beyond the budgets. */
@@ -38,9 +40,9 @@ function playToRefinery(config: GameConfig = catalog.config as GameConfig): Scen
   return playFirstHour(config, { targets: ['refinery'], horizonMs: HORIZON_MS })
 }
 
-/** The guided first session's order (`P8-01`): the refinery, then the Trade Dock. */
-function playToTradeDock(config: GameConfig = catalog.config as GameConfig): ScenarioResult {
-  return playFirstHour(config, { targets: ['refinery', 'trade_dock'], horizonMs: HORIZON_MS })
+/** The first session (`FIRST_SESSION_TARGETS`): the refinery, the radiators, the Trade Dock. */
+function playFirstSession(config: GameConfig = catalog.config as GameConfig): ScenarioResult {
+  return playFirstHour(config, { targets: FIRST_SESSION_TARGETS, horizonMs: HORIZON_MS })
 }
 
 /** A copy of the config in which one building costs `factor` times as much. */
@@ -93,10 +95,10 @@ describe('first-hour scenario', () => {
     ])
   })
 
-  it('plans the Trade Dock after the refinery: the core holds everything the dock requires', () => {
+  it('plans the radiators and the Trade Dock after the refinery: the core holds what they require', () => {
     expect(
-      buildPlan(catalog.config, newScenarioStation(catalog.config), ['refinery', 'trade_dock']),
-    ).toEqual(['life_support', 'refinery', 'trade_dock'])
+      buildPlan(catalog.config, newScenarioStation(catalog.config), FIRST_SESSION_TARGETS),
+    ).toEqual(['life_support', 'refinery', 'radiators', 'trade_dock'])
   })
 
   it('mines the most frequent asteroid at its expected nearest distance', () => {
@@ -136,11 +138,14 @@ describe('first-hour scenario', () => {
     )
   })
 
-  it('builds the Trade Dock after the refinery within the first session', () => {
-    const result = playToTradeDock()
+  it('builds the radiators and the Trade Dock after the refinery within the first session', () => {
+    const result = playFirstSession()
 
     expect(result.builtAfterMs.get('refinery') ?? Infinity, report(result)).toBeLessThanOrEqual(
       REFINERY_BUDGET_MS,
+    )
+    expect(result.builtAfterMs.get('radiators') ?? Infinity, report(result)).toBeLessThanOrEqual(
+      TRADE_DOCK_BUDGET_MS,
     )
     expect(result.targetBuiltAfterMs, report(result)).not.toBeNull()
     expect(result.targetBuiltAfterMs ?? Infinity, report(result)).toBeLessThanOrEqual(
@@ -148,8 +153,33 @@ describe('first-hour scenario', () => {
     )
   })
 
+  it('keeps the reactor and life support fed with water through the first session (P4-08)', () => {
+    const result = playFirstSession()
+
+    expect(result.targetBuiltAfterMs, report(result)).not.toBeNull()
+    expect(result.firstDryAfterMs, report(result)).toBeNull()
+  })
+
+  it('runs dry in the first session when the kit holds only the water that life support costs', () => {
+    // The burn rates of before the constraint pass (0.05 and 0.03 water per second) do not miss
+    // this target: the first rig came home before the kit's water was burned. A kit of 80 water
+    // does: life support takes all of it, and the reactor is dry until the first rig is home.
+    const config = configCopy()
+    const water = config.newStation.startup_resources.find(
+      (resource) => resource.resource_key === 'water',
+    )
+    if (!water) {
+      throw new Error('the kit has no water')
+    }
+    water.amount = 80
+
+    const result = playFirstSession(config)
+
+    expect(result.firstDryAfterMs, report(result)).not.toBeNull()
+  })
+
   it('misses the first session when the Trade Dock costs three times as much', () => {
-    const result = playToTradeDock(withCostTimes('trade_dock', 3))
+    const result = playFirstSession(withCostTimes('trade_dock', 3))
 
     expect(result.targetBuiltAfterMs ?? Infinity, report(result)).toBeGreaterThan(
       TRADE_DOCK_BUDGET_MS,

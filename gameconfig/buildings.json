@@ -51,7 +51,7 @@
       },
       "operational_rules": {
         "consumes_per_sec": {
-          "water": 0.05
+          "water": 0.005
         },
         "dry_power_kw": 80
       },
@@ -144,7 +144,7 @@
       },
       "operational_rules": {
         "consumes_per_sec": {
-          "water": 0.03
+          "water": 0.003
         }
       },
       "level_scaling": [
@@ -405,7 +405,7 @@
       "level_scaling": [
         {
           "stat": "heat_dissipation_hps",
-          "base": 3.6,
+          "base": 7.5,
           "per_level_multiplier": 1.18
         }
       ],

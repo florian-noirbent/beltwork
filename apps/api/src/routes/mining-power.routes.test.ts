@@ -201,8 +201,8 @@ describe('power and water on a mining launch', () => {
     await buildLaunchSupport(app, pilot.cookie)
     const before = (await inventoryOf(app, pilot)).get('water') ?? 0
 
-    // 0.05 units per second for 100 seconds.
-    clock.advance(100_000)
+    // 0.005 units per second for 1 000 seconds.
+    clock.advance(1_000_000)
     expect((await inventoryOf(app, pilot)).get('water')).toBe(before - 5)
   })
 
@@ -261,7 +261,7 @@ describe('power and water on a mining launch', () => {
       ).toEqual([launched?.phaseFinishAt?.getTime()])
 
       // Arrival, end of mining, return: the trip ends within 10 minutes, and its 45 units of water
-      // last 15 minutes from the return on. Each run settles at the due time of the wake row, which
+      // last 2.5 hours from the return on. Each run settles at the due time of the wake row, which
       // then moves to the next phase end, so the worker runs until the rig is home.
       clock.advance(600_000)
       const completedOperation = async () => {
@@ -288,10 +288,10 @@ describe('power and water on a mining launch', () => {
         throw new Error('the rig did not come home with water')
       }
       expect(water.amount).toBeGreaterThan(0)
-      // The reactor burns 0.05 water per second from the return on: 20 000 ms per unit. The
+      // The reactor burns 0.005 water per second from the return on: 200 000 ms per unit. The
       // station's next change is that dry instant, which a read sends. The burn is quiet (roadmap
       // item P3-08): the return used the last wake and none waits for the dry instant.
-      const dryAt = operation.completedAt.getTime() + water.amount * 20_000
+      const dryAt = operation.completedAt.getTime() + water.amount * 200_000
       const station = await app.inject({
         method: 'GET',
         url: '/v1/station',

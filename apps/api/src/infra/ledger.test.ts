@@ -16,6 +16,7 @@ import { describe, expect, it } from 'vitest'
 import { db, pool, type Tx } from '../db/client.js'
 import { accountKindEnum, accounts, ledgerEntries, ledgerEntryKindEnum } from '../db/schema.js'
 import { lockLedgerAccountRows } from '../db/row-locks.js'
+import { insertDeliveryContracts } from '../test/deliveryTripFixtures.js'
 import { insertPlayer, insertSystemAccount } from '../test/ledgerFixtures.js'
 import { backendPid, createDeferred, waitUntilBlockedBy } from '../test/rowLocks.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
@@ -88,6 +89,32 @@ describe.runIf(runDbTests)('DrizzleLedger', () => {
       accountId,
     )
     expect(await db.transaction((tx) => ledger.findHubAccountId(tx, 'no_such_hub'))).toBeNull()
+  })
+
+  it('finds the contract account of the issuer of each contract, and none for an unknown contract', async () => {
+    await clearTestDatabase()
+    const contracts = await insertDeliveryContracts()
+    const issuers = await db
+      .select({ id: accounts.id, hubId: accounts.hubId })
+      .from(accounts)
+      .where(eq(accounts.kind, 'contract'))
+    const accountOf = (hubId: string) => issuers.find((row) => row.hubId === hubId)?.id
+
+    const found = await db.transaction((tx) =>
+      ledger.findContractAccountIds(tx, [
+        contracts.marsContractId,
+        contracts.moonContractId,
+        '00000000-0000-4000-8000-0000000000ff',
+      ]),
+    )
+
+    expect(found).toEqual(
+      new Map([
+        [contracts.marsContractId, accountOf('ares_depot')],
+        [contracts.moonContractId, accountOf('tranquility_relay')],
+      ]),
+    )
+    expect(await db.transaction((tx) => ledger.findContractAccountIds(tx, []))).toEqual(new Map())
   })
 
   it('posts two entries per movement, sharing a transaction id, and updates both balances', async () => {

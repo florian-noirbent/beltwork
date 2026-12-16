@@ -283,8 +283,8 @@ export const stationStorageStatusSchema = z.strictObject({
 /**
  * A resource that the station's buildings burn continuously (ADR-0007, section 6).
  *
- * - `rate_millionths_per_ms`: the total burn rate, in millionths of a unit per millisecond (`80`
- *   for a reactor and life support burning 0.05 and 0.03 water per second).
+ * - `rate_millionths_per_ms`: the total burn rate, in millionths of a unit per millisecond (`8`
+ *   for a reactor and life support burning 0.005 and 0.003 water per second).
  * - `dry`: the station holds none of it, so its consumers are dry.
  * - `dry_at`: the instant it runs dry at this rate. It holds while nothing else takes or adds the
  *   resource: a factory input, a rig's cargo or a purchase moves it. `null` while it is dry, and

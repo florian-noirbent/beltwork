@@ -103,8 +103,10 @@ function exampleStation(levels: Record<string, number> = {}): StationBuildingSta
  * domain tests use fixed copies of the burn rates, draws and generation, because the domain may
  * not load the config. These tests read the real files: a config change that moves the power
  * figures of worked example 1 or the water figures of worked example 2 of ADR-0007 fails here.
- * The rows with a rig away include the draw per rig that roadmap item `P5-07` added after the
- * record, as its section 12 states.
+ * The power figures are those of the record, and the rows with a rig away include the draw per rig
+ * that roadmap item `P5-07` added after the record, as its section 12 states. The burn rates are
+ * those of the constraint pass (roadmap item `P4-08`), a tenth of the record's, so example 2 lasts
+ * ten times as long here.
  */
 describe('water and power rules on the repository config', () => {
   let catalog: GameCatalog
@@ -136,7 +138,7 @@ describe('water and power rules on the repository config', () => {
   })
 
   it('burns the water of the reactor and of life support, in millionths per millisecond', () => {
-    expect(burnRates(exampleStation(), rules.consumption)).toEqual(new Map([['water', 80]]))
+    expect(burnRates(exampleStation(), rules.consumption)).toEqual(new Map([['water', 8]]))
   })
 
   it('gives the power figures of rows a, b, e and f of example 1 of ADR-0007', () => {
@@ -225,18 +227,19 @@ describe('water and power rules on the repository config', () => {
     expect(isLaunchUnderpowered(dryWithOneRigAway, unchecked)).toBe(false)
   })
 
-  it('runs the reactor and life support dry at the instant of example 2 of ADR-0007', () => {
-    // 100 units burn at 80 millionths per millisecond: dry after 1 250 000 ms.
+  it('runs the reactor and life support dry at the instant of example 2 of ADR-0007, at the retuned rates', () => {
+    // 100 units burn at 8 millionths per millisecond: dry after 12 500 000 ms, ten times the
+    // 1 250 000 ms of the record. The settle of the example burns 8 * 420 123 = 3 360 984 millionths.
     const supplied = station(
       [building('fusion_reactor', 1), building('storage', 2), building('life_support', 3)],
       100,
     )
-    expect(nextChangeAt(supplied, rules)).toBe(START + 1_250_000)
+    expect(nextChangeAt(supplied, rules)).toBe(START + 12_500_000)
     const settled = simulateStation(supplied, START, START + 420_123, rules).state
-    expect(settled.inventory.get('water')).toBe(66)
-    expect(settled.consumptionRemainders.get('water')).toBe(390_160)
-    expect(nextChangeAt(settled, rules)).toBe(START + 1_250_000)
-    const dry = simulateStation(settled, START + 420_123, START + 1_250_000, rules).state
+    expect(settled.inventory.get('water')).toBe(96)
+    expect(settled.consumptionRemainders.get('water')).toBe(639_016)
+    expect(nextChangeAt(settled, rules)).toBe(START + 12_500_000)
+    const dry = simulateStation(settled, START + 420_123, START + 12_500_000, rules).state
     expect(dry.inventory.get('water')).toBe(0)
     expect(stationPowerBalance(dry, rules).generationW).toBe(80_000)
   })

@@ -101,27 +101,28 @@ describe('station status', () => {
       const snapshot = response.json<StationSnapshotResponse>()
       // The refinery at level 2 runs Metal Plating (16 kW, 1.6 hps at level 1, scaled by 1.12 and
       // 1.1 per level): 17 920 W and 1 760 mhps. Storage, life support and radiators draw 2, 6 and
-      // 3 kW; the supplied reactor makes 2.2 hps, storage 0.1 and life support 0.4.
+      // 3 kW; the supplied reactor makes 2.2 hps, storage 0.1 and life support 0.4. Radiators at
+      // level 1 dissipate 7.5 hps, so the station runs at full speed.
       expect(snapshot.status).toEqual({
         power: { generation_w: 120_000, demand_w: 28_920, factor_permille: 1000 },
-        heat: { production_mhps: 4_460, dissipation_mhps: 3_600, factor_permille: 807 },
+        heat: { production_mhps: 4_460, dissipation_mhps: 7_500, factor_permille: 1000 },
         storage: { used_cm3: useOf(snapshot), capacity_cm3: 60_000_000, over_capacity: false },
-        // The reactor and life support burn 0.05 and 0.03 water per second: 200 water last
-        // 200 000 000 / 80 ms.
+        // The reactor and life support burn 0.005 and 0.003 water per second: 200 water last
+        // 200 000 000 / 8 ms.
         burned_resources: [
           {
             resource_key: 'water',
-            rate_millionths_per_ms: 80,
+            rate_millionths_per_ms: 8,
             dry: false,
-            dry_at: new Date(T0 + 2_500_000).toISOString(),
+            dry_at: new Date(T0 + 25_000_000).toISOString(),
           },
         ],
         life_support_dry: false,
-        efficiency_permille: 807,
-        slowdown_reason: 'too_hot',
+        efficiency_permille: 1000,
+        slowdown_reason: null,
         allowed_factory_level: 2,
       })
-      expect(buildingOf(snapshot, 'refinery').factory_job?.slowdown_reason).toBe('too_hot')
+      expect(buildingOf(snapshot, 'refinery').factory_job?.slowdown_reason).toBeNull()
 
       // The refinery is at the level of life support: its next level names the gate.
       expect(buildingOf(snapshot, 'refinery').next_level).toMatchObject({
@@ -129,7 +130,7 @@ describe('station status', () => {
         effects: [],
         life_support_gate: { allowed_level: 2 },
       })
-      // The constraint stats of each next level: 120 kW * 1.28, 3.6 hps * 1.18, 60 m3 + 40 m3, and
+      // The constraint stats of each next level: 120 kW * 1.28, 7.5 hps * 1.18, 60 m3 + 40 m3, and
       // a gate of 1 plus 1 per level.
       expect(
         ['fusion_reactor', 'radiators', 'storage', 'life_support'].map((type) => ({
@@ -145,7 +146,7 @@ describe('station status', () => {
         },
         {
           type: 'radiators',
-          effects: [{ kind: 'heat_dissipation_mhps', current: 3_600, next: 4_248 }],
+          effects: [{ kind: 'heat_dissipation_mhps', current: 7_500, next: 8_850 }],
           gate: null,
         },
         {
@@ -184,7 +185,7 @@ describe('station status', () => {
       expect(snapshot.status).toMatchObject({
         power: { generation_w: 80_000, demand_w: 28_920, factor_permille: 1000 },
         burned_resources: [
-          { resource_key: 'water', rate_millionths_per_ms: 80, dry: true, dry_at: null },
+          { resource_key: 'water', rate_millionths_per_ms: 8, dry: true, dry_at: null },
         ],
         life_support_dry: true,
         efficiency_permille: 250,

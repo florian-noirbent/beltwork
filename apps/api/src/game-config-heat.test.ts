@@ -107,7 +107,10 @@ function cycleMs(state: StationState, slotIndex: number): number | null {
  * The heat rules and the station factor of `@beltwork/domain` built from the repository's
  * `gameconfig/`. The domain tests use fixed copies of the heat values, because the domain may not
  * load the config. These tests read the real files: a config change that moves the heat figures or
- * the factors of worked example 1 of ADR-0007 fails here.
+ * the factors of worked example 1 of ADR-0007 fails here. The situations are those of the record.
+ * The dissipation is that of the constraint pass (roadmap item `P4-08`): radiators at level 1
+ * dissipate 7.5 heat units per second instead of the record's 3.6, so every row with radiators
+ * runs its refinery at full speed here, where the record's rows a to c are slowed by heat.
  */
 describe('heat rules and the station factor on the repository config', () => {
   let catalog: GameCatalog
@@ -143,10 +146,10 @@ describe('heat rules and the station factor on the repository config', () => {
   // Rows b and c add the 6 000 W of the rig away (P5-07) to the figures of the record: power is
   // still covered, so the factors do not change.
   it.each([
-    ['a', {}, 0, 35_000, 5_000, 3_600, 720, 83_334],
-    ['b', {}, 1, 55_000, 6_500, 3_600, 553, 108_500],
-    ['c', { radiators: 3 }, 1, 55_000, 6_500, 5_013, 771, 77_822],
-    ['d', { radiators: 3 }, 0, 35_000, 5_000, 5_013, 1000, 60_000],
+    ['a', {}, 0, 35_000, 5_000, 7_500, 1000, 60_000],
+    ['b', {}, 1, 55_000, 6_500, 7_500, 1000, 60_000],
+    ['c', { radiators: 3 }, 1, 55_000, 6_500, 10_443, 1000, 60_000],
+    ['d', { radiators: 3 }, 0, 35_000, 5_000, 10_443, 1000, 60_000],
   ])(
     'gives row %s of example 1 of ADR-0007',
     (_row, levels, rigsAway, demand, heat, dissipation, factor, durationMs) => {
@@ -175,7 +178,7 @@ describe('heat rules and the station factor on the repository config', () => {
   it('gives row f of example 1 of ADR-0007: water has run out, and dry life support holds the floor', () => {
     const dry = runStartPass(station(exampleStation(), 0), rules).state
     const balance = stationHeatBalance(dry, rules)
-    expect(balance).toEqual({ productionMhps: 3_600, dissipationMhps: 3_600 })
+    expect(balance).toEqual({ productionMhps: 3_600, dissipationMhps: 7_500 })
     expect(heatPermille(balance)).toBe(1000)
     expect(stationEfficiency(dry, rules)).toMatchObject({
       powerPermille: 1000,
@@ -205,9 +208,9 @@ describe('heat rules and the station factor on the repository config', () => {
     // The docks draw 61 393 W with the rig away (P5-07) instead of the record's 46 045 W.
     expect(stationEfficiency(started, rules)).toEqual({
       power: { generationW: 120_000, demandW: 203_954 },
-      heat: { productionMhps: 18_099, dissipationMhps: 15_968 },
+      heat: { productionMhps: 18_099, dissipationMhps: 33_266 },
       powerPermille: 588,
-      heatPermille: 882,
+      heatPermille: 1000,
       lifeSupportDry: false,
       stationPermille: 588,
     })
