@@ -123,6 +123,77 @@ describe('useDialogFocus', () => {
     expect(outerClose).not.toHaveBeenCalled()
   })
 
+  it('takes Tab and Escape from the document once the focused control has left the page', () => {
+    const onClose = vi.fn()
+    function Changing() {
+      const [isBuilt, setIsBuilt] = useState(false)
+      return (
+        <Dialog label="Slot" onClose={onClose}>
+          {isBuilt ? null : (
+            <button type="button" onClick={() => setIsBuilt(true)}>
+              Build
+            </button>
+          )}
+          <button type="button">Upgrade</button>
+          <button type="button">Cancel</button>
+        </Dialog>
+      )
+    }
+    render(<Changing />)
+    const build = screen.getByRole('button', { name: 'Build' })
+    build.focus()
+    fireEvent.click(build)
+    // The focused button is gone, so the focus is on the body, outside the dialog.
+    expect(document.body).toHaveFocus()
+
+    expect(fireEvent.keyDown(document.body, { key: 'Tab' })).toBe(false)
+    expect(screen.getByRole('button', { name: 'Upgrade' })).toHaveFocus()
+
+    screen.getByRole<HTMLButtonElement>('button', { name: 'Upgrade' }).blur()
+    fireEvent.keyDown(document.body, { key: 'Tab', shiftKey: true })
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+
+    screen.getByRole<HTMLButtonElement>('button', { name: 'Cancel' }).blur()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives a key pressed with the focus nowhere to the dialog that opened last', () => {
+    const panelClose = vi.fn()
+    const summaryClose = vi.fn()
+    function Two() {
+      const [isSummaryOpen, setIsSummaryOpen] = useState(false)
+      return (
+        <>
+          <Dialog label="Panel" onClose={panelClose}>
+            <button type="button" onClick={() => setIsSummaryOpen(true)}>
+              Panel control
+            </button>
+          </Dialog>
+          {isSummaryOpen ? (
+            <Dialog label="Summary" onClose={summaryClose}>
+              <button type="button">Summary control</button>
+            </Dialog>
+          ) : null}
+        </>
+      )
+    }
+    render(<Two />)
+    fireEvent.click(screen.getByRole('button', { name: 'Panel control' }))
+    const summary = screen.getByRole('dialog', { name: 'Summary' })
+    expect(summary).toHaveFocus()
+    summary.blur()
+    expect(document.body).toHaveFocus()
+
+    fireEvent.keyDown(document.body, { key: 'Tab' })
+    const summaryControl = screen.getByRole('button', { name: 'Summary control' })
+    expect(summaryControl).toHaveFocus()
+    summaryControl.blur()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(summaryClose).toHaveBeenCalledTimes(1)
+    expect(panelClose).not.toHaveBeenCalled()
+  })
+
   it('does nothing while the dialog is closed', () => {
     const onClose = vi.fn()
     function Closed() {
@@ -138,6 +209,7 @@ describe('useDialogFocus', () => {
 
     expect(document.body).toHaveFocus()
     fireEvent.keyDown(inside, { key: 'Escape' })
+    fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(onClose).not.toHaveBeenCalled()
   })
 })
