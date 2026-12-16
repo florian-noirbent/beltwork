@@ -29,7 +29,7 @@ export const MIN_TARGET_FILL_PERMILLE = 500
 
 /**
  * Highest `target_fill_permille`. It keeps the target band at least a tenth of the week wide, so
- * that a whole reward lies on target (ADR-0011, section 4, as found by `P6-15`).
+ * that a whole reward lies on target (ADR-0011, section 5, as found by `P6-15`).
  */
 export const MAX_TARGET_FILL_PERMILLE = 900
 
@@ -172,7 +172,7 @@ export function templatePriceRange(
 
 /**
  * The fewest units the smallest contract must ask for so that a whole demand lies in the target
- * band: `ceil(1000 / (1000 - target_fill_permille))`, 7 for a target of 850 (ADR-0011, section 4).
+ * band: `ceil(1000 / (1000 - target_fill_permille))`, 7 for a target of 850 (ADR-0011, section 5).
  *
  * @param targetFillPermille `target_fill_permille`, below 1000.
  * @returns A whole number of units, at least 2.

@@ -356,7 +356,7 @@ Descriptive: no code reads it yet. `P6-16` creates the contract weeks and the co
 and stores the values each contract and each cycler path was made with, so a change of the file
 applies to the contracts created after it and never to a running one.
 
-The controller values (ADR-0011, section 4), all whole numbers:
+The controller values (ADR-0011, section 5), all whole numbers:
 
 - `min_price_permille` (500) and `max_price_permille` (2000): the lowest and the highest reward
   per unit, in thousandths of the template's reference value, the `base_value_credits` of its
@@ -413,7 +413,7 @@ resource to request it. Each template has:
   its demand is the budget divided by the reward, rounded down. The smallest budget,
   `base_budget_credits * min_daily_active_players`, must buy at least
   `ceil(1000 / (1000 - target_fill_permille))` units at `p_max` (7 units with a target of 850), so
-  that the smallest contract has a whole demand in the target band (ADR-0011, section 4).
+  that the smallest contract has a whole demand in the target band (ADR-0011, section 5).
 
 The current values are working values for the balancing pass (`P7-12`). The Ares Freight Depot
 (Mars) requests `station_parts` and the Tranquility Relay (the Moon) `rig_kits`, each seeded at its
