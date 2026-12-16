@@ -74,6 +74,41 @@ describe('construction rules on the repository config', () => {
     return reached
   }
 
+  /**
+   * Whether a station can make a resource without paying any of another one, `unpaid`, for a
+   * building level: a raw resource comes from mining, and any other needs one blueprint whose
+   * building reaches the blueprint's level through levels that cost no `unpaid`, and whose inputs
+   * can each be made the same way.
+   */
+  function canMakeWithout(
+    resourceId: string,
+    unpaid: string,
+    making: ReadonlySet<string> = new Set(),
+  ): boolean {
+    if (making.has(resourceId)) {
+      return false
+    }
+    const makers = catalog.config.blueprints.blueprints.filter((blueprint) =>
+      blueprint.outputs.some((output) => output.resource_id === resourceId),
+    )
+    if (makers.length === 0) {
+      // No blueprint makes it: a station has it only if it is raw, mined from asteroids.
+      return catalog.resourcesById.get(resourceId)?.tags.includes('raw') ?? false
+    }
+    const inner = new Set([...making, resourceId])
+    return makers.some(
+      (blueprint) =>
+        [
+          ...levelsToReach(blueprint.building_id, blueprint.unlock_prereqs.building_level_min),
+        ].every(([buildingId, topLevel]) => {
+          const building = catalog.buildingsById.get(buildingId)
+          return Array.from({ length: topLevel }, (_, index) => index + 1).every(
+            (level) => building && !Object.hasOwn(constructionCost(building, level), unpaid),
+          )
+        }) && blueprint.inputs.every((input) => canMakeWithout(input.resource_id, unpaid, inner)),
+    )
+  }
+
   beforeAll(async () => {
     const config = await loadApiGameConfig()
     catalog = config.catalog
@@ -150,23 +185,7 @@ describe('construction rules on the repository config', () => {
     )
     expect([...extraResources]).toEqual(['station_parts'])
     for (const resourceId of extraResources) {
-      const makers = catalog.config.blueprints.blueprints.filter((blueprint) =>
-        blueprint.outputs.some((output) => output.resource_id === resourceId),
-      )
-      const reachable = makers.filter((blueprint) =>
-        [
-          ...levelsToReach(blueprint.building_id, blueprint.unlock_prereqs.building_level_min),
-        ].every(([buildingId, topLevel]) => {
-          const building = catalog.buildingsById.get(buildingId)
-          return Array.from({ length: topLevel }, (_, index) => index + 1).every(
-            (level) => building && !Object.hasOwn(constructionCost(building, level), resourceId),
-          )
-        }),
-      )
-      expect(
-        reachable.map((blueprint) => blueprint.id),
-        resourceId,
-      ).not.toEqual([])
+      expect(canMakeWithout(resourceId, resourceId), resourceId).toBe(true)
     }
   })
 
