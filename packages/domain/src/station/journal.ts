@@ -61,6 +61,33 @@ export interface TradeTripReturnedEntry {
 }
 
 /**
+ * A freighter met the week's cycler: the reward of its delivery lines moved from transit to the
+ * wallet (ADR-0011, section 7).
+ */
+export interface DeliveryTripArrivedEntry {
+  readonly kind: 'delivery_trip_arrived'
+  /** Instant of the change: the trip's `arriveAt`, in whole milliseconds since the epoch. */
+  readonly occurredAt: number
+  readonly tripId: string
+  /** Id of the contract week whose cycler the freighter met. */
+  readonly contractWeekId: string
+  /** The reward of the trip, moved from transit to the wallet: the sum of its line rewards. */
+  readonly rewardCredits: number
+}
+
+/**
+ * A freighter came home empty from the cycler and is free again (ADR-0011, section 7).
+ */
+export interface DeliveryTripReturnedEntry {
+  readonly kind: 'delivery_trip_returned'
+  /** Instant of the change: the trip's `returnAt`, in whole milliseconds since the epoch. */
+  readonly occurredAt: number
+  readonly tripId: string
+  /** Id of the contract week whose cycler the freighter met. */
+  readonly contractWeekId: string
+}
+
+/**
  * A factory job in batch mode ran the last cycle of its target and became `completed` (ADR-0006,
  * section 3). A continuous job never finishes, and a cycle that is not the last writes no entry.
  */
@@ -105,13 +132,15 @@ export interface FactoryBlockedEntry {
  * type, display text in the player's catalog terms, metadata). Each term of the simulation that
  * writes to the journal adds its own entry kind here: the construction and upgrade completions,
  * the mining phase end with the arrival and the return of a rig (`MiningJournalEntry`), the
- * arrival and the return of a trade trip, and the factory changes: a batch that finishes and a job
+ * arrival and the return of a trip to a hub or to the cycler, and the factory changes: a batch that finishes and a job
  * that becomes blocked. A factory cycle that ends or starts writes no entry, so a long absence
  * gives one entry per change of a job, not one per cycle.
  */
 export type StationJournalEntry =
   | BuildingConstructionCompletedEntry
   | BuildingUpgradeCompletedEntry
+  | DeliveryTripArrivedEntry
+  | DeliveryTripReturnedEntry
   | FactoryBatchFinishedEntry
   | FactoryBlockedEntry
   | MiningJournalEntry

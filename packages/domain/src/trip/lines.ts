@@ -7,6 +7,15 @@
 /** Direction of a trade line, seen from the player: a sale to the hub or a purchase from it. */
 export type TradeSide = 'sale' | 'purchase'
 
+/**
+ * Side of any line of a trip: `sale` and `purchase` go to a hub, `deliver` to the week's cycler.
+ * The values of the `trade_side` column of `trade_trip_lines`.
+ */
+export const TRIP_LINE_SIDES = ['sale', 'purchase', 'deliver'] as const
+
+/** A side from `TRIP_LINE_SIDES`. */
+export type TripLineSide = (typeof TRIP_LINE_SIDES)[number]
+
 /** One line of a trip to a hub, as the player confirmed it. */
 export interface TradeLine {
   readonly resourceId: string

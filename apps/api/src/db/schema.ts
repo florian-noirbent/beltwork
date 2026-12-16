@@ -6,6 +6,7 @@ import type {
   LedgerEntryKind,
   TradeSide,
   TradeTripPhase,
+  TripLineSide,
 } from '@beltwork/domain'
 import { sql } from 'drizzle-orm'
 import {
@@ -91,13 +92,16 @@ export const tradeTripPhaseEnum = pgEnum('trade_trip_phase', [
 ] as const satisfies readonly TradeTripPhase[])
 
 /**
- * Side of a trade trip line, seen from the player: the values of `TradeSide` of
- * `@beltwork/domain`.
+ * Side of a trip line, seen from the player: the values of `TRIP_LINE_SIDES` of
+ * `@beltwork/domain`, in its order. `sale` and `purchase` are the lines of a trip to a hub,
+ * `deliver` those of a trip to the cycler (ADR-0011, section 7); migration `0023_delivery_trips`
+ * added `deliver`. `station.repository.trips.test.ts` checks that the lists are equal.
  */
 export const tradeSideEnum = pgEnum('trade_side', [
   'sale',
   'purchase',
-] as const satisfies readonly TradeSide[])
+  'deliver',
+] as const satisfies readonly TripLineSide[])
 
 /**
  * What a station building is doing: the values of `BUILDING_STATUSES` of `@beltwork/domain`, in
@@ -854,13 +858,18 @@ export const hubTrades = pgTable(
 )
 
 /**
- * Trade trips (ADR-0009, section 5): one freighter from a station to one hub and back, committed by
- * the trip commit of roadmap item `P6-05`. The rows are station-owned: the station lock covers them,
- * and the station repository loads every trip that is not `completed` into the station aggregate.
- * Everything but the phase is fixed at commit. The settle moves the phase to `returning` at
- * `arrive_at`, when it releases the proceeds left in transit, and to `completed` at `return_at`,
- * when the goods bought enter the inventory. A trip is never deleted while its station exists (no
- * recall, D20).
+ * Freighter trips (ADR-0009, section 5, and ADR-0011, section 7): one freighter from a station to
+ * one destination and back, committed by the trip commit of roadmap item `P6-05` for a hub and by
+ * the delivery commit of `P6-18` for the cycler. The destination is a hub (`hub_id`) or the cycler
+ * of a contract week (`contract_week_id`), exactly one of the two (`trade_trips_destination_chk`),
+ * and a trip to the cycler stores where it meets it (`meet_x`, `meet_y`). The rows are
+ * station-owned: the station lock covers them, and the station repository loads every trip that is
+ * not `completed` into the station aggregate. Everything but the phase is fixed at commit. The
+ * settle moves the phase to `returning` at `arrive_at`, when it releases what the trip left in
+ * transit (net sale proceeds or the delivery reward), and to `completed` at `return_at`, when the
+ * goods bought enter the inventory and the freighter is free. It reads the stored times and never
+ * reads the hub, the contract or the contract week. A trip is never deleted while its station
+ * exists (no recall, D20).
  */
 export const tradeTrips = pgTable(
   'trade_trips',
@@ -869,15 +878,25 @@ export const tradeTrips = pgTable(
     stationId: uuid('station_id')
       .references(() => stations.id, { onDelete: 'cascade' })
       .notNull(),
-    hubId: text('hub_id')
-      .references(() => hubs.id)
-      .notNull(),
+    /** The hub of a trip to a hub; `null` for a trip to the cycler. */
+    hubId: text('hub_id').references(() => hubs.id),
+    /** The contract week whose cycler a delivery trip meets; `null` for a trip to a hub. */
+    contractWeekId: uuid('contract_week_id').references(() => contractWeeks.id),
+    /** Where a delivery trip meets the cycler, at `arrive_at`; `null` for a trip to a hub. */
+    meetX: doublePrecision('meet_x'),
+    meetY: doublePrecision('meet_y'),
     phase: tradeTripPhaseEnum('phase').notNull(),
     /** The commit's effective time. */
     launchedAt: timestamp('launched_at', { withTimezone: true }).notNull(),
-    /** The freighter reaches the hub: `launched_at` plus one leg. */
+    /**
+     * The freighter reaches its destination: `launched_at` plus one leg for a hub, the meeting
+     * time of `meetCycler` for the cycler.
+     */
     arriveAt: timestamp('arrive_at', { withTimezone: true }).notNull(),
-    /** The freighter is home: `arrive_at` plus one leg. */
+    /**
+     * The freighter is home: `arrive_at` plus one leg of the same duration for a hub, plus the
+     * flight from the meeting point for the cycler.
+     */
     returnAt: timestamp('return_at', { withTimezone: true }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
@@ -889,16 +908,28 @@ export const tradeTrips = pgTable(
     // The latest trips of a station, for `GET /v1/trade/trips` (roadmap item P6-05).
     index('trade_trips_station_launched_idx').on(table.stationId, table.launchedAt, table.id),
     check(
+      'trade_trips_destination_chk',
+      sql`(${table.hubId} is null) <> (${table.contractWeekId} is null)`,
+    ),
+    check(
+      'trade_trips_meeting_point_chk',
+      sql`(${table.meetX} is null) = (${table.contractWeekId} is null) and (${table.meetY} is null) = (${table.contractWeekId} is null)`,
+    ),
+    // The legs to a hub last as long as each other; the return leg from the cycler starts at the
+    // meeting point and may differ from the outbound leg, which met a moving cycler.
+    check(
       'trade_trips_legs_chk',
-      sql`${table.arriveAt} >= ${table.launchedAt} and ${table.returnAt} - ${table.arriveAt} = ${table.arriveAt} - ${table.launchedAt}`,
+      sql`${table.arriveAt} >= ${table.launchedAt} and ${table.returnAt} >= ${table.arriveAt} and (${table.hubId} is null or ${table.returnAt} - ${table.arriveAt} = ${table.arriveAt} - ${table.launchedAt})`,
     ),
   ],
 )
 
 /**
- * The lines of a trade trip, one per commodity, with the price that the commit fixed (D19): the
- * final total and the commission. The release at `arrive_at` is computed from them alone
- * (ADR-0009, section 6).
+ * The lines of a trip, one per resource, with the amount that the commit fixed (D19): the final
+ * total and the commission of a sale or a purchase at a hub, or the reward of a delivery
+ * (`deliver`, with the `contract_id` it was delivered to and no commission). The release at
+ * `arrive_at` is computed from them alone (ADR-0009, section 6, and ADR-0011, section 7). The
+ * domain keeps sale and purchase lines on trips to a hub and delivery lines on trips to the cycler.
  */
 export const tradeTripLines = pgTable(
   'trade_trip_lines',
@@ -908,11 +939,16 @@ export const tradeTripLines = pgTable(
       .notNull(),
     resourceId: text('resource_id').notNull(),
     side: tradeSideEnum('side').notNull(),
+    /** The contract a `deliver` line delivered to; `null` for a sale or a purchase. */
+    contractId: uuid('contract_id').references(() => contracts.id),
     /** Whole units, at least 1. */
     quantity: bigint('quantity', { mode: 'number' }).notNull(),
-    /** Proceeds of a sale or cost of a purchase, before commission, in whole credits. */
+    /**
+     * Proceeds of a sale or cost of a purchase, before commission, or the reward of a delivery
+     * (`quantity * reward_per_unit`), in whole credits.
+     */
     totalCredits: bigint('total_credits', { mode: 'number' }).notNull(),
-    /** Commission of a sale in whole credits; zero for a purchase. */
+    /** Commission of a sale in whole credits; zero for a purchase and a delivery. */
     commissionCredits: bigint('commission_credits', { mode: 'number' }).notNull(),
   },
   (table) => [
@@ -924,6 +960,12 @@ export const tradeTripLines = pgTable(
     check(
       'trade_trip_lines_purchase_commission_chk',
       sql`${table.side} = 'sale' or ${table.commissionCredits} = 0`,
+    ),
+    // Written with the two older values: the migration that adds `deliver` runs in one
+    // transaction, in which PostgreSQL refuses a literal of an enum value added in it.
+    check(
+      'trade_trip_lines_contract_chk',
+      sql`(${table.side} in ('sale', 'purchase')) = (${table.contractId} is null)`,
     ),
   ],
 )

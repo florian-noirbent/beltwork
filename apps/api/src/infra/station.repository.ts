@@ -3,17 +3,19 @@ import {
   DomainError,
   stationBuildingStatus,
   toQuantity,
+  isDeliveryTrip,
   TRADE_TRIP_PHASES,
   tradeTripCommitCredits,
   type ConsumptionRemainders,
   type FactoryJob,
+  type LedgerMovement,
   type MiningOperation,
   type StationBuildingState,
   type StationState,
   type TradeTrip,
 } from '@beltwork/domain'
 import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm'
-import type { Ledger } from '../application/ports/ledger.js'
+import type { Ledger, PlayerAccounts } from '../application/ports/ledger.js'
 import type { StationRepository } from '../application/ports/station-repository.js'
 import type { Tx } from '../db/client.js'
 import {
@@ -39,9 +41,14 @@ import {
   miningOperationInsertColumns,
 } from './mining-operation-rows.js'
 import {
+  deliveryTripCommitMovements,
+  STORED_TRIP_COLUMNS,
+  STORED_TRIP_LINE_COLUMNS,
   tradeTripCommitEqual,
   tradeTripCommitMovements,
   tradeTripFromRows,
+  tradeTripLineRowValues,
+  tradeTripRowValues,
   transitReleaseMovement,
   transitReleases,
   type StoredTradeTripLine,
@@ -621,14 +628,7 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
    */
   private async loadActiveTrips(tx: Tx, stationId: string): Promise<TradeTrip[]> {
     const tripRows = await tx
-      .select({
-        id: tradeTrips.id,
-        hubId: tradeTrips.hubId,
-        phase: tradeTrips.phase,
-        launchedAt: tradeTrips.launchedAt,
-        arriveAt: tradeTrips.arriveAt,
-        returnAt: tradeTrips.returnAt,
-      })
+      .select(STORED_TRIP_COLUMNS)
       .from(tradeTrips)
       .where(and(eq(tradeTrips.stationId, stationId), ne(tradeTrips.phase, 'completed')))
       .orderBy(asc(tradeTrips.launchedAt), asc(tradeTrips.id))
@@ -637,14 +637,7 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
     }
 
     const lineRows = await tx
-      .select({
-        tripId: tradeTripLines.tripId,
-        resourceId: tradeTripLines.resourceId,
-        side: tradeTripLines.side,
-        quantity: tradeTripLines.quantity,
-        totalCredits: tradeTripLines.totalCredits,
-        commissionCredits: tradeTripLines.commissionCredits,
-      })
+      .select({ tripId: tradeTripLines.tripId, ...STORED_TRIP_LINE_COLUMNS })
       .from(tradeTripLines)
       .where(
         inArray(
@@ -692,29 +685,13 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
     }
     await tx.insert(tradeTrips).values(
       trips.map((trip) => ({
-        id: trip.id,
+        ...tradeTripRowValues(trip),
         stationId,
-        hubId: trip.hubId,
-        phase: trip.phase,
-        launchedAt: new Date(trip.launchedAt),
-        arriveAt: new Date(trip.arriveAt),
-        returnAt: new Date(trip.returnAt),
         createdAt: writtenAt,
         updatedAt: writtenAt,
       })),
     )
-    await tx.insert(tradeTripLines).values(
-      trips.flatMap((trip) =>
-        trip.lines.map((line) => ({
-          tripId: trip.id,
-          resourceId: line.resourceId,
-          side: line.side,
-          quantity: line.quantity,
-          totalCredits: line.totalCredits,
-          commissionCredits: line.commissionCredits,
-        })),
-      ),
-    )
+    await tx.insert(tradeTripLines).values(trips.flatMap(tradeTripLineRowValues))
   }
 
   /**
@@ -722,8 +699,8 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
    * ledger transaction of each committed trip, dated at its launch. The releases come first: they
    * are dated earlier, and a commit may spend in the wallet what they released.
    *
-   * @throws Error when there is something to post and the player has no accounts, or a committed
-   *   trip's hub has no account.
+   * @throws Error when there is something to post and the player has no accounts, a committed
+   *   trip's hub has no account, or a contract of a committed delivery trip has no paying account.
    */
   private async postCredits(
     tx: Tx,
@@ -745,19 +722,38 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
       })
     }
     for (const trip of commits) {
-      const hub = await this.ledger.findHubAccountId(tx, trip.hubId)
-      if (hub === null) {
-        throw new Error(`cannot commit trade trip ${trip.id}: hub ${trip.hubId} has no account`)
-      }
-      const movements = tradeTripCommitMovements(trip.lines, {
-        hub,
-        wallet: accounts.wallet.id,
-        transit: accounts.transit.id,
-      })
+      const movements = await this.commitMovements(tx, trip, accounts)
       if (movements.length > 0) {
         await this.ledger.post(tx, { effectiveAt: new Date(trip.launchedAt), movements })
       }
     }
+  }
+  /**
+   * The movements of the ledger transaction of a committed trip: from the hub's account for a trip
+   * to a hub (`tradeTripCommitMovements`), from the issuers' contract accounts for a delivery trip
+   * (`deliveryTripCommitMovements`).
+   */
+  private async commitMovements(
+    tx: Tx,
+    trip: TradeTrip,
+    accounts: PlayerAccounts,
+  ): Promise<LedgerMovement[]> {
+    if (isDeliveryTrip(trip)) {
+      const contractAccounts = await this.ledger.findContractAccountIds(
+        tx,
+        trip.lines.map((line) => line.contractId),
+      )
+      return deliveryTripCommitMovements(trip, contractAccounts, accounts.transit.id)
+    }
+    const hub = await this.ledger.findHubAccountId(tx, trip.hubId)
+    if (hub === null) {
+      throw new Error(`cannot commit trade trip ${trip.id}: hub ${trip.hubId} has no account`)
+    }
+    return tradeTripCommitMovements(trip.lines, {
+      hub,
+      wallet: accounts.wallet.id,
+      transit: accounts.transit.id,
+    })
   }
 
   /**

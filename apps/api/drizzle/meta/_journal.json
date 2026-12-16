@@ -162,6 +162,13 @@
       "when": 1797387103078,
       "tag": "0022_contract_weeks",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797389989747,
+      "tag": "0023_delivery_trips",
+      "breakpoints": true
     }
   ]
 }

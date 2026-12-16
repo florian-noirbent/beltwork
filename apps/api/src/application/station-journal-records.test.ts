@@ -111,4 +111,40 @@ describe('toStationJournalRecord for trade trips', () => {
         .description,
     ).toBe('Freighter reached closed_hub.')
   })
+
+  it('writes the meeting of a delivery trip with the cycler with its reward', () => {
+    expect(
+      record({
+        kind: 'delivery_trip_arrived',
+        occurredAt: AT,
+        tripId: 'trip-2',
+        contractWeekId: 'week-1',
+        rewardCredits: 42_000,
+      }),
+    ).toEqual({
+      eventType: 'station.contract.reward.received.v1',
+      importance: 'info',
+      description:
+        'Freighter met the Aldrin Cycler: 42000 credits of contract rewards moved to the wallet.',
+      occurredAt: AT,
+      metadata: { trip_id: 'trip-2', contract_week_id: 'week-1', reward_credits: 42_000 },
+    })
+  })
+
+  it('writes the empty return of a delivery trip', () => {
+    expect(
+      record({
+        kind: 'delivery_trip_returned',
+        occurredAt: AT,
+        tripId: 'trip-2',
+        contractWeekId: 'week-1',
+      }),
+    ).toEqual({
+      eventType: 'station.contract.delivery.returned.v1',
+      importance: 'info',
+      description: 'Freighter returned from the Aldrin Cycler.',
+      occurredAt: AT,
+      metadata: { trip_id: 'trip-2', contract_week_id: 'week-1' },
+    })
+  })
 })
