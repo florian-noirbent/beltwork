@@ -17,7 +17,7 @@ import { clearTestDatabase } from '../test/testDatabase.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
 import { joinTrader, type TestTrader } from '../test/tradeTripFixtures.js'
 import type { AppServices } from '../types/api.js'
-import { processDueDomainEventsOnce } from './domain-events.service.js'
+import { runDueEvents } from '../test/dueEvents.js'
 
 /**
  * Acceptance tests of delivery trips in the station settle (roadmap item P6-17, ADR-0011,
@@ -173,13 +173,6 @@ async function expectLedgerBalanced(world: World): Promise<void> {
   )
 }
 
-/** Runs the worker's processor until nothing is due at the clock time. */
-async function runWorker(services: AppServices): Promise<void> {
-  while ((await processDueDomainEventsOnce(services)) > 0) {
-    // Each pass settles the due wake rows; a settle may move a wake row to a later due time.
-  }
-}
-
 describe('delivery trips in the settle', () => {
   it.runIf(runDbTests)(
     'moves the reward to the wallet on the first read after arrive_at, with a ledger entry and a journal entry dated then',
@@ -286,7 +279,7 @@ describe('delivery trips in the settle', () => {
         in_transit_credits: 0,
       })
     }
-    await runWorker(world.services)
+    await runDueEvents(world.services)
 
     expect(await playerEntries(ada.playerId)).toEqual(entries)
     expect(await deliveryJournal(ada.stationId)).toEqual(journal)
@@ -309,9 +302,9 @@ describe('delivery trips in the settle', () => {
       expect(wake.rows).toEqual([{ due_at: new Date(ARRIVE_AT) }])
 
       world.clock.set(new Date(ARRIVE_AT + 60_000))
-      await runWorker(world.services)
+      await runDueEvents(world.services)
       world.clock.set(new Date(RETURN_AT + 60_000))
-      await runWorker(world.services)
+      await runDueEvents(world.services)
       expect(await deliveryPhases(served.stationId)).toEqual(['completed'])
       expect(await deliveryPhases(offline.stationId)).toEqual(['outbound'])
 

@@ -208,3 +208,20 @@ export async function waitUntilBlockedBy(blockerPid: number, minimum = 1): Promi
     })
   }
 }
+
+/**
+ * Waits until `waiting` backends wait for a held lock (`waitUntilBlockedBy`), then releases it. It
+ * also releases it when they never wait, so that a failing test does not leave the lock to block
+ * the tests after it.
+ *
+ * @param held The held lock.
+ * @param waiting Number of waiting backends to wait for.
+ * @throws Error when fewer backends waited in time; the lock is released all the same.
+ */
+export async function releaseOnceBlocked(held: HeldLock, waiting: number): Promise<void> {
+  try {
+    await waitUntilBlockedBy(held.pid, waiting)
+  } finally {
+    await held.commit()
+  }
+}

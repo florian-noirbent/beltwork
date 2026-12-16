@@ -117,7 +117,7 @@
       "inputs": [
         {
           "resource_id": "metal_plates",
-          "amount": 8
+          "amount": 4
         },
         {
           "resource_id": "wire_spools",
@@ -125,7 +125,7 @@
         },
         {
           "resource_id": "polymer_parts",
-          "amount": 4
+          "amount": 10
         }
       ],
       "outputs": [

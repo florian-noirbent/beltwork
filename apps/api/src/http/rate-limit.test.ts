@@ -1,30 +1,34 @@
-import { apiRoutes } from '@beltwork/contracts'
+import { apiRoutes, type RateLimitBudget } from '@beltwork/contracts'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterEach, describe, expect, it } from 'vitest'
-import { rateLimitedRouteKeys, rateLimitPlugin } from './rate-limit.js'
+import { rateLimitedRoutes, rateLimitPlugin } from './rate-limit.js'
 
 const limitedA = { method: 'POST', path: '/limited-a' } as const
 const limitedB = { method: 'POST', path: '/limited-b/:id' } as const
+const traded = { method: 'POST', path: '/traded' } as const
 const open = { method: 'GET', path: '/open' } as const
 
 let app: FastifyInstance | undefined
 
 /**
- * Fastify instance with `/limited-a` and `/limited-b/:id` limited to `max` requests per minute,
- * and `/open` not limited. The plugin is registered without `await`, then the routes, as in
- * `buildServer`.
+ * Fastify instance with `/limited-a` and `/limited-b/:id` on the `auth` budget of `max` requests
+ * per minute, `/traded` on the `trade` budget of `tradeMax`, and `/open` not limited. The plugin
+ * is registered without `await`, then the routes, as in `buildServer`.
  */
-function buildLimitedApp(max: number): FastifyInstance {
+function buildLimitedApp(max: number, tradeMax = 10): FastifyInstance {
   app = Fastify()
   void app.register(rateLimitPlugin, {
-    max,
-    timeWindowMs: 60_000,
-    routeKeys: new Set([
-      `${limitedA.method} ${limitedA.path}`,
-      `${limitedB.method} ${limitedB.path}`,
+    budgets: {
+      auth: { max, timeWindowMs: 60_000 },
+      trade: { max: tradeMax, timeWindowMs: 60_000 },
+    },
+    routes: new Map<string, RateLimitBudget>([
+      [`${limitedA.method} ${limitedA.path}`, 'auth'],
+      [`${limitedB.method} ${limitedB.path}`, 'auth'],
+      [`${traded.method} ${traded.path}`, 'trade'],
     ]),
   })
-  for (const route of [limitedA, limitedB, open]) {
+  for (const route of [limitedA, limitedB, traded, open]) {
     app.route({ method: route.method, url: route.path, handler: () => ({ ok: true }) })
   }
   return app
@@ -35,14 +39,18 @@ afterEach(async () => {
   app = undefined
 })
 
-describe('rateLimitedRouteKeys', () => {
-  it('lists the routes whose contract declares 429', () => {
-    const keys = rateLimitedRouteKeys()
-    expect(keys).toContain(`POST ${apiRoutes.auth.login.path}`)
-    expect(keys).toContain(`POST ${apiRoutes.auth.startNow.path}`)
-    expect(keys).not.toContain(`GET ${apiRoutes.auth.sessionBootstrap.path}`)
-    expect(keys).not.toContain(`POST ${apiRoutes.auth.logout.path}`)
-    expect(keys).not.toContain(`GET ${apiRoutes.station.getStation.path}`)
+describe('rateLimitedRoutes', () => {
+  it('gives the routes whose contract names a budget, with that budget', () => {
+    const routes = rateLimitedRoutes()
+    expect(routes.get(`POST ${apiRoutes.auth.login.path}`)).toBe('auth')
+    expect(routes.get(`POST ${apiRoutes.auth.startNow.path}`)).toBe('auth')
+    expect(routes.get(`POST ${apiRoutes.hub.createQuote.path}`)).toBe('trade')
+    expect(routes.get(`POST ${apiRoutes.contract.createQuote.path}`)).toBe('trade')
+    expect(routes.get(`POST ${apiRoutes.trade.commitTrip.path}`)).toBe('trade')
+    expect(routes.has(`GET ${apiRoutes.auth.sessionBootstrap.path}`)).toBe(false)
+    expect(routes.has(`POST ${apiRoutes.auth.logout.path}`)).toBe(false)
+    expect(routes.has(`GET ${apiRoutes.station.getStation.path}`)).toBe(false)
+    expect(routes.has(`GET ${apiRoutes.trade.listTrips.path}`)).toBe(false)
   })
 })
 
@@ -72,6 +80,20 @@ describe('rateLimitPlugin', () => {
     expect((await limitedApp.inject({ method: 'POST', url: limitedA.path })).statusCode).toBe(200)
     expect((await limitedApp.inject({ method: 'POST', url: '/limited-b/1' })).statusCode).toBe(200)
     expect((await limitedApp.inject({ method: 'POST', url: '/limited-b/2' })).statusCode).toBe(429)
+  })
+
+  it('counts each budget apart, with its own size', async () => {
+    const limitedApp = buildLimitedApp(1, 2)
+
+    expect((await limitedApp.inject({ method: 'POST', url: limitedA.path })).statusCode).toBe(200)
+    expect((await limitedApp.inject({ method: 'POST', url: limitedA.path })).statusCode).toBe(429)
+    for (const remaining of [1, 0]) {
+      const response = await limitedApp.inject({ method: 'POST', url: traded.path })
+      expect(response.statusCode).toBe(200)
+      expect(response.headers['x-ratelimit-limit']).toBe('2')
+      expect(response.headers['x-ratelimit-remaining']).toBe(String(remaining))
+    }
+    expect((await limitedApp.inject({ method: 'POST', url: traded.path })).statusCode).toBe(429)
   })
 
   it('does not limit or count the other routes', async () => {

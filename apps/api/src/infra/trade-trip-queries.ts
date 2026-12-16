@@ -1,5 +1,5 @@
 import type { TradeTrip } from '@beltwork/domain'
-import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, ne, sql } from 'drizzle-orm'
 import type { TradeTripQueries, TradingStation } from '../application/ports/trade-trips.js'
 import type { Tx } from '../db/client.js'
 import { stationBuildings, stations, tradeTripLines, tradeTrips } from '../db/schema.js'
@@ -14,7 +14,8 @@ import {
 /**
  * `TradeTripQueries` over Drizzle: `stations` with the Trade Dock's row of `station_buildings`, and
  * the `trade_trips` to hubs and to the cycler with their `trade_trip_lines`. The active trips are read with the partial index
- * `trade_trips_station_active_idx`, the recent completed ones with `trade_trips_station_launched_idx`.
+ * `trade_trips_station_active_idx`, the recent completed ones and the purchases of the buy window
+ * with `trade_trips_station_launched_idx`.
  * It is stateless, so one instance serves every request.
  */
 export class DrizzleTradeTripQueries implements TradeTripQueries<Tx> {
@@ -85,6 +86,31 @@ export class DrizzleTradeTripQueries implements TradeTripQueries<Tx> {
       linesByTrip.set(tripId, [...(linesByTrip.get(tripId) ?? []), line])
     }
     return rows.map((row) => tradeTripFromRows(row, linesByTrip.get(row.id) ?? []))
+  }
+
+  async purchasedUnitsSince(
+    tx: Tx,
+    stationId: string,
+    hubId: string,
+    launchedAfter: Date,
+  ): Promise<Map<string, number>> {
+    const rows = await tx
+      .select({
+        resourceId: tradeTripLines.resourceId,
+        units: sql<number>`sum(${tradeTripLines.quantity})`.mapWith(Number),
+      })
+      .from(tradeTrips)
+      .innerJoin(tradeTripLines, eq(tradeTripLines.tripId, tradeTrips.id))
+      .where(
+        and(
+          eq(tradeTrips.stationId, stationId),
+          gt(tradeTrips.launchedAt, launchedAfter),
+          eq(tradeTrips.hubId, hubId),
+          eq(tradeTripLines.side, 'purchase'),
+        ),
+      )
+      .groupBy(tradeTripLines.resourceId)
+    return new Map(rows.map((row) => [row.resourceId, row.units]))
   }
 }
 

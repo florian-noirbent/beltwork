@@ -12,6 +12,7 @@ import {
   testContractRules,
   weekAfter,
   weekAt,
+  weekIdOf,
 } from '../test/contractFixtures.js'
 import { backendPid, createDeferred, waitUntilBlockedBy } from '../test/rowLocks.js'
 import { createTestClock } from '../test/testClock.js'
@@ -51,17 +52,6 @@ async function openEvent() {
   return row
 }
 
-async function weekId(opensAt: number): Promise<string> {
-  const [row] = await db
-    .select({ id: contractWeeks.id })
-    .from(contractWeeks)
-    .where(eq(contractWeeks.opensAt, new Date(opensAt)))
-  if (!row) {
-    throw new Error('no such week')
-  }
-  return row.id
-}
-
 describe.runIf(runDbTests)('contracts.week.open.v1', () => {
   it('creates the next week with its path and its contracts at the boundary, and reschedules itself to its end', async () => {
     const { clock, services } = await bootstrappedWorld()
@@ -86,7 +76,7 @@ describe.runIf(runDbTests)('contracts.week.open.v1', () => {
       exitX: drawn.exit.x,
       exitY: drawn.exit.y,
     })
-    const nextId = await weekId(next.opensAt)
+    const nextId = await weekIdOf(next)
     expect(
       await db.select().from(contracts).where(eq(contracts.contractWeekId, nextId)),
     ).toHaveLength(rules.templates.length)
@@ -113,7 +103,7 @@ describe.runIf(runDbTests)('contracts.week.open.v1', () => {
 
   it('creates only the current week when it runs three weeks late, from the latest contracts that exist', async () => {
     const { clock, services } = await bootstrappedWorld()
-    const firstId = await weekId(FIRST.opensAt)
+    const firstId = await weekIdOf(FIRST)
     const first = await contractOf(firstId)
     await db.update(contracts).set({ committedUnits: 7 }).where(eq(contracts.id, first.id))
     const current = weekAfter(FIRST, 3)
@@ -126,7 +116,7 @@ describe.runIf(runDbTests)('contracts.week.open.v1', () => {
       FIRST.opensAt,
       current.opensAt,
     ])
-    const late = await contractOf(await weekId(current.opensAt))
+    const late = await contractOf(await weekIdOf(current))
     // A partly filled predecessor: the reward rises by the step bound, as it would have a week on.
     expect(late.rewardPerUnit).toBe(
       Math.min(
@@ -139,7 +129,7 @@ describe.runIf(runDbTests)('contracts.week.open.v1', () => {
 
   it('runs after a delivery commit that holds the cycler lock at the boundary, without a deadlock, and sizes the next contract from its final progress', async () => {
     const { clock, services } = await bootstrappedWorld()
-    const firstId = await weekId(FIRST.opensAt)
+    const firstId = await weekIdOf(FIRST)
     const first = await contractOf(firstId)
     const [player] = await db
       .insert(players)
@@ -171,7 +161,7 @@ describe.runIf(runDbTests)('contracts.week.open.v1', () => {
     release.resolve()
     await Promise.all([delivery, handler])
 
-    const next = await contractOf(await weekId(weekAfter(FIRST, 1).opensAt))
+    const next = await contractOf(await weekIdOf(weekAfter(FIRST, 1)))
     // Filled in the last part of the week: on target, so the reward is repeated.
     expect(next.rewardPerUnit).toBe(first.rewardPerUnit)
   })

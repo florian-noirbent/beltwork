@@ -419,28 +419,44 @@ describe('route contracts', () => {
   })
 
   describe('rate-limited requests', () => {
-    it('answers 429 rate_limited on every rate-limited route once the budget is used', async () => {
-      const app = buildContractTestServer()
-      const rateLimitedRoutes = listApiRoutes().filter(({ route }) => route.responses[429])
-      expect(rateLimitedRoutes.map(({ name }) => name)).toContain('auth.login')
+    const login = {
+      route: apiRoutes.auth.login,
+      status: 400 as const,
+      max: env.AUTH_RATE_LIMIT_MAX,
+    }
+    const commit = {
+      route: apiRoutes.trade.commitTrip,
+      status: 401 as const,
+      max: env.TRADE_RATE_LIMIT_MAX,
+    }
 
-      // Invalid bodies use the budget too, and need no database.
-      for (let i = 0; i < env.AUTH_RATE_LIMIT_MAX; i += 1) {
-        const response = await app.inject({
-          method: 'POST',
-          url: apiRoutes.auth.login.path,
-          payload: {},
-        })
-        expectContractResponse(apiRoutes.auth.login, 400, response)
-      }
+    it.each([
+      ['auth', login, commit],
+      ['trade', commit, login],
+    ] as const)(
+      'answers 429 rate_limited on every route of the %s budget once it is used, and not on the other budget',
+      async (budget, used, other) => {
+        const app = buildContractTestServer()
+        const inBudget = listApiRoutes().filter(({ route }) => route.rateLimit === budget)
+        expect(inBudget.map(({ route }) => route)).toContain(used.route)
+        const send = (route: RouteContract) =>
+          app.inject({ method: route.method, url: route.path, payload: {} })
 
-      // All rate-limited routes share the budget, and the limit is checked before the session.
-      for (const { route } of rateLimitedRoutes) {
-        const response = await app.inject({ method: route.method, url: route.path, payload: {} })
-        expect(expectContractResponse(route, 429, response)).toEqual({ error: 'rate_limited' })
-        expect(response.headers['retry-after']).toBeDefined()
-      }
-    })
+        // Invalid or unauthenticated requests use the budget too, and need no database.
+        for (let i = 0; i < used.max; i += 1) {
+          expectContractResponse(used.route, used.status, await send(used.route))
+        }
+
+        // The routes of a budget share it, and the limit is checked before the session.
+        for (const { route } of inBudget) {
+          const response = await send(route)
+          expect(expectContractResponse(route, 429, response)).toEqual({ error: 'rate_limited' })
+          expect(response.headers['retry-after']).toBeDefined()
+        }
+        // The other budget is untouched.
+        expectContractResponse(other.route, other.status, await send(other.route))
+      },
+    )
   })
 
   describe.runIf(runDbTests)('with a database', () => {
@@ -1379,10 +1395,20 @@ describe('route contracts', () => {
         409,
         await quoteAt(trader.cookie, hubId, quoteLine('polymer_parts', 'sale', 1)),
       )
-      const quoteLimit = expectContractResponse(
+      const quoteSize = expectContractResponse(
         createQuote,
         409,
         await quoteAt(trader.cookie, hubId, quoteLine('water', 'purchase', 1_000_000)),
+      )
+      expect(quoteSize).toMatchObject({ error: 'trade_size_limit' })
+      await pool.query(
+        "update hub_commodities set stock = 5 where hub_id = $1 and resource_id = 'wire_spools'",
+        [hubId],
+      )
+      const quoteLimit = expectContractResponse(
+        createQuote,
+        409,
+        await quoteAt(trader.cookie, hubId, quoteLine('wire_spools', 'purchase', 6)),
       )
       expect(quoteLimit).toMatchObject({ error: 'hub_stock_limit' })
 
@@ -1401,10 +1427,6 @@ describe('route contracts', () => {
         await commitAs(trader.cookie, [buy('polymer_parts', 1)]),
       )
       // A purchase above the stock that still fits in the freighter.
-      await pool.query(
-        "update hub_commodities set stock = 5 where hub_id = $1 and resource_id = 'wire_spools'",
-        [hubId],
-      )
       const commitLimit = expectContractResponse(
         commitTrip,
         409,
@@ -1445,6 +1467,65 @@ describe('route contracts', () => {
         trip.trip,
       ])
       expectContractResponse(commitTrip, 409, await commitAs(trader.cookie, [sell(10)]))
+
+      // The market guards (ADR-0013), for a trader with three freighters. Coolant cells get a
+      // target stock of 5: one unit per line, two per player and buy window.
+      const guarded = await joinTrader(app, { tradeDockLevel: 5, inventory: { water: 10 } })
+      await pool.query(
+        "update hub_commodities set target_stock = 5, max_stock = 10, stock = 5 where hub_id = $1 and resource_id = 'coolant_cells'",
+        [hubId],
+      )
+      expect(
+        expectContractResponse(
+          createQuote,
+          409,
+          await quoteAt(guarded.cookie, hubId, quoteLine('coolant_cells', 'purchase', 2)),
+        ),
+      ).toMatchObject({ error: 'trade_size_limit' })
+      expect(
+        expectContractResponse(
+          commitTrip,
+          409,
+          await commitAs(guarded.cookie, [buy('coolant_cells', 2)]),
+        ),
+      ).toMatchObject({ error: 'trade_size_limit' })
+      for (let trip = 0; trip < 2; trip += 1) {
+        expectContractResponse(
+          commitTrip,
+          200,
+          await commitAs(guarded.cookie, [buy('coolant_cells', 1)]),
+        )
+      }
+      expect(
+        expectContractResponse(
+          createQuote,
+          409,
+          await quoteAt(guarded.cookie, hubId, quoteLine('coolant_cells', 'purchase', 1)),
+        ),
+      ).toMatchObject({ error: 'player_buy_limit' })
+      expect(
+        expectContractResponse(
+          commitTrip,
+          409,
+          await commitAs(guarded.cookie, [buy('coolant_cells', 1)]),
+        ),
+      ).toMatchObject({ error: 'player_buy_limit' })
+      // Water at a base price of 1 near its max_stock: a unit sells for less than one credit.
+      await pool.query(
+        "update hub_commodities set base_price = 1, stock = 49000 where hub_id = $1 and resource_id = 'water'",
+        [hubId],
+      )
+      const sellWater = { resource_id: 'water', side: 'sale' as const, quantity: 1 }
+      expect(
+        expectContractResponse(createQuote, 409, await quoteAt(guarded.cookie, hubId, [sellWater])),
+      ).toMatchObject({ error: 'zero_proceeds' })
+      expect(
+        expectContractResponse(
+          commitTrip,
+          409,
+          await commitAs(guarded.cookie, [{ ...sellWater, limit_total_credits: 0 }]),
+        ),
+      ).toMatchObject({ error: 'zero_proceeds' })
 
       // A station without a Trade Dock, and one whose storage is full.
       const cookie = await startGuestSession(app)

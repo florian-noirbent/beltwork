@@ -42,19 +42,28 @@ export const EXAMPLE_CYCLER_PATH: CyclerPath = {
   exit: { x: 10_000, y: 6_000 },
 }
 
+/** The rewards per unit of the two contracts of ADR-0011, section 14. */
+export const EXAMPLE_CONTRACT_REWARDS = { mars: 3_000, moon: 2_400 } as const
+
 /**
  * Creates the hub rows and the contract accounts of the issuing hubs, where they are missing, the
  * row of a contract week and the two contracts of ADR-0011, section 14, with a demand of 800 units
- * each and nothing delivered.
+ * each and nothing delivered. Each contract's budget is its reward times its demand, and it counts
+ * 7 active player days.
  *
  * @param week The week. Defaults to {@link DELIVERY_TEST_WEEK}.
- * @param options The cycler's path (by default the config's for the week) and the demand of each
- *   contract (by default 800 units).
+ * @param options The cycler's path (by default the config's for the week), the demand of each
+ *   contract (by default 800 units) and the rewards per unit (by default
+ *   {@link EXAMPLE_CONTRACT_REWARDS}).
  * @returns The ids of the week and of the two contracts.
  */
 export async function insertDeliveryContracts(
   week: ContractWeek = DELIVERY_TEST_WEEK,
-  options: { readonly path?: CyclerPath; readonly demandUnits?: number } = {},
+  options: {
+    readonly path?: CyclerPath
+    readonly demandUnits?: number
+    readonly rewards?: { readonly mars: number; readonly moon: number }
+  } = {},
 ): Promise<TestDeliveryContracts> {
   await insertIssuingHubs()
   await db
@@ -63,16 +72,17 @@ export async function insertDeliveryContracts(
     .onConflictDoNothing()
   const contractWeekId = await insertWeekRow(week, options.path)
   const demandUnits = options.demandUnits ?? 800
+  const rewards = options.rewards ?? EXAMPLE_CONTRACT_REWARDS
   const marsContractId = await insertContractRow({
     contractWeekId,
     template: templateOf('ares_depot'),
-    rewardPerUnit: 3_000,
+    rewardPerUnit: rewards.mars,
     demandUnits,
   })
   const moonContractId = await insertContractRow({
     contractWeekId,
     template: templateOf('tranquility_relay'),
-    rewardPerUnit: 2_400,
+    rewardPerUnit: rewards.moon,
     demandUnits,
   })
   return { contractWeekId, marsContractId, moonContractId }

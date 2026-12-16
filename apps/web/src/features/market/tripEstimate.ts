@@ -7,7 +7,10 @@ import type { MarketHub, MarketTrip } from './marketModels'
  * `@beltwork/domain` (`quoteTrip`), on the stocks and parameters of the last `GET /v1/hubs`. It is
  * the price the quote route gives for the same stocks, so it needs no request per keystroke. Like
  * every price before a commit, it binds nobody (ADR-0009, section 3): the quote route confirms it,
- * and the commit prices the lines again under the hub lock.
+ * and the commit prices the lines again under the hub lock. It applies the hub's stock limits and
+ * refuses a sale that pays nothing, but not the market guards of ADR-0013 (the largest line and the
+ * player's buy cap): the browser does not know the player's recent purchases, so the quote route
+ * reports those.
  */
 
 /** The estimate of a trip, or why the hub would refuse it. */
@@ -18,6 +21,8 @@ export type TripEstimate =
   | { readonly kind: 'stock_limit'; readonly maxQuantities: ReadonlyMap<string, number> }
   /** Lines of a commodity the hub does not trade, or a sale of one it does not buy. */
   | { readonly kind: 'not_traded'; readonly resourceIds: readonly string[] }
+  /** Sale lines that would pay nothing once the commission is taken. */
+  | { readonly kind: 'zero_proceeds'; readonly resourceIds: readonly string[] }
 
 /**
  * The hub state of the domain pricing, built from a hub of the market feed.
@@ -52,7 +57,7 @@ export function estimateTrip(
   if (filled.length === 0) {
     return { kind: 'empty' }
   }
-  const result = quoteTrip(hubStateOf(hub), filled, commissionRate)
+  const result = quoteTrip(hubStateOf(hub), filled, commissionRate, null)
   if (result.ok) {
     return { kind: 'priced', quote: result.quote }
   }
@@ -66,8 +71,11 @@ export function estimateTrip(
       }
     case 'commodity_not_traded':
       return { kind: 'not_traded', resourceIds: result.refusal.resourceIds }
+    case 'zero_proceeds':
+      return { kind: 'zero_proceeds', resourceIds: result.refusal.resourceIds }
     default:
-      // The lines carry no limit and no delivery, so no other refusal can occur.
+      // The lines carry no limit and no delivery, and no guards are given, so no other refusal
+      // can occur.
       throw new Error(`unexpected refusal of an estimate: ${result.refusal.code}`)
   }
 }
