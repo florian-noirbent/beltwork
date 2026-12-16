@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from 'react'
 
 /**
  * Elements that take the keyboard focus in the order of the document. An element that is
@@ -50,14 +50,26 @@ export function useDialogFocus<T extends HTMLElement>({
   onClose,
 }: DialogFocusOptions): DialogFocusProps<T> {
   const ref = useRef<T | null>(null)
+  const previousFocusRef = useRef<Element | null>(null)
 
+  // A layout effect moves the focus in the commit that shows the dialog, before the browser
+  // paints it, so no frame shows the dialog without the focus and no key reaches the page behind.
+  useLayoutEffect(() => {
+    if (isOpen) {
+      previousFocusRef.current = document.activeElement
+      ref.current?.focus()
+    }
+  }, [isOpen])
+
+  // The focus goes back in a passive effect: React restores the focus it saw before a commit once
+  // the commit's DOM changes are done, which would undo a focus moved by a layout effect cleanup.
   useEffect(() => {
     if (!isOpen) {
       return
     }
-    const previousFocus = document.activeElement
-    ref.current?.focus()
     return () => {
+      const previousFocus = previousFocusRef.current
+      previousFocusRef.current = null
       if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
         previousFocus.focus()
       }

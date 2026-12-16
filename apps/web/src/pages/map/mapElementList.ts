@@ -2,7 +2,10 @@ import type { CanvasElementListItem } from '../../components/CanvasElementList'
 import type { MapElement, MapElementRef, MapElementType } from '../../types/app'
 import { withMapEntityRenderer } from './panels/entityRenderers'
 
-/** The heading of each kind of map element in the keyboard list, in the order the list shows. */
+/**
+ * The heading of each kind of map element in the keyboard list. The order of the entries is the
+ * order of the groups in the list.
+ */
 const GROUP_BY_TYPE: Record<MapElementType, string> = {
   station: 'Stations',
   hub: 'Trading hubs',
@@ -10,7 +13,7 @@ const GROUP_BY_TYPE: Record<MapElementType, string> = {
   asteroid: 'Asteroids',
 }
 
-const TYPE_ORDER: readonly MapElementType[] = ['station', 'hub', 'cycler', 'asteroid']
+const TYPE_ORDER = Object.keys(GROUP_BY_TYPE) as MapElementType[]
 
 /**
  * The key of a map element in the keyboard list: its type and its id, which together are unique
