@@ -77,6 +77,20 @@ its own. The duration does not change. So no level costs less of any resource th
 it, as before, and the rule of D8 covers the extra costs too. The extension changes nothing for a
 building without extra costs.
 
+Amended on 2026-12-16, as roadmap item `P5-07` built it: a building may also give
+`stat_increase_costs`, a list of costs that only the levels at which one of its stats rises pay,
+such as the `rig_kits` of each level of the mining docks that adds a rig slot. An entry has a
+`stat` (a stat of the building's own `level_scaling`), a `cost` and a
+`cost_multiplier_per_increase` (at least 1). Level `n` pays it when the stat is larger at `n` than
+at `n - 1`: the `k`-th such level, counted from level 2, adds
+`cost * cost_multiplier_per_increase ^ (k - 1)` per resource, rounded up to a whole unit with the
+same tolerance, summed with the other parts like an extra cost. Every other level adds nothing for
+it. So, unlike the curve and the extra costs, a stat increase cost is not paid by every level above
+the first that pays it, and a level may cost less of its resource than the level below: with the
+working values, level 3 of the mining docks costs 4 `rig_kits` and level 4 none. The duration does
+not change, and the rule of D8 covers these costs too. A config check refuses an entry whose stat
+the building does not scale or that never rises up to `max_level`, since no level would pay it.
+
 ### 4. Where the rules live
 
 The rules are pure functions in `packages/domain/src/construction/`: `constructionCost`,
@@ -127,9 +141,11 @@ levels never go down, so a built building meets them again unless the config rai
   (`apps/api/src/game-config-construction.test.ts`) checks on the real config that both parsers
   agree and that every level of every building has a whole cost and duration. Since `P3-09` it
   also checks that a station can make every resource of an extra level cost, and the inputs of
-  its blueprint in turn, before any building level on the way asks for it.
+  its blueprint in turn, before any building level on the way asks for it, and since `P5-07` the
+  same for every resource of a stat increase cost.
 - The balancing work (`P2-07`, `P7-12`) tunes `base_build_cost`, `base_build_time_sec`, the
-  multipliers and, since `P3-09`, the `level_extra_costs` in `buildings.json`. The rules do not
+  multipliers and, since `P3-09` and `P5-07`, the `level_extra_costs` and `stat_increase_costs`
+  in `buildings.json`. The rules do not
   change when the numbers do.
 
 ## Alternatives considered

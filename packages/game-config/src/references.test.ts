@@ -33,6 +33,7 @@ import {
   MAX_HUB_EXCLUSION_SHARE,
   REFERENCE_RULES,
   scanRangeGrows,
+  statIncreaseCostsArePaid,
   startupBuildingPrerequisitesMet,
   startupBuildingsExist,
   stationScanGuaranteeFits,
@@ -193,6 +194,19 @@ describe(buildingResourcesExist.name, () => {
       ),
     ).toEqual([
       `buildings.json at buildings[2].level_extra_costs[1].cost.hull_plates: unknown resource "hull_plates" (not defined in resources.json; known: ${KNOWN_RESOURCES})`,
+    ])
+  })
+
+  it('reports unknown resources in stat increase costs', () => {
+    expect(
+      issuesAfter(buildingResourcesExist, (config) =>
+        setAt(config, ['buildings', 'buildings', 6, 'stat_increase_costs', 0, 'cost'], {
+          rig_kits: 1,
+          drill_heads: 2,
+        }),
+      ),
+    ).toEqual([
+      `buildings.json at buildings[6].stat_increase_costs[0].cost.drill_heads: unknown resource "drill_heads" (not defined in resources.json; known: ${KNOWN_RESOURCES})`,
     ])
   })
 })
@@ -567,6 +581,32 @@ describe(blueprintBuildingsScaleSpeed.name, () => {
 function tradeDockIndex(config: GameConfig): number {
   return config.buildings.buildings.findIndex((building) => building.id === 'trade_dock')
 }
+
+describe(statIncreaseCostsArePaid.name, () => {
+  it('reports a stat that never rises up to max_level, and accepts one that rises once', () => {
+    // max_active_rigs adds 1 every 2 levels: it first rises at level 3.
+    expect(
+      issuesAfter(statIncreaseCostsArePaid, (config) =>
+        setAt(config, ['buildings', 'buildings', 6, 'max_level'], 2),
+      ),
+    ).toEqual([
+      'buildings.json at buildings[6].stat_increase_costs[0].stat: max_active_rigs never rises from level 1 to max_level 2, so no level would pay this cost',
+    ])
+    expect(
+      issuesAfter(statIncreaseCostsArePaid, (config) =>
+        setAt(config, ['buildings', 'buildings', 6, 'max_level'], 3),
+      ),
+    ).toEqual([])
+  })
+
+  it('leaves a stat that the building does not scale to the buildings schema', () => {
+    expect(
+      issuesAfter(statIncreaseCostsArePaid, (config) =>
+        setAt(config, ['buildings', 'buildings', 6, 'stat_increase_costs', 0, 'stat'], 'speed'),
+      ),
+    ).toEqual([])
+  })
+})
 
 describe(buildingCostsHoldNoCredits.name, () => {
   it('reports a building cost that names credits', () => {

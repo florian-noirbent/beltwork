@@ -200,8 +200,10 @@ the flag only governs new buildings. The cost and the time of level `n` are `bas
 `base_build_time_sec` times `upgrade_curve.cost_multiplier_per_level ^ (n - 1)` and
 `upgrade_curve.time_multiplier_per_level ^ (n - 1)`, each rounded up to a whole unit or second.
 From the `from_level` of each of its `level_extra_costs` on, the cost also holds that entry's
-resources, such as `station_parts` from level 5 of most buildings (`gameconfig/README.md`), and
-the station must hold them too. The snapshot shows the cost and the time as the building's
+resources, such as `station_parts` from level 5 of most buildings (`gameconfig/README.md`). A
+level that raises a stat named by one of its `stat_increase_costs` also holds that entry's
+resources, such as the `rig_kits` of each level of the mining docks that adds a rig slot (levels
+3, 5, 7 and 9, roadmap item `P5-07`). The station must hold them too. The snapshot shows the cost and the time as the building's
 `next_level`. On
 success the cost leaves the inventory at once, and the building keeps its level until the
 finish. The first settle at or after that instant raises the level by one and writes a journal
@@ -437,7 +439,9 @@ Notes:
 - `next_level` is the level after the building's `level`, with what reaching it takes, in the
   fields of a buildable entry (`cost`, `duration_sec`, `unmet_prerequisites`). Its `cost` lists
   the resources of `base_build_cost` first, then those that only the building's
-  `level_extra_costs` add at that level, such as `station_parts`. While the building
+  `level_extra_costs` add at that level, such as `station_parts`, then those that only its
+  `stat_increase_costs` add because that level raises their stat, such as the `rig_kits` of a
+  mining docks level that adds a rig slot. While the building
   is constructing or upgrading it is the level the running job reaches, whose cost was taken at
   the order; otherwise it is the level an upgrade would start. It is `null` when the building is at
   its `max_level` or when its type is no longer in `gameconfig/buildings.json`. It also carries:

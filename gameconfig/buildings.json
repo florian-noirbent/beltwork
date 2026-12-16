@@ -326,6 +326,15 @@
           "cost_multiplier_per_level": 1.5
         }
       ],
+      "stat_increase_costs": [
+        {
+          "stat": "max_active_rigs",
+          "cost": {
+            "rig_kits": 4
+          },
+          "cost_multiplier_per_increase": 1.5
+        }
+      ],
       "power_rules": {
         "idle_kw": 4,
         "active_kw": 18,

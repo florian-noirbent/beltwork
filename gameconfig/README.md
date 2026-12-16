@@ -38,9 +38,11 @@ Validation runs in two steps:
    `consumes_per_sec` rate a whole number of thousandths of a unit, every power and heat value
    zero or more, `station_constraints.efficiency_floor` a whole number of thousandths above 0
    and at most 1, every `level_extra_costs[].from_level` from 2 to its building's `max_level`,
-   and the contract values of `contracts.json`).
+   every `stat_increase_costs[].stat` a stat of its building's own `level_scaling`, and the
+   contract values of `contracts.json`).
 2. Cross-file references, once every schema passes:
-   - starting inventory, build costs, extra level costs, upkeep, blueprint inputs and outputs,
+   - starting inventory, build costs, extra level costs, stat increase costs, upkeep, blueprint
+     inputs and outputs,
      and asteroid compositions name resources from `resources.json`;
    - startup buildings name buildings from `buildings.json`, at a level each can reach, and meet
      the prerequisites of each other at their levels;
@@ -74,8 +76,11 @@ Validation runs in two steps:
      life support and rounded down, so every factory level can be reached (10 against 10 today);
    - no resource is named `credits` and no building cost names it: buildings and upgrades cost
      resources and time, never credits (decision D8, ADR-0008). A level costs the resources of
-     level 1 and those of the extra level costs it has reached, so the check reads
-     `base_build_cost` and every `level_extra_costs[].cost`;
+     level 1, those of the extra level costs it has reached and those of the stat increase costs
+     of the stats it raises, so the check reads `base_build_cost`, every `level_extra_costs[].cost`
+     and every `stat_increase_costs[].cost`;
+   - the stat of every `stat_increase_costs` entry rises at some level of its building from 2 to
+     `max_level`, so some level pays the cost (roadmap item `P5-07`);
    - exactly one building has `operational_rules.freighter`: the Trade Dock
      ([ADR-0009](../docs/adr/0009-hub-markets.md), section 7);
    - the Trade Dock, and no other building, scales the two stats that `hubs.json` names:
@@ -171,7 +176,17 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
     make every resource of an extra cost, and the inputs of its blueprint in turn, before any
     building level it needs on the way asks for it: the assembler makes `station_parts` from
     level 2, which needs life support and the refinery at level 2 only, and the refinery makes
-    the inputs by level 2. The domain computes
+    the inputs by level 2. Optional `stat_increase_costs[]` (roadmap item `P5-07`) adds resources
+    that only the levels at which a stat rises need: each entry has `stat` (a stat of the
+    building's own `level_scaling` that rises at some level up to `max_level`), `cost` (resource
+    id to whole units, at least one resource, never credits) and `cost_multiplier_per_increase`
+    (at least 1). The `k`-th level from 2 on at which the stat is larger than at the level below
+    adds `cost * cost_multiplier_per_increase ^ (k - 1)` per resource, rounded up to a whole unit;
+    every other level adds nothing for it, so a level may cost less of that resource than the
+    level below. Today the mining docks pay 4 `rig_kits` at level 3, the first level that adds a
+    rig slot (`max_active_rigs`), growing by 1.5 per slot, so 6, 9 and 14 at levels 5, 7 and 9;
+    the assembler makes `rig_kits` from level 1. These are working values for `P7-12`, and the
+    same API test covers them. The domain computes
     these values (`packages/domain/src/construction/`). The build route takes the cost and the time
     of level 1 and the upgrade route those of the next level; both check the prerequisites, and
     the upgrade route also `max_level` and, for a factory, the life support gate. The station snapshot shows them for every building the

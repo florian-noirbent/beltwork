@@ -3,6 +3,8 @@ import {
   constructionBlockers,
   constructionCost,
   constructionDurationMs,
+  evaluateStat,
+  findLevelScaling,
   parsePrerequisite,
   type StationRules,
 } from '@beltwork/domain'
@@ -32,6 +34,39 @@ describe('construction rules on the repository config', () => {
       .filter((extraCost) => extraCost.from_level <= level)
       .flatMap((extraCost) => Object.keys(extraCost.cost))
       .filter((resourceId) => !base.has(resourceId))
+    return [...new Set(added)]
+  }
+
+  /**
+   * Whether a level of a building raises a stat, and so pays the stat's `stat_increase_costs`
+   * (roadmap item `P5-07`).
+   */
+  function raisesStat(
+    building: DeepReadonly<BuildingDefinition>,
+    stat: string,
+    level: number,
+  ): boolean {
+    const scaling = findLevelScaling(building.level_scaling, stat)
+    return (
+      level > 1 &&
+      scaling !== undefined &&
+      evaluateStat(scaling, level) > evaluateStat(scaling, level - 1)
+    )
+  }
+
+  /** The resources that only the stat increase costs of a level add, in config order. */
+  function statIncreaseResourcesAt(
+    building: DeepReadonly<BuildingDefinition>,
+    level: number,
+  ): string[] {
+    const named = new Set([
+      ...Object.keys(building.base_build_cost),
+      ...extraResourcesAt(building, level),
+    ])
+    const added = (building.stat_increase_costs ?? [])
+      .filter((increaseCost) => raisesStat(building, increaseCost.stat, level))
+      .flatMap((increaseCost) => Object.keys(increaseCost.cost))
+      .filter((resourceId) => !named.has(resourceId))
     return [...new Set(added)]
   }
 
@@ -134,7 +169,7 @@ describe('construction rules on the repository config', () => {
     }
   })
 
-  it('gives every level up to max_level a whole cost and duration that never decrease', () => {
+  it('gives every level up to max_level a whole cost and duration that never decrease, except the stat increase costs', () => {
     for (const building of catalog.config.buildings.buildings) {
       for (let level = 1; level <= building.max_level; level += 1) {
         const cost = constructionCost(building, level)
@@ -144,6 +179,7 @@ describe('construction rules on the repository config', () => {
         expect(Object.keys(cost), label).toEqual([
           ...Object.keys(building.base_build_cost),
           ...extraResourcesAt(building, level),
+          ...statIncreaseResourcesAt(building, level),
         ])
         for (const [resourceId, amount] of Object.entries(cost)) {
           expect(Number.isSafeInteger(amount), `${label} ${resourceId}`).toBe(true)
@@ -155,7 +191,17 @@ describe('construction rules on the repository config', () => {
 
         if (level > 1) {
           const lowerCost = constructionCost(building, level - 1)
+          // Only the levels that raise a stat pay its increase cost (P5-07), so a resource that an
+          // increase cost names may cost less than at the level below.
+          const increaseResources = new Set(
+            (building.stat_increase_costs ?? []).flatMap((increaseCost) =>
+              Object.keys(increaseCost.cost),
+            ),
+          )
           for (const [resourceId, amount] of Object.entries(cost)) {
+            if (increaseResources.has(resourceId)) {
+              continue
+            }
             expect(amount, `${label} ${resourceId}`).toBeGreaterThanOrEqual(
               lowerCost[resourceId] ?? 0,
             )
@@ -177,13 +223,39 @@ describe('construction rules on the repository config', () => {
     }
   })
 
-  it('lets a station make each resource of an extra level cost before it must pay one (P3-09)', () => {
-    const extraResources = new Set(
-      catalog.config.buildings.buildings.flatMap((building) =>
-        (building.level_extra_costs ?? []).flatMap((extraCost) => Object.keys(extraCost.cost)),
-      ),
+  it('costs rig kits at the levels of the mining docks that add a rig slot, and only there (P5-07)', () => {
+    const docks = catalog.buildingsById.get('mining_docks')
+    expect(docks).toBeDefined()
+    if (docks === undefined) {
+      return
+    }
+    const rigSlotStat = catalog.config.asteroids.mining_rules.rig_slot_stat
+    const rigKitLevels = Array.from({ length: docks.max_level }, (_, index) => index + 1).filter(
+      (level) => Object.hasOwn(constructionCost(docks, level), 'rig_kits'),
     )
-    expect([...extraResources]).toEqual(['station_parts'])
+    expect(rigKitLevels).toEqual([3, 5, 7, 9])
+    for (const level of rigKitLevels) {
+      expect(raisesStat(docks, rigSlotStat, level), `level ${String(level)}`).toBe(true)
+    }
+    for (const building of catalog.config.buildings.buildings) {
+      if (building.id !== 'mining_docks') {
+        for (let level = 1; level <= building.max_level; level += 1) {
+          expect(constructionCost(building, level), building.id).not.toHaveProperty('rig_kits')
+        }
+      }
+    }
+  })
+
+  it('lets a station make each resource of an extra or stat increase cost before it must pay one (P3-09, P5-07)', () => {
+    const extraResources = new Set(
+      catalog.config.buildings.buildings.flatMap((building) => [
+        ...(building.level_extra_costs ?? []).flatMap((extraCost) => Object.keys(extraCost.cost)),
+        ...(building.stat_increase_costs ?? []).flatMap((increaseCost) =>
+          Object.keys(increaseCost.cost),
+        ),
+      ]),
+    )
+    expect([...extraResources].sort()).toEqual(['rig_kits', 'station_parts'])
     for (const resourceId of extraResources) {
       expect(canMakeWithout(resourceId, resourceId), resourceId).toBe(true)
     }

@@ -206,9 +206,10 @@ export const asteroidCompositionResourcesExist: ReferenceRule = {
 
 /**
  * Every resource map that a level of a building can cost, with its issue path: the
- * `base_build_cost` of level 1, which `upgrade_curve` scales for every level, and the `cost` of
- * each `level_extra_costs` entry, which the levels from its `from_level` add (roadmap item
- * `P3-09`).
+ * `base_build_cost` of level 1, which `upgrade_curve` scales for every level, the `cost` of each
+ * `level_extra_costs` entry, which the levels from its `from_level` add (roadmap item `P3-09`), and
+ * the `cost` of each `stat_increase_costs` entry, which the levels at which its stat rises add
+ * (roadmap item `P5-07`).
  *
  * @param building A building of `buildings.json`.
  * @param index Its index in `buildings`.
@@ -223,6 +224,10 @@ function buildingCostMaps(
     ...(building.level_extra_costs ?? []).map((extraCost, extraIndex) => ({
       path: ['buildings', index, 'level_extra_costs', extraIndex, 'cost'],
       cost: extraCost.cost,
+    })),
+    ...(building.stat_increase_costs ?? []).map((increaseCost, increaseIndex) => ({
+      path: ['buildings', index, 'stat_increase_costs', increaseIndex, 'cost'],
+      cost: increaseCost.cost,
     })),
   ]
 }
@@ -757,6 +762,35 @@ export const factoryLevelsWithinGate: ReferenceRule = {
             },
           ]
         : [],
+    )
+  },
+}
+
+export const statIncreaseCostsArePaid: ReferenceRule = {
+  name: 'stat-increase-costs-are-paid',
+  description:
+    'The stat of every stat_increase_costs entry rises at some level of its building from 2 to max_level, so some level pays the cost.',
+  check(config) {
+    return config.buildings.buildings.flatMap((building, index): GameConfigIssue[] =>
+      (building.stat_increase_costs ?? []).flatMap((increaseCost, increaseIndex) => {
+        const scaling = building.level_scaling.find((entry) => entry.stat === increaseCost.stat)
+        if (scaling === undefined) {
+          // The buildings schema reports a stat that the building does not scale.
+          return []
+        }
+        // Every form of level_scaling is monotonic, so the stat rises at some level exactly when
+        // it is larger at max_level than at level 1.
+        if (statAtLevel(scaling, building.max_level) > scaling.base) {
+          return []
+        }
+        return [
+          {
+            file: FILE.buildings,
+            path: ['buildings', index, 'stat_increase_costs', increaseIndex, 'stat'],
+            message: `${increaseCost.stat} never rises from level 1 to max_level ${String(building.max_level)}, so no level would pay this cost`,
+          },
+        ]
+      }),
     )
   },
 }
@@ -1374,6 +1408,7 @@ export const REFERENCE_RULES: readonly ReferenceRule[] = [
   generatorsConsumeAboveBaseline,
   launchBaselineCoversEssentialDemand,
   factoryLevelsWithinGate,
+  statIncreaseCostsArePaid,
   buildingCostsHoldNoCredits,
   tradeDockDefined,
   tradeDockScalesItsStats,

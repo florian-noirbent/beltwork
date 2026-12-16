@@ -60,7 +60,8 @@ export const levelMultiplierSchema = z.number().min(1)
  * How cost and duration grow with level: level `n` costs `base_build_cost * multiplier^(n - 1)`
  * per resource and takes `base_build_time_sec * multiplier^(n - 1)`, both rounded up to whole
  * units and whole seconds (`constructionCost` and `constructionDurationMs` in `@beltwork/domain`).
- * A building's `level_extra_costs` add to that cost from their own level on.
+ * A building's `level_extra_costs` add to that cost from their own level on, and its
+ * `stat_increase_costs` at the levels where a stat rises.
  */
 export const upgradeCurveSchema = z.strictObject({
   cost_multiplier_per_level: levelMultiplierSchema,
@@ -83,6 +84,25 @@ export const levelExtraCostSchema = z.strictObject({
     'must name at least one resource',
   ),
   cost_multiplier_per_level: levelMultiplierSchema,
+})
+
+/**
+ * A cost that a building adds only to the levels at which one of its stats rises (roadmap item
+ * `P5-07`), such as the `rig_kits` of each level of the mining docks that adds a rig slot. `stat`
+ * names an entry of the building's own `level_scaling`, which the buildings schema checks. A level
+ * `n` pays it when the stat is larger at `n` than at `n - 1`: the `k`-th such level, counted from
+ * level 2, adds `cost * cost_multiplier_per_increase ^ (k - 1)` per resource, rounded up to a whole
+ * unit (`constructionCost` in `@beltwork/domain`). Unlike the curve and `level_extra_costs`, it is
+ * not paid by every level above the first one that pays it, so a level may cost less of its
+ * resources than the level below (ADR-0005, section 3).
+ */
+export const statIncreaseCostSchema = z.strictObject({
+  stat: idSchema,
+  cost: resourceQuantityMapSchema.refine(
+    (cost) => Object.keys(cost).length > 0,
+    'must name at least one resource',
+  ),
+  cost_multiplier_per_increase: levelMultiplierSchema,
 })
 
 /**
@@ -250,6 +270,8 @@ export const buildingDefinitionSchema = z.strictObject({
   upgrade_curve: upgradeCurveSchema,
   /** Costs that higher levels add to the curve of `base_build_cost`. Absent means none. */
   level_extra_costs: z.array(levelExtraCostSchema).optional(),
+  /** Costs that only the levels at which a stat rises add. Absent means none. */
+  stat_increase_costs: z.array(statIncreaseCostSchema).optional(),
   power_rules: powerRulesSchema,
   heat_rules: heatRulesSchema,
   operational_rules: operationalRulesSchema.optional(),
@@ -348,12 +370,23 @@ export const buildingsConfigSchema = z
           })
         }
       })
+      const scaledStats = new Set(building.level_scaling.map((scaling) => scaling.stat))
+      building.stat_increase_costs?.forEach((increaseCost, increaseIndex) => {
+        if (!scaledStats.has(increaseCost.stat)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['buildings', buildingIndex, 'stat_increase_costs', increaseIndex, 'stat'],
+            message: `${increaseCost.stat} is not in the level_scaling of ${building.id}, so no level would pay this cost`,
+          })
+        }
+      })
     })
   })
 
 export type BuildingUnlockPrereqs = z.infer<typeof buildingUnlockPrereqsSchema>
 export type UpgradeCurve = z.infer<typeof upgradeCurveSchema>
 export type LevelExtraCost = z.infer<typeof levelExtraCostSchema>
+export type StatIncreaseCost = z.infer<typeof statIncreaseCostSchema>
 export type PowerRules = z.infer<typeof powerRulesSchema>
 export type HeatRules = z.infer<typeof heatRulesSchema>
 export type RigRules = z.infer<typeof rigRulesSchema>
