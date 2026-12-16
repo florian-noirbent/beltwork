@@ -17,8 +17,8 @@ import { ApiContractError, ApiRequestError } from './errors'
  * - `200`: the body is parsed with the contract's `200` schema and returned, typed by it.
  * - Another status the contract declares, or one of `requestErrorResponses` (the errors any
  *   request can get): the body is parsed with the route's schema for that status, or else with
- *   the request-level one, and the call throws an `ApiRequestError` that carries the status and
- *   the envelope's error code.
+ *   the request-level one, and the call throws an `ApiRequestError` that carries the status, the
+ *   envelope's error code and the parsed body (with its `details`, if any).
  * - `304`: the call throws an `ApiContractError`, even on a route that declares it. `callRoute`
  *   sends no `If-None-Match`, so the browser answers a revalidated request from its HTTP cache
  *   as a `200`; a `304` that reaches this code has no body to return.
@@ -222,7 +222,12 @@ async function readResponse<Route extends RouteContract>(
 
   if (status !== 200) {
     const envelope = apiErrorResponseSchema.safeParse(parsed.data)
-    throw new ApiRequestError(route, status, envelope.success ? envelope.data.error : null)
+    throw new ApiRequestError(
+      route,
+      status,
+      envelope.success ? envelope.data.error : null,
+      parsed.data,
+    )
   }
 
   // A `200` has no request-level schema, so the data was parsed by the route's own `200` schema
