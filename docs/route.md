@@ -1195,9 +1195,8 @@ computation, and every caller in that time reads the same board.
 | `*`            | Conditional   | Any other path redirects like `/`.                    |
 
 Canonical authenticated routes are `/station`, `/journal`, `/map`, `/market`, `/leaderboard`,
-`/account`. An authenticated
-route without a session redirects to `/login`, and `/login` with a session redirects to
-`/station`.
+`/account`. An authenticated route without a session redirects to `/login`, and `/login` with a
+session redirects to `/station`.
 
 Legacy path notes:
 

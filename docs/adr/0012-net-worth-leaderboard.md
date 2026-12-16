@@ -59,7 +59,12 @@ parts, each a whole number of credits:
   starter station received without a cost count the same way, so every station is measured alike.
 
 Hub prices are never used, so no trade can move a rank by moving a price, and the value of a good
-does not depend on the hub a player would sell it to. The values are those of the config the API
+does not depend on the hub a player would sell it to. A trade still changes the trader's own net
+worth by the difference between the price it fixed and the base values: a purchase below them (for
+example water at Tranquility Relay, whose ask at target stock is about 84 credits against a base
+value of 100) or a sale above them raises it, and the reverse lowers it. That is the trader's own
+gain or loss at the base values, bounded by the hub's stock and by the price, which moves against
+the trader as they trade; it is not a price that the board reads. The values are those of the config the API
 was started with. A resource or a building that the config no longer has is worth nothing. Every
 sum saturates at `Number.MAX_SAFE_INTEGER`, which no player reaches in play.
 
@@ -110,7 +115,10 @@ computed at different instants.
 
 - The board costs four statements and a pass in memory over every station per cache period and
   process, and nothing per request beyond the choice of the caller's row. It scales with the number
-  of players, which is fine at the size of the MVP. A board that must serve many thousands of players
+  of players, which is fine at the size of the MVP: on 20 000 stations with a million trip lines the
+  four statements took about a quarter of a second. Trips are never deleted, so the statement of
+  goods on freighters may scan every trip line when the planner prefers a hash join; with few
+  active trips it finds them through the partial index and the primary key of `trade_trip_lines`. A board that must serve many thousands of players
   can keep the net worth in a table instead, written by the settle.
 - The board can be behind a station by up to about twelve hours of factory output, plus the cache
   time. The web page says that a station counts as it stood at its last update.
