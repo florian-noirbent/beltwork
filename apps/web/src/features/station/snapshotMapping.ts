@@ -68,6 +68,7 @@ export function toStationSnapshot(payload: StationSnapshotResponse): StationSnap
       asteroidRemainingUnitsAtLaunch: operation.asteroid_remaining_units_at_launch,
       miningRateUnitsPerMin: operation.mining_rate_units_per_min,
     })),
+    nextChangeAt: payload.next_change_at,
   }
 }
 

@@ -148,6 +148,7 @@ export const buildStationSnapshotResponse = fixtureBuilder(stationSnapshotRespon
   mining_rig_capacity: 1,
   docks_mining_rate_units_per_min: 60,
   active_mining_operations: [],
+  next_change_at: null,
 })
 
 /** A station on the map. */
