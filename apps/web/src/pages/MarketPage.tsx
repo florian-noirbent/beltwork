@@ -1,0 +1,81 @@
+import { useSearchParams } from 'react-router-dom'
+import { useMarketFeed } from '../features/market/useMarketFeed'
+import { useStation } from '../features/station/useStation'
+import { HubList } from './market/HubList'
+import { HubMarket } from './market/HubMarket'
+import { TripList } from './market/TripList'
+import { stationButtonClassName, stationSectionWrapperClassName } from './styles'
+
+/** The query parameter that names the hub whose trip builder is open (`/market?hub=<id>`). */
+export const MARKET_HUB_PARAM = 'hub'
+
+/**
+ * Route `/market`: the hubs with their distance and trip time, the commodities and price chart of
+ * the selected hub with its trip builder, and the player's trips with their countdowns. The hub
+ * comes from `?hub=<id>`, so a link can open the builder of one hub; without one, or with an id no
+ * hub has, the first hub is shown. The data comes from `useMarketFeed`, which polls while the page
+ * is visible.
+ */
+export function MarketPage() {
+  const feed = useMarketFeed()
+  const { refreshStationSnapshot } = useStation()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const requestedHubId = searchParams.get(MARKET_HUB_PARAM)
+
+  if (feed.snapshot === null) {
+    return (
+      <section aria-label="Market" className={stationSectionWrapperClassName}>
+        {feed.status === 'error' ? (
+          <div role="alert" className="grid gap-2 text-sm text-rose-200">
+            <p>The market could not be loaded.</p>
+            <button
+              type="button"
+              className={`${stationButtonClassName} justify-self-start`}
+              onClick={feed.refresh}
+            >
+              Retry
+            </button>
+          </div>
+        ) : (
+          <p className="text-sm text-slate-300">Loading the market...</p>
+        )}
+      </section>
+    )
+  }
+
+  const { hubs, tradeDock, trips, wallet } = feed.snapshot
+  const selectedHub = hubs.find((hub) => hub.id === requestedHubId) ?? hubs[0] ?? null
+
+  function handleCommitted() {
+    feed.refresh()
+    void refreshStationSnapshot()
+  }
+
+  return (
+    <div className="grid min-h-0 gap-4 overflow-y-auto pb-4 lg:grid-cols-[18rem_1fr]">
+      {feed.isStale ? (
+        <p role="status" className="text-xs text-amber-200 lg:col-span-2">
+          The market could not be refreshed: these are the last prices loaded.
+        </p>
+      ) : null}
+      <div className="grid content-start gap-4">
+        <HubList
+          hubs={hubs}
+          selectedHubId={selectedHub?.id ?? null}
+          onSelect={(hubId) => setSearchParams({ [MARKET_HUB_PARAM]: hubId })}
+        />
+        <TripList trips={trips} hubs={hubs} />
+      </div>
+      {selectedHub === null ? null : (
+        <HubMarket
+          key={selectedHub.id}
+          hub={selectedHub}
+          tradeDock={tradeDock}
+          trips={trips}
+          wallet={wallet}
+          onCommitted={handleCommitted}
+        />
+      )}
+    </div>
+  )
+}

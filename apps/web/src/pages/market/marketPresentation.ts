@@ -1,0 +1,74 @@
+import type { ApiErrorCode } from '@beltwork/contracts'
+import { apiErrorCodeOf } from '../../api/errors'
+import type { MarketCommodity, MarketTrip } from '../../features/market/marketModels'
+import { formatDurationMs } from './marketFormat'
+
+/** Texts of the market page that depend on its data. */
+
+/**
+ * Why the hub buys none of a commodity: it never buys it, or its stock is full.
+ *
+ * @param commodity The commodity.
+ * @returns The mark, or `null` when the hub buys it.
+ */
+export function notBoughtMark(commodity: MarketCommodity): string | null {
+  if (!commodity.hubBuys) {
+    return 'Not bought here'
+  }
+  return commodity.maxSaleUnits === 0 ? 'Stock full: not buying' : null
+}
+
+/**
+ * Why the hub sells none of a commodity: its stock is empty.
+ *
+ * @param commodity The commodity.
+ * @returns The mark, or `null` when the hub sells it.
+ */
+export function notSoldMark(commodity: MarketCommodity): string | null {
+  return commodity.maxPurchaseUnits === 0 ? 'Stock empty: not selling' : null
+}
+
+const ERROR_MESSAGES: Partial<Record<ApiErrorCode, string>> = {
+  trade_dock_required: 'Your station needs a Trade Dock to trade.',
+  no_free_freighter: 'Every freighter is away. Wait for one to come home.',
+  cargo_capacity_exceeded: 'A leg carries more than the freighter holds.',
+  commodity_not_traded: 'The hub does not trade one of these commodities.',
+  insufficient_inventory: 'Your station does not hold the goods to sell.',
+  insufficient_funds: 'Your wallet cannot pay for the purchases.',
+  storage_full: 'Your storage cannot hold the goods bought.',
+  hub_not_found: 'This hub is no longer open.',
+  station_not_found: 'You have no station yet.',
+  wallet_not_found: 'Your account has no wallet.',
+}
+
+/**
+ * The message of a failed quote or commit.
+ *
+ * @param error Anything caught from the request.
+ * @returns The text to show.
+ */
+export function tradeErrorMessage(error: unknown): string {
+  const code = apiErrorCodeOf(error)
+  return (code === null ? undefined : ERROR_MESSAGES[code]) ?? 'The request failed. Try again.'
+}
+
+/**
+ * Where a trip is at a time, from its fixed times: the phase the API gave may be older than the
+ * countdown, and is only used once the trip is completed.
+ *
+ * @param trip The trip.
+ * @param nowMs The time shown.
+ * @returns The text of its state.
+ */
+export function tripCountdownText(trip: MarketTrip, nowMs: number): string {
+  if (trip.phase === 'completed') {
+    return 'Home'
+  }
+  if (nowMs < trip.arriveAtMs) {
+    return `Outbound, arrives in ${formatDurationMs(trip.arriveAtMs - nowMs)}`
+  }
+  if (nowMs < trip.returnAtMs) {
+    return `Returning, home in ${formatDurationMs(trip.returnAtMs - nowMs)}`
+  }
+  return 'Docking'
+}

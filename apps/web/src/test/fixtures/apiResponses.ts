@@ -53,7 +53,7 @@ export function fixtureId(index: number): string {
  * @param defaults A complete, valid body.
  * @returns A builder that merges overrides over the defaults and parses the result.
  */
-function fixtureBuilder<Schema extends z.ZodType<object, object>>(
+export function fixtureBuilder<Schema extends z.ZodType<object, object>>(
   schema: Schema,
   defaults: NoInfer<z.input<Schema>>,
 ): (overrides?: Partial<z.input<Schema>>) => z.output<Schema> {

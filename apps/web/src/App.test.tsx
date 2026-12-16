@@ -229,6 +229,7 @@ describe('Login page', () => {
     expect(screen.getByRole('link', { name: /^station$/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /journal/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /map/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /market/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /account settings/i })).toBeInTheDocument()
   })
 
@@ -253,6 +254,14 @@ describe('Login page', () => {
     renderAppAt('/map')
 
     expect(await screen.findByLabelText(/map page canvas/i)).toBeInTheDocument()
+  })
+
+  it('renders market at /market when authenticated', async () => {
+    sessionExists = true
+    renderAppAt('/market')
+
+    expect(await screen.findByRole('region', { name: 'Market' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /market/i })).toHaveAttribute('aria-current', 'page')
   })
 
   it('renders journal at /journal when authenticated', async () => {

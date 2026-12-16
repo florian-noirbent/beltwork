@@ -83,6 +83,8 @@ Authenticated routes are mounted under one shell (`StationLayout` + `StationProv
 - `/station`: station canvas home
 - `/journal`: player journal history
 - `/map`: map canvas
+- `/market`: hub market and trip builder (`?hub=<id>` opens one hub; `docs/web_architecture.md`,
+  section 9.6)
 - `/account`: account settings
 
 Unauthenticated route:
