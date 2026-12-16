@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { StationContext, type StationContextValue } from '../../features/station/stationContext'
+import { expectNoAxeViolations } from '../../test/axe'
 import { captureCanvasDrawing, type CanvasContextSpies } from '../../test/fixtures/canvasContext'
 import { stubCanvasViewport } from '../../test/fixtures/canvasViewport'
 import { buildStationContextValue } from '../../test/fixtures/stationContext'
@@ -356,6 +357,55 @@ describe('StationHomePage', () => {
     fireEvent.click(screen.getByRole('button', { name: /go to map/i }))
 
     expect(await screen.findByText('Map route')).toBeInTheDocument()
+  })
+})
+
+describe('StationHomePage keyboard access and accessibility', () => {
+  it('opens the panel of a slot from the keyboard list, and gives the focus back on Escape', async () => {
+    const { container } = renderWithState(
+      buildBaseState({
+        buildings: [
+          {
+            id: 'building-1',
+            type: 'fusion_reactor',
+            level: 1,
+            status: 'idle',
+            upgradeStartedAt: null,
+            upgradeFinishAt: null,
+            slotIndex: 1,
+            factoryJob: null,
+            nextLevel: FREE_NEXT_LEVEL,
+          },
+        ],
+      }),
+    )
+    await waitFor(() => expect(screen.getByLabelText(/station page canvas/i)).toBeInTheDocument())
+    await expectNoAxeViolations(container)
+
+    fireEvent.click(screen.getByText(/^Station slots \(\d+\)$/))
+    expect(screen.getByRole('list', { name: 'Buildings' })).toHaveTextContent('Fusion Reactor (L1)')
+    const slotButton = screen.getByRole('button', { name: 'Fusion Reactor (L1)' })
+    slotButton.focus()
+    fireEvent.click(slotButton)
+
+    const panel = await screen.findByRole('dialog', { name: 'Fusion Reactor (L1)' })
+    expect(panel).toHaveFocus()
+    expect(slotButton).toHaveAttribute('aria-current', 'true')
+    await expectNoAxeViolations(container)
+
+    fireEvent.keyDown(panel, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(slotButton).toHaveFocus()
+  })
+
+  it('lists the buildings before the empty slots', async () => {
+    renderWithState(buildBaseState())
+    await waitFor(() => expect(screen.getByLabelText(/station page canvas/i)).toBeInTheDocument())
+
+    fireEvent.click(screen.getByText(/^Station slots \(\d+\)$/))
+    expect(screen.queryByRole('list', { name: 'Buildings' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Empty slot #1' }))
+    expect(await screen.findByRole('dialog', { name: 'Empty slot #1' })).toBeInTheDocument()
   })
 })
 

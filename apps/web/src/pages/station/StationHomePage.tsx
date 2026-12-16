@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEven
 import { useNavigate } from 'react-router-dom'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import { useStation } from '../../features/station/useStation'
+import { CanvasElementList } from '../../components/CanvasElementList'
 import { withStationEntityRenderer } from './panels/entityRenderers'
+import { stationSlotListItems } from './stationSlotList'
 import { StationPanel } from './panels/StationPanel'
 import {
   constructionErrorMessage,
@@ -159,6 +161,8 @@ export function StationHomePage() {
     }
     return stationEntities.find((entity) => entity.slot.slotIndex === hoveredSlotIndex) ?? null
   }, [hoveredSlotIndex, stationEntities])
+
+  const listItems = useMemo(() => stationSlotListItems(stationEntities), [stationEntities])
 
   const selectedLabel = selectedEntity
     ? withStationEntityRenderer(selectedEntity, (renderer, data) => renderer.getLabel(data))
@@ -455,8 +459,14 @@ export function StationHomePage() {
               Selected: {selectedLabel}
             </span>
           ) : null}
+          <CanvasElementList
+            title="Station slots"
+            items={listItems}
+            selectedKey={selectedSlotIndex === null ? null : String(selectedSlotIndex)}
+            onSelect={(key) => setSelectedSlotIndex(Number(key))}
+          />
           {inventoryError ? (
-            <span className="rounded-md bg-red-900/70 px-2 py-1 text-xs text-red-100">
+            <span role="alert" className="rounded-md bg-red-900/70 px-2 py-1 text-xs text-red-100">
               Station unavailable.
             </span>
           ) : null}
@@ -499,26 +509,12 @@ export function StationHomePage() {
           <div className="h-full w-full" />
         )}
 
-        {selectedEntity ? (
-          <button
-            type="button"
-            aria-label="Close details panel"
-            className="absolute inset-0 z-20 bg-slate-950/45"
-            onPointerDown={(event) => {
-              event.preventDefault()
-              suppressNextSelectionRef.current = true
-              setSelectedSlotIndex(null)
-            }}
-            onClick={(event) => {
-              if (event.detail === 0) {
-                setSelectedSlotIndex(null)
-              }
-            }}
-          />
-        ) : null}
-
         <StationPanel
           selectedEntity={selectedEntity}
+          onClose={() => setSelectedSlotIndex(null)}
+          onBackdropPointerDown={() => {
+            suppressNextSelectionRef.current = true
+          }}
           context={{
             inventory,
             buildings,

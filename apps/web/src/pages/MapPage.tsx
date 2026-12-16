@@ -5,6 +5,8 @@ import { findMapElement, placeCycler, withPlacedCycler } from '../features/stati
 import { useStation } from '../features/station/useStation'
 import { useNowMs } from '../hooks/useNowMs'
 import type { MapElement, MapElementRef, MapWorldBounds } from '../types/app'
+import { CanvasElementList } from '../components/CanvasElementList'
+import { mapElementKey, mapElementListItems, mapElementRef } from './map/mapElementList'
 import { AbstractPanel } from './map/panels/AbstractPanel'
 import { withMapEntityRenderer } from './map/panels/entityRenderers'
 import {
@@ -111,6 +113,7 @@ export function MapPage() {
     () => findMapElement(elements, selectedElementRef),
     [elements, selectedElementRef],
   )
+  const listItems = useMemo(() => mapElementListItems(elements), [elements])
   const hoveredElement = useMemo<MapElement | null>(
     () => findMapElement(elements, hoveredElementRef),
     [elements, hoveredElementRef],
@@ -372,12 +375,15 @@ export function MapPage() {
             Zoom: {(scale * 100).toFixed(0)}%
           </span>
           {isMapLoading ? (
-            <span className="rounded-md bg-slate-900/75 px-2 py-1 text-xs text-slate-200">
+            <span
+              role="status"
+              className="rounded-md bg-slate-900/75 px-2 py-1 text-xs text-slate-200"
+            >
               Loading map...
             </span>
           ) : null}
           {mapError ? (
-            <span className="rounded-md bg-red-900/70 px-2 py-1 text-xs text-red-100">
+            <span role="alert" className="rounded-md bg-red-900/70 px-2 py-1 text-xs text-red-100">
               Map unavailable.
             </span>
           ) : null}
@@ -386,6 +392,19 @@ export function MapPage() {
               Selected: {selectedLabel}
             </span>
           ) : null}
+          <CanvasElementList
+            title="Map elements"
+            items={listItems}
+            selectedKey={selectedElementRef ? mapElementKey(selectedElementRef) : null}
+            onSelect={(key) => {
+              const element = elements.find(
+                (candidate) => mapElementKey(mapElementRef(candidate)) === key,
+              )
+              if (element) {
+                setSelectedElementRef(mapElementRef(element))
+              }
+            }}
+          />
         </div>
 
         {hoveredElement && hoverPosition && !selectedElementRef ? (
@@ -420,27 +439,12 @@ export function MapPage() {
           <div className="h-full w-full" />
         )}
 
-        {selectedElementRef ? (
-          <button
-            type="button"
-            aria-label="Close details panel"
-            className="absolute inset-0 z-20 bg-slate-950/45"
-            onPointerDown={(event) => {
-              event.preventDefault()
-              suppressNextSelectionRef.current = true
-              clearSelectedElement()
-            }}
-            onClick={(event) => {
-              if (event.detail === 0) {
-                clearSelectedElement()
-              }
-            }}
-          />
-        ) : null}
-
         <AbstractPanel
           selectedElement={selectedElement}
           onClose={clearSelectedElement}
+          onBackdropPointerDown={() => {
+            suppressNextSelectionRef.current = true
+          }}
           market={market}
         />
       </div>

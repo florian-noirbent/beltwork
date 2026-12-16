@@ -1,3 +1,4 @@
+import { SidePanel } from '../../../components/SidePanel'
 import type { MarketFeed } from '../../../features/market/useMarketFeed'
 import type { MapElement, MapPanelContext } from '../../../types/app'
 import { withMapEntityRenderer } from './entityRenderers'
@@ -5,27 +6,43 @@ import { withMapEntityRenderer } from './entityRenderers'
 type AbstractPanelProps = {
   selectedElement: MapElement | null
   onClose: () => void
+  /** Called when a pointer goes down on the backdrop, before `onClose` (`SidePanel`). */
+  onBackdropPointerDown?: () => void
   /** The market feed of the map page, for the panel of a hub. */
   market: MarketFeed
 }
 
-export function AbstractPanel({ selectedElement, onClose, market }: AbstractPanelProps) {
-  const isOpen = selectedElement !== null
+/**
+ * The details panel of the map page: the panel of the selected element's renderer, inside the
+ * shared `SidePanel`, which is named after the element.
+ */
+export function AbstractPanel({
+  selectedElement,
+  onClose,
+  onBackdropPointerDown,
+  market,
+}: AbstractPanelProps) {
   const context: MapPanelContext = {
     onClose,
     market,
   }
 
   return (
-    <aside
-      className={`absolute inset-y-0 right-0 z-30 w-[min(92vw,380px)] border-l border-slate-300/20 bg-slate-950/95 p-4 shadow-2xl backdrop-blur-md transition-transform duration-300 ease-out ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}
-      onClick={(event) => event.stopPropagation()}
+    <SidePanel
+      isOpen={selectedElement !== null}
+      label={
+        selectedElement
+          ? withMapEntityRenderer(selectedElement, (renderer, data) => renderer.getLabel(data))
+          : ''
+      }
+      onClose={onClose}
+      onBackdropPointerDown={onBackdropPointerDown}
     >
       {selectedElement
         ? withMapEntityRenderer(selectedElement, (renderer, data) =>
             renderer.renderPanel({ data, context }),
           )
         : null}
-    </aside>
+    </SidePanel>
   )
 }
