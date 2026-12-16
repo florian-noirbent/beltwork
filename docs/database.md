@@ -60,6 +60,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0021_hub_trades_retune.sql`            | Adds the partial index `hub_trades_hub_resource_retune_idx` on `hub_trades (hub_id, resource_id, occurred_at, id)` where `kind = 'retune'`, with which the price history and the 24-hour market statistics find the first `retune` of a commodity (roadmap item `P6-08`). No wipe is needed.                                                                                                                                                                                                                                                                                            |
 | `0022_contract_weeks.sql`               | Creates `contract_weeks`, `contracts`, `contract_contributions` and `player_connection_days`, and adds `players.last_seen_at` ([ADR-0011](adr/0011-delivery-contracts.md); roadmap item `P6-16`). Existing players start with no last connection and no connection day: their next authenticated request records them. No wipe is needed: the next run of the world bootstrap creates the contract accounts and the current week.                                                                                                                                                       |
 | `0023_delivery_trips.sql`               | Delivery trips to the Aldrin Cycler join the trip tables ([ADR-0011](adr/0011-delivery-contracts.md), section 7; roadmap item `P6-17`): adds `deliver` to `trade_side`, makes `trade_trips.hub_id` nullable, adds `trade_trips.contract_week_id`, `meet_x` and `meet_y` with the checks `trade_trips_destination_chk` and `trade_trips_meeting_point_chk`, relaxes `trade_trips_legs_chk` for trips to the cycler, and adds `trade_trip_lines.contract_id` with the check `trade_trip_lines_contract_chk`. Existing trips go to a hub and keep their rows unchanged. No wipe is needed. |
+| `0024_delivery_line_contract_week.sql`  | Adds `trade_trip_lines.contract_week_id` with the check `trade_trip_lines_contract_week_chk` and the unique indexes `trade_trips_id_contract_week_unique_idx` and `contracts_id_contract_week_unique_idx`, and replaces the foreign key of `trade_trip_lines.contract_id` with the composite foreign keys `trade_trip_lines_trip_week_fk` and `trade_trip_lines_contract_week_fk`, so that a delivery line's contract belongs to its trip's contract week (roadmap item `P6-18`). An existing delivery line takes the week of its trip. No wipe is needed.                              |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -78,7 +79,8 @@ these:
   or a commodity that left the config), and the history and the ledger that reference them stay
   whole.
 - `contracts.contract_week_id`, `contract_contributions.contract_id`,
-  `trade_trips.contract_week_id` and `trade_trip_lines.contract_id` have no `ON DELETE` action:
+  `trade_trips.contract_week_id` and `trade_trip_lines (contract_id, contract_week_id)` have no
+  `ON DELETE` action:
   contract weeks, contracts and contributions are never deleted, so the leaderboard of every
   past week stays readable (ADR-0011, section 8).
 - `contract_contributions.player_id` is `ON DELETE SET NULL`: a deleted player's contributions stay,
@@ -981,6 +983,8 @@ Key constraints:
   the repository loads the active trips of a station
 - Index `trade_trips_station_launched_idx` on `(station_id, launched_at, id)`, by which
   `GET /v1/trade/trips` reads the latest completed trips of a station
+- Unique index `trade_trips_id_contract_week_unique_idx` on `(id, contract_week_id)`, the target of
+  `trade_trip_lines_trip_week_fk`
 - Check `trade_trips_destination_chk`: exactly one of `hub_id` and `contract_week_id` is set
 - Check `trade_trips_meeting_point_chk`: `meet_x` and `meet_y` are set exactly when
   `contract_week_id` is
@@ -1013,14 +1017,21 @@ commission of the sale lines, plus the rewards of the delivery lines, minus the 
 purchase lines, and zero if that is negative (ADR-0009, section 6, and ADR-0011, section 7). The
 goods of the purchase lines enter the inventory at `return_at`, above the storage capacity too
 (D7). The domain keeps the sale and purchase lines on trips to a hub and the delivery lines on
-trips to the cycler; the checks below do not compare a line with its trip. The rows never change
-after the commit.
+trips to the cycler. The database ties a delivery line to its trip: the line repeats its trip's
+contract week, and two composite foreign keys check that the trip has that week and that the
+contract belongs to it, so a trip to a hub carries no delivery line and a delivery line names no
+contract of another week. Nothing in the database keeps a sale or a purchase line off a trip to the
+cycler. The rows never change after the commit.
 
 Key constraints:
 
 - Primary key: `(trip_id, resource_id)`: a resource appears at most once in a trip
-- Foreign keys: `trip_id -> trade_trips.id` (`ON DELETE CASCADE`), `contract_id -> contracts.id`
-  (no `ON DELETE` action)
+- Foreign keys: `trip_id -> trade_trips.id` (`ON DELETE CASCADE`);
+  `trade_trip_lines_trip_week_fk`, `(trip_id, contract_week_id) -> trade_trips (id, contract_week_id)`
+  (`ON DELETE CASCADE`); and `trade_trip_lines_contract_week_fk`,
+  `(contract_id, contract_week_id) -> contracts (id, contract_week_id)` (no `ON DELETE` action).
+  Both composite keys are checked only on a delivery line: a sale or a purchase line has a null
+  `contract_week_id`, and a key with a null column is not checked (`MATCH SIMPLE`)
 - Check `trade_trip_lines_amounts_chk`: `quantity` from 1 to `9007199254740991`, `total_credits`
   from 0 to `9007199254740991`, and `commission_credits` from 0 to `total_credits`
 - Check `trade_trip_lines_purchase_commission_chk`: only a `sale` line has a commission
@@ -1028,6 +1039,8 @@ Key constraints:
   written as "`side` is `sale` or `purchase` exactly when `contract_id` is null", because
   `0023_delivery_trips` adds `deliver` in the transaction that adds the check, and PostgreSQL
   refuses a literal of an enum value added in the same transaction.
+- Check `trade_trip_lines_contract_week_chk`: `contract_week_id` is set exactly when `contract_id`
+  is
 
 | Column               | Type         | Description                                                                                                                                      |
 | -------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -1035,6 +1048,7 @@ Key constraints:
 | `resource_id`        | `text`       | The commodity, or the resource a contract asks for.                                                                                              |
 | `side`               | `trade_side` | `sale` or `purchase` on a trip to a hub, `deliver` on a trip to the cycler.                                                                      |
 | `contract_id`        | `uuid`       | The contract a `deliver` line delivered to; null for a sale or a purchase.                                                                       |
+| `contract_week_id`   | `uuid`       | The week of that contract, which is the week of the line's trip; null for a sale or a purchase.                                                  |
 | `quantity`           | `bigint`     | Whole units.                                                                                                                                     |
 | `total_credits`      | `bigint`     | Final proceeds of a sale or cost of a purchase, before commission, or the reward of a delivery (`quantity * reward_per_unit`), in whole credits. |
 | `commission_credits` | `bigint`     | Commission of a sale in whole credits; 0 for a purchase and a delivery.                                                                          |
@@ -1123,6 +1137,8 @@ Key constraints:
   action)
 - Unique index `contracts_week_hub_resource_unique_idx` on `(contract_week_id, hub_id, resource_id)`
 - Index `contracts_hub_resource_idx` on `(hub_id, resource_id)`, for the predecessor of a template
+- Unique index `contracts_id_contract_week_unique_idx` on `(id, contract_week_id)`, the target of
+  `trade_trip_lines_contract_week_fk`
 - Check `contracts_terms_chk`: `reward_per_unit` and `demand_units` at least 1, `budget_credits` at
   least `reward_per_unit`, `active_player_days` at least 1, and the amounts at most
   `9007199254740991`

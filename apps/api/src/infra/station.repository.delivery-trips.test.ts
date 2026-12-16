@@ -5,13 +5,15 @@ import { openPlayerWallet } from '../application/wallet.js'
 import { db, pool } from '../db/client.js'
 import { withStationLock } from '../db/row-locks.js'
 import {
+  DELIVERY_TEST_WEEK,
   exampleDeliveryLines,
   insertCommittedDeliveryTrip,
   insertDeliveryContracts,
   type TestDeliveryContracts,
 } from '../test/deliveryTripFixtures.js'
+import { insertContractRow, insertWeekRow, weekAfter } from '../test/contractFixtures.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
-import { insertTestHub } from '../test/tradeTripFixtures.js'
+import { insertCommittedTradeTrip, insertTestHub } from '../test/tradeTripFixtures.js'
 import { DrizzleLedger } from './ledger.js'
 import { DrizzleStationRepository } from './station.repository.js'
 
@@ -19,7 +21,8 @@ import { DrizzleStationRepository } from './station.repository.js'
  * Delivery trips in `DrizzleStationRepository` (roadmap item P6-17, ADR-0011, section 7): the load
  * of a trip to the cycler with its meeting point and its delivery lines, the save of its phases
  * and of the `transit_release` of its reward, the insert of a trip that a delivery commit added
- * with its `contract_reward` transaction, and the checks of the trip tables. Trips are inserted
+ * with its `contract_reward` transaction, and the checks of the trip tables, with the composite
+ * foreign keys of P6-18 that keep a delivery line's contract in its trip's week. Trips are inserted
  * by the test, as the delivery commit of P6-18 will write them.
  */
 
@@ -300,6 +303,69 @@ describe('DrizzleStationRepository with delivery trips', () => {
           ),
         ),
       ).resolves.toBeDefined()
+    },
+  )
+
+  it.runIf(runDbTests)(
+    "refuses a delivery line whose contract is not of its trip's contract week",
+    async () => {
+      const contracts = await seed()
+      const hubId = await insertTestHub()
+      const tripId = await insertTrip(contracts)
+      const otherWeekId = await insertWeekRow(weekAfter(DELIVERY_TEST_WEEK, 1))
+      const otherContractId = await insertContractRow({
+        contractWeekId: otherWeekId,
+        rewardPerUnit: 3_000,
+        demandUnits: 800,
+      })
+      const hubTripId = await insertCommittedTradeTrip({
+        stationId: STATION_ID,
+        playerId: PLAYER_ID,
+        hubId,
+        launchedAt: T0,
+        legMs: 1_000,
+        lines: [
+          {
+            resourceId: 'water',
+            side: 'sale',
+            quantity: 1,
+            totalCredits: 10,
+            commissionCredits: 0,
+          },
+        ],
+      })
+      const marsLine = `trip_id = '${tripId}' and contract_id = '${contracts.marsContractId}'`
+
+      const refused = [
+        [
+          'a contract of another week',
+          'trade_trip_lines_contract_week_fk',
+          `update trade_trip_lines set contract_id = '${otherContractId}' where ${marsLine}`,
+        ],
+        [
+          'another week than the trip',
+          'trade_trip_lines_trip_week_fk',
+          `update trade_trip_lines set contract_id = '${otherContractId}', contract_week_id = '${otherWeekId}' where ${marsLine}`,
+        ],
+        [
+          'a delivery line without its week',
+          'trade_trip_lines_contract_week_chk',
+          `update trade_trip_lines set contract_week_id = null where ${marsLine}`,
+        ],
+        [
+          'a delivery line on a trip to a hub',
+          'trade_trip_lines_trip_week_fk',
+          `insert into trade_trip_lines (trip_id, resource_id, side, contract_id, contract_week_id,
+             quantity, total_credits, commission_credits)
+           values ('${hubTripId}', 'station_parts', 'deliver', '${contracts.marsContractId}',
+             '${contracts.contractWeekId}', 1, 3000, 0)`,
+        ],
+      ] as const
+      for (const [name, constraint, statement] of refused) {
+        await expect(db.execute(sql.raw(statement)), name).rejects.toMatchObject({
+          cause: { constraint },
+        })
+      }
     },
   )
 })

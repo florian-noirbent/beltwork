@@ -907,6 +907,8 @@ export const tradeTrips = pgTable(
       .where(sql`${table.phase} <> 'completed'`),
     // The latest trips of a station, for `GET /v1/trade/trips` (roadmap item P6-05).
     index('trade_trips_station_launched_idx').on(table.stationId, table.launchedAt, table.id),
+    // The target of `trade_trip_lines_trip_week_fk`, which ties a delivery line to its trip's week.
+    uniqueIndex('trade_trips_id_contract_week_unique_idx').on(table.id, table.contractWeekId),
     check(
       'trade_trips_destination_chk',
       sql`(${table.hubId} is null) <> (${table.contractWeekId} is null)`,
@@ -940,7 +942,12 @@ export const tradeTripLines = pgTable(
     resourceId: text('resource_id').notNull(),
     side: tradeSideEnum('side').notNull(),
     /** The contract a `deliver` line delivered to; `null` for a sale or a purchase. */
-    contractId: uuid('contract_id').references(() => contracts.id),
+    contractId: uuid('contract_id'),
+    /**
+     * The week of that contract, which is the week of the line's trip; `null` for a sale or a
+     * purchase. It exists for the two composite foreign keys that tie the contract to the trip's week.
+     */
+    contractWeekId: uuid('contract_week_id'),
     /** Whole units, at least 1. */
     quantity: bigint('quantity', { mode: 'number' }).notNull(),
     /**
@@ -967,6 +974,23 @@ export const tradeTripLines = pgTable(
       'trade_trip_lines_contract_chk',
       sql`(${table.side} in ('sale', 'purchase')) = (${table.contractId} is null)`,
     ),
+    check(
+      'trade_trip_lines_contract_week_chk',
+      sql`(${table.contractId} is null) = (${table.contractWeekId} is null)`,
+    ),
+    // A delivery line names the week of its trip: a trip to a hub has no week, so it can carry no
+    // delivery line, and a delivery trip carries no line for another week.
+    foreignKey({
+      name: 'trade_trip_lines_trip_week_fk',
+      columns: [table.tripId, table.contractWeekId],
+      foreignColumns: [tradeTrips.id, tradeTrips.contractWeekId],
+    }).onDelete('cascade'),
+    // ... and its contract belongs to that week.
+    foreignKey({
+      name: 'trade_trip_lines_contract_week_fk',
+      columns: [table.contractId, table.contractWeekId],
+      foreignColumns: [contracts.id, contracts.contractWeekId],
+    }),
   ],
 )
 
@@ -1067,6 +1091,9 @@ export const contracts = pgTable(
     ),
     // The predecessor of a template: its latest contract in an earlier week.
     index('contracts_hub_resource_idx').on(table.hubId, table.resourceId),
+    // The target of `trade_trip_lines_contract_week_fk`, which ties a delivery line's contract to
+    // the week of its trip.
+    uniqueIndex('contracts_id_contract_week_unique_idx').on(table.id, table.contractWeekId),
     check(
       'contracts_terms_chk',
       sql`${table.rewardPerUnit} between 1 and ${maxCreditAmount} and ${table.demandUnits} between 1 and ${maxHubStock} and ${table.budgetCredits} between ${table.rewardPerUnit} and ${maxCreditAmount} and ${table.activePlayerDays} >= 1`,

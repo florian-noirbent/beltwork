@@ -169,6 +169,13 @@
       "when": 1797389989747,
       "tag": "0023_delivery_trips",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797394829744,
+      "tag": "0024_delivery_line_contract_week",
+      "breakpoints": true
     }
   ]
 }
