@@ -4,6 +4,7 @@ import {
   API_ERROR_CODES,
   API_ERROR_STATUS,
   apiErrorResponseSchema,
+  DETAILED_ERROR_CODES,
   idempotencyKeyReusedErrorSchema,
   invalidPayloadErrorSchema,
   rateLimitedErrorSchema,
@@ -37,11 +38,45 @@ type AnyErrorResponseBody = AnyApiRoute extends infer Route
     : never
   : never
 
-/** Sample error bodies for each code: a bare envelope and one with validation details. */
-const sampleErrorBodies = API_ERROR_CODES.flatMap((code) => [
-  { error: code },
-  { error: code, details: [{ code: 'custom', path: ['field'], message: 'Invalid' }] },
-])
+/**
+ * Sample error bodies for each code: a bare envelope and one with validation details, and for
+ * the trade refusals whose details have a shape of their own, one with such details.
+ */
+const sampleErrorBodies: ApiErrorResponse[] = [
+  ...API_ERROR_CODES.flatMap((code) => [
+    { error: code },
+    { error: code, details: [{ code: 'custom', path: ['field'], message: 'Invalid' }] },
+  ]),
+  {
+    error: 'hub_stock_limit',
+    details: [
+      {
+        message: 'over the stock limit',
+        path: ['lines', 0],
+        resource_id: 'water',
+        side: 'sale',
+        quantity: 10,
+        max_quantity: 3,
+      },
+    ],
+  },
+  {
+    error: 'price_moved',
+    details: [
+      {
+        message: 'worse than its limit',
+        path: ['lines', 0],
+        resource_id: 'water',
+        side: 'sale',
+        quantity: 10,
+        total_credits: 90,
+        commission_credits: 6,
+        limit_total_credits: 100,
+        moved: true,
+      },
+    ],
+  },
+]
 
 /** Schema a route declares for a status, if any. */
 function declaredSchema(route: RouteContract, status: number): z.ZodType | undefined {
@@ -192,7 +227,7 @@ describe('apiRoutes', () => {
     }
   })
 
-  it('marks the station, production and mining commands idempotent, with 422 idempotency_key_reused', () => {
+  it('marks the station, production, mining and trade commands idempotent, with 422 idempotency_key_reused', () => {
     const idempotent = routes.filter(({ route }) => route.idempotent === true)
     expect(idempotent.map(({ name }) => name)).toEqual([
       'station.createBuilding',
@@ -201,6 +236,7 @@ describe('apiRoutes', () => {
       'production.stopProduction',
       'mining.startOperation',
       'mining.recallOperation',
+      'trade.commitTrip',
     ])
     for (const { name, route } of routes) {
       const declares422 = declaredSchema(route, 422) !== undefined
@@ -218,6 +254,22 @@ describe('apiRoutes', () => {
 
   it('requires details on invalid_payload', () => {
     expect(invalidPayloadErrorSchema.safeParse({ error: 'invalid_payload' }).success).toBe(false)
+  })
+
+  it('requires the details of the trade refusals that carry them, and only on those codes', () => {
+    const conflict = declaredSchema(apiRoutes.trade.commitTrip, 409)
+    const [stockLimit, priceMoved] = sampleErrorBodies.slice(-2)
+    expect(conflict?.safeParse(stockLimit).success).toBe(true)
+    expect(conflict?.safeParse(priceMoved).success).toBe(true)
+    expect(conflict?.safeParse({ error: 'hub_stock_limit' }).success).toBe(false)
+    expect(conflict?.safeParse({ error: 'price_moved', details: [{ message: 'x' }] }).success).toBe(
+      false,
+    )
+    expect(conflict?.safeParse({ ...stockLimit, error: 'price_moved' }).success).toBe(false)
+    expect(conflict?.safeParse({ error: 'storage_full' }).success).toBe(true)
+    for (const code of DETAILED_ERROR_CODES) {
+      expect(API_ERROR_CODES).toContain(code)
+    }
   })
 })
 

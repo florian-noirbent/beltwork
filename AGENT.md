@@ -32,8 +32,11 @@ documents that match the code matter as much as features.
   (`PATCH /v1/station/buildings/:buildingId` with `{ "action": "cancel" }`); the web client has no
   cancel button yet (`P2-06`).
 - **Map and mining.** The shared map is a canvas scene of the belt, with every station and
-  asteroid. A player can scan an asteroid, send mining rigs from the mining docks (the docks level
-  sets how many rigs can be out at once), and recall a rig. A rig flies out, mines, flies back,
+  asteroid. A player can scan an asteroid within the range of the station's built scanner, which
+  grows with the scanner's level (`409 scanner_required`, `409 out_of_range`, decision D18), send
+  mining rigs to an asteroid they have scanned (`409 scan_required`) from the mining docks (the
+  docks level sets how many rigs can be out at once), and recall a rig. The map canvas does not
+  draw the scan range yet (`P5-06`); the asteroid panel says why a scan or a launch is disabled. A rig flies out, mines, flies back,
   and its haul is split into resources by the asteroid's composition. Asteroids deplete, and the
   world bootstrap replaces the depleted ones when it runs.
 - **Inventory and journal.** The station keeps an inventory, seeded from the starting kit in
@@ -74,12 +77,19 @@ documents that match the code matter as much as features.
 - **Credits.** Every new player gets a wallet with the starting credits of
   `gameconfig/new-station.json`, paid from the world's treasury through a double-entry ledger
   ([ADR-0008](docs/adr/0008-currency-and-ledger.md)). `GET /v1/wallet` and
-  `GET /v1/wallet/entries` read it. Nothing spends or earns credits yet, and the web client does
-  not show them.
+  `GET /v1/wallet/entries` read it. A player earns and spends credits by trading with the hubs
+  (below), and the web client does not show them.
 - **Hubs.** The world bootstrap creates the trading hubs of `gameconfig/hubs.json`, each with a
   ledger account and its commodities at their target stock ([ADR-0009](docs/adr/0009-hub-markets.md)).
-  `GET /v1/hubs` shows their stocks and price estimates. Nobody can trade with them yet, and the
-  web client does not show them.
+  `GET /v1/hubs` shows their stocks and price estimates, and the web client does not show them.
+- **Trade.** A station with a built Trade Dock sends a freighter to a hub and back
+  (`POST /v1/trade/trips`): the trip sells goods of the station, buys goods of the hub, or both.
+  The commit prices every line on the hub's stock, under the hub's lock, and moves the stock at
+  once, so the price is final and the next trader is priced on the new stock. The proceeds reach
+  the wallet when the freighter arrives at the hub and the goods bought reach the inventory when it
+  is home, also while the player is away. `POST /v1/hubs/:hubId/quotes` estimates a trip and
+  `GET /v1/trade/trips` lists the player's trips. The web client has no trade screen yet
+  (`P7-04`, `P7-05`).
 - **Production.** The API starts and stops a factory job in the refinery or the assembler
   (`PUT` and `DELETE /v1/station/buildings/:buildingId/production`,
   [ADR-0006](docs/adr/0006-factory-jobs.md)): a blueprint runs continuously or for a batch of
@@ -90,8 +100,10 @@ documents that match the code matter as much as features.
   (`packages/domain/test/scenarios/first-hour.test.ts`) checks that a refinery stands within 20
   minutes. The web client has no factory panel yet (`P3-06`).
 
-Not built yet: the factory screens, trading with credits (trips, freighters, the Trade Dock),
-delivery contracts and the Aldrin Cycler. The roadmap plans each of them.
+Not built yet: the factory screens, the trade screens, delivery contracts and the Aldrin Cycler.
+The roadmap plans each of them.
+The config of the contracts and the cycler (`gameconfig/contracts.json`, `P6-14`) is validated at
+boot, and no code reads it yet.
 
 ## Identity and Authentication
 

@@ -11,6 +11,7 @@ import {
   quoteTrip,
   saleCommission,
   tradeTripCargoHome,
+  tradeTripCommitCredits,
   tradeTripNextChangeAt,
   tradeTripTransitCredits,
   type HubState,
@@ -328,6 +329,66 @@ describe('tradeTripTransitCredits', () => {
     expect(tradeTripTransitCredits([PURCHASE])).toBe(0)
     expect(tradeTripTransitCredits([SALE, { ...PURCHASE, totalCredits: 44_015 }])).toBe(0)
     expect(tradeTripTransitCredits([SALE, { ...PURCHASE, totalCredits: 90_000 }])).toBe(0)
+  })
+})
+
+describe('tradeTripCommitCredits', () => {
+  it('pays the purchase from the net proceeds, as in ADR-0009, section 10', () => {
+    expect(tradeTripCommitCredits(EXAMPLE_TRIP_LINES)).toEqual({
+      grossProceedsCredits: 46_332,
+      commissionCredits: 2_317,
+      purchaseCostCredits: 21_106,
+      purchaseFromTransitCredits: 21_106,
+      purchaseFromWalletCredits: 0,
+      transitCredits: EXAMPLE_TRIP_TRANSIT_CREDITS,
+    })
+  })
+
+  it('takes from the wallet what the net proceeds do not cover', () => {
+    expect(tradeTripCommitCredits([SALE, { ...PURCHASE, totalCredits: 50_000 }])).toEqual({
+      grossProceedsCredits: 46_332,
+      commissionCredits: 2_317,
+      purchaseCostCredits: 50_000,
+      purchaseFromTransitCredits: 44_015,
+      purchaseFromWalletCredits: 5_985,
+      transitCredits: 0,
+    })
+    expect(tradeTripCommitCredits([PURCHASE]).purchaseFromWalletCredits).toBe(21_106)
+  })
+
+  it('moves exactly the net of the trip, split between the wallet and transit', () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.record({
+            side: fc.constantFrom('sale' as const, 'purchase' as const),
+            totalCredits: fc.integer({ min: 0, max: 1_000_000 }),
+            commissionPermille: fc.integer({ min: 0, max: 1_000 }),
+          }),
+          { minLength: 1, maxLength: 6 },
+        ),
+        (drawn) => {
+          const lines: TradeTripLine[] = drawn.map((line, index) => ({
+            resourceId: `r${index}`,
+            side: line.side,
+            quantity: 1,
+            totalCredits: line.totalCredits,
+            commissionCredits:
+              line.side === 'sale'
+                ? Math.floor((line.totalCredits * line.commissionPermille) / 1_000)
+                : 0,
+          }))
+          const credits = tradeTripCommitCredits(lines)
+          const net =
+            credits.grossProceedsCredits - credits.commissionCredits - credits.purchaseCostCredits
+          expect(credits.transitCredits - credits.purchaseFromWalletCredits).toBe(net)
+          expect(credits.transitCredits).toBeGreaterThanOrEqual(0)
+          expect(credits.purchaseFromWalletCredits).toBeGreaterThanOrEqual(0)
+          expect(credits.transitCredits === 0 || credits.purchaseFromWalletCredits === 0).toBe(true)
+          expect(credits.transitCredits).toBe(tradeTripTransitCredits(lines))
+        },
+      ),
+    )
   })
 })
 

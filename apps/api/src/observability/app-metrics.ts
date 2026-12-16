@@ -76,6 +76,16 @@ export function createAppMetrics(options: AppMetricsOptions = {}) {
       ['trigger', 'result'],
       DURATION_BUCKETS_SECONDS,
     ),
+    tradeTripsCommitted: registry.counter(
+      'beltwork_trade_trips_committed_total',
+      'Trade trips committed by this process, by hub.',
+      ['hub_id'],
+    ),
+    tradeUnits: registry.counter(
+      'beltwork_trade_units_total',
+      'Units traded in the trips committed by this process, by hub and side (sale or purchase, seen from the player).',
+      ['hub_id', 'side'],
+    ),
     dbPoolClientErrors: registry.counter(
       'beltwork_db_pool_client_errors_total',
       'Errors of database connections outside a query, such as a PostgreSQL restart. The pool drops the connection and opens a new one when it needs one.',

@@ -202,6 +202,7 @@ export const buildUnscannedAsteroid = fixtureBuilder(unscannedMapAsteroidSchema,
   x: 300,
   y: 200,
   is_scanned: false,
+  in_scan_range: true,
 })
 
 /** An asteroid the player has scanned. */
@@ -210,6 +211,7 @@ export const buildScannedAsteroid = fixtureBuilder(scannedMapAsteroidSchema, {
   x: 300,
   y: 200,
   is_scanned: true,
+  in_scan_range: true,
   name: 'Carbonaceous Chunk',
   yield_multiplier: 1,
   composition: { water: 0.5, carbon_materials: 0.5 },
@@ -223,6 +225,7 @@ export const buildMapSnapshotResponse = fixtureBuilder(mapSnapshotResponseSchema
   world_bounds: { min_x: 0, max_x: 10000, min_y: 0, max_y: 10000 },
   stations: [],
   asteroids: [],
+  scan_area: { x: 140, y: -25, range_units: 1200 },
 })
 
 /**

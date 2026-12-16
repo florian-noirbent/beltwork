@@ -495,13 +495,24 @@ describe('asteroidsConfigSchema', () => {
     ])
   })
 
-  it('rejects duplicate template ids and duplicate rare profiles', () => {
+  it('rejects duplicate template ids', () => {
     const file = realFile('asteroids')
     setAt(file, ['asteroid_templates', 1, 'id'], 'common_chondrite')
-    setAt(file, ['scanner_integration', 'rare_profile_ids'], ['icy_rare', 'icy_rare'])
     expect(issuesOf(asteroidsConfigSchema, file)).toEqual([
       'asteroid_templates[1].id: duplicate template id "common_chondrite" (first defined at index 0)',
-      'scanner_integration.rare_profile_ids[1]: duplicate rare profile id "icy_rare" (first defined at index 0)',
+    ])
+  })
+
+  it('requires scan_rules with exactly its scan range stat', () => {
+    const missing = realFile('asteroids')
+    setAt(missing, ['scan_rules'], undefined)
+    expect(issuesOf(asteroidsConfigSchema, missing)).toEqual([
+      'scan_rules: Invalid input: expected object, received undefined',
+    ])
+    const extra = realFile('asteroids')
+    setAt(extra, ['scan_rules', 'rare_chance_stat'], 'rare_asteroid_chance')
+    expect(issuesOf(asteroidsConfigSchema, extra)).toEqual([
+      'scan_rules: Unrecognized key: "rare_chance_stat"',
     ])
   })
 

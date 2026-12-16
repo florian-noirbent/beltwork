@@ -34,6 +34,7 @@ export function buildStationContextValue(
       worldBounds: { minX: 0, maxX: 10000, minY: 0, maxY: 10000 },
       stations: [],
       asteroids: [],
+      scanArea: { x: 0, y: 0, rangeUnits: 1200 },
     },
     mapError: null,
     isMapLoading: false,

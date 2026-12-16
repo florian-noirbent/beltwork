@@ -2,24 +2,30 @@ import type {
   AsteroidScanResponse,
   MapAsteroid,
   MapBoundingBox,
+  MapScanArea,
   MapSnapshotResponse,
   MapStation,
 } from '@beltwork/contracts'
+import { isInScanArea, stationScanArea, type ScanArea } from '@beltwork/domain'
 import type { GameCatalog } from '@beltwork/game-config'
-import { and, between, eq, exists, isNull, or } from 'drizzle-orm'
+import { and, between, eq, gte, inArray } from 'drizzle-orm'
 import type { PgColumn } from 'drizzle-orm/pg-core'
-import { asteroid, miningOperations, players, scannedAsteroids, stations } from '../db/schema.js'
+import { scanAsteroid } from '../application/scan-asteroid.js'
+import { asteroid, players, scannedAsteroids, stationBuildings, stations } from '../db/schema.js'
+import { DrizzleAsteroidScans } from '../infra/asteroid-scans.js'
+import { isOnMap } from '../infra/map-asteroids.js'
 import { mapRules } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
+import { settleStationDeps } from './station-settlement.js'
 
 /**
  * The map read model behind `GET /v1/map`.
  *
  * The response is assembled from readers. Each reader returns one part of the map (the stations,
- * the asteroids) for a `MapReadScope`, with one query that selects only the columns it needs.
- * `getMapSnapshot` runs them together, so a map read costs one query per reader, whatever the
- * number of rows. A new part of the map (the hubs of roadmap item P7-09, the cycler of P7-11) is
- * one more reader and one more field of the response.
+ * the asteroids, the reader's scan area) for a `MapReadScope`, with one query that selects only
+ * the columns it needs. `getMapSnapshot` runs them together, so a map read costs one query per
+ * reader, whatever the number of rows. A new part of the map (the hubs of roadmap item P7-09, the
+ * cycler of P7-11) is one more reader and one more field of the response.
  */
 
 /**
@@ -34,7 +40,7 @@ export type MapReadScope = {
 }
 
 /** The services a map reader may use. */
-export type MapReadServices = Pick<AppServices, 'db' | 'catalog'>
+export type MapReadServices = Pick<AppServices, 'db' | 'catalog' | 'scannerRules'>
 
 /** Loads one part of the map for a scope. */
 export type MapReader<Part> = (services: MapReadServices, scope: MapReadScope) => Promise<Part>
@@ -88,18 +94,22 @@ export type MapAsteroidRow = {
 /**
  * Turns an asteroid row into its map entry. An asteroid the reader has not scanned shows its
  * position only. A scanned one adds the scan snapshot and, while its template is in the config,
- * the template's name, yield multiplier and composition.
+ * the template's name, yield multiplier and composition. Both say whether the asteroid lies in the
+ * reader's scan area.
  *
  * @param row The asteroid and the reader's scan of it.
  * @param templateById The asteroid templates of the config, by id.
+ * @param scanArea The reader's scan area (`readMapScanArea`), or `null` without one.
  * @returns The map entry.
  */
 export function toMapAsteroid(
   row: MapAsteroidRow,
   templateById: GameCatalog['asteroidTemplatesById'],
+  scanArea: ScanArea | null,
 ): MapAsteroid {
+  const inScanRange = scanArea !== null && isInScanArea(scanArea, row)
   if (row.scannedRemainingUnits === null || row.scannedAt === null) {
-    return { id: row.id, x: row.x, y: row.y, is_scanned: false }
+    return { id: row.id, x: row.x, y: row.y, is_scanned: false, in_scan_range: inScanRange }
   }
 
   const template = templateById.get(row.templateId)
@@ -108,6 +118,7 @@ export function toMapAsteroid(
     x: row.x,
     y: row.y,
     is_scanned: true,
+    in_scan_range: inScanRange,
     name: template?.name,
     yield_multiplier: template?.yield_multiplier,
     composition: template?.composition,
@@ -118,45 +129,15 @@ export function toMapAsteroid(
 }
 
 /**
- * Condition that keeps the asteroids the map shows: those that are not depleted, and a depleted
- * one while an operation of any station on it is still active. `GET /v1/map` lists these
- * asteroids and `POST /v1/asteroids/:id/scan` scans only these, so a player can scan every
- * asteroid they see and no other.
- *
- * A launch that reserves an asteroid's last units depletes it at once (ADR-0010), long before the
- * rig arrives. The asteroid stays on the map until no operation on it is active, so the rig's
- * target, its overlay and the panel with the recall button stay reachable for the whole trip, and
- * a recall that gives units back finds it in place. An operation is active until a settle of its
- * station records its return, so a depleted asteroid may stay a little after the rig is home,
- * until the station's wake event or a request settles it. The check uses the partial index
- * `mining_operations_active_asteroid_idx`.
- *
- * @param db The database, for the subquery on the active operations.
- * @returns The condition on a row of `asteroid`.
+ * Reads the asteroids of the map (`isOnMap`) in the scope's area, with the reader's scan of each,
+ * in one query that joins the reader's own scans (`scanned_asteroids` holds at most one row per
+ * player and asteroid). `toMapAsteroid` turns each row into its map entry.
  */
-function isOnMap(db: MapReadServices['db']) {
-  return or(
-    eq(asteroid.isDepleted, false),
-    exists(
-      db
-        .select({ id: miningOperations.id })
-        .from(miningOperations)
-        .where(
-          and(eq(miningOperations.asteroidId, asteroid.id), isNull(miningOperations.completedAt)),
-        ),
-    ),
-  )
-}
-
-/**
- * Reads the asteroids of the map (`isOnMap`) in the scope's area, in one query that joins the
- * reader's own scans (`scanned_asteroids` holds at most one row per player and asteroid).
- */
-export const readMapAsteroids: MapReader<MapAsteroid[]> = async (
-  { db, catalog },
+export const readMapAsteroidRows: MapReader<MapAsteroidRow[]> = async (
+  { db },
   { playerId, area },
 ) => {
-  const rows = await db
+  return db
     .select({
       id: asteroid.id,
       templateId: asteroid.templateId,
@@ -171,67 +152,90 @@ export const readMapAsteroids: MapReader<MapAsteroid[]> = async (
       and(eq(scannedAsteroids.asteroidId, asteroid.id), eq(scannedAsteroids.playerId, playerId)),
     )
     .where(and(isOnMap(db), inArea(asteroid, area)))
-
-  return rows.map((row) => toMapAsteroid(row, catalog.asteroidTemplatesById))
 }
 
 /**
- * Stores or refreshes a player's scan of an asteroid of the map (`POST /v1/asteroids/:id/scan`):
- * the units that no operation holds, as the asteroid row has them now. An asteroid the map does
- * not show (`isOnMap`: depleted, with no active operation on it) cannot be scanned, like one that
- * does not exist. A depleted asteroid that a rig still works can: its scan shows 0 units.
+ * Reads the reader's scan area (decision D18): the position of their station and its built
+ * scanner buildings (`ScannerRules`), in one query that left joins `station_buildings` to
+ * `stations`, then `stationScanArea` of `@beltwork/domain`. The area does not depend on the
+ * scope's `area`: the map body states it whole.
  *
- * @param services The database and the clock, whose time dates the scan.
- * @param playerId The player who scans.
- * @param asteroidId The asteroid to scan.
- * @returns The stored scan, or `null` when the map shows no such asteroid.
+ * The read takes no lock and does not settle the station, like the rest of the map. The levels it
+ * sees are those of the station's last settle, so a scanner upgrade that has finished since then
+ * shows on the map at the next settle (`GET /v1/station`, any station command, the station's wake
+ * event). The scan itself settles first, so it is never refused for that lag; the range only
+ * grows with the level (the config check `scan-range-grows`) and a built building is never
+ * removed, so the map never marks in range an asteroid that the scan would refuse with
+ * `scanner_required` or `out_of_range`.
+ *
+ * @returns The scan area, or `null` when the reader has no station or no built scanner.
  */
-export async function scanAsteroidForPlayer(
-  services: Pick<AppServices, 'db' | 'clock'>,
-  playerId: string,
-  asteroidId: string,
-): Promise<AsteroidScanResponse | null> {
-  const { db } = services
-  const [asteroidRow] = await db
-    .select({ id: asteroid.id, remainingUnits: asteroid.remainingUnits })
-    .from(asteroid)
-    .where(and(eq(asteroid.id, asteroidId), isOnMap(db)))
-    .limit(1)
-  if (!asteroidRow) {
+export const readMapScanArea: MapReader<ScanArea | null> = async (
+  { db, scannerRules },
+  { playerId },
+) => {
+  const rows = await db
+    .select({
+      x: stations.x,
+      y: stations.y,
+      buildingType: stationBuildings.buildingType,
+      level: stationBuildings.level,
+    })
+    .from(stations)
+    .leftJoin(
+      stationBuildings,
+      and(
+        eq(stationBuildings.stationId, stations.id),
+        inArray(stationBuildings.buildingType, [...scannerRules.rangeScaling.keys()]),
+        gte(stationBuildings.level, 1),
+      ),
+    )
+    .where(eq(stations.playerId, playerId))
+  const [station] = rows
+  if (!station) {
     return null
   }
-
-  const scannedAt = services.clock.now()
-  const [scanRow] = await db
-    .insert(scannedAsteroids)
-    .values({
-      playerId,
-      asteroidId: asteroidRow.id,
-      remainingUnits: asteroidRow.remainingUnits,
-      scannedAt,
-      updatedAt: scannedAt,
-    })
-    .onConflictDoUpdate({
-      target: [scannedAsteroids.playerId, scannedAsteroids.asteroidId],
-      set: { remainingUnits: asteroidRow.remainingUnits, scannedAt, updatedAt: scannedAt },
-    })
-    .returning({
-      asteroidId: scannedAsteroids.asteroidId,
-      remainingUnits: scannedAsteroids.remainingUnits,
-      scannedAt: scannedAsteroids.scannedAt,
-    })
-
-  return {
-    scanned: true,
-    asteroid_id: scanRow.asteroidId,
-    remaining_units: scanRow.remainingUnits,
-    scanned_at: scanRow.scannedAt.toISOString(),
-  }
+  const buildings = rows.flatMap(({ buildingType, level }) =>
+    buildingType === null || level === null ? [] : [{ buildingType, level }],
+  )
+  return stationScanArea({ position: { x: station.x, y: station.y }, buildings }, scannerRules)
 }
 
 /**
- * Reads the map for a player: the world bounds from the config, and the stations and asteroids of
- * the scope's area. It runs one query per reader (two today) and takes no lock.
+ * Stores or refreshes a player's scan of an asteroid of the map (`POST /v1/asteroids/:id/scan`)
+ * with the use case `scanAsteroid` (decision D18) on the Drizzle adapters, at the clock time.
+ *
+ * @param services Application services.
+ * @param playerId The player who scans.
+ * @param asteroidId The asteroid to scan.
+ * @returns The stored scan.
+ * @throws AsteroidScanError `station_not_found`, `asteroid_not_found` (the map shows no such
+ *   asteroid), `scanner_required` or `out_of_range`.
+ */
+export function scanAsteroidForPlayer(
+  services: AppServices,
+  playerId: string,
+  asteroidId: string,
+): Promise<AsteroidScanResponse> {
+  return scanAsteroid(
+    {
+      ...settleStationDeps(services),
+      asteroidScans: new DrizzleAsteroidScans(),
+      scannerRules: services.scannerRules,
+    },
+    { playerId, asteroidId, at: services.clock.now().getTime() },
+  )
+}
+
+/** The scan area as the map body states it. */
+function toMapScanArea(area: ScanArea): MapScanArea {
+  return { x: area.center.x, y: area.center.y, range_units: area.rangeUnits }
+}
+
+/**
+ * Reads the map for a player: the world bounds from the config, the stations and asteroids of the
+ * scope's area, and the reader's scan area, which marks each asteroid `in_scan_range`. It runs one
+ * query per reader (three today) and takes no lock.
  *
  * @param services The database and the game config.
  * @param scope The reader and the area to read.
@@ -242,9 +246,10 @@ export async function getMapSnapshot(
   scope: MapReadScope,
 ): Promise<MapSnapshotResponse> {
   const { worldBounds } = mapRules(services.catalog)
-  const [mapStations, mapAsteroids] = await Promise.all([
+  const [mapStations, asteroidRows, scanArea] = await Promise.all([
     readMapStations(services, scope),
-    readMapAsteroids(services, scope),
+    readMapAsteroidRows(services, scope),
+    readMapScanArea(services, scope),
   ])
 
   return {
@@ -255,6 +260,9 @@ export async function getMapSnapshot(
       max_y: worldBounds.maxY,
     },
     stations: mapStations,
-    asteroids: mapAsteroids,
+    asteroids: asteroidRows.map((row) =>
+      toMapAsteroid(row, services.catalog.asteroidTemplatesById, scanArea),
+    ),
+    scan_area: scanArea === null ? null : toMapScanArea(scanArea),
   }
 }

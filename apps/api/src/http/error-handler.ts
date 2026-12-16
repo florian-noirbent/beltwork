@@ -2,11 +2,11 @@ import { STATUS_CODES } from 'node:http'
 import type { Socket } from 'node:net'
 import {
   API_ERROR_STATUS,
-  INVALID_PAYLOAD_ERROR_CODE,
   type ApiErrorCode,
   type ApiErrorDetail,
   type ApiErrorResponse,
   type ApiErrorStatus,
+  type DetailedErrorCode,
 } from '@beltwork/contracts'
 import {
   errorCodes,
@@ -139,13 +139,13 @@ function sendResponse(request: FastifyRequest, reply: FastifyReply, response: Er
  *
  * @param request Request to answer, for its logger.
  * @param reply Reply to send.
- * @param code Error code. Not `invalid_payload`, whose envelope needs `details`.
+ * @param code Error code. Not one of `DETAILED_ERROR_CODES`, whose envelope needs `details`.
  * @returns The reply, sent.
  */
 export function sendErrorCode(
   request: FastifyRequest,
   reply: FastifyReply,
-  code: Exclude<ApiErrorCode, typeof INVALID_PAYLOAD_ERROR_CODE>,
+  code: Exclude<ApiErrorCode, DetailedErrorCode>,
 ): FastifyReply {
   sendResponse(request, reply, errorResponse(code))
   return reply

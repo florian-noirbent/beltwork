@@ -417,7 +417,7 @@ there, "adds" means it fixes a rule the GDD leaves open, "no" means it is an eng
 | D15 | When a mining outcome is fixed           | (a) At launch: the rig reserves its haul on the asteroid when it leaves. (b) At arrival and completion, as today: one miner per asteroid, and the haul is whatever is left.                                                                                                    | (a). The outcome is then known from the station's own data, so settling late or with the worker stopped gives the same result, and a rig never arrives to find the rock taken. The asteroid's remaining units drop at launch. A recall returns the part not yet mined. The one-miner-per-asteroid rule is replaced by "an asteroid accepts rigs until its unreserved units reach zero".                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | changes (several rigs may work one asteroid; a rival's launch, not arrival, is what a player competes with) | P5-08                                                                                                                                  |
 | D16 | Existing data before release             | (a) Wipe development databases when a change needs it. (b) Backfill every new concept for existing rows.                                                                                                                                                                       | (a) until the first public deployment, then (b). See section 3.8. Choose (b) from the start only if a database with players to keep already exists.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | no                                                                                                          | Recommended default. Recorded in ADR-0004 (`P1-09`).                                                                                   |
 | D17 | Reactor and life support without water   | (a) As configured: constant burn, no output when dry. (b) Burn only in proportion to load. (c) Constant burn, with a baseline output that needs no water.                                                                                                                      | (c). A dry reactor still supplies a configured baseline that covers idle draw, the mining docks and one rig, so a player who was away never returns to a station that cannot recover. Water buys the output above the baseline. Dry life support holds factories at the efficiency floor and stops nothing. The burn rates are retuned in `P4-08`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | changes (section 6.2: the reactor and life support consume water with no stated fallback)                   | Decided. Recorded in ADR-0007 (`P4-01`).                                                                                               |
-| D18 | What the scanner level gives             | (a) Scan range grows with level. (b) As in config: longer discovery list and a higher chance of rare asteroids.                                                                                                                                                                | (a). The belt is a shared map, not a per-player discovery list, so list size and rare chance have nothing to act on. Delete `asteroid_list_size`, `rare_asteroid_chance` and the `scanner_integration` block.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | changes (section 6.2 says "level up: rare asteroid")                                                        | P5-03                                                                                                                                  |
+| D18 | What the scanner level gives             | (a) Scan range grows with level. (b) As in config: longer discovery list and a higher chance of rare asteroids.                                                                                                                                                                | (a). The belt is a shared map, not a per-player discovery list, so list size and rare chance have nothing to act on. Delete `asteroid_list_size`, `rare_asteroid_chance` and the `scanner_integration` block.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | changes (section 6.2 says "level up: rare asteroid")                                                        | Accepted default. Built in `P5-03`.                                                                                                    |
 | D19 | When the price of a trade is fixed       | (a) At commit: the hub's stock moves when the freighter is committed, so it always counts cargo in transit, and the price is final. (b) On arrival at the hub.                                                                                                                 | (a). It follows from the owner's requirement of 2026-12-14 that stock counts cargo in transit and that a transaction is priced consistently, and it is the trading counterpart of D15. The player knows the result before the freighter leaves, and nobody can move the price between commit and arrival. The price shown before commit is an estimate. The commit computes it again under the hub lock and is refused if it is worse than the limit the player accepted.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | adds                                                                                                        | Recorded in ADR-0009 (`P6-01`).                                                                                                        |
 | D20 | Recalling a committed trip               | (a) Not possible: a commit is final and is undone only by the opposite trade. (b) A recall reverses the trade at its fixed price. (c) A recall is priced as a new trade at the current price.                                                                                  | (a). Decided by the owner on 2026-12-14: no recall on trading. A free recall would let a player move a hub's price with cargo that never arrives. A mistake is undone by the opposite trade. Nothing is lost by a final commit: its outcome is the one the player confirmed, and no other player can change it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | adds                                                                                                        | Decided. Recorded in ADR-0009 (`P6-01`).                                                                                               |
 | D21 | Hub stock over time                      | (a) Exponential return to `target_stock` with a half-life per commodity, a closed form of the elapsed time. (b) A constant drift per hour. (c) No drift: only trades move the stock.                                                                                           | (c). Decided by the owner on 2026-12-14: no reversion and no drift, so that volumes are consistent. Hub stock changes only through player trades: every unit in a hub's stock was seeded or sold to it by a player, and every unit a player buys leaves it. A price moves only when somebody trades. It replaces the earlier default (a).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | adds                                                                                                        | Decided. Recorded in ADR-0009 (`P6-01`).                                                                                               |
@@ -2471,6 +2471,35 @@ multiplies its importance.
 - **Files:** `routes/map.routes.ts` (scan logic moves to a use case), domain scanner rules,
   `gameconfig/buildings.json`, `gameconfig/asteroids.json`, `packages/game-config`, contracts,
   `AsteroidPanel.tsx`.
+- **As built:** D18 is closed with option (a). The Scanner and Survey scales the new stat
+  `scan_range_units` (working values 1200 map units at level 1, plus 300 per level), which
+  `asteroids.json` names in the new block `scan_rules.scan_range_stat`; the `scanner_integration`
+  block, its schema, the reference rule `rare-asteroid-profiles-exist` and the scanner stats
+  `asteroid_list_size` and `rare_asteroid_chance` are deleted. The new reference rule
+  `scan-range-grows` checks that an enabled building scales the stat, with a range above 0 at
+  level 1 that never falls with the level. The domain module `scanner/range.ts` holds
+  `scannerRulesFromCatalog` (built once at boot into `ApiGameConfig.scannerRules`),
+  `scanRangeUnits` (the largest range of the built scanners, `null` without one),
+  `stationScanArea`, `isInScanArea` (edge included) and `scanRefusal` (`scanner_required`, then
+  `out_of_range`). The scan is the use case `scanAsteroid` (`application/scan-asteroid.ts`) on the
+  port `AsteroidScans` (adapter `infra/asteroid-scans.ts`; `isOnMap` moved to
+  `infra/map-asteroids.ts`): a station command that settles the station first, so a finished
+  scanner upgrade counts at once, then refuses with `404 asteroid_not_found`,
+  `409 scanner_required` or `409 out_of_range`, or stores the scan dated at the settle instant; a
+  player without a station gets `404 station_not_found`. `launchMiningOperation` refuses with the
+  new code `scan_required` (`409`) when the player has no stored scan of the asteroid, after the
+  rig and existence checks and before the exhaustion and station checks; a stored scan stays
+  valid, however old. `GET /v1/map` gains `scan_area` (`{ x, y, range_units }` or `null`) and
+  `in_scan_range` on every asteroid, from a third reader, `readMapScanArea`, which reads the
+  scanner level of the station's last settle without settling it. The asteroid panel disables the
+  scan without a scan area or out of range and the launch until the asteroid is scanned, says why,
+  and names the three new refusals. The first-hour scenario scans before each launch with the
+  starter station's scanner. Tests: `scanner/range.test.ts`, the `scan_required` cases of
+  `transitions.test.ts`, the `scan-range-grows` tests, `game-config-scanner.test.ts`,
+  `routes/scan.routes.test.ts` (each refusal, the range edge, a finished upgrade, the launch),
+  the contract test of both routes, the starter station test (scan then launch), and
+  `AsteroidPanel.test.tsx` (the disabled states and the refusal messages). Tests that launch a
+  rig record a scan first (`recordScan` of `test/miningFixtures.ts`).
 - **Acceptance:** Route tests for `scanner_required`, `out_of_range`, `scan_required`. Panel tests
   for the disabled states. No scanner config key is left unused. `docs/route.md`,
   `gameconfig/README.md` and GDD updated.
@@ -2485,6 +2514,14 @@ multiplies its importance.
   `P0-11` calls the same function.
 - **Files:** `packages/domain/src/world/asteroid-generation.ts`, `scripts/generateAsteroids.ts`,
   `scripts/worldBootstrap.ts`, new handler, `gameconfig/map.json` (`spawn_once` removed).
+- **Open from `P5-03`:** A launch needs a scan and a scan needs the asteroid within the scanner's
+  range (D18), but neither the station placement nor the belt guarantees an asteroid within the
+  level 1 range of a station (1200 map units today). The average is about 9, so an empty disk is
+  rare away from the edge of the world and more likely in a corner, and it becomes more likely
+  as the asteroids near a station deplete. This item decides, with the owner, whether the
+  replenishment keeps at least one asteroid that is not depleted within the level 1 scan range
+  of every station, or whether the station placement (`packages/domain/src/map/spawn-rules.ts`)
+  requires one, or whether a player in that case is expected to upgrade the scanner.
 - **Acceptance:** Tests: same seed gives the same asteroids; the handler is idempotent; spacing
   rules from `map.json` hold. `gameconfig/README.md` updated.
 - **Depends on:** P1-04, P1-02, P5-08. **Lane:** C.
@@ -2496,6 +2533,10 @@ multiplies its importance.
   is disabled.
 - **Files:** `MiningDocksPanel.tsx`, `AsteroidPanel.tsx`, `MiningOperationCard.tsx`, a web import of
   the domain duration and allocation functions.
+- **Open from `P5-03`:** The map canvas does not draw the scan range: the asteroid panel alone
+  says that an asteroid is out of range, after the player selects it. This item draws the
+  `scan_area` of `GET /v1/map` around the player's station (a renderer in
+  `apps/web/src/pages/map/render/`) and tells the asteroids in range from the others.
 - **Acceptance:** Component tests. The preview equals the server result for the same inputs (shared
   domain function).
 - **Depends on:** P5-02, P5-03, P4-06. **Lane:** D.
@@ -3783,9 +3824,9 @@ owner confirmed (D32, point 4).
   mining rig. A completed trip stays in the state until it is saved, and is not
   loaded again. `DrizzleStationRepository` takes the `Ledger` port in its constructor
   (`createStationPorts` builds both), reads the balances through it (zero for a player without
-  accounts), and posts one `transit_release` transaction per arrived trip. Its save refuses a trip
-  that it did not load, so `P6-05` extends it to insert its trip rows (or writes them after the
-  save) and posts the commit's own transaction. The event types `station.trade.trip.arrived.v1`
+  accounts), and posts one `transit_release` transaction per arrived trip. Its save refused a trip
+  that it did not load, so `P6-05` extended it to insert the trip rows of a commit and post the
+  commit's own transaction. The event types `station.trade.trip.arrived.v1`
   and `station.trade.trip.returned.v1` joined `JOURNAL_EVENT_TYPES` in the contracts and the
   journal page's filters, since the journal registry of `P3-07` did not exist yet; `P3-07` moved
   them into it with the other types. Tests insert trips with
@@ -3835,6 +3876,29 @@ owner confirmed (D32, point 4).
   player who stays offline has the proceeds and the goods at the fixed times.
   Committed trips and their traded units are counted in the metrics of `P8-05` (trade
   throughput), with a test. `docs/route.md` and `docs/architecture.md` (section 4.14) updated.
+- **As built:** the station side of the commit is the domain command `commitTradeTrip`
+  (`station/commands/trade-trip.ts`), so the trip is part of the station aggregate when the settle
+  saves it and the wake row moves to its arrival. It checks, in this order, the Trade Dock, a free
+  freighter, the cargo of each leg (the units sold out, the units bought home), the goods sold,
+  and the storage for the goods bought (the inventory left after the sale plus the goods every
+  trip still away brings home), then, after the price, the funds. The station repository's save
+  inserts a trip that the state adds, when it is `outbound` and launched at the settle instant,
+  and posts its commit transaction (`tradeTripCommitMovements`, moved from the test fixtures to
+  `infra/trade-trip-rows.ts`) after the releases; the hub stock, the `hub_trades` rows and the
+  journal entry are written after the save, still under the hub lock. Beyond the listed errors,
+  the routes answer `404 hub_not_found` for a hub the config does not list, the commit also for
+  a listed hub that the bootstrap has not created (the quote, which reads no hub row, finds no
+  commodity there and answers `409 commodity_not_traded`), and the commit
+  `404 wallet_not_found` for a player created before the ledger. The
+  quote also answers `409 trade_dock_required`, since the commission rate depends on the dock.
+  `hub_stock_limit` and `price_moved` carry `details` with the path of each line
+  (`DETAILED_ERROR_CODES`, `apiErrorWithDetailsSchema`): the largest quantity of each refused
+  line, and the fresh price of every line with `moved` on those worse than their limit. A commit
+  writes the journal event `station.trade.trip.committed.v1` (`Trade launch`). `GET
+/v1/trade/trips` settles the station and lists the active trips and the 20 most recent
+  completed ones, newest launch first, with the index of migration `0020_trade_trips_station_launched`.
+  The metrics are `beltwork_trade_trips_committed_total` (by hub) and `beltwork_trade_units_total`
+  (by hub and side), counted once a commit has committed, never for a replayed key.
 - **Depends on:** P6-13, P6-07, P1-10, P4-02 (the storage check of `storage_full`). **Lane:** E.
 
 ### P6-08 Price history
@@ -3871,7 +3935,28 @@ owner confirmed (D32, point 4).
   of sinks to faucets of the owner's answer of 2026-12-15 (section 4); the first values leave it
   out, and `P7-12` decides whether to set it. This item closes D27, D29, D30 and D31 as far as they
   are config.
-- **Files:** `gameconfig/contracts.json`, `packages/game-config`, `gameconfig/README.md`.
+- **As built:** the schema is `packages/game-config/src/schemas/contracts.ts`, and the file is
+  registered as `contracts` in the config registry, so the catalog types it and
+  `npm run config:validate` counts its templates. The issuing hubs are the list `issuers`, each
+  with `hub_id` and `templates`. Mars is the Ares Freight Depot (`ares_depot`), which requests
+  `station_parts`, and the Moon is the Tranquility Relay (`tranquility_relay`), which requests
+  `rig_kits`. `cycler.seed` is `aldrin-cycler-1`. A mid-level assembler is read as level 5 of 10
+  (a speed of 1.4641) at an efficiency factor of 1 with its inputs always at hand, which makes
+  9,838 `station_parts` or 11,806 `rig_kits` in a week, so `base_budget_credits` is 29,500,000 and
+  28,300,000 credits: 57,800,000 per daily active player and week in all. That is a ceiling of what
+  such a station makes, and `P7-12` revisits it. The functions are `templatePriceRange`,
+  `cyclerPathExtremes` (shortest and longest path, lowest and highest speed),
+  `minUnitsInTargetBand` and `weeklyBudgetPerDailyActivePlayer`, with the constant
+  `CONTRACT_WEEK_MS`. The checks that need one file are in the schema; those that need another
+  file are six reference rules: `contract-issuers-exist`, `contract-resources-exist`,
+  `contract-seed-prices-in-range` (which also reports a price range that holds no whole number of
+  credits, since the domain's `contractPriceRange` throws on one), `contract-budgets-fill-target-band`,
+  `contract-gate-is-trade-dock-level` and `freighter-outruns-cycler`. The config package may not
+  import the domain, so `apps/api/src/game-config-contracts.test.ts` checks that its price range,
+  its path extremes and its week agree with the domain, and that the real freighter meets the
+  fastest cycler from a corner. No code reads the file yet; `P6-16` does.
+- **Files:** `gameconfig/contracts.json`, `packages/game-config`, `gameconfig/README.md`,
+  `apps/api/src/game-config-contracts.test.ts`.
 - **Acceptance:** Schema and cross-reference tests: every `hub_id` exists in `hubs.json` and appears
   once; every `resource_id` exists and carries the tag `advanced_component`; a hub lists a resource
   at most once; all numbers are whole and, but for the margin, positive;
@@ -3887,8 +3972,9 @@ owner confirmed (D32, point 4).
   `min_trade_dock_level` is a level the Trade Dock has; `0 <= cycler.edge_margin_permille < 500`;
   `cycler.seed` is not empty; `sink_faucet_target` may be absent, and when present its
   `min_permille` is at most its `max_permille`. A test checks the freighter against the cycler: the
-  freighter speed of every Trade Dock level is greater than the highest speed a cycler can have on
-  the configured map, so that a meeting always exists (point 6). A test computes the budget of one week per daily active
+  freighter speed of the Trade Dock (one value for every level, `operational_rules.freighter`) is
+  greater than the highest speed a cycler can have on the configured map, so that a meeting always
+  exists (point 6). A test computes the budget of one week per daily active
   player from the config (the sum of `base_budget_credits`) and the README states it. The README
   documents the file, the controller and the cycler.
 - **Depends on:** P6-10b, P6-07. **Lane:** C.
@@ -4336,6 +4422,15 @@ the harness also reports how fast the money supply grows.
   `P6-12` applies: no stock is reset by hand. Values set earlier by `P2-07`, `P4-03`, `P4-08` and
   `P6-07` are working values and may be replaced; their scenario tests are updated in this item's
   PR. Values added later by `P7-07` (purchase caps) are tuned in `P8-08`.
+- **Input from `P6-14`:** the first `base_budget_credits` follow the formula of `P6-14` (one
+  level 5 assembler running the whole week for each template), and the review of `P6-14` found the
+  result large next to the rest of the economy. The two contracts can pay 57,800,000 credits per
+  daily active player and week, 5,780 times the `starting_credits` of 10,000. Each seed demand
+  (9,833 `station_parts`, 11,791 `rig_kits`) is about 20 times the `target_stock` of 500 that a
+  hub holds of that resource, and the two together need two assemblers per player that never stop.
+  The budget does not shrink when a contract is not filled: the reward rises to `p_max`, the
+  demand falls to half the seed demand at most, and there it stays (ADR-0011, section 5). This item
+  decides the budgets together with the recipes, the cycle times and the hub prices.
 - **Files:** `gameconfig/*.json`, `gameconfig/README.md`, scenario tests under
   `packages/domain/test/scenarios/`.
 - **Acceptance:** `npm run config:validate` and every scenario pass. The README states, for each
@@ -4606,7 +4701,7 @@ this a finished portfolio piece.
   `migrations_pending`, `check_failed`). The settle duration, the money supply, the faucet and
   sink totals and the trade throughput were not measured then: `P1-07b`, `P6-02` and `P6-05` add
   them, since the code they measure did not exist. `P6-02` has added the money supply and the
-  credits per entry kind. A review finding is fixed with it: a database
+  credits per entry kind, and `P6-05` the trade throughput. A review finding is fixed with it: a database
   connection lost outside a query (a PostgreSQL restart) crashed the API and the worker, and
   `handlePoolErrors` (`db/client.ts`) now logs it and lets the pool reconnect. The metrics are
   listed in `docs/architecture.md`, section 4.14.

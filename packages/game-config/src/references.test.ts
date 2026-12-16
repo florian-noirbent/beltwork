@@ -15,7 +15,14 @@ import {
   buildingPrerequisitesExist,
   buildingResourcesExist,
   checkReferences,
+  CONTRACT_RESOURCE_TAG,
+  contractBudgetsFillTargetBand,
+  contractGateIsTradeDockLevel,
+  contractIssuersExist,
+  contractResourcesExist,
+  contractSeedPricesInRange,
   factoryLevelsWithinGate,
+  freighterOutrunsCycler,
   generatorsConsumeAboveBaseline,
   largestEssentialDemandWatts,
   largestFactoryLevelGate,
@@ -24,8 +31,8 @@ import {
   hubDistanceLeavesRoom,
   hubPositionsInsideWorld,
   MAX_HUB_EXCLUSION_SHARE,
-  rareAsteroidProfilesExist,
   REFERENCE_RULES,
+  scanRangeGrows,
   startupBuildingPrerequisitesMet,
   startupBuildingsExist,
   startupResourcesExist,
@@ -274,24 +281,12 @@ describe(blueprintResourcesExist.name, () => {
   })
 })
 
-describe(rareAsteroidProfilesExist.name, () => {
-  it('reports a rare profile that names no template', () => {
-    expect(
-      issuesAfter(rareAsteroidProfilesExist, (config) =>
-        setAt(config, ['asteroids', 'scanner_integration', 'rare_profile_ids', 1], 'icy_rar'),
-      ),
-    ).toEqual([
-      'asteroids.json at scanner_integration.rare_profile_ids[1]: unknown asteroid template "icy_rar" (not defined in asteroids.json; known: carbonaceous, common_chondrite, conductor_veined, icy_rare, metal_rich)',
-    ])
-  })
-})
-
 describe(statReferencesExist.name, () => {
   it('reports each stat name that no building scales', () => {
     const issues = issuesAfter(statReferencesExist, (config) => {
       setAt(config, ['asteroids', 'mining_rules', 'rig_slot_stat'], 'max_rigs')
       setAt(config, ['asteroids', 'mining_rules', 'mining_rate_stat'], 'mining_rate')
-      setAt(config, ['asteroids', 'scanner_integration', 'rare_chance_stat'], 'rare_chance')
+      setAt(config, ['asteroids', 'scan_rules', 'scan_range_stat'], 'scan_range')
       setAt(config, ['blueprints', 'global_rules', 'speed_scaling_stat'], 'speed')
       setAt(config, ['blueprints', 'global_rules', 'efficiency_scaling_stat'], 'efficiency')
       setAt(config, ['buildings', 'station_constraints', 'storage_capacity_stat'], 'capacity')
@@ -306,7 +301,9 @@ describe(statReferencesExist.name, () => {
     expect(issues[1]).toMatch(
       /^asteroids\.json at mining_rules\.mining_rate_stat: unknown building level_scaling stat "mining_rate"/,
     )
-    expect(issues[2]).toMatch(/^asteroids\.json at scanner_integration\.rare_chance_stat: /)
+    expect(issues[2]).toMatch(
+      /^asteroids\.json at scan_rules\.scan_range_stat: unknown building level_scaling stat "scan_range"/,
+    )
     expect(issues[3]).toMatch(/^blueprints\.json at global_rules\.speed_scaling_stat: /)
     expect(issues[4]).toMatch(/^blueprints\.json at global_rules\.efficiency_scaling_stat: /)
     expect(issues[5]).toMatch(
@@ -714,6 +711,76 @@ describe(tradeDockScalesItsStats.name, () => {
   })
 })
 
+describe(scanRangeGrows.name, () => {
+  /** Path of the scanner's `level_scaling` entry of the scan range. */
+  const rangeScaling = (config: GameConfig): PropertyKey[] => [
+    'buildings',
+    'buildings',
+    config.buildings.buildings.findIndex((building) => building.id === 'scanner_survey'),
+    'level_scaling',
+    0,
+  ]
+
+  it('reports a range that is not above 0 at level 1', () => {
+    expect(
+      issuesAfter(scanRangeGrows, (config) => setAt(config, [...rangeScaling(config), 'base'], 0)),
+    ).toEqual([
+      'buildings.json at buildings[3].level_scaling: "scan_range_units" is 0 at level 1, so the scanner would scan nothing',
+    ])
+  })
+
+  it('reports a range that falls with the level, in the additive and the multiplicative form', () => {
+    expect(
+      issuesAfter(scanRangeGrows, (config) =>
+        setAt(config, [...rangeScaling(config), 'per_level_add'], -10),
+      ),
+    ).toEqual([
+      'buildings.json at buildings[3].level_scaling: "scan_range_units" falls with the level, and an upgrade must never shrink the scan range',
+    ])
+    expect(
+      issuesAfter(scanRangeGrows, (config) =>
+        setAt(config, rangeScaling(config), {
+          stat: 'scan_range_units',
+          base: 1200,
+          per_level_multiplier: 0.9,
+        }),
+      ),
+    ).toHaveLength(1)
+  })
+
+  it('accepts a stepped range, which always grows', () => {
+    expect(
+      issuesAfter(scanRangeGrows, (config) =>
+        setAt(config, rangeScaling(config), {
+          stat: 'scan_range_units',
+          base: 1000,
+          per_level_add_every_n_levels: 2,
+          add_value: 500,
+        }),
+      ),
+    ).toEqual([])
+  })
+
+  it('reports a scan range stat that only disabled buildings scale', () => {
+    expect(
+      issuesAfter(scanRangeGrows, (config) => {
+        const path = rangeScaling(config).slice(0, 3)
+        setAt(config, [...path, 'enabled'], false)
+      }),
+    ).toEqual([
+      'asteroids.json at scan_rules.scan_range_stat: no enabled building scales "scan_range_units", so no station could scan an asteroid or launch a rig',
+    ])
+  })
+
+  it('leaves a stat that no building scales to stat-references-exist', () => {
+    expect(
+      issuesAfter(scanRangeGrows, (config) =>
+        setAt(config, ['asteroids', 'scan_rules', 'scan_range_stat'], 'scan_range'),
+      ),
+    ).toEqual([])
+  })
+})
+
 describe(hubCommodityResourcesExist.name, () => {
   it('reports a commodity that is not a resource', () => {
     expect(
@@ -919,5 +986,242 @@ describe(assetIdsUnique.name, () => {
         setAt(config, ['resources', 'resources', 1, 'icon'], 'res_water'),
       ),
     ).toEqual([])
+  })
+})
+
+describe(contractIssuersExist.name, () => {
+  it('reports an issuing hub that hubs.json does not define', () => {
+    expect(
+      issuesAfter(contractIssuersExist, (config) =>
+        setAt(config, ['contracts', 'issuers', 1, 'hub_id'], 'phobos_yard'),
+      ),
+    ).toEqual([
+      'contracts.json at issuers[1].hub_id: unknown hub "phobos_yard" (not defined in hubs.json; known: ares_depot, tranquility_relay)',
+    ])
+  })
+})
+
+/** Path of the first template of the issuer at `issuerIndex` in the config, plus `rest`. */
+const templatePath = (issuerIndex: number, ...rest: PropertyKey[]): PropertyKey[] => [
+  'contracts',
+  'issuers',
+  issuerIndex,
+  'templates',
+  0,
+  ...rest,
+]
+
+describe(contractResourcesExist.name, () => {
+  it('requests advanced components only', () => {
+    expect(CONTRACT_RESOURCE_TAG).toBe('advanced_component')
+  })
+
+  it('reports a template resource that is not defined', () => {
+    expect(
+      issuesAfter(contractResourcesExist, (config) =>
+        setAt(config, templatePath(0, 'resource_id'), 'warp_cores'),
+      ),
+    ).toEqual([
+      `contracts.json at issuers[0].templates[0].resource_id: unknown resource "warp_cores" (not defined in resources.json; known: ${KNOWN_RESOURCES})`,
+    ])
+  })
+
+  it('reports a resource without the advanced_component tag', () => {
+    expect(
+      issuesAfter(contractResourcesExist, (config) =>
+        setAt(config, templatePath(1, 'resource_id'), 'metal_plates'),
+      ),
+    ).toEqual([
+      'contracts.json at issuers[1].templates[0].resource_id: "metal_plates" has no tag advanced_component in resources.json, and contracts request advanced components only',
+    ])
+  })
+
+  it('accepts any resource that carries the tag, whether the hub trades it or not', () => {
+    expect(
+      issuesAfter(contractResourcesExist, (config) => {
+        setAt(config, ['resources', 'resources', 4, 'tags'], ['component', 'advanced_component'])
+        setAt(config, templatePath(1, 'resource_id'), 'metal_plates')
+      }),
+    ).toEqual([])
+  })
+})
+
+describe(contractSeedPricesInRange.name, () => {
+  it('accepts a seed at either end of the price range', () => {
+    for (const seed of [1_500, 6_000]) {
+      expect(
+        issuesAfter(contractSeedPricesInRange, (config) =>
+          setAt(config, templatePath(0, 'seed_price_credits'), seed),
+        ),
+      ).toEqual([])
+    }
+  })
+
+  it('reports a seed just outside the price range', () => {
+    expect(
+      issuesAfter(contractSeedPricesInRange, (config) => {
+        setAt(config, templatePath(0, 'seed_price_credits'), 1_499)
+        setAt(config, templatePath(1, 'seed_price_credits'), 4_801)
+      }),
+    ).toEqual([
+      'contracts.json at issuers[0].templates[0].seed_price_credits: 1499 is outside the price range of "station_parts", 1500 to 6000 credits (reference value 3000)',
+      'contracts.json at issuers[1].templates[0].seed_price_credits: 4801 is outside the price range of "rig_kits", 1200 to 4800 credits (reference value 2400)',
+    ])
+  })
+
+  it('reads the range from the price bounds of contracts.json', () => {
+    expect(
+      issuesAfter(contractSeedPricesInRange, (config) =>
+        setAt(config, ['contracts', 'max_price_permille'], 1_200),
+      ),
+    ).toEqual([])
+    expect(
+      issuesAfter(contractSeedPricesInRange, (config) =>
+        setAt(config, ['contracts', 'min_price_permille'], 1_001),
+      ),
+    ).toEqual([
+      'contracts.json at issuers[0].templates[0].seed_price_credits: 3000 is outside the price range of "station_parts", 3003 to 6000 credits (reference value 3000)',
+      'contracts.json at issuers[1].templates[0].seed_price_credits: 2400 is outside the price range of "rig_kits", 2403 to 4800 credits (reference value 2400)',
+    ])
+  })
+
+  it('reports a price range that holds no whole number of credits', () => {
+    expect(
+      issuesAfter(contractSeedPricesInRange, (config) => {
+        setAt(config, ['contracts', 'min_price_permille'], 1)
+        setAt(config, ['contracts', 'max_price_permille'], 1)
+        setAt(config, ['resources', 'resources', 8, 'base_value_credits'], 2_500)
+      }),
+    ).toEqual([
+      // 3,000 credits: from ceil(3) to floor(3), so 3 credits is the whole range and 3,000 is out.
+      'contracts.json at issuers[0].templates[0].seed_price_credits: 3000 is outside the price range of "station_parts", 3 to 3 credits (reference value 3000)',
+      'contracts.json at issuers[1].templates[0].resource_id: the price range of "rig_kits" holds no whole number of credits (reference value 2500, from 3 to 2)',
+    ])
+  })
+
+  it('leaves an unknown resource to contract-resources-exist', () => {
+    expect(
+      issuesAfter(contractSeedPricesInRange, (config) =>
+        setAt(config, templatePath(0, 'resource_id'), 'warp_cores'),
+      ),
+    ).toEqual([])
+  })
+})
+
+describe(contractBudgetsFillTargetBand.name, () => {
+  it('accepts a budget that buys exactly 7 units at the highest price with the first values', () => {
+    // station_parts: p_max = 6,000 credits, ceil(1000 / 150) = 7 units.
+    expect(
+      issuesAfter(contractBudgetsFillTargetBand, (config) =>
+        setAt(config, templatePath(0, 'base_budget_credits'), 42_000),
+      ),
+    ).toEqual([])
+  })
+
+  it('reports a budget one credit short', () => {
+    expect(
+      issuesAfter(contractBudgetsFillTargetBand, (config) =>
+        setAt(config, templatePath(0, 'base_budget_credits'), 41_999),
+      ),
+    ).toEqual([
+      'contracts.json at issuers[0].templates[0].base_budget_credits: the smallest budget, 41999 credits (base_budget_credits times min_daily_active_players 1), buys fewer than 7 units at the highest price of "station_parts", 6000 credits: it needs at least 42000',
+    ])
+  })
+
+  it('counts the floor of daily active players', () => {
+    expect(
+      issuesAfter(contractBudgetsFillTargetBand, (config) => {
+        setAt(config, templatePath(1, 'base_budget_credits'), 16_800)
+        setAt(config, ['contracts', 'min_daily_active_players'], 2)
+      }),
+    ).toEqual([])
+  })
+
+  it('asks for more units when the target band narrows', () => {
+    // A target of 900 needs 10 units: 10 * 4,800 credits for rig_kits.
+    expect(
+      issuesAfter(contractBudgetsFillTargetBand, (config) => {
+        setAt(config, templatePath(1, 'base_budget_credits'), 47_999)
+        setAt(config, ['contracts', 'target_fill_permille'], 900)
+      }),
+    ).toEqual([
+      'contracts.json at issuers[1].templates[0].base_budget_credits: the smallest budget, 47999 credits (base_budget_credits times min_daily_active_players 1), buys fewer than 10 units at the highest price of "rig_kits", 4800 credits: it needs at least 48000',
+    ])
+  })
+})
+
+describe(contractGateIsTradeDockLevel.name, () => {
+  it('accepts the max_level of the Trade Dock', () => {
+    expect(
+      issuesAfter(contractGateIsTradeDockLevel, (config) =>
+        setAt(config, ['contracts', 'min_trade_dock_level'], 10),
+      ),
+    ).toEqual([])
+  })
+
+  it('reports a level above it', () => {
+    expect(
+      issuesAfter(contractGateIsTradeDockLevel, (config) =>
+        setAt(config, ['contracts', 'min_trade_dock_level'], 11),
+      ),
+    ).toEqual([
+      'contracts.json at min_trade_dock_level: 11 is above the max_level 10 of the Trade Dock "trade_dock", so no station could deliver',
+    ])
+  })
+
+  it('leaves a config without a Trade Dock to trade-dock-defined', () => {
+    expect(
+      issuesAfter(contractGateIsTradeDockLevel, (config) => {
+        deleteAt(config, ['buildings', 'buildings', 8, 'operational_rules'])
+        setAt(config, ['contracts', 'min_trade_dock_level'], 11)
+      }),
+    ).toEqual([])
+  })
+})
+
+describe(freighterOutrunsCycler.name, () => {
+  const freighterSpeed = [
+    'buildings',
+    'buildings',
+    8,
+    'operational_rules',
+    'freighter',
+    'move_speed_units_per_min',
+  ]
+
+  it('accepts a freighter just faster than the fastest cycler', () => {
+    // The fastest cycler of the first map flies about 12,806.25 units in 10,080 minutes.
+    expect(
+      issuesAfter(freighterOutrunsCycler, (config) => setAt(config, freighterSpeed, 1.271)),
+    ).toEqual([])
+  })
+
+  it('reports a freighter that is not faster', () => {
+    expect(
+      issuesAfter(freighterOutrunsCycler, (config) => setAt(config, freighterSpeed, 1.27)),
+    ).toEqual([
+      'buildings.json at buildings[8].operational_rules.freighter.move_speed_units_per_min: 1.27 units per minute is not faster than the fastest cycler, 1.2705 units per minute on the map of map.json, so a freighter could never meet it',
+    ])
+  })
+
+  it('reads the map and the edge margin', () => {
+    expect(
+      issuesAfter(freighterOutrunsCycler, (config) => {
+        // Without margins, a map 2,000,000 units wide: the diagonal takes about 281 units per minute.
+        setAt(config, ['map', 'world_bounds', 'max_x'], 2_000_000)
+        setAt(config, ['map', 'world_bounds', 'max_y'], 2_000_000)
+        setAt(config, ['contracts', 'cycler', 'edge_margin_permille'], 0)
+      }),
+    ).toEqual([])
+    expect(
+      issuesAfter(freighterOutrunsCycler, (config) => {
+        // 2,200,000 units wide: about 309 units per minute, faster than the freighter's 300.
+        setAt(config, ['map', 'world_bounds', 'max_x'], 2_200_000)
+        setAt(config, ['map', 'world_bounds', 'max_y'], 2_200_000)
+        setAt(config, ['contracts', 'cycler', 'edge_margin_permille'], 0)
+      }),
+    ).toEqual([
+      'buildings.json at buildings[8].operational_rules.freighter.move_speed_units_per_min: 300 units per minute is not faster than the fastest cycler, 308.6577 units per minute on the map of map.json, so a freighter could never meet it',
+    ])
   })
 })

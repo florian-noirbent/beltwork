@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { db } from '../db/client.js'
 import { asteroid, miningOperations, scannedAsteroids } from '../db/schema.js'
+import { recordScan } from '../test/miningFixtures.js'
 import { createTestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { testGameConfig } from '../test/testGameConfig.js'
@@ -51,6 +52,7 @@ describe('mining command times', () => {
           isDepleted: false,
         })
         .returning({ id: asteroid.id })
+      await recordScan(station.id, targetAsteroid.id)
 
       clock.advance(1_000)
       const launchedAt = clock.now()

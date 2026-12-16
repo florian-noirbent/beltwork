@@ -6,6 +6,7 @@ import { buildStationContextValue } from '../../../test/fixtures/stationContext'
 import { ApiRequestError } from '../../../api/errors'
 import { AsteroidPanel } from './AsteroidPanel'
 import { CatalogTestProvider } from '../../../test/fixtures/CatalogTestProvider'
+import type { MapAsteroid } from '../../../types/app'
 
 const scanAsteroidMock = vi.fn<(asteroidId: string) => Promise<void>>(async () => {})
 
@@ -25,7 +26,7 @@ describe('AsteroidPanel', () => {
       <StationContext.Provider value={state}>
         <CatalogTestProvider>
           <AsteroidPanel
-            asteroid={{ id: 'ast-1', x: 10, y: 20, isScanned: false }}
+            asteroid={{ id: 'ast-1', x: 10, y: 20, isScanned: false, inScanRange: true }}
             context={{ onClose: vi.fn() }}
           />
         </CatalogTestProvider>
@@ -47,7 +48,7 @@ describe('AsteroidPanel', () => {
       <StationContext.Provider value={state}>
         <CatalogTestProvider>
           <AsteroidPanel
-            asteroid={{ id: 'ast-2', x: 10, y: 20, isScanned: false }}
+            asteroid={{ id: 'ast-2', x: 10, y: 20, isScanned: false, inScanRange: true }}
             context={{ onClose: vi.fn() }}
           />
         </CatalogTestProvider>
@@ -67,7 +68,7 @@ describe('AsteroidPanel', () => {
       <StationContext.Provider value={state}>
         <CatalogTestProvider>
           <AsteroidPanel
-            asteroid={{ id: 'ast-3', x: 10, y: 20, isScanned: false }}
+            asteroid={{ id: 'ast-3', x: 10, y: 20, isScanned: true, inScanRange: true }}
             context={{ onClose: vi.fn() }}
           />
         </CatalogTestProvider>
@@ -90,7 +91,7 @@ describe('AsteroidPanel', () => {
       <StationContext.Provider value={state}>
         <CatalogTestProvider>
           <AsteroidPanel
-            asteroid={{ id: 'ast-7', x: 10, y: 20, isScanned: false }}
+            asteroid={{ id: 'ast-7', x: 10, y: 20, isScanned: true, inScanRange: true }}
             context={{ onClose: vi.fn() }}
           />
         </CatalogTestProvider>
@@ -114,7 +115,7 @@ describe('AsteroidPanel', () => {
       <StationContext.Provider value={state}>
         <CatalogTestProvider>
           <AsteroidPanel
-            asteroid={{ id: 'ast-8', x: 10, y: 20, isScanned: false }}
+            asteroid={{ id: 'ast-8', x: 10, y: 20, isScanned: true, inScanRange: true }}
             context={{ onClose: vi.fn() }}
           />
         </CatalogTestProvider>
@@ -140,7 +141,7 @@ describe('AsteroidPanel', () => {
       <StationContext.Provider value={state}>
         <CatalogTestProvider>
           <AsteroidPanel
-            asteroid={{ id: 'ast-8', x: 10, y: 20, isScanned: false }}
+            asteroid={{ id: 'ast-8', x: 10, y: 20, isScanned: true, inScanRange: true }}
             context={{ onClose: vi.fn() }}
           />
         </CatalogTestProvider>
@@ -192,7 +193,14 @@ describe('AsteroidPanel', () => {
       <StationContext.Provider value={state}>
         <CatalogTestProvider>
           <AsteroidPanel
-            asteroid={{ id: 'ast-5', x: 10, y: 20, isScanned: true, name: 'Target' }}
+            asteroid={{
+              id: 'ast-5',
+              x: 10,
+              y: 20,
+              isScanned: true,
+              inScanRange: true,
+              name: 'Target',
+            }}
             context={{ onClose: vi.fn() }}
           />
         </CatalogTestProvider>
@@ -211,7 +219,14 @@ describe('AsteroidPanel', () => {
       <StationContext.Provider value={state}>
         <CatalogTestProvider>
           <AsteroidPanel
-            asteroid={{ id: 'ast-9', x: 10, y: 20, isScanned: true, name: 'Quiet Rock' }}
+            asteroid={{
+              id: 'ast-9',
+              x: 10,
+              y: 20,
+              isScanned: true,
+              inScanRange: true,
+              name: 'Quiet Rock',
+            }}
             context={{ onClose: vi.fn() }}
           />
         </CatalogTestProvider>
@@ -219,6 +234,100 @@ describe('AsteroidPanel', () => {
     )
 
     expect(screen.getByText('No active mining operation on this asteroid.')).toBeInTheDocument()
+  })
+
+  describe('scanner rules', () => {
+    function renderPanel(asteroid: MapAsteroid, state = buildState()) {
+      render(
+        <StationContext.Provider value={state}>
+          <CatalogTestProvider>
+            <AsteroidPanel asteroid={asteroid} context={{ onClose: vi.fn() }} />
+          </CatalogTestProvider>
+        </StationContext.Provider>,
+      )
+      return state
+    }
+
+    it('disables the scan without a built scanner and says to build one', () => {
+      const state = buildState()
+      state.mapSnapshot = { ...state.mapSnapshot, scanArea: null }
+      renderPanel({ id: 'ast-s1', x: 10, y: 20, isScanned: false, inScanRange: false }, state)
+
+      expect(screen.getByRole('button', { name: 'Scan' })).toBeDisabled()
+      expect(
+        screen.getByText('No built scanner. Build the Scanner and Survey to scan asteroids.'),
+      ).toBeInTheDocument()
+    })
+
+    it('disables the scan of an asteroid out of range and says to upgrade the scanner', () => {
+      renderPanel({ id: 'ast-s2', x: 9000, y: 9000, isScanned: false, inScanRange: false })
+
+      expect(screen.getByRole('button', { name: 'Scan' })).toBeDisabled()
+      expect(
+        screen.getByText(
+          'This asteroid is beyond your scanner range. Upgrade the scanner to reach it.',
+        ),
+      ).toBeInTheDocument()
+    })
+
+    it('enables the scan of an asteroid in range, scanned or not', () => {
+      renderPanel({ id: 'ast-s3', x: 10, y: 20, isScanned: true, inScanRange: true })
+
+      expect(screen.getByRole('button', { name: 'Scan' })).toBeEnabled()
+      expect(screen.queryByText(/scanner range|No built scanner/)).not.toBeInTheDocument()
+    })
+
+    it('disables the launch at an asteroid the player has not scanned', () => {
+      const state = renderPanel({ id: 'ast-s4', x: 10, y: 20, isScanned: false, inScanRange: true })
+
+      const deploy = screen.getByRole('button', { name: 'Scan required' })
+      expect(deploy).toBeDisabled()
+      fireEvent.click(deploy)
+      expect(state.deployMiningRigToAsteroid).not.toHaveBeenCalled()
+      expect(
+        screen.getByText('Scan this asteroid before you send a rig to it.'),
+      ).toBeInTheDocument()
+    })
+
+    it('keeps the launch disabled for want of a rig whether scanned or not', () => {
+      const state = buildState()
+      state.activeMiningOperations = []
+      state.miningRigCapacity = 0
+      renderPanel({ id: 'ast-s5', x: 10, y: 20, isScanned: false, inScanRange: true }, state)
+
+      expect(screen.getByRole('button', { name: 'No rig available' })).toBeDisabled()
+    })
+
+    it.each([
+      ['scanner_required', 'No built scanner. Build the Scanner and Survey to scan asteroids.'],
+      [
+        'out_of_range',
+        'This asteroid is beyond your scanner range. Upgrade the scanner to reach it.',
+      ],
+    ] as const)('names the cause when the API refuses a scan with %s', async (code, message) => {
+      scanAsteroidMock.mockRejectedValueOnce(
+        new ApiRequestError(apiRoutes.map.scanAsteroid, 409, code),
+      )
+      renderPanel({ id: 'ast-s6', x: 10, y: 20, isScanned: false, inScanRange: true })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Scan' }))
+
+      expect(await screen.findByText(message, { selector: '.text-amber-200' })).toBeInTheDocument()
+    })
+
+    it('names the cause when the API refuses a launch with scan_required', async () => {
+      const state = buildState()
+      vi.mocked(state.deployMiningRigToAsteroid).mockRejectedValueOnce(
+        new ApiRequestError(apiRoutes.mining.startOperation, 409, 'scan_required'),
+      )
+      renderPanel({ id: 'ast-s7', x: 10, y: 20, isScanned: true, inScanRange: true }, state)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Deploy mining rig' }))
+
+      expect(
+        await screen.findByText('Scan this asteroid before you send a rig to it.'),
+      ).toBeInTheDocument()
+    })
   })
 
   describe('mining rate', () => {
@@ -232,6 +341,7 @@ describe('AsteroidPanel', () => {
                 x: 10,
                 y: 20,
                 isScanned: true,
+                inScanRange: true,
                 name: 'Rich',
                 yieldMultiplier,
               }}

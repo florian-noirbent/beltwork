@@ -249,6 +249,8 @@ export type MapAsteroid = {
   x: number
   y: number
   isScanned: boolean
+  /** Whether the asteroid lies within the player's scan area (`MapSnapshot.scanArea`). */
+  inScanRange: boolean
   name?: string
   yieldMultiplier?: number
   composition?: Record<string, number>
@@ -270,10 +272,22 @@ export type MapWorldBounds = {
  */
 export type MapArea = MapWorldBounds
 
+/**
+ * Where the player's station can scan (decision D18): the disk of radius `rangeUnits` around the
+ * station at (`x`, `y`), its edge included.
+ */
+export type MapScanArea = {
+  x: number
+  y: number
+  rangeUnits: number
+}
+
 export type MapSnapshot = {
   worldBounds: MapWorldBounds
   stations: MapStation[]
   asteroids: MapAsteroid[]
+  /** The player's scan area, or `null` without a station or a built scanner. */
+  scanArea: MapScanArea | null
 }
 
 /**

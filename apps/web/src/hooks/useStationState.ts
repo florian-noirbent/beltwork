@@ -88,6 +88,7 @@ export function useStationState() {
     worldBounds: defaultWorldBounds,
     stations: [],
     asteroids: [],
+    scanArea: null,
   })
   const [inventoryError, setInventoryError] = useState<string | null>(null)
   const [mapError, setMapError] = useState<string | null>(null)
@@ -169,10 +170,22 @@ export function useStationState() {
     applyStationSnapshot(stationSnapshot)
   }, [applyStationSnapshot])
 
+  /**
+   * Reloads the station, then the map, in that order. `GET /v1/station` settles the station and
+   * `GET /v1/map` does not: it reads the scanner level of the last settle for the scan area
+   * (decision D18). Read after the station, the map sees a scanner upgrade that has just finished;
+   * read at the same time, it could miss it and keep the scan of a newly reachable asteroid
+   * disabled.
+   */
+  const refreshStationThenMap = useCallback(async () => {
+    await refreshStationSnapshot()
+    await refreshMapSnapshot()
+  }, [refreshMapSnapshot, refreshStationSnapshot])
+
   const refreshShellData = useCallback(async () => {
     setIsShellRefreshPending(true)
     try {
-      await Promise.all([refreshStationSnapshot(), refreshMapSnapshot()])
+      await refreshStationThenMap()
       markSnapshotsRefreshed()
       return true
     } catch {
@@ -180,7 +193,7 @@ export function useStationState() {
     } finally {
       setIsShellRefreshPending(false)
     }
-  }, [markSnapshotsRefreshed, refreshMapSnapshot, refreshStationSnapshot])
+  }, [markSnapshotsRefreshed, refreshStationThenMap])
 
   /**
    * Runs a station command: marks an action pending while it runs, then applies the station
@@ -273,7 +286,7 @@ export function useStationState() {
     const refreshSnapshots = async () => {
       lastDueRefreshStartedAtMsRef.current = Date.now()
       try {
-        await Promise.all([refreshStationSnapshot(), refreshMapSnapshot()])
+        await refreshStationThenMap()
         markSnapshotsRefreshed()
       } catch {
         return
@@ -304,13 +317,7 @@ export function useStationState() {
         clearTimeout(timeoutHandle)
       }
     }
-  }, [
-    activeMiningOperations,
-    buildings,
-    markSnapshotsRefreshed,
-    refreshMapSnapshot,
-    refreshStationSnapshot,
-  ])
+  }, [activeMiningOperations, buildings, markSnapshotsRefreshed, refreshStationThenMap])
 
   useEffect(() => {
     // Catch the clock up on the next task rather than in the effect body, so the update does not
@@ -407,7 +414,12 @@ export function useStationState() {
           return
         }
 
-        setMapSnapshot({ worldBounds: defaultWorldBounds, stations: [], asteroids: [] })
+        setMapSnapshot({
+          worldBounds: defaultWorldBounds,
+          stations: [],
+          asteroids: [],
+          scanArea: null,
+        })
         setSelectedElementRef(null)
         setMapError('unavailable')
       } finally {

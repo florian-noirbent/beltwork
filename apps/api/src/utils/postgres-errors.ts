@@ -1,5 +1,4 @@
-import type { INVALID_PAYLOAD_ERROR_CODE } from '@beltwork/contracts'
-import { ApiError, type ThrowableErrorCode } from '../errors/api-error.js'
+import { ApiError, type PlainErrorCode } from '../errors/api-error.js'
 
 /**
  * SQLSTATE code PostgreSQL reports for a unique constraint violation.
@@ -56,7 +55,7 @@ export function isUniqueViolation(error: unknown, constraint?: string): boolean 
  * @throws ApiError with `code` when `isUniqueViolation` matches the error.
  */
 export async function throwOnUniqueViolation<T>(
-  code: Exclude<ThrowableErrorCode, typeof INVALID_PAYLOAD_ERROR_CODE>,
+  code: PlainErrorCode,
   query: PromiseLike<T>,
 ): Promise<T> {
   try {

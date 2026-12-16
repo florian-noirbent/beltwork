@@ -4,6 +4,7 @@ import {
   stationBuildingStatus,
   toQuantity,
   TRADE_TRIP_PHASES,
+  tradeTripCommitCredits,
   type ConsumptionRemainders,
   type FactoryJob,
   type MiningOperation,
@@ -39,6 +40,7 @@ import {
 } from './mining-operation-rows.js'
 import {
   tradeTripCommitEqual,
+  tradeTripCommitMovements,
   tradeTripFromRows,
   transitReleaseMovement,
   transitReleases,
@@ -139,8 +141,8 @@ function buildingChanged(before: StationBuildingState, after: StationBuildingSta
  * type of a building deleted in the same save; then the factory jobs, deletes, updates and
  * inserts, after the buildings they reference (the job of a deleted building goes with it, by the
  * cascade of its foreign key); then the inventory, deletes, updates and inserts; then the mining
- * operations, updates and inserts; then the phase of every trade trip that moved; and last the
- * ledger. A building that moves into the slot of another building that stays is refused by the
+ * operations, updates and inserts; then the phase of every trade trip that moved, and the rows of
+ * every trip a commit added; and last the ledger. A building that moves into the slot of another building that stays is refused by the
  * unique index on the slot: no rule moves a building. Every row it inserts or updates gets
  * `next.lastSimulatedAt` as its `updated_at` (and `created_at` when inserted): the instant the
  * station was settled to, at which a settle applies its command (ADR-0003, section 2). A change
@@ -167,19 +169,24 @@ function buildingChanged(before: StationBuildingState, after: StationBuildingSta
  * drops one, or changes what its launch fixed, is refused.
  *
  * The aggregate holds the trade trips that are not `completed` (`trade-trip-rows.ts` maps the
- * columns). A save writes only their phase: the rest of a trip is fixed at commit. It refuses a
- * state that drops a trip (no recall, D20), changes a value fixed at commit, moves a phase back, or
- * adds a trip: the trip commit of roadmap item `P6-05` inserts the rows and posts its own ledger
- * transaction. A trip that the simulation completed is written as `completed` and is not loaded
- * again.
+ * columns). A save writes only the phase of a loaded trip: the rest of a trip is fixed at commit.
+ * It refuses a state that drops a trip (no recall, D20), changes a value fixed at commit or moves a
+ * phase back. A trip that the simulation completed is written as `completed` and is not loaded
+ * again. A trip that `next` adds is one the trip commit of roadmap item `P6-05` committed
+ * (`commitTradeTrip`): it must be `outbound` and launched at `next.lastSimulatedAt`, the settle
+ * instant at which the command ran. `save` inserts its `trade_trips` row and its lines, and posts
+ * the ledger transaction of its commit (`tradeTripCommitMovements`, ADR-0009, section 6), dated at
+ * its launch. That transaction moves credits from and to the hub's account, which only the holder
+ * of the hub lock may write: the trip commit takes it before the command runs.
  *
  * The balances are the player's ledger accounts, which only the `Ledger` port writes. For each
  * trip that left `outbound` between the two states and left credits in transit, `save` posts one
  * `transit_release` transaction from transit to the wallet through that port, dated at the trip's
- * `arriveAt` (ADR-0009, section 6). Before it writes anything, it checks that the balances of
- * `next` are those of `loaded` changed by exactly these releases. A player created before the
- * ledger has no account: the state then holds zero balances, and the invariant on the transit
- * balance leaves it no trip that releases credits.
+ * `arriveAt` (ADR-0009, section 6), then the commit transaction of each added trip. Before it
+ * writes anything, it checks that the balances of `next` are those of `loaded` changed by exactly
+ * these releases and commits. A player created before the ledger has no account: the state then
+ * holds zero balances, the invariant on the transit balance leaves it no trip that releases
+ * credits, and the trip commit refuses such a player before it adds a trip.
  */
 export class DrizzleStationRepository implements StationRepository<Tx> {
   /**
@@ -300,7 +307,7 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
 
   async save(tx: Tx, loaded: StationState, next: StationState): Promise<void> {
     this.assertSuccessor(loaded, next)
-    const releases = this.releasesBetween(loaded, next)
+    const { releases, commits } = this.creditMovesBetween(loaded, next)
     const writtenAt = new Date(next.lastSimulatedAt)
 
     if (next.lastSimulatedAt !== loaded.lastSimulatedAt) {
@@ -315,7 +322,8 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
     await this.saveInventory(tx, next.id, loaded, next, writtenAt)
     await this.saveMiningOperations(tx, loaded, next, writtenAt)
     await this.saveTripPhases(tx, loaded, next, writtenAt)
-    await this.postReleases(tx, next.playerId, releases)
+    await this.insertCommittedTrips(tx, next.id, commits, writtenAt)
+    await this.postCredits(tx, next.playerId, releases, commits)
   }
 
   /**
@@ -361,18 +369,18 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
   }
 
   /**
-   * Refuses trips of `next` that are not later states of the trips of `loaded`: a trip added (the
-   * trip commit of `P6-05` inserts its rows), a trip dropped (D20), a value fixed at commit
-   * changed, or a phase moved back.
+   * Refuses trips of `next` that are not later states of the trips of `loaded` or new commits: a
+   * trip added that is not `outbound` or was not launched at the settle instant, a trip dropped
+   * (D20), a value fixed at commit changed, or a phase moved back.
    */
   private assertTripSuccessors(loaded: StationState, next: StationState): void {
     const nextById = new Map(next.tradeTrips.map((trip) => [trip.id, trip]))
-    const loadedIds = new Set(loaded.tradeTrips.map((trip) => trip.id))
-    const added = next.tradeTrips.find((trip) => !loadedIds.has(trip.id))
-    if (added !== undefined) {
-      throw new Error(
-        `cannot save trade trip ${added.id} of station ${next.id}: the station repository writes the phase of a loaded trip, and the trip commit inserts a new one`,
-      )
+    for (const added of addedTrips(loaded, next)) {
+      if (added.phase !== 'outbound' || added.launchedAt !== next.lastSimulatedAt) {
+        throw new Error(
+          `cannot save trade trip ${added.id} of station ${next.id}: a trip is added only by its commit, outbound and launched at the settle instant ${next.lastSimulatedAt}`,
+        )
+      }
     }
     for (const before of loaded.tradeTrips) {
       const after = nextById.get(before.id)
@@ -395,25 +403,37 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
   }
 
   /**
-   * The transit releases between two states, checked against their balances: `next` must hold
-   * the balances of `loaded` with exactly these releases moved from transit to the wallet, since
-   * the repository changes balances only by posting them.
+   * The transit releases and the trip commits between two states, checked against their balances:
+   * `next` must hold the balances of `loaded` with exactly these releases moved from transit to the
+   * wallet and these commits applied (each takes its wallet part and adds its transit part,
+   * `tradeTripCommitCredits`), since the repository changes balances only by posting them.
    */
-  private releasesBetween(loaded: StationState, next: StationState): TransitRelease[] {
+  private creditMovesBetween(
+    loaded: StationState,
+    next: StationState,
+  ): { readonly releases: TransitRelease[]; readonly commits: TradeTrip[] } {
     const releases = transitReleases(
       loaded.tradeTrips,
       new Map(next.tradeTrips.map((trip) => [trip.id, trip])),
     )
+    const commits = addedTrips(loaded, next)
     const released = releases.reduce((sum, release) => sum + release.credits, 0)
+    let paidFromWallet = 0
+    let leftInTransit = 0
+    for (const trip of commits) {
+      const credits = tradeTripCommitCredits(trip.lines)
+      paidFromWallet += credits.purchaseFromWalletCredits
+      leftInTransit += credits.transitCredits
+    }
     if (
-      next.walletCredits !== loaded.walletCredits + released ||
-      next.transitCredits !== loaded.transitCredits - released
+      next.walletCredits !== loaded.walletCredits + released - paidFromWallet ||
+      next.transitCredits !== loaded.transitCredits - released + leftInTransit
     ) {
       throw new Error(
-        `cannot save the balances of station ${next.id}: wallet ${loaded.walletCredits} to ${next.walletCredits} and transit ${loaded.transitCredits} to ${next.transitCredits} do not match the ${released} credits that its trade trips released`,
+        `cannot save the balances of station ${next.id}: wallet ${loaded.walletCredits} to ${next.walletCredits} and transit ${loaded.transitCredits} to ${next.transitCredits} do not match the ${released} credits that its trade trips released and the ${commits.length} trips it committed`,
       )
     }
-    return releases
+    return { releases, commits }
   }
 
   /**
@@ -659,27 +679,84 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
   }
 
   /**
-   * Posts each release as one `transit_release` transaction, dated at the trip's arrival.
-   *
-   * @throws Error when there is a release and the player has no accounts.
+   * Inserts the `trade_trips` row and the `trade_trip_lines` rows of each trip a commit added.
    */
-  private async postReleases(
+  private async insertCommittedTrips(
+    tx: Tx,
+    stationId: string,
+    trips: readonly TradeTrip[],
+    writtenAt: Date,
+  ): Promise<void> {
+    if (trips.length === 0) {
+      return
+    }
+    await tx.insert(tradeTrips).values(
+      trips.map((trip) => ({
+        id: trip.id,
+        stationId,
+        hubId: trip.hubId,
+        phase: trip.phase,
+        launchedAt: new Date(trip.launchedAt),
+        arriveAt: new Date(trip.arriveAt),
+        returnAt: new Date(trip.returnAt),
+        createdAt: writtenAt,
+        updatedAt: writtenAt,
+      })),
+    )
+    await tx.insert(tradeTripLines).values(
+      trips.flatMap((trip) =>
+        trip.lines.map((line) => ({
+          tripId: trip.id,
+          resourceId: line.resourceId,
+          side: line.side,
+          quantity: line.quantity,
+          totalCredits: line.totalCredits,
+          commissionCredits: line.commissionCredits,
+        })),
+      ),
+    )
+  }
+
+  /**
+   * Posts each release as one `transit_release` transaction, dated at the trip's arrival, then the
+   * ledger transaction of each committed trip, dated at its launch. The releases come first: they
+   * are dated earlier, and a commit may spend in the wallet what they released.
+   *
+   * @throws Error when there is something to post and the player has no accounts, or a committed
+   *   trip's hub has no account.
+   */
+  private async postCredits(
     tx: Tx,
     playerId: string,
     releases: readonly TransitRelease[],
+    commits: readonly TradeTrip[],
   ): Promise<void> {
-    if (releases.length === 0) {
+    if (releases.length === 0 && commits.length === 0) {
       return
     }
     const accounts = await this.ledger.findPlayerAccounts(tx, playerId)
     if (accounts === null) {
-      throw new Error(`cannot release transit credits of player ${playerId}, who has no accounts`)
+      throw new Error(`cannot post the trade credits of player ${playerId}, who has no accounts`)
     }
     for (const release of releases) {
       await this.ledger.post(tx, {
         effectiveAt: new Date(release.effectiveAt),
         movements: [transitReleaseMovement(release, accounts)],
       })
+    }
+    for (const trip of commits) {
+      const hub = await this.ledger.findHubAccountId(tx, trip.hubId)
+      if (hub === null) {
+        throw new Error(`cannot commit trade trip ${trip.id}: hub ${trip.hubId} has no account`)
+      }
+      const movements = tradeTripCommitMovements(trip.lines, {
+        hub,
+        wallet: accounts.wallet.id,
+        transit: accounts.transit.id,
+      })
+      if (movements.length > 0) {
+        await this.ledger.post(tx, { effectiveAt: new Date(trip.launchedAt), movements })
+      }
     }
   }
 
@@ -783,4 +860,16 @@ function sameLaunch(before: MiningOperation, after: MiningOperation): boolean {
     before.estimatedAsteroidRemainingUnits === after.estimatedAsteroidRemainingUnits &&
     before.asteroidRemainingUnitsAtLaunch === after.asteroidRemainingUnitsAtLaunch
   )
+}
+
+/**
+ * The trips of `next` that `loaded` does not have: those a trip commit added.
+ *
+ * @param loaded State as loaded.
+ * @param next State to store.
+ * @returns The added trips, in the order of `next`.
+ */
+function addedTrips(loaded: StationState, next: StationState): TradeTrip[] {
+  const loadedIds = new Set(loaded.tradeTrips.map((trip) => trip.id))
+  return next.tradeTrips.filter((trip) => !loadedIds.has(trip.id))
 }
