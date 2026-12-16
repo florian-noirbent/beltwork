@@ -1,6 +1,7 @@
 import { apiRoutes } from '@beltwork/contracts'
 import { vi } from 'vitest'
 import { routeResponse } from './apiResponses'
+import { buildContractLeaderboardResponse, buildContractsResponse } from './contractResponses'
 import {
   buildHubsResponse,
   buildPriceHistoryResponse,
@@ -8,7 +9,7 @@ import {
   buildTradeTrip,
 } from './marketResponses'
 
-/** The routes the market page calls, by method and path pattern. */
+/** The routes the market and contracts pages call, by method and path pattern. */
 const MARKET_ROUTES = {
   listHubs: { method: 'GET', pattern: /^\/v1\/hubs$/ },
   listTrips: { method: 'GET', pattern: /^\/v1\/trade\/trips$/ },
@@ -16,6 +17,9 @@ const MARKET_ROUTES = {
   getPriceHistory: { method: 'GET', pattern: /^\/v1\/hubs\/[^/]+\/commodities\/[^/]+\/history$/ },
   createQuote: { method: 'POST', pattern: /^\/v1\/hubs\/[^/]+\/quotes$/ },
   commitTrip: { method: 'POST', pattern: /^\/v1\/trade\/trips$/ },
+  listContracts: { method: 'GET', pattern: /^\/v1\/contracts$/ },
+  getContractLeaderboard: { method: 'GET', pattern: /^\/v1\/contracts\/[^/]+\/leaderboard$/ },
+  createDeliveryQuote: { method: 'POST', pattern: /^\/v1\/contracts\/quotes$/ },
 } as const
 
 export type MarketRouteName = keyof typeof MARKET_ROUTES
@@ -47,11 +51,19 @@ const DEFAULT_HANDLERS: Record<MarketRouteName, MarketHandler> = {
       trip: buildTradeTrip(),
       wallet: { balance_credits: 5_000, in_transit_credits: 897 },
     }),
+  listContracts: () =>
+    routeResponse(apiRoutes.contract.listContracts, 200, buildContractsResponse()),
+  getContractLeaderboard: () =>
+    routeResponse(apiRoutes.contract.getLeaderboard, 200, buildContractLeaderboardResponse()),
+  createDeliveryQuote: () => {
+    throw new Error('the test must answer the delivery quote')
+  },
 }
 
 /**
- * Stubs `fetch` with the API of the market page: each route answers with its handler, by default a
- * fixture of `marketResponses.ts`. Every request is recorded.
+ * Stubs `fetch` with the API of the market and contracts pages: each route answers with its
+ * handler, by default a fixture of `marketResponses.ts` or `contractResponses.ts`; a delivery quote
+ * has no default, since its times depend on the test's clock. Every request is recorded.
  *
  * @param handlers Handlers that replace the defaults.
  * @returns The `fetch` spy and the recorded requests, with a filter by route.
