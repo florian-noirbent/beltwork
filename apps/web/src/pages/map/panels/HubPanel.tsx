@@ -1,9 +1,9 @@
 import { Link } from 'react-router-dom'
 import { useCatalog } from '../../../features/catalog/useCatalog'
+import { marketHubPath } from '../../../features/market/hubLink'
 import type { MarketCommodity, MarketHub } from '../../../features/market/marketModels'
 import type { MarketFeed } from '../../../features/market/useMarketFeed'
 import type { MapHub } from '../../../types/app'
-import { MARKET_HUB_PARAM } from '../../MarketPage'
 import { formatDurationMs, formatUnitPrice, formatUnits } from '../../market/marketFormat'
 import { hubOperatorName, notBoughtMark, notSoldMark } from '../../market/marketPresentation'
 import { formatCoordinates } from './panelUtils'
@@ -16,16 +16,6 @@ const linkClassName =
 /** Shown without a built Trade Dock, which a trip needs (decision D22). */
 const TRADE_DOCK_REQUIRED_MESSAGE =
   'Your station needs a built Trade Dock to send freighters to this hub.'
-
-/**
- * The address of the market page with the trip builder of a hub open (`/market?hub=<id>`).
- *
- * @param hubId The hub.
- * @returns The path and query.
- */
-function marketHubPath(hubId: string): string {
-  return `/market?${new URLSearchParams({ [MARKET_HUB_PARAM]: hubId }).toString()}`
-}
 
 type HubPanelProps = {
   hub: MapHub

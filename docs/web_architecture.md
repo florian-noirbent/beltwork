@@ -458,6 +458,8 @@ Files:
   and the tolerance.
 - `tradeErrors.ts`: reads the `details` of `409 price_moved` and `409 hub_stock_limit` from the
   `body` of an `ApiRequestError` with the schemas of `@beltwork/contracts`.
+- `hubLink.ts`: `marketHubPath(hubId)` builds `/market?hub=<id>` (`MARKET_HUB_PARAM`), the link
+  of the map's hub panel that the market page reads (roadmap item `P7-09`).
 - `sellShortcut.ts`: the "Sell" shortcut of the storage panel (roadmap item `P7-05`).
   `marketSellPath` builds `/market?sell=<resourceId>` (`MARKET_SELL_PARAM`), `hubForSale` picks the
   hub with the highest bid among those that buy the resource now (the first on a tie), and
@@ -660,7 +662,7 @@ Core responsibilities:
   `legDurationMs`, the two legs last as long), and each commodity with its bid and ask estimates,
   or the mark of a commodity the hub does not buy or whose stock is full or empty
   (`notBoughtMark`, `notSoldMark` of the market page). With a built Trade Dock it links to the
-  trip builder of the hub (`/market?hub=<id>`, "Plan a trip to this hub"); without one it says
+  trip builder of the hub (`/market?hub=<id>` from `marketHubPath`, "Plan a trip to this hub"); without one it says
   that a trip needs a Trade Dock and only links to the hub on the market. It has a loading state,
   an error with a retry, a stale note, and a line for a player without a station (no distance or
   trip time)
