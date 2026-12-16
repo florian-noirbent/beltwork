@@ -8,6 +8,7 @@ import {
   stationSectionWrapperClassName,
 } from '../styles'
 import { formatEntryTime, formatSignedCredits } from './ledgerFormat'
+import { EmptyState, ErrorState, LoadingState } from '../../components/feedback/StateMessages'
 
 /**
  * The wallet section of the account page (roadmap item `P7-05`): the balances and the ledger
@@ -45,27 +46,16 @@ export function WalletLedger() {
 /** The states of the ledger list and its entries. */
 function LedgerBody({ ledger }: { ledger: ReturnType<typeof useWalletEntries> }) {
   if (ledger.status === 'loading') {
-    return <p className="text-sm text-slate-300">Loading the ledger...</p>
+    return <LoadingState>Loading the ledger...</LoadingState>
   }
   if (ledger.status === 'error') {
-    return (
-      <div role="alert" className="grid gap-2 text-sm text-rose-200">
-        <p className="m-0">The ledger could not be loaded.</p>
-        <button
-          type="button"
-          onClick={ledger.reload}
-          className={`${stationButtonClassName} justify-self-start`}
-        >
-          Retry
-        </button>
-      </div>
-    )
+    return <ErrorState message="The ledger could not be loaded." onRetry={ledger.reload} />
   }
   if (ledger.status === 'no_wallet') {
-    return <p className="text-sm text-slate-300">Your account has no wallet.</p>
+    return <EmptyState>Your account has no wallet.</EmptyState>
   }
   if (ledger.entries.length === 0) {
-    return <p className="text-sm text-slate-300">No ledger entry yet.</p>
+    return <EmptyState>No ledger entry yet.</EmptyState>
   }
 
   return (
@@ -92,9 +82,7 @@ function LedgerBody({ ledger }: { ledger: ReturnType<typeof useWalletEntries> })
         ))}
       </ul>
       {ledger.loadMoreFailed ? (
-        <p role="alert" className="text-sm text-rose-200">
-          The next entries could not be loaded.
-        </p>
+        <ErrorState message="The next entries could not be loaded." />
       ) : null}
       {ledger.hasMore ? (
         <button

@@ -12,14 +12,11 @@ import type { MarketTradeDock, MarketTrip } from '../../features/market/marketMo
 import { useStation } from '../../features/station/useStation'
 import { formatCredits } from '../../features/wallet/creditsFormat'
 import { useNowMs } from '../../hooks/useNowMs'
-import {
-  stationButtonClassName,
-  stationSectionTitleClassName,
-  stationSectionWrapperClassName,
-} from '../styles'
+import { stationSectionTitleClassName, stationSectionWrapperClassName } from '../styles'
 import { DeliveryBuilder } from './DeliveryBuilder'
 import { formatUnits } from './marketFormat'
 import { CYCLER_NAME } from './marketPresentation'
+import { EmptyState, ErrorState, LoadingState } from '../../components/feedback/StateMessages'
 
 type CyclerTripProps = {
   /** The contract of the first delivery line (`?contract=<id>`), or `null`. */
@@ -68,21 +65,12 @@ export function CyclerTrip({ contractId, tradeDock, trips, onCommitted }: Cycler
   if (feed.status !== 'ready') {
     body =
       feed.status === 'error' ? (
-        <div role="alert" className="grid gap-2 text-sm text-rose-200">
-          <p>The contracts could not be loaded.</p>
-          <button
-            type="button"
-            className={`${stationButtonClassName} justify-self-start`}
-            onClick={feed.refresh}
-          >
-            Retry
-          </button>
-        </div>
+        <ErrorState message="The contracts could not be loaded." onRetry={feed.refresh} />
       ) : (
-        <p className="text-sm text-slate-300">Loading the contracts...</p>
+        <LoadingState>Loading the contracts...</LoadingState>
       )
   } else if (snapshot === null) {
-    body = <p className="text-sm text-slate-300">No contract week is open.</p>
+    body = <EmptyState>No contract week is open.</EmptyState>
   } else {
     const gate = stationGate(snapshot.gate, buildings)
     const lined = new Set(state.lines.map((line) => line.contractId))
@@ -98,7 +86,7 @@ export function CyclerTrip({ contractId, tradeDock, trips, onCommitted }: Cycler
       <>
         <section aria-label="Open contracts" className="grid gap-1 text-sm">
           {openContracts.length === 0 ? (
-            <p className="text-slate-300">No contract takes deliveries now.</p>
+            <EmptyState>No contract takes deliveries now.</EmptyState>
           ) : (
             <ul className="grid gap-1">
               {openContracts.map((contract) => {

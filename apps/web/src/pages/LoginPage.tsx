@@ -1,5 +1,11 @@
 import { useCallback, useState, type SubmitEvent } from 'react'
 import { GoogleSignInButton } from '../features/auth/GoogleSignInButton'
+import {
+  stationButtonClassName as buttonClassName,
+  stationCardClassName as cardClassName,
+  stationFieldClassName as fieldClassName,
+  stationLabelClassName as labelClassName,
+} from './styles'
 
 /**
  * Input contract for the login page actions.
@@ -18,14 +24,6 @@ type LoginPageProps = {
  */
 export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn }: LoginPageProps) {
   const [googleError, setGoogleError] = useState<string | null>(null)
-
-  const cardClassName =
-    'overflow-hidden rounded-2xl border border-slate-300/30 bg-slate-900/45 shadow-xl backdrop-blur-md'
-  const labelClassName = 'text-sm text-slate-300'
-  const fieldClassName =
-    'mb-1 rounded-md border border-slate-400/45 bg-slate-950/60 px-3 py-2 text-slate-100'
-  const buttonClassName =
-    'cursor-pointer rounded-md border border-teal-300/70 bg-gradient-to-br from-teal-500 to-cyan-700 px-3 py-2 text-teal-50 transition hover:brightness-110'
 
   const handleGoogleError = useCallback((message: string) => {
     if (message === 'missing_google_client_id') {
@@ -76,7 +74,11 @@ export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn }: LoginPagePro
               onError={handleGoogleError}
             />
           </div>
-          {googleError ? <p className="text-sm text-rose-300">{googleError}</p> : null}
+          {googleError ? (
+            <p role="alert" className="text-sm text-rose-300">
+              {googleError}
+            </p>
+          ) : null}
         </form>
       </div>
 

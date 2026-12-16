@@ -9,6 +9,7 @@ import {
 } from '../styles'
 import { ContractBoardRows } from './ContractBoardRows'
 import { formatPlayers } from './contractFormat'
+import { EmptyState, ErrorState, LoadingState } from '../../components/feedback/StateMessages'
 
 type FullBoardProps = {
   contract: ContractView
@@ -35,9 +36,9 @@ export function FullBoard({ contract, backPath }: FullBoardProps) {
         Back to the contracts
       </Link>
       {board.status === 'loading' ? (
-        <p className="text-sm text-slate-300">Loading the leaderboard...</p>
+        <LoadingState>Loading the leaderboard...</LoadingState>
       ) : board.rows.length === 0 && board.status === 'ready' ? (
-        <p className="text-sm text-slate-300">No delivery yet.</p>
+        <EmptyState>No delivery yet.</EmptyState>
       ) : (
         <>
           <p className="text-xs text-slate-300">
@@ -48,9 +49,7 @@ export function FullBoard({ contract, backPath }: FullBoardProps) {
         </>
       )}
       {board.status === 'error' ? (
-        <p role="alert" className="text-sm text-rose-200">
-          The leaderboard could not be loaded.
-        </p>
+        <ErrorState message="The leaderboard could not be loaded." />
       ) : null}
       {board.hasMore || board.status === 'error' ? (
         <button

@@ -2,6 +2,7 @@ import type { MarketHub } from '../../features/market/marketModels'
 import { stationSectionTitleClassName, stationSectionWrapperClassName } from '../styles'
 import { formatDurationMs, formatUnits } from './marketFormat'
 import { hubOperatorName } from './marketPresentation'
+import { EmptyState } from '../../components/feedback/StateMessages'
 
 type HubListProps = {
   hubs: readonly MarketHub[]
@@ -18,7 +19,7 @@ export function HubList({ hubs, selectedHubId, onSelect }: HubListProps) {
     <section aria-label="Hubs" className={stationSectionWrapperClassName}>
       <h2 className={stationSectionTitleClassName}>Hubs</h2>
       {hubs.length === 0 ? (
-        <p className="text-sm text-slate-300">No hub is open for trade.</p>
+        <EmptyState>No hub is open for trade.</EmptyState>
       ) : (
         <ul className="grid gap-2">
           {hubs.map((hub) => {

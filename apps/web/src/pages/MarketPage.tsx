@@ -14,7 +14,8 @@ import { HubList } from './market/HubList'
 import { HubMarket } from './market/HubMarket'
 import { CyclerTrip } from './market/CyclerTrip'
 import { TripList } from './market/TripList'
-import { stationButtonClassName, stationSectionWrapperClassName } from './styles'
+import { stationSectionWrapperClassName } from './styles'
+import { ErrorState, LoadingState } from '../components/feedback/StateMessages'
 
 /**
  * Route `/market`: the hubs with their distance and trip time, the commodities and price chart of
@@ -68,18 +69,9 @@ export function MarketPage() {
     return (
       <section aria-label="Market" className={stationSectionWrapperClassName}>
         {feed.snapshot === null && feed.status === 'error' ? (
-          <div role="alert" className="grid gap-2 text-sm text-rose-200">
-            <p>The market could not be loaded.</p>
-            <button
-              type="button"
-              className={`${stationButtonClassName} justify-self-start`}
-              onClick={feed.refresh}
-            >
-              Retry
-            </button>
-          </div>
+          <ErrorState message="The market could not be loaded." onRetry={feed.refresh} />
         ) : (
-          <p className="text-sm text-slate-300">Loading the market...</p>
+          <LoadingState>Loading the market...</LoadingState>
         )}
       </section>
     )
@@ -100,9 +92,9 @@ export function MarketPage() {
   }
 
   return (
-    <div className="grid min-h-0 gap-4 overflow-y-auto pb-4 lg:grid-cols-[18rem_1fr]">
+    <div className="grid min-h-0 gap-4 overflow-y-auto pb-4 2xl:grid-cols-[18rem_1fr]">
       {feed.isStale ? (
-        <p role="status" className="text-xs text-amber-200 lg:col-span-2">
+        <p role="status" className="text-xs text-amber-200 2xl:col-span-2">
           The market could not be refreshed: these are the last prices loaded.
         </p>
       ) : null}

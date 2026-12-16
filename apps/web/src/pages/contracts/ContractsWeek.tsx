@@ -17,15 +17,12 @@ import { useContractsFeed } from '../../features/contracts/useContractsFeed'
 import { useStation } from '../../features/station/useStation'
 import { useNowMs } from '../../hooks/useNowMs'
 import { formatDayTime, formatDurationMs } from '../market/marketFormat'
-import {
-  stationButtonClassName,
-  stationSectionTitleClassName,
-  stationSectionWrapperClassName,
-} from '../styles'
+import { stationSectionTitleClassName, stationSectionWrapperClassName } from '../styles'
 import { ContractCard } from './ContractCard'
 import { CyclerSummary } from './CyclerSummary'
 import { FullBoard } from './FullBoard'
 import { WeekSelector } from './WeekSelector'
+import { EmptyState, ErrorState, LoadingState } from '../../components/feedback/StateMessages'
 
 type ContractsWeekProps = {
   /** The UTC date of a past week, or `null` for the current week. */
@@ -53,18 +50,9 @@ export function ContractsWeek({ week, boardContractId }: ContractsWeekProps) {
     return (
       <section aria-label="Contracts" className={stationSectionWrapperClassName}>
         {feed.status === 'error' ? (
-          <div role="alert" className="grid gap-2 text-sm text-rose-200">
-            <p>The contracts could not be loaded.</p>
-            <button
-              type="button"
-              className={`${stationButtonClassName} justify-self-start`}
-              onClick={feed.refresh}
-            >
-              Retry
-            </button>
-          </div>
+          <ErrorState message="The contracts could not be loaded." onRetry={feed.refresh} />
         ) : (
-          <p className="text-sm text-slate-300">Loading the contracts...</p>
+          <LoadingState>Loading the contracts...</LoadingState>
         )}
       </section>
     )
@@ -81,7 +69,7 @@ export function ContractsWeek({ week, boardContractId }: ContractsWeekProps) {
           </p>
         ) : null}
         {feed.snapshot === null ? (
-          <p className="text-sm text-slate-300">No contracts were offered that week.</p>
+          <EmptyState>No contracts were offered that week.</EmptyState>
         ) : null}
       </section>
       {feed.snapshot === null ? null : (
@@ -159,7 +147,7 @@ function WeekContracts({ snapshot, week, boardContractId, nowMs }: WeekContracts
       {reach === null ? null : <CyclerSummary reach={reach} nowMs={nowMs} />}
       {snapshot.contracts.length === 0 ? (
         <section aria-label="No contracts" className={stationSectionWrapperClassName}>
-          <p className="text-sm text-slate-300">No contracts this week.</p>
+          <EmptyState>No contracts this week.</EmptyState>
         </section>
       ) : (
         issuerIds.map((hubId) => {

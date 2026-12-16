@@ -5,6 +5,7 @@ import {
   stationCardClassName,
   stationSectionTitleClassName,
 } from './styles'
+import { EmptyState, ErrorState, LoadingState } from '../components/feedback/StateMessages'
 
 const creditsFormat = new Intl.NumberFormat('en-US')
 
@@ -67,7 +68,7 @@ function OwnBreakdown({ own }: { own: OwnNetWorthEntry }) {
 /** The board: the top rows, then the player's own row when it is below them. */
 function Board({ board }: { board: NetWorthLeaderboardResponse }) {
   if (board.entries.length === 0) {
-    return <p className="text-slate-300">No station is on the board yet.</p>
+    return <EmptyState>No station is on the board yet.</EmptyState>
   }
   const ownInTop = board.entries.some((entry) => entry.is_own)
   return (
@@ -83,7 +84,7 @@ function Board({ board }: { board: NetWorthLeaderboardResponse }) {
       ))}
       {!ownInTop && board.own ? (
         <>
-          <li aria-hidden="true" className="px-2 text-slate-500">
+          <li aria-hidden="true" className="px-2 text-slate-400">
             …
           </li>
           <BoardRow
@@ -128,11 +129,9 @@ export function LeaderboardPage() {
           prices do not count. Each station counts as it stood at its last update, so recent factory
           output can take a while to show.
         </p>
-        {state.status === 'loading' ? <p className="text-slate-300">Loading the board...</p> : null}
+        {state.status === 'loading' ? <LoadingState>Loading the board...</LoadingState> : null}
         {state.status === 'error' ? (
-          <p role="alert" className="text-amber-200">
-            The leaderboard could not be loaded. Try again.
-          </p>
+          <ErrorState message="The leaderboard could not be loaded." onRetry={reload} />
         ) : null}
         {state.status === 'ready' ? (
           <>

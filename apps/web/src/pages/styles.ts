@@ -9,7 +9,7 @@ export const stationFieldClassName =
   'mb-1 rounded-md border border-slate-400/45 bg-slate-950/60 px-3 py-2 text-slate-100'
 
 export const stationButtonClassName =
-  'cursor-pointer rounded-md border border-teal-300/70 bg-gradient-to-br from-teal-500 to-cyan-700 px-3 py-2 text-teal-50 transition hover:brightness-110'
+  'cursor-pointer rounded-md border border-teal-300/70 bg-gradient-to-br from-teal-700 to-cyan-800 px-3 py-2 text-teal-50 transition hover:brightness-110'
 
 export const stationListRowClassName =
   'flex items-center justify-between gap-3 border-b border-slate-400/20 pb-1'

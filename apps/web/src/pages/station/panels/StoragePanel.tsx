@@ -7,6 +7,7 @@ import type { BuildingPanelProps } from './types'
 import { BuildingPanelShell } from './BuildingPanelShell'
 import { PanelFigureList } from './status/PanelFigureList'
 import { storageFigures } from './status/stationPanelFigures'
+import { EmptyState } from '../../../components/feedback/StateMessages'
 
 const resourceAmountFormat = new Intl.NumberFormat('en-US')
 
@@ -68,7 +69,7 @@ export function StoragePanel({ data, context }: BuildingPanelProps) {
             ))}
           </ul>
         ) : (
-          <p className="m-0 text-slate-300">No inventory available.</p>
+          <EmptyState>No inventory available.</EmptyState>
         )}
         {context.inventory.length > 0 && !canTrade ? (
           <p className="m-0 text-xs text-slate-400">

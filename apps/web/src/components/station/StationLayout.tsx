@@ -10,15 +10,29 @@ import {
 import { journalEventTypeLabel } from '../../features/journal/journalEventTypes'
 import { useJournalNotifications } from '../../features/journal/useJournalNotifications'
 import { useStation } from '../../features/station/useStation'
+import { useDialogFocus } from '../../hooks/useDialogFocus'
 import { stationSectionTitleClassName, stationButtonClassName } from '../../pages/styles'
 import { FirstSessionObjectives } from './FirstSessionObjectives'
 import { StationStatusBar } from './StationStatusBar'
 import { WalletBalance } from './WalletBalance'
 
+/** The id of the station menu, which the Menu button controls. */
+const STATION_MENU_ID = 'station-menu'
+
 type StationLayoutProps = {
   children: ReactNode
 }
 
+/**
+ * The authenticated shell around every page: the station menu, the completion banners, the
+ * credits and the station status bar.
+ *
+ * The menu is a fixed sidebar from the `lg` breakpoint up. Below it, the Menu button opens it as a
+ * drawer over the page, which is modal for the keyboard (`useDialogFocus`, roadmap item `P8-03`):
+ * it takes the focus, Tab stays inside, and Escape, its Close menu button or a pointer on the
+ * backdrop closes it. A closed drawer is invisible, so Tab does not reach its links off screen.
+ * The banners sit in a polite live region, so a screen reader announces each new one.
+ */
 export function StationLayout({ children }: StationLayoutProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const navigate = useNavigate()
@@ -26,6 +40,13 @@ export function StationLayout({ children }: StationLayoutProps) {
   const { isShellRefreshPending, refreshShellData, stationStatus } = useStation()
   const { notifications, dismissNotification } = useJournalNotifications()
   const showsContracts = useContractsUnlocked()
+  const closeSidebar = () => setIsSidebarOpen(false)
+  // Below the `lg` breakpoint the menu is a drawer over the page, modal for the keyboard while it
+  // is open. From `lg` up it is always shown, and the Menu button that opens the drawer is hidden.
+  const drawerFocusProps = useDialogFocus<HTMLElement>({
+    isOpen: isSidebarOpen,
+    onClose: closeSidebar,
+  })
 
   const navLinkClassName =
     'rounded-md border border-slate-300/20 px-3 py-2 text-sm text-slate-200 transition hover:bg-slate-700/35 hover:text-sky-100'
@@ -51,17 +72,28 @@ export function StationLayout({ children }: StationLayoutProps) {
       className="box-border min-h-0 flex-1 w-full pb-5 pt-4 lg:pl-72 flex flex-col"
     >
       {isSidebarOpen ? (
-        <button
-          type="button"
-          aria-label="Close station menu"
+        <div
+          aria-hidden="true"
           className="fixed inset-0 z-30 bg-slate-950/60 lg:hidden"
-          onClick={() => setIsSidebarOpen(false)}
+          onClick={closeSidebar}
         />
       ) : null}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col overflow-y-auto border-r border-slate-300/20 bg-slate-950/90 p-4 shadow-2xl backdrop-blur-md transition-transform lg:translate-x-0 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}
+        id={STATION_MENU_ID}
+        aria-label="Station menu"
+        {...drawerFocusProps}
+        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col overflow-y-auto border-r border-slate-300/20 bg-slate-950/90 p-4 shadow-2xl outline-none backdrop-blur-md transition-transform lg:visible lg:translate-x-0 ${isSidebarOpen ? 'translate-x-0' : 'invisible -translate-x-full'}`}
       >
+        <div className="flex justify-end lg:hidden">
+          <button
+            type="button"
+            onClick={closeSidebar}
+            className="rounded-md border border-slate-300/30 px-3 py-1 text-sm text-slate-200"
+          >
+            Close menu
+          </button>
+        </div>
         <div className="pt-4">
           <section aria-label="Station status" className={`grid gap-2 p-4`}>
             <h1 className={stationSectionTitleClassName}>Station</h1>
@@ -79,7 +111,7 @@ export function StationLayout({ children }: StationLayoutProps) {
             className={({ isActive }) =>
               `${navLinkClassName} ${isActive ? activeNavLinkClassName : ''}`
             }
-            onClick={() => setIsSidebarOpen(false)}
+            onClick={closeSidebar}
           >
             Station
           </NavLink>
@@ -88,7 +120,7 @@ export function StationLayout({ children }: StationLayoutProps) {
             className={({ isActive }) =>
               `${navLinkClassName} ${isActive ? activeNavLinkClassName : ''}`
             }
-            onClick={() => setIsSidebarOpen(false)}
+            onClick={closeSidebar}
           >
             Journal
           </NavLink>
@@ -97,7 +129,7 @@ export function StationLayout({ children }: StationLayoutProps) {
             className={({ isActive }) =>
               `${navLinkClassName} ${isActive ? activeNavLinkClassName : ''}`
             }
-            onClick={() => setIsSidebarOpen(false)}
+            onClick={closeSidebar}
           >
             Map
           </NavLink>
@@ -106,7 +138,7 @@ export function StationLayout({ children }: StationLayoutProps) {
             className={({ isActive }) =>
               `${navLinkClassName} ${isActive ? activeNavLinkClassName : ''}`
             }
-            onClick={() => setIsSidebarOpen(false)}
+            onClick={closeSidebar}
           >
             Market
           </NavLink>
@@ -116,7 +148,7 @@ export function StationLayout({ children }: StationLayoutProps) {
               className={({ isActive }) =>
                 `${navLinkClassName} ${isActive ? activeNavLinkClassName : ''}`
               }
-              onClick={() => setIsSidebarOpen(false)}
+              onClick={closeSidebar}
             >
               Contracts
             </NavLink>
@@ -126,7 +158,7 @@ export function StationLayout({ children }: StationLayoutProps) {
             className={({ isActive }) =>
               `${navLinkClassName} ${isActive ? activeNavLinkClassName : ''}`
             }
-            onClick={() => setIsSidebarOpen(false)}
+            onClick={closeSidebar}
           >
             Leaderboard
           </NavLink>
@@ -135,7 +167,7 @@ export function StationLayout({ children }: StationLayoutProps) {
             className={({ isActive }) =>
               `${navLinkClassName} ${isActive ? activeNavLinkClassName : ''}`
             }
-            onClick={() => setIsSidebarOpen(false)}
+            onClick={closeSidebar}
           >
             Account settings
           </NavLink>
@@ -161,6 +193,8 @@ export function StationLayout({ children }: StationLayoutProps) {
       <div className="relative z-20 mb-4 lg:hidden">
         <button
           type="button"
+          aria-expanded={isSidebarOpen}
+          aria-controls={STATION_MENU_ID}
           className="rounded-md border border-slate-300/30 px-3 py-2 text-sm text-slate-200"
           onClick={() => setIsSidebarOpen(true)}
         >
@@ -168,12 +202,16 @@ export function StationLayout({ children }: StationLayoutProps) {
         </button>
       </div>
 
-      <div className="pointer-events-none fixed inset-x-3 top-3 z-50 flex flex-col items-center gap-3 sm:inset-x-auto sm:right-5 sm:top-5 sm:w-[26rem]">
+      <div
+        aria-live="polite"
+        className="pointer-events-none fixed inset-x-3 top-3 z-50 flex flex-col items-center gap-3 sm:inset-x-auto sm:right-5 sm:top-5 sm:w-[26rem]"
+      >
         {notifications.map((notification) => {
           const theme = journalBannerTheme(notification.importance)
           return (
-            <section
+            <div
               key={notification.id}
+              role="group"
               aria-label="Completion banner"
               className={`pointer-events-auto w-full overflow-hidden rounded-2xl border ${theme.card} shadow-[0_24px_50px_rgba(0,0,0,0.4)] animate-[banner-pop-in_180ms_ease-out]`}
             >
@@ -205,7 +243,7 @@ export function StationLayout({ children }: StationLayoutProps) {
                   Dismiss
                 </button>
               </div>
-            </section>
+            </div>
           )
         })}
       </div>

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { fetchCatalog } from './api'
 import { CatalogContext, type CatalogState } from './catalogContext'
+import { ErrorState, LoadingState } from '../../components/feedback/StateMessages'
 
 type CatalogProviderProps = {
   children: ReactNode
@@ -45,20 +46,9 @@ export function CatalogProvider({ children }: CatalogProviderProps) {
       {state.status === 'ready' ? (
         children
       ) : state.status === 'loading' ? (
-        <p role="status" className="text-sm text-slate-300">
-          Loading game catalog...
-        </p>
+        <LoadingState>Loading game catalog...</LoadingState>
       ) : (
-        <div role="alert" className="grid justify-items-start gap-2 text-sm text-red-200">
-          <p className="m-0">The game catalog could not be loaded.</p>
-          <button
-            type="button"
-            className="rounded-md border border-slate-300/35 bg-slate-800/75 px-3 py-2 text-slate-100 transition hover:bg-slate-700/80"
-            onClick={retry}
-          >
-            Retry
-          </button>
-        </div>
+        <ErrorState message="The game catalog could not be loaded." onRetry={retry} />
       )}
     </CatalogContext.Provider>
   )

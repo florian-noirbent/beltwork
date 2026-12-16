@@ -1,5 +1,6 @@
 import type { StationPanelProps } from './types'
 import { BuildableBuildingCard } from './construction/BuildableBuildingCard'
+import { EmptyState } from '../../../components/feedback/StateMessages'
 
 type EmptySlotPanelData = {
   slotIndex: number
@@ -27,7 +28,7 @@ export function EmptySlotPanel({ data, context }: StationPanelProps<EmptySlotPan
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-slate-300">No buildable buildings available.</p>
+        <EmptyState>No buildable buildings available.</EmptyState>
       )}
     </div>
   )

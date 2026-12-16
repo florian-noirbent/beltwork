@@ -28,6 +28,7 @@ The API remains authoritative. The web app does not simulate game state on its o
   the return time of a rig and the mining rate of a launch, section 10; the hub pricing of the
   trip builder, section 7.6; the cycler and the delivery pricing of the contracts, section 7.9)
 - Vitest + Testing Library (unit/component tests)
+- `axe-core` (the accessibility checks of the component tests, section 15.2)
 
 Entry point:
 
@@ -48,7 +49,10 @@ App root:
 - `hooks/`: state orchestration hooks (session and station state) and shared hooks such as the
   clock (`useNowMs`) and polling (`usePollingFeed`)
 - `pages/`: route-level screens and page-scoped submodules
-- `components/`: shared UI (`StationLayout`, `MiningOperationCard`)
+- `components/`: shared UI (`StationLayout`, `MiningOperationCard`), and the resilience and
+  accessibility parts every page uses: the state messages (`feedback/`), the error boundaries
+  (`errors/`), the details panel (`SidePanel`) and the keyboard list of a canvas
+  (`CanvasElementList`), section 10.1
 - `types/`: shared front-end types
 - `test/`: test environment setup and typed test fixtures
 
@@ -80,6 +84,8 @@ Hooks are the main unit of behavior:
 - `useAuthSession`, `useStation`, `useJournalNotifications`: safe context accessors
 - `useNowMs`: the current time, re-read at a fixed interval while a component shows a live
   countdown (the construction countdown of section 11.2)
+- `useDialogFocus`: the keyboard behaviour of a dialog (focus on open, Tab kept inside, Escape,
+  focus return), section 10.1
 
 ### 4.3 Context Providers
 
@@ -118,25 +124,31 @@ Effects only call `setState` from callbacks (timers, observers, resolved promise
 graph TD
     A[main.tsx] --> B[BrowserRouter]
     B --> C[App]
-    C --> D[AuthSessionProvider]
+    C --> EB[AppErrorBoundary]
+    EB --> D[AuthSessionProvider]
     D --> E[AppRoutes]
 
     E --> F{hasSession}
-    F -->|false| G[/login -> LoginPage/]
+    F -->|false| G["/login -> RouteErrorBoundary -> LoginPage"]
     F -->|true| H[StationProvider]
     H --> W[WalletProvider]
     W --> I[JournalNotificationsProvider]
     I --> J[StationLayout]
     J --> O[CatalogProvider]
     O --> AW[AwaySummaryDialog]
-    O --> K["/station/* -> StationPage"]
-    O --> L["/journal -> JournalPage"]
-    O --> M["/map -> MapPage"]
-    O --> P["/market -> MarketPage"]
-    O --> R["/contracts -> ContractsPage"]
-    O --> Q["/leaderboard -> LeaderboardPage"]
-    O --> N["/account -> AccountPage"]
+    O --> RB[RouteErrorBoundary per page]
+    RB --> K["/station/* -> StationPage"]
+    RB --> L["/journal -> JournalPage"]
+    RB --> M["/map -> MapPage"]
+    RB --> P["/market -> MarketPage"]
+    RB --> R["/contracts -> ContractsPage"]
+    RB --> Q["/leaderboard -> LeaderboardPage"]
+    RB --> N["/account -> AccountPage"]
 ```
+
+Every page renders inside its own `RouteErrorBoundary`, and `AppErrorBoundary` surrounds the whole
+tree (section 10.1). A page that throws while rendering shows a fallback in its place while the
+shell keeps working.
 
 Key point: `StationProvider` state is shared across station/map/account pages, while `/journal`
 uses the same authenticated shell but fetches its own page-local history data. Shell-wide
@@ -153,8 +165,12 @@ station's refresh revision rises (`snapshotRefreshRevision`, section 7.7).
 Responsibilities:
 
 - Chooses route tree based on auth state
+- Shows "Starting Beltwork..." as a status line while the session bootstrap runs
 - Redirects `/` to `/station` or `/login`
-- Applies login background vs station background styling
+- Lists the shell pages in one table (`SHELL_PAGES`: path, name, page). Each one becomes a route
+  wrapped in its own `RouteErrorBoundary`, and a path under one of them gets the station
+  background instead of the login background
+- Wraps the login page in a `RouteErrorBoundary` and the whole app in `AppErrorBoundary`
 - Wires login actions (`startNowAsGuest`, `signIn`, `signInWithGoogleToken`)
 
 ### 6.2 Station Route Surface
@@ -211,11 +227,18 @@ query parameter.
   from which contracts open (decision D30, ADR-0011, section 12), from `useContractsUnlocked`
   (section 7.9): contracts are late game, so a station below the gate sees no entry
 - Commander/account summary
+- The menu is a fixed sidebar from the `lg` breakpoint (1024 pixels) up. Below it, a Menu button
+  (`aria-expanded`, `aria-controls`) opens it as a drawer over the page, which takes the focus,
+  keeps Tab inside and closes on Escape, its "Close menu" button or a pointer on the backdrop
+  (`useDialogFocus`, section 10.1). A closed drawer is `invisible`, so Tab does not reach its
+  links off screen
 - The player's credits and credits in transit (`WalletBalance`, section 10), with a link to the
   ledger on the account page
 - Real refresh button that reloads the station snapshot, then the map snapshot, and updates the
   shell timestamp on success
-- Shell-wide completion banner overlay for newly detected journal events
+- Shell-wide completion banner overlay for newly detected journal events. The overlay is a polite
+  live region (`aria-live="polite"`), so a screen reader announces each new banner, and each
+  banner is a labelled group
 - The "While you were away" dialog (`components/station/AwaySummaryDialog.tsx`, roadmap item
   `P8-02`). It sits inside `CatalogProvider`, next to the page, and on mount reads
   `GET /v1/journal/away-summary`. When a summary waits, it marks it seen at once
@@ -228,7 +251,9 @@ query parameter.
   later is shown at the next load of the page. The completion banners seed their anchor with the
   newest entry when the shell mounts, so the entries of the absence already in the journal appear
   in the dialog and not as banners; an entry that the settle of the first reads writes after that
-  seed can also appear as a banner
+  seed can also appear as a banner. The dialog is modal for the keyboard (`useDialogFocus`,
+  roadmap item `P8-03`): it takes the focus when it opens, Tab and Shift+Tab stay inside it,
+  Escape closes it like its Close button, and the focus then returns where it was
 - The station status bar (`StationStatusBar`, section 10)
 - The guided first session in the sidebar (`FirstSessionObjectives`, sections 7.10 and 10)
 - Disconnect behavior and route return to `/login`
@@ -774,6 +799,11 @@ Core responsibilities:
 - Camera through `useCanvasCamera`: starts at 100% centred on the player station once its
   position is known, clamped to API `world_bounds`
 - Pointer and wheel interactions (pan/zoom/select/hover)
+- Keyboard selection (roadmap item `P8-03`): the "Map elements" list over the canvas
+  (`CanvasElementList`, section 10.1) names every element as a button, grouped as stations,
+  trading hubs, the Aldrin Cycler and asteroids, each asteroid with its position since unscanned
+  ones share a name (`mapElementListItems` of `pages/map/mapElementList.ts`). A button selects its
+  element as a click on the canvas does
 - Canvas rendering using renderer registry + canvas utility functions
 - Scan range: the player's `scanArea` drawn as a disk around the station under the entities, and
   a ring around every asteroid that is `inScanRange` (`drawScanArea` and `drawScanRangeMarkers` of
@@ -804,7 +834,9 @@ Core responsibilities:
   (`refreshMapSnapshot`), which brings the next week's cycler. The browser's clock may be ahead of
   the API's, so while the map loaded still holds a cycler whose week is over for the browser, or
   the load fails, the page loads the map again every `CYCLER_RELOAD_RETRY_MS` (10 seconds)
-- Right-side panel rendering via `AbstractPanel`; the asteroid panel scans, sends a rig when one
+- Right-side panel rendering via `AbstractPanel`, inside the shared `SidePanel` (section 10.1),
+  named after the selected element. A pointer down on its backdrop closes it and the page ignores
+  the pointer up that follows, so it selects nothing under it. The asteroid panel scans, sends a rig when one
   is free, and recalls the player's operations on that asteroid. It disables the scan when the
   map snapshot has no `scanArea` or the asteroid is not `inScanRange`. It disables the launch
   without built docks (`miningRig` is `null`), while every rig is out, until the asteroid is
@@ -858,9 +890,13 @@ Core responsibilities:
   cancelled construction, so the slot's entity becomes an empty slot and the panel becomes the
   empty slot's panel, with the cancelled type buildable again
 - Slot hover/select hit detection
+- Keyboard selection (roadmap item `P8-03`): the "Station slots" list over the canvas
+  (`CanvasElementList`, section 10.1) names every slot as a button, the buildings first and then
+  the empty slots, each by slot (`stationSlotListItems` of `pages/station/stationSlotList.ts`)
 - Build, upgrade, cancel and mining recall action dispatch (the mining docks panel counts the
   docked rigs and lists the active operations)
-- Right-side contextual panel rendering via station renderer registry
+- Right-side contextual panel rendering via station renderer registry, inside the shared
+  `SidePanel` (section 10.1), named after the slot, with the same backdrop handling as the map
 
 ## 9.5 `JournalPage`
 
@@ -972,7 +1008,8 @@ Contracts screen responsibilities (`pages/ContractsPage.tsx` and `pages/contract
 
 `components/station/StationLayout.tsx` is the shared authenticated shell component:
 
-- Mobile + desktop sidebar behavior
+- Mobile + desktop sidebar behavior: a fixed sidebar from `lg` up, a keyboard-modal drawer below
+  it (section 6.6)
 - Shared nav and profile summary
 - Shared disconnect and real refresh controls
 - Shared completion banner overlay that remains visible while navigating authenticated pages
@@ -1039,6 +1076,85 @@ asteroid, so the player sees the rate the launch will store.
 fails to load, once, by the fallback icon of its family (`iconFallbackPaths`). The construction
 panels use it for building and resource icons.
 
+## 10.1 Resilience and Accessibility
+
+Roadmap item `P8-03` gave every page the same resilience and accessibility parts.
+
+**State messages** (`components/feedback/StateMessages.tsx`). Pages and panels show the state of a
+request with one of three components:
+
+- `LoadingState`: a request is on its way. A polite live region (`role="status"`).
+- `ErrorState`: a request failed. An alert (`role="alert"`), with a Retry button when the caller
+  passes `onRetry` (or another label with `retryLabel`).
+- `EmptyState`: the data arrived and holds nothing to list. Plain text, since nothing failed.
+
+Each takes a size, `sm` on pages and panels and `xs` inside a small card. The journal keeps its
+themed skeleton and archive panels, with the same roles: the skeleton is a status named "Loading
+the journal" and the failure panel an alert. Inline notes (a stale feed, a gate) keep their own
+`role="status"` lines. Two places are too small for a message with a button and keep a short text
+of their own with the same roles: the chips over the map and station canvases ("Loading map...",
+"Map unavailable.", "Station unavailable.") and the credits of the sidebar (`WalletBalance`).
+
+**Error boundaries** (`components/errors/`). `ErrorBoundary` is the class component React requires
+to catch an error thrown while rendering. It shows a fallback instead of its children, renders them
+again when its `resetKey` changes or when the fallback calls `reset`, and reports each error to an
+optional `onError`. The web client has no error report service, and React still logs the error
+on the console in development. Two boundaries use it:
+
+- `RouteErrorBoundary` wraps each page. Its fallback says "The <name> page could not be
+  displayed." with a "Try again" button and a "Back to the station" link (none on the station page
+  itself), while the shell around it keeps working. The routes share one position in the outlet, so
+  React keeps a boundary's state from one page to the next: the boundary takes the path as its
+  `resetKey`, and opening another page clears the error.
+- `AppErrorBoundary` wraps the whole app and catches an error of the shell or a provider. Nothing
+  of the app is left to show, so its fallback offers "Reload the page".
+
+An error thrown in an event handler or a promise is not caught by a boundary: the code that awaits
+the request shows an `ErrorState`.
+
+**Dialogs and keyboard focus** (`hooks/useDialogFocus.ts`). A dialog spreads the props the hook
+returns (`ref`, `tabIndex={-1}`, `onKeyDown`). While it is open the hook focuses the dialog element
+itself, so a screen reader reads its name first; Tab from the last control goes to the first and
+Shift+Tab from the first (or from the dialog) to the last; Escape calls `onClose` and stops there,
+so a dialog over another one closes alone; and when it closes, the focus returns to the element
+that had it before, when that element is still in the page. A control that leaves the page while
+it has the focus (the Build button of an empty slot, whose panel changes once the building is
+placed) leaves the focus on the body, where the dialog element sees no key. The hook therefore
+also listens on the document while the dialog is open: when the focus is on no element, the dialog
+that opened last takes the next Tab (to its first control, Shift+Tab to its last) and the next
+Escape. It is used by the "While you were
+away" dialog (section 6.6), the menu drawer (section 6.6) and `SidePanel`.
+
+**Details panel** (`components/SidePanel.tsx`). The map and the station pages show the panel of the
+selected element in the same right-hand panel: a modal dialog (`role="dialog"`, `aria-modal`) named
+after the element, with a Close button at its top, over a dimmed backdrop that a pointer closes and
+that is hidden from assistive technology. A closed panel stays in the page off screen, so it can
+slide in, but it is `invisible` and `aria-hidden`. `onBackdropPointerDown` lets the canvas page
+ignore the pointer up that follows a pointer down on the backdrop.
+
+**Keyboard path into a canvas** (`components/CanvasElementList.tsx`). A canvas is not reachable by
+the keyboard, so each canvas page adds a folded list (a native `details` element) over it, in the
+row of chips at its top left. It names every element as a button, grouped by kind, and a button
+selects its element as a click would, which opens the details panel and moves the focus into it.
+The selected item carries `aria-current`. Below the `lg` breakpoint the row of chips starts under
+the Menu button of the shell.
+
+**Contrast and focus.** Every text colour reaches WCAG AA (4.5:1) on `slate-800`, the lightest
+surface text sits on, and every text reaches it on the background set with it in the same class
+string (section 15.2 checks both). `slate-500` and darker are not used for text. The primary
+button (`stationButtonClassName` of `pages/styles.ts`) is a teal-700 to cyan-800 gradient under
+teal-50 text, about 5:1 at its lighter end. `index.css` draws a two pixel sky-300 outline around
+the element that has the keyboard focus (`:focus-visible`), since the browser default is hard to
+see on the dark surfaces. The rule is in the base layer, so a utility can override it: the dialog
+elements carry `outline-none`, since they take the focus only for the next Tab to start inside
+them.
+
+**Laptop and tablet layout.** The shell switches between the sidebar and the drawer at `lg`. The
+pages are single column below their own breakpoint: the market keeps the hub list beside the hub
+market only from `2xl` (1536 pixels), because at 1280 pixels the commodity table would scroll
+sideways in its column. The commodity table scrolls inside its card on a narrow window, never the
+page. The canvas pages fill the window at every size.
+
 ## 11. Renderer + Panel Pattern
 
 Both map and station use a renderer-registry approach.
@@ -1069,6 +1185,7 @@ graph LR
     C --> E[asteroid renderer]
     A --> F[drawEntity in mapCanvas.ts]
     A --> G[AbstractPanel]
+    G --> SP[SidePanel]
     G --> H["withMapEntityRenderer -> renderer.renderPanel"]
 ```
 
@@ -1086,6 +1203,7 @@ graph LR
     E --> F[buildingPanels registry by building type]
     A --> G[drawStationScene in stationScene.ts]
     A --> H[StationPanel]
+    H --> SP[SidePanel]
     H --> I["withStationEntityRenderer -> renderer.renderPanel"]
 ```
 
@@ -1339,6 +1457,35 @@ Typed test doubles live in `src/test/fixtures/`:
 `src/test/fixtures/canvasViewport.ts` (`stubCanvasViewport(size)`) gives elements a fixed size and
 installs a `ResizeObserver` the test can trigger, for camera and hit-testing tests.
 
+### 15.2 Accessibility Checks
+
+- `src/test/axe.ts` runs `axe-core` on a rendered tree. `expectNoAxeViolations(container)` fails
+  with one line per violated rule, its help text and the nodes it names. It turns off two rules
+  that cannot hold in jsdom: `color-contrast` (jsdom loads no stylesheet and computes no layout,
+  so axe reads no colour) and `region` (a component test renders a page without the shell's
+  `<main>`). Every page has at least one test that calls it: the login, account, station, map,
+  journal, market, contracts and leaderboard pages in their loaded state (the station and the map
+  also with a details panel open, the market with a trip line), and the journal, market, contracts
+  and leaderboard pages in their error state too. The shell (`App.test.tsx`), the "While you were away" dialog,
+  the error boundaries and the state messages have one too.
+- `src/test/colorContrast.test.ts` checks the contrast that axe cannot check here. It reads every
+  non-test source file of `src/` as text (`import.meta.glob` with `?raw`), takes the Tailwind colour
+  classes of each string literal, reads their values from the `tailwindcss` package (OKLCH,
+  converted to sRGB by `src/test/colorContrast.ts`), and requires a WCAG ratio of at least 4.5 for
+  every text colour on `slate-800`, and for every text on each background or gradient end of the
+  same string, composited over the page colour `slate-950`. A class with a `disabled:` variant is
+  skipped: WCAG exempts inactive controls.
+- What a test cannot see is checked by hand before a change to the layout or the interaction
+  model is merged, with this checklist. Roadmap item `P8-03` ran the layout item and the focus of
+  the drawer and the station panel in headless Chrome at 1366x768, 1280x800, 1024x768 and
+  768x1024, against a local API:
+  - Each page at a laptop and a tablet width: no sideways scroll of the page, nothing hidden under
+    the Menu button or the chips.
+  - The keyboard alone: start a guest, open the drawer below `lg`, reach every page, open a map
+    element and a station slot from the lists, act in their panels, close them with Escape, and
+    see the focus ring at every step.
+  - The "While you were away" dialog: focus inside, Tab stays inside, Escape closes it.
+
 Typical tests include:
 
 - Route/auth flow behavior (`App.test.tsx`)
@@ -1351,9 +1498,12 @@ Typical tests include:
 ## 16.1 Add a New Authenticated Page
 
 1. Create a page component in `pages/`.
-2. Add route in `App.tsx` under the authenticated route branch.
+2. Add an entry to `SHELL_PAGES` in `App.tsx` (path, name, page): the route, its error boundary
+   and the station background follow from it.
 3. Add nav link in `StationLayout` if user-facing.
 4. Reuse context hooks (`useAuthSession` / `useStation`) instead of duplicating fetch logic.
+5. Show its requests with `LoadingState`, `ErrorState` and `EmptyState` (section 10.1), and add a
+   test that calls `expectNoAxeViolations` (section 15.2).
 
 ## 16.2 Add a New Station Building Panel Type
 
@@ -1372,6 +1522,8 @@ Typical tests include:
    `withMapEntityRenderer` (the compiler flags the missing case).
 3. Ensure `MapPage` receives entity data from `useStationState` and API parsing, and add the
    type to `toMapElements` and `selectionOnMap` (`features/station/mapElements.ts`).
+4. Name its group in the keyboard list (`GROUP_BY_TYPE` of `pages/map/mapElementList.ts`, whose
+   order is the order of the list; the compiler flags a missing group).
 
 ## 17. Quick Glossary
 
