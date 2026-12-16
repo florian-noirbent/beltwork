@@ -398,7 +398,7 @@ describe('StationHomePage keyboard access and accessibility', () => {
     expect(slotButton).toHaveFocus()
   })
 
-  it('lists the buildings before the empty slots', async () => {
+  it('opens the panel of an empty slot from the list of a station with no building', async () => {
     renderWithState(buildBaseState())
     await waitFor(() => expect(screen.getByLabelText(/station page canvas/i)).toBeInTheDocument())
 

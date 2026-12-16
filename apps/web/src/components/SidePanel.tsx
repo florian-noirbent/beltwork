@@ -19,7 +19,7 @@ type SidePanelProps = {
 /**
  * The details panel of the map and the station pages (roadmap item `P8-03`): it slides in from the
  * right over a dimmed backdrop when an element of the canvas is selected, by a pointer or by the
- * keyboard (`CanvasElementPicker`).
+ * keyboard (`CanvasElementList`).
  *
  * It is a modal dialog for the keyboard (`useDialogFocus`): it takes the focus when it opens, Tab
  * stays inside it, and Escape or its Close button closes it and gives the focus back to the

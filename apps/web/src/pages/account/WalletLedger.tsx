@@ -82,9 +82,7 @@ function LedgerBody({ ledger }: { ledger: ReturnType<typeof useWalletEntries> })
         ))}
       </ul>
       {ledger.loadMoreFailed ? (
-        <p role="alert" className="text-sm text-rose-200">
-          The next entries could not be loaded.
-        </p>
+        <ErrorState message="The next entries could not be loaded." />
       ) : null}
       {ledger.hasMore ? (
         <button
