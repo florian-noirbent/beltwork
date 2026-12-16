@@ -1,0 +1,411 @@
+import type { GameConfig } from '@beltwork/game-config'
+import { loadGameCatalog } from '@beltwork/game-config/loader'
+import { describe, expect, it } from 'vitest'
+import {
+  blueprintValueRatios,
+  busiestStation,
+  constructionQueueHours,
+  contractTemplateValues,
+  efficiencyWithLevel,
+  factoryHoursPerRigLoad,
+  firstTradeDockLevelWithAdvancedCost,
+  freighterCargoUnits,
+  freighterPriceMove,
+  hubCommodities,
+  referenceValue,
+  rigLoadValue,
+  seedAskPrice,
+  weeklyContractBudgetPerPlayer,
+} from './balance.js'
+import { blueprintsAtLevel } from './constraints.js'
+import { scenarioRules } from './first-hour.js'
+
+/**
+ * The balance scenarios of roadmap item `P7-12` on the repository's config (`gameconfig/`): the
+ * values of the balancing pass hold the pacing targets of the economy and of the progression that
+ * `gameconfig/README.md` records ("Pacing targets of the economy and the progression"). Each
+ * target is a constant of this file, not a config value, since nothing in the game reads it. Each
+ * also has a test that a config which misses it fails, most of them with the values of before the
+ * pass, so that the check is known to bite. The review of the pass (`P7-13`) and the final balance
+ * pass (`P8-08`) may move a target together with the values; a config change that breaks one is
+ * fixed in the same pull request (roadmap section 3.2).
+ */
+
+/**
+ * The outputs of one cycle of any blueprint are worth this many times its inputs, at reference
+ * values: refining and assembling always add value, and no recipe multiplies it.
+ */
+const RECIPE_VALUE_RATIO = { min: 1.3, max: 2.2 }
+/** A full freighter moves the spot price of any commodity at its target stock by at most a fifth. */
+const MAX_PRICE_MOVE_PER_FREIGHTER = 0.2
+/** Every base price of a hub lies within this many times the reference value of its resource. */
+const HUB_BASE_PRICE_RATIO = { min: 0.8, max: 1.4 }
+/**
+ * The rig loads one rig brings home in a week of casual play: three sessions a day, two launches
+ * a session.
+ */
+const WEEKLY_LOADS_PER_RIG = 3 * 2 * 7
+/**
+ * The contracts of one week can pay, per daily active player, between one and three times the
+ * reference value of what one rig mines in that week.
+ */
+const WEEKLY_BUDGET_IN_RIG_WEEKS = { min: 1, max: 3 }
+/**
+ * The first contract of a template asks, per daily active player, for this share of what one
+ * factory at level 1 makes of the resource in a week without a pause.
+ */
+const SEED_DEMAND_SHARE_OF_FACTORY_WEEK = { min: 0.1, max: 1 / 3 }
+/** One rig load keeps a refinery at level 1 working for this many hours. */
+const REFINERY_HOURS_PER_RIG_LOAD = { min: 1.5, max: 3 }
+/** The first levels are built within a session: up to this level, in at most this many minutes. */
+const IN_SESSION_LEVEL = 3
+const IN_SESSION_MINUTES = 15
+/** No level takes longer than a night. */
+const LONGEST_LEVEL_HOURS = 12
+/** Building every level of every building keeps the construction queue busy for this many hours. */
+const TOTAL_QUEUE_HOURS = { min: 80, max: 160 }
+/**
+ * At the end of the progression the reactor and the radiators are needed near their own highest
+ * level: the busiest station is slowed with either of them this many levels below it.
+ */
+const SUPPORT_LEVELS_BELOW_MAX = 2
+
+const catalog = await loadGameCatalog()
+const config = catalog.config as GameConfig
+const rules = scenarioRules(config)
+
+/** A deep, mutable copy of the repository's config (plain JSON), for runs that change a value. */
+function configCopy(): GameConfig {
+  return JSON.parse(JSON.stringify(catalog.config)) as GameConfig
+}
+
+/** The building of a config, which a test changes. */
+function buildingOf(changed: GameConfig, buildingId: string) {
+  const building = changed.buildings.buildings.find((candidate) => candidate.id === buildingId)
+  if (!building) {
+    throw new Error(`the config has no ${buildingId}`)
+  }
+  return building
+}
+
+/** A copy of the repository's config with other reference values. */
+function withReferenceValues(values: Readonly<Record<string, number>>): GameConfig {
+  const changed = configCopy()
+  for (const resource of changed.resources.resources) {
+    resource.base_value_credits = values[resource.id] ?? resource.base_value_credits
+  }
+  return changed
+}
+
+/** A copy of the repository's config with one growth per level of one building stat. */
+function withStatGrowth(buildingId: string, stat: string, perLevelMultiplier: number): GameConfig {
+  const changed = configCopy()
+  const scaling = buildingOf(changed, buildingId).level_scaling.find(
+    (candidate) => candidate.stat === stat,
+  )
+  if (!scaling || !('per_level_multiplier' in scaling)) {
+    throw new Error(`${buildingId} does not multiply ${stat} per level`)
+  }
+  scaling.per_level_multiplier = perLevelMultiplier
+  return changed
+}
+
+/** Every pair of a refinery blueprint and an assembler blueprint that the highest levels run. */
+function topFactoryPairs(changed: GameConfig): [string, string][] {
+  const station = scenarioRules(changed).station
+  const top = (buildingId: string) => buildingOf(changed, buildingId).max_level
+  return blueprintsAtLevel(station, 'refinery', top('refinery')).flatMap((refinery) =>
+    blueprintsAtLevel(station, 'assembler', top('assembler')).map((assembler): [string, string] => [
+      refinery,
+      assembler,
+    ]),
+  )
+}
+
+/**
+ * The lowest station factor, in thousandths, that the busiest station gets over every pair of
+ * blueprints while one building is a number of levels below its highest.
+ */
+function slowestFactor(changed: GameConfig, buildingId: string, levelsBelowMax: number): number {
+  const changedRules = scenarioRules(changed)
+  const level = buildingOf(changed, buildingId).max_level - levelsBelowMax
+  return Math.min(
+    ...topFactoryPairs(changed).map(
+      ([refinery, assembler]) =>
+        efficiencyWithLevel(
+          busiestStation(changed, changedRules, { refinery, assembler }),
+          changedRules,
+          buildingId,
+          level,
+        ).stationPermille,
+    ),
+  )
+}
+
+describe('balance scenarios: the value chain', () => {
+  it('adds value with every blueprint, between 1.3 and 2.2 times the inputs', () => {
+    const ratios = blueprintValueRatios(config)
+
+    expect(ratios.size).toBe(config.blueprints.blueprints.length)
+    for (const [blueprintId, ratio] of ratios) {
+      expect(ratio, blueprintId).toBeGreaterThanOrEqual(RECIPE_VALUE_RATIO.min)
+      expect(ratio, blueprintId).toBeLessThanOrEqual(RECIPE_VALUE_RATIO.max)
+    }
+  })
+
+  it('misses the target with the reference values of before the balancing pass: assembling lost value', () => {
+    // Rig kits at 2,400 and station parts at 3,000 credits were worth about half their inputs.
+    const ratios = blueprintValueRatios(
+      withReferenceValues({ rig_kits: 2_400, station_parts: 3_000 }),
+    )
+
+    expect(ratios.get('assemble_rig_kits')).toBeLessThan(1)
+    expect(ratios.get('assemble_station_parts')).toBeLessThan(1)
+  })
+
+  it('pays less than the inputs at the lowest contract reward and more at the seed', () => {
+    const templates = contractTemplateValues(config)
+
+    expect(templates.length).toBeGreaterThan(0)
+    for (const template of templates) {
+      // At the floor a delivery is no sure profit, so a contract that pays too little is left
+      // alone and its reward rises (ADR-0011, section 5).
+      expect(template.minCredits, template.resourceId).toBeLessThan(template.inputCreditsPerUnit)
+      expect(template.seedCredits, template.resourceId).toBeGreaterThan(
+        template.inputCreditsPerUnit,
+      )
+      expect(template.seedCredits, template.resourceId).toBe(
+        referenceValue(config, template.resourceId),
+      )
+    }
+  })
+})
+
+describe('balance scenarios: the hubs', () => {
+  it('moves no spot price by more than a fifth with one full freighter', () => {
+    const cargo = freighterCargoUnits(config)
+
+    for (const commodity of hubCommodities(config)) {
+      expect(
+        freighterPriceMove(commodity, cargo),
+        `${commodity.hubId} ${commodity.resourceId}`,
+      ).toBeLessThanOrEqual(MAX_PRICE_MOVE_PER_FREIGHTER)
+    }
+  })
+
+  it('misses the target with the advanced stocks of before the balancing pass: one freighter emptied them', () => {
+    const changed = configCopy()
+    for (const hub of changed.hubs.hubs) {
+      for (const commodity of hub.commodities) {
+        if (commodity.resource_id === 'rig_kits' || commodity.resource_id === 'station_parts') {
+          commodity.target_stock = 500
+          commodity.max_stock = 1_500
+        }
+      }
+    }
+
+    const moves = hubCommodities(changed)
+      .filter((commodity) => commodity.parameters.targetStock === 500)
+      .map((commodity) => freighterPriceMove(commodity, freighterCargoUnits(changed)))
+
+    expect(moves).toEqual([Infinity, Infinity, Infinity])
+  })
+
+  it('sets every base price between 0.8 and 1.4 times the reference value of its resource', () => {
+    for (const commodity of hubCommodities(config)) {
+      const ratio = commodity.parameters.basePrice / referenceValue(config, commodity.resourceId)
+      const label = `${commodity.hubId} ${commodity.resourceId}`
+
+      expect(ratio, label).toBeGreaterThanOrEqual(HUB_BASE_PRICE_RATIO.min)
+      expect(ratio, label).toBeLessThanOrEqual(HUB_BASE_PRICE_RATIO.max)
+    }
+  })
+
+  it('sells no contract resource below the seed reward of its contract at the seed stock', () => {
+    const seeds = new Map(
+      contractTemplateValues(config).map((template) => [template.resourceId, template.seedCredits]),
+    )
+    const listed = hubCommodities(config).filter((commodity) => seeds.has(commodity.resourceId))
+
+    expect(listed.length).toBeGreaterThan(0)
+    for (const commodity of listed) {
+      // A hub is no source of deliveries while the reward is at its seed or below.
+      expect(seedAskPrice(commodity), `${commodity.hubId} ${commodity.resourceId}`).toBeGreaterThan(
+        seeds.get(commodity.resourceId) ?? Infinity,
+      )
+    }
+  })
+
+  it('misses that target when the Tranquility Relay asks 100 credits less for rig kits', () => {
+    const changed = configCopy()
+    const rigKits = changed.hubs.hubs
+      .find((hub) => hub.id === 'tranquility_relay')
+      ?.commodities.find((commodity) => commodity.resource_id === 'rig_kits')
+    if (!rigKits) {
+      throw new Error('the Tranquility Relay lists no rig kits')
+    }
+    rigKits.base_price -= 100
+
+    const [relay] = hubCommodities(changed).filter(
+      (commodity) => commodity.hubId === 'tranquility_relay' && commodity.resourceId === 'rig_kits',
+    )
+
+    expect(relay && seedAskPrice(relay)).toBeLessThan(referenceValue(changed, 'rig_kits'))
+  })
+})
+
+describe('balance scenarios: the contracts', () => {
+  /** The weekly budget per daily active player, in weeks of one rig's haul at reference value. */
+  function budgetInRigWeeks(changed: GameConfig): number {
+    return (
+      weeklyContractBudgetPerPlayer(changed) /
+      (WEEKLY_LOADS_PER_RIG * rigLoadValue(changed, scenarioRules(changed)))
+    )
+  }
+
+  it('can pay per daily active player between one and three weeks of one rig at reference value', () => {
+    // 8,100,000 credits against 42 loads of 109,500 credits.
+    expect(rigLoadValue(config, rules)).toBe(109_500)
+    expect(budgetInRigWeeks(config)).toBeGreaterThanOrEqual(WEEKLY_BUDGET_IN_RIG_WEEKS.min)
+    expect(budgetInRigWeeks(config)).toBeLessThanOrEqual(WEEKLY_BUDGET_IN_RIG_WEEKS.max)
+  })
+
+  it('asks per daily active player for a tenth to a third of the week of a factory at level 1', () => {
+    for (const template of contractTemplateValues(config)) {
+      const share = template.seedDemandPerPlayer / template.levelOneWeeklyUnits
+
+      expect(template.seedDemandPerPlayer, template.resourceId).toBe(500)
+      expect(share, template.resourceId).toBeGreaterThanOrEqual(
+        SEED_DEMAND_SHARE_OF_FACTORY_WEEK.min,
+      )
+      expect(share, template.resourceId).toBeLessThanOrEqual(SEED_DEMAND_SHARE_OF_FACTORY_WEEK.max)
+    }
+  })
+
+  it('misses both targets with the budgets of before the balancing pass', () => {
+    // 29,500,000 and 28,300,000 credits, the whole week of an assembler at level 5 for each.
+    const changed = configCopy()
+    const budgets: Record<string, number> = { station_parts: 29_500_000, rig_kits: 28_300_000 }
+    for (const template of changed.contracts.issuers.flatMap((issuer) => issuer.templates)) {
+      template.base_budget_credits = budgets[template.resource_id] ?? template.base_budget_credits
+    }
+
+    expect(budgetInRigWeeks(changed)).toBeGreaterThan(WEEKLY_BUDGET_IN_RIG_WEEKS.max)
+    for (const template of contractTemplateValues(changed)) {
+      expect(
+        template.seedDemandPerPlayer / template.levelOneWeeklyUnits,
+        template.resourceId,
+      ).toBeGreaterThan(SEED_DEMAND_SHARE_OF_FACTORY_WEEK.max)
+    }
+  })
+
+  it('opens deliveries at the first Trade Dock level that costs an advanced component (D30)', () => {
+    const firstLevel = firstTradeDockLevelWithAdvancedCost(config)
+
+    expect(firstLevel).not.toBeNull()
+    expect(config.contracts.min_trade_dock_level).toBeGreaterThanOrEqual(firstLevel ?? Infinity)
+  })
+
+  it('misses that target with the gate of before the balancing pass, level 3', () => {
+    expect(3).toBeLessThan(firstTradeDockLevelWithAdvancedCost(config) ?? 0)
+  })
+})
+
+describe('balance scenarios: production', () => {
+  it('keeps a refinery at level 1 working for one and a half to three hours with one rig load', () => {
+    const hours = factoryHoursPerRigLoad(config, rules)
+
+    // 33 cycles of plates, 3 of wire and 15 of polymer parts from 330 metals, 30 conductors and
+    // 150 carbon materials: 6 150 seconds.
+    expect(hours).toBeCloseTo(6_150 / 3_600, 9)
+    expect(hours).toBeGreaterThanOrEqual(REFINERY_HOURS_PER_RIG_LOAD.min)
+    expect(hours).toBeLessThanOrEqual(REFINERY_HOURS_PER_RIG_LOAD.max)
+  })
+
+  it('misses the target with the cycle times of before the balancing pass, half as long', () => {
+    const changed = configCopy()
+    for (const blueprint of changed.blueprints.blueprints) {
+      blueprint.base_duration_sec /= 2
+    }
+
+    expect(factoryHoursPerRigLoad(changed, scenarioRules(changed))).toBeLessThan(
+      REFINERY_HOURS_PER_RIG_LOAD.min,
+    )
+  })
+})
+
+describe('balance scenarios: construction time', () => {
+  /** A copy of the repository's config with one time multiplier per level for every building. */
+  function withTimeMultiplier(multiplier: number): GameConfig {
+    const changed = configCopy()
+    for (const building of changed.buildings.buildings) {
+      building.upgrade_curve.time_multiplier_per_level = multiplier
+    }
+    return changed
+  }
+
+  /** The sum of the queue hours of every building. */
+  function totalHours(changed: GameConfig): number {
+    return constructionQueueHours(changed).reduce((total, building) => total + building.total, 0)
+  }
+
+  it('builds the first three levels of every building within a session', () => {
+    for (const building of constructionQueueHours(config)) {
+      for (const hours of building.levels.slice(0, IN_SESSION_LEVEL)) {
+        expect(hours * 60, building.buildingId).toBeLessThanOrEqual(IN_SESSION_MINUTES)
+      }
+    }
+  })
+
+  it('takes at most a night for the longest level', () => {
+    for (const building of constructionQueueHours(config)) {
+      expect(Math.max(...building.levels), building.buildingId).toBeLessThanOrEqual(
+        LONGEST_LEVEL_HOURS,
+      )
+    }
+  })
+
+  it('keeps the construction queue busy for 80 to 160 hours over the whole station', () => {
+    expect(totalHours(config)).toBeGreaterThanOrEqual(TOTAL_QUEUE_HOURS.min)
+    expect(totalHours(config)).toBeLessThanOrEqual(TOTAL_QUEUE_HOURS.max)
+  })
+
+  it('misses the total with a time multiplier of 1.45, as before the balancing pass, and the night with 1.8', () => {
+    expect(totalHours(withTimeMultiplier(1.45))).toBeLessThan(TOTAL_QUEUE_HOURS.min)
+    expect(
+      Math.max(...constructionQueueHours(withTimeMultiplier(1.8)).flatMap((entry) => entry.levels)),
+    ).toBeGreaterThan(LONGEST_LEVEL_HOURS)
+  })
+})
+
+describe('balance scenarios: power and heat at the end of the progression', () => {
+  it.each(['fusion_reactor', 'radiators'])(
+    'runs the busiest station at full speed with the %s at their highest level',
+    (buildingId) => {
+      expect(slowestFactor(config, buildingId, 0)).toBe(1000)
+    },
+  )
+
+  it.each(['fusion_reactor', 'radiators'])(
+    'slows the busiest station with the %s two levels below their highest',
+    (buildingId) => {
+      const factor = slowestFactor(config, buildingId, SUPPORT_LEVELS_BELOW_MAX)
+
+      expect(factor).toBeLessThan(1000)
+      expect(factor).toBeGreaterThan(rules.station.efficiencyFloorPermille)
+    },
+  )
+
+  it('misses the target with the growth of before the balancing pass: half the levels of the reactor carried everything', () => {
+    // 1.28 per level: the reactor at level 5 of 10 generated more than the busiest station draws.
+    const changed = withStatGrowth('fusion_reactor', 'power_generation_kw', 1.28)
+
+    expect(slowestFactor(changed, 'fusion_reactor', 5)).toBe(1000)
+  })
+
+  it('misses the target with radiators that grow by 1.18 per level, as before the balancing pass', () => {
+    const changed = withStatGrowth('radiators', 'heat_dissipation_hps', 1.18)
+
+    expect(slowestFactor(changed, 'radiators', SUPPORT_LEVELS_BELOW_MAX)).toBe(1000)
+  })
+})
