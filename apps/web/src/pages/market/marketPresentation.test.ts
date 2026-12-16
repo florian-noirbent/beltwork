@@ -44,4 +44,14 @@ describe('tradeErrorMessage', () => {
     ).toBe('Your wallet cannot pay for the purchases.')
     expect(tradeErrorMessage(new Error('network'))).toBe('The request failed. Try again.')
   })
+
+  it('says that a confirmation repeated with other limits was already sent', () => {
+    expect(
+      tradeErrorMessage(
+        new ApiRequestError(apiRoutes.trade.commitTrip, 422, 'idempotency_key_reused'),
+      ),
+    ).toBe(
+      'This trip was already sent with other limits. Check your trips before you send it again.',
+    )
+  })
 })

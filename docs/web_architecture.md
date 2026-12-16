@@ -416,7 +416,10 @@ Files:
   `409 price_moved` of the commit stays in `confirming` with the fresh prices of the refusal,
   flagged as moved, and a new idempotency key: the player confirms again with new limits. Each
   confirmation has its own key, so a commit retried after a lost answer sends the trip at most
-  once. `commitLinesOf` builds the lines of the commit from the confirmed quote and the tolerance.
+  once. If the player changes the tolerance before that retry, the limits differ and the API
+  answers `422 idempotency_key_reused`, which the page reports as a trip already sent
+  (`tradeErrorMessage`). `commitLinesOf` builds the lines of the commit from the confirmed quote
+  and the tolerance.
 - `tradeErrors.ts`: reads the `details` of `409 price_moved` and `409 hub_stock_limit` from the
   `body` of an `ApiRequestError` with the schemas of `@beltwork/contracts`.
 

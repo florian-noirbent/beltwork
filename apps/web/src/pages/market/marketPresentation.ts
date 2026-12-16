@@ -39,6 +39,10 @@ const ERROR_MESSAGES: Partial<Record<ApiErrorCode, string>> = {
   hub_not_found: 'This hub is no longer open.',
   station_not_found: 'You have no station yet.',
   wallet_not_found: 'Your account has no wallet.',
+  // The same confirmation sent again with other limits, after a commit whose answer was lost: the
+  // API ran the first one (docs/route.md, section 1.10).
+  idempotency_key_reused:
+    'This trip was already sent with other limits. Check your trips before you send it again.',
 }
 
 /**
