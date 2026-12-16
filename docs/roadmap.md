@@ -4320,6 +4320,15 @@ the harness also reports how fast the money supply grows.
   `P6-12` applies: no stock is reset by hand. Values set earlier by `P2-07`, `P4-03`, `P4-08` and
   `P6-07` are working values and may be replaced; their scenario tests are updated in this item's
   PR. Values added later by `P7-07` (purchase caps) are tuned in `P8-08`.
+- **Input from `P6-14`:** the first `base_budget_credits` follow the formula of `P6-14` (one
+  level 5 assembler running the whole week for each template), and the review of `P6-14` found the
+  result large next to the rest of the economy. The two contracts can pay 57,800,000 credits per
+  daily active player and week, 5,780 times the `starting_credits` of 10,000. Each seed demand
+  (9,833 `station_parts`, 11,791 `rig_kits`) is about 20 times the `target_stock` of 500 that a
+  hub holds of that resource, and the two together need two assemblers per player that never stop.
+  The budget does not shrink when a contract is not filled: the reward rises to `p_max`, the
+  demand falls to half the seed demand at most, and there it stays (ADR-0011, section 5). This item
+  decides the budgets together with the recipes, the cycle times and the hub prices.
 - **Files:** `gameconfig/*.json`, `gameconfig/README.md`, scenario tests under
   `packages/domain/test/scenarios/`.
 - **Acceptance:** `npm run config:validate` and every scenario pass. The README states, for each
