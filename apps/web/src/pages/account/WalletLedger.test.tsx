@@ -1,5 +1,5 @@
 import { apiRoutes } from '@beltwork/contracts'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { WalletContext, type WalletContextValue } from '../../features/wallet/walletContext'
 import { requestErrorResponse, routeResponse } from '../../test/fixtures/apiResponses'
@@ -153,5 +153,47 @@ describe('WalletLedger', () => {
     stubEntries(() => requestErrorResponse(500, { error: 'internal_error' }))
     renderLedger()
     expect(await screen.findByRole('alert')).toHaveTextContent('The ledger could not be loaded.')
+  })
+
+  it('loads the ledger again on retry after a failed first page', async () => {
+    stubEntries(() => requestErrorResponse(500, { error: 'internal_error' }), page([release]))
+    renderLedger()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByText('Freighter arrived: credits released')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('loads no older page while the first page loads again, so no entry is skipped', async () => {
+    let answerReload: (response: Response) => void = () => {}
+    const fetchSpy = vi
+      .spyOn(window, 'fetch')
+      .mockImplementationOnce(async () => page([commission, sale], 'cursor-2')())
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            answerReload = resolve
+          }),
+      )
+      .mockImplementation(async () => page([]))
+    const { rerenderWith } = renderLedger({
+      wallet: { balanceCredits: 5_000, inTransitCredits: 897 },
+    })
+    await screen.findByText('Sale at a hub')
+
+    // The balances change: the first page loads again, and the player asks for older entries
+    // with the cursor of the old first page before it answers.
+    rerenderWith({ wallet: { balanceCredits: 5_897, inTransitCredits: 0 } })
+    fireEvent.click(screen.getByRole('button', { name: 'Load older entries' }))
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+
+    await act(async () => {
+      answerReload(page([release, commission], 'cursor-3')())
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Load older entries' }))
+
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(3))
+    expect(String(fetchSpy.mock.calls[2]?.[0])).toContain('cursor=cursor-3')
   })
 })

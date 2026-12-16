@@ -17,14 +17,21 @@ export type WalletEntries = {
   isLoadingMore: boolean
   /** Whether the last request for a later page failed. */
   loadMoreFailed: boolean
-  /** Loads the next page and appends it. It does nothing without one or while one is loading. */
+  /**
+   * Loads the next page and appends it. It does nothing without one, while one is loading, or
+   * while the first page is loading again: a page that follows the old first page would leave a
+   * gap under the new one.
+   */
   loadMore: () => void
+  /** Loads the first page again, for example after it failed. */
+  reload: () => void
 }
 
 /**
  * The player's ledger entries, newest first, page by page (`GET /v1/wallet/entries`). It loads the
- * first page at once and again each time `reloadKey` changes, which drops the later pages loaded:
- * the caller passes a key that changes with the balances, so new entries show at the top.
+ * first page at once, again each time `reloadKey` changes and on `reload()`, which drops the later
+ * pages loaded: the caller passes a key that changes with the balances, so new entries show at the
+ * top.
  *
  * @param reloadKey A value whose change loads the first page again.
  * @returns The entries.
@@ -37,14 +44,19 @@ export function useWalletEntries(reloadKey: string): WalletEntries {
   const [loadMoreFailed, setLoadMoreFailed] = useState(false)
   /** Counts the first-page loads, so a page answered for an older one is dropped. */
   const generationRef = useRef(0)
+  /** Whether a first page is in flight: `loadMore` waits for it. */
+  const firstPagePendingRef = useRef(false)
+  const [reloadRevision, setReloadRevision] = useState(0)
 
   useEffect(() => {
     const generation = ++generationRef.current
+    firstPagePendingRef.current = true
     fetchWalletEntries().then(
       (page) => {
         if (generation !== generationRef.current) {
           return
         }
+        firstPagePendingRef.current = false
         setIsLoadingMore(false)
         setLoadMoreFailed(false)
         if (page === null) {
@@ -61,6 +73,7 @@ export function useWalletEntries(reloadKey: string): WalletEntries {
         if (generation !== generationRef.current) {
           return
         }
+        firstPagePendingRef.current = false
         setIsLoadingMore(false)
         setStatus((current) => (current === 'ready' ? 'ready' : 'error'))
       },
@@ -68,10 +81,10 @@ export function useWalletEntries(reloadKey: string): WalletEntries {
     return () => {
       generationRef.current += 1
     }
-  }, [reloadKey])
+  }, [reloadKey, reloadRevision])
 
   const loadMore = useCallback(() => {
-    if (nextCursor === null || isLoadingMore) {
+    if (nextCursor === null || isLoadingMore || firstPagePendingRef.current) {
       return
     }
     const generation = generationRef.current
@@ -99,6 +112,10 @@ export function useWalletEntries(reloadKey: string): WalletEntries {
     )
   }, [isLoadingMore, nextCursor])
 
+  const reload = useCallback(() => {
+    setReloadRevision((revision) => revision + 1)
+  }, [])
+
   return {
     status,
     entries,
@@ -106,5 +123,6 @@ export function useWalletEntries(reloadKey: string): WalletEntries {
     isLoadingMore,
     loadMoreFailed,
     loadMore,
+    reload,
   }
 }

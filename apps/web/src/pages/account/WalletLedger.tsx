@@ -49,9 +49,16 @@ function LedgerBody({ ledger }: { ledger: ReturnType<typeof useWalletEntries> })
   }
   if (ledger.status === 'error') {
     return (
-      <p role="alert" className="text-sm text-rose-200">
-        The ledger could not be loaded.
-      </p>
+      <div role="alert" className="grid gap-2 text-sm text-rose-200">
+        <p className="m-0">The ledger could not be loaded.</p>
+        <button
+          type="button"
+          onClick={ledger.reload}
+          className={`${stationButtonClassName} justify-self-start`}
+        >
+          Retry
+        </button>
+      </div>
     )
   }
   if (ledger.status === 'no_wallet') {
