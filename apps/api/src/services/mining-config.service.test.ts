@@ -125,6 +125,7 @@ describe('miningDocksCapacity', () => {
     walletCredits: 0,
     transitCredits: 0,
     consumptionRemainders: new Map(),
+    conditions: [],
     miningOperations: [],
   })
   const docks = (

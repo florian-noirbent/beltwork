@@ -117,6 +117,7 @@ describe('factory rules on the repository config', () => {
       walletCredits: 0,
       transitCredits: 0,
       consumptionRemainders: new Map(),
+      conditions: [],
     }
     // The example comes before the station factor of ADR-0007 and its station has no reactor or
     // radiators, so a floor of 1 keeps its cycles at full speed (ADR-0007, section 7).
