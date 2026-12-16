@@ -11,6 +11,7 @@ import { objectiveRoutes } from './objectives.js'
 import { productionRoutes } from './production.js'
 import type { RouteContract } from './route.js'
 import { stationRoutes } from './station.js'
+import { streamRoutes } from './stream.js'
 import { tradeRoutes } from './trade.js'
 import { walletRoutes } from './wallet.js'
 
@@ -33,6 +34,7 @@ export const apiRoutes = {
   contract: contractRoutes,
   leaderboard: leaderboardRoutes,
   objective: objectiveRoutes,
+  stream: streamRoutes,
 } as const satisfies Record<string, Record<string, RouteContract>>
 
 /** Name of a route in `apiRoutes`, as `<area>.<route>`, for example `station.getStation`. */
