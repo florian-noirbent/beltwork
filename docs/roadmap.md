@@ -3094,7 +3094,8 @@ station lock, so they cannot deadlock. The second one is priced on the stock the
   everyone and other hubs become the better destination. When the stock reaches `max_stock` the
   hub stops buying that commodity. The price rises again when players buy there.
 - _Size._ A line is limited by the freighter's cargo, by the stock limits and by a cap relative to
-  `target_stock` (`P7-07`). Trips are limited by the number of freighters and the travel time.
+  `target_stock` (`P7-07`, ADR-0013). Trips are limited by the number of freighters and the travel
+  time.
 - _Cornering a commodity._ An empty stock is one way to hurt others that the price curve does not
   stop: a rich player can buy a commodity until the hub has none, and every other buyer then gets
   `hub_stock_limit` until somebody sells. It costs the cornering player the highest price, the
@@ -4992,8 +4993,11 @@ the harness also reports how fast the money supply grows.
 
 - **Scope:** A guest trades like any player (D13, decided by the owner), so no guard depends on the
   kind of account. Add what the price curve does not already give: a cap on one line relative to the
-  commodity's target stock (`max_trade_ratio`), a refusal of a sale whose proceeds after commission
-  would be zero credits (`zero_proceeds`), and rate limits on the quote and commit routes. An ADR
+  commodity's target stock (`max_trade_ratio`, refusal `trade_size_limit`), a refusal of a sale whose
+  proceeds after commission would be zero credits (`zero_proceeds`), and rate limits on the quote
+  and commit routes (a `trade` budget of its own, apart from the budget of the sign-in routes). The
+  three caps are one block, `market_guards`, of `hubs.json`, with placeholder values that `P8-08`
+  tunes. An ADR
   records the threat model of point 9 of the design and what is and is not prevented. In particular,
   value can be moved between two accounts through a hub, at the cost of the spread and in the open.
   The threat model names cornering: a rich player buys a commodity until the hub has none, so that
@@ -5020,7 +5024,9 @@ the harness also reports how fast the money supply grows.
   freighter time and nothing else; and the meeting time and the reach check are computed by the
   server at commit, never taken from the client. The rate limit on the commit route covers delivery
   trips, and the quote route for deliveries has the limit of the hub quote route.
-- **Files:** trade use cases, `gameconfig/hubs.json`, `packages/game-config`, a new ADR.
+- **Files:** trade use cases, `gameconfig/hubs.json`, `packages/game-config`, the hub pricing of
+  `packages/domain` (`quoteTrip` takes the guards), the route contracts and the rate limit of the
+  API, the trip builder of the web client (it shows the new refusals), ADR-0013.
 - **Acceptance:** Tests for each refusal. Test: a guest completes a sale trip and a purchase
   trip. Test: one player cannot buy more than the cap of one hub commodity within a window,
   whatever the number of trips, and a second player can still buy in the same window. Test: the
