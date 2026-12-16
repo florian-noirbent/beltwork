@@ -5,6 +5,7 @@ import { formatRate, formatUnits } from '../../market/marketFormat'
 import { TripList } from '../../market/TripList'
 import type { BuildingPanelProps } from './types'
 import { BuildingPanelShell } from './BuildingPanelShell'
+import { ErrorState, LoadingState } from '../../../components/feedback/StateMessages'
 
 /**
  * Panel of the Trade Dock, the station building that trades with the NPC hubs (decision D22): the
@@ -28,18 +29,9 @@ function TradeDockFigures() {
 
   if (feed.snapshot === null) {
     return feed.status === 'error' ? (
-      <div role="alert" className="grid gap-2 text-sm text-rose-200">
-        <p className="m-0">The freighters could not be loaded.</p>
-        <button
-          type="button"
-          onClick={feed.refresh}
-          className="justify-self-start rounded border border-slate-300/30 px-2 py-0.5 text-xs text-slate-100 transition hover:bg-slate-700/40"
-        >
-          Retry
-        </button>
-      </div>
+      <ErrorState message="The freighters could not be loaded." onRetry={feed.refresh} />
     ) : (
-      <p className="text-sm text-slate-300">Loading the freighters...</p>
+      <LoadingState>Loading the freighters...</LoadingState>
     )
   }
 

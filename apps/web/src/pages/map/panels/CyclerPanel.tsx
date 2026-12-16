@@ -21,6 +21,7 @@ import { CyclerReachFigures } from '../../contracts/CyclerSummary'
 import { formatDayTime, formatDurationMs, formatUnits } from '../../market/marketFormat'
 import { CYCLER_NAME } from '../../market/marketPresentation'
 import { formatCoordinates } from './panelUtils'
+import { ErrorState, LoadingState } from '../../../components/feedback/StateMessages'
 
 const boxClassName =
   'rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-200'
@@ -82,18 +83,12 @@ export function CyclerPanel({ cycler }: CyclerPanelProps) {
           <CyclerContractFigures snapshot={feed.snapshot} cycler={placed} nowMs={nowMs} />
         )
       ) : feed.status === 'error' ? (
-        <div role="alert" className="grid gap-2 text-sm text-rose-200">
-          <p className="m-0">The contracts of the week could not be loaded.</p>
-          <button
-            type="button"
-            onClick={feed.refresh}
-            className="justify-self-start rounded border border-slate-300/30 px-2 py-0.5 text-xs text-slate-100 transition hover:bg-slate-700/40"
-          >
-            Retry
-          </button>
-        </div>
+        <ErrorState
+          message="The contracts of the week could not be loaded."
+          onRetry={feed.refresh}
+        />
       ) : (
-        <p className="text-sm text-slate-300">Loading the contracts of the week...</p>
+        <LoadingState>Loading the contracts of the week...</LoadingState>
       )}
     </div>
   )

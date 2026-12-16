@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, type KeyboardEvent, type RefObject } from 'react'
+import { useEffect, useRef, type KeyboardEvent, type RefObject } from 'react'
 
 /**
  * Elements that take the keyboard focus in the order of the document. An element that is
@@ -50,7 +50,6 @@ export function useDialogFocus<T extends HTMLElement>({
   onClose,
 }: DialogFocusOptions): DialogFocusProps<T> {
   const ref = useRef<T | null>(null)
-  const close = useEffectEvent(onClose)
 
   useEffect(() => {
     if (!isOpen) {
@@ -71,7 +70,7 @@ export function useDialogFocus<T extends HTMLElement>({
     }
     if (event.key === 'Escape') {
       event.stopPropagation()
-      close()
+      onClose()
       return
     }
     if (event.key === 'Tab' && ref.current !== null) {

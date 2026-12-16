@@ -195,9 +195,9 @@ describe('CyclerPanel', () => {
     stubMarketApi({ listContracts: contractsAtLevel(2) })
     renderPanel(2)
 
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      'Contracts open with a Trade Dock at level 5. Yours is at level 2.',
-    )
+    expect(
+      await screen.findByText('Contracts open with a Trade Dock at level 5. Yours is at level 2.'),
+    ).toHaveAttribute('role', 'status')
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument()
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
     expect(screen.getByText(tripText(FIXTURE_WEDNESDAY_NOON))).toBeInTheDocument()
@@ -208,9 +208,11 @@ describe('CyclerPanel', () => {
     stubMarketApi({ listContracts: contractsAtLevel(0) })
     renderPanel(0)
 
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      'Contracts open with a Trade Dock at level 5. Your station has no Trade Dock.',
-    )
+    expect(
+      await screen.findByText(
+        'Contracts open with a Trade Dock at level 5. Your station has no Trade Dock.',
+      ),
+    ).toHaveAttribute('role', 'status')
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument()
     expect(screen.getByText(tripText(FIXTURE_WEDNESDAY_NOON))).toBeInTheDocument()
   })

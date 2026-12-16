@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import { fetchPriceHistory } from '../../features/market/api'
 import { chartPointsOf, chartSummary, drawPriceChart, type ChartSize } from './priceChartCanvas'
+import { ErrorState, LoadingState } from '../../components/feedback/StateMessages'
 
 type PriceChartProps = {
   hubId: string
@@ -91,20 +92,13 @@ export function PriceChart({ hubId, resourceId, spotPriceCredits }: PriceChartPr
           ))}
         </div>
       </div>
-      {state.status === 'loading' ? (
-        <p className="text-xs text-slate-300">Loading prices...</p>
-      ) : null}
+      {state.status === 'loading' ? <LoadingState size="xs">Loading prices...</LoadingState> : null}
       {state.status === 'error' ? (
-        <p role="alert" className="text-xs text-rose-200">
-          The price history could not be loaded.{' '}
-          <button
-            type="button"
-            className="underline"
-            onClick={() => setRetryRevision((revision) => revision + 1)}
-          >
-            Retry
-          </button>
-        </p>
+        <ErrorState
+          size="xs"
+          message="The price history could not be loaded."
+          onRetry={() => setRetryRevision((revision) => revision + 1)}
+        />
       ) : null}
       <canvas
         ref={canvasRef}

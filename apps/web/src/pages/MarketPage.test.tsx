@@ -226,8 +226,9 @@ describe('MarketPage', () => {
 
     expect(await findHubMarket('Ares Freight Depot')).toBeInTheDocument()
     expect(screen.queryByRole('listitem', { name: 'Sale of Conductors' })).toBeNull()
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Ares Freight Depot does not buy Conductors now.',
+    const statuses = screen.getAllByRole('status').map((status) => status.textContent)
+    expect(statuses).toContainEqual(
+      expect.stringContaining('Ares Freight Depot does not buy Conductors now.'),
     )
   })
 

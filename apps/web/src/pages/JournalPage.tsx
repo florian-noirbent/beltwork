@@ -160,12 +160,12 @@ function JournalHeader({
           <p className="mt-2 max-w-2xl text-sm text-slate-300">
             Recovered station activity log. Recent transmissions are preserved here for review.
           </p>
-          <p className="mt-3 font-mono text-[11px] uppercase tracking-[0.24em] text-slate-500">
+          <p className="mt-3 font-mono text-[11px] uppercase tracking-[0.24em] text-slate-400">
             Filtered archive: {filterSummary}
           </p>
         </div>
         <div className="rounded-2xl border border-slate-300/12 bg-slate-950/45 px-4 py-3 text-right shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
-          <p className="m-0 font-mono text-[11px] uppercase tracking-[0.24em] text-slate-500">
+          <p className="m-0 font-mono text-[11px] uppercase tracking-[0.24em] text-slate-400">
             Archive Window
           </p>
           <p className="mt-2 text-sm text-slate-200">Showing latest {eventCount} entries</p>
@@ -220,7 +220,7 @@ function JournalToolbarShell({
     >
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-3">
-          <span className="font-mono text-[11px] uppercase tracking-[0.24em] text-slate-500">
+          <span className="font-mono text-[11px] uppercase tracking-[0.24em] text-slate-400">
             Filter Deck
           </span>
           <button
@@ -234,7 +234,7 @@ function JournalToolbarShell({
         </div>
         <div className="grid gap-4 lg:grid-cols-3">
           <div>
-            <p className="m-0 font-mono text-[11px] uppercase tracking-[0.18em] text-slate-500">
+            <p className="m-0 font-mono text-[11px] uppercase tracking-[0.18em] text-slate-400">
               Date range
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
@@ -251,7 +251,7 @@ function JournalToolbarShell({
             </div>
           </div>
           <div>
-            <p className="m-0 font-mono text-[11px] uppercase tracking-[0.18em] text-slate-500">
+            <p className="m-0 font-mono text-[11px] uppercase tracking-[0.18em] text-slate-400">
               Importance
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
@@ -268,7 +268,7 @@ function JournalToolbarShell({
             </div>
           </div>
           <div>
-            <p className="m-0 font-mono text-[11px] uppercase tracking-[0.18em] text-slate-500">
+            <p className="m-0 font-mono text-[11px] uppercase tracking-[0.18em] text-slate-400">
               Type
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
@@ -292,7 +292,7 @@ function JournalToolbarShell({
 
 function JournalSkeletonList() {
   return (
-    <div className="grid gap-3" aria-label="Journal loading state">
+    <div className="grid gap-3" role="status" aria-label="Loading the journal">
       {Array.from({ length: 4 }, (_, index) => (
         <div key={`journal-skeleton-${index}`} className={`${journalPanelClassName} p-4 sm:p-5`}>
           <div className="flex gap-4">
@@ -317,17 +317,20 @@ function JournalStatePanel({
   title,
   description,
   toneClassName,
+  role,
   actionLabel,
   onAction,
 }: {
   title: string
   description: string
   toneClassName: string
+  /** `alert` for a failure, which a screen reader announces at once; none for an empty archive. */
+  role?: 'alert'
   actionLabel?: string
   onAction?: () => void
 }) {
   return (
-    <section className={`${journalPanelClassName} px-5 py-6 text-center sm:px-6`}>
+    <section role={role} className={`${journalPanelClassName} px-5 py-6 text-center sm:px-6`}>
       <p className={`m-0 font-mono text-[11px] uppercase tracking-[0.28em] ${toneClassName}`}>
         Archive Notice
       </p>
@@ -364,7 +367,7 @@ function JournalEventCard({ event }: { event: JournalEventRow }) {
             >
               {categoryLabel}
             </span>
-            <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-slate-500">
+            <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-slate-400">
               Archived transmission
             </span>
           </div>
@@ -377,11 +380,14 @@ function JournalEventCard({ event }: { event: JournalEventRow }) {
             >
               {occurredAt.date}
             </span>
-            <span className="text-slate-600">/</span>
+            <span aria-hidden="true" className="text-slate-400">
+              /
+            </span>
             <span className="font-mono text-sm text-slate-200">{occurredAt.time}</span>
           </div>
         </div>
-        <aside
+        <div
+          role="group"
           aria-label="Journal timestamp"
           className="hidden w-32 shrink-0 border-l border-slate-300/10 pl-4 text-right sm:block"
         >
@@ -389,7 +395,7 @@ function JournalEventCard({ event }: { event: JournalEventRow }) {
             {occurredAt.date}
           </p>
           <p className="mt-2 font-mono text-base text-slate-100">{occurredAt.time}</p>
-        </aside>
+        </div>
       </article>
     </li>
   )
@@ -420,6 +426,7 @@ function JournalPaginationPanel({
     <div className="mt-5">
       {loadMoreError ? (
         <div
+          role="alert"
           className={`${journalPanelClassName} mb-3 flex flex-wrap items-center justify-between gap-3 px-4 py-3`}
         >
           <p className="m-0 text-sm text-red-200/90">{loadMoreError}</p>
@@ -444,7 +451,7 @@ function JournalPaginationPanel({
           </button>
         </div>
       ) : (
-        <p className="text-center font-mono text-[11px] uppercase tracking-[0.24em] text-slate-500">
+        <p className="text-center font-mono text-[11px] uppercase tracking-[0.24em] text-slate-400">
           End of recovered log
         </p>
       )}
@@ -576,7 +583,7 @@ export function JournalPage() {
                 ? 'No completed transmissions match the current archive filters. Adjust the filter deck to widen the recovered log.'
                 : 'Your station has not recorded any completed transmissions. Once upgrades finish or rigs report back, the archive will populate here.'
             }
-            toneClassName="text-slate-500"
+            toneClassName="text-slate-400"
           />
         ) : null}
         {status === 'error' ? (
@@ -584,6 +591,7 @@ export function JournalPage() {
             title="Archive link unavailable"
             description="The station could not recover its recent transmissions. Try reloading the journal to re-establish the archive feed."
             toneClassName="text-red-300/80"
+            role="alert"
             actionLabel="Reload journal"
             onAction={() => {
               showFirstPageLoading()

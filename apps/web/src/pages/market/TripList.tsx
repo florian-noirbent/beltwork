@@ -5,6 +5,7 @@ import { useNowMs } from '../../hooks/useNowMs'
 import { stationSectionTitleClassName, stationSectionWrapperClassName } from '../styles'
 import { formatUnits } from './marketFormat'
 import { CYCLER_NAME, tripCountdownText, tripLineVerb } from './marketPresentation'
+import { EmptyState } from '../../components/feedback/StateMessages'
 
 type TripListProps = {
   trips: readonly MarketTrip[]
@@ -32,7 +33,7 @@ export function TripList({ trips, hubs }: TripListProps) {
     <section aria-label="Trips" className={stationSectionWrapperClassName}>
       <h2 className={stationSectionTitleClassName}>Trips</h2>
       {trips.length === 0 ? (
-        <p className="text-sm text-slate-300">No trip yet.</p>
+        <EmptyState>No trip yet.</EmptyState>
       ) : (
         <ul className="grid gap-2">
           {trips.map((trip) => (

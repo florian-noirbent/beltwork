@@ -3,6 +3,7 @@ import type { InventoryRow, ProductionOrder } from '../../../../types/app'
 import { formatDuration } from '../../../../components/formatDuration'
 import { toProductionOrder, type BlueprintOption, type ProductionMode } from './factoryPanelModel'
 import { RecipeLines } from './RecipeLines'
+import { EmptyState } from '../../../../components/feedback/StateMessages'
 
 type ProductionOrderFormProps = {
   options: readonly BlueprintOption[]
@@ -57,7 +58,7 @@ export function ProductionOrderForm({
   const isBatchCountInvalid = mode === 'batch' && selected !== undefined && order === null
 
   if (options.length === 0) {
-    return <p className="m-0 text-sm text-slate-300">No blueprint runs in this building.</p>
+    return <EmptyState>No blueprint runs in this building.</EmptyState>
   }
 
   return (
@@ -123,7 +124,7 @@ export function ProductionOrderForm({
           </p>
         </div>
       ) : (
-        <p className="m-0 text-slate-300">No blueprint is available at this level yet.</p>
+        <EmptyState>No blueprint is available at this level yet.</EmptyState>
       )}
 
       <fieldset className="m-0 grid gap-2 border-0 p-0">

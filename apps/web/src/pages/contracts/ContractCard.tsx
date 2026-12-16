@@ -14,6 +14,7 @@ import { formatDayTime, formatDurationMs, formatUnits } from '../market/marketFo
 import { formatPlayers } from './contractFormat'
 import { stationButtonClassName } from '../styles'
 import { ContractBoardRows } from './ContractBoardRows'
+import { EmptyState } from '../../components/feedback/StateMessages'
 
 type ContractCardProps = {
   contract: ContractView
@@ -97,13 +98,13 @@ export function ContractCard({ contract, week, nowMs, canDeliver, boardPath }: C
 
       <section aria-label={`Leaderboard of ${resourceName}`} className="grid gap-1">
         {contract.leaderboardTop.length === 0 ? (
-          <p className="text-xs text-slate-300">No delivery yet.</p>
+          <EmptyState size="xs">No delivery yet.</EmptyState>
         ) : (
           <ContractBoardRows rows={contract.leaderboardTop} />
         )}
         {ownRowBelowTop && contract.contribution !== null ? (
           <>
-            <p aria-hidden="true" className="px-2 text-xs text-slate-500">
+            <p aria-hidden="true" className="px-2 text-xs text-slate-400">
               ...
             </p>
             <ContractBoardRows
