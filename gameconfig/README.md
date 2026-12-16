@@ -1248,7 +1248,8 @@ Each would change a decision of the owner or of the GDD, so the review changed n
   in its eight-week run, metals, carbon materials, conductors, metal plates and wire spools are
   full within the first weeks and stay full. Its option `--drift-half-life-days` plays the same
   run with a return to `target_stock`, which the game does not have, so the owner can compare:
-  with a half-life of 3 days only metals is ever full, for 187 of the 1,344 hours.
+  with a half-life of 3 days only metals is full for long, for 187 of the 1,344 hours, and polymer
+  parts for one.
 - **Q2. Should the station scan guarantee be on (`map.json`, `station_scan_guarantee`)?** The
   review agrees with recommendation 2 of the pass: about one station in ten that starts in a corner
   has no asteroid in range and cannot pay for a larger scanner, which is the early choice that

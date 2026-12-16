@@ -120,8 +120,10 @@ const SMALL_STATION = {
  * the latecomer of the roadmap item. The contractors stand at the centre, at the middle of an edge
  * and in a corner; the two medium ones differ only in position and wait for the cycler's closest
  * approach; the large one and the small one deliver as soon as they have a full freighter. The large
- * one is large enough to lead every board. The latecomer joins in the third week with a new station
- * and builds up to the Trade Dock level of the gate before it delivers.
+ * one has every building at its last level: it delivers the most units over a run and leads most
+ * boards, though not every one, since a medium contractor delivers a whole week of its production
+ * at once at the closest approach. The latecomer joins in the third week with a new station and
+ * builds up to the Trade Dock level of the gate before it delivers.
  */
 export const DEFAULT_BOTS: readonly BotProfile[] = [
   {
