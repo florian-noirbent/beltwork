@@ -179,12 +179,15 @@ function buildingChanged(before: StationBuildingState, after: StationBuildingSta
  * columns). A save writes only the phase of a loaded trip: the rest of a trip is fixed at commit.
  * It refuses a state that drops a trip (no recall, D20), changes a value fixed at commit or moves a
  * phase back. A trip that the simulation completed is written as `completed` and is not loaded
- * again. A trip that `next` adds is one the trip commit of roadmap item `P6-05` committed
- * (`commitTradeTrip`): it must be `outbound` and launched at `next.lastSimulatedAt`, the settle
- * instant at which the command ran. `save` inserts its `trade_trips` row and its lines, and posts
- * the ledger transaction of its commit (`tradeTripCommitMovements`, ADR-0009, section 6), dated at
- * its launch. That transaction moves credits from and to the hub's account, which only the holder
- * of the hub lock may write: the trip commit takes it before the command runs.
+ * again. A trip that `next` adds is one a commit made, the trip commit of roadmap item `P6-05`
+ * (`commitTradeTrip`) or the delivery commit of `P6-18`: it must be `outbound` and launched at
+ * `next.lastSimulatedAt`, the settle instant at which the command ran. `save` inserts its
+ * `trade_trips` row and its lines, and posts the ledger transaction of its commit, dated at its
+ * launch. For a trip to a hub (`tradeTripCommitMovements`, ADR-0009, section 6) that transaction
+ * moves credits from and to the hub's account, which only the holder of the hub lock may write:
+ * the trip commit takes it before the command runs. For a delivery trip
+ * (`deliveryTripCommitMovements`, ADR-0011, sections 7 and 10) it moves each line's reward from
+ * the contract account of the contract's issuer to transit.
  *
  * The balances are the player's ledger accounts, which only the `Ledger` port writes. For each
  * trip that left `outbound` between the two states and left credits in transit, `save` posts one
@@ -728,6 +731,7 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
       }
     }
   }
+
   /**
    * The movements of the ledger transaction of a committed trip: from the hub's account for a trip
    * to a hub (`tradeTripCommitMovements`), from the issuers' contract accounts for a delivery trip
