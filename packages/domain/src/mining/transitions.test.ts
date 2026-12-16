@@ -5,6 +5,7 @@ import type { MiningOperation, MiningRig } from './operation.js'
 import {
   arriveAtAsteroid,
   completeMining,
+  depletesAsteroid,
   launchMiningOperation,
   miningRecallRefusal,
   miningTravelMs,
@@ -542,5 +543,13 @@ describe('miningRecallRefusal', () => {
     expect(miningRecallRefusal(mining())).toBeNull()
     const returning = completeMining(mining(), MINING_END).operation
     expect(miningRecallRefusal(returning)).toEqual({ code: 'operation_not_recallable' })
+  })
+})
+
+describe('depletesAsteroid', () => {
+  it('is true only for a reservation that leaves no unit', () => {
+    expect(depletesAsteroid({ kind: 'reserve', units: 600, remainingUnits: 0 })).toBe(true)
+    expect(depletesAsteroid({ kind: 'reserve', units: 600, remainingUnits: 1 })).toBe(false)
+    expect(depletesAsteroid({ kind: 'release', units: 5, remainingUnits: 5 })).toBe(false)
   })
 })

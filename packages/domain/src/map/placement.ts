@@ -1,5 +1,5 @@
 import { DomainError } from '../errors.js'
-import type { Point } from '../geometry/point.js'
+import { distanceUnits, type Point } from '../geometry/point.js'
 
 /** Inclusive rectangle of the world map, in map units. */
 export type WorldBounds = {
@@ -22,12 +22,23 @@ export type DistanceRule = {
  */
 export type Random01 = () => number
 
+/** A disk of the map, its edge included. */
+export type Disk = {
+  center: Point
+  radius: number
+}
+
 export type PlacementOptions = {
   worldBounds: WorldBounds
   /** Random points tried before `findConstrainedPoint` gives up. */
   maxAttempts: number
   /** Every rule must hold for a point to be accepted. */
   rules: readonly DistanceRule[]
+  /**
+   * When given, only points of this disk, edge included, are accepted, and points are drawn from
+   * the part of the world bounds that the square around the disk covers.
+   */
+  within?: Disk
   random01: Random01
 }
 
@@ -76,24 +87,33 @@ export function isFarEnoughFromPoints(
 }
 
 /**
- * Tries random whole-number positions in the world bounds until one meets every rule.
+ * Tries random whole-number positions in the world bounds until one meets every rule. With
+ * `within`, the positions are drawn from the whole-number positions of the world bounds that lie in
+ * the square around the disk, and a position outside the disk fails like one that breaks a rule.
  *
- * @param options Bounds, attempt limit, rules and randomness.
- * @returns The first valid position, or `null` when `maxAttempts` positions all failed.
+ * @param options Bounds, attempt limit, rules, the disk to stay within, and randomness.
+ * @returns The first valid position, or `null` when `maxAttempts` positions all failed, or at once
+ *   when the square around the disk holds no whole-number position of the world bounds.
  */
 export function findConstrainedPoint({
   worldBounds,
   maxAttempts,
   rules,
+  within,
   random01,
 }: PlacementOptions): Point | null {
-  for (let attempts = 0; attempts < maxAttempts; attempts += 1) {
-    const x = randomIntInRange(worldBounds.minX, worldBounds.maxX, random01)
-    const y = randomIntInRange(worldBounds.minY, worldBounds.maxY, random01)
+  const drawBounds = within ? boundsAroundDisk(worldBounds, within) : worldBounds
+  if (drawBounds === null) {
+    return null
+  }
 
-    const isValid = rules.every((rule) =>
-      isFarEnoughFromPoints(x, y, rule.points, rule.minDistance),
-    )
+  for (let attempts = 0; attempts < maxAttempts; attempts += 1) {
+    const x = randomIntInRange(drawBounds.minX, drawBounds.maxX, random01)
+    const y = randomIntInRange(drawBounds.minY, drawBounds.maxY, random01)
+
+    const isValid =
+      (within === undefined || isWithinDisk(x, y, within)) &&
+      rules.every((rule) => isFarEnoughFromPoints(x, y, rule.points, rule.minDistance))
 
     if (isValid) {
       return { x, y }
@@ -101,6 +121,29 @@ export function findConstrainedPoint({
   }
 
   return null
+}
+
+/**
+ * The whole-number bounds of the part of the world that the square around a disk covers.
+ *
+ * @returns The bounds, or `null` when the square and the world share no whole-number position.
+ */
+function boundsAroundDisk(worldBounds: WorldBounds, disk: Disk): WorldBounds | null {
+  const bounds = {
+    minX: Math.max(worldBounds.minX, Math.ceil(disk.center.x - disk.radius)),
+    maxX: Math.min(worldBounds.maxX, Math.floor(disk.center.x + disk.radius)),
+    minY: Math.max(worldBounds.minY, Math.ceil(disk.center.y - disk.radius)),
+    maxY: Math.min(worldBounds.maxY, Math.floor(disk.center.y + disk.radius)),
+  }
+  return bounds.minX <= bounds.maxX && bounds.minY <= bounds.maxY ? bounds : null
+}
+
+/**
+ * Whether a position lies in a disk, its edge included. It measures with `distanceUnits`, like the
+ * scan range (`isInScanArea`), so a point placed within a scan range is in that range for the scan.
+ */
+function isWithinDisk(x: number, y: number, disk: Disk): boolean {
+  return distanceUnits(disk.center, { x, y }) <= disk.radius
 }
 
 /** Options of `findPointWithFallback`: those of `findConstrainedPoint`, and the rules it keeps. */
