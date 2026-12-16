@@ -5,6 +5,7 @@ import {
   apiErrorWithDetailsSchema,
   idempotencyKeyReusedErrorSchema,
   invalidPayloadErrorSchema,
+  rateLimitedErrorSchema,
   unauthorizedErrorSchema,
 } from './errors.js'
 import {
@@ -296,11 +297,12 @@ export type TradeTripsResponse = z.infer<typeof tradeTripsResponseSchema>
 const linePathSchema = z.tuple([z.literal('lines'), z.int().nonnegative()])
 
 /**
- * One entry of `details` of `409 hub_stock_limit`: a line that would take the hub's stock above
- * `max_stock` (a sale) or below zero (a purchase), with the largest quantity of its side that fits.
- * The line is refused as a whole and never filled in part.
+ * One entry of `details` of a refusal by a quantity cap (`hub_stock_limit`, `trade_size_limit` or
+ * `player_buy_limit`): a refused line, with the largest quantity of its side that this cap allows.
+ * The line is refused as a whole and never filled in part. Each cap reports its own largest
+ * quantity, so a line cut to it may still meet another cap.
  */
-export const hubStockLimitDetailSchema = z.strictObject({
+export const quantityLimitDetailSchema = z.strictObject({
   message: z.string(),
   path: linePathSchema,
   resource_id: z.string(),
@@ -309,7 +311,28 @@ export const hubStockLimitDetailSchema = z.strictObject({
   max_quantity: countSchema,
 })
 
-export type HubStockLimitDetail = z.infer<typeof hubStockLimitDetailSchema>
+export type QuantityLimitDetail = z.infer<typeof quantityLimitDetailSchema>
+
+/**
+ * One entry of `details` of `409 hub_stock_limit`: a line that would take the hub's stock above
+ * `max_stock` (a sale) or below zero (a purchase), with the largest quantity of its side that fits.
+ */
+export const hubStockLimitDetailSchema = quantityLimitDetailSchema
+
+export type HubStockLimitDetail = QuantityLimitDetail
+
+/**
+ * One entry of `details` of `409 zero_proceeds`: a sale line whose proceeds, once the commission
+ * is taken, would be zero credits (ADR-0013). The goods would leave the station for nothing.
+ */
+export const zeroProceedsDetailSchema = z.strictObject({
+  message: z.string(),
+  path: linePathSchema,
+  resource_id: z.string(),
+  quantity: z.int().positive(),
+})
+
+export type ZeroProceedsDetail = z.infer<typeof zeroProceedsDetailSchema>
 
 /**
  * One entry of `details` of `409 price_moved`, one for every line of the trip: the fresh price of
@@ -336,6 +359,42 @@ export const hubStockLimitErrorSchema = apiErrorWithDetailsSchema(
   hubStockLimitDetailSchema,
 )
 
+/**
+ * `409 trade_size_limit`: lines that move more than `floor(max_trade_ratio * target_stock)` units of
+ * their commodity (ADR-0013), each with that largest quantity.
+ */
+export const tradeSizeLimitErrorSchema = apiErrorWithDetailsSchema(
+  'trade_size_limit',
+  quantityLimitDetailSchema,
+)
+
+/**
+ * `409 player_buy_limit`: purchase lines that would take what the player bought of their commodity
+ * at this hub within the buy window above its cap (ADR-0013), each with what the player may still
+ * buy in the window.
+ */
+export const playerBuyLimitErrorSchema = apiErrorWithDetailsSchema(
+  'player_buy_limit',
+  quantityLimitDetailSchema,
+)
+
+/** `409 zero_proceeds`, with every sale line that would pay nothing. */
+export const zeroProceedsErrorSchema = apiErrorWithDetailsSchema(
+  'zero_proceeds',
+  zeroProceedsDetailSchema,
+)
+
+/**
+ * The `409` refusals of a hub that carry details, for the quote and the commit: the quantity caps
+ * and the sale that pays nothing.
+ */
+export const hubLimitErrorSchemas = [
+  hubStockLimitErrorSchema,
+  tradeSizeLimitErrorSchema,
+  playerBuyLimitErrorSchema,
+  zeroProceedsErrorSchema,
+] as const
+
 /** `409 price_moved`, with the fresh price of every line. */
 export const priceMovedErrorSchema = apiErrorWithDetailsSchema(
   'price_moved',
@@ -350,6 +409,7 @@ export const tradeRoutes = {
       "Commit a freighter trip: to a hub, priced under the hub's lock, or to the week's cycler, counted under the cycler's lock.",
     body: tradeTripRequestSchema,
     idempotent: true,
+    rateLimit: 'trade',
     responses: {
       200: tradeTripCommitResponseSchema,
       400: invalidPayloadErrorSchema,
@@ -371,11 +431,12 @@ export const tradeRoutes = {
           'insufficient_funds',
           'storage_full',
         ]),
-        hubStockLimitErrorSchema,
+        ...hubLimitErrorSchemas,
         priceMovedErrorSchema,
         ...deliveryConflictErrorSchemas,
       ]),
       422: idempotencyKeyReusedErrorSchema,
+      429: rateLimitedErrorSchema,
     },
   },
   listTrips: {

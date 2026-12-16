@@ -4,8 +4,14 @@ import { pool } from '../db/client.js'
 import { asteroid, players, scannedAsteroids, stations } from '../db/schema.js'
 import { createTestServices } from '../test/createTestServices.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
-import { testGameConfig } from '../test/testGameConfig.js'
-import { getMapSnapshot, toMapAsteroid, type MapAsteroidRow } from './map.service.js'
+import { testGameCatalog, testGameConfig } from '../test/testGameConfig.js'
+import {
+  getMapSnapshot,
+  readMapHubs,
+  toMapAsteroid,
+  type MapAsteroidRow,
+  type MapReadServices,
+} from './map.service.js'
 
 const templateById = testGameConfig.catalog.asteroidTemplatesById
 
@@ -73,6 +79,32 @@ describe('toMapAsteroid', () => {
     expect(JSON.parse(JSON.stringify(entry))).not.toHaveProperty('name')
     expect(JSON.parse(JSON.stringify(entry))).not.toHaveProperty('yield_multiplier')
     expect(JSON.parse(JSON.stringify(entry))).not.toHaveProperty('composition')
+  })
+})
+
+describe('readMapHubs', () => {
+  const configuredHubs = testGameCatalog.config.hubs.hubs
+  // The hubs come from the config: the reader touches no other service.
+  const services = { catalog: testGameCatalog } as MapReadServices
+  const scope = { playerId: '00000000-0000-4000-8000-000000000001' }
+
+  it('reads every configured hub in config order, with its name, operator and position', async () => {
+    const hubs = await readMapHubs(services, { ...scope, area: null })
+
+    expect(hubs).toEqual(
+      configuredHubs.map(({ id, name, operator, x, y }) => ({ id, name, operator, x, y })),
+    )
+  })
+
+  it('keeps only the hubs inside the area, its edges included', async () => {
+    const [first] = configuredHubs
+    const edgeArea = { min_x: first.x, max_x: first.x + 1, min_y: first.y - 1, max_y: first.y }
+    const pastEdgeArea = { min_x: first.x + 1, max_x: first.x + 2, min_y: first.y, max_y: first.y }
+
+    expect(
+      (await readMapHubs(services, { ...scope, area: edgeArea })).map((hub) => hub.id),
+    ).toEqual([first.id])
+    expect(await readMapHubs(services, { ...scope, area: pastEdgeArea })).toEqual([])
   })
 })
 
@@ -169,7 +201,7 @@ async function seedLargeWorld(): Promise<string> {
 }
 
 describe.runIf(process.env.RUN_DB_TESTS === '1')('getMapSnapshot at scale', () => {
-  it('reads 500 stations, 2,000 asteroids and the scan area with one query each', async () => {
+  it('reads 500 stations, 2,000 asteroids and the scan area with one query each, and the hubs with none', async () => {
     await clearTestDatabase()
     const playerId = await seedLargeWorld()
     const { services, queryCount } = countingServices()
@@ -177,6 +209,7 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('getMapSnapshot at scale', () =
     const snapshot = await getMapSnapshot(services, { playerId, area: null })
 
     expect(queryCount()).toBe(3)
+    expect(snapshot.hubs).toHaveLength(testGameCatalog.config.hubs.hubs.length)
     expect(snapshot.stations).toHaveLength(STATION_COUNT)
     expect(new Set(snapshot.stations.map((station) => station.name)).size).toBe(STATION_COUNT)
     expect(snapshot.asteroids).toHaveLength(ASTEROID_COUNT)

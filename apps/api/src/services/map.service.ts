@@ -2,6 +2,7 @@ import type {
   AsteroidScanResponse,
   MapAsteroid,
   MapBoundingBox,
+  MapHub,
   MapScanArea,
   MapSnapshotResponse,
   MapStation,
@@ -22,10 +23,11 @@ import { settleStationDeps } from './station-settlement.js'
  * The map read model behind `GET /v1/map`.
  *
  * The response is assembled from readers. Each reader returns one part of the map (the stations,
- * the asteroids, the reader's scan area) for a `MapReadScope`, with one query that selects only
- * the columns it needs. `getMapSnapshot` runs them together, so a map read costs one query per
- * reader, whatever the number of rows. A new part of the map (the hubs of roadmap item P7-09, the
- * cycler of P7-11) is one more reader and one more field of the response.
+ * the hubs, the asteroids, the reader's scan area) for a `MapReadScope`. A reader of the database
+ * sends one query that selects only the columns it needs; the hubs are read from the game config
+ * and cost no query. `getMapSnapshot` runs them together, so a map read costs one query per
+ * database reader, whatever the number of rows. A new part of the map (the cycler of roadmap item
+ * P7-11) is one more reader and one more field of the response.
  */
 
 /**
@@ -79,6 +81,37 @@ export const readMapStations: MapReader<MapStation[]> = async ({ db }, { area })
     .from(stations)
     .innerJoin(players, eq(players.id, stations.playerId))
     .where(inArea(stations, area))
+}
+
+/**
+ * Whether a point lies in the area, bounds included, like the `inArea` condition of the database
+ * readers.
+ *
+ * @param point The position.
+ * @param area The rectangle, or `null` for the whole world.
+ * @returns `true` when the point is inside, or when there is no area.
+ */
+function isInArea(point: { x: number; y: number }, area: MapBoundingBox | null): boolean {
+  return (
+    area === null ||
+    (point.x >= area.min_x &&
+      point.x <= area.max_x &&
+      point.y >= area.min_y &&
+      point.y <= area.max_y)
+  )
+}
+
+/**
+ * Reads the trading hubs in the scope's area (decision D10), in the order of
+ * `gameconfig/hubs.json`. Hubs are fixed map entities of the config, so the read sends no query.
+ * Their stocks and prices are left to `GET /v1/hubs`.
+ */
+export const readMapHubs: MapReader<MapHub[]> = ({ catalog }, { area }) => {
+  return Promise.resolve(
+    catalog.config.hubs.hubs
+      .filter((hub) => isInArea(hub, area))
+      .map(({ id, name, operator, x, y }) => ({ id, name, operator, x, y })),
+  )
 }
 
 /** One asteroid row with the reader's scan of it, if any. */
@@ -233,9 +266,10 @@ function toMapScanArea(area: ScanArea): MapScanArea {
 }
 
 /**
- * Reads the map for a player: the world bounds from the config, the stations and asteroids of the
- * scope's area, and the reader's scan area, which marks each asteroid `in_scan_range`. It runs one
- * query per reader (three today) and takes no lock.
+ * Reads the map for a player: the world bounds from the config, the stations, hubs and asteroids
+ * of the scope's area, and the reader's scan area, which marks each asteroid `in_scan_range`. It
+ * runs one query per database reader (three today; the hubs come from the config) and takes no
+ * lock.
  *
  * @param services The database and the game config.
  * @param scope The reader and the area to read.
@@ -246,8 +280,9 @@ export async function getMapSnapshot(
   scope: MapReadScope,
 ): Promise<MapSnapshotResponse> {
   const { worldBounds } = mapRules(services.catalog)
-  const [mapStations, asteroidRows, scanArea] = await Promise.all([
+  const [mapStations, mapHubs, asteroidRows, scanArea] = await Promise.all([
     readMapStations(services, scope),
+    readMapHubs(services, scope),
     readMapAsteroidRows(services, scope),
     readMapScanArea(services, scope),
   ])
@@ -260,6 +295,7 @@ export async function getMapSnapshot(
       max_y: worldBounds.maxY,
     },
     stations: mapStations,
+    hubs: mapHubs,
     asteroids: asteroidRows.map((row) =>
       toMapAsteroid(row, services.catalog.asteroidTemplatesById, scanArea),
     ),

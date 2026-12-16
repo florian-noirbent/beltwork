@@ -82,6 +82,8 @@ export function commitTestHubTrade(
       hubStateOf(hub, await hubRepository.listCommodities(tx, hubId)),
       lines,
       0,
+      // A stand-in for the trades of other players, which moves no player's goods: no guards.
+      null,
     )
     if (!result.ok) {
       throw new Error(`trade refused: ${JSON.stringify(result.refusal)}`)

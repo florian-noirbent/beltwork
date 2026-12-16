@@ -1,18 +1,19 @@
 import { vi } from 'vitest'
 import type { StationContextValue } from '../../features/station/stationContext'
+import { toMapElements } from '../../features/station/mapElements'
 import type { MapElement, MapSnapshot } from '../../types/app'
 
 /**
- * Derives map entities from a snapshot the same way `useStationState` does.
+ * Derives map entities from a snapshot the same way `useStationState` does (`toMapElements`).
+ * A snapshot without hubs is read as one with none.
  *
- * @param snapshot Map snapshot holding stations and asteroids.
- * @returns Stations first, then asteroids, as map elements.
+ * @param snapshot Map snapshot holding stations, asteroids and possibly hubs.
+ * @returns Stations first, then hubs, then asteroids, as map elements.
  */
-export function toMapEntities(snapshot: Pick<MapSnapshot, 'stations' | 'asteroids'>): MapElement[] {
-  return [
-    ...snapshot.stations.map((data): MapElement => ({ type: 'station', data })),
-    ...snapshot.asteroids.map((data): MapElement => ({ type: 'asteroid', data })),
-  ]
+export function toMapEntities(
+  snapshot: Pick<MapSnapshot, 'stations' | 'asteroids'> & Partial<Pick<MapSnapshot, 'hubs'>>,
+): MapElement[] {
+  return toMapElements({ hubs: [], ...snapshot })
 }
 
 /**
@@ -33,6 +34,7 @@ export function buildStationContextValue(
     mapSnapshot: {
       worldBounds: { minX: 0, maxX: 10000, minY: 0, maxY: 10000 },
       stations: [],
+      hubs: [],
       asteroids: [],
       scanArea: { x: 0, y: 0, rangeUnits: 1200 },
     },

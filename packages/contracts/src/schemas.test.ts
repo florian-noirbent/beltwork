@@ -29,6 +29,9 @@ import {
 import {
   freighterTripSchema,
   hubStockLimitErrorSchema,
+  playerBuyLimitErrorSchema,
+  tradeSizeLimitErrorSchema,
+  zeroProceedsErrorSchema,
   priceMovedErrorSchema,
   tradeQuoteRequestSchema,
   tradeTripRequestSchema,
@@ -592,6 +595,7 @@ describe('response schemas', () => {
     const map: MapSnapshotResponse = {
       world_bounds: { min_x: 0, max_x: 10_000, min_y: 0, max_y: 10_000 },
       stations: [{ id: stationSnapshot.id, x: 1, y: 2, name: 'Pilot' }],
+      hubs: [{ id: 'ares_depot', name: 'Ares Freight Depot', operator: 'mars', x: 8400, y: 1800 }],
       asteroids: [
         { id: stationSnapshot.id, x: 3, y: 4, is_scanned: false, in_scan_range: true },
         {
@@ -628,10 +632,29 @@ describe('response schemas', () => {
     expect(mapSnapshotResponseSchema.safeParse(unscannedWithDetails).success).toBe(false)
   })
 
+  it('refuses a map hub of an unknown operator, or without the hubs field', () => {
+    const map: MapSnapshotResponse = {
+      world_bounds: { min_x: 0, max_x: 10_000, min_y: 0, max_y: 10_000 },
+      stations: [],
+      hubs: [{ id: 'ares_depot', name: 'Ares Freight Depot', operator: 'mars', x: 8400, y: 1800 }],
+      asteroids: [],
+      scan_area: null,
+    }
+    expect(mapSnapshotResponseSchema.parse(map)).toEqual(map)
+    expect(
+      mapSnapshotResponseSchema.safeParse({
+        ...map,
+        hubs: [{ ...map.hubs[0], operator: 'venus' }],
+      }).success,
+    ).toBe(false)
+    expect(mapSnapshotResponseSchema.safeParse({ ...map, hubs: undefined }).success).toBe(false)
+  })
+
   it('takes a null scan area, and refuses a scan range that is not above 0', () => {
     const map: MapSnapshotResponse = {
       world_bounds: { min_x: 0, max_x: 10_000, min_y: 0, max_y: 10_000 },
       stations: [],
+      hubs: [],
       asteroids: [{ id: stationSnapshot.id, x: 3, y: 4, is_scanned: false, in_scan_range: false }],
       scan_area: null,
     }
@@ -1045,6 +1068,36 @@ describe('trade schemas', () => {
     expect(
       priceMovedErrorSchema.safeParse({ error: 'price_moved', details: stockLimit.details })
         .success,
+    ).toBe(false)
+  })
+
+  it('gives the market guard refusals of ADR-0013 their details, which are API error details', () => {
+    const detail = {
+      message: 'a purchase of 700 water is above the cap: at most 600',
+      path: ['lines', 0],
+      resource_id: 'water',
+      side: 'purchase',
+      quantity: 700,
+      max_quantity: 600,
+    }
+    for (const [schema, error] of [
+      [tradeSizeLimitErrorSchema, 'trade_size_limit'],
+      [playerBuyLimitErrorSchema, 'player_buy_limit'],
+    ] as const) {
+      const body = { error, details: [detail] }
+      expect(schema.parse(body)).toEqual(body)
+      expect(apiErrorResponseSchema.safeParse(body).success).toBe(true)
+      expect(schema.safeParse({ error }).success).toBe(false)
+    }
+
+    const zeroProceeds = {
+      error: 'zero_proceeds',
+      details: [{ message: 'pays nothing', path: ['lines', 2], resource_id: 'slag', quantity: 1 }],
+    }
+    expect(zeroProceedsErrorSchema.parse(zeroProceeds)).toEqual(zeroProceeds)
+    expect(apiErrorResponseSchema.safeParse(zeroProceeds).success).toBe(true)
+    expect(
+      zeroProceedsErrorSchema.safeParse({ error: 'zero_proceeds', details: [detail] }).success,
     ).toBe(false)
   })
 })

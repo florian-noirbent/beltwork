@@ -7,6 +7,7 @@ import {
   catalogResponseSchema,
   journalEventSchema,
   journalEventsResponseSchema,
+  mapHubSchema,
   mapSnapshotResponseSchema,
   mapStationSchema,
   requestErrorResponses,
@@ -223,10 +224,20 @@ export const buildScannedAsteroid = fixtureBuilder(scannedMapAsteroidSchema, {
   scanned_at: '2026-03-12T17:00:00.000Z',
 })
 
-/** A map with the default bounds and no station or asteroid. */
+/** A hub on the map. */
+export const buildMapHub = fixtureBuilder(mapHubSchema, {
+  id: 'ares_depot',
+  name: 'Ares Freight Depot',
+  operator: 'mars',
+  x: 1500,
+  y: 0,
+})
+
+/** A map with the default bounds and no station, hub or asteroid. */
 export const buildMapSnapshotResponse = fixtureBuilder(mapSnapshotResponseSchema, {
   world_bounds: { min_x: 0, max_x: 10000, min_y: 0, max_y: 10000 },
   stations: [],
+  hubs: [],
   asteroids: [],
   scan_area: { x: 140, y: -25, range_units: 1200 },
 })

@@ -5,6 +5,7 @@ import {
   MARKET_CONTRACT_PARAM,
   MARKET_DESTINATION_PARAM,
 } from '../features/contracts/contractLinks'
+import { MARKET_HUB_PARAM } from '../features/market/hubLink'
 import { hubForSale, MARKET_SELL_PARAM } from '../features/market/sellShortcut'
 import { useMarketFeed } from '../features/market/useMarketFeed'
 import { useStation } from '../features/station/useStation'
@@ -14,9 +15,6 @@ import { HubMarket } from './market/HubMarket'
 import { CyclerTrip } from './market/CyclerTrip'
 import { TripList } from './market/TripList'
 import { stationButtonClassName, stationSectionWrapperClassName } from './styles'
-
-/** The query parameter that names the hub whose trip builder is open (`/market?hub=<id>`). */
-export const MARKET_HUB_PARAM = 'hub'
 
 /**
  * Route `/market`: the hubs with their distance and trip time, the commodities and price chart of

@@ -4,6 +4,7 @@ import type {
   MapElementType,
   MapAsteroid,
   MapElement,
+  MapHub,
   MapPanelContext,
   MapStation,
 } from '../../../types/app'
@@ -49,5 +50,6 @@ export type WithMapEntityRenderer = <TResult>(
 
 export type MapEntityRendererRegistry = {
   station: MapEntityRenderer<MapStation>
+  hub: MapEntityRenderer<MapHub>
   asteroid: MapEntityRenderer<MapAsteroid>
 }

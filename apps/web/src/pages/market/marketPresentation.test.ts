@@ -8,12 +8,21 @@ import {
   buildTradeTrip,
 } from '../../test/fixtures/marketResponses'
 import {
+  hubOperatorName,
   notBoughtMark,
   notSoldMark,
+  quantityLimitMessage,
   tradeErrorMessage,
   tripCountdownText,
   tripLineVerb,
 } from './marketPresentation'
+
+describe('hubOperatorName', () => {
+  it('names each operator', () => {
+    expect(hubOperatorName('mars')).toBe('Mars')
+    expect(hubOperatorName('moon')).toBe('Moon')
+  })
+})
 
 describe('notBoughtMark and notSoldMark', () => {
   it('mark a full stock as not bought, an empty one as not sold, and a good the hub never buys', () => {
@@ -80,12 +89,39 @@ describe('toMarketTrip', () => {
   })
 })
 
+describe('quantityLimitMessage', () => {
+  it('says which cap refused a line and the largest quantity it allows', () => {
+    expect(quantityLimitMessage('hub_stock_limit', 1_200)).toBe(
+      'The hub can take at most 1,200 now.',
+    )
+    expect(quantityLimitMessage('hub_stock_limit', 0)).toBe('The hub takes none now.')
+    expect(quantityLimitMessage('trade_size_limit', 600)).toBe(
+      'One line moves at most 600 of this commodity at this hub. Send the rest on another trip.',
+    )
+    expect(quantityLimitMessage('player_buy_limit', 10)).toBe(
+      'You have nearly reached your buy limit for this commodity at this hub: at most 10 more for now.',
+    )
+    expect(quantityLimitMessage('player_buy_limit', 0)).toBe(
+      'You have reached your buy limit for this commodity at this hub. It frees up as your earlier purchases age; other hubs are not affected.',
+    )
+  })
+})
+
 describe('tradeErrorMessage', () => {
   it('names a known refusal and falls back for anything else', () => {
     expect(
       tradeErrorMessage(new ApiRequestError(apiRoutes.trade.commitTrip, 409, 'insufficient_funds')),
     ).toBe('Your wallet cannot pay for the purchases.')
     expect(tradeErrorMessage(new Error('network'))).toBe('The request failed. Try again.')
+  })
+
+  it('names the refusals of the market guards that offer no quantity', () => {
+    expect(
+      tradeErrorMessage(new ApiRequestError(apiRoutes.trade.commitTrip, 409, 'zero_proceeds')),
+    ).toBe('A sale would pay nothing once the commission is taken.')
+    expect(
+      tradeErrorMessage(new ApiRequestError(apiRoutes.hub.createQuote, 429, 'rate_limited')),
+    ).toBe('Too many market requests. Wait a moment and try again.')
   })
 
   it('says that a confirmation repeated with other limits was already sent', () => {

@@ -1,5 +1,11 @@
 import { DomainError } from '../errors.js'
 import type { Point } from '../geometry/point.js'
+import {
+  assertMarketGuardRules,
+  maxLineUnits,
+  playerBuyRoomUnits,
+  type TripGuards,
+} from './guards.js'
 import { assertTradeQuantity, hubBuysCommodity, type HubCommodityParameters } from './parameters.js'
 import { quotePurchase, quoteSale, type LineQuoteResult } from './pricing.js'
 import { isDeliveryLine, type TradeLine, type TradeSide, type TripLine } from '../trip/lines.js'
@@ -47,8 +53,11 @@ export interface TripQuote {
   readonly stocksAfter: ReadonlyMap<string, number>
 }
 
-/** A line that the stock limits refuse, with the largest quantity of its side that fits. */
-export interface StockLimitBreach {
+/**
+ * A line that a quantity cap refuses (the stock limits, the line cap or the player's buy cap), with
+ * the largest quantity of its side that this cap allows.
+ */
+export interface QuantityLimitBreach {
   readonly resourceId: string
   readonly side: TradeSide
   readonly quantity: number
@@ -63,14 +72,25 @@ export interface StockLimitBreach {
  *   never to a hub (ADR-0011, section 7).
  * - `commodity_not_traded`: the hub does not list these resources, or these are sale lines of
  *   commodities the hub sells and does not buy (`hubBuys` false).
+ * - `trade_size_limit` (only with guards): these lines move more than `maxLineUnits` (ADR-0013).
+ * - `player_buy_limit` (only with guards): these purchase lines would take the player's purchases
+ *   of the commodity at this hub within the buy window above its cap (ADR-0013). The largest
+ *   quantity is what the player may still buy in the window.
  * - `hub_stock_limit`: these lines would take a stock above `maxStock` or below zero.
+ * - `zero_proceeds`: these sale lines would pay nothing once the commission is taken (ADR-0013):
+ *   the goods would leave the station for no credit.
  * - `price_moved`: the price of these lines is worse than their `limitTotalCredits`. The refusal
  *   carries the fresh quote, so the player can confirm again.
+ *
+ * Each cap reports its own largest quantity: a line refused by one cap may still exceed another.
  */
 export type TripRefusal =
   | { readonly code: 'trip_mixed_destination' }
   | { readonly code: 'commodity_not_traded'; readonly resourceIds: readonly string[] }
-  | { readonly code: 'hub_stock_limit'; readonly lines: readonly StockLimitBreach[] }
+  | { readonly code: 'trade_size_limit'; readonly lines: readonly QuantityLimitBreach[] }
+  | { readonly code: 'player_buy_limit'; readonly lines: readonly QuantityLimitBreach[] }
+  | { readonly code: 'hub_stock_limit'; readonly lines: readonly QuantityLimitBreach[] }
+  | { readonly code: 'zero_proceeds'; readonly resourceIds: readonly string[] }
   | {
       readonly code: 'price_moved'
       readonly resourceIds: readonly string[]
@@ -93,21 +113,29 @@ export type TripQuoteResult =
  * @param lines The lines of the trip, at least one, each commodity at most once. A delivery line
  *   refuses the whole trip with `trip_mixed_destination`, before anything else is checked.
  * @param commissionRate Commission on sales as a fraction, in `[0, 1)`, from the Trade Dock level.
+ * @param guards The market guards of the player at this hub (ADR-0013), which the quote route and
+ *   the commit always pass. `null` prices the lines without the line cap and the player's buy cap:
+ *   the web client's estimate does so, since it does not know the player's purchases, and the
+ *   quote route then applies them. The refusal of a sale that pays nothing applies either way.
  * @returns The quote, or the refusal. Nothing is changed: the caller writes the new stocks.
  * @throws DomainError `invalid_trade_input` for no line, a commodity given twice, a quantity or a
- *   limit out of range or a commission rate out of range, and `invalid_hub_parameters` for hub
- *   parameters or stocks out of range.
+ *   limit out of range, a commission rate out of range or guard rules out of range, and
+ *   `invalid_hub_parameters` for hub parameters or stocks out of range.
  */
 export function quoteTrip(
   hub: HubState,
   tripLines: readonly TripLine[],
   commissionRate: number,
+  guards: TripGuards | null,
 ): TripQuoteResult {
   if (tripLines.some(isDeliveryLine)) {
     return { ok: false, refusal: { code: 'trip_mixed_destination' } }
   }
   const lines = tripLines.filter((line): line is TradeLine => !isDeliveryLine(line))
   assertTripInput(lines, commissionRate)
+  if (guards !== null) {
+    assertMarketGuardRules(guards.rules)
+  }
 
   const notTraded = lines.filter((line) => !isTraded(hub, line))
   if (notTraded.length > 0) {
@@ -120,7 +148,14 @@ export function quoteTrip(
     }
   }
 
-  const breaches: StockLimitBreach[] = []
+  if (guards !== null) {
+    const guardRefusal = tripGuardRefusal(hub, lines, guards)
+    if (guardRefusal !== null) {
+      return { ok: false, refusal: guardRefusal }
+    }
+  }
+
+  const breaches: QuantityLimitBreach[] = []
   const priced: { readonly line: TradeLine; readonly quoted: QuotedTradeLine }[] = []
   for (const line of lines) {
     const commodity = requireCommodity(hub, line.resourceId)
@@ -138,6 +173,17 @@ export function quoteTrip(
   }
   if (breaches.length > 0) {
     return { ok: false, refusal: { code: 'hub_stock_limit', lines: breaches } }
+  }
+
+  const paysNothing = priced.filter(({ quoted }) => isZeroProceedsSale(quoted))
+  if (paysNothing.length > 0) {
+    return {
+      ok: false,
+      refusal: {
+        code: 'zero_proceeds',
+        resourceIds: paysNothing.map(({ line }) => line.resourceId),
+      },
+    }
   }
 
   const quote = summarise(priced.map(({ quoted }) => quoted))
@@ -172,6 +218,54 @@ export function saleCommission(proceedsCredits: number, commissionRate: number):
     return nearest
   }
   return Math.ceil(exact)
+}
+
+/**
+ * The first guard of ADR-0013 that refuses lines of the trip, in the order of `TripRefusal`: the
+ * line cap, then the player's buy cap. `null` when every line passes both.
+ */
+function tripGuardRefusal(
+  hub: HubState,
+  lines: readonly TradeLine[],
+  guards: TripGuards,
+): TripRefusal | null {
+  const tooLarge = breachesOf(lines, (line) =>
+    maxLineUnits(requireCommodity(hub, line.resourceId).parameters, guards.rules),
+  )
+  if (tooLarge.length > 0) {
+    return { code: 'trade_size_limit', lines: tooLarge }
+  }
+  const overCap = breachesOf(
+    lines.filter((line) => line.side === 'purchase'),
+    (line) =>
+      playerBuyRoomUnits(
+        requireCommodity(hub, line.resourceId).parameters,
+        guards.rules,
+        guards.boughtInWindow.get(line.resourceId) ?? 0,
+      ),
+  )
+  if (overCap.length > 0) {
+    return { code: 'player_buy_limit', lines: overCap }
+  }
+  return null
+}
+
+/** The lines whose quantity is above the largest quantity a cap allows for them. */
+function breachesOf(
+  lines: readonly TradeLine[],
+  maxQuantityOf: (line: TradeLine) => number,
+): QuantityLimitBreach[] {
+  return lines.flatMap((line) => {
+    const maxQuantity = maxQuantityOf(line)
+    return line.quantity > maxQuantity
+      ? [{ resourceId: line.resourceId, side: line.side, quantity: line.quantity, maxQuantity }]
+      : []
+  })
+}
+
+/** Whether a priced line is a sale whose proceeds the commission takes whole. */
+function isZeroProceedsSale(quoted: QuotedTradeLine): boolean {
+  return quoted.side === 'sale' && quoted.totalCredits - quoted.commissionCredits === 0
 }
 
 /** Whether the hub takes this line at all: it lists the commodity, and buys it for a sale. */

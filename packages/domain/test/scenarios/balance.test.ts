@@ -12,6 +12,7 @@ import {
   freighterCargoUnits,
   freighterPriceMove,
   hubCommodities,
+  rawResourceBalance,
   referenceValue,
   rigLoadValue,
   seedAskPrice,
@@ -26,7 +27,8 @@ import { scenarioRules } from './first-hour.js'
  * `gameconfig/README.md` records ("Pacing targets of the economy and the progression"). Each
  * target is a constant of this file, not a config value, since nothing in the game reads it. Each
  * also has a test that a config which misses it fails, most of them with the values of before the
- * pass, so that the check is known to bite. The review of the pass (`P7-13`) and the final balance
+ * pass, so that the check is known to bite. The review of the pass (`P7-13`) changed the rig kit
+ * recipe and added the target of the raw resources (`RAW_SUPPLY_TO_DEMAND`), and the final balance
  * pass (`P8-08`) may move a target together with the values; a config change that breaks one is
  * fixed in the same pull request (roadmap section 3.2).
  */
@@ -36,6 +38,12 @@ import { scenarioRules } from './first-hour.js'
  * values: refining and assembling always add value, and no recipe multiplies it.
  */
 const RECIPE_VALUE_RATIO = { min: 1.3, max: 2.2 }
+/**
+ * The share of every raw resource in an average haul is between this many times its share in the
+ * raw units the contract resources take: none piles up unused, and the scarcest is still found.
+ * Added by the review of the pass (`P7-13`).
+ */
+const RAW_SUPPLY_TO_DEMAND = { min: 0.4, max: 1.5 }
 /** A full freighter moves the spot price of any commodity at its target stock by at most a fifth. */
 const MAX_PRICE_MOVE_PER_FREIGHTER = 0.2
 /** Every base price of a hub lies within this many times the reference value of its resource. */
@@ -108,6 +116,22 @@ function withStatGrowth(buildingId: string, stat: string, perLevelMultiplier: nu
   }
   scaling.per_level_multiplier = perLevelMultiplier
   return changed
+}
+
+/** The inputs of Rig Kit Assembly before the review of the pass (`P7-13`). */
+const RIG_KIT_INPUTS_BEFORE_REVIEW = { metal_plates: 8, wire_spools: 6, polymer_parts: 4 }
+
+/** Sets the input amounts of Rig Kit Assembly in a config, which it changes. */
+function withRigKitInputs(changed: GameConfig, amounts: Readonly<Record<string, number>>): void {
+  const blueprint = changed.blueprints.blueprints.find(
+    (candidate) => candidate.id === 'assemble_rig_kits',
+  )
+  if (!blueprint) {
+    throw new Error('the config has no assemble_rig_kits')
+  }
+  for (const input of blueprint.inputs) {
+    input.amount = amounts[input.resource_id] ?? input.amount
+  }
 }
 
 /** Every pair of a refinery blueprint and an assembler blueprint that the highest levels run. */
@@ -191,6 +215,7 @@ describe('balance scenarios: the value chain', () => {
       rig_kits: 2_400,
       station_parts: 3_000,
     })
+    withRigKitInputs(changed, RIG_KIT_INPUTS_BEFORE_REVIEW)
     for (const template of changed.contracts.issuers.flatMap((issuer) => issuer.templates)) {
       template.seed_price_credits = referenceValue(changed, template.resource_id)
     }
@@ -201,6 +226,42 @@ describe('balance scenarios: the value chain', () => {
     for (const template of templates) {
       expect(template.seedCredits, template.resourceId).toBeLessThan(template.inputCreditsPerUnit)
     }
+  })
+})
+
+describe('balance scenarios: the raw resources', () => {
+  it('holds every raw resource in the belt at 0.4 to 1.5 times its share in the contract recipes', () => {
+    const balance = rawResourceBalance(config)
+
+    expect(balance.map((entry) => entry.resourceId)).toEqual([
+      'water',
+      'metals',
+      'conductors',
+      'carbon_materials',
+    ])
+    for (const entry of balance) {
+      expect(entry.supplyToDemand, entry.resourceId).toBeGreaterThanOrEqual(
+        RAW_SUPPLY_TO_DEMAND.min,
+      )
+      expect(entry.supplyToDemand, entry.resourceId).toBeLessThanOrEqual(RAW_SUPPLY_TO_DEMAND.max)
+    }
+    // Conductors stay the resource a station looks for, as the balancing pass intends.
+    const scarcest = [...balance].sort((left, right) => left.supplyToDemand - right.supplyToDemand)
+    expect(scarcest[0]?.resourceId).toBe('conductors')
+  })
+
+  it('misses the target with the rig kit recipe of before the review: the belt held three times the carbon', () => {
+    // 8 plates, 6 wire spools and 4 polymer parts: carbon materials were 27 percent of a haul and
+    // 9 percent of what the contract resources took.
+    const changed = configCopy()
+    withRigKitInputs(changed, RIG_KIT_INPUTS_BEFORE_REVIEW)
+
+    const carbon = rawResourceBalance(changed).find(
+      (entry) => entry.resourceId === 'carbon_materials',
+    )
+
+    expect(carbon?.supplyToDemand).toBeGreaterThan(RAW_SUPPLY_TO_DEMAND.max)
+    expect(carbon?.supplyToDemand).toBeGreaterThan(3)
   })
 })
 

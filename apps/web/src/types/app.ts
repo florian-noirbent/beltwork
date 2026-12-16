@@ -1,6 +1,7 @@
 import type {
   AuthType,
   BuildingLevelEffectKind,
+  HubOperator,
   JournalDateRange,
   JournalEventType,
   JournalImportance,
@@ -10,6 +11,7 @@ import type {
   StationFactoryJobStatus,
   StationFactorySlowdownReason,
 } from '@beltwork/contracts'
+import type { MarketFeed } from '../features/market/useMarketFeed'
 
 /**
  * View models of the web app: camelCase shapes that hooks and components use.
@@ -254,6 +256,18 @@ export type MapStation = {
   y: number
 }
 
+/**
+ * A trading hub on the map (decision D10): who runs it and where it stands. Its stocks and prices
+ * come from the market feed (`GET /v1/hubs`), not from the map.
+ */
+export type MapHub = {
+  id: string
+  name: string
+  operator: HubOperator
+  x: number
+  y: number
+}
+
 export type MapAsteroid = {
   id: string
   x: number
@@ -295,6 +309,8 @@ export type MapScanArea = {
 export type MapSnapshot = {
   worldBounds: MapWorldBounds
   stations: MapStation[]
+  /** The trading hubs, in the order of `gameconfig/hubs.json`. */
+  hubs: MapHub[]
   asteroids: MapAsteroid[]
   /** The player's scan area, or `null` without a station or a built scanner. */
   scanArea: MapScanArea | null
@@ -328,7 +344,7 @@ export type StationSnapshot = {
   nextChangeAt: string | null
 }
 
-export type MapElementType = 'station' | 'asteroid'
+export type MapElementType = 'station' | 'hub' | 'asteroid'
 
 export type MapElementRef = {
   type: MapElementType
@@ -339,6 +355,10 @@ export type MapElement =
   | {
       type: 'station'
       data: MapStation
+    }
+  | {
+      type: 'hub'
+      data: MapHub
     }
   | {
       type: 'asteroid'
@@ -354,6 +374,11 @@ export type MapCoordinates = {
 
 export type MapPanelContext = {
   onClose: () => void
+  /**
+   * The market feed of the map page (`useMarketFeed`): the hubs with their price estimates, the
+   * player's Trade Dock and trips. The hub panel reads it, so the page polls the market once.
+   */
+  market: MarketFeed
 }
 
 /**

@@ -1,6 +1,7 @@
 import type { MarketHub } from '../../features/market/marketModels'
 import { stationSectionTitleClassName, stationSectionWrapperClassName } from '../styles'
 import { formatDurationMs, formatUnits } from './marketFormat'
+import { hubOperatorName } from './marketPresentation'
 
 type HubListProps = {
   hubs: readonly MarketHub[]
@@ -32,7 +33,7 @@ export function HubList({ hubs, selectedHubId, onSelect }: HubListProps) {
                 >
                   <span className="block font-medium">{hub.name}</span>
                   <span className="block text-xs text-slate-300">
-                    {hub.operator === 'mars' ? 'Mars' : 'Moon'} operator
+                    {hubOperatorName(hub.operator)} operator
                     {hub.distanceUnits === null
                       ? ''
                       : ` · ${formatUnits(hub.distanceUnits)} units away`}

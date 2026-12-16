@@ -127,7 +127,7 @@ export async function recallMiningOperation(operationId: string): Promise<Statio
 }
 
 /**
- * Loads the world bounds, stations and asteroids of the map.
+ * Loads the world bounds, stations, hubs and asteroids of the map.
  *
  * @param area The rectangle to load, in integer map units, bounds included. Without it, the whole
  *   world. `worldBounds` in the result is always the whole world.
