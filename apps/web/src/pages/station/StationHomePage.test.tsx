@@ -8,6 +8,7 @@ import { captureCanvasDrawing, type CanvasContextSpies } from '../../test/fixtur
 import { stubCanvasViewport } from '../../test/fixtures/canvasViewport'
 import { buildStationContextValue } from '../../test/fixtures/stationContext'
 import { StationHomePage } from './StationHomePage'
+import { getCoveringView, stationImageSize } from './slotLayout'
 import { CatalogTestProvider } from '../../test/fixtures/CatalogTestProvider'
 import { buildBuildableBuildingRow } from '../../test/fixtures/stationRows'
 import { ApiRequestError } from '../../api/errors'
@@ -491,11 +492,29 @@ describe('StationHomePage camera', () => {
     expect(screen.getByText('Zoom: 59%')).toBeInTheDocument()
   })
 
-  it('keeps the zoom and clamps the offset again when the canvas is resized', async () => {
+  it('fits the first view to the canvas again when it is resized before any pan or zoom', () => {
     const viewport = stubCanvasViewport({ width: 800, height: 600 })
     renderWithState(buildBaseState())
+    expect(screen.getByText('Zoom: 59%')).toBeInTheDocument()
 
-    // In a 1600px viewport the 900px image is centred: offset x moves from -50 to 350.
+    // The shell's credits and status bar load after the canvas is first measured.
+    act(() => {
+      viewport.resize({ width: 1600, height: 600 })
+    })
+
+    const view = getCoveringView({ width: 1600, height: 600 }, stationImageSize)
+    expect(screen.getByText(`Zoom: ${(view.scale * 100).toFixed(0)}%`)).toBeInTheDocument()
+  })
+
+  it('keeps the zoom after a pan and clamps the offset again when the canvas is resized', async () => {
+    const viewport = stubCanvasViewport({ width: 800, height: 600 })
+    renderWithState(buildBaseState())
+    const canvas = getStationCanvas()
+    fireEvent.pointerDown(canvas, { clientX: 400, clientY: 300 })
+    fireEvent.pointerMove(canvas, { clientX: 430, clientY: 300 })
+    fireEvent.pointerUp(canvas, { clientX: 430, clientY: 300 })
+
+    // In a 1600px viewport the 900px image is centred: offset x moves from -20 to 350.
     act(() => {
       viewport.resize({ width: 1600, height: 600 })
     })

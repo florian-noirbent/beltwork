@@ -23,7 +23,8 @@ export type CanvasCameraOptions<TScene> = {
   scene: TScene
   /**
    * Returns the view to start from, or `null` while it cannot be computed yet (for example before
-   * the player position is known). It is applied once, the first time it returns a view.
+   * the player position is known). It is applied the first time it returns a view, and again
+   * whenever the canvas size changes until the page sets a view with `setView`.
    */
   getInitialView: (canvasSize: CanvasSize, scene: TScene) => CameraView | null
   /**
@@ -39,11 +40,15 @@ export type CanvasCameraOptions<TScene> = {
   ) => CameraOffset
 }
 
-type CameraState = {
-  view: CameraView
-  /** Whether the initial view was applied. Until then the view is never clamped automatically. */
-  hasInitialView: boolean
-}
+/**
+ * Where the stored view comes from: `none` before the initial view could be computed, `initial`
+ * while it is the page's initial view for `initialViewSize`, `page` once the page set a view (a
+ * pan or a zoom).
+ */
+type CameraState =
+  | { source: 'none'; view: CameraView }
+  | { source: 'initial'; view: CameraView; initialViewSize: CanvasSize }
+  | { source: 'page'; view: CameraView }
 
 const DEFAULT_VIEW: CameraView = { scale: 1, offset: { x: 0, y: 0 } }
 
@@ -58,12 +63,14 @@ function isSameSize(a: CanvasSize, b: CanvasSize): boolean {
 /**
  * Pan and zoom state for a canvas that fills its container.
  *
- * Measures the container, applies the initial view once it can be computed, and keeps the offset
- * clamped to the scene when the canvas size or the scene changes. Those adjustments happen while
- * rendering, not in an effect, so the canvas is never drawn with an unclamped view
+ * Measures the container, applies the initial view once it can be computed, applies it again when
+ * the canvas size changes before the page sets a view, and keeps the offset clamped to the scene
+ * when the canvas size or the scene changes. Those adjustments happen while rendering, not in an
+ * effect, so the canvas is never drawn with an unclamped view
  * (https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes).
- * State is set during render only when the adjusted view differs from the stored one, so the
- * re-render it triggers stores nothing and the adjustment settles after one pass.
+ * State is set during render only when the initial view is due for a new canvas size or the
+ * clamped view differs from the stored one, so the re-render it triggers stores nothing and the
+ * adjustment settles after one pass.
  *
  * @param options Scene, initial view and clamping rule of the page.
  * @returns Container ref to attach, measured canvas size, current view, and `setView`, which
@@ -76,10 +83,7 @@ export function useCanvasCamera<TScene>({
 }: CanvasCameraOptions<TScene>) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const [canvasSize, setCanvasSize] = useState<CanvasSize | null>(null)
-  const [camera, setCamera] = useState<CameraState>({
-    view: DEFAULT_VIEW,
-    hasInitialView: false,
-  })
+  const [camera, setCamera] = useState<CameraState>({ source: 'none', view: DEFAULT_VIEW })
 
   useEffect(() => {
     const element = containerRef.current
@@ -114,18 +118,27 @@ export function useCanvasCamera<TScene>({
 
   let currentCamera = camera
   if (canvasSize) {
-    if (!camera.hasInitialView) {
-      const initialView = getInitialView(canvasSize, scene)
-      if (initialView) {
-        currentCamera = { view: clampView(initialView, canvasSize), hasInitialView: true }
+    // Until the page sets a view, the initial view follows the canvas size: the layout around the
+    // canvas can still change its size after the first measurement (the shell's credits and status
+    // bar above it load after the page), and the first view must fit the canvas as it is shown.
+    const initialView =
+      camera.source === 'none' ||
+      (camera.source === 'initial' && !isSameSize(camera.initialViewSize, canvasSize))
+        ? getInitialView(canvasSize, scene)
+        : null
+    if (initialView) {
+      currentCamera = {
+        source: 'initial',
+        view: clampView(initialView, canvasSize),
+        initialViewSize: canvasSize,
       }
-    } else {
+    } else if (camera.source !== 'none') {
       // The stored view was clamped when it was stored, so clamping it again only changes it when
       // the canvas size or the scene changed since. Comparing the result, not the inputs, keeps
       // this safe for a scene object that is recreated on every render.
       const clampedView = clampView(camera.view, canvasSize)
       if (!isSameView(clampedView, camera.view)) {
-        currentCamera = { view: clampedView, hasInitialView: true }
+        currentCamera = { ...camera, view: clampedView }
       }
     }
   }
@@ -136,7 +149,12 @@ export function useCanvasCamera<TScene>({
 
   function setView(nextView: CameraView) {
     const storedView = canvasSize ? clampView(nextView, canvasSize) : nextView
-    setCamera((current) => ({ ...current, view: storedView }))
+    // A view set before the initial view could be computed is replaced by it once it can be.
+    setCamera((current) =>
+      current.source === 'none'
+        ? { source: 'none', view: storedView }
+        : { source: 'page', view: storedView },
+    )
   }
 
   return {
