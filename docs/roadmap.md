@@ -1920,8 +1920,9 @@ arrival` and `Trade return`, the page's labels, instead of `Trade`. The domain k
   The placeholder values, which the balancing pass (`P7-12`) owns, ask every building for 2
   `station_parts` at level 5 (storage at level 6), growing by 1.5 per level. An API test on the
   repository config (`game-config-construction.test.ts`) checks that a station can make every
-  resource of an extra cost before any level on the way to its maker asks for it (the assembler
-  makes `station_parts` from level 2), and a route test upgrades storage to level 6 with them.
+  resource of an extra cost, and the inputs of its blueprint in turn, before any level on the way
+  asks for it (the assembler makes `station_parts` from level 2), and a route test upgrades
+  storage to level 6 with them.
   The first-hour scenario builds level 1 only, so it is unchanged and still passes.
 - **Files:** `gameconfig/buildings.json`, `packages/game-config`,
   `packages/domain/src/construction`.

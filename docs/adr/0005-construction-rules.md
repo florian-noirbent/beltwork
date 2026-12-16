@@ -126,8 +126,8 @@ levels never go down, so a built building meets them again unless the config rai
   `invalid_prerequisite`, which the API answers with `500`. An API test
   (`apps/api/src/game-config-construction.test.ts`) checks on the real config that both parsers
   agree and that every level of every building has a whole cost and duration. Since `P3-09` it
-  also checks that a station can make every resource of an extra level cost before any level on
-  the way to its maker asks for it.
+  also checks that a station can make every resource of an extra level cost, and the inputs of
+  its blueprint in turn, before any building level on the way asks for it.
 - The balancing work (`P2-07`, `P7-12`) tunes `base_build_cost`, `base_build_time_sec`, the
   multipliers and, since `P3-09`, the `level_extra_costs` in `buildings.json`. The rules do not
   change when the numbers do.

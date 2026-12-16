@@ -197,7 +197,8 @@ the flag only governs new buildings. The cost and the time of level `n` are `bas
 `upgrade_curve.time_multiplier_per_level ^ (n - 1)`, each rounded up to a whole unit or second.
 From the `from_level` of each of its `level_extra_costs` on, the cost also holds that entry's
 resources, such as `station_parts` from level 5 of most buildings (`gameconfig/README.md`), and
-the station must hold them too. The snapshot shows them as the building's `next_level`. On
+the station must hold them too. The snapshot shows the cost and the time as the building's
+`next_level`. On
 success the cost leaves the inventory at once, and the building keeps its level until the
 finish. The first settle at or after that instant raises the level by one and writes a journal
 entry of type `station.building.upgrade.finalize.v1`, dated at the finish. Credits are never part of the cost

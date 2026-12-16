@@ -163,9 +163,10 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
     growing by 1.5 per level, so a growing station needs the assembler's advanced product or the
     hubs. These are working values for the balancing pass (`P7-12`). An API test
     (`apps/api/src/game-config-construction.test.ts`) checks on this config that a station can
-    make every resource of an extra cost before any level it needs on the way asks for it: the
-    assembler makes `station_parts` from level 2, which needs life support and the refinery at
-    level 2 only. The domain computes
+    make every resource of an extra cost, and the inputs of its blueprint in turn, before any
+    building level it needs on the way asks for it: the assembler makes `station_parts` from
+    level 2, which needs life support and the refinery at level 2 only, and the refinery makes
+    the inputs by level 2. The domain computes
     these values (`packages/domain/src/construction/`). The build route takes the cost and the time
     of level 1 and the upgrade route those of the next level; both check the prerequisites, and
     the upgrade route also `max_level` and, for a factory, the life support gate. The station snapshot shows them for every building the
