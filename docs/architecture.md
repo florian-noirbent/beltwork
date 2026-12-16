@@ -149,7 +149,9 @@ Map is a full-screen canvas with entity renderers and right-side panel:
 - Entities: stations and asteroids.
 - The asteroid panel scans the asteroid (`POST /v1/asteroids/:id/scan`), sends a rig to it when
   a rig is free (`POST /v1/mining/operations`), and lists the player's operations on it with a
-  recall action (`PATCH /v1/mining/operations/:operationId`).
+  recall action (`PATCH /v1/mining/operations/:operationId`). Following decision D18, it disables
+  the scan without a scan area in the map snapshot (no built scanner) or when the asteroid is not
+  `in_scan_range`, and the launch until the player has scanned the asteroid, and says why.
 - The canvas draws each active mining operation as an overlay between the station and its
   asteroid, positioned for the current time.
 
@@ -514,7 +516,8 @@ blocked job start. A start is never refused for missing inputs. Both routes take
 
 - `world_bounds { min_x, max_x, min_y, max_y }`, always the whole world
 - `stations[]`
-- `asteroids[]`
+- `asteroids[]`, each with `in_scan_range`
+- `scan_area { x, y, range_units }` of the reader's station, or `null` without a built scanner
 
 Asteroids can be scanned per player; scanned rows include additional details such as
 `name`, `yield_multiplier`, `composition`, and scanned snapshot metadata. An optional `bbox` query
@@ -525,16 +528,24 @@ Read model (`services/map.service.ts`):
 - `getMapSnapshot(services, scope)` builds the response for a `MapReadScope`: the reading player
   and an area, or `null` for the whole world. It takes no lock and writes nothing.
 - Each part of the map comes from one reader, a `MapReader<Part>`: `readMapStations` joins
-  `stations` to `players` for the names, and `readMapAsteroids` reads the asteroids of the map (`isOnMap`: not depleted, or depleted
-  while an operation that has not completed targets it, roadmap item `P5-09`) with a
-  left join to the reader's own row of `scanned_asteroids`. Each reader selects only the columns it
-  returns and filters by the area in SQL (both tables have an index on `x, y`). The two readers
-  run together, so a map read costs two queries, whatever the number of rows.
-- `scanAsteroidForPlayer` is the scan behind `POST /v1/asteroids/:id/scan`. It stores the units of
-  an asteroid of the map (the same `isOnMap`) as the player's scan, dated at the clock time, and
-  returns `null`, which the route answers with `404 asteroid_not_found`, for any other asteroid.
-- `toMapAsteroid` is the pure projection of an asteroid row and its scan into the contract's
-  scanned or unscanned entry.
+  `stations` to `players` for the names, `readMapAsteroidRows` reads the asteroids of the map
+  (`isOnMap` of `infra/map-asteroids.ts`: not depleted, or depleted while an operation that has
+  not completed targets it, roadmap item `P5-09`) with a left join to the reader's own row of
+  `scanned_asteroids`, and `readMapScanArea` reads the reader's station with its built scanner
+  buildings (a left join to `station_buildings`) and computes the scan area with
+  `stationScanArea` of `@beltwork/domain` (decision D18). Each reader selects only the columns it
+  returns, and the first two filter by the area in SQL (both tables have an index on `x, y`). The
+  three readers run together, so a map read costs three queries, whatever the number of rows.
+  The map does not settle the station, so the scan area uses the scanner level of the last
+  settle.
+- `scanAsteroidForPlayer` runs the use case `scanAsteroid` (`application/scan-asteroid.ts`)
+  behind `POST /v1/asteroids/:id/scan` on the Drizzle adapter `DrizzleAsteroidScans`
+  (`infra/asteroid-scans.ts`, port `application/ports/asteroid-scans.ts`). The scan is a station
+  command: it settles the station, finds an asteroid of the map (the same `isOnMap`), refuses
+  with `asteroid_not_found`, `scanner_required` or `out_of_range` (`scanRefusal`), and stores the
+  units no operation holds as the player's scan, dated at the settle instant.
+- `toMapAsteroid` is the pure projection of an asteroid row, its scan and the reader's scan area
+  into the contract's scanned or unscanned entry.
 - A new part of the map is one more reader and one more field of the contract. Roadmap item
   P7-09 adds the hubs this way, and P7-11 the Aldrin Cycler.
 
@@ -757,7 +768,8 @@ station commands settle with it as `effectiveAt` and act at the settle instant,
 `max(last_simulated_at, effectiveAt)`, which is the clock time unless the station was settled
 later already (section 6): a new building's `created_at` and `updated_at`, an upgrade's start,
 mining phase starts, finish and due times, the `phase_started_at` in event payloads and
-idempotency keys. Sessions and scans use the clock time for scan times and session expiry. A new
+idempotency keys. A scan settles the station like a station command and dates the scan at the
+settle instant. Sessions use the clock time for their expiry. A new
 station gets the clock time as `spawned_at` and `last_simulated_at`.
 Reads that depend on the time (session validity, the journal's date-range filter) use the clock too.
 
@@ -931,8 +943,9 @@ row with the station, and the command writes the asteroid units it moved and ref
 player's scan in the same transaction (`saveAsteroidUnitsChange`, `infra/mining-operations.ts`):
 
 1. Launch (`POST /v1/mining/operations`): the station must have a free rig (its active
-   operations are fewer than `mining_rig_capacity`, which the `mining_docks` level gives) and the
-   asteroid must exist (`404 asteroid_not_found`). The request locks the asteroid after the
+   operations are fewer than `mining_rig_capacity`, which the `mining_docks` level gives), the
+   asteroid must exist (`404 asteroid_not_found`), and the player must have scanned it
+   (`409 scan_required`, decision D18). The request locks the asteroid after the
    station and reserves `min(cargo capacity, remaining units)` on it (`409 asteroid_exhausted`
    when that is nothing). Last, the settled station must not be over its storage capacity
    (`409 storage_full`, `isStationOverCapacity`, ADR-0007, section 8): the asteroid checks come

@@ -84,6 +84,8 @@ export type MiningLaunchRefusal =
   | { readonly code: 'no_available_mining_rig' }
   /** The asteroid does not exist. */
   | { readonly code: 'asteroid_not_found' }
+  /** The player has never scanned the asteroid (decision D18). */
+  | { readonly code: 'scan_required' }
   /** The asteroid has no unreserved unit left. */
   | { readonly code: 'asteroid_exhausted' }
   /** The station is over capacity (ADR-0007, section 8). */
@@ -133,7 +135,10 @@ export interface MiningLaunchInput {
   readonly stationPosition: Point
   /** The asteroid, or `null` when it does not exist. */
   readonly asteroid: MiningLaunchTarget | null
-  /** Units the player's last scan of the asteroid saw, or `null` without a scan. */
+  /**
+   * Units the player's last scan of the asteroid saw, or `null` without a scan, in which case the
+   * launch is refused with `scan_required`.
+   */
   readonly estimatedAsteroidRemainingUnits: number | null
   /** Whether the station is over capacity at the launch (`isStationOverCapacity`). */
   readonly stationOverCapacity: boolean
@@ -242,10 +247,11 @@ function release(units: number, asteroidRemainingUnits: number): AsteroidUnitsCh
  * not how much: the haul is the reservation.
  *
  * The checks, in this order: the station has a rig slot and fewer active operations than slots
- * (`no_available_mining_rig`), the asteroid exists (`asteroid_not_found`), it has units left to
- * reserve (`asteroid_exhausted`), the station is not over capacity (`storage_full`, ADR-0007,
+ * (`no_available_mining_rig`), the asteroid exists (`asteroid_not_found`), the player has scanned
+ * it (`scan_required`, decision D18: a rig is sent only where a scan has looked, and the scan
+ * needs a scanner and range, `scanRefusal`), it has units left to reserve (`asteroid_exhausted`), the station is not over capacity (`storage_full`, ADR-0007,
  * section 8), and its power carries the new rig (`insufficient_power`, ADR-0007, section 10, while
- * the config check of D34 is on). Both asteroid checks come before the station checks, so a launch
+ * the config check of D34 is on). The asteroid checks come before the station checks, so a launch
  * at an asteroid that could never give a haul is refused for that reason whatever the station
  * holds. A rig that is already out is never stopped by the capacity or the power: its cargo arrives
  * in full.
@@ -260,6 +266,9 @@ export function launchMiningOperation(input: MiningLaunchInput): MiningLaunchRes
   }
   if (input.asteroid === null) {
     return { ok: false, refusal: { code: 'asteroid_not_found' } }
+  }
+  if (input.estimatedAsteroidRemainingUnits === null) {
+    return { ok: false, refusal: { code: 'scan_required' } }
   }
   const available = input.asteroid.isDepleted ? 0 : Math.max(0, input.asteroid.remainingUnits)
   const reserved = Math.min(input.rig.cargoUnits, available)

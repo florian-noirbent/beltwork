@@ -15,7 +15,10 @@ import {
   miningRateMultiplierForLevel,
   miningRigCapacityForLevel,
   nextChangeAt,
+  scannerRulesFromCatalog,
+  scanRefusal,
   simulateStation,
+  stationScanArea,
   stationBuildingLevels,
   stationRigsAway,
   stationRulesFromCatalog,
@@ -38,7 +41,10 @@ import {
  *    free. The plan is each target building in turn, after every building it requires that the
  *    station lacks, prerequisites first (`buildPlan`). Roadmap item `P6-07` added the list of
  *    targets, so that one run can reach the refinery and then the Trade Dock;
- * 2. sends every free rig to the asteroid it mines (`ScenarioAsteroid`).
+ * 2. scans the asteroid it mines (`ScenarioAsteroid`) with the station's scanner, which the
+ *    starter station has, and sends every free rig to it. A launch needs a scan, and a scan needs
+ *    the asteroid within the scanner's range (decision D18, roadmap item `P5-03`), so an asteroid
+ *    out of range shows as refused launches with `scan_required`.
  *
  * Time then runs to the station's next change (`nextChangeAt`) with `simulateStation`, which flies
  * and empties the rigs, completes the constructions and burns the water, exactly as a settle does.
@@ -283,6 +289,7 @@ export function playFirstHour(
 ): ScenarioResult {
   const docks = scenarioRigDock(config)
   const rules = stationRulesFromCatalog({ config })
+  const scannerRules = scannerRulesFromCatalog({ config })
   const target = sensibleAsteroid(config)
   const end = SCENARIO_START_MS + options.horizonMs
 
@@ -326,6 +333,8 @@ export function playFirstHour(
         asteroidCount += 1
         asteroid = freshAsteroid(target, asteroidCount)
       }
+      const scanned =
+        scanRefusal(stationScanArea(station, scannerRules), asteroid.position) === null
       const launch = launchMiningOperation({
         id: `scenario-trip-${launchCount + 1}`,
         at,
@@ -335,7 +344,7 @@ export function playFirstHour(
         activeOperations: stationRigsAway(station),
         stationPosition: station.position,
         asteroid,
-        estimatedAsteroidRemainingUnits: null,
+        estimatedAsteroidRemainingUnits: scanned ? asteroid.remainingUnits : null,
         stationOverCapacity: isStationOverCapacity(station, rules),
         launchUnderpowered: isLaunchUnderpowered(station, rules),
       })

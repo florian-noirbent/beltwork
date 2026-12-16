@@ -4,6 +4,7 @@ import type { FastifyInstance, InjectOptions } from 'fastify'
 import { describe, expect, it } from 'vitest'
 import { db, pool } from '../db/client.js'
 import { asteroid, idempotencyKeys, miningOperations } from '../db/schema.js'
+import { recordScan } from '../test/miningFixtures.js'
 import { holdStationLock, waitUntilBlockedBy } from '../test/rowLocks.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import {
@@ -43,7 +44,10 @@ async function startPilot(app: FastifyInstance): Promise<Pilot> {
   }
 }
 
-/** Places mining docks and storage on the pilot's station and adds one asteroid to mine. */
+/**
+ * Places mining docks and storage on the pilot's station and adds one asteroid to mine, which the
+ * pilot has scanned.
+ */
 async function prepareLaunch(app: FastifyInstance, pilot: Pilot): Promise<string> {
   await placeBuilding(app, pilot.cookie, 'mining_docks', 1)
   await buildLaunchSupport(app, pilot.cookie)
@@ -62,6 +66,7 @@ async function prepareLaunch(app: FastifyInstance, pilot: Pilot): Promise<string
   if (!target) {
     throw new Error('no asteroid inserted')
   }
+  await recordScan(pilot.stationId, target.id)
   return target.id
 }
 
@@ -282,6 +287,7 @@ describe.runIf(runDbTests)('Idempotency-Key on the command routes', () => {
         isDepleted: false,
       })
       .returning({ id: asteroid.id })
+    await recordScan(pilot.stationId, target?.id ?? '')
 
     // No mining docks yet: refused, and the key stays unused.
     const refused = await app.inject(launchRequest(pilot, target?.id ?? '', 'launch-1'))

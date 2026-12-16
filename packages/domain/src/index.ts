@@ -255,6 +255,17 @@ export type {
   MiningRigReturnedEntry,
 } from './mining/journal.js'
 export {
+  isInScanArea,
+  scannerRulesFromCatalog,
+  scanRangeUnits,
+  scanRefusal,
+  stationScanArea,
+  type ScanArea,
+  type ScannerRules,
+  type ScannerRulesCatalog,
+  type ScanRefusal,
+} from './scanner/range.js'
+export {
   assertHubCommodityParameters,
   assertHubStock,
   hubBuysCommodity,

@@ -77,10 +77,34 @@ export async function insertMiningAsteroid(
 }
 
 /**
- * Launches the station's rig at the services' clock time and returns the operation and the event
- * that will bring it to the asteroid: the station's wake row, due at the arrival. Since roadmap
- * item `P5-09` the station simulation ends the phases of an operation, and the wake row is due at
- * the station's next change, which for a station with nothing else under way is the arrival.
+ * Records the scan of an asteroid by the player who owns a station, with the units the asteroid
+ * has now, dated `TEST_CLOCK_START`, as `POST /v1/asteroids/:id/scan` would store it, or replaces
+ * the stored one.
+ * A launch needs a scan (decision D18), so a test that launches records one first. It writes the
+ * row directly: the scan checks of the route (a built scanner, the range) are tested on their own,
+ * and a launch reads only that the scan exists.
+ *
+ * @param stationId The station whose player scanned.
+ * @param asteroidId The asteroid.
+ */
+export async function recordScan(stationId: string, asteroidId: string): Promise<void> {
+  await pool.query(
+    `insert into scanned_asteroids (player_id, asteroid_id, remaining_units, scanned_at, updated_at)
+     select s.player_id, a.id, a.remaining_units, $3, $3
+     from stations s, asteroid a where s.id = $1 and a.id = $2
+     on conflict (player_id, asteroid_id)
+     do update set remaining_units = excluded.remaining_units, scanned_at = excluded.scanned_at,
+       updated_at = excluded.updated_at`,
+    [stationId, asteroidId, TEST_CLOCK_START],
+  )
+}
+
+/**
+ * Records the player's scan of the asteroid (`recordScan`), then launches the station's rig at the
+ * services' clock time and returns the operation and the event that will bring it to the asteroid:
+ * the station's wake row, due at the arrival. Since roadmap item `P5-09` the station simulation
+ * ends the phases of an operation, and the wake row is due at the station's next change, which for
+ * a station with nothing else under way is the arrival.
  *
  * @param services Application services.
  * @param station Station whose rig is launched. It must have no other active operation, and
@@ -93,6 +117,7 @@ export async function launchRig(
   station: TestMiningStation,
   asteroidId: string,
 ) {
+  await recordScan(station.stationId, asteroidId)
   const snapshot = await startMiningOperationForPlayer(services, station.playerId, { asteroidId })
   const operation = snapshot.active_mining_operations[0]
   if (!operation) {

@@ -32,8 +32,11 @@ documents that match the code matter as much as features.
   (`PATCH /v1/station/buildings/:buildingId` with `{ "action": "cancel" }`); the web client has no
   cancel button yet (`P2-06`).
 - **Map and mining.** The shared map is a canvas scene of the belt, with every station and
-  asteroid. A player can scan an asteroid, send mining rigs from the mining docks (the docks level
-  sets how many rigs can be out at once), and recall a rig. A rig flies out, mines, flies back,
+  asteroid. A player can scan an asteroid within the range of the station's built scanner, which
+  grows with the scanner's level (`409 scanner_required`, `409 out_of_range`, decision D18), send
+  mining rigs to an asteroid they have scanned (`409 scan_required`) from the mining docks (the
+  docks level sets how many rigs can be out at once), and recall a rig. The map canvas does not
+  draw the scan range yet (`P5-06`); the asteroid panel says why a scan or a launch is disabled. A rig flies out, mines, flies back,
   and its haul is split into resources by the asteroid's composition. Asteroids deplete, and the
   world bootstrap replaces the depleted ones when it runs.
 - **Inventory and journal.** The station keeps an inventory, seeded from the starting kit in
@@ -95,6 +98,8 @@ documents that match the code matter as much as features.
 
 Not built yet: the factory screens, the trade screens, delivery contracts and the Aldrin Cycler.
 The roadmap plans each of them.
+The config of the contracts and the cycler (`gameconfig/contracts.json`, `P6-14`) is validated at
+boot, and no code reads it yet.
 
 ## Identity and Authentication
 

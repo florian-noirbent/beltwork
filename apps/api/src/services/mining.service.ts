@@ -45,6 +45,7 @@ export const IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS = 10_000
 export class MiningOperationError extends ApiError<
   | 'station_not_found'
   | 'asteroid_not_found'
+  | 'scan_required'
   | 'asteroid_exhausted'
   | 'operation_not_found'
   | 'operation_not_recallable'
@@ -260,8 +261,9 @@ async function runMiningCommand(
  * command (`launchCommand`, `runMiningCommand`): the new operation reserves its haul on the
  * asteroid (ADR-0010) and joins the station, whose simulation then ends its phases. Two stations
  * that launch at one asteroid at once queue on the asteroid's lock, so the second reserves from
- * what the first left. The launch is refused while the settled station is over its storage
- * capacity (ADR-0007, section 8), and, while the config check
+ * what the first left. The launch needs the player's scan of the asteroid (decision D18), which it
+ * then refreshes with the units it saw. It is refused while the settled station is over its
+ * storage capacity (ADR-0007, section 8), and, while the config check
  * `station_constraints.launch_power_check` is on, when its generation is below the draw of its
  * buildings other than the factories with the new rig away (ADR-0007, section 10). Rigs already out
  * are never stopped by either, and their cargo arrives in full.
@@ -273,7 +275,8 @@ async function runMiningCommand(
  *   key sends no second rig: it answers with the stored snapshot of the first.
  * @returns The snapshot after the launch.
  * @throws MiningOperationError when the player has no station or no free rig, the asteroid is
- *   missing (`asteroid_not_found`), it has no unreserved unit left (`asteroid_exhausted`), the
+ *   missing (`asteroid_not_found`), the player has never scanned it (`scan_required`, decision
+ *   D18), it has no unreserved unit left (`asteroid_exhausted`), the
  *   station is over capacity (`storage_full`), or its power cannot carry the new rig
  *   (`insufficient_power`).
  */

@@ -148,7 +148,7 @@ function play(initialUnits: number, steps: readonly Step[]): Belt {
             remainingUnits: belt.remainingUnits,
             isDepleted: belt.remainingUnits === 0,
           },
-          estimatedAsteroidRemainingUnits: null,
+          estimatedAsteroidRemainingUnits: belt.remainingUnits,
           stationOverCapacity: false,
           launchUnderpowered: false,
         })

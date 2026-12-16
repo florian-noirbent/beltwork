@@ -26,6 +26,7 @@ import { IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS } from '../services/mining.service.
 import { registerErrorHandler } from '../http/error-handler.js'
 import { createTestServices } from '../test/createTestServices.js'
 import { bootstrapTestHubs } from '../test/hubFixtures.js'
+import { recordScan } from '../test/miningFixtures.js'
 import { joinTrader, TEST_TRADE_DOCK_SLOT } from '../test/tradeTripFixtures.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import {
@@ -938,8 +939,18 @@ describe('route contracts', () => {
       const app = buildContractTestServer()
       const routes = apiRoutes.map
       const cookie = await startGuestSession(app)
-      const scannedId = await insertAsteroid(100, 200)
-      await insertAsteroid(300, 400)
+      const station = expectContractResponse(
+        apiRoutes.station.getStation,
+        200,
+        await app.inject({
+          method: 'GET',
+          url: apiRoutes.station.getStation.path,
+          headers: { cookie },
+        }),
+      )
+      const scannedId = await insertAsteroid(station.x + 100, station.y + 200)
+      await insertAsteroid(station.x + 300, station.y + 400)
+      const farId = await insertAsteroid(station.x + 5_000, station.y)
 
       const scan = (id: string) =>
         app.inject({
@@ -948,7 +959,14 @@ describe('route contracts', () => {
           headers: { cookie },
         })
       expectContractResponse(routes.scanAsteroid, 400, await scan('not-a-uuid'))
+      expect(expectContractResponse(routes.scanAsteroid, 409, await scan(scannedId))).toEqual({
+        error: 'scanner_required',
+      })
+      await placeBuilding(app, cookie, 'scanner_survey', 1)
       expectContractResponse(routes.scanAsteroid, 404, await scan(unknownUuid))
+      expect(expectContractResponse(routes.scanAsteroid, 409, await scan(farId))).toEqual({
+        error: 'out_of_range',
+      })
       expectContractResponse(routes.scanAsteroid, 200, await scan(scannedId))
 
       const map = expectContractResponse(
@@ -956,14 +974,15 @@ describe('route contracts', () => {
         200,
         await app.inject({ method: 'GET', url: routes.getMap.path, headers: { cookie } }),
       )
-      expect(map.asteroids.map((row) => row.is_scanned).sort()).toEqual([false, true])
+      expect(map.asteroids.map((row) => row.is_scanned).sort()).toEqual([false, false, true])
+      expect(map.scan_area).toMatchObject({ x: station.x, y: station.y })
 
       const boxedMap = expectContractResponse(
         routes.getMap,
         200,
         await app.inject({
           method: 'GET',
-          url: `${routes.getMap.path}?bbox=0,0,200,200`,
+          url: `${routes.getMap.path}?bbox=${station.x},${station.y},${station.x + 200},${station.y + 200}`,
           headers: { cookie },
         }),
       )
@@ -977,6 +996,11 @@ describe('route contracts', () => {
           headers: { cookie },
         }),
       )
+
+      await db.delete(stations)
+      expect(expectContractResponse(routes.scanAsteroid, 404, await scan(scannedId))).toEqual({
+        error: 'station_not_found',
+      })
     })
 
     it('mining routes', async () => {
@@ -1006,6 +1030,8 @@ describe('route contracts', () => {
         })
 
       expectContractResponse(routes.startOperation, 400, await start({ asteroid_id: 'x' }))
+      const stationId = await readTestStationId(app, cookie)
+      await recordScan(stationId, asteroidId)
       // No mining docks yet, so the station has no rig.
       expectContractResponse(routes.startOperation, 409, await start({ asteroid_id: asteroidId }))
 
@@ -1029,7 +1055,17 @@ describe('route contracts', () => {
       ).toEqual({ error: 'insufficient_power' })
       await placeBuilding(app, cookie, 'fusion_reactor', 3)
       expectContractResponse(routes.startOperation, 404, await start({ asteroid_id: unknownUuid }))
+      // The player has not scanned this asteroid (decision D18).
+      const unscannedAsteroidId = await insertAsteroid(70, 100)
+      expect(
+        expectContractResponse(
+          routes.startOperation,
+          409,
+          await start({ asteroid_id: unscannedAsteroidId }),
+        ),
+      ).toEqual({ error: 'scan_required' })
       const exhaustedAsteroidId = await insertAsteroid(60, 90)
+      await recordScan(stationId, exhaustedAsteroidId)
       await db
         .update(asteroid)
         .set({ remainingUnits: 0, isDepleted: true })

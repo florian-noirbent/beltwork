@@ -31,7 +31,7 @@ function launched(templateId = 'metal_rich', remainingUnits = 1_000): MiningOper
       remainingUnits,
       isDepleted: false,
     },
-    estimatedAsteroidRemainingUnits: null,
+    estimatedAsteroidRemainingUnits: remainingUnits,
     stationOverCapacity: false,
     launchUnderpowered: false,
   })

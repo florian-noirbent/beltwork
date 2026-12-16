@@ -80,12 +80,8 @@
       "icon_visual_description": "crystalline icy asteroid with pale cyan highlights and frosted edges."
     }
   ],
-  "scanner_integration": {
-    "asteroid_list_size_semantics": "max number of asteroid instances returned by discovery query",
-    "rare_asteroid_chance_semantics": "query-time bonus weighting for rare templates in discovery results",
-    "spawn_time_effect": "none_when_spawn_once",
-    "rare_profile_ids": ["conductor_veined", "icy_rare"],
-    "rare_chance_stat": "rare_asteroid_chance"
+  "scan_rules": {
+    "scan_range_stat": "scan_range_units"
   },
   "icon_master_prompt": "cozy hard sci-fi asteroid icon, stylized 2D digital painting, clean silhouette, centered composition, high readability at small size, deep black space background with sparse stars, calm and readable mining target mood",
   "icon_output_background": "opaque"

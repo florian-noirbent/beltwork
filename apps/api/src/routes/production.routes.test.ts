@@ -13,6 +13,7 @@ import { processDueDomainEventsOnce } from '../services/domain-events.service.js
 import { STATION_WAKE_EVENT_TYPE } from '../application/ports/station-wake-schedule.js'
 import type { AppServices } from '../types/api.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
+import { recordScan } from '../test/miningFixtures.js'
 import { buildReactor, buildStorage, insertBuilding } from '../test/stationFixtures.js'
 import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
@@ -517,6 +518,7 @@ describe('production routes', () => {
           isDepleted: false,
         })
         .returning({ id: asteroid.id })
+      await recordScan(pilot.stationId, target.id)
       const launched = await app.inject({
         method: 'POST',
         url: '/v1/mining/operations',

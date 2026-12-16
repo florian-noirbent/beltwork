@@ -172,7 +172,10 @@ describe('station api', () => {
         200,
         buildMapSnapshotResponse({
           stations: [buildMapStation()],
-          asteroids: [buildUnscannedAsteroid({ id: fixtureId(402) }), buildScannedAsteroid()],
+          asteroids: [
+            buildUnscannedAsteroid({ id: fixtureId(402), in_scan_range: false }),
+            buildScannedAsteroid(),
+          ],
         }),
       ),
     )
@@ -181,12 +184,13 @@ describe('station api', () => {
       worldBounds: { minX: 0, maxX: 10000, minY: 0, maxY: 10000 },
       stations: [{ id: fixtureId(101), name: 'Calm Prospector 0421', x: 140, y: -25 }],
       asteroids: [
-        { id: fixtureId(402), x: 300, y: 200, isScanned: false },
+        { id: fixtureId(402), x: 300, y: 200, isScanned: false, inScanRange: false },
         {
           id: fixtureId(401),
           x: 300,
           y: 200,
           isScanned: true,
+          inScanRange: true,
           name: 'Carbonaceous Chunk',
           yieldMultiplier: 1,
           composition: { water: 0.5, carbon_materials: 0.5 },
@@ -195,7 +199,16 @@ describe('station api', () => {
           scannedAt: '2026-03-12T17:00:00.000Z',
         },
       ],
+      scanArea: { x: 140, y: -25, rangeUnits: 1200 },
     })
+  })
+
+  it('maps a map body without a scan area', async () => {
+    vi.spyOn(window, 'fetch').mockResolvedValue(
+      routeResponse(apiRoutes.map.getMap, 200, buildMapSnapshotResponse({ scan_area: null })),
+    )
+
+    await expect(fetchMapSnapshot()).resolves.toMatchObject({ scanArea: null })
   })
 
   it('loads the whole map without a bounding box, and an area with one', async () => {

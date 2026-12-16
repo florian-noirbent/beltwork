@@ -1,7 +1,9 @@
 import { STATION_SLOT_COUNT } from '@beltwork/contracts'
 import {
+  scannerRulesFromCatalog,
   stationRulesFromCatalog,
   tradeDockRulesFromCatalog,
+  type ScannerRules,
   type StationRules,
   type TradeDockRules,
 } from '@beltwork/domain'
@@ -20,6 +22,8 @@ export type ApiGameConfig = {
   miningDockRig: MiningDockRigConfig
   /** The game config that the station simulation reads (`stationRulesFromCatalog`). */
   stationRules: StationRules
+  /** The scanner buildings and their range scaling (`scannerRulesFromCatalog`, decision D18). */
+  scannerRules: ScannerRules
   /** The Trade Dock: its freighter, freighter slots and commission (`tradeDockRulesFromCatalog`). */
   tradeDock: TradeDockRules
 }
@@ -52,7 +56,7 @@ export function assertStartupBuildingSlots(catalog: GameCatalog): void {
 /**
  * Builds the game config of the API from a validated catalog: checks that the startup buildings
  * fit the station's slots, reads the settings the API looks up by name and builds the station
- * rules, so that a config without them fails here instead of on first use.
+ * and scanner rules, so that a config without them fails here instead of on first use.
  *
  * @param catalog Validated game catalog.
  * @returns The catalog, the settings read from it, the station rules and the Trade Dock rules.
@@ -66,6 +70,7 @@ export function apiGameConfigFromCatalog(catalog: GameCatalog): ApiGameConfig {
     catalog,
     miningDockRig,
     stationRules: stationRulesFromCatalog(catalog),
+    scannerRules: scannerRulesFromCatalog(catalog),
     tradeDock: tradeDockRulesFromCatalog(catalog),
   }
 }

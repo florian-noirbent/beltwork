@@ -431,9 +431,12 @@ Key constraints:
 
 ### `scanned_asteroids`
 
-Purpose: per-player asteroid scan snapshot. Written by `POST /v1/asteroids/:id/scan`, and
-refreshed with the asteroid's new units when the player's mining launch reserves units on it or a
-recall gives units back.
+Purpose: per-player asteroid scan snapshot. Written by `POST /v1/asteroids/:id/scan`, which
+needs a built scanner and the asteroid within its range (decision D18), and refreshed with the
+asteroid's new units when the player's mining launch reserves units on it or a recall gives units
+back. A mining launch needs the player's row for its asteroid (`409 scan_required`), however old.
+Its time comes from the settle of the player's station: `scanned_at` and `updated_at` are the
+settle instant of the scan, launch or recall.
 
 Key constraints:
 

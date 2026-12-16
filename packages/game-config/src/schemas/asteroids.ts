@@ -55,15 +55,13 @@ export const asteroidTemplateSchema = z.strictObject({
   composition: compositionSchema,
 })
 
-/** How the scanner building will affect discovery. Descriptive: not used by code yet. */
-export const scannerIntegrationSchema = z.strictObject({
-  asteroid_list_size_semantics: textSchema,
-  rare_asteroid_chance_semantics: textSchema,
-  spawn_time_effect: idSchema,
-  /** Templates that count as rare. */
-  rare_profile_ids: z.array(idSchema),
-  /** Building `level_scaling` stat that gives the rare template bonus. */
-  rare_chance_stat: idSchema,
+/**
+ * The building stat that scanning reads by name (decision D18, roadmap item `P5-03`). A station
+ * scans the asteroids within this stat of its built scanner, at the scanner's level, in map units.
+ */
+export const scanRulesSchema = z.strictObject({
+  /** Building `level_scaling` stat that gives a station its scan range, in map units. */
+  scan_range_stat: idSchema,
 })
 
 /** Schema of `gameconfig/asteroids.json`: asteroid templates and mining balancing inputs. */
@@ -73,7 +71,7 @@ export const asteroidsConfigSchema = z
     asteroid_templates: z
       .array(asteroidTemplateSchema)
       .min(1, 'must define at least one asteroid template'),
-    scanner_integration: scannerIntegrationSchema,
+    scan_rules: scanRulesSchema,
     ...iconFamilyShape,
   })
   .superRefine((config, ctx) => {
@@ -84,16 +82,10 @@ export const asteroidsConfigSchema = z
       (index) => ['asteroid_templates', index, 'id'],
       'template id',
     )
-    reportDuplicates(
-      ctx,
-      config.scanner_integration.rare_profile_ids,
-      (index) => ['scanner_integration', 'rare_profile_ids', index],
-      'rare profile id',
-    )
   })
 
 export type MiningRules = z.infer<typeof miningRulesSchema>
 export type AsteroidComposition = z.infer<typeof compositionSchema>
 export type AsteroidTemplate = z.infer<typeof asteroidTemplateSchema>
-export type ScannerIntegration = z.infer<typeof scannerIntegrationSchema>
+export type ScanRules = z.infer<typeof scanRulesSchema>
 export type AsteroidsConfig = z.infer<typeof asteroidsConfigSchema>
