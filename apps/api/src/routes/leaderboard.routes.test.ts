@@ -58,11 +58,16 @@ type Holdings = {
   readonly transit?: number
   readonly inventory?: Readonly<Record<string, number>>
   readonly buildings?: ReadonlyArray<{ readonly type: string; readonly level: number }>
-  /** Units bought at a hub, per phase of the trip that carries them. */
+  /**
+   * Trip lines, per phase of the trip that carries them: units bought at a hub (`purchase`, the
+   * default) or sold to it (`sale`, whose units left the inventory and whose proceeds are in
+   * transit, so they must not count again).
+   */
   readonly bought?: ReadonlyArray<{
     readonly phase: 'outbound' | 'returning' | 'completed'
     readonly resourceId: string
     readonly quantity: number
+    readonly side?: 'purchase' | 'sale'
   }>
 }
 
@@ -120,7 +125,7 @@ async function insertHoldings(
     await db.insert(tradeTripLines).values({
       tripId: trip.id,
       resourceId: line.resourceId,
-      side: 'purchase',
+      side: line.side ?? 'purchase',
       quantity: line.quantity,
       totalCredits: 1,
       commissionCredits: 0,
@@ -168,6 +173,7 @@ const RICH: Holdings = {
   ],
   bought: [
     { phase: 'outbound', resourceId: 'water', quantity: 5 },
+    { phase: 'outbound', resourceId: 'metals', quantity: 9, side: 'sale' },
     { phase: 'returning', resourceId: 'metals', quantity: 3 },
     { phase: 'completed', resourceId: 'metals', quantity: 1_000 },
   ],
