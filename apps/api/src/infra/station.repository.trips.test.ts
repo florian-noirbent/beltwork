@@ -19,7 +19,7 @@ import { DrizzleStationRepository } from './station.repository.js'
  * The trade trips and the balances of the station aggregate in `DrizzleStationRepository`
  * (roadmap item P6-13): the load of the active trips and of the two balances, the save of a phase,
  * the `transit_release` it posts, and what it refuses. Trips are inserted by the test, as the trip
- * commit of P6-05 will write them.
+ * commit of P6-05 writes them.
  */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'

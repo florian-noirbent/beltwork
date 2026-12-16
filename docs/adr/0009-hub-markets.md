@@ -395,6 +395,15 @@ other on the hub row only, each holding its own station lock, so they cannot dea
 priced on the stock the first one left. The world bootstrap is the one thing that locks a hub row
 without a station: when it stores changed parameters (section 4), it holds no station lock.
 
+As built by `P6-05`: the commit is `commitTradeTripForPlayer` (`apps/api/src/application/trade/`),
+an idempotent station command. Steps 2 to 4 run in the preparation of the command, after the settle
+and before the command, and the wallet is checked by the domain command `commitTradeTrip`, which
+needs the price. Step 5 writes the inventory, the trip, its lines and the ledger transaction through
+the station repository's save, then the commodity rows, the `hub_trades` rows and the journal entry,
+all before the transaction commits. The ledger locks the accounts of the transaction last, in ascending
+id; the hub account never makes it wait, since only the holder of the hub lock writes it. The quote route (`POST /v1/hubs/:hubId/quotes`) prices the same lines
+without a lock and writes nothing.
+
 ### 9. Why this resists manipulation
 
 - _Racing a freighter._ The price is final at commit, so nobody can sell ahead of a freighter that is

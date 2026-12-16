@@ -3745,9 +3745,9 @@ owner confirmed (D32, point 4).
   mining rig. A completed trip stays in the state until it is saved, and is not
   loaded again. `DrizzleStationRepository` takes the `Ledger` port in its constructor
   (`createStationPorts` builds both), reads the balances through it (zero for a player without
-  accounts), and posts one `transit_release` transaction per arrived trip. Its save refuses a trip
-  that it did not load, so `P6-05` extends it to insert its trip rows (or writes them after the
-  save) and posts the commit's own transaction. The event types `station.trade.trip.arrived.v1`
+  accounts), and posts one `transit_release` transaction per arrived trip. Its save refused a trip
+  that it did not load, so `P6-05` extended it to insert the trip rows of a commit and post the
+  commit's own transaction. The event types `station.trade.trip.arrived.v1`
   and `station.trade.trip.returned.v1` joined `JOURNAL_EVENT_TYPES` in the contracts and the
   journal page's filters, since the journal registry of `P3-07` did not exist yet; `P3-07` moved
   them into it with the other types. Tests insert trips with
@@ -3797,6 +3797,27 @@ owner confirmed (D32, point 4).
   player who stays offline has the proceeds and the goods at the fixed times.
   Committed trips and their traded units are counted in the metrics of `P8-05` (trade
   throughput), with a test. `docs/route.md` and `docs/architecture.md` (section 4.14) updated.
+- **As built:** the station side of the commit is the domain command `commitTradeTrip`
+  (`station/commands/trade-trip.ts`), so the trip is part of the station aggregate when the settle
+  saves it and the wake row moves to its arrival. It checks, in this order, the Trade Dock, a free
+  freighter, the cargo of each leg (the units sold out, the units bought home), the goods sold,
+  and the storage for the goods bought (the inventory left after the sale plus the goods every
+  trip still away brings home), then, after the price, the funds. The station repository's save
+  inserts a trip that the state adds, when it is `outbound` and launched at the settle instant,
+  and posts its commit transaction (`tradeTripCommitMovements`, moved from the test fixtures to
+  `infra/trade-trip-rows.ts`) after the releases; the hub stock, the `hub_trades` rows and the
+  journal entry are written after the save, still under the hub lock. Beyond the listed errors,
+  the routes answer `404 hub_not_found` for a hub the config does not list (or the bootstrap has
+  not created) and the commit `404 wallet_not_found` for a player created before the ledger. The
+  quote also answers `409 trade_dock_required`, since the commission rate depends on the dock.
+  `hub_stock_limit` and `price_moved` carry `details` with the path of each line
+  (`DETAILED_ERROR_CODES`, `apiErrorWithDetailsSchema`): the largest quantity of each refused
+  line, and the fresh price of every line with `moved` on those worse than their limit. A commit
+  writes the journal event `station.trade.trip.committed.v1` (`Trade launch`). `GET
+/v1/trade/trips` settles the station and lists the active trips and the 20 most recent
+  completed ones, newest launch first, with the index of migration `0020_trade_trips_station_launched`.
+  The metrics are `beltwork_trade_trips_committed_total` (by hub) and `beltwork_trade_units_total`
+  (by hub and side), counted once a commit has committed, never for a replayed key.
 - **Depends on:** P6-13, P6-07, P1-10, P4-02 (the storage check of `storage_full`). **Lane:** E.
 
 ### P6-08 Price history
@@ -4568,7 +4589,7 @@ this a finished portfolio piece.
   `migrations_pending`, `check_failed`). The settle duration, the money supply, the faucet and
   sink totals and the trade throughput were not measured then: `P1-07b`, `P6-02` and `P6-05` add
   them, since the code they measure did not exist. `P6-02` has added the money supply and the
-  credits per entry kind. A review finding is fixed with it: a database
+  credits per entry kind, and `P6-05` the trade throughput. A review finding is fixed with it: a database
   connection lost outside a query (a PostgreSQL restart) crashed the API and the worker, and
   `handlePoolErrors` (`db/client.ts`) now logs it and lets the pool reconnect. The metrics are
   listed in `docs/architecture.md`, section 4.14.
