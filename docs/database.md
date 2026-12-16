@@ -1083,8 +1083,10 @@ Current runtime behavior:
   `gameconfig/contracts.json` it reads the predecessor, the template's latest contract in a week
   that opened earlier however old, and sizes the new one with `sizeContract` of `@beltwork/domain`
   from the predecessor's reward, demand, progress and fill time and the count of active player days
-  (section `player_connection_days`), all of them final. A template without a predecessor starts at
-  its `seed_price_credits`. A change of the config alters no existing row.
+  (section `player_connection_days`). All of them are final once the week before is over, but for
+  the two small exceptions of ADR-0011, section 6: a guest who registers later is then counted, and
+  a connection of the last instant of Sunday can commit after a creation at the boundary. A
+  template without a predecessor starts at its `seed_price_credits`. A change of the config alters no existing row.
 - Nothing changes `committed_units` or `filled_at` yet. The delivery commit of roadmap item `P6-18`
   will, under the cycler lock of the contract's week.
 

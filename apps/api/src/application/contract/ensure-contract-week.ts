@@ -62,8 +62,10 @@ export type EnsureContractWeekOutcome =
  *    contract with `sizeContract`, and insert it with the reward, the demand, the budget and the
  *    active player days. A template without a predecessor starts from its seed.
  *
- * The result depends only on the config, `opens_at`, the predecessors and the connection days, all of
- * which are final, so it is the same whoever calls it and whenever. Nothing existing is changed.
+ * The result depends only on the config, `opens_at`, the predecessors and the connection days, so it
+ * is the same whoever calls it and whenever, with the two small exceptions of ADR-0011, section 6: a
+ * guest who registered in between is then counted, and a connection of the last instant of Sunday
+ * that commits after a creation at the boundary is missed. Nothing existing is changed.
  *
  * @param tx Transaction of the caller.
  * @param store The repository and the player activity.

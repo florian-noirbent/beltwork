@@ -1809,7 +1809,9 @@ waits for no command, since no command locks or writes an old key.
 Roadmap item `P6-16`, as decided in [ADR-0011](adr/0011-delivery-contracts.md), sections 2, 5, 6
 and 10. A contract week is the ISO week in UTC with its Aldrin Cycler and one delivery contract per
 template of `gameconfig/contracts.json`. It is created without a tick, by whichever caller first
-needs it, and the result does not depend on the caller or the time.
+needs it, and the result does not depend on the caller or the time, but for the two small
+exceptions of ADR-0011, section 6 (a guest who registered in between, and a connection of the last
+instant of Sunday that commits after a creation at the boundary).
 
 | Layer       | Where                                                                                                                       | What                                                                                                                                                                                                                                |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
