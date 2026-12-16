@@ -17,7 +17,12 @@
   },
   "asteroid_spawn_rules": {
     "template_selection": "weighted_random",
-    "spawn_once": true,
-    "target_non_depleted_asteroids": 200
+    "target_non_depleted_asteroids": 200,
+    "seed": "beltwork-belt",
+    "top_up_interval_sec": 3600,
+    "station_scan_guarantee": {
+      "enabled": false,
+      "min_asteroids": 1
+    }
   }
 }

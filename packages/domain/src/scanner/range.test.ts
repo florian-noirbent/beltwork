@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   isInScanArea,
+  levelOneScanRangeUnits,
   scannerRulesFromCatalog,
   scanRangeUnits,
   scanRefusal,
@@ -69,6 +70,23 @@ describe('scanRangeUnits', () => {
         rules,
       ),
     ).toBe(3000)
+  })
+})
+
+describe('levelOneScanRangeUnits', () => {
+  it('is the smallest range at level 1 among the scanner types', () => {
+    expect(levelOneScanRangeUnits(rules)).toBe(1200)
+    expect(
+      levelOneScanRangeUnits({
+        rangeScaling: new Map([
+          ['deep_scanner', { stat: 'scan_range_units', base: 2000, per_level_multiplier: 1.5 }],
+        ]),
+      }),
+    ).toBe(2000)
+  })
+
+  it('is null when no building type scans', () => {
+    expect(levelOneScanRangeUnits({ rangeScaling: new Map() })).toBeNull()
   })
 })
 

@@ -29,8 +29,8 @@ documents that match the code matter as much as features.
   inventory, needs the building's prerequisites and a free construction queue (one job per
   station), and completes after the time of that level in the config, when the station is next
   settled. A factory may not be upgraded above the level of life support (`P4-05`). The API cancels a running construction or upgrade with a full refund
-  (`PATCH /v1/station/buildings/:buildingId` with `{ "action": "cancel" }`); the web client has no
-  cancel button yet (`P2-06`).
+  (`PATCH /v1/station/buildings/:buildingId` with `{ "action": "cancel" }`), which the cancel
+  button of a building panel sends (`P2-08`).
 - **Map and mining.** The shared map is a canvas scene of the belt, with every station and
   asteroid. A player can scan an asteroid within the range of the station's built scanner, which
   grows with the scanner's level (`409 scanner_required`, `409 out_of_range`, decision D18), send
@@ -38,7 +38,8 @@ documents that match the code matter as much as features.
   docks level sets how many rigs can be out at once), and recall a rig. The map canvas does not
   draw the scan range yet (`P5-06`); the asteroid panel says why a scan or a launch is disabled. A rig flies out, mines, flies back,
   and its haul is split into resources by the asteroid's composition. Asteroids deplete, and the
-  world bootstrap replaces the depleted ones when it runs.
+  belt replaces them: a world-scoped event tops it up to its target when a launch empties an
+  asteroid and every hour (`P5-04`).
 - **Inventory and journal.** The station keeps an inventory, seeded from the starting kit in
   `gameconfig/new-station.json`. Every amount is a whole number of units (D3,
   [ADR-0004](docs/adr/0004-quantities-and-data-policy.md)). A journal page lists the station's

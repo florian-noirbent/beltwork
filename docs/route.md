@@ -194,11 +194,14 @@ a build. The checks run in this order, in the settle, at the clock time, by the 
 A building whose type is no longer `enabled` in `gameconfig/buildings.json` can still be upgraded:
 the flag only governs new buildings. The cost and the time of level `n` are `base_build_cost` and
 `base_build_time_sec` times `upgrade_curve.cost_multiplier_per_level ^ (n - 1)` and
-`upgrade_curve.time_multiplier_per_level ^ (n - 1)`, each rounded up to a whole unit or second;
-the snapshot shows them as the building's `next_level`. On success the cost leaves the inventory
-at once, and the building keeps its level until the finish. The first settle at or after that
-instant raises the level by one and writes a journal entry of type
-`station.building.upgrade.finalize.v1`, dated at the finish. Credits are never part of the cost
+`upgrade_curve.time_multiplier_per_level ^ (n - 1)`, each rounded up to a whole unit or second.
+From the `from_level` of each of its `level_extra_costs` on, the cost also holds that entry's
+resources, such as `station_parts` from level 5 of most buildings (`gameconfig/README.md`), and
+the station must hold them too. The snapshot shows the cost and the time as the building's
+`next_level`. On
+success the cost leaves the inventory at once, and the building keeps its level until the
+finish. The first settle at or after that instant raises the level by one and writes a journal
+entry of type `station.building.upgrade.finalize.v1`, dated at the finish. Credits are never part of the cost
 (decision D8). Two upgrades of one station run one after the other under the station lock, so the
 second sees the first's running upgrade and debit.
 
@@ -428,7 +431,9 @@ Notes:
   order and to the instant the building reaches its next level, the time of that level after the
   order. A building under construction has `level` 0.
 - `next_level` is the level after the building's `level`, with what reaching it takes, in the
-  fields of a buildable entry (`cost`, `duration_sec`, `unmet_prerequisites`). While the building
+  fields of a buildable entry (`cost`, `duration_sec`, `unmet_prerequisites`). Its `cost` lists
+  the resources of `base_build_cost` first, then those that only the building's
+  `level_extra_costs` add at that level, such as `station_parts`. While the building
   is constructing or upgrading it is the level the running job reaches, whose cost was taken at
   the order; otherwise it is the level an upgrade would start. It is `null` when the building is at
   its `max_level` or when its type is no longer in `gameconfig/buildings.json`. It also carries:

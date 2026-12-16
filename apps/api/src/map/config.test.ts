@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { testGameCatalog } from '../test/testGameConfig.js'
+import { testCatalogWithStationScanGuarantee, testGameCatalog } from '../test/testGameConfig.js'
 import { mapRules, spawnDistances } from './config.js'
 
 describe('mapRules', () => {
@@ -12,6 +12,28 @@ describe('mapRules', () => {
     expect(rules.hubPoints).toEqual(
       testGameCatalog.config.hubs.hubs.map((hub) => ({ x: hub.x, y: hub.y })),
     )
+  })
+
+  it('reads the belt rules, with the guarantee off as in map.json', () => {
+    expect(mapRules(testGameCatalog).asteroidSpawnRules).toEqual({
+      targetNonDepletedAsteroids: map.asteroid_spawn_rules.target_non_depleted_asteroids,
+      seed: map.asteroid_spawn_rules.seed,
+      topUpIntervalMs: map.asteroid_spawn_rules.top_up_interval_sec * 1000,
+      stationScanGuarantee: null,
+    })
+  })
+
+  it('gives an enabled guarantee the level 1 range of the scanner', () => {
+    const scanner = testGameCatalog.config.buildings.buildings.find(
+      (building) => building.id === 'scanner_survey',
+    )
+    const levelOneRange = scanner?.level_scaling.find(
+      (entry) => entry.stat === testGameCatalog.config.asteroids.scan_rules.scan_range_stat,
+    )?.base
+
+    expect(
+      mapRules(testCatalogWithStationScanGuarantee(2)).asteroidSpawnRules.stationScanGuarantee,
+    ).toEqual({ rangeUnits: levelOneRange, minAsteroids: 2 })
   })
 
   it('gives the domain spawn rules every distance of map.json', () => {

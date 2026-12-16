@@ -73,6 +73,24 @@ export function scanRangeUnits(
   return range
 }
 
+/**
+ * The scan range that every scanner reaches from its first level: the smallest range at level 1
+ * among the building types that scale the range stat. The belt top-up uses it for the station scan
+ * guarantee (roadmap item `P5-04`), so that an asteroid it places for a station is in range of the
+ * station's scanner at level 1, whichever scanner type it builds.
+ *
+ * @param rules The scanner rules.
+ * @returns The range in map units, or `null` when no building type scans.
+ */
+export function levelOneScanRangeUnits(rules: ScannerRules): number | null {
+  let range: number | null = null
+  for (const scaling of rules.rangeScaling.values()) {
+    const levelOne = evaluateStat(scaling, 1)
+    range = range === null ? levelOne : Math.min(range, levelOne)
+  }
+  return range
+}
+
 /** Where a station can scan: a disk around its position. */
 export interface ScanArea {
   /** The station's position, the centre of the disk. */

@@ -62,6 +62,18 @@ export interface AsteroidUnitsChange {
   readonly remainingUnits: number
 }
 
+/**
+ * Whether a change leaves its asteroid depleted: a launch that reserved the last units. A recall
+ * never does, since it gives at least one unit back. The mining launch asks the belt for a top-up
+ * when this is true (roadmap item `P5-04`).
+ *
+ * @param change What a launch or a recall moved.
+ * @returns `true` for a reservation that left no unit on the asteroid.
+ */
+export function depletesAsteroid(change: AsteroidUnitsChange): boolean {
+  return change.kind === 'reserve' && change.remainingUnits === 0
+}
+
 /** The result of a transition. */
 export interface MiningTransition {
   /** The operation after the transition. */
