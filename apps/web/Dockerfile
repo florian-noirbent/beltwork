@@ -21,8 +21,10 @@ COPY . .
 RUN npm run build --workspace @beltwork/web
 
 # Static server: nginx as an unprivileged user, with the SPA fallback and cache headers of
-# apps/web/nginx.conf. No Node.js at run time.
+# apps/web/nginx.conf and the security headers of apps/web/security-headers.conf. No Node.js at
+# run time.
 FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
+COPY apps/web/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 EXPOSE 8080

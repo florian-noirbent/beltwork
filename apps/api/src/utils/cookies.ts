@@ -3,6 +3,32 @@ import type { env } from '../config.js'
 
 type CookieEnv = Pick<typeof env, 'NODE_ENV' | 'SESSION_COOKIE_NAME' | 'SESSION_COOKIE_SECRET'>
 
+/**
+ * Decodes one percent-encoded part of a cookie.
+ *
+ * @param value Raw text of the name or the value.
+ * @returns The decoded text, or `null` when its percent-encoding is invalid.
+ */
+function decodeCookiePart(value: string): string | null {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Parses a `Cookie` request header into its pairs.
+ *
+ * A pair without `=`, or whose name or value has an invalid percent-encoding (such as `%E0%A4%A`),
+ * is skipped rather than failing the request: the browser sends every cookie of the site, also
+ * those another application of the same site set, so one malformed cookie must not turn every
+ * request of the player into `500 internal_error`.
+ *
+ * @param cookieHeader The `Cookie` header, if any.
+ * @returns The decoded value of each cookie, by its decoded name. A later pair of the same name
+ *   replaces an earlier one.
+ */
 export function parseCookies(cookieHeader: string | undefined): Record<string, string> {
   if (!cookieHeader) {
     return {}
@@ -15,7 +41,12 @@ export function parseCookies(cookieHeader: string | undefined): Record<string, s
       continue
     }
 
-    cookies[decodeURIComponent(rawKey)] = decodeURIComponent(rawValueParts.join('='))
+    const key = decodeCookiePart(rawKey)
+    const value = decodeCookiePart(rawValueParts.join('='))
+    if (key === null || value === null) {
+      continue
+    }
+    cookies[key] = value
   }
 
   return cookies

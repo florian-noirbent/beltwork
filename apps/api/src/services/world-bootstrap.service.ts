@@ -17,6 +17,11 @@ import {
   type IdempotencyKeysCleanupReport,
 } from './idempotency-keys-cleanup.service.js'
 import {
+  describeGuestCleanupScheduleReport,
+  ensureGuestCleanupScheduled,
+  type GuestCleanupScheduleReport,
+} from './guest-cleanup.service.js'
+import {
   describeSystemAccountsReport,
   ensureSystemAccounts,
   type SystemAccountsReport,
@@ -45,6 +50,7 @@ export type WorldBootstrapReport = {
   hubs: BootstrapHubsReport
   contracts: ContractBootstrapReport
   idempotencyKeys: IdempotencyKeysCleanupReport
+  guests: GuestCleanupScheduleReport
 }
 
 /**
@@ -71,6 +77,8 @@ export type WorldBootstrapReport = {
  *    (`bootstrapContractWeeks`). It needs the hub rows of step 4.
  * 6. Idempotency keys: create the world-scoped event that deletes old idempotency keys if it is
  *    missing (`ensureIdempotencyKeysCleanupScheduled`). Without it the keys are never deleted.
+ * 7. Guests: create the world-scoped event that deletes abandoned guests if it is missing
+ *    (`ensureGuestCleanupScheduled`). Without it they are only deleted when they log out.
  *
  * @param services Database, catalog and clock.
  * @returns What each step did.
@@ -87,7 +95,16 @@ export async function bootstrapWorld(
   })
   const contracts = await bootstrapContractWeeks(services)
   const idempotencyKeys = await ensureIdempotencyKeysCleanupScheduled(services)
-  return { asteroidBelt, asteroidBeltSchedule, systemAccounts, hubs, contracts, idempotencyKeys }
+  const guests = await ensureGuestCleanupScheduled(services)
+  return {
+    asteroidBelt,
+    asteroidBeltSchedule,
+    systemAccounts,
+    hubs,
+    contracts,
+    idempotencyKeys,
+    guests,
+  }
 }
 
 /**
@@ -104,5 +121,6 @@ export function describeWorldBootstrapReport(report: WorldBootstrapReport): stri
     describeBootstrapHubsReport(report.hubs),
     describeContractBootstrapReport(report.contracts),
     describeIdempotencyKeysCleanupReport(report.idempotencyKeys),
+    describeGuestCleanupScheduleReport(report.guests),
   ]
 }

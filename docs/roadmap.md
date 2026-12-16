@@ -5324,6 +5324,20 @@ this a finished portfolio piece.
 - **Files:** `server.ts`, `services/auth.service.ts`, `services/session.service.ts`, CI workflow.
 - **Acceptance:** Tests for each control. A short `docs/security.md` lists threats and controls.
 - **Depends on:** P0-11. **Lane:** D.
+- **As built:** the controls live in other files than the list above. The security headers and the
+  origin check are an `onRequest` hook of `http/security.ts`, registered by `registerHttpPlugins`
+  (`http/plugins.ts`); a refused origin answers the new request-level code `403 origin_not_allowed`.
+  The nginx image sends headers of its own (`apps/web/security-headers.conf`), with a
+  Content-Security-Policy that leaves scripts, styles and connections to `P8-07`. Session rotation
+  is in `routes/auth.routes.ts` and `services/session.service.ts` (`replaceSession`,
+  `revokeSessionByToken`). The password rules are `newPasswordSchema` of `packages/contracts`
+  (8 to 128 characters), and a sign-in without an account still hashes the password
+  (`verifySignInPassword`). Every state-changing route now names a rate-limit budget: a third
+  budget, `write` (`WRITE_RATE_LIMIT_MAX`, default 300 per minute), covers the commands that had
+  none. Abandoned guests are deleted by the world-scoped event `world.guests.cleanup.v1`
+  (`services/guest-cleanup.service.ts`), scheduled by the world bootstrap. CI runs
+  `npm run audit:deps`. The pass also fixed a `500` on a cookie with an invalid percent-encoding.
+  `docs/security.md` lists the threats, the controls and the risks left open for the owner.
 
 ### P8-07 Deployment
 

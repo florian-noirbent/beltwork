@@ -5,6 +5,7 @@ import {
   idempotencyKeyReusedErrorSchema,
   invalidPayloadErrorSchema,
   unauthorizedErrorSchema,
+  rateLimitedErrorSchema,
 } from './errors.js'
 import type { RouteContract } from './route.js'
 import { stationSnapshotResponseSchema } from './station.js'
@@ -37,6 +38,7 @@ export const miningRoutes = {
     summary: 'Send a mining rig to an asteroid. Answers with the station snapshot.',
     body: startMiningOperationRequestSchema,
     idempotent: true,
+    rateLimit: 'write',
     responses: {
       200: stationSnapshotResponseSchema,
       400: invalidPayloadErrorSchema,
@@ -50,6 +52,7 @@ export const miningRoutes = {
         'insufficient_power',
       ]),
       422: idempotencyKeyReusedErrorSchema,
+      429: rateLimitedErrorSchema,
     },
   },
   recallOperation: {
@@ -59,6 +62,7 @@ export const miningRoutes = {
     params: miningOperationParamsSchema,
     body: recallMiningOperationRequestSchema,
     idempotent: true,
+    rateLimit: 'write',
     responses: {
       200: stationSnapshotResponseSchema,
       400: invalidPayloadErrorSchema,
@@ -66,6 +70,7 @@ export const miningRoutes = {
       404: apiErrorSchema(['station_not_found', 'asteroid_not_found', 'operation_not_found']),
       409: apiErrorSchema(['operation_not_recallable']),
       422: idempotencyKeyReusedErrorSchema,
+      429: rateLimitedErrorSchema,
     },
   },
 } as const satisfies Record<string, RouteContract>
