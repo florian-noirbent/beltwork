@@ -75,3 +75,18 @@ export function formatClockTime(atMs: number): string {
     second: '2-digit',
   })
 }
+
+/**
+ * A day and a clock time of the player's locale, for an instant that may be days away: when the
+ * cycler passes nearest to the station, or the last instant for a delivery.
+ *
+ * @param atMs Epoch milliseconds.
+ * @returns The text, such as `Wed 14:05`.
+ */
+export function formatDayTime(atMs: number): string {
+  return new Date(atMs).toLocaleString(undefined, {
+    weekday: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}

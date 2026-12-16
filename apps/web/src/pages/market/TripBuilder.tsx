@@ -1,6 +1,5 @@
 import { type Dispatch, useId, useMemo } from 'react'
 import { newIdempotencyKey } from '../../api/contractClient'
-import { ProgressBar } from '../../components/ProgressBar'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import { commitTrip, requestQuote } from '../../features/market/api'
 import {
@@ -36,6 +35,7 @@ import {
 } from '../../features/market/tripEstimate'
 import { useNowMs } from '../../hooks/useNowMs'
 import { stationButtonClassName, stationFieldClassName, stationLabelClassName } from '../styles'
+import { CargoBar } from './CargoBar'
 import { formatClockTime, formatDurationMs, formatRate, formatUnits } from './marketFormat'
 import { quantityLimitMessage, tradeErrorMessage, tripLineVerb } from './marketPresentation'
 
@@ -432,30 +432,6 @@ export function TripBuilder({
         {step.kind === 'quoting' ? 'Checking prices...' : 'Review trip'}
       </button>
     </section>
-  )
-}
-
-type CargoBarProps = {
-  label: string
-  units: number
-  capacity: number
-}
-
-/** The units one leg carries against the freighter's capacity, red when it carries too much. */
-function CargoBar({ label, units, capacity }: CargoBarProps) {
-  const isOver = units > capacity
-  return (
-    <div className="grid gap-1">
-      <span className={`text-xs ${isOver ? 'text-rose-200' : 'text-slate-300'}`}>
-        {label}: {formatUnits(units)} / {formatUnits(capacity)} units
-        {isOver ? ' (too much for one freighter)' : ''}
-      </span>
-      <ProgressBar
-        progress={units / capacity}
-        colorClassName={isOver ? 'bg-rose-400' : 'bg-sky-400'}
-        label={label}
-      />
-    </div>
   )
 }
 

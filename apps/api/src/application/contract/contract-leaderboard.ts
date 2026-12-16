@@ -17,12 +17,12 @@ export type ContractLeaderboardDeps<TTx> = {
  * `GET /v1/contracts/:contractId/leaderboard`: one page of a contract's leaderboard, in the order
  * of ADR-0011, section 9 (more units first, then the earlier `reached_at`, then the player id), read
  * without a lock. Every player may read the board of any contract, of the current week or a past
- * one. A page is the rows after a number of rows from the top: the board of a closed contract never
+ * one, and the caller's own row is marked (`is_own`). A page is the rows after a number of rows from the top: the board of a closed contract never
  * changes, and while a contract is open a player who delivers between two pages can move from one
  * page to another.
  *
  * @param deps Transactions and the contract reads.
- * @param input The contract, the rows to skip from the top (the decoded cursor), and how to encode
+ * @param input The calling player, the contract, the rows to skip from the top (the decoded cursor), and how to encode
  *   the cursor of the next page.
  * @returns The page, with the cursor of the next one or `null` after the last row.
  * @throws ContractError `contract_not_found`.
@@ -30,6 +30,7 @@ export type ContractLeaderboardDeps<TTx> = {
 export async function readContractLeaderboard<TTx>(
   deps: ContractLeaderboardDeps<TTx>,
   input: {
+    readonly playerId: string
     readonly contractId: string
     readonly offset: number
     readonly encodeCursor: (offset: number) => string
@@ -48,7 +49,7 @@ export async function readContractLeaderboard<TTx>(
   return {
     contract_id: input.contractId,
     total_contributors: page.totalContributors,
-    entries: page.entries.map(toLeaderboardEntryResponse),
+    entries: page.entries.map((entry) => toLeaderboardEntryResponse(entry, input.playerId)),
     next_cursor:
       page.entries.length > 0 && nextOffset < page.totalContributors
         ? input.encodeCursor(nextOffset)

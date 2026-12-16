@@ -548,7 +548,7 @@ describe('MarketPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Confirm trip' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Your station does not hold the goods to sell.',
+      'Your station does not hold the goods of this trip.',
     )
     expect(screen.getByRole('region', { name: 'Confirm trip' })).toBeInTheDocument()
   })

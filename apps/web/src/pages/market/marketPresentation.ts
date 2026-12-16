@@ -78,13 +78,17 @@ const ERROR_MESSAGES: Partial<Record<ApiErrorCode, string>> = {
   no_free_freighter: 'Every freighter is away. Wait for one to come home.',
   cargo_capacity_exceeded: 'A leg carries more than the freighter holds.',
   commodity_not_traded: 'The hub does not trade one of these commodities.',
-  insufficient_inventory: 'Your station does not hold the goods to sell.',
+  insufficient_inventory: 'Your station does not hold the goods of this trip.',
   insufficient_funds: 'Your wallet cannot pay for the purchases.',
   storage_full: 'Your storage cannot hold the goods bought.',
   zero_proceeds: 'A sale would pay nothing once the commission is taken.',
   rate_limited: 'Too many market requests. Wait a moment and try again.',
   hub_not_found: 'This hub is no longer open.',
   station_not_found: 'You have no station yet.',
+  contract_locked: 'Your Trade Dock is below the level that opens contracts.',
+  contract_closed: 'This contract week is over: the cycler takes no more deliveries.',
+  contract_not_found: 'This contract is not one of the current week.',
+  trip_mixed_destination: 'A trip goes to a hub or to the cycler, never both.',
   wallet_not_found: 'Your account has no wallet.',
   // The same confirmation sent again with other limits, after a commit whose answer was lost: the
   // API ran the first one (docs/route.md, section 1.10).

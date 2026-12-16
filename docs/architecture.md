@@ -21,10 +21,10 @@ The reasons behind the main design choices are recorded as Architecture Decision
   config, and need the building's prerequisites and a free construction queue; an upgrade also
   stops at the building's `max_level` (section 4.4). The first settle of the station at or after
   the finish of either completes it (section 6).
-- Factory production has an API but no screen yet. The domain runs factory cycles in the station
-  simulation (section 4.12), the station repository stores each building's job in `factory_jobs`
-  (section 4.13), and the production routes start and stop a job (section 4.4a), but the web
-  client has no factory panel until roadmap item `P3-06`.
+- Factory production: the domain runs factory cycles in the station simulation (section 4.12),
+  the station repository stores each building's job in `factory_jobs` (section 4.13), the
+  production routes start and stop a job (section 4.4a), and the factory panel of the web client
+  calls them (roadmap item `P3-06`; `docs/web_architecture.md`, section 11.3).
 
 ## 2. Runtime Components
 
@@ -85,6 +85,10 @@ Authenticated routes are mounted under one shell (`StationLayout` + `StationProv
 - `/map`: map canvas
 - `/market`: hub market and trip builder (`?hub=<id>` opens one hub, `?sell=<resourceId>` opens a
   sale of one resource; `docs/web_architecture.md`, sections 6.4 and 9.6)
+- `/contracts`: the delivery contracts of the week with the Aldrin Cycler and their leaderboards
+  (`?week=<date>` shows a past week, `?board=<id>` a full board; the navigation entry appears only
+  at the Trade Dock gate; `docs/web_architecture.md`, sections 6.7 and 9.8). Its "Deliver" link
+  opens the market's trip to the cycler (`/market?destination=cycler&contract=<id>`)
 - `/leaderboard`: net worth leaderboard of all players (`docs/web_architecture.md`, section 9.7)
 - `/account`: account settings, the wallet balances and the ledger entries
 
@@ -2098,7 +2102,8 @@ or a past week by any UTC date of it (`?week=`), without a lock; a later week, o
 row, answers `404 contract_week_not_found`. For each contract it gives the progress, the top of
 the leaderboard (`CONTRACT_LEADERBOARD_TOP`) with the caller's contribution and rank, and for the
 current week the predecessor's reward and demand. For the current week it also gives the caller's
-station facts: `last_delivery_at` (`lastDeliveryInstant`, `null` when no instant of the week is early
+station facts: its `position` and the freighter's speed, from which a client computes a delivery
+trip with `meetCycler` (the contracts page of the web app does), `last_delivery_at` (`lastDeliveryInstant`, `null` when no instant of the week is early
 enough for a freighter to meet the cycler) and `closest_approach_at` (`closestApproach`), and the Trade Dock gate.
 `GET /v1/contracts/:contractId/leaderboard` pages the board by an offset in an opaque cursor; a
 page read while the contract is still open can shift by a row when the order changes between two
@@ -2355,5 +2360,5 @@ the same transaction.
 
 ## 7. Future Work (Not Implemented Yet)
 
-- Factory panels in the web client (`P3-06`): the production routes exist (section 4.4a), but no
-  screen calls them yet.
+- The Aldrin Cycler on the map of the web client (`P7-11`): `GET /v1/contracts` serves the week's
+  cycler path, but the map does not draw it yet. The map draws the hubs since `P7-09`.

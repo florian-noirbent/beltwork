@@ -9,6 +9,7 @@ import { CatalogProvider } from './features/catalog/CatalogProvider'
 import { StationProvider } from './features/station/StationProvider'
 import { WalletProvider } from './features/wallet/WalletProvider'
 import { AccountPage } from './pages/AccountPage'
+import { ContractsPage } from './pages/ContractsPage'
 import { JournalPage } from './pages/JournalPage'
 import { LeaderboardPage } from './pages/LeaderboardPage'
 import { LoginPage } from './pages/LoginPage'
@@ -32,6 +33,7 @@ function AppRoutes() {
     location.pathname.startsWith('/journal') ||
     location.pathname.startsWith('/map') ||
     location.pathname.startsWith('/market') ||
+    location.pathname.startsWith('/contracts') ||
     location.pathname.startsWith('/leaderboard') ||
     location.pathname.startsWith('/account')
       ? 'station'
@@ -114,6 +116,7 @@ function AppRoutes() {
             <Route path="/journal" element={<JournalPage />} />
             <Route path="/map" element={<MapPage />} />
             <Route path="/market" element={<MarketPage />} />
+            <Route path="/contracts" element={<ContractsPage />} />
             <Route path="/leaderboard" element={<LeaderboardPage />} />
             <Route path="/account" element={<AccountPage />} />
           </Route>

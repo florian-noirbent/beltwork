@@ -157,6 +157,8 @@ export const leaderboardEntrySchema = z.strictObject({
   units: z.int().positive(),
   /** Commit time of the player's latest delivery to the contract. */
   reached_at: isoDateTimeSchema,
+  /** `true` for the row of the calling player, so a client can mark it. */
+  is_own: z.boolean(),
 })
 
 export type LeaderboardEntry = z.infer<typeof leaderboardEntrySchema>
@@ -238,10 +240,16 @@ export const contractsResponseSchema = z.strictObject({
   }),
   /**
    * The caller's station and the week's cycler, for the current week; `null` for a past week and
-   * for a player without a station.
+   * for a player without a station. `position` and `freighter_speed_units_per_min` are what a
+   * client needs to compute a delivery trip from the station at any instant of the week with
+   * `meetCycler` of `@beltwork/domain`, as the quote route does, without a request.
    */
   station: z
     .strictObject({
+      /** Where the station is on the map. */
+      position: mapPointSchema,
+      /** The speed of the Trade Dock's freighter, in map units per minute, at every level. */
+      freighter_speed_units_per_min: z.number().positive(),
       /**
        * The latest commit instant at which a delivery from the station still meets the cycler
        * before `closes_at`, or `null` when no instant of the week is early enough.

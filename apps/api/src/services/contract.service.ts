@@ -161,16 +161,19 @@ export function listContractsForPlayer(
  * `GET /v1/contracts/:contractId/leaderboard` (`readContractLeaderboard`).
  *
  * @param services App services.
+ * @param playerId The calling player, whose row is marked.
  * @param contractId The contract.
  * @param offset The rows to skip from the top, the decoded cursor.
  * @returns The page.
  */
 export function getContractLeaderboard(
   services: AppServices,
+  playerId: string,
   contractId: string,
   offset: number,
 ): Promise<ContractLeaderboardResponse> {
   return readContractLeaderboard(contractPorts(services), {
+    playerId,
     contractId,
     offset,
     encodeCursor: encodeLeaderboardCursor,

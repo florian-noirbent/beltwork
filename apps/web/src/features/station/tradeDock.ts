@@ -21,3 +21,18 @@ export function hasBuiltTradeDock(
     (building) => building.type === TRADE_DOCK_BUILDING_TYPE && building.level >= 1,
   )
 }
+
+/**
+ * The level of the station's Trade Dock, zero without a built one, as the API counts it
+ * (`stationTradeDockLevel` of `@beltwork/domain`): a Trade Dock under construction is at level 0.
+ *
+ * @param buildings The station's buildings.
+ * @returns The highest level of a Trade Dock, or zero.
+ */
+export function tradeDockLevelOf(
+  buildings: readonly Pick<BuildingRow, 'type' | 'level'>[],
+): number {
+  return buildings
+    .filter((building) => building.type === TRADE_DOCK_BUILDING_TYPE)
+    .reduce((level, building) => Math.max(level, building.level), 0)
+}

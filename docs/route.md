@@ -1276,7 +1276,10 @@ The answer (`contractsResponseSchema`) has:
   for the week of the current time, the only one that takes deliveries) and `cycler_path`, the
   `entry` and `exit` points of the cycler on the map. The cycler moves from the entry at `opens_at`
   to the exit at `closes_at` in a straight line at constant speed;
-- `station`, for the current week and a player with a station, else `null`: `last_delivery_at`,
+- `station`, for the current week and a player with a station, else `null`: `position`, where
+  the station is on the map, `freighter_speed_units_per_min`, the speed of the Trade Dock's
+  freighter (one speed at every level), from which a client computes a delivery trip at any
+  instant of the week with `meetCycler` of `@beltwork/domain`, as the quote does, `last_delivery_at`,
   the latest commit instant at which a freighter from the station still meets the cycler before
   `closes_at` (`null` when no instant of the week is early enough), and `closest_approach_at`, the
   instant at which the cycler passes nearest to the station, where a trip is shortest;
@@ -1293,8 +1296,9 @@ The answer (`contractsResponseSchema`) has:
   contract.
 
 A leaderboard row (`leaderboardEntrySchema`) has `rank`, `player_id` and `display_name` (both
-`null` for a deleted player), `units` and `reached_at`, the commit time of the player's latest
-delivery to the contract. More units rank first; equal units rank by the earlier `reached_at`.
+`null` for a deleted player), `units`, `reached_at`, the commit time of the player's latest
+delivery to the contract, and `is_own`, which marks the caller's own row, here and on the pages
+of the contract's leaderboard. More units rank first; equal units rank by the earlier `reached_at`.
 
 ### Contract Leaderboard
 
@@ -1380,21 +1384,22 @@ and `closes_at`.
 
 ## 2. Frontend Route Contract (Implemented)
 
-| Path           | Auth Required | Purpose                                                                                  |
-| -------------- | ------------- | ---------------------------------------------------------------------------------------- |
-| `/`            | Conditional   | Redirects to `/station` (auth) or `/login` (no auth).                                    |
-| `/login`       | No            | Sign in / Start now entry page.                                                          |
-| `/station`     | Yes           | Station canvas home page.                                                                |
-| `/station/*`   | Yes           | Station-area not-found for unknown station subpaths.                                     |
-| `/journal`     | Yes           | Player journal history.                                                                  |
-| `/map`         | Yes           | World map canvas page.                                                                   |
-| `/market`      | Yes           | Hub market and trip builder; `?hub=<id>` opens a hub, `?sell=<resourceId>` opens a sale. |
-| `/leaderboard` | Yes           | Net worth leaderboard of all players.                                                    |
-| `/account`     | Yes           | Account settings page, with the wallet balances and the ledger entries.                  |
-| `*`            | Conditional   | Any other path redirects like `/`.                                                       |
+| Path           | Auth Required | Purpose                                                                                                                                                                                                             |
+| -------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`            | Conditional   | Redirects to `/station` (auth) or `/login` (no auth).                                                                                                                                                               |
+| `/login`       | No            | Sign in / Start now entry page.                                                                                                                                                                                     |
+| `/station`     | Yes           | Station canvas home page.                                                                                                                                                                                           |
+| `/station/*`   | Yes           | Station-area not-found for unknown station subpaths.                                                                                                                                                                |
+| `/journal`     | Yes           | Player journal history.                                                                                                                                                                                             |
+| `/map`         | Yes           | World map canvas page.                                                                                                                                                                                              |
+| `/market`      | Yes           | Hub market and trip builder; `?hub=<id>` opens a hub, `?sell=<resourceId>` opens a sale; `?destination=cycler` (with `&contract=<id>`) opens the delivery builder for the Aldrin Cycler.                            |
+| `/contracts`   | Yes           | Delivery contracts of the week with the cycler and their leaderboards; `?week=<date>` shows a past week read-only, `?board=<id>` a contract's full board. The navigation entry appears only at the Trade Dock gate. |
+| `/leaderboard` | Yes           | Net worth leaderboard of all players.                                                                                                                                                                               |
+| `/account`     | Yes           | Account settings page, with the wallet balances and the ledger entries.                                                                                                                                             |
+| `*`            | Conditional   | Any other path redirects like `/`.                                                                                                                                                                                  |
 
-Canonical authenticated routes are `/station`, `/journal`, `/map`, `/market`, `/leaderboard`,
-`/account`. An authenticated route without a session redirects to `/login`, and `/login` with a
+Canonical authenticated routes are `/station`, `/journal`, `/map`, `/market`, `/contracts`,
+`/leaderboard`, `/account`. An authenticated route without a session redirects to `/login`, and `/login` with a
 session redirects to `/station`.
 
 Legacy path notes:
@@ -1486,7 +1491,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `no_free_freighter`                  | `409`  | Every freighter of the Trade Dock is away on a trip                                                               |
 | `cargo_capacity_exceeded`            | `409`  | The units of one leg of the trip exceed the freighter's cargo                                                     |
 | `commodity_not_traded`               | `409`  | The hub does not trade the commodity, or does not buy it                                                          |
-| `insufficient_inventory`             | `409`  | The station does not hold the goods it sells                                                                      |
+| `insufficient_inventory`             | `409`  | The station does not hold the goods it sells or delivers                                                          |
 | `insufficient_funds`                 | `409`  | The net proceeds and the wallet together cannot pay the purchases                                                 |
 | `hub_stock_limit`                    | `409`  | A line would take the hub's stock above `max_stock` or below zero (with details)                                  |
 | `trade_size_limit`                   | `409`  | A line moves more than `max_trade_ratio` of its commodity's target stock (with details)                           |

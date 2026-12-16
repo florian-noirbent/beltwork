@@ -1213,6 +1213,8 @@ describe('delivery schemas', () => {
         cycler_path: { entry: { x: 0, y: 3000 }, exit: { x: 10_000, y: 6000 } },
       },
       station: {
+        position: { x: 4_000, y: 5_000 },
+        freighter_speed_units_per_min: 300,
         last_delivery_at: '2027-01-10T23:23:24.549Z',
         closest_approach_at: '2027-01-06T10:00:00.000Z',
       },
@@ -1236,6 +1238,7 @@ describe('delivery schemas', () => {
               display_name: null,
               units: 10,
               reached_at: '2027-01-06T12:00:00.000Z',
+              is_own: false,
             },
           ],
           previous: null,

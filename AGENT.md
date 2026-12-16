@@ -109,7 +109,8 @@ documents that match the code matter as much as features.
   goes on while the player is away. A new player's starting kit pays for life support, which the
   refinery requires, and the first rig home brings what the refinery costs: the first-hour scenario
   (`packages/domain/test/scenarios/first-hour.test.ts`) checks that a refinery stands within 20
-  minutes. The web client has no factory panel yet (`P3-06`).
+  minutes. The refinery and the assembler share the station's factory panel, which starts and
+  stops a job and shows its cycles (`P3-06`).
 
 - **Contract weeks.** Every week has its delivery contracts and an Aldrin Cycler that crosses the
   map ([ADR-0011](docs/adr/0011-delivery-contracts.md)). The world bootstrap creates the current
@@ -124,10 +125,13 @@ documents that match the code matter as much as features.
   `POST /v1/trade/trips` with the destination `cycler` commits one (`P6-18`): the goods leave the
   station for good, the contract's progress rises at once, and a station needs a Trade Dock of at
   least `min_trade_dock_level`. `GET /v1/trade/trips` and the market page's trip list show the
-  delivery trips beside the trips to hubs. The web client has no contract page yet (`P7-10`).
+  delivery trips beside the trips to hubs. The contracts page of the web client (`/contracts`)
+  shows the week's contracts by issuer with their progress, the change from the week before and
+  their leaderboards, and the cycler's reach from the station computed in the browser; its
+  "Deliver" link opens the market's delivery builder (`/market?destination=cycler`). The shell
+  links to the page only at the Trade Dock gate (`P7-10`).
 
-Not built yet: the factory screens, the trade screens, the contract pages, and the cycler on the
-map. The roadmap plans each of them.
+Not built yet: the Aldrin Cycler on the map (`P7-11`). The roadmap plans it.
 
 ## Identity and Authentication
 

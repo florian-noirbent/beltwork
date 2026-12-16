@@ -2,6 +2,7 @@ import {
   CONTRACT_LEADERBOARD_TOP,
   type ContractResponse,
   type ContractsResponse,
+  type LeaderboardEntry as LeaderboardEntryResponse,
 } from '@beltwork/contracts'
 import { closestApproach, deliveryAllowed, lastDeliveryInstant, weekOf } from '@beltwork/domain'
 import type {
@@ -41,9 +42,10 @@ export type ListContractsInput = {
  * top of each leaderboard and the caller's contribution, the caller's station and, for the current
  * week, the predecessor of each contract. Nothing is written but the creation of the current week.
  *
- * For the current week and a caller with a station, it also gives the station's last instant for a
- * delivery (`lastDeliveryInstant`) and the instant the cycler passes nearest to it
- * (`closestApproach`). The gate is the stored Trade Dock level, as in a quote: the route does not
+ * For the current week and a caller with a station, it also gives the station's position and the
+ * freighter's speed, from which a client computes a delivery trip at any instant with `meetCycler`,
+ * the station's last instant for a delivery (`lastDeliveryInstant`) and the instant the cycler
+ * passes nearest to it (`closestApproach`). The gate is the stored Trade Dock level, as in a quote: the route does not
  * settle the station.
  *
  * @param deps Ports and config.
@@ -126,7 +128,9 @@ export async function listContracts<TTx>(
                 reached_at: new Date(contribution.reachedAt).toISOString(),
               },
         total_contributors: board.totalContributors,
-        leaderboard_top: board.entries.map(toLeaderboardEntryResponse),
+        leaderboard_top: board.entries.map((entry) =>
+          toLeaderboardEntryResponse(entry, input.playerId),
+        ),
         previous:
           previous === null
             ? null
@@ -139,19 +143,20 @@ export async function listContracts<TTx>(
   }
 }
 
-/** The station's last instant for a delivery and the cycler's closest approach to it. */
+/**
+ * The station's position and freighter speed, its last instant for a delivery and the cycler's
+ * closest approach to it.
+ */
 function stationReach(
   week: StoredContractWeek,
   station: TradingStation,
   config: DeliveryConfig,
 ): NonNullable<ContractsResponse['station']> {
-  const last = lastDeliveryInstant(
-    week.path,
-    week,
-    station.position,
-    deliveryFreighter(config).speedUnitsPerMin,
-  )
+  const speedUnitsPerMin = deliveryFreighter(config).speedUnitsPerMin
+  const last = lastDeliveryInstant(week.path, week, station.position, speedUnitsPerMin)
   return {
+    position: { x: station.position.x, y: station.position.y },
+    freighter_speed_units_per_min: speedUnitsPerMin,
     last_delivery_at: last === null ? null : new Date(last).toISOString(),
     closest_approach_at: new Date(closestApproach(week.path, week, station.position)).toISOString(),
   }
@@ -187,14 +192,19 @@ function contractTerms(
  * One row of a leaderboard as the contract routes send it.
  *
  * @param entry The stored row.
+ * @param callerId The calling player, whose row is marked `is_own`.
  * @returns The row of the response.
  */
-export function toLeaderboardEntryResponse(entry: LeaderboardEntry) {
+export function toLeaderboardEntryResponse(
+  entry: LeaderboardEntry,
+  callerId: string,
+): LeaderboardEntryResponse {
   return {
     rank: entry.rank,
     player_id: entry.playerId,
     display_name: entry.displayName,
     units: entry.units,
     reached_at: new Date(entry.reachedAt).toISOString(),
+    is_own: entry.playerId === callerId,
   }
 }

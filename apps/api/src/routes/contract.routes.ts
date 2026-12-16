@@ -51,8 +51,13 @@ export function registerContractRoutes(app: FastifyInstance, services: AppServic
   const handleGetLeaderboard: ContractRouteHandler<
     typeof routes.getLeaderboard,
     ResolvedAuthSession
-  > = (_request, _reply, { params, query }) =>
-    getContractLeaderboard(services, params.contractId, leaderboardOffset(query.cursor))
+  > = (_request, _reply, { auth, params, query }) =>
+    getContractLeaderboard(
+      services,
+      auth.playerId,
+      params.contractId,
+      leaderboardOffset(query.cursor),
+    )
 
   const handleCreateQuote: ContractRouteHandler<typeof routes.createQuote, ResolvedAuthSession> = (
     _request,
