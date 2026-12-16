@@ -24,7 +24,8 @@ import type { StationJournalRecord } from './ports/station-journal.js'
  *
  * A delivery trip writes `station.contract.reward.received.v1` (`info`) when its freighter meets
  * the cycler, with the reward moved from transit to the wallet, and
- * `station.contract.delivery.returned.v1` (`info`) when the freighter is home, empty and free.
+ * `station.contract.delivery.returned.v1` (`important`) when the freighter is home, empty and free
+ * for the next trip, like the return of a trip to a hub.
  *
  * A completed upgrade keeps the journal event type `station.building.upgrade.finalize.v1`, the
  * value of the journal filter and of the entries written before the settle sequence existed,
@@ -119,7 +120,7 @@ export function toStationJournalRecord(
     case 'delivery_trip_returned':
       return {
         eventType: 'station.contract.delivery.returned.v1',
-        importance: 'info',
+        importance: 'important',
         description: 'Freighter returned from the Aldrin Cycler.',
         occurredAt: entry.occurredAt,
         metadata: { trip_id: entry.tripId, contract_week_id: entry.contractWeekId },
