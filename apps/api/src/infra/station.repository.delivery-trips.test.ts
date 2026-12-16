@@ -23,7 +23,7 @@ import { DrizzleStationRepository } from './station.repository.js'
  * and of the `transit_release` of its reward, the insert of a trip that a delivery commit added
  * with its `contract_reward` transaction, and the checks of the trip tables, with the composite
  * foreign keys of P6-18 that keep a delivery line's contract in its trip's week. Trips are inserted
- * by the test, as the delivery commit of P6-18 will write them.
+ * by the test, as the delivery commit of P6-18 writes them.
  */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'

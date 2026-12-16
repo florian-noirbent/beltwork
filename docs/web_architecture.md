@@ -390,7 +390,8 @@ Files:
 
 - `marketModels.ts`: the view models of the page (`MarketHub`, `MarketCommodity`,
   `MarketTradeDock`, `MarketTrip`, `MarketWallet`, `MarketSnapshot`) and their mapping from
-  `GET /v1/hubs`, `GET /v1/trade/trips` and `GET /v1/wallet`. A commodity keeps its pricing
+  `GET /v1/hubs`, `GET /v1/trade/trips` and `GET /v1/wallet`. A `MarketTrip` goes to a hub
+  (`hubId`) or to the cycler (`destination: 'cycler'`, `hubId: null`). A commodity keeps its pricing
   parameters in the shape of the domain's hub pricing (`HubCommodityParameters`).
 - `api.ts`: the calls through `callRoute` (section 7.4). `fetchMarketSnapshot()` loads the hubs
   with the Trade Dock, the trips and the wallet in parallel; a player without a station has no
@@ -618,7 +619,8 @@ Market screen responsibilities (`pages/MarketPage.tsx` and `pages/market/`):
   is disabled while every freighter is away, a leg carries too much or a line does not fit. Every
   price is labelled as an estimate until the trip is confirmed
 - `TripList`: the player's trips, newest first, with live countdowns to the arrival and the return
-  (`useNowMs`) and the prices the commit fixed
+  (`useNowMs`) and the prices the commit fixed. A delivery trip to the Aldrin Cycler is listed too,
+  because it takes a freighter, with `Delivered` lines and no commission
 - After a commit it refreshes the feed and the station snapshot, whose inventory the trip changed
 
 ## 10. Components Layer (Role of `components/`)

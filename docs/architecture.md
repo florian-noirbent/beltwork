@@ -258,6 +258,12 @@ Trade:
 - `POST /v1/trade/trips`
 - `GET /v1/trade/trips`
 
+Contracts:
+
+- `GET /v1/contracts`
+- `GET /v1/contracts/:contractId/leaderboard`
+- `POST /v1/contracts/quotes`
+
 Health:
 
 - `GET /live`
@@ -1834,7 +1840,8 @@ trip commit of `P6-05` (`application/trade/`, below) use it; tests that only nee
 **Trips.** A committed trip, to a hub or to the cycler, is a station-owned row of `trade_trips`
 with its `trade_trip_lines` (`P6-13`, `P6-17`). The settle of the station applies its arrival and
 its return (section 4.12, "Trade trips") without reading or locking the hub, the contract or the
-contract week. `GET /v1/trade/trips` lists the trips to hubs only (`listTrips`).
+contract week. `GET /v1/trade/trips` lists the trips to both destinations (`listTrips`), because
+each one takes a freighter of the station.
 
 **Trade commands.** Roadmap item `P6-05`, ADR-0009, section 8; `docs/route.md`, section 1.9.
 
@@ -1845,6 +1852,11 @@ contract week. `GET /v1/trade/trips` lists the trips to hubs only (`listTrips`).
 | Adapters    | `infra/trade-trip-queries.ts`, `infra/station.repository.ts` | `DrizzleTradeTripQueries`; the station repository inserts the trip rows and posts the commit transaction (section 4.13).                                                                       |
 | Services    | `services/trade.service.ts`                                  | The config of the commands, the trip ids, the clock and the trade counters (section 4.14).                                                                                                     |
 | HTTP        | `routes/trade.routes.ts`, `routes/hub.routes.ts`             | `POST /v1/trade/trips`, `GET /v1/trade/trips` and `POST /v1/hubs/:hubId/quotes`.                                                                                                               |
+
+`POST /v1/trade/trips` with the destination `cycler` goes to the delivery commit of section 4.18
+(`services/trade.service.ts` dispatches on the body). A trip to a hub with a delivery line, or to
+the cycler with a sale or a purchase line, is refused with `409 trip_mixed_destination` before
+anything is read (`requireTradeLines`, `requireDeliveryLines`).
 
 The quote reads the station and the hub's commodities with no lock and writes nothing. The commit
 is one idempotent station command (section 4.17) in one transaction, in the lock order of ADR-0003:
@@ -1915,13 +1927,14 @@ needs it, and the result does not depend on the caller or the time, but for the 
 exceptions of ADR-0011, section 6 (a guest who registered in between, and a connection of the last
 instant of Sunday that commits after a creation at the boundary).
 
-| Layer       | Where                                                                                                                       | What                                                                                                                                                                                                                                                                                                                                          |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Domain      | `packages/domain/src/contract`                                                                                              | `weekOf`, `cyclerPath` and `sizeContract` (section 4.12).                                                                                                                                                                                                                                                                                     |
-| Ports       | `application/ports/contract-repository.ts`, `application/ports/player-activity.ts`                                          | `ContractRepository` (the contract accounts, the cycler lock, the weeks, the contracts, the predecessor of a template and a page of a leaderboard) and `PlayerActivity` (`countRegisteredPlayerDays`).                                                                                                                                        |
-| Application | `application/contract/`                                                                                                     | `contractWeekRulesFromCatalog` (the config in the domain's units), `ensureContractWeek` and `ensureContractWeekInTransaction`, `currentContractWeek` (the read path of the routes of `P6-18` and `P7-11`), `bootstrapContracts` and `deliveryTripCommittedJournalRecord`, the journal row of a delivery commit (`P6-17`, written by `P6-18`). |
-| Adapters    | `infra/contract.repository.ts`, `infra/player-connections.ts`                                                               | `DrizzleContractRepository`, `DrizzlePlayerActivity` and `recordPlayerConnection`.                                                                                                                                                                                                                                                            |
-| Services    | `services/contract.service.ts`, `services/domain-events/handlers/contract-week-open.handler.ts`, `services/auth.service.ts` | `contractPorts`, the bootstrap step `bootstrapContractWeeks`, the handler of `contracts.week.open.v1`, and `resolveAuth`, which records a connection.                                                                                                                                                                                         |
+| Layer       | Where                                                                                                                       | What                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Domain      | `packages/domain/src/contract`, `packages/domain/src/station/commands/delivery-trip.ts`                                     | `weekOf`, `cyclerPath`, `sizeContract`, `meetCycler`, `quoteDeliveryTrip`, `lastDeliveryInstant` and `closestApproach` (section 4.12); the station command `commitDeliveryTrip` and its checks `deliveryTripStationRefusal`.                                                                                                                                                                                |
+| Ports       | `application/ports/contract-repository.ts`, `application/ports/player-activity.ts`                                          | `ContractRepository` (the contract accounts, the cycler lock, the weeks, the contracts, the predecessor of a template, a page of a leaderboard, a player's contribution and rank, and the writes of a delivery) and `PlayerActivity` (`countRegisteredPlayerDays`).                                                                                                                                         |
+| Application | `application/contract/`                                                                                                     | `contractWeekRulesFromCatalog` (the config in the domain's units), `ensureContractWeek` and `ensureContractWeekInTransaction`, `currentContractWeek` (the read path of the routes of `P6-18` and `P7-11`), `bootstrapContracts`, `listContracts`, `readContractLeaderboard`, `quoteDelivery`, `commitDeliveryTripForPlayer` and `deliveryTripCommittedJournalRecord`, the journal row of a delivery commit. |
+| Adapters    | `infra/contract.repository.ts`, `infra/player-connections.ts`                                                               | `DrizzleContractRepository`, `DrizzlePlayerActivity` and `recordPlayerConnection`.                                                                                                                                                                                                                                                                                                                          |
+| Services    | `services/contract.service.ts`, `services/domain-events/handlers/contract-week-open.handler.ts`, `services/auth.service.ts` | `contractPorts`, the bootstrap step `bootstrapContractWeeks`, the handler of `contracts.week.open.v1`, the contract reads, the delivery quote and commit with their config and the leaderboard cursor, and `resolveAuth`, which records a connection.                                                                                                                                                       |
+| HTTP        | `routes/contract.routes.ts`, `routes/trade.routes.ts`                                                                       | `GET /v1/contracts`, `GET /v1/contracts/:contractId/leaderboard`, `POST /v1/contracts/quotes`, and `POST /v1/trade/trips` with the destination `cycler`.                                                                                                                                                                                                                                                    |
 
 **Connections (D32).** A connection is a request with a valid session, a read as much as a
 command. `resolveAuth` runs before the route's own work and, after it has found the session, calls
@@ -1971,7 +1984,40 @@ and the event handler and a delivery that holds the cycler lock at the boundary 
 other without a deadlock (`services/contract-week-open.test.ts`). The connection rows are outside
 the lock order, and the count reads them without a lock.
 
-**Tests.** `application/contract/ensure-contract-week.test.ts` checks the order of the steps
+**Reads.** `GET /v1/contracts` reads the week of the clock's time through `currentContractWeek`,
+or a past week by its Monday (`?week=`), without a lock; a later week, or a past week without a
+row, answers `404 contract_week_not_found`. For each contract it gives the progress, the top of
+the leaderboard (`CONTRACT_LEADERBOARD_TOP`) with the caller's contribution and rank, and for the
+current week the predecessor's reward and demand. For the current week it also gives the caller's
+station facts: `last_delivery_at` (`lastDeliveryInstant`, `null` when no freighter can meet the
+cycler any more) and `closest_approach_at` (`closestApproach`), and the Trade Dock gate.
+`GET /v1/contracts/:contractId/leaderboard` pages the board by an offset in an opaque cursor; a
+page read while the contract is still open can shift by a row when the order changes between two
+pages.
+
+**Delivery quote and commit.** `quoteDelivery` reads the station, the contracts named and their
+week without a lock, refuses a station below the gate (`contract_locked`) and quotes the trip at
+the clock time with `quoteDeliveryTrip`; like the hub quote, it does not check the freighters, the
+cargo or the inventory, and it writes nothing. `commitDeliveryTripForPlayer` is one idempotent
+station command (section 4.17) in one transaction: the station lock and the settle; the contracts
+and their week read without a lock (`contract_not_found` for a contract that does not exist or
+belongs to another week than the first line's, and `400 invalid_payload` for two contracts of one
+resource); the station checks of `deliveryTripStationRefusal` (`contract_locked`,
+`no_free_freighter`, `cargo_capacity_exceeded`, `insufficient_inventory`) and a first quote that
+refuses a late trip (`cycler_out_of_reach`) before any shared lock; then the cycler lock, a second
+read of the progress and of the next week, and the quote that decides (`contract_closed`,
+`contract_demand_limit`). The command `commitDeliveryTrip` adds the trip with the meeting's times
+and moves the goods out of the inventory and the reward into transit; the station repository saves
+them with one `contract_reward` per line. Still under the cycler lock, the commit raises each
+contract's `committed_units`, writes `filled_at` when the demand is reached, adds the units to the
+player's contribution and writes the `station.contract.delivery.committed.v1` journal entry. No
+hub row is read or locked. A refusal from inside the transaction rolls everything back and is
+counted as a rejected command.
+
+**Tests.** `routes/contract.routes.test.ts` holds the route tests of the reads, the quote and the
+delivery commit (the cycler, the shared demand, the gate, the week boundary and the locks), and
+`routes/contracts.test.ts` checks their bodies against the contracts.
+`application/contract/ensure-contract-week.test.ts` checks the order of the steps
 against an in-memory store; `services/contract-week.test.ts` the sizing, the path, the
 independence from the caller and the time, and the concurrency on Postgres;
 `services/contract-week-open.test.ts` the event; `infra/player-connections.test.ts` and

@@ -129,7 +129,7 @@ export type TestDeliveryTrip = {
 
 /**
  * Inserts a committed delivery trip and posts its commit's `contract_reward` transaction, under
- * the station lock, in the way the delivery commit of roadmap item `P6-18` will: it stands in for
+ * the station lock, in the way the delivery commit of roadmap item `P6-18` does: it stands in for
  * that commit in tests that need a delivery trip without the commit route. A trip that is past
  * `outbound` also gets the `transit_release` of its meeting. It moves no goods, changes no
  * contract and no contribution, and does not move the station's wake row, so the station sees the

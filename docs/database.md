@@ -224,7 +224,8 @@ The kind of a ledger entry (ADR-0008, section 4), the values of `LEDGER_ENTRY_KI
   (`P6-17`)
 
 The station repository posts `contract_reward` when it inserts a delivery trip that a commit added
-(`P6-17`); no route commits one before `P6-18`.
+(`P6-17`). The delivery commit of `POST /v1/trade/trips` with the destination `cycler` (`P6-18`)
+adds one.
 
 ### `hub_trade_kind`
 
@@ -779,8 +780,8 @@ Current runtime behavior:
 - The world bootstrap inserts the treasury when it is missing, the `hub` account of each hub
   with the hub, and the `contract` account of each issuing hub of `gameconfig/contracts.json` after
   the hubs. The station repository posts the `contract_reward` of a delivery trip that a commit
-  added from the contract account of each contract's issuer (`Ledger.findContractAccountIds`);
-  the delivery commit of roadmap item `P6-18` is the first to add one.
+  added from the contract account of each contract's issuer (`Ledger.findContractAccountIds`).
+  The delivery commit of roadmap item `P6-18` adds those trips.
 - `createStationForPlayer` opens a player's `wallet` and `transit` rows at zero, in the
   transaction that creates the station, and posts the starting grant into the wallet.
 - Only `DrizzleLedger.post` (`apps/api/src/infra/ledger.ts`) changes a balance, in the
@@ -963,7 +964,7 @@ back. The destination is a hub ([ADR-0009](adr/0009-hub-markets.md), section 5),
 priced at commit, or the Aldrin Cycler of a contract week
 ([ADR-0011](adr/0011-delivery-contracts.md), section 7), with delivery lines and the meeting point.
 The rows are station-owned: the station lock covers them. The trip commit of roadmap item `P6-05`
-inserts the trips to hubs, and the delivery commit of `P6-18` will insert the trips to the cycler.
+inserts the trips to hubs, and the delivery commit of `P6-18` inserts the trips to the cycler.
 Everything but `phase` is fixed at commit. The station repository
 (`apps/api/src/infra/station.repository.ts`) loads every trip of the station that is not
 `completed`, with its lines, into the station aggregate, and its save writes `phase` when the
@@ -1170,8 +1171,14 @@ Current runtime behavior:
   the two small exceptions of ADR-0011, section 6: a guest who registers later is then counted, and
   a connection of the last instant of Sunday can commit after a creation at the boundary. A
   template without a predecessor starts at its `seed_price_credits`. A change of the config alters no existing row.
-- Nothing changes `committed_units` or `filled_at` yet. The delivery commit of roadmap item `P6-18`
-  will, under the cycler lock of the contract's week.
+- Only the delivery commit (`commitDeliveryTripForPlayer`, roadmap item `P6-18`) changes
+  `committed_units` and `filled_at`, under the cycler lock of the contract's week, in the
+  transaction that writes the trip. `DrizzleContractRepository.recordDelivery` raises
+  `committed_units` with a condition on the value the commit read, and writes `filled_at`, the
+  commit time, in the commit that reaches the demand. Once a later week exists, no commit changes
+  a contract of the earlier week (`contract_closed`).
+- `GET /v1/contracts` and `GET /v1/contracts/:contractId/leaderboard` read the rows without a
+  lock.
 
 ### `contract_contributions`
 
@@ -1196,8 +1203,12 @@ Key constraints:
 
 Current runtime behavior:
 
-- Nothing writes a row yet: the delivery commit of roadmap item `P6-18` will, for its own player
-  only, under the cycler lock of the contract's week.
+- Only the delivery commit of roadmap item `P6-18` writes a row, for its own player only, under the
+  cycler lock of the contract's week: `DrizzleContractRepository.addContribution` inserts the row
+  or adds the units to it, and sets `reached_at` to the commit time. A guest's deliveries count
+  like anyone's.
+- `DrizzleContractRepository.findContribution` reads one player's row with its rank, for the
+  caller's contribution in `GET /v1/contracts`.
 - `DrizzleContractRepository.readLeaderboard` reads a page of a contract's board in the order of
   `rankContributions` of `@beltwork/domain`: more units first, then the earlier `reached_at`, then
   the player id, with the rows of deleted players last among equals.
