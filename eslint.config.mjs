@@ -392,6 +392,37 @@ export default defineConfig([
   },
 
   {
+    // The command line of the economy harness (`npm run economy:simulate`, roadmap item P7-06)
+    // reads its options and prints the report, so it alone may use `process` and Node built-ins.
+    // The harness it runs stays pure: the same config and options always give the same report.
+    name: 'beltwork/domain-harness-cli',
+    files: ['packages/domain/test/harness/simulate.ts'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        {
+          globals: domainRestrictedGlobals
+            .filter((name) => name !== 'process')
+            .map((name) => ({ name, message: domainGlobalMessage })),
+          checkGlobalObject: true,
+        },
+      ],
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^(?!@beltwork/game-config/loader$|node:util$|\\./)',
+              message:
+                'The harness command line may import the game-config loader, node:util and the harness.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
+  {
     // The Vitest config of the domain resolves the workspace sources with Vite's conditions, as the
     // API's does; it is tooling, not part of the rules.
     name: 'beltwork/domain-vitest-config',
