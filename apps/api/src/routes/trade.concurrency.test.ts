@@ -40,7 +40,7 @@ import {
   type ExpectedContractTerms,
 } from '../test/invariants.js'
 import { insertMiningAsteroid, recordScan } from '../test/miningFixtures.js'
-import { holdCyclerLock, holdHubLock, waitUntilBlockedBy } from '../test/rowLocks.js'
+import { holdCyclerLock, holdHubLock, releaseOnceBlocked } from '../test/rowLocks.js'
 import { insertBuilding, TEST_REACTOR_SLOT } from '../test/stationFixtures.js'
 import { createTestClock, type TestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
@@ -477,8 +477,7 @@ describe.runIf(runDbTests)('trade and delivery concurrency', () => {
       const both = [first, second].map((trader) =>
         committed(commitTrade(world, trader, hub.id, [sale('metal_plates', 300)])),
       )
-      await waitUntilBlockedBy(held.pid, 2)
-      await held.commit()
+      await releaseOnceBlocked(held, 2)
       const totals = (await Promise.all(both)).map((body) => body.trip.lines[0]?.total_credits)
 
       const atSeed = quoteSale(parameters, commodity.target_stock, 300)
@@ -508,8 +507,7 @@ describe.runIf(runDbTests)('trade and delivery concurrency', () => {
       const both = [bea, cal].map((trader) =>
         commitDelivery(world, trader, [deliver(week.marsContractId, 8)]),
       )
-      await waitUntilBlockedBy(held.pid, 2)
-      await held.commit()
+      await releaseOnceBlocked(held, 2)
       const answers = await Promise.all(both)
 
       expect(answers.map((answer) => answer.statusCode).sort()).toEqual([200, 409])
@@ -558,8 +556,7 @@ describe.runIf(runDbTests)('trade and delivery concurrency', () => {
         commitDelivery(world, trader, [deliver(week.marsContractId, 10)]),
       )
       const creation = ensureTestWeek(NEXT_WEEK)
-      await waitUntilBlockedBy(held.pid, traders.length + 1)
-      await held.commit()
+      await releaseOnceBlocked(held, traders.length + 1)
       const [answers, created] = await Promise.all([Promise.all(commits), creation])
 
       expect(created.kind).toBe('created')
@@ -686,7 +683,7 @@ describe.runIf(runDbTests)('trade and delivery concurrency', () => {
           expect(before.miningOperations).toHaveLength(1)
 
           // In several reads, each a settle that stores the station, then one more at the end.
-          for (const offset of [...offsets.sort((left, right) => left - right), END - T0]) {
+          for (const offset of [...offsets].sort((left, right) => left - right).concat(END - T0)) {
             world.clock.set(new Date(T0 + offset))
             await readStations(world, [trader])
           }
