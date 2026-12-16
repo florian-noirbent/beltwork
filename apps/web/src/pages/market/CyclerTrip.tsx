@@ -86,7 +86,7 @@ export function CyclerTrip({ contractId, tradeDock, trips, onCommitted }: Cycler
       <>
         <section aria-label="Open contracts" className="grid gap-1 text-sm">
           {openContracts.length === 0 ? (
-            <p className="text-slate-300">No contract takes deliveries now.</p>
+            <EmptyState>No contract takes deliveries now.</EmptyState>
           ) : (
             <ul className="grid gap-1">
               {openContracts.map((contract) => {

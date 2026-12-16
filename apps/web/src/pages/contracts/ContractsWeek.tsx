@@ -147,7 +147,7 @@ function WeekContracts({ snapshot, week, boardContractId, nowMs }: WeekContracts
       {reach === null ? null : <CyclerSummary reach={reach} nowMs={nowMs} />}
       {snapshot.contracts.length === 0 ? (
         <section aria-label="No contracts" className={stationSectionWrapperClassName}>
-          <p className="text-sm text-slate-300">No contracts this week.</p>
+          <EmptyState>No contracts this week.</EmptyState>
         </section>
       ) : (
         issuerIds.map((hubId) => {

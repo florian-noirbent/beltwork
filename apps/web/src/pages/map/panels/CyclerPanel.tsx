@@ -21,7 +21,7 @@ import { CyclerReachFigures } from '../../contracts/CyclerSummary'
 import { formatDayTime, formatDurationMs, formatUnits } from '../../market/marketFormat'
 import { CYCLER_NAME } from '../../market/marketPresentation'
 import { formatCoordinates } from './panelUtils'
-import { ErrorState, LoadingState } from '../../../components/feedback/StateMessages'
+import { EmptyState, ErrorState, LoadingState } from '../../../components/feedback/StateMessages'
 
 const boxClassName =
   'rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-200'
@@ -164,7 +164,7 @@ function WeekContracts({ snapshot, lastDeliveryAtMs, nowMs }: WeekContractsProps
     <div className={`${boxClassName} grid gap-2`}>
       <p className="m-0 font-semibold text-sky-100">Contracts of the week</p>
       {snapshot.contracts.length === 0 ? (
-        <p className="m-0 text-slate-300">No contracts this week.</p>
+        <EmptyState>No contracts this week.</EmptyState>
       ) : (
         <ul className="m-0 grid list-none gap-2 p-0">
           {snapshot.contracts.map((contract) => {

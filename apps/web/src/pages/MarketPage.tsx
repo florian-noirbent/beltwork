@@ -92,9 +92,9 @@ export function MarketPage() {
   }
 
   return (
-    <div className="grid min-h-0 gap-4 overflow-y-auto pb-4 lg:grid-cols-[18rem_1fr]">
+    <div className="grid min-h-0 gap-4 overflow-y-auto pb-4 2xl:grid-cols-[18rem_1fr]">
       {feed.isStale ? (
-        <p role="status" className="text-xs text-amber-200 lg:col-span-2">
+        <p role="status" className="text-xs text-amber-200 2xl:col-span-2">
           The market could not be refreshed: these are the last prices loaded.
         </p>
       ) : null}

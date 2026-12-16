@@ -1,6 +1,7 @@
 import { MiningOperationCard } from '../../../components/mining/MiningOperationCard'
 import type { BuildingPanelProps } from './types'
 import { BuildingPanelShell } from './BuildingPanelShell'
+import { EmptyState } from '../../../components/feedback/StateMessages'
 
 /**
  * The mining docks: how many rigs are out of how many, and a card for each rig out with its
@@ -21,7 +22,7 @@ export function MiningDocksPanel({ data, context }: BuildingPanelProps) {
         <p className="m-0 text-slate-200">Mining Rigs</p>
         <p className="m-0 text-xs text-slate-300">Docked: {dockedCount}</p>
         {context.activeMiningOperations.length === 0 ? (
-          <p className="m-0 text-slate-300">No active mining operations.</p>
+          <EmptyState>No active mining operations.</EmptyState>
         ) : (
           <ul className="m-0 grid list-none gap-2 p-0">
             {context.activeMiningOperations.map((operation) => (

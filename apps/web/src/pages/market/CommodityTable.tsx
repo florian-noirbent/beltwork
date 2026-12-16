@@ -2,6 +2,7 @@ import { useCatalog } from '../../features/catalog/useCatalog'
 import type { MarketCommodity } from '../../features/market/marketModels'
 import { formatPriceChange, formatUnitPrice, formatUnits } from './marketFormat'
 import { notBoughtMark, notSoldMark } from './marketPresentation'
+import { EmptyState } from '../../components/feedback/StateMessages'
 
 type CommodityTableProps = {
   commodities: readonly MarketCommodity[]
@@ -35,7 +36,7 @@ export function CommodityTable({
   const { resources } = useCatalog()
 
   if (commodities.length === 0) {
-    return <p className="text-sm text-slate-300">This hub trades nothing yet.</p>
+    return <EmptyState>This hub trades nothing yet.</EmptyState>
   }
 
   return (
