@@ -9,7 +9,7 @@ The web app is a React SPA responsible for:
 
 - Authentication UX (`/login`, Start now, Google sign-in)
 - Authenticated gameplay shell (`/station`, `/journal`, `/map`, `/account`)
-- Station canvas interactions (slot selection, build, upgrade, recall of mining rigs)
+- Station canvas interactions (slot selection, build, upgrade, cancel of a construction, recall of mining rigs)
 - Journal history rendering
 - Map canvas interactions (pan/zoom/select/scan, sending and recalling mining rigs)
 - Rendering API state and sending player actions back to API
@@ -211,7 +211,8 @@ Files:
 What this feature owns:
 
 - API-to-frontend model mapping (`snake_case` -> `camelCase`)
-- Station build and upgrade calls
+- Station build, upgrade and cancel calls (`cancelStationConstruction(buildingId)` sends
+  `PATCH /v1/station/buildings/:buildingId` with `{ "action": "cancel" }`)
 - Mining start and recall calls (`POST /v1/mining/operations`,
   `PATCH /v1/mining/operations/:operationId`)
 - Map snapshot fetch and asteroid scan call. `fetchMapSnapshot(area?)` takes an optional
@@ -386,7 +387,8 @@ Owns:
 - Loading/error state for map/station actions: `inventoryError`, `mapError`, `isMapLoading`,
   `isStationActionPending` (also exposed as `isBuildingPending`), `isShellRefreshPending`
 - Actions: `refreshMapSnapshot`, `refreshStationSnapshot`, `refreshShellData`,
-  `buildBuildingInSlot`, `upgradeBuildingById`, `startProductionInBuilding`,
+  `buildBuildingInSlot`, `upgradeBuildingById`, `cancelConstructionById` (cancel a running
+  construction or upgrade), `startProductionInBuilding`,
   `stopProductionInBuilding`, `deployMiningRigToAsteroid` (start a mining operation),
   `recallMiningOperationById`, selection setters
 - Live clock: `uiNowMs`, the time that mining progress and factory cycle progress are drawn for
@@ -397,7 +399,7 @@ Important behavior:
 - Loads station snapshot and map snapshot on mount
 - Applies snapshot through `applyStationSnapshot`
 - Reconciles selected map element when map refresh changes entity set
-- Station actions (build, upgrade, start and stop production, start and recall mining) run
+- Station actions (build, upgrade, cancel, start and stop production, start and recall mining) run
   through one helper, `runStationCommand`, which marks an action pending, applies the station
   snapshot the API answers and lets a failure reach the caller. The asteroid scan is called by the asteroid panel, which then calls
   `refreshMapSnapshot`.
@@ -484,12 +486,15 @@ Core responsibilities:
   `upgradeStartedAt` and `upgradeFinishAt`. A building under construction is drawn apart from a
   built one: its icon faded and desaturated inside a dashed amber outline, with an amber progress
   bar (an upgrade has a blue one)
-- Shows why a build or an upgrade failed, in an alert over the canvas and in the open panel
-  (section 11.2). After a refusal (`409`) it reloads the
+- Shows why a build, an upgrade or a cancel failed, in an alert over the canvas and in the open
+  panel (section 11.2). After a refusal (a code of `constructionErrors.ts`) it reloads the
   station snapshot, since the refusal carries only its code and the panel reads the details from
   the snapshot
+- Keeps the slot selected after a cancel: the snapshot the API answers no longer holds a
+  cancelled construction, so the slot's entity becomes an empty slot and the panel becomes the
+  empty slot's panel, with the cancelled type buildable again
 - Slot hover/select hit detection
-- Build, upgrade and mining recall action dispatch (the mining docks panel lists the active
+- Build, upgrade, cancel and mining recall action dispatch (the mining docks panel lists the active
   operations)
 - Right-side contextual panel rendering via station renderer registry
 
@@ -614,7 +619,12 @@ when it refuses the level (`lifeSupportGateLevel`).
 - `BuildingPanelShell` ends every building panel with `BuildingConstructionSection`. While the
   building is constructing or upgrading, it shows `ConstructionProgress`: the level being reached,
   a progress bar and a countdown that advances four times a second (`useNowMs`), then
-  `Finishing...` until the reload at the finish time applies it. At the maximum level
+  `Finishing...` until the reload at the finish time applies it. Until the finish it also shows a
+  `Cancel construction` or `Cancel upgrade` button, disabled while a station action is pending,
+  with a line that says the full cost comes back (`onCancelConstruction` of the panel context,
+  section 9.4). It hides the button once the finish is past, since the API then answers a cancel
+  with `409 construction_not_running`; with a browser clock behind the server's, a click just
+  before the finish can still get that refusal. At the maximum level
   (`nextLevel` is `null`) it says so. Otherwise it shows the next level with what it changes
   (`LevelEffectList`, such as `Power generation (with water): 120 kW -> 153.6 kW`), its cost,
   duration and blockers, and the upgrade button.
@@ -629,14 +639,13 @@ first.`), a busy construction queue (a building that is constructing or upgradin
   station action is pending. The queue and the affordability are read from the last snapshot,
   which can be behind the server (the reactor burns water between snapshots), so the API may
   still refuse an order the panel allows.
-- `constructionErrors.ts` gives the sentence of each refusal code of the build and upgrade routes
-  (`insufficient_resources`, `prerequisite_not_met`, `construction_queue_full`,
+- `constructionErrors.ts` gives the sentence of each refusal code of the build, upgrade and
+  cancel commands (`insufficient_resources`, `prerequisite_not_met`, `construction_queue_full`,
   `max_level_reached`, `building_under_construction`, `building_already_upgrading`,
-  `slot_occupied`, `building_type_already_exists`) and a generic sentence for any other failure.
-  The panels show the message of the last failed action.
-
-No button cancels a running construction or upgrade yet: the cancel command is the roadmap item
-`P2-05` and its button the follow-up item `P2-08`.
+  `slot_occupied`, `building_type_already_exists`, `construction_not_running`, and the
+  `404 building_not_found` of a building that no longer exists, such as a construction cancelled
+  in another tab) and a generic sentence for each command for any other failure. The panels show
+  the message of the last failed action.
 
 ### Constraint panels
 
