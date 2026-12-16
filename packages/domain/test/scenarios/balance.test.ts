@@ -179,6 +179,29 @@ describe('balance scenarios: the value chain', () => {
       )
     }
   })
+  it('misses that target with the reference values of before the balancing pass: the seed paid less than the inputs', () => {
+    // Rig kits at 2,400 credits took components worth 4,800, and station parts at 3,000 took 5,900.
+    const changed = withReferenceValues({
+      conductors: 300,
+      carbon_materials: 200,
+      metal_plates: 500,
+      wire_spools: 600,
+      polymer_parts: 500,
+      coolant_cells: 800,
+      rig_kits: 2_400,
+      station_parts: 3_000,
+    })
+    for (const template of changed.contracts.issuers.flatMap((issuer) => issuer.templates)) {
+      template.seed_price_credits = referenceValue(changed, template.resource_id)
+    }
+
+    const templates = contractTemplateValues(changed)
+
+    expect(templates.map((template) => template.inputCreditsPerUnit)).toEqual([5_900, 4_800])
+    for (const template of templates) {
+      expect(template.seedCredits, template.resourceId).toBeLessThan(template.inputCreditsPerUnit)
+    }
+  })
 })
 
 describe('balance scenarios: the hubs', () => {

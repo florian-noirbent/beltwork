@@ -589,24 +589,24 @@ bought and sold at Mars only.
 | `ares_depot`        | `station_parts`    | 9,900        | 1.10                      | 3,000          | 9,000       |
 | `tranquility_relay` | `water`            | 80           | 0.80                      | 40,000         | 100,000     |
 | `tranquility_relay` | `carbon_materials` | 150          | 1.00                      | 20,000         | 50,000      |
-| `tranquility_relay` | `conductors`       | 390          | 0.97                      | 15,000         | 40,000      |
-| `tranquility_relay` | `polymer_parts`    | 390          | 0.97                      | 5,000          | 12,000      |
+| `tranquility_relay` | `conductors`       | 390          | 0.98                      | 15,000         | 40,000      |
+| `tranquility_relay` | `polymer_parts`    | 390          | 0.98                      | 5,000          | 12,000      |
 | `tranquility_relay` | `coolant_cells`    | 680          | 0.97                      | 3,000          | 8,000       |
 | `tranquility_relay` | `rig_kits`         | 6,700        | 0.93                      | 3,000          | 9,000       |
 
 - **Base prices** follow the new reference values of `resources.json`, each between 0.8 and 1.4
   times its resource's (`HUB_BASE_PRICE_RATIO`).
 - **Stocks of the advanced components** are six times those of before the pass (500 and 1,500).
-  A freighter carries 500 units, so one trip bought a hub's whole stock of rig kits or sold it a
-  third of what it would ever take. Now a full freighter moves the spot price of any commodity at
-  its target stock by at most 18 percent (`MAX_PRICE_MOVE_PER_FREIGHTER`, a fifth): 2.5 percent
-  for a raw resource, 10.5 percent for plates, wire and polymer parts, 18 percent for coolant
-  cells and the advanced components.
+  A freighter carries 500 units, so one trip bought a hub's whole stock of rig kits or sold it
+  half of what it would ever take. Now a full freighter moves the spot price of any commodity at
+  its target stock by at most 18 percent (`MAX_PRICE_MOVE_PER_FREIGHTER`, a fifth): 0.9 to 3.4
+  percent for a raw resource, 10.5 percent for plates, wire and polymer parts, 18 percent for
+  coolant cells and the advanced components.
 - **Elasticity and spread** are unchanged: 1 (0.7 for the Moon's water) and 0.1 (0.15 for the
   advanced components). With the commission, selling a unit and buying it back loses 12 to 20
   percent, so hauling between the hubs pays only across a real price gap. At the seed stocks one
   such gap is wide, water from the Moon to Mars, and about a dozen full freighters close it.
-  Coolant cells from the Moon to Mars leave at most 3 percent from level 4 of the Trade Dock on,
+  Coolant cells from the Moon to Mars leave at most 3.2 percent from level 4 of the Trade Dock on,
   and a tenth of one freighter closes that.
 - **Hubs and contracts.** At its seed stock no hub sells a contract resource for less than the
   seed reward of its contract (the Moon asks 7,202.5 credits for a rig kit against 7,200), so a
@@ -906,21 +906,21 @@ targets above: each is a constant of `packages/domain/test/scenarios/balance.tes
 that compute the figures (`balance.ts`) are pure functions of a config, and each target has a test
 that a config which misses it fails, most of them with the values of before the pass.
 
-| Target                                                                                                                                                              | Figure with these files                                                                                                      |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| The outputs of one cycle of every blueprint are worth 1.3 to 2.2 times its inputs at reference values (`RECIPE_VALUE_RATIO`).                                       | 1.37 (rig kits) to 2.1 (Emergency Coolant Pack). Before the pass rig kits and station parts were at 0.5 and 0.51.            |
-| At its lowest reward a contract pays less than the inputs of a unit, and at its seed more. The seed is the reference value.                                         | Rig kits: 3,600, 5,250 and 7,200 credits. Station parts: 4,500, 6,400 and 9,000.                                             |
-| One full freighter moves the spot price of any commodity at its target stock by at most a fifth (`MAX_PRICE_MOVE_PER_FREIGHTER`).                                   | 0.9 to 18.1 percent. Before the pass one freighter bought a hub's whole stock of an advanced component.                      |
-| Every base price of a hub is 0.8 to 1.4 times the reference value of its resource (`HUB_BASE_PRICE_RATIO`).                                                         | 0.8 (the Moon's water) to 1.4 (Mars's water).                                                                                |
-| At its seed stock no hub sells a contract resource below the seed reward of its contract.                                                                           | The lowest ask is 7,202.5 credits for a rig kit at the Tranquility Relay, against 7,200.                                     |
-| The contracts of a week can pay, per daily active player, one to three times the reference value of what one rig mines in that week (`WEEKLY_BUDGET_IN_RIG_WEEKS`). | 8,100,000 credits against 42 loads of 109,500: 1.76 times. Before the pass, 12 times.                                        |
-| A first contract asks, per daily active player, for a tenth to a third of the week of one factory at level 1 (`SEED_DEMAND_SHARE_OF_FACTORY_WEEK`).                 | 500 units: 12 percent for rig kits and 15 percent for station parts. Before the pass, 1.5 times that week for each.          |
-| Deliveries open at a Trade Dock level that costs an advanced component (D30).                                                                                       | The gate is level 5, the first level that costs station parts. Before the pass it was level 3.                               |
-| One rig load keeps a refinery at level 1 working for 1.5 to 3 hours (`REFINERY_HOURS_PER_RIG_LOAD`).                                                                | 1.7 hours: 33 cycles of plates, 3 of wire and 15 of polymer parts. Before the pass, 51 minutes.                              |
-| Levels 1 to 3 of every building take at most 15 minutes each (`IN_SESSION_LEVEL`, `IN_SESSION_MINUTES`).                                                            | At most 12.5 minutes, level 3 of the assembler.                                                                              |
-| No level takes longer than 12 hours (`LONGEST_LEVEL_HOURS`).                                                                                                        | 11.4 hours, level 12 of storage. The longest level 10 is the assembler's, 8.6 hours.                                         |
-| Every level of every building together keeps the construction queue busy for 80 to 160 hours (`TOTAL_QUEUE_HOURS`).                                                 | 132.6 hours. Before the pass, 33.7 hours.                                                                                    |
-| The busiest station at the highest levels runs at full speed, and is slowed with the reactor or the radiators two levels below their highest.                       | Reactor at level 8: 87 percent. Radiators at level 8: 90 percent. Before the pass the reactor at level 5 carried everything. |
+| Target                                                                                                                                                              | Figure with these files                                                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The outputs of one cycle of every blueprint are worth 1.3 to 2.2 times its inputs at reference values (`RECIPE_VALUE_RATIO`).                                       | 1.37 (rig kits) to 2.1 (Emergency Coolant Pack). Before the pass rig kits and station parts were at 0.5 and 0.51.                                                     |
+| At its lowest reward a contract pays less than the inputs of a unit, and at its seed more. The seed is the reference value.                                         | Rig kits: 3,600, 5,250 and 7,200 credits. Station parts: 4,500, 6,400 and 9,000. Before the pass the seeds (2,400 and 3,000) were below the inputs (4,800 and 5,900). |
+| One full freighter moves the spot price of any commodity at its target stock by at most a fifth (`MAX_PRICE_MOVE_PER_FREIGHTER`).                                   | 0.9 to 18.1 percent. Before the pass one freighter bought a hub's whole stock of an advanced component.                                                               |
+| Every base price of a hub is 0.8 to 1.4 times the reference value of its resource (`HUB_BASE_PRICE_RATIO`).                                                         | 0.8 (the Moon's water) to 1.4 (Mars's water).                                                                                                                         |
+| At its seed stock no hub sells a contract resource below the seed reward of its contract.                                                                           | The lowest ask is 7,202.5 credits for a rig kit at the Tranquility Relay, against 7,200.                                                                              |
+| The contracts of a week can pay, per daily active player, one to three times the reference value of what one rig mines in that week (`WEEKLY_BUDGET_IN_RIG_WEEKS`). | 8,100,000 credits against 42 loads of 109,500: 1.76 times. Before the pass, 12 times.                                                                                 |
+| A first contract asks, per daily active player, for a tenth to a third of the week of one factory at level 1 (`SEED_DEMAND_SHARE_OF_FACTORY_WEEK`).                 | 500 units: 12 percent for rig kits and 15 percent for station parts. Before the pass, 1.5 times that week for each.                                                   |
+| Deliveries open at a Trade Dock level that costs an advanced component (D30).                                                                                       | The gate is level 5, the first level that costs station parts. Before the pass it was level 3.                                                                        |
+| One rig load keeps a refinery at level 1 working for 1.5 to 3 hours (`REFINERY_HOURS_PER_RIG_LOAD`).                                                                | 1.7 hours: 33 cycles of plates, 3 of wire and 15 of polymer parts. Before the pass, 51 minutes.                                                                       |
+| Levels 1 to 3 of every building take at most 15 minutes each (`IN_SESSION_LEVEL`, `IN_SESSION_MINUTES`).                                                            | At most 12.5 minutes, level 3 of the assembler.                                                                                                                       |
+| No level takes longer than 12 hours (`LONGEST_LEVEL_HOURS`).                                                                                                        | 11.4 hours, level 12 of storage. The longest level 10 is the assembler's, 8.6 hours.                                                                                  |
+| Every level of every building together keeps the construction queue busy for 80 to 160 hours (`TOTAL_QUEUE_HOURS`).                                                 | 132.6 hours. Before the pass, 33.7 hours.                                                                                                                             |
+| The busiest station at the highest levels runs at full speed, and is slowed with the reactor or the radiators two levels below their highest.                       | Reactor at level 8: 87 percent. Radiators at level 8: 90 percent. Before the pass the reactor at level 5 carried everything.                                          |
 
 ## Balancing pass: the first iteration
 
