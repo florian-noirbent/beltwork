@@ -9,6 +9,7 @@ import { AuthSessionProvider } from './features/auth/AuthSessionProvider'
 import { JournalNotificationsProvider } from './features/journal/JournalNotificationsProvider'
 import { useAuthSession } from './features/auth/useAuthSession'
 import { CatalogProvider } from './features/catalog/CatalogProvider'
+import { LiveUpdatesProvider } from './features/liveUpdates/LiveUpdatesProvider'
 import { StationProvider } from './features/station/StationProvider'
 import { WalletProvider } from './features/wallet/WalletProvider'
 import { AccountPage } from './pages/AccountPage'
@@ -126,18 +127,20 @@ function AppRoutes() {
               !hasSession ? (
                 <Navigate replace to="/login" />
               ) : (
-                <StationProvider>
-                  <WalletProvider>
-                    <JournalNotificationsProvider>
-                      <StationLayout>
-                        <CatalogProvider>
-                          <AwaySummaryDialog />
-                          <Outlet />
-                        </CatalogProvider>
-                      </StationLayout>
-                    </JournalNotificationsProvider>
-                  </WalletProvider>
-                </StationProvider>
+                <LiveUpdatesProvider>
+                  <StationProvider>
+                    <WalletProvider>
+                      <JournalNotificationsProvider>
+                        <StationLayout>
+                          <CatalogProvider>
+                            <AwaySummaryDialog />
+                            <Outlet />
+                          </CatalogProvider>
+                        </StationLayout>
+                      </JournalNotificationsProvider>
+                    </WalletProvider>
+                  </StationProvider>
+                </LiveUpdatesProvider>
               )
             }
           >

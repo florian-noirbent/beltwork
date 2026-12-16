@@ -44,6 +44,8 @@ export function buildServerWithServices(options: BuildServerOptions) {
   registerHttpPlugins(app, services.env)
 
   registerApiRoutes(app, services)
+  // Open streams would hold `server.close()` until their browsers leave: end them first.
+  app.addHook('preClose', () => services.liveUpdateStreams.close())
 
   return {
     app,

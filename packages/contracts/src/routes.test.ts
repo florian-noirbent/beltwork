@@ -9,6 +9,7 @@ import {
   invalidPayloadErrorSchema,
   rateLimitedErrorSchema,
   requestErrorResponses,
+  unauthorizedErrorSchema,
   type ApiErrorResponse,
 } from './errors.js'
 import { notModifiedResponseSchema } from './common.js'
@@ -16,6 +17,7 @@ import { IDEMPOTENCY_KEY_MAX_LENGTH, idempotencyKeySchema } from './idempotency.
 import { notReadyReasonSchema, type NotReadyResponse } from './health.js'
 import { RATE_LIMIT_BUDGETS, type RouteContract } from './route.js'
 import { apiRoutes, listApiRoutes } from './routes.js'
+import { STREAM_EVENT_NAMES, streamEventSchemas, streamRefusedErrorSchema } from './stream.js'
 
 /** Union of the body types a route declares for its error statuses (400 and above). */
 type ErrorResponseBody<Route extends RouteContract> = {
@@ -234,9 +236,39 @@ describe('apiRoutes', () => {
     const budgeted = routes.filter(({ route }) => route.rateLimit !== undefined)
     expect(rateLimited.map(({ name }) => name)).toEqual(budgeted.map(({ name }) => name))
     for (const { name, route } of rateLimited) {
-      expect(declaredSchema(route, 429), name).toBe(rateLimitedErrorSchema)
+      // The stream route adds `stream_limit_reached` to the same status.
+      expect(declaredSchema(route, 429), name).toBe(
+        route.stream === true ? streamRefusedErrorSchema : rateLimitedErrorSchema,
+      )
+      expect(declaredSchema(route, 429)?.safeParse({ error: 'rate_limited' }).success, name).toBe(
+        true,
+      )
       expect(RATE_LIMIT_BUDGETS, name).toContain(route.rateLimit)
     }
+  })
+
+  it('declares the live update stream as the one stream route, a GET on the stream budget', () => {
+    const streams = routes.filter(({ route }) => route.stream === true)
+    expect(streams.map(({ name }) => name)).toEqual(['stream.open'])
+    for (const { name, route } of streams) {
+      expect(route.method, name).toBe('GET')
+      expect(route.rateLimit, name).toBe('stream')
+      expect(declaredSchema(route, 401), name).toBe(unauthorizedErrorSchema)
+      expect(streamRefusedErrorSchema.parse({ error: 'stream_limit_reached' })).toEqual({
+        error: 'stream_limit_reached',
+      })
+    }
+    expect(routes.filter(({ route }) => route.rateLimit === 'stream')).toEqual(streams)
+  })
+
+  it('parses the data of every stream event, and refuses an empty hub list', () => {
+    expect(STREAM_EVENT_NAMES).toEqual(['journal', 'hub_prices'])
+    expect(streamEventSchemas.journal.parse({})).toEqual({})
+    expect(streamEventSchemas.hub_prices.parse({ hub_ids: ['ceres_exchange'] })).toEqual({
+      hub_ids: ['ceres_exchange'],
+    })
+    expect(streamEventSchemas.hub_prices.safeParse({ hub_ids: [] }).success).toBe(false)
+    expect(streamEventSchemas.journal.safeParse({ entries: [] }).success).toBe(false)
   })
 
   it('rate-limits sign-in, player creation and credentials on the auth budget', () => {

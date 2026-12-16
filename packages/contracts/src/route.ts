@@ -13,11 +13,15 @@ export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
  * - `write`: every other route that changes state (`POST`, `PUT`, `PATCH`, `DELETE`): the station,
  *   production and mining commands, the asteroid scan and the logout. It bounds how fast one client
  *   can make the server write, and is large enough that no player clicking reaches it.
+ * - `stream`: the opening of the live update stream (`GET /v1/stream`, a `stream` route). Each
+ *   opening authenticates the session and holds a connection, so a client that reconnects in a
+ *   loop is slowed down; a browser that keeps its stream open draws on it once.
  *
- * Every state-changing route names one of them. The budgets are separate, so trading never uses up
- * the budget of signing in or of building, and the other way round.
+ * Every state-changing route names one of them, and so does every `stream` route. The budgets are
+ * separate, so trading never uses up the budget of signing in or of building, and the other way
+ * round.
  */
-export const RATE_LIMIT_BUDGETS = ['auth', 'trade', 'write'] as const
+export const RATE_LIMIT_BUDGETS = ['auth', 'trade', 'write', 'stream'] as const
 
 /** A budget from `RATE_LIMIT_BUDGETS`. */
 export type RateLimitBudget = (typeof RATE_LIMIT_BUDGETS)[number]
@@ -46,6 +50,10 @@ export type RateLimitBudget = (typeof RATE_LIMIT_BUDGETS)[number]
  *   (`idempotencyKeyReusedErrorSchema`) and `400 invalid_payload`, which an invalid key answers.
  * - `rateLimit` names the request budget (`RATE_LIMIT_BUDGETS`) that a rate-limited route draws on.
  *   A route declares `429 rate_limited` (`rateLimitedErrorSchema`) if and only if it names one.
+ * - `stream: true` marks a `GET` route that answers a Server-Sent Events stream
+ *   (`text/event-stream`) that stays open, instead of a JSON body. Its `200` schema is a string. Since
+ *   opening it holds a connection and authenticates the session, the API treats it like a
+ *   state-changing request: it checks its `Origin` header and rate-limits it (`rateLimit`).
  */
 export type RouteContract = {
   readonly method: HttpMethod
@@ -57,6 +65,7 @@ export type RouteContract = {
   readonly responses: Readonly<Record<number, z.ZodType>>
   readonly idempotent?: true
   readonly rateLimit?: RateLimitBudget
+  readonly stream?: true
 }
 
 /**

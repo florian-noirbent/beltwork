@@ -47,6 +47,31 @@ request the home page and a public route such as `GET /v1/catalog`.
 The API keeps its rate limits in the memory of its process (`docs/security.md`), so the stack runs
 one `api` container. Do not scale it until the limits move to a shared store.
 
+### The live update stream
+
+Each visible tab of the game holds one Server-Sent Events stream open, `GET /v1/stream`
+(`docs/architecture.md`, section 4.21). It goes through the same `/v1/*` route of the proxy as the
+rest of the API, and needs nothing more from the stack:
+
+- The Content-Security-Policy of the web image allows connections to its own origin, which is the
+  API's, so `connect-src 'self'` covers the stream.
+- Caddy flushes a `text/event-stream` response as it comes and sets no timeout on a proxied
+  response, and the API sends a heartbeat comment every `STREAM_HEARTBEAT_MS` (25 seconds), so an
+  idle stream stays open.
+- The `api` container listens for the notifications of the `worker` with `LISTEN` on the same
+  database, over one connection of its own (outside the pool) that it opens with the first stream.
+
+The limits of the streams are kept in the memory of the API process, like the rate limits: a
+player holds at most `STREAM_MAX_PER_PLAYER` streams (4) and the process `STREAM_MAX_TOTAL` (1000),
+and openings draw on the `stream` budget (`STREAM_RATE_LIMIT_MAX`, 30 a minute per address). With
+one `api` container these are the limits of the whole deployment; a second container would double
+them. 1000 open streams are 1000 open connections of the proxy and the API, one per visible tab.
+
+The streams drop whenever the `api` container stops: on a release, a rollback, a restore or a
+restart. The API ends them when it shuts down, and each browser opens its stream again after 5
+seconds, then 15, then a minute, then every 5 minutes while the API is away; the pages poll
+meanwhile, and load their data again once the stream is back, so no event is missed for long.
+
 ## Requirements
 
 - A Linux host with Docker Engine and the Compose plugin (`docker compose`), with ports 80 and
@@ -112,7 +137,12 @@ on the API (the worker runs the events), `WORKER_METRICS_PORT=9464` on the worke
 `TRUST_PROXY=uniquelocal`. The API trusts the `X-Forwarded-For` of private addresses because the
 proxy is its only way in and Caddy replaces the header a client sends with the client's address;
 the rate limits then count each player's address. Every other variable of the API keeps its
-default (`apps/api/src/env-schema.ts`; README, "Docker", lists the local ones).
+default (`apps/api/src/env-schema.ts`; README, "Docker", lists the local ones). Among them, the
+limits and timings of the live update stream (section above, and `docs/architecture.md`, section
+4.7): `STREAM_RATE_LIMIT_MAX` (30) per `STREAM_RATE_LIMIT_WINDOW_MS` (60000),
+`STREAM_MAX_PER_PLAYER` (4), `STREAM_MAX_TOTAL` (1000), `STREAM_HEARTBEAT_MS` (25000) and
+`STREAM_HUB_PRICES_INTERVAL_MS` (2000). `.env` does not reach them: to change one, add it to the
+`environment` of the `api` service in `compose.yml`.
 
 The web image reads no variable at run time. Its `VITE_*` values are compiled in by the release
 workflow: an empty `VITE_API_URL`, and the repository variable `VITE_GOOGLE_CLIENT_ID` (Settings,
@@ -195,7 +225,8 @@ that the tagged commit is on `master`: that is step 1 below.
 
    If `run` fails, nothing was replaced: read `docker compose logs migrate bootstrap`, set
    `BELTWORK_VERSION` back, and fix forward. Players see an interruption of a few seconds while
-   the `api` container is replaced.
+   the `api` container is replaced, and every open live update stream (`/v1/stream`) drops; the
+   browsers open them again by themselves (section "The live update stream").
 
 5. Check the release: `docker compose ps` shows `postgres`, `api`, `web` and `proxy` healthy and
    `worker` running, the game loads at

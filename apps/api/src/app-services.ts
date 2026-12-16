@@ -1,8 +1,11 @@
 import { createOffsetClock, systemClock, type Clock, type OffsetClock } from './clock.js'
 import { env } from './config.js'
-import { db, pool, type Database } from './db/client.js'
+import { databaseUrl, db, pool, type Database } from './db/client.js'
 import { createDatabaseReadinessCheck } from './db/readiness.js'
+import type { Env } from './env-schema.js'
+import { LiveUpdateStreams } from './http/live-update-streams.js'
 import { DrizzleIdempotencyKeys } from './infra/idempotency-keys.js'
+import { PgLiveUpdateListener, pgNotificationConnection } from './infra/live-update-listener.js'
 import { DrizzleLedger } from './infra/ledger.js'
 import { DrizzleStationJournal } from './infra/station-journal.js'
 import { DrizzleStationTransactions } from './infra/station-transactions.js'
@@ -35,6 +38,45 @@ export function createStationPorts(
     stationWakeSchedule: new DrizzleStationWakeSchedule(),
     ledger,
   }
+}
+
+/**
+ * Builds the live update streams of the process (ADR-0014) with their limits from the environment
+ * and a `PgLiveUpdateListener` on a connection of its own to the process's database. Nothing
+ * connects until the first stream opens, so a process that serves no stream (the worker, most
+ * tests) never opens that connection.
+ *
+ * @param env Parsed environment, for the `STREAM_*` settings.
+ * @param logger Logger of the process.
+ * @param connectionString Database to listen on. Defaults to the database of the process.
+ * @returns The streams.
+ */
+export function createLiveUpdateStreams(
+  env: Pick<
+    Env,
+    | 'STREAM_MAX_PER_PLAYER'
+    | 'STREAM_MAX_TOTAL'
+    | 'STREAM_HEARTBEAT_MS'
+    | 'STREAM_HUB_PRICES_INTERVAL_MS'
+  >,
+  logger: AppLogger,
+  connectionString: string = databaseUrl,
+): LiveUpdateStreams {
+  return new LiveUpdateStreams(
+    {
+      maxPerPlayer: env.STREAM_MAX_PER_PLAYER,
+      maxTotal: env.STREAM_MAX_TOTAL,
+      heartbeatMs: env.STREAM_HEARTBEAT_MS,
+      hubPricesIntervalMs: env.STREAM_HUB_PRICES_INTERVAL_MS,
+    },
+    (handlers) =>
+      new PgLiveUpdateListener({
+        ...handlers,
+        createConnection: pgNotificationConnection(connectionString),
+        logger,
+      }),
+    logger,
+  )
 }
 
 /**
@@ -80,6 +122,7 @@ export function createAppServices(options: BuildServerOptions, logger: AppLogger
     env,
     ...createStationPorts(db),
     idempotencyKeys: new DrizzleIdempotencyKeys(),
+    liveUpdateStreams: options.liveUpdateStreams ?? createLiveUpdateStreams(env, logger),
     checkReadiness: options.checkReadiness ?? createDatabaseReadinessCheck(pool),
     metrics: createAppMetrics({
       pool,

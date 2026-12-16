@@ -1,9 +1,12 @@
 import { apiRoutes } from '@beltwork/contracts'
 import { act, renderHook } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { requestErrorResponse, routeResponse } from '../../test/fixtures/apiResponses'
+import { stubEventSource } from '../../test/fixtures/eventSource'
 import { stubMarketApi } from '../../test/fixtures/marketApi'
 import { buildHubsResponse } from '../../test/fixtures/marketResponses'
+import { LiveUpdatesProvider } from '../liveUpdates/LiveUpdatesProvider'
 import { useMarketFeed } from './useMarketFeed'
 
 const POLL_MS = 1_000
@@ -158,5 +161,87 @@ describe('useMarketFeed', () => {
 
     expect(result.current.snapshot?.trips).toEqual([])
     expect(result.current.snapshot?.wallet).toBeNull()
+  })
+})
+
+describe('useMarketFeed with the live update stream', () => {
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <LiveUpdatesProvider>{children}</LiveUpdatesProvider>
+  )
+
+  /** Advances the clock by `ms` and lets the requests it starts settle. */
+  async function advance(ms: number) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+  }
+
+  it('polls until the stream opens, then loads once and polls no more', async () => {
+    vi.useFakeTimers()
+    const sources = stubEventSource()
+    const api = stubMarketApi()
+    renderHook(() => useMarketFeed(POLL_MS), { wrapper })
+    await settle()
+    expect(api.requestsTo('listHubs')).toHaveLength(1)
+
+    act(() => sources.latest().open())
+    await settle()
+    // A change made before the stream listened would be missed: the feed loads once more.
+    expect(api.requestsTo('listHubs')).toHaveLength(2)
+
+    await advance(POLL_MS * 5)
+    expect(api.requestsTo('listHubs')).toHaveLength(2)
+  })
+
+  it('loads after each hub price and journal event, and ignores the others', async () => {
+    vi.useFakeTimers()
+    const sources = stubEventSource()
+    const api = stubMarketApi()
+    const { result } = renderHook(() => useMarketFeed(POLL_MS), { wrapper })
+    act(() => sources.latest().open())
+    await settle()
+    const before = api.requestsTo('listHubs').length
+
+    act(() => sources.latest().emit('hub_prices', { hub_ids: ['ares_depot'] }))
+    await settle()
+    expect(api.requestsTo('listHubs')).toHaveLength(before + 1)
+
+    act(() => sources.latest().emit('journal', {}))
+    await settle()
+    expect(api.requestsTo('listHubs')).toHaveLength(before + 2)
+    expect(api.requestsTo('listTrips')).toHaveLength(before + 2)
+    expect(result.current.status).toBe('ready')
+  })
+
+  it('falls back to polling when the stream breaks or is refused, and stops again when it reopens', async () => {
+    vi.useFakeTimers()
+    const sources = stubEventSource()
+    const api = stubMarketApi()
+    renderHook(() => useMarketFeed(POLL_MS), { wrapper })
+    act(() => sources.latest().open())
+    await settle()
+    const opened = api.requestsTo('listHubs').length
+
+    // The connection broke: the browser reconnects, and the feed polls meanwhile.
+    act(() => sources.latest().drop())
+    await settle()
+    expect(api.requestsTo('listHubs')).toHaveLength(opened + 1)
+    await advance(POLL_MS)
+    expect(api.requestsTo('listHubs')).toHaveLength(opened + 2)
+
+    // The reconnect fails for good (the API refused it): the feed keeps polling.
+    act(() => sources.latest().refuse())
+    await advance(POLL_MS)
+    expect(api.requestsTo('listHubs')).toHaveLength(opened + 3)
+
+    // The provider's own retry opens a new stream: one load to catch up, then no more polls.
+    await advance(5_000 - POLL_MS)
+    expect(sources.instances).toHaveLength(2)
+    const beforeReopen = api.requestsTo('listHubs').length
+    act(() => sources.latest().open())
+    await settle()
+    expect(api.requestsTo('listHubs')).toHaveLength(beforeReopen + 1)
+    await advance(POLL_MS * 5)
+    expect(api.requestsTo('listHubs')).toHaveLength(beforeReopen + 1)
   })
 })

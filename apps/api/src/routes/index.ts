@@ -12,6 +12,7 @@ import { registerMiningRoutes } from './mining.routes.js'
 import { registerObjectiveRoutes } from './objectives.routes.js'
 import { registerProductionRoutes } from './production.routes.js'
 import { registerStationRoutes } from './station.routes.js'
+import { registerStreamRoutes } from './stream.routes.js'
 import { registerTestClockRoutes } from './test-clock.routes.js'
 import { registerTradeRoutes } from './trade.routes.js'
 import { registerWalletRoutes } from './wallet.routes.js'
@@ -40,6 +41,7 @@ export function registerApiRoutes(app: FastifyInstance, services: AppServices): 
   registerContractRoutes(app, services)
   registerLeaderboardRoutes(app, services)
   registerObjectiveRoutes(app, services)
+  registerStreamRoutes(app, services)
   if (services.testClock !== null) {
     registerTestClockRoutes(app, services.testClock)
   }

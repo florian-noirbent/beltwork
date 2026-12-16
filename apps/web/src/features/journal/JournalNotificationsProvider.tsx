@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { fetchJournalEvents } from './api'
 import { JournalNotificationsContext } from './journalNotificationsContext'
+import { useLiveUpdateEvents } from '../liveUpdates/useLiveUpdates'
 import { useStation } from '../station/useStation'
 import type { JournalBannerNotification, JournalEventRow, JournalFilters } from '../../types/app'
 
@@ -20,8 +21,19 @@ type JournalAnchor = {
   id: string
 }
 
+/**
+ * Shows a banner for every journal entry written after the shell opened. It reads the newest entry
+ * when it mounts, as the anchor, without a banner, and then loads the entries newer than the anchor
+ * each time the station's refresh revision rises (`snapshotRefreshRevision` of `useStation`: a
+ * station command, the shell's refresh, the station's next change) and each time the live update
+ * stream sends a `journal` event (ADR-0014), which also covers an entry written by the worker
+ * before the browser's own refresh. Each entry gets one banner, shown for 8 seconds.
+ */
 export function JournalNotificationsProvider({ children }: JournalNotificationsProviderProps) {
   const { snapshotRefreshRevision } = useStation()
+  /** Counts the `journal` events of the live update stream. */
+  const [journalEventRevision, setJournalEventRevision] = useState(0)
+  useLiveUpdateEvents(['journal'], () => setJournalEventRevision((revision) => revision + 1))
   const [notifications, setNotifications] = useState<JournalBannerNotification[]>([])
   const latestAnchorRef = useRef<JournalAnchor | null>(null)
   const shownNotificationIdsRef = useRef<Set<string>>(new Set())
@@ -113,7 +125,7 @@ export function JournalNotificationsProvider({ children }: JournalNotificationsP
   }, [])
 
   useEffect(() => {
-    if (!isSeeded || snapshotRefreshRevision === 0) {
+    if (!isSeeded || (snapshotRefreshRevision === 0 && journalEventRevision === 0)) {
       return
     }
 
@@ -173,7 +185,7 @@ export function JournalNotificationsProvider({ children }: JournalNotificationsP
     return () => {
       isMounted = false
     }
-  }, [isSeeded, snapshotRefreshRevision])
+  }, [isSeeded, snapshotRefreshRevision, journalEventRevision])
 
   useEffect(() => {
     const dismissTimers = dismissTimersRef.current

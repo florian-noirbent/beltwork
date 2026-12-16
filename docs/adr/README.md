@@ -59,18 +59,19 @@ reverses a decision of the record still needs a new ADR that supersedes it.
 
 ## Index
 
-| ADR                                        | Title                                                   | Status   | Roadmap decision                      |
-| ------------------------------------------ | ------------------------------------------------------- | -------- | ------------------------------------- |
-| [0001](0001-tick-less-event-simulation.md) | Tick-less, event-driven simulation with catch-up        | Accepted | D1                                    |
-| [0002](0002-package-boundaries.md)         | Package boundaries, and no `packages/db`                | Accepted | none                                  |
-| [0003](0003-station-settlement.md)         | Station settlement and locking                          | Accepted | D2                                    |
-| [0004](0004-quantities-and-data-policy.md) | Integer quantities and the policy for existing data     | Accepted | D3, D16                               |
-| [0005](0005-construction-rules.md)         | Construction rules, one queue slot and no station level | Accepted | D5, D4                                |
-| [0006](0006-factory-jobs.md)               | Factory job model                                       | Accepted | none                                  |
-| [0007](0007-station-constraints.md)        | Power, heat, water and storage model                    | Accepted | D6, D7, D17, D34                      |
-| [0008](0008-currency-and-ledger.md)        | Currency and double-entry ledger                        | Accepted | D8                                    |
-| [0009](0009-hub-markets.md)                | Hub markets                                             | Accepted | D9, D10, D11, D13, D19, D20, D21, D22 |
-| [0010](0010-mining-reservation.md)         | The mining haul is reserved at launch                   | Accepted | D15                                   |
-| [0011](0011-delivery-contracts.md)         | Delivery contracts and the Aldrin Cycler                | Accepted | D23 to D32                            |
-| [0012](0012-net-worth-leaderboard.md)      | Net worth leaderboard                                   | Proposed | none                                  |
-| [0013](0013-market-abuse-guards.md)        | Market abuse guards and threat model                    | Proposed | none                                  |
+| ADR                                                  | Title                                                   | Status   | Roadmap decision                      |
+| ---------------------------------------------------- | ------------------------------------------------------- | -------- | ------------------------------------- |
+| [0001](0001-tick-less-event-simulation.md)           | Tick-less, event-driven simulation with catch-up        | Accepted | D1                                    |
+| [0002](0002-package-boundaries.md)                   | Package boundaries, and no `packages/db`                | Accepted | none                                  |
+| [0003](0003-station-settlement.md)                   | Station settlement and locking                          | Accepted | D2                                    |
+| [0004](0004-quantities-and-data-policy.md)           | Integer quantities and the policy for existing data     | Accepted | D3, D16                               |
+| [0005](0005-construction-rules.md)                   | Construction rules, one queue slot and no station level | Accepted | D5, D4                                |
+| [0006](0006-factory-jobs.md)                         | Factory job model                                       | Accepted | none                                  |
+| [0007](0007-station-constraints.md)                  | Power, heat, water and storage model                    | Accepted | D6, D7, D17, D34                      |
+| [0008](0008-currency-and-ledger.md)                  | Currency and double-entry ledger                        | Accepted | D8                                    |
+| [0009](0009-hub-markets.md)                          | Hub markets                                             | Accepted | D9, D10, D11, D13, D19, D20, D21, D22 |
+| [0010](0010-mining-reservation.md)                   | The mining haul is reserved at launch                   | Accepted | D15                                   |
+| [0011](0011-delivery-contracts.md)                   | Delivery contracts and the Aldrin Cycler                | Accepted | D23 to D32                            |
+| [0012](0012-net-worth-leaderboard.md)                | Net worth leaderboard                                   | Proposed | none                                  |
+| [0013](0013-market-abuse-guards.md)                  | Market abuse guards and threat model                    | Proposed | none                                  |
+| [0014](0014-live-updates-over-server-sent-events.md) | Live updates over Server-Sent Events                    | Proposed | D12                                   |

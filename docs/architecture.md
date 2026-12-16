@@ -15,7 +15,9 @@ The reasons behind the main design choices are recorded as Architecture Decision
 
 ### Current Constraints
 
-- No websocket/push updates.
+- No WebSocket. The API pushes only change notices (a journal grew, hub prices moved) over one
+  Server-Sent Events stream per visible tab (section 4.21); the browser reads the state itself
+  through the routes, and polls whenever the stream is not open.
 - API is authoritative; frontend refreshes by query/mutation responses.
 - Building construction and upgrade take the cost and the time of the level they reach from the
   config, and need the building's prerequisites and a free construction queue; an upgrade also
@@ -32,7 +34,7 @@ The reasons behind the main design choices are recorded as Architecture Decision
 - `apps/api`: Fastify + TypeScript API. Its workspace builds two long-running processes from the
   same code and the same environment (section 4.7):
   - the API (`src/index.ts`, `npm run dev:api`, `node apps/api/dist/index.js`), which answers
-    HTTP;
+    HTTP and pushes live updates to the browsers over Server-Sent Events (section 4.21);
   - the worker (`src/worker.ts`, `npm run dev:worker`, `node apps/api/dist/worker.js`), which runs
     the domain event agent alone (section 4.10) and opens no port, except its metrics server when
     `WORKER_METRICS_PORT` is set (section 4.14).
@@ -49,8 +51,8 @@ The reasons behind the main design choices are recorded as Architecture Decision
   the game config and exits with code 1 and every issue on standard error before the API listens
   or the agent polls; `createAppServices` (`src/app-services.ts`) builds the same service container.
   Both shut down gracefully on SIGTERM (`docker stop`) or SIGINT (Ctrl+C) through
-  `exitOnShutdownSignal`: the API stops accepting connections and finishes the requests in
-  progress (`server.close()`), the agent starts no new poll or event and finishes the event in
+  `exitOnShutdownSignal`: the API ends its open live update streams, stops accepting connections
+  and finishes the requests in progress (`server.close()`), the agent starts no new poll or event and finishes the event in
   progress, then the database pool closes and the process exits with code 0. A failure during the
   shutdown exits with code 1, and a second signal exits with code 1 at once. The log lines are
   `shutdown_started`, `shutdown_completed`, `shutdown_failed` and `shutdown_forced`. The worker logs
@@ -212,7 +214,11 @@ State is managed through `StationProvider` / `useStationState`:
 - While a mining operation is active or a factory job runs, a 250 ms tick (`uiNowMs`) advances
   the displayed progress.
 - Successful shell refreshes, due-event refreshes, and station actions increment a shared refresh revision.
-- Shell-wide completion banners poll the journal endpoint after those refreshes and show new journal entries for 8 seconds.
+- Shell-wide completion banners poll the journal endpoint after those refreshes, and at each
+  `journal` event of the live update stream, and show new journal entries for 8 seconds.
+- The live update stream (`LiveUpdatesProvider`, section 4.21) is open while the page is visible.
+  While it is open the market feed stops polling and loads at each `hub_prices` or `journal`
+  event; whenever it is not open the feed polls, the fallback of decision D12.
 
 No `react-query` usage in the current implementation.
 
@@ -291,6 +297,10 @@ Leaderboard:
 First session objectives:
 
 - `GET /v1/objectives`
+
+Live updates:
+
+- `GET /v1/stream` (Server-Sent Events, section 4.21)
 
 Health:
 
@@ -715,6 +725,9 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   serves the same net worth leaderboard (section 4.19).
   `METRICS_TOKEN` is the bearer token of `GET /metrics`, and `WORKER_METRICS_PORT` (1 to 65535,
   unset by default) turns on the worker's metrics server (section 4.14).
+  `STREAM_MAX_PER_PLAYER` (default 4), `STREAM_MAX_TOTAL` (default 1000), `STREAM_HEARTBEAT_MS`
+  (default 25000) and `STREAM_HUB_PRICES_INTERVAL_MS` (default 2000), whole positive numbers, set
+  the limits and timings of the live update streams (section 4.21).
 - Production refusals (`NODE_ENV=production`): the default `SESSION_COOKIE_SECRET` (it is public),
   a secret shorter than 32 characters, a missing `METRICS_TOKEN` or one shorter than 32
   characters, and a missing `WEB_APP_URL`. Development and test keep the permissive defaults: the
@@ -727,8 +740,9 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   (`Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `X-Content-Type-Options`,
   `X-Frame-Options`, `Referrer-Policy`, `Cross-Origin-Resource-Policy`, and
   `Strict-Transport-Security` in production only), and refuses a `POST`, `PUT`, `PATCH` or
-  `DELETE` whose `Origin` header is not the origin CORS allows with `403 origin_not_allowed`
-  (`isAllowedRequestOrigin`). A request without `Origin` is not refused, and outside production
+  `DELETE`, or a `GET` of a route whose contract is `stream` (`streamRouteKeys`,
+  `http/route-keys.ts`), whose `Origin` header is not the origin CORS allows with
+  `403 origin_not_allowed` (`isAllowedRequestOrigin`). A request without `Origin` is not refused, and outside production
   every origin is allowed, as for CORS. [`docs/security.md`](security.md) lists the threats these
   controls answer.
 - Rate limit (`rateLimitPlugin`, `http/rate-limit.ts`, built on `@fastify/rate-limit`): a route
@@ -738,7 +752,9 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   `AUTH_RATE_LIMIT_MAX` requests per `AUTH_RATE_LIMIT_WINDOW_MS`, the `trade` budget (the hub and
   delivery quotes and the trip commit, [ADR-0013](adr/0013-market-abuse-guards.md))
   `TRADE_RATE_LIMIT_MAX` per `TRADE_RATE_LIMIT_WINDOW_MS`, and the `write` budget (every other
-  `POST`, `PUT`, `PATCH` and `DELETE`) `WRITE_RATE_LIMIT_MAX` per `WRITE_RATE_LIMIT_WINDOW_MS`. Each budget has a limiter and a store of its own, so the budgets
+  `POST`, `PUT`, `PATCH` and `DELETE`) `WRITE_RATE_LIMIT_MAX` per `WRITE_RATE_LIMIT_WINDOW_MS`, and
+  the `stream` budget (the opening of the live update stream, section 4.21)
+  `STREAM_RATE_LIMIT_MAX` per `STREAM_RATE_LIMIT_WINDOW_MS`. Each budget has a limiter and a store of its own, so the budgets
   are counted apart, each per client IP address. The check is an `onRequest`
   hook, so it runs before the body is read and before the session and input checks of
   `registerContractRoute`. Over budget it answers `429 rate_limited` with `retry-after` and
@@ -759,7 +775,8 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   which the worker calls too. It adds the event backlog collector to the metrics, installs the
   error handler (`registerErrorHandler`) and the request hooks (`registerRequestObservability`,
   section 4.14), and `registerHttpPlugins(app, env)` (`http/plugins.ts`) registers CORS, the security plugin and
-  the rate limit, in that order, before the routes.
+  the rate limit, in that order, before the routes. A `preClose` hook ends the open live update
+  streams (section 4.21), so they do not hold `server.close()`.
 
 ### 4.8 Database Lifecycle and World Bootstrap
 
@@ -2176,7 +2193,8 @@ once per throttle on one day, and every player has one row per UTC day on which 
 guest is recorded like everyone else. The same statement records a return after an absence: when
 the stored value lies more than `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` before the request, it sets
 `players.away_since` to the stored value, unless a summary already waits (section 4.1). A request
-without a valid session, and the worker's settle of a station, write nothing.
+without a valid session, the worker's settle of a station, and the heartbeat of a live update
+stream (section 4.21), which only reads the session, write nothing.
 
 **Creation.** `ensureContractWeekInTransaction(tx, store, rules, week)` reads the week without a
 lock and returns it when it exists. Otherwise it reads the predecessor week, the latest that
@@ -2317,6 +2335,52 @@ later, a purchase-only trip and a contract reward that are not sales, another pl
 a value that is not a number); `routes/objectives.routes.test.ts` a construction that completes an
 objective through the route and the settle; `routes/contracts.test.ts` the body against the
 contract.
+
+### 4.21 Live Updates
+
+Roadmap item `P8-10`, decision D12, [ADR-0014](adr/0014-live-updates-over-server-sent-events.md).
+The API pushes two kinds of change to the browsers over one Server-Sent Events stream per visible
+tab, `GET /v1/stream` (`docs/route.md`, section 1.15): `journal` (rows were added to the player's
+journal) and `hub_prices` (the prices of some hubs moved). An event names the change and carries
+no game state; the browser loads the data through the routes it polls otherwise.
+
+| Layer     | Where                                          | What                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Contracts | `packages/contracts/src/stream.ts`             | The route (`apiRoutes.stream.open`, a `stream` route on the `stream` budget), `streamEventSchemas` and `429 stream_limit_reached`.                                                                                                                                                                                                                                                                 |
+| Adapters  | `infra/live-update-channel.ts`                 | The channel `beltwork_live_updates`, its JSON payloads (`encodeLiveUpdate`, `decodeLiveUpdate`) and `notifyLiveUpdate`, a `pg_notify` in the caller's transaction. `DrizzleStationJournal.append` sends `journal` for the player; `DrizzleHubRepository.insertCommodity`, `updateParameters` and `updateStock` send `hub_prices` for the hub.                                                      |
+| Adapters  | `infra/live-update-listener.ts`                | `PgLiveUpdateListener`: a dedicated `pg.Client`, outside the pool, that runs `LISTEN` when the first stream opens, hands each decoded notification on, and reports a lost connection once (`live_update_listener_lost`); the next opening connects again. It probes the connection with `SELECT 1` every `LIVE_UPDATE_LISTENER_PROBE_MS` (30 seconds), and a probe that fails or is late loses it. |
+| HTTP      | `http/live-update-streams.ts`                  | `LiveUpdateStreams`, one per process in `AppServices.liveUpdateStreams` (`createLiveUpdateStreams`): the open streams, their limits, the heartbeat that checks each session again, `journal` to the player's streams, `hub_prices` to all, merged over `STREAM_HUB_PRICES_INTERVAL_MS`.                                                                                                            |
+| HTTP      | `http/server-sent-events.ts`                   | The wire format (`formatStreamEvent`, `formatStreamComment`, `formatStreamRetry`) and `sendEventStream`, which answers with the event stream headers.                                                                                                                                                                                                                                              |
+| Route     | `routes/stream.routes.ts`                      | `GET /v1/stream`: `requireSession`, then `LiveUpdateStreams.open`, with `findRequestSession` on the same cookie as the heartbeat's check.                                                                                                                                                                                                                                                          |
+| Web       | `features/liveUpdates`, `hooks/useLiveFeed.ts` | `LiveUpdatesProvider` holds the `EventSource`; `useLiveFeed` replaces the polls of a feed while the stream is open (`docs/web_architecture.md`, sections 7.11 and 8.3).                                                                                                                                                                                                                            |
+
+**Delivery.** A notification is sent in the transaction of the write, so it is delivered when the
+transaction commits, never when it rolls back, and once per payload per transaction: a trip of
+several lines announces its hub once. Both the API and the worker write, and both are announced;
+only the API listens. A process connects its listener when its first stream opens, so the worker
+and most tests never do.
+
+**Lifecycle of a stream.** The route authenticates the cookie (`401`), the origin check and the
+`stream` rate-limit budget run before it (section 4.7), and `LiveUpdateStreams.open` refuses a
+stream over `STREAM_MAX_PER_PLAYER` or `STREAM_MAX_TOTAL` (`429 stream_limit_reached`). The stream
+starts with `retry: 5000` (`STREAM_RETRY_MS`). Every `STREAM_HEARTBEAT_MS` it sends a comment and
+checks the same cookie again with `findRequestSession`, which reads the session and records no
+connection of the player (a connection is a request of the browser, section 4.18); it
+closes when the session is gone or is another one, or when the check fails. It also closes when
+the browser leaves, when the listener loses its connection (the notifications sent meanwhile are
+lost, and the browser loads its data again when it opens a new stream), and when the server closes
+(`preClose`).
+
+**Tests.** `infra/live-update-channel.test.ts` the payloads; `infra/live-update-listener.test.ts`
+the listener on a fake connection and on Postgres (committed and rolled-back transactions, one
+delivery per payload, a terminated backend and the reconnection, the probe, a connection that
+ends while it connects); `http/live-update-streams.test.ts`
+the dispatch, the merge of hub price events, the limits, the heartbeat and its session check, and
+the closings; `http/server-sent-events.test.ts` the format; `http/security.test.ts` and
+`http/rate-limit.test.ts` the origin check and the budget of the stream; `routes/stream.routes.test.ts`
+the route over a listening server on Postgres (headers, the events of a trade commit for its player
+and for another, the limit, a logout, a replaced session, a lost listener and a stream opened again,
+the shutdown, no connection recorded at a heartbeat); `routes/contracts.test.ts` the `200`, the `429`s and the `401` against the contract.
 
 ## 5. Persistence and Data Ownership
 

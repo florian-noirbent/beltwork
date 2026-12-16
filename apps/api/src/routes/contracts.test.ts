@@ -193,6 +193,36 @@ function expectContractResponse<
 }
 
 /**
+ * Asserts that a response of a `stream` route, injected with `payloadAsStream`, opened an event
+ * stream, parses its first chunk with the contract's `200` schema, and records the `200` as
+ * exercised. The stream stays open: the caller closes the server.
+ *
+ * @param route Contract of the stream route.
+ * @param response Response of `app.inject` with `payloadAsStream: true`.
+ * @returns The first chunk of the stream.
+ */
+async function expectContractStream(
+  route: RouteContract,
+  response: LightMyRequestResponse,
+): Promise<string> {
+  expect(response.statusCode, routeKey(route)).toBe(200)
+  expect(String(response.headers['content-type'])).toMatch(/^text\/event-stream/)
+  const schema: z.ZodType | undefined = route.responses[200]
+  if (!schema) {
+    throw new Error(`${responseKey(route, 200)} is not declared in the contract`)
+  }
+
+  const reader = response.stream()
+  const chunk = await new Promise<string>((resolve, reject) => {
+    reader.once('data', (data: Buffer) => resolve(data.toString('utf8')))
+    reader.once('error', reject)
+  })
+  expect(schema.safeParse(chunk).success, `${responseKey(route, 200)} body`).toBe(true)
+  exercisedResponses.add(responseKey(route, 200))
+  return chunk
+}
+
+/**
  * Every test of a file or suite, nested suites included.
  *
  * @param task File or suite to walk.
@@ -423,26 +453,34 @@ describe('route contracts', () => {
   })
 
   describe('rate-limited requests', () => {
-    const login = {
+    /** A route of a budget, and the status a request without session or body gets from it. */
+    type BudgetProbe = { route: RouteContract; status: 400 | 401; max: number }
+    const login: BudgetProbe = {
       route: apiRoutes.auth.login,
-      status: 400 as const,
+      status: 400,
       max: env.AUTH_RATE_LIMIT_MAX,
     }
-    const commit = {
+    const commit: BudgetProbe = {
       route: apiRoutes.trade.commitTrip,
-      status: 401 as const,
+      status: 401,
       max: env.TRADE_RATE_LIMIT_MAX,
     }
-    const launch = {
+    const launch: BudgetProbe = {
       route: apiRoutes.mining.startOperation,
-      status: 401 as const,
+      status: 401,
       max: env.WRITE_RATE_LIMIT_MAX,
+    }
+    const openStream: BudgetProbe = {
+      route: apiRoutes.stream.open,
+      status: 401,
+      max: env.STREAM_RATE_LIMIT_MAX,
     }
 
     it.each([
       ['auth', login, commit],
       ['trade', commit, login],
       ['write', launch, commit],
+      ['stream', openStream, launch],
     ] as const)(
       'answers 429 rate_limited on every route of the %s budget once it is used, and not on the other budget',
       async (budget, used, other) => {
@@ -450,7 +488,11 @@ describe('route contracts', () => {
         const inBudget = listApiRoutes().filter(({ route }) => route.rateLimit === budget)
         expect(inBudget.map(({ route }) => route)).toContain(used.route)
         const send = (route: RouteContract) =>
-          app.inject({ method: route.method, url: route.path, payload: {} })
+          app.inject({
+            method: route.method,
+            url: route.path,
+            ...(route.method === 'GET' ? {} : { payload: {} }),
+          })
 
         // Invalid or unauthenticated requests use the budget too, and need no database.
         for (let i = 0; i < used.max; i += 1) {
@@ -1782,6 +1824,28 @@ describe('route contracts', () => {
       )
       expect(body.objectives.length).toBeGreaterThan(0)
       expect(body.objectives.every((objective) => objective.completed_at === null)).toBe(true)
+    })
+
+    it('stream routes', async () => {
+      await clearTestDatabase()
+      const app = buildContractTestServer()
+      const route = apiRoutes.stream.open
+      const cookie = await startGuestSession(app)
+      const open = () =>
+        app.inject({ method: 'GET', url: route.path, headers: { cookie }, payloadAsStream: true })
+
+      try {
+        for (let i = 0; i < env.STREAM_MAX_PER_PLAYER; i += 1) {
+          expect(await expectContractStream(route, await open())).toMatch(/^retry: \d+\n\n/)
+        }
+        const refused = await app.inject({ method: 'GET', url: route.path, headers: { cookie } })
+        expect(expectContractResponse(route, 429, refused)).toEqual({
+          error: 'stream_limit_reached',
+        })
+      } finally {
+        // Ends the open streams.
+        await app.close()
+      }
     })
 
     // Must stay the last test of the file. It reads `exercisedResponses`, which every other test

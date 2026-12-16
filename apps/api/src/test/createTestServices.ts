@@ -1,4 +1,4 @@
-import { createStationPorts } from '../app-services.js'
+import { createLiveUpdateStreams, createStationPorts } from '../app-services.js'
 import { env } from '../config.js'
 import { db } from '../db/client.js'
 import { DrizzleIdempotencyKeys } from '../infra/idempotency-keys.js'
@@ -15,7 +15,8 @@ import { createTestLogger } from './testLogger.js'
  * Defaults: the shared test database client, the parsed env, a mock logger
  * (`createTestLogger`), a test clock standing at `TEST_CLOCK_START` (`createTestClock`), the Drizzle
  * station ports and ledger of `createStationPorts` on the `db` override when one is given and on
- * the shared client otherwise, the Drizzle idempotency keys, a readiness check that passes, a Google verifier that rejects every token, fresh metrics without a
+ * the shared client otherwise, the Drizzle idempotency keys, live update streams on the test
+ * database that connect only when a stream opens, a readiness check that passes, a Google verifier that rejects every token, fresh metrics without a
  * pool gauge, the repository's game config, and the game domain event registry.
  *
  * @param overrides Services to replace, such as a fake `db` or a logger to assert on.
@@ -30,6 +31,7 @@ export function createTestServices(overrides: Partial<AppServices> = {}): AppSer
     env,
     ...createStationPorts(overrides.db ?? db),
     idempotencyKeys: new DrizzleIdempotencyKeys(),
+    liveUpdateStreams: createLiveUpdateStreams(env, createTestLogger()),
     checkReadiness: () => Promise.resolve(),
     verifyGoogleIdToken: () => Promise.reject(new Error('invalid_google_token')),
     metrics: createAppMetrics(),

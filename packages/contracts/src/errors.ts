@@ -85,6 +85,7 @@ export const API_ERROR_CODES = [
   'contract_demand_limit',
   'cycler_out_of_reach',
   'idempotency_key_reused',
+  'stream_limit_reached',
   'rate_limited',
   'origin_not_allowed',
   'not_found',
@@ -173,6 +174,7 @@ export const API_ERROR_STATUS = {
   payload_too_large: 413,
   unsupported_media_type: 415,
   idempotency_key_reused: 422,
+  stream_limit_reached: 429,
   rate_limited: 429,
   request_header_too_large: 431,
   internal_error: 500,
@@ -229,6 +231,13 @@ export const UNAUTHORIZED_ERROR_CODE = 'unauthorized' satisfies ApiErrorCode
  * rate-limit budget in the current time window.
  */
 export const RATE_LIMITED_ERROR_CODE = 'rate_limited' satisfies ApiErrorCode
+
+/**
+ * Error code returned with status 429 by `GET /v1/stream` when the player already has
+ * `STREAM_MAX_PER_PLAYER` open streams, or the API process `STREAM_MAX_TOTAL`. See
+ * `streamRefusedErrorSchema`.
+ */
+export const STREAM_LIMIT_REACHED_ERROR_CODE = 'stream_limit_reached' satisfies ApiErrorCode
 
 /**
  * Error code returned with status 403 when a state-changing request (`POST`, `PUT`, `PATCH`,
