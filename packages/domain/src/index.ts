@@ -239,6 +239,7 @@ export {
   type MiningTripPreviewInput,
 } from './mining/trip-preview.js'
 export {
+  miningRateAtAsteroid,
   miningRateMultiplierForLevel,
   miningRateUnitsPerMin,
   type MiningRateFactors,

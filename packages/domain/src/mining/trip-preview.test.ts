@@ -1,7 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { MiningRig } from './operation.js'
-import { miningRateUnitsPerMin } from './rate.js'
+import { miningRateAtAsteroid, miningRateUnitsPerMin } from './rate.js'
 import {
   arriveAtAsteroid,
   completeMining,
@@ -86,11 +86,16 @@ describe('previewMiningTrip', () => {
         fc.integer({ min: 1, max: 100_000 }),
         fc.integer({ min: 0, max: 2_000_000_000_000 }),
         (anyRig, docksRateMultiplier, yieldMultiplier, station, asteroid, remaining, at) => {
-          const rate = miningRateUnitsPerMin({
-            rigSpeedUnitsPerMin: anyRig.miningSpeedUnitsPerMin,
-            docksRateMultiplier,
+          // The rate as a client has it: the docks' rate the station snapshot shows, times the
+          // yield multiplier the map shows.
+          const rate = miningRateAtAsteroid(
+            miningRateUnitsPerMin({
+              rigSpeedUnitsPerMin: anyRig.miningSpeedUnitsPerMin,
+              docksRateMultiplier,
+              yieldMultiplier: 1,
+            }),
             yieldMultiplier,
-          })
+          )
           const previewInput: MiningTripPreviewInput = {
             rig: anyRig,
             miningRateUnitsPerMin: rate,

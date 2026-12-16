@@ -1,5 +1,5 @@
 import type { MapSnapshotResponse, StationSnapshotResponse } from '@beltwork/contracts'
-import { miningOperationHomeAt, previewMiningTrip } from '@beltwork/domain'
+import { miningOperationHomeAt, miningRateAtAsteroid, previewMiningTrip } from '@beltwork/domain'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { db } from '../db/client.js'
@@ -26,7 +26,10 @@ describe.runIf(runDbTests)('mining trip preview', () => {
     const startNowResponse = await app.inject({ method: 'POST', url: '/v1/session/start-now' })
     const cookie = getSessionCookiePair(startNowResponse.headers['set-cookie'])
     const stationId = await readTestStationId(app, cookie)
-    await placeBuilding(app, cookie, 'mining_docks', 1, 2)
+    // Docks at level 5: their rate, 84.694897, is a rounded figure, so the product of the exact
+    // factors and the product a client makes from the snapshot differ unless both go through
+    // `miningRateAtAsteroid`.
+    await placeBuilding(app, cookie, 'mining_docks', 1, 5)
     await buildLaunchSupport(app, cookie)
 
     // A metal-rich fragment with fewer units than the rig carries, 1 300 map units away.
@@ -64,14 +67,17 @@ describe.runIf(runDbTests)('mining trip preview', () => {
     }
 
     // The inputs as the asteroid panel reads them (`launchMiningRateUnitsPerMin` of the web).
+    const previewedRate = miningRateAtAsteroid(
+      snapshot.docks_mining_rate_units_per_min!,
+      mapEntry.yield_multiplier!,
+    )
+    expect(previewedRate).toBe(97.399132)
     const preview = previewMiningTrip({
       rig: {
         cargoUnits: snapshot.mining_rig.cargo_units,
         moveSpeedUnitsPerMin: snapshot.mining_rig.move_speed_units_per_min,
       },
-      miningRateUnitsPerMin:
-        Math.round(snapshot.docks_mining_rate_units_per_min! * mapEntry.yield_multiplier! * 1e6) /
-        1e6,
+      miningRateUnitsPerMin: previewedRate,
       stationPosition: { x: snapshot.x, y: snapshot.y },
       asteroidPosition: { x: mapEntry.x, y: mapEntry.y },
       asteroidRemainingUnits: mapEntry.scanned_remaining_units,
@@ -90,6 +96,7 @@ describe.runIf(runDbTests)('mining trip preview', () => {
     const [launched] = launchResponse.json<StationSnapshotResponse>().active_mining_operations
     expect(launched.quantity_target).toBe(preview!.haulUnits)
     expect(launched.travel_ms).toBe(preview!.travelMs)
+    expect(launched.mining_rate_units_per_min).toBe(previewedRate)
     const homeAt = (operation: typeof launched) =>
       miningOperationHomeAt({
         phase: operation.status,
