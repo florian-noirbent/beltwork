@@ -2338,8 +2338,12 @@ is what creates trade.
   13.7 minutes restores the generation of the departure, full power and full speed for at least 3
   hours; with `dry_power_kw` at 0 the launch is refused with `insufficient_power`), and the
   first-hour scenario's new check that the first session never runs dry. Each target also has a
-  test that a config which misses it fails (the volumes, the burn rates and the dissipation of
-  before the pass). The API tests that check the worked examples of ADR-0007 against the real
+  test that a config which misses it fails: the volumes, the burn rates and the dissipation of
+  before the pass miss the storage, water, one-factory, two-factory and offline targets, and
+  radiators that dissipate twice as much miss the two-factory target from the other side. The burn
+  rates of before the pass do not miss the first-session target (the first rig came home before
+  the kit's water was burned), so its failing config is a kit of 80 water, all of which life
+  support takes. The API tests that check the worked examples of ADR-0007 against the real
   config (`game-config-power`, `-heat` and `-storage`) and the route tests that depended on the old
   rates or volumes (mining, mining power and storage, station build and status, trade, the
   snapshot mapper) state the new figures, and ADR-0007 has a note on the retuned values. One route
