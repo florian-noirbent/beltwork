@@ -3,6 +3,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { BrowserRouter } from 'react-router-dom'
 import { beforeEach, vi } from 'vitest'
 import App from './App'
+import { buildContractsResponse } from './test/fixtures/contractResponses'
+import { buildHubsResponse } from './test/fixtures/marketResponses'
 import { buildWalletEntriesResponse, buildWalletResponse } from './test/fixtures/walletResponses'
 import {
   buildAuthenticatedSession,
@@ -45,6 +47,8 @@ describe('Login page', () => {
   let journalCallCount = 0
   let bootstrapBody: unknown = null
   let catalogFailuresLeft = 0
+  /** The level of the station's Trade Dock, or `null` for a station without one. */
+  let tradeDockLevel: number | null = null
 
   const returnedEvent = buildJournalEvent({
     id: fixtureId(501),
@@ -125,6 +129,17 @@ describe('Login page', () => {
         200,
         buildStationSnapshotResponse({
           inventory: stationInventory,
+          ...(tradeDockLevel === null
+            ? {}
+            : {
+                buildings: [
+                  buildStationBuilding({
+                    building_type: 'trade_dock',
+                    level: tradeDockLevel,
+                    slot_index: 2,
+                  }),
+                ],
+              }),
           buildable_buildings: [
             buildBuildableBuilding({ id: 'fusion_reactor', name: 'Fusion Reactor' }),
             buildBuildableBuilding({ id: 'life_support', name: 'Life Support' }),
@@ -160,6 +175,15 @@ describe('Login page', () => {
       )
     }
 
+    if (pathname.endsWith('/v1/contracts') && method === 'GET') {
+      // The fixture's gate is level 5.
+      return routeResponse(apiRoutes.contract.listContracts, 200, buildContractsResponse())
+    }
+
+    if (pathname.endsWith('/v1/hubs') && method === 'GET') {
+      return routeResponse(apiRoutes.hub.listHubs, 200, buildHubsResponse())
+    }
+
     if (pathname.endsWith('/v1/wallet/entries') && method === 'GET') {
       return routeResponse(apiRoutes.wallet.listEntries, 200, buildWalletEntriesResponse())
     }
@@ -186,6 +210,7 @@ describe('Login page', () => {
     journalCallCount = 0
     bootstrapBody = null
     catalogFailuresLeft = 0
+    tradeDockLevel = null
 
     vi.spyOn(window, 'fetch').mockImplementation(async (input, init) =>
       answer(new URL(String(input)).pathname, init?.method),
@@ -275,6 +300,35 @@ describe('Login page', () => {
 
     expect(await screen.findByRole('region', { name: 'Market' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /market/i })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('shows no contracts entry to a station without a Trade Dock or below the gate', async () => {
+    sessionExists = true
+    tradeDockLevel = 4
+    renderAppAt('/station')
+
+    expect(await screen.findByRole('link', { name: 'Market' })).toBeInTheDocument()
+    // The level of the gate is loaded once the station has a Trade Dock.
+    await vi.waitFor(() =>
+      expect(
+        vi
+          .mocked(window.fetch)
+          .mock.calls.some(([input]) => String(input).endsWith('/v1/contracts')),
+      ).toBe(true),
+    )
+    expect(screen.queryByRole('link', { name: 'Contracts' })).not.toBeInTheDocument()
+  })
+
+  it('shows the contracts entry at the Trade Dock gate, and renders contracts at /contracts', async () => {
+    sessionExists = true
+    tradeDockLevel = 5
+    renderAppAt('/contracts')
+
+    expect(await screen.findByRole('link', { name: 'Contracts' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(await screen.findByRole('heading', { name: 'Contracts' })).toBeInTheDocument()
   })
 
   it('renders journal at /journal when authenticated', async () => {

@@ -1,6 +1,8 @@
 import { type ReactNode, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuthSession } from '../../features/auth/useAuthSession'
+import { CONTRACTS_PATH } from '../../features/contracts/contractLinks'
+import { useContractsUnlocked } from '../../features/contracts/useContractsUnlocked'
 import {
   journalBannerTagline,
   journalBannerTheme,
@@ -22,6 +24,7 @@ export function StationLayout({ children }: StationLayoutProps) {
   const { disconnect, lastUpdatedAt, profile, refreshLastUpdatedAt } = useAuthSession()
   const { isShellRefreshPending, refreshShellData, stationStatus } = useStation()
   const { notifications, dismissNotification } = useJournalNotifications()
+  const showsContracts = useContractsUnlocked()
 
   const navLinkClassName =
     'rounded-md border border-slate-300/20 px-3 py-2 text-sm text-slate-200 transition hover:bg-slate-700/35 hover:text-sky-100'
@@ -106,6 +109,17 @@ export function StationLayout({ children }: StationLayoutProps) {
           >
             Market
           </NavLink>
+          {showsContracts ? (
+            <NavLink
+              to={CONTRACTS_PATH}
+              className={({ isActive }) =>
+                `${navLinkClassName} ${isActive ? activeNavLinkClassName : ''}`
+              }
+              onClick={() => setIsSidebarOpen(false)}
+            >
+              Contracts
+            </NavLink>
+          ) : null}
           <NavLink
             to="/leaderboard"
             className={({ isActive }) =>

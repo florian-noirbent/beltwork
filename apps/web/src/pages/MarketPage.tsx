@@ -1,11 +1,17 @@
 import { useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import {
+  CYCLER_DESTINATION,
+  MARKET_CONTRACT_PARAM,
+  MARKET_DESTINATION_PARAM,
+} from '../features/contracts/contractLinks'
 import { hubForSale, MARKET_SELL_PARAM } from '../features/market/sellShortcut'
 import { useMarketFeed } from '../features/market/useMarketFeed'
 import { useStation } from '../features/station/useStation'
 import { useWallet } from '../features/wallet/useWallet'
 import { HubList } from './market/HubList'
 import { HubMarket } from './market/HubMarket'
+import { CyclerTrip } from './market/CyclerTrip'
 import { TripList } from './market/TripList'
 import { stationButtonClassName, stationSectionWrapperClassName } from './styles'
 
@@ -14,7 +20,10 @@ export const MARKET_HUB_PARAM = 'hub'
 
 /**
  * Route `/market`: the hubs with their distance and trip time, the commodities and price chart of
- * the selected hub with its trip builder, and the player's trips with their countdowns. The hub
+ * the selected hub with its trip builder, and the player's trips with their countdowns. With
+ * `?destination=cycler` the trip goes to the week's Aldrin Cycler instead of a hub: the page shows
+ * the delivery builder (`CyclerTrip`), with a line for the contract of `?contract=<id>` when the
+ * URL names one, and no hub is selected; choosing a hub in the list drops both. The hub
  * comes from `?hub=<id>`, so a link can open the builder of one hub; without one, or with an id no
  * hub has, the first hub is shown. With `?sell=<resourceId>` and no hub, the page opens the hub of
  * `hubForSale` and writes it to the URL, so that the hub stays open when a later poll or the
@@ -29,6 +38,8 @@ export function MarketPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedHubId = searchParams.get(MARKET_HUB_PARAM)
   const saleResourceId = searchParams.get(MARKET_SELL_PARAM)
+  const toCycler = searchParams.get(MARKET_DESTINATION_PARAM) === CYCLER_DESTINATION
+  const deliveryContractId = searchParams.get(MARKET_CONTRACT_PARAM)
 
   const loadedHubs = feed.snapshot?.hubs ?? null
   /** The hub the sell shortcut opens, when the URL names a sale and no hub of the market. */
@@ -77,11 +88,12 @@ export function MarketPage() {
   }
 
   const { hubs, tradeDock, trips, wallet } = feed.snapshot
-  const selectedHub =
-    hubs.find((hub) => hub.id === requestedHubId) ??
-    (saleResourceId === null ? undefined : hubForSale(hubs, saleResourceId)) ??
-    hubs[0] ??
-    null
+  const selectedHub = toCycler
+    ? null
+    : (hubs.find((hub) => hub.id === requestedHubId) ??
+      (saleResourceId === null ? undefined : hubForSale(hubs, saleResourceId)) ??
+      hubs[0] ??
+      null)
 
   function handleCommitted() {
     feed.refresh()
@@ -104,7 +116,15 @@ export function MarketPage() {
         />
         <TripList trips={trips} hubs={hubs} />
       </div>
-      {selectedHub === null ? null : (
+      {toCycler ? (
+        <CyclerTrip
+          key={deliveryContractId ?? ''}
+          contractId={deliveryContractId}
+          tradeDock={tradeDock}
+          trips={trips}
+          onCommitted={handleCommitted}
+        />
+      ) : selectedHub === null ? null : (
         <HubMarket
           key={selectedHub.id}
           hub={selectedHub}

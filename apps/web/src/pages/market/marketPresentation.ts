@@ -42,6 +42,10 @@ const ERROR_MESSAGES: Partial<Record<ApiErrorCode, string>> = {
   storage_full: 'Your storage cannot hold the goods bought.',
   hub_not_found: 'This hub is no longer open.',
   station_not_found: 'You have no station yet.',
+  contract_locked: 'Your Trade Dock is below the level that opens contracts.',
+  contract_closed: 'This contract week is over: the cycler takes no more deliveries.',
+  contract_not_found: 'This contract is not one of the current week.',
+  trip_mixed_destination: 'A trip goes to a hub or to the cycler, never both.',
   wallet_not_found: 'Your account has no wallet.',
   // The same confirmation sent again with other limits, after a commit whose answer was lost: the
   // API ran the first one (docs/route.md, section 1.10).
