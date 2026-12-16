@@ -5642,9 +5642,8 @@ this a finished portfolio piece.
   from the middle of the project, was removed: its open questions that still hold are in section 16
   below, and the rest is either done or already in this roadmap. Section 16 also points to the open
   risks of `docs/security.md` and the open questions of `docs/deployment.md`. Taking the screenshots
-  showed one defect that the documents described wrongly: the station and map pages cover the
-  credits and the status bar of the shell (section 16.3). The item changes no code, so the documents
-  now say so instead.
+  showed one defect: the station and map canvases covered the credits and the status bar of the
+  shell. It was fixed in a pull request of its own before this item merged.
 - **Depends on:** all other items. **Lane:** F.
 
 ### P8-10 Optional: push updates with Server-Sent Events
@@ -5770,19 +5769,18 @@ lives.
    section 7). A cycle that started at full speed keeps its duration, so the panel can say "not at
    full speed" while the running cycle is at full speed. Showing the speed of the running cycle
    means storing its factor or reason with the cycle.
-2. **The canvas pages cover the credits and the status bar.** The shell shows the wallet
-   (`WalletBalance`) and the station status bar above every page, but the station and map pages
-   draw their canvas in a `fixed` section at `z-10` over the whole content area, so on those two
-   pages neither is visible (seen in the screenshots of `P8-09`; the end-to-end test checks only
-   that the elements exist). The power, heat, water and storage figures stay readable in the
-   building panels. Fixing it is a layout change of the two canvas pages.
-3. **Smaller points raised in reviews.** Cancelling a construction or an upgrade asks for no
+2. **Smaller points raised in reviews.** Cancelling a construction or an upgrade asks for no
    confirmation (the refund is full). The "Sell" shortcut of the storage panel picks the hub with
    the highest bid and ignores the distance. The shell reloads the wallet at every reload of the
    station snapshot, one small request per factory cycle; carrying the balances in the snapshot
    would remove it. The contract leaderboard pages with an offset cursor, which can shift by a row
    while the contract is open. The delivery quote does not check the freighters, the cargo or the
-   inventory; the commit does (`docs/route.md`, "Delivery Quote").
+   inventory; the commit does (`docs/route.md`, "Delivery Quote"). On a short window (a phone in
+   landscape) the station and map canvases get only the height left under the credits and the
+   status bar, about 130 pixels; a minimum height would make the window scroll instead. The wheel
+   handler of the canvases calls `preventDefault()` on React's passive listener, which does
+   nothing and logs a console error, harmless while those pages cannot scroll. `main` is
+   `h-screen`, so a page taller than the window shows the page background below the first screen.
 
 ### 16.4 Engineering follow-ups
 

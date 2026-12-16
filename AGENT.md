@@ -95,8 +95,7 @@ documents that match the code matter as much as features.
   ([ADR-0008](docs/adr/0008-currency-and-ledger.md)). `GET /v1/wallet` and
   `GET /v1/wallet/entries` read it. A player earns and spends credits by trading with the hubs
   (below). The shell header of the web client shows the balance and the credits in transit, and the
-  account page lists the ledger entries. On the station and map pages the full-screen canvas covers
-  the balance and the status bar, a known defect (roadmap, section 16.3).
+  account page lists the ledger entries.
 - **Hubs.** The world bootstrap creates the trading hubs of `gameconfig/hubs.json`, each with a
   ledger account and its commodities at their target stock ([ADR-0009](docs/adr/0009-hub-markets.md)).
   `GET /v1/hubs` shows their stocks, price estimates, 24-hour price change and traded volume, and
