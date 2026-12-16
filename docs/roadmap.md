@@ -4947,6 +4947,25 @@ the harness also reports how fast the money supply grows.
 - **Acceptance:** Every finding is either applied, rejected with a reason, or listed as an owner
   question. `npm run config:validate` and every scenario pass.
 - **Depends on:** P7-12. **Lane:** C.
+- **As built:** the review changed one recipe and no rule or schema. Carbon materials were 27
+  percent of an average haul and 9 percent of the raw units that the contract resources take, so
+  the Carbonaceous Body, one asteroid in four, was never the right one to mine. Rig Kit Assembly
+  now takes 4 plates, 6 wire spools and 10 polymer parts (8, 6 and 4 before), which makes rig kits
+  the product of carbon and conductors and station parts the product of metals, conductors and
+  water. A new target of `balance.test.ts`, `RAW_SUPPLY_TO_DEMAND` (0.4 to 1.5), holds the share
+  of every raw resource in the belt against its share in the contract recipes, with the tool
+  `rawResourceBalance` in `balance.ts` and a test that the recipe of before the review misses it.
+  The other checks found nothing to change: no blueprint dominates, no chain is longer than its
+  reward justifies, the upgrade curves have the usual shape, the first session and the way to the
+  second rig have no wall, and no trip empties or fills a hub. Two findings are left to later
+  items with their figures: the last level of the mining docks and of the Trade Dock buys little
+  (`P8-08`), and the factories are rarely the limit at the seed demand of the contracts (`P7-06`).
+  Two are rejected: life support stays although its level is never a choice, and the starting
+  grant stays small. `gameconfig/README.md` ("Review of the balancing pass") lists the fifteen
+  sources with their addresses, the twelve findings and three questions for the owner: whether a
+  hub's stock should return towards its target over time (D21), because the raw markets fill and
+  stay full; whether the station scan guarantee should be on, as the pass recommended; and whether
+  a session of 5 to 15 minutes should hold two rig trips, since a trip takes 13.7 to 18 minutes.
 
 ### P7-06 Economy simulation harness
 
