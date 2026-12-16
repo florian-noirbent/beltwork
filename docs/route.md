@@ -1243,7 +1243,10 @@ The answer (`contractsResponseSchema`) has:
   for the week of the current time, the only one that takes deliveries) and `cycler_path`, the
   `entry` and `exit` points of the cycler on the map. The cycler moves from the entry at `opens_at`
   to the exit at `closes_at` in a straight line at constant speed;
-- `station`, for the current week and a player with a station, else `null`: `last_delivery_at`,
+- `station`, for the current week and a player with a station, else `null`: `position`, where
+  the station is on the map, `freighter_speed_units_per_min`, the speed of the Trade Dock's
+  freighter (one speed at every level), from which a client computes a delivery trip at any
+  instant of the week with `meetCycler` of `@beltwork/domain`, as the quote does, `last_delivery_at`,
   the latest commit instant at which a freighter from the station still meets the cycler before
   `closes_at` (`null` when no instant of the week is early enough), and `closest_approach_at`, the
   instant at which the cycler passes nearest to the station, where a trip is shortest;

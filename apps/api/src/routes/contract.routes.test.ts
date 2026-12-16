@@ -565,6 +565,40 @@ describe.runIf(runDbTests)('contract routes', () => {
       })
     })
 
+    it('serves the station facts from which a client computes the times of the quote route at the same clock time', async () => {
+      const world = await startWorld()
+      const trader = await joinDeliverer(world)
+      const contractsBody = await contractsOf(world, trader)
+      const station = contractsBody.station
+      if (station === null) {
+        throw new Error('expected the station facts of the current week')
+      }
+
+      const quoteResponse = await quoteDelivery(world, trader, [
+        { contract_id: world.contracts.marsContractId, quantity: 1 },
+      ])
+      expectStatus(quoteResponse, 200)
+      const quote = quoteResponse.json<DeliveryQuoteResponse>()
+      // What a client computes from the read alone, with the week's path and its own clock.
+      const computed = meetCycler(
+        contractsBody.week.cycler_path,
+        {
+          opensAt: Date.parse(contractsBody.week.opens_at),
+          closesAt: Date.parse(contractsBody.week.closes_at),
+        },
+        station.position,
+        station.freighter_speed_units_per_min,
+        WEDNESDAY_NOON,
+      )
+      if (!computed.ok) {
+        throw new Error('expected a meeting at the clock time')
+      }
+
+      expect(quote.arrive_at).toBe(new Date(computed.meeting.arriveAt).toISOString())
+      expect(quote.return_at).toBe(new Date(computed.meeting.returnAt).toISOString())
+      expect(quote.meeting_point).toEqual(computed.meeting.meetingPoint)
+    })
+
     it('gives a station a shorter trip on the day the cycler passes it than on the first day', async () => {
       const world = await startWorld({ at: WEEK.opensAt })
       const trader = await joinDeliverer(world)
@@ -949,6 +983,8 @@ describe.runIf(runDbTests)('contract routes', () => {
         cycler_path: EXAMPLE_CYCLER_PATH,
       })
       expect(body.station).toEqual({
+        position: trader.position,
+        freighter_speed_units_per_min: FREIGHTER_SPEED,
         last_delivery_at: new Date(
           lastDeliveryInstant(EXAMPLE_CYCLER_PATH, WEEK, trader.position, FREIGHTER_SPEED)!,
         ).toISOString(),

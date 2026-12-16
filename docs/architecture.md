@@ -2042,7 +2042,8 @@ or a past week by any UTC date of it (`?week=`), without a lock; a later week, o
 row, answers `404 contract_week_not_found`. For each contract it gives the progress, the top of
 the leaderboard (`CONTRACT_LEADERBOARD_TOP`) with the caller's contribution and rank, and for the
 current week the predecessor's reward and demand. For the current week it also gives the caller's
-station facts: `last_delivery_at` (`lastDeliveryInstant`, `null` when no instant of the week is early
+station facts: its `position` and the freighter's speed, from which a client computes a delivery
+trip with `meetCycler` (the contracts page of the web app does), `last_delivery_at` (`lastDeliveryInstant`, `null` when no instant of the week is early
 enough for a freighter to meet the cycler) and `closest_approach_at` (`closestApproach`), and the Trade Dock gate.
 `GET /v1/contracts/:contractId/leaderboard` pages the board by an offset in an opaque cursor; a
 page read while the contract is still open can shift by a row when the order changes between two
