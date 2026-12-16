@@ -106,13 +106,13 @@ launches, recalls and late, unordered phase ends.
   last units marks it depleted at once, while its rig is still on the way. `GET /v1/map` therefore
   lists a depleted asteroid as long as an operation that has not completed targets it (`P5-09`),
   so the asteroid, the rig drawn over it and its recall button stay reachable until the rig is
-  home. The rule is a display rule only: the asteroid accepts no launch, and the world bootstrap
+  home. The rule is a display rule only: the asteroid accepts no launch, and the belt top-up
   still counts it as depleted.
 - **A rival's launch is what a player competes with,** not its arrival (game design document,
   section 5.1). A rig never arrives to find the asteroid taken.
 - **Units leave the asteroid before they are mined.** A rig's reservation is out of reach of other
-  players for the whole trip, and a recall returns it. An asteroid that a recall refills after the
-  world bootstrap replaced it as depleted (`topUpAsteroidBelt`) simply joins the belt again: the
+  players for the whole trip, and a recall returns it. An asteroid that a recall refills after a
+  belt top-up replaced it as depleted (roadmap item `P5-04`) simply joins the belt again: the
   belt holds one more non-depleted asteroid until it is mined out.
 - **Existing rows.** The migration of `P5-08` brings active operations to the new rule: the rig in
   phase `mining` reserves what its completion would have taken, the rigs flying out reserve in

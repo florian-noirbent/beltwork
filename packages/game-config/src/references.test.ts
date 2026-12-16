@@ -35,6 +35,7 @@ import {
   scanRangeGrows,
   startupBuildingPrerequisitesMet,
   startupBuildingsExist,
+  stationScanGuaranteeFits,
   startupResourcesExist,
   statReferencesExist,
   tradeDockDefined,
@@ -745,6 +746,34 @@ describe(tradeDockScalesItsStats.name, () => {
     ).toEqual([
       'buildings.json at buildings[1].level_scaling: scales "commission_rate", a Trade Dock stat of hubs.json, but has no freighter',
     ])
+  })
+})
+
+describe(stationScanGuaranteeFits.name, () => {
+  const guarantee = ['map', 'asteroid_spawn_rules', 'station_scan_guarantee', 'enabled']
+  const keepOut = ['map', 'spawn_constraints', 'min_station_to_asteroid_distance']
+
+  it('accepts the guarantee when the level 1 range is above the keep-out distance', () => {
+    expect(
+      issuesAfter(stationScanGuaranteeFits, (config) => setAt(config, guarantee, true)),
+    ).toEqual([])
+  })
+
+  it('reports an enabled guarantee whose level 1 range does not reach past the keep-out distance', () => {
+    expect(
+      issuesAfter(stationScanGuaranteeFits, (config) => {
+        setAt(config, guarantee, true)
+        setAt(config, keepOut, 1200)
+      }),
+    ).toEqual([
+      'map.json at asteroid_spawn_rules.station_scan_guarantee.enabled: the level 1 scan range (1200) is not above min_station_to_asteroid_distance (1200), so no asteroid can be placed within the range of a station',
+    ])
+  })
+
+  it('checks nothing while the guarantee is off', () => {
+    expect(issuesAfter(stationScanGuaranteeFits, (config) => setAt(config, keepOut, 5000))).toEqual(
+      [],
+    )
   })
 })
 

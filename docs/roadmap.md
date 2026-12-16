@@ -2582,7 +2582,49 @@ multiplies its importance.
   as the asteroids near a station deplete. This item decides, with the owner, whether the
   replenishment keeps at least one asteroid that is not depleted within the level 1 scan range
   of every station, or whether the station placement (`packages/domain/src/map/spawn-rules.ts`)
-  requires one, or whether a player in that case is expected to upgrade the scanner.
+  requires one, or whether a player in that case is expected to upgrade the scanner. The item
+  built the first option as a config rule, `asteroid_spawn_rules.station_scan_guarantee`
+  (`enabled`, `min_asteroids`), and left it off (`false`, `1`), which keeps the behaviour of the
+  scope above: the top-up fills the belt to its target and promises nothing near a station. Turning
+  it on is a config change. Whether to turn it on, and with which count, is an open question for
+  the owner; the counts are content values for the balancing pass (`P7-12`).
+- **As built:** `packages/domain/src/world/asteroid-generation.ts` holds the generator that
+  `apps/api/src/map/asteroid-spawn.ts` held, which is deleted: `selectWeightedTemplate` and
+  `planAsteroidBeltTopUp`, a pure function of a seed, the config values and the map (stations with
+  their ids, every asteroid with its depletion flag). It draws from `seededRandom01(seed)` and
+  returns the new asteroids, each with the seed `<seed>:<index>`. While the station scan guarantee
+  is on, it first serves the stations in the order of their id, placing asteroids within the level
+  1 scan range (`levelOneScanRangeUnits` of `scanner/range.ts`, the smallest range at level 1 of
+  the scanner types) until each has `min_asteroids` that are not depleted; then it fills to
+  `target_non_depleted_asteroids`. The guarantee's asteroids count towards the target and may leave
+  the belt above it. Placement in a disk is the new `within` option of `findConstrainedPoint`,
+  measured with `distanceUnits` like the scan. Where the world or a station's range has no room
+  left, the plan reports `unplaced` or `stationsShort` instead of throwing, as the API generator
+  did, so a crowded world cannot park the event. `gameconfig/map.json` loses `spawn_once` and gains
+  `seed`, `top_up_interval_sec` (3600) and `station_scan_guarantee`; the new reference rule
+  `station-scan-guarantee-fits` checks, while the guarantee is on, that the level 1 range is above
+  `min_station_to_asteroid_distance`. In the API, `services/asteroid-belt.service.ts` runs a top-up
+  in a transaction under the existing advisory lock (`topUpAsteroidBeltInTransaction`), seeded with
+  `<seed>:<instant>` and dating the new rows at that instant. The world bootstrap tops up at the
+  clock time and gains a step, `ensureAsteroidBeltTopUpScheduled`, which inserts the repeating row
+  of the new world-scoped event `world.asteroid_belt.top_up.v1`; its handler
+  (`handlers/asteroid-belt-top-up.handler.ts`) tops up at the row's `due_at`, then moves the
+  repeating row one interval later or deletes a row that runs once. A mining launch whose
+  reservation takes the last units of an asteroid (`depletesAsteroid` of the domain) inserts such
+  a row due at its instant, and while the guarantee is on the creation of a station inserts one
+  (`requestAsteroidBeltTopUp`, keyed by trigger, row and instant). `npm run asteroids:generate`
+  tops up at the system clock time and schedules nothing. ADR-0003 records the event's place in
+  the lock order: it locks no station and no asteroid row, and the inserts of its rows wait for
+  nobody. Tests: `world/asteroid-generation.test.ts` (same seed, same asteroids, in any read
+  order; the target; the spacing rules as a property, with and without the guarantee; every
+  guarantee case; no room), the disk cases of `placement.test.ts`, `levelOneScanRangeUnits`,
+  `depletesAsteroid`, the schema and reference rule tests, `map/config.test.ts`, and
+  `services/asteroid-belt.service.test.ts` (same instant, same rows; a second top-up changes
+  nothing; the repeating row moves; two rows at one instant create the asteroids once, also when
+  two workers run them at the same time; a depleting
+  launch asks for a top-up and a launch that leaves units does not; the guarantee on a full belt
+  and off; station creation; a crowded world is logged; no station lock and no asteroid lock), with the bootstrap
+  tests updated for the new step.
 - **Acceptance:** Tests: same seed gives the same asteroids; the handler is idempotent; spacing
   rules from `map.json` hold. `gameconfig/README.md` updated.
 - **Depends on:** P1-04, P1-02, P5-08. **Lane:** C.

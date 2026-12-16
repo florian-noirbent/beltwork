@@ -39,6 +39,7 @@ import {
 import { ApiError } from '../errors/api-error.js'
 import { mapRules, spawnDistances } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
+import { requestAsteroidBeltTopUp } from './asteroid-belt.service.js'
 import type { MiningDockRigConfig } from './mining-config.service.js'
 import { idempotentSettleDeps } from './station-settlement.js'
 
@@ -122,6 +123,9 @@ function findBuildableBuilding(
  * The startup buildings are part of the station from its creation instant, which is also its
  * `last_simulated_at`, so the first settle burns what they consume from that instant on. That
  * settle also schedules the station's wake event (ADR-0003, section 3); creation schedules none.
+ * While the station scan guarantee of `map.json` is on, creation asks for a belt top-up at its
+ * instant (`requestAsteroidBeltTopUp`, roadmap item `P5-04`), so the worker soon gives the new
+ * station its asteroids within the level 1 scan range.
  *
  * The station's rows are inserted without the station lock: no other transaction can see the
  * station before this one commits. The grant locks the treasury, so concurrent creations queue on
@@ -217,6 +221,14 @@ export async function createStationForPlayer(
       startingCredits: newStation.starting_credits,
       effectiveAt: spawnedAt,
     })
+
+    if (mapConfig.asteroidSpawnRules.stationScanGuarantee !== null) {
+      await requestAsteroidBeltTopUp(tx, {
+        trigger: 'station_created',
+        stationId: insertedStation.id,
+        at: spawnedAt,
+      })
+    }
 
     return insertedStation.id
   })

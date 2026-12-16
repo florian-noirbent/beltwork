@@ -59,3 +59,27 @@ export function testCatalogWithBuilding(
     buildingsById: new Map(buildings.map((building) => [building.id, building])),
   }
 }
+
+/**
+ * The test catalog with the station scan guarantee of `map.json` turned on (roadmap item `P5-04`).
+ *
+ * @param minAsteroids Asteroids that are not depleted that each station keeps within its level 1
+ *   scan range.
+ * @returns A new catalog; `testGameCatalog` is not changed.
+ */
+export function testCatalogWithStationScanGuarantee(minAsteroids: number): GameCatalog {
+  const map = testGameCatalog.config.map
+  return {
+    ...testGameCatalog,
+    config: {
+      ...testGameCatalog.config,
+      map: {
+        ...map,
+        asteroid_spawn_rules: {
+          ...map.asteroid_spawn_rules,
+          station_scan_guarantee: { enabled: true, min_asteroids: minAsteroids },
+        },
+      },
+    },
+  }
+}

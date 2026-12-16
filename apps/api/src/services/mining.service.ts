@@ -1,5 +1,6 @@
 import type { StationSnapshotResponse } from '@beltwork/contracts'
 import {
+  depletesAsteroid,
   isLaunchUnderpowered,
   isMiningOperationActive,
   isStationOverCapacity,
@@ -24,6 +25,7 @@ import {
   loadScannedRemainingUnits,
   saveAsteroidUnitsChange,
 } from '../infra/mining-operations.js'
+import { requestAsteroidBeltTopUp } from './asteroid-belt.service.js'
 import { asteroidYieldMultiplierForTemplate, miningDocksCapacity } from './mining-config.service.js'
 import { readStationSnapshot } from './station.service.js'
 import { idempotentSettleDeps } from './station-settlement.js'
@@ -209,8 +211,10 @@ function recallCommand(operationId: string): MiningCommand {
  * Runs a mining command on the player's station: settles the station at the clock time under its
  * lock, so every phase end due by then is applied first (roadmap item `P5-09`), runs the command
  * in the settle and saves the station with its operations, then writes the units the command moved
- * on the asteroid and the player's scan of it, and reads the snapshot, all in one transaction. A
- * refused command rolls the settle back with it.
+ * on the asteroid and the player's scan of it, asks for a belt top-up at the command's instant
+ * when a launch took the asteroid's last units (`requestAsteroidBeltTopUp`, roadmap item
+ * `P5-04`), and reads the snapshot, all in one transaction. A refused command rolls the settle
+ * back with it.
  *
  * @param services Application services.
  * @param playerId Owner of the station.
@@ -239,13 +243,21 @@ async function runMiningCommand(
       const station = settled.state
       const { operation, asteroidChange } = command.decided()
       if (asteroidChange !== null) {
+        const at = new Date(station.lastSimulatedAt)
         await saveAsteroidUnitsChange(
           tx,
           station.playerId,
           operation.asteroidId,
           asteroidChange,
-          new Date(station.lastSimulatedAt),
+          at,
         )
+        if (depletesAsteroid(asteroidChange)) {
+          await requestAsteroidBeltTopUp(tx, {
+            trigger: 'depletion',
+            asteroidId: operation.asteroidId,
+            at,
+          })
+        }
       }
       return readStationSnapshot(services, tx, settled)
     },

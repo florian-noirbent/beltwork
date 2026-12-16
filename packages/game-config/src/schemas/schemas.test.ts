@@ -909,6 +909,28 @@ describe('mapConfigSchema', () => {
     ])
   })
 
+  it('requires a belt seed, a whole positive top-up interval and the whole station scan guarantee', () => {
+    const file = realFile('map')
+    setAt(file, ['asteroid_spawn_rules', 'seed'], '')
+    setAt(file, ['asteroid_spawn_rules', 'top_up_interval_sec'], 0.5)
+    deleteAt(file, ['asteroid_spawn_rules', 'station_scan_guarantee', 'enabled'])
+    setAt(file, ['asteroid_spawn_rules', 'station_scan_guarantee', 'min_asteroids'], 0)
+    expect(issuesOf(mapConfigSchema, file)).toEqual([
+      'asteroid_spawn_rules.seed: must not be empty',
+      'asteroid_spawn_rules.top_up_interval_sec: Invalid input: expected int, received number',
+      'asteroid_spawn_rules.station_scan_guarantee.enabled: Invalid input: expected boolean, received undefined',
+      'asteroid_spawn_rules.station_scan_guarantee.min_asteroids: Too small: expected number to be >0',
+    ])
+  })
+
+  it('refuses the removed spawn_once key', () => {
+    const file = realFile('map')
+    setAt(file, ['asteroid_spawn_rules', 'spawn_once'], true)
+    expect(issuesOf(mapConfigSchema, file)).toEqual([
+      'asteroid_spawn_rules: Unrecognized key: "spawn_once"',
+    ])
+  })
+
   it('rejects unsupported modes and negative distances', () => {
     const file = realFile('map')
     setAt(file, ['coordinate_system'], 'polar')

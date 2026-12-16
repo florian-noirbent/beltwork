@@ -60,6 +60,54 @@ describe('map placement', () => {
     expect(point).toEqual({ x: 9, y: 9 })
   })
 
+  it('findConstrainedPoint with a disk draws from the square around it and refuses its corners', () => {
+    const random01 = sequenceRandom([
+      0, // x=8, the left edge of the square around the disk at (10,10) of radius 2
+      0, // y=8, a corner of the square, outside the disk
+      0, // x=8
+      0.5, // y=10, on the edge of the disk
+    ])
+
+    const point = findConstrainedPoint({
+      worldBounds: { minX: 0, maxX: 100, minY: 0, maxY: 100 },
+      maxAttempts: 2,
+      rules: [],
+      within: { center: { x: 10, y: 10 }, radius: 2 },
+      random01,
+    })
+
+    expect(point).toEqual({ x: 8, y: 10 })
+  })
+
+  it('findConstrainedPoint with a disk keeps to the world bounds', () => {
+    const point = findConstrainedPoint({
+      worldBounds: { minX: 0, maxX: 100, minY: 0, maxY: 100 },
+      maxAttempts: 1,
+      rules: [],
+      within: { center: { x: 0, y: 0 }, radius: 5 },
+      random01: () => 0,
+    })
+
+    expect(point).toEqual({ x: 0, y: 0 })
+  })
+
+  it('findConstrainedPoint returns null at once for a disk outside the world bounds', () => {
+    let draws = 0
+    const point = findConstrainedPoint({
+      worldBounds: { minX: 0, maxX: 10, minY: 0, maxY: 10 },
+      maxAttempts: 5,
+      rules: [],
+      within: { center: { x: 50, y: 50 }, radius: 5 },
+      random01: () => {
+        draws += 1
+        return 0
+      },
+    })
+
+    expect(point).toBeNull()
+    expect(draws).toBe(0)
+  })
+
   it('findPointWithFallback returns the first point that meets every rule, without fallback', () => {
     const result = findPointWithFallback({
       worldBounds: { minX: 0, maxX: 10, minY: 0, maxY: 10 },
@@ -186,6 +234,36 @@ describe('map placement properties', () => {
               true,
             )
           }
+        },
+      ),
+    )
+  })
+
+  it('findConstrainedPoint with a disk returns only points of the disk inside the bounds', () => {
+    fc.assert(
+      fc.property(
+        worldBoundsArbitrary,
+        pointArbitrary,
+        fc.integer({ min: 0, max: 30 }),
+        random01Arbitrary,
+        (worldBounds, center, radius, random01) => {
+          const point = findConstrainedPoint({
+            worldBounds,
+            maxAttempts: 20,
+            rules: [],
+            within: { center, radius },
+            random01,
+          })
+          if (point === null) {
+            return
+          }
+          expect(point.x).toBeGreaterThanOrEqual(worldBounds.minX)
+          expect(point.x).toBeLessThanOrEqual(worldBounds.maxX)
+          expect(point.y).toBeGreaterThanOrEqual(worldBounds.minY)
+          expect(point.y).toBeLessThanOrEqual(worldBounds.maxY)
+          expect((point.x - center.x) ** 2 + (point.y - center.y) ** 2).toBeLessThanOrEqual(
+            radius ** 2,
+          )
         },
       ),
     )

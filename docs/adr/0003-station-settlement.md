@@ -7,7 +7,7 @@
   work, `P1-07b`; a wake may be due later than the next change, section 3; idempotency keys,
   `P1-10`; D15 closed by ADR-0010, `P5-08`, Consequences; mining joins `simulateStation`,
   `P5-09`, sections 2 and 5 and Consequences; the wake instant as built by `P3-08`, sections 1
-  and 3)
+  and 3); 2026-12-16 (the belt top-up, a world-scoped event, `P5-04`, section 5)
 - **Roadmap decision:** D2 (station locking). It also states the rule from which D15 and D19
   follow. D15 itself is closed by roadmap item `P5-08`, and D19 by `P6-01`.
 - **Supersedes:** none
@@ -396,6 +396,14 @@ command never locks or writes such a key: it reads a key without a lock and inse
 found unused. So the delete waits for no command, and a command that reads a key while the cleanup
 deletes it sees it (and replays it) or finds it gone (and runs the command). No transaction waits
 for the other, and they cannot form a cycle.
+
+**Belt top-up.** The world-scoped event `world.asteroid_belt.top_up.v1` (roadmap item `P5-04`)
+claims its own row, holds no station lock and takes none. It then takes the `asteroidBeltTopUp`
+advisory lock, which only the top-up takes, reads the stations and the asteroids without a lock,
+and inserts new asteroid rows. It locks no asteroid row, so it waits for no mining command, and a
+mining command never waits for it. A mining launch that takes the last units of an asteroid, and
+the creation of a station, insert a new row of that event in their own transaction. The row is
+new, so the insert waits for nobody, and it takes no place in the order.
 
 **Connection rows.** The size of a contract depends on how many players were connected on each of
 the seven days before its week (roadmap decisions D27 and D32). A connection is an authenticated

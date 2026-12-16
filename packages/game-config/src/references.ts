@@ -981,6 +981,37 @@ export const scanRangeGrows: ReferenceRule = {
   },
 }
 
+export const stationScanGuaranteeFits: ReferenceRule = {
+  name: 'station-scan-guarantee-fits',
+  description:
+    'When map.json asteroid_spawn_rules.station_scan_guarantee is enabled, the smallest scan range at level 1 of the buildings that scale scan_rules.scan_range_stat is above spawn_constraints.min_station_to_asteroid_distance, so the disk the guarantee fills leaves room for an asteroid (roadmap item P5-04).',
+  check(config) {
+    if (!config.map.asteroid_spawn_rules.station_scan_guarantee.enabled) {
+      return []
+    }
+    const stat = config.asteroids.scan_rules.scan_range_stat
+    const levelOneRanges = config.buildings.buildings.flatMap((building) => {
+      const scaling = building.level_scaling.find((entry) => entry.stat === stat)
+      return scaling === undefined ? [] : [scaling.base]
+    })
+    // No scanner is reported by stat-references-exist, a range of 0 or less by scan-range-grows.
+    if (levelOneRanges.length === 0 || levelOneRanges.some((range) => !(range > 0))) {
+      return []
+    }
+    const range = Math.min(...levelOneRanges)
+    const keepOut = config.map.spawn_constraints.min_station_to_asteroid_distance
+    return range > keepOut
+      ? []
+      : [
+          {
+            file: FILE.map,
+            path: ['asteroid_spawn_rules', 'station_scan_guarantee', 'enabled'],
+            message: `the level 1 scan range (${String(range)}) is not above min_station_to_asteroid_distance (${String(keepOut)}), so no asteroid can be placed within the range of a station`,
+          },
+        ]
+  },
+}
+
 export const hubCommodityResourcesExist: ReferenceRule = {
   name: 'hub-commodity-resources-exist',
   description: 'Every commodity of a hub in hubs.json names a resource.',
@@ -1347,6 +1378,7 @@ export const REFERENCE_RULES: readonly ReferenceRule[] = [
   tradeDockDefined,
   tradeDockScalesItsStats,
   scanRangeGrows,
+  stationScanGuaranteeFits,
   hubCommodityResourcesExist,
   hubPositionsInsideWorld,
   hubDistanceLeavesRoom,

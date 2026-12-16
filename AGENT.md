@@ -38,7 +38,8 @@ documents that match the code matter as much as features.
   docks level sets how many rigs can be out at once), and recall a rig. The map canvas does not
   draw the scan range yet (`P5-06`); the asteroid panel says why a scan or a launch is disabled. A rig flies out, mines, flies back,
   and its haul is split into resources by the asteroid's composition. Asteroids deplete, and the
-  world bootstrap replaces the depleted ones when it runs.
+  belt replaces them: a world-scoped event tops it up to its target when a launch empties an
+  asteroid and every hour (`P5-04`).
 - **Inventory and journal.** The station keeps an inventory, seeded from the starting kit in
   `gameconfig/new-station.json`. Every amount is a whole number of units (D3,
   [ADR-0004](docs/adr/0004-quantities-and-data-policy.md)). A journal page lists the station's
