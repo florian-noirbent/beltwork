@@ -5,6 +5,7 @@ import type {
   TradeTripsResponse,
   WalletResponse,
 } from '@beltwork/contracts'
+import { hubsResponseSchema } from '@beltwork/contracts'
 import {
   quoteTrip,
   saleCommissionRate,
@@ -529,6 +530,68 @@ describe.runIf(runDbTests)('trade routes', () => {
       })
       const [saleLine] = estimate.lines
       expect(saleLine?.average_unit_price_credits).toBe((saleLine?.total_credits ?? 0) / 150)
+    })
+
+    it('serves in the hub list what a client needs to price the lines as the quote route does', async () => {
+      const world = await startWorld()
+      const other = await joinTrader(world.app, { inventory: { metal_plates: 500 } })
+      // A trade first, so that the stocks are off their targets and every parameter counts.
+      await committed(commit(world, other, [sale('metal_plates', 500), purchase('water', 300)]))
+      const trader = await joinTrader(world.app, { tradeDockLevel: 3 })
+      const lines = [sale('metal_plates', 150), purchase('water', 250)]
+
+      const listed = await world.app.inject({
+        method: 'GET',
+        url: '/v1/hubs',
+        headers: { cookie: trader.cookie },
+      })
+      expectStatus(listed, 200)
+      const market = hubsResponseSchema.parse(listed.json())
+      const hub = market.hubs.find((candidate) => candidate.id === HUB_ID)
+      // The hub state built from the response alone, as the web client builds it.
+      const hubState = new Map(
+        (hub?.commodities ?? []).map((commodity) => [
+          commodity.resource_id,
+          {
+            parameters: {
+              targetStock: commodity.target_stock_units,
+              maxStock: commodity.max_stock_units,
+              basePrice: commodity.base_price_credits,
+              elasticity: commodity.elasticity,
+              spread: commodity.spread,
+              hubBuys: commodity.hub_buys,
+            },
+            stock: commodity.stock_units,
+          },
+        ]),
+      )
+      const priced = quoteTrip(
+        hubState,
+        lines.map((line) => ({
+          resourceId: line.resource_id,
+          side: line.side,
+          quantity: line.quantity,
+        })),
+        market.trade_dock?.commission_rate ?? Number.NaN,
+      )
+      const estimate = await quoted(quote(world, trader, lines))
+
+      expect(priced.ok).toBe(true)
+      expect(
+        (priced.ok ? priced.quote.lines : []).map((line) => [
+          line.resourceId,
+          line.totalCredits,
+          line.commissionCredits,
+        ]),
+      ).toEqual(
+        estimate.lines.map((line) => [
+          line.resource_id,
+          line.total_credits,
+          line.commission_credits,
+        ]),
+      )
+      expect(market.trade_dock?.commission_rate).toBe(estimate.commission_rate)
+      expect(hub?.leg_duration_ms).toBe(estimate.leg_duration_ms)
     })
 
     it('refuses a commit whose limit no longer holds after another player traded, and changes no row', async () => {
