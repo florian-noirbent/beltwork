@@ -37,7 +37,7 @@ const ERROR_MESSAGES: Partial<Record<ApiErrorCode, string>> = {
   no_free_freighter: 'Every freighter is away. Wait for one to come home.',
   cargo_capacity_exceeded: 'A leg carries more than the freighter holds.',
   commodity_not_traded: 'The hub does not trade one of these commodities.',
-  insufficient_inventory: 'Your station does not hold the goods to sell.',
+  insufficient_inventory: 'Your station does not hold the goods of this trip.',
   insufficient_funds: 'Your wallet cannot pay for the purchases.',
   storage_full: 'Your storage cannot hold the goods bought.',
   hub_not_found: 'This hub is no longer open.',
