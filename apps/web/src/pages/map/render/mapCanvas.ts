@@ -188,23 +188,59 @@ export function drawMiningOperationOverlays(
     const endX = operation.status === 'flying_to_destination' ? asteroidScreenX : stationScreenX
     const endY = operation.status === 'flying_to_destination' ? asteroidScreenY : stationScreenY
 
-    context.save()
-    context.setLineDash([6, 6])
-    context.strokeStyle = 'rgba(96, 165, 250, 0.82)'
-    context.lineWidth = 2
-    context.beginPath()
-    context.moveTo(stationScreenX, stationScreenY)
-    context.lineTo(asteroidScreenX, asteroidScreenY)
-    context.stroke()
-    context.restore()
-
-    const dotX = startX + (endX - startX) * progress
-    const dotY = startY + (endY - startY) * progress
-    context.fillStyle = 'rgba(96, 165, 250, 0.95)'
-    context.beginPath()
-    context.arc(dotX, dotY, 4, 0, Math.PI * 2)
-    context.fill()
+    drawCraftOnRoute(
+      context,
+      { x: stationScreenX, y: stationScreenY },
+      { x: asteroidScreenX, y: asteroidScreenY },
+      { x: startX + (endX - startX) * progress, y: startY + (endY - startY) * progress },
+      RIG_COLORS,
+    )
   }
+}
+
+/** The colours of a craft drawn on its route: the dashed route line and the craft's dot. */
+export type CraftColors = {
+  route: string
+  craft: string
+}
+
+/** The colours of a mining rig. */
+const RIG_COLORS: CraftColors = {
+  route: 'rgba(96, 165, 250, 0.82)',
+  craft: 'rgba(96, 165, 250, 0.95)',
+}
+
+/**
+ * Draws a craft away from the station, such as a mining rig or a freighter: the dashed line of its
+ * route and a dot where it is. All points are in screen pixels.
+ *
+ * @param context The 2D context of the map canvas.
+ * @param routeStart One end of the route, the station.
+ * @param routeEnd The other end of the route, the destination.
+ * @param craft Where the craft is.
+ * @param colors The colours of the route and of the craft.
+ */
+export function drawCraftOnRoute(
+  context: CanvasRenderingContext2D,
+  routeStart: { x: number; y: number },
+  routeEnd: { x: number; y: number },
+  craft: { x: number; y: number },
+  colors: CraftColors,
+) {
+  context.save()
+  context.setLineDash([6, 6])
+  context.strokeStyle = colors.route
+  context.lineWidth = 2
+  context.beginPath()
+  context.moveTo(routeStart.x, routeStart.y)
+  context.lineTo(routeEnd.x, routeEnd.y)
+  context.stroke()
+  context.restore()
+
+  context.fillStyle = colors.craft
+  context.beginPath()
+  context.arc(craft.x, craft.y, 4, 0, Math.PI * 2)
+  context.fill()
 }
 
 function resolvePhaseProgress(

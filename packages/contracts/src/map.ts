@@ -8,9 +8,10 @@ import {
   singleQueryValueSchema,
 } from './common.js'
 import { apiErrorSchema, invalidPayloadErrorSchema, unauthorizedErrorSchema } from './errors.js'
+import { hubOperatorSchema } from './hub.js'
 import type { RouteContract } from './route.js'
 
-/** Rectangle that contains every station and asteroid, in map units. */
+/** Rectangle that contains every station, hub and asteroid, in map units. */
 export const worldBoundsSchema = z.strictObject({
   min_x: z.number(),
   max_x: z.number(),
@@ -55,7 +56,7 @@ export type MapBoundingBox = z.output<typeof mapBoundingBoxSchema>
 
 /**
  * `GET /v1/map` query string. `bbox` (`mapBoundingBoxSchema`) is optional and may be given at most
- * once. With it, the map holds only the stations and asteroids inside the box; without it, the
+ * once. With it, the map holds only the stations, hubs and asteroids inside the box; without it, the
  * whole world.
  */
 export const mapQuerySchema = z.object({
@@ -73,6 +74,20 @@ export const mapStationSchema = z.strictObject({
 })
 
 export type MapStation = z.infer<typeof mapStationSchema>
+
+/**
+ * A trading hub on the map (decision D10): its id, name, operator and position, from
+ * `gameconfig/hubs.json`. Its stocks and prices are not on the map: `GET /v1/hubs` serves them.
+ */
+export const mapHubSchema = z.strictObject({
+  id: z.string(),
+  name: z.string(),
+  operator: hubOperatorSchema,
+  x: coordinateSchema,
+  y: coordinateSchema,
+})
+
+export type MapHub = z.infer<typeof mapHubSchema>
 
 /**
  * An asteroid the player has never scanned: position only. `in_scan_range` (on both variants) is
@@ -128,15 +143,17 @@ export const mapScanAreaSchema = z.strictObject({
 export type MapScanArea = z.infer<typeof mapScanAreaSchema>
 
 /**
- * `GET /v1/map` body. `world_bounds` is always the whole world. `stations` and `asteroids` hold
- * every station and every asteroid that the map shows (not depleted, or depleted while a rig still
- * works it), or only those inside the `bbox` of the query when it is given. `scan_area` is the
+ * `GET /v1/map` body. `world_bounds` is always the whole world. `stations`, `hubs` and `asteroids`
+ * hold every station, every configured hub (in the order of `gameconfig/hubs.json`) and every
+ * asteroid that the map shows (not depleted, or depleted while a rig still works it), or only those
+ * inside the `bbox` of the query when it is given. `scan_area` is the
  * reader's scan area, which the `bbox` does not cut, or `null` when the reader has no station or
  * no built scanner, in which case no asteroid is `in_scan_range`.
  */
 export const mapSnapshotResponseSchema = z.strictObject({
   world_bounds: worldBoundsSchema,
   stations: z.array(mapStationSchema),
+  hubs: z.array(mapHubSchema),
   asteroids: z.array(mapAsteroidSchema),
   scan_area: mapScanAreaSchema.nullable(),
 })
@@ -164,7 +181,7 @@ export const mapRoutes = {
   getMap: {
     method: 'GET',
     path: '/v1/map',
-    summary: 'Return world bounds, stations and asteroids for the map view.',
+    summary: 'Return world bounds, stations, hubs and asteroids for the map view.',
     query: mapQuerySchema,
     responses: {
       200: mapSnapshotResponseSchema,

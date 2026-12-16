@@ -819,6 +819,11 @@ section 3.2).
 - `game_assets[]` / `page_assets[]`: `id`, `output_path` (repository-relative `.png`), `size`
   (`<width>x<height>`), `output_background`, `master_prompt`, `asset_visual_description`. Used by:
   `scripts/generate-assets.mjs` only. The game does not read these files.
+- `game_assets.json` holds the unscanned asteroid (`ast_default`), the station (`default_station`)
+  and one hub icon per operator (`hub_mars`, `hub_moon`, under `apps/web/public/assets/icons/hubs`,
+  roadmap `P7-09`). The web client builds the path of a hub's icon from its operator
+  (`getHubIconPath` in `apps/web/src/features/station/iconPaths.ts`), so a new operator needs an
+  entry here.
 
 ## Power, heat, water and storage
 
@@ -1285,7 +1290,10 @@ An icon whose PNG is missing does not break the web client: the station canvas d
 in its place, and an `<img>` of the build list falls back to the family's fallback icon
 (`iconFallbackPaths` in `apps/web/src/features/station/iconPaths.ts`). This is the case of
 `bld_trade_dock` (roadmap `P6-07`): its entry is in `buildings.json`, its PNG is not generated yet,
-and the dry run above lists it as the one file to generate.
+and the dry run above lists it as the one file to generate. It is also the case of the hub icons
+`hub_mars` and `hub_moon` of `game_assets.json` (roadmap `P7-09`): until they are generated, the
+map draws each hub as a disk in its operator's colour, and `npm run assets:generate:game:dry-run`
+lists them.
 
 Generate all icon PNGs (31 files) with ComfyUI:
 

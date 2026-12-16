@@ -1,15 +1,19 @@
-import type { MapElement } from '../../../types/app'
+import type { MarketFeed } from '../../../features/market/useMarketFeed'
+import type { MapElement, MapPanelContext } from '../../../types/app'
 import { withMapEntityRenderer } from './entityRenderers'
 
 type AbstractPanelProps = {
   selectedElement: MapElement | null
   onClose: () => void
+  /** The market feed of the map page, for the panel of a hub. */
+  market: MarketFeed
 }
 
-export function AbstractPanel({ selectedElement, onClose }: AbstractPanelProps) {
+export function AbstractPanel({ selectedElement, onClose, market }: AbstractPanelProps) {
   const isOpen = selectedElement !== null
-  const context = {
+  const context: MapPanelContext = {
     onClose,
+    market,
   }
 
   return (

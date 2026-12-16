@@ -11,6 +11,7 @@ import type {
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { placeBuilding } from '../test/stationFixtures.js'
+import { testGameCatalog } from '../test/testGameConfig.js'
 
 describe('map routes', () => {
   it('requires authentication for map snapshot', async () => {
@@ -183,6 +184,64 @@ describe('map routes', () => {
   )
 
   it.runIf(process.env.RUN_DB_TESTS === '1')(
+    'contains every configured hub with its name, operator and position',
+    async () => {
+      await clearTestDatabase()
+
+      const app = buildTestServer({
+        checkReadiness: async () => {},
+      })
+
+      const startNowResponse = await app.inject({
+        method: 'POST',
+        url: '/v1/session/start-now',
+      })
+      const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/v1/map',
+        headers: { cookie: cookiePair },
+      })
+
+      expect(response.statusCode).toBe(200)
+      const configuredHubs = testGameCatalog.config.hubs.hubs
+      expect(configuredHubs.length).toBeGreaterThan(0)
+      expect(response.json<MapSnapshotResponse>().hubs).toEqual(
+        configuredHubs.map(({ id, name, operator, x, y }) => ({ id, name, operator, x, y })),
+      )
+    },
+  )
+
+  it.runIf(process.env.RUN_DB_TESTS === '1')(
+    'returns only the hubs inside the bounding box, bounds included',
+    async () => {
+      await clearTestDatabase()
+
+      const app = buildTestServer({
+        checkReadiness: async () => {},
+      })
+
+      const startNowResponse = await app.inject({
+        method: 'POST',
+        url: '/v1/session/start-now',
+      })
+      const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
+      const [firstHub] = testGameCatalog.config.hubs.hubs
+
+      // A box of one point, on the first hub.
+      const response = await app.inject({
+        method: 'GET',
+        url: `/v1/map?bbox=${firstHub.x},${firstHub.y},${firstHub.x},${firstHub.y}`,
+        headers: { cookie: cookiePair },
+      })
+
+      expect(response.statusCode).toBe(200)
+      expect(response.json<MapSnapshotResponse>().hubs.map((hub) => hub.id)).toEqual([firstHub.id])
+    },
+  )
+
+  it.runIf(process.env.RUN_DB_TESTS === '1')(
     'returns only the stations and asteroids inside the bounding box',
     async () => {
       await clearTestDatabase()
@@ -236,6 +295,8 @@ describe('map routes', () => {
         ]),
       )
       expect(body.asteroids).toHaveLength(2)
+      // Every hub lies inside the world bounds (a config rule), so none is in this box.
+      expect(body.hubs).toEqual([])
       expect(body.world_bounds).toEqual({ min_x: 0, max_x: 10000, min_y: 0, max_y: 10000 })
     },
   )

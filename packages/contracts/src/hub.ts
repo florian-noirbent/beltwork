@@ -29,6 +29,8 @@ export const HUB_OPERATOR_VALUES = ['mars', 'moon'] as const
 
 export const hubOperatorSchema = z.enum(HUB_OPERATOR_VALUES)
 
+export type HubOperator = z.infer<typeof hubOperatorSchema>
+
 /** A price in credits per unit: a finite number of at least zero, not rounded. */
 const unitPriceSchema = z.number().nonnegative()
 

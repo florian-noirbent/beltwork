@@ -183,6 +183,13 @@ export function toMapSnapshot(payload: MapSnapshotResponse): MapSnapshot {
       x: station.x,
       y: station.y,
     })),
+    hubs: payload.hubs.map((hub) => ({
+      id: hub.id,
+      name: hub.name,
+      operator: hub.operator,
+      x: hub.x,
+      y: hub.y,
+    })),
     asteroids: payload.asteroids.map(toMapAsteroid),
     scanArea:
       payload.scan_area === null

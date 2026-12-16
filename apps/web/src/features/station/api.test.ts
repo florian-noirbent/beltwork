@@ -7,6 +7,7 @@ import {
   buildBuildingNextLevel,
   buildFactoryJob,
   buildInventoryItem,
+  buildMapHub,
   buildMapSnapshotResponse,
   buildMapStation,
   buildScannedAsteroid,
@@ -197,13 +198,23 @@ describe('station api', () => {
     })
   })
 
-  it('maps scanned and unscanned asteroids of the map body', async () => {
+  it('maps the stations, the hubs and the scanned and unscanned asteroids of the map body', async () => {
     vi.spyOn(window, 'fetch').mockResolvedValue(
       routeResponse(
         apiRoutes.map.getMap,
         200,
         buildMapSnapshotResponse({
           stations: [buildMapStation()],
+          hubs: [
+            buildMapHub(),
+            buildMapHub({
+              id: 'tranquility_relay',
+              name: 'Tranquility Relay',
+              operator: 'moon',
+              x: 1600,
+              y: 8200,
+            }),
+          ],
           asteroids: [
             buildUnscannedAsteroid({ id: fixtureId(402), in_scan_range: false }),
             buildScannedAsteroid(),
@@ -215,6 +226,10 @@ describe('station api', () => {
     await expect(fetchMapSnapshot()).resolves.toEqual({
       worldBounds: { minX: 0, maxX: 10000, minY: 0, maxY: 10000 },
       stations: [{ id: fixtureId(101), name: 'Calm Prospector 0421', x: 140, y: -25 }],
+      hubs: [
+        { id: 'ares_depot', name: 'Ares Freight Depot', operator: 'mars', x: 1500, y: 0 },
+        { id: 'tranquility_relay', name: 'Tranquility Relay', operator: 'moon', x: 1600, y: 8200 },
+      ],
       asteroids: [
         { id: fixtureId(402), x: 300, y: 200, isScanned: false, inScanRange: false },
         {

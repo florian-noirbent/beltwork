@@ -616,15 +616,15 @@ Contracts: `apiRoutes.map` (`packages/contracts/src/map.ts`). Both routes return
 
 | Method | Path                     | Contract       | Purpose                                                                                                         | Input schemas                 | 200 body                     | Errors                                                                                                       |
 | ------ | ------------------------ | -------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `GET`  | `/v1/map`                | `getMap`       | World bounds, stations and asteroids for the map view.                                                          | query `mapQuerySchema`        | `mapSnapshotResponseSchema`  | `400 invalid_payload`                                                                                        |
+| `GET`  | `/v1/map`                | `getMap`       | World bounds, stations, hubs and asteroids for the map view.                                                    | query `mapQuerySchema`        | `mapSnapshotResponseSchema`  | `400 invalid_payload`                                                                                        |
 | `POST` | `/v1/asteroids/:id/scan` | `scanAsteroid` | Store or refresh the player's scan snapshot of an asteroid that the map lists, within the station's scan range. | params `asteroidParamsSchema` | `asteroidScanResponseSchema` | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found`, `409 scanner_required \| out_of_range` |
 
 ### Map Query
 
 `mapQuerySchema` has one optional parameter, `bbox` (`mapBoundingBoxSchema`): four integer map
 coordinates separated by commas, in the order `min_x,min_y,max_x,max_y`, such as
-`GET /v1/map?bbox=0,0,2500,2500`. With it, `stations` and `asteroids` hold only the entries whose
-position lies inside the box, bounds included. Without it, they hold the whole world.
+`GET /v1/map?bbox=0,0,2500,2500`. With it, `stations`, `hubs` and `asteroids` hold only the
+entries whose position lies inside the box, bounds included. Without it, they hold the whole world.
 `world_bounds` is always the whole world. The route answers `400 invalid_payload` when `bbox` does
 not have four values, when a value is not a 32-bit signed integer (the range of the `x` and `y`
 columns), when a minimum is above its maximum, or when the parameter is given more than once. The
@@ -640,6 +640,11 @@ last operation completes. `POST /v1/asteroids/:id/scan` follows the same rule (`
 `remaining_units` 0, and answers `404 asteroid_not_found` for a depleted asteroid that the map no
 longer lists.
 
+`hubs` holds the trading hubs of `gameconfig/hubs.json` (decision D10), in the order of the file,
+each with its `id`, `name`, `operator` (`mars` or `moon`) and position. They are fixed map entities
+of the config, so the map reads them without a query. Their stocks, prices, distance and trip time
+are not on the map: `GET /v1/hubs` serves them (section 1.9), and the web map reads both.
+
 `scan_area` is where the reader's station can scan (decision D18): the disk of radius
 `range_units` around the station, edge included. The radius is the `scan_range_units` stat of the
 station's built Scanner and Survey at its level (`scan_rules.scan_range_stat` of
@@ -652,9 +657,9 @@ wake event). The scan settles first, so it is never refused for that lag.
 
 The route reads the map with one query for the stations, joined to their owners' names, one query
 for the asteroids, joined to the reader's own scans, and one query for the reader's station and
-its scanner buildings (`getMapSnapshot` in `apps/api/src/services/map.service.ts`). The number of
-queries does not grow with the number of stations, players or asteroids, and the route takes no
-lock.
+its scanner buildings, and takes the hubs from the game config (`getMapSnapshot` in
+`apps/api/src/services/map.service.ts`). The number of queries does not grow with the number of
+stations, players, hubs or asteroids, and the route takes no lock.
 
 ### Asteroid Scan
 
@@ -670,7 +675,7 @@ the scan, not the range.
 
 ### Map Snapshot Response Shape
 
-`mapSnapshotResponseSchema`. An asteroid is either `unscannedMapAsteroidSchema` (position and
+`mapSnapshotResponseSchema`. A hub is `mapHubSchema`. An asteroid is either `unscannedMapAsteroidSchema` (position and
 `in_scan_range` only) or `scannedMapAsteroidSchema`, told apart by `is_scanned`. A scanned asteroid adds `template_id`,
 `scanned_remaining_units`, `scanned_at`, and `name`, `yield_multiplier` and `composition` from the
 asteroid template (left out when the template is no longer in the config).
