@@ -168,7 +168,10 @@ type HistoryRow = {
  *   the seed plus the units sold minus the units bought;
  * - the rows of a commodity are in time order in commit order;
  * - the sale and purchase lines of the trips to each hub are exactly its trade rows: as many, the
- *   same units and the same credits, per commodity and side.
+ *   same units and the same credits, per commodity and side;
+ * - each hub's account paid, in `hub_sale` entries, the credits of the sale lines of the trips to
+ *   it, and received their commissions and the credits of their purchase lines, so the ledger
+ *   moved what the trades were priced at.
  *
  * @returns The violations.
  */
@@ -279,6 +282,30 @@ export async function hubViolations(): Promise<string[]> {
   if (JSON.stringify(lines.rows) !== JSON.stringify(trades.rows)) {
     violations.push(
       `the trip lines to the hubs (${JSON.stringify(lines.rows)}) are not the hub trades (${JSON.stringify(trades.rows)})`,
+    )
+  }
+
+  type HubCredits = { hub_id: string; sales: string; commissions: string; purchases: string }
+  const posted = await pool.query<HubCredits>(
+    `select a.hub_id,
+            coalesce(-sum(e.amount) filter (where e.kind = 'hub_sale'), 0)::text as sales,
+            coalesce(sum(e.amount) filter (where e.kind = 'commission'), 0)::text as commissions,
+            coalesce(sum(e.amount) filter (where e.kind = 'hub_purchase'), 0)::text as purchases
+     from accounts a left join ledger_entries e on e.account_id = a.id
+     where a.kind = 'hub' group by a.hub_id order by a.hub_id`,
+  )
+  const traded = await pool.query<HubCredits>(
+    `select h.id as hub_id,
+            coalesce(sum(l.total_credits) filter (where l.side = 'sale'), 0)::text as sales,
+            coalesce(sum(l.commission_credits), 0)::text as commissions,
+            coalesce(sum(l.total_credits) filter (where l.side = 'purchase'), 0)::text as purchases
+     from hubs h left join trade_trips t on t.hub_id = h.id
+     left join trade_trip_lines l on l.trip_id = t.id
+     group by h.id order by h.id`,
+  )
+  if (JSON.stringify(posted.rows) !== JSON.stringify(traded.rows)) {
+    violations.push(
+      `the entries of the hub accounts (${JSON.stringify(posted.rows)}) are not the credits of the trip lines to the hubs (${JSON.stringify(traded.rows)})`,
     )
   }
   return violations
@@ -555,7 +582,11 @@ async function readWeeks(): Promise<(ContractWeek & { id: string; path: CyclerPa
  *   lines, never both;
  * - a delivery trip left inside its week and meets the cycler before `closes_at`, at the meeting
  *   point it stores, which is the cycler's position at `arrive_at` (`cyclerPosition`), and a
- *   freighter that left the station at the commit time covers the distance to it by `arrive_at`.
+ *   freighter that left the station at the commit time covers the distance to it by `arrive_at`;
+ * - every transit balance is what the player's trips on their outbound leg hold: for a trip to a
+ *   hub its sale proceeds less their commissions and its purchases, if that is above zero, and
+ *   for a delivery trip its rewards. A trip releases them when its arrival is settled, so a
+ *   player with no trip on its way out has nothing in transit.
  *
  * @param freighterSpeedUnitsPerMin The freighter's speed of the config.
  * @returns The violations.
@@ -610,6 +641,26 @@ export async function tripViolations(freighterSpeedUnitsPerMin: number): Promise
     if (distance > speedPerMs * (arriveAt - launchedAt) + 1e-6) {
       violations.push(`delivery trip ${trip.id} cannot reach its meeting point by arrive_at`)
     }
+  }
+
+  const transit = await pool.query<{ id: string; balance: string; held: string }>(
+    `select a.id, a.balance::text, coalesce(sum(o.held), 0)::text as held
+     from accounts a
+     left join stations s on s.player_id = a.player_id
+     left join (
+       select t.station_id,
+              greatest(0, sum(case l.side when 'purchase' then -l.total_credits
+                                          else l.total_credits - l.commission_credits end)) as held
+       from trade_trips t join trade_trip_lines l on l.trip_id = t.id
+       where t.phase = 'outbound' group by t.id
+     ) o on o.station_id = s.id
+     where a.kind = 'transit'
+     group by a.id, a.balance having a.balance <> coalesce(sum(o.held), 0)`,
+  )
+  for (const row of transit.rows) {
+    violations.push(
+      `transit account ${row.id} holds ${row.balance} credits, its trips on their way out ${row.held}`,
+    )
   }
   return violations
 }

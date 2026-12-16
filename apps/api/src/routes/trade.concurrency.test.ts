@@ -417,6 +417,9 @@ describe.runIf(runDbTests)('trade and delivery concurrency', () => {
         if (failure !== undefined) {
           throw failure.reason
         }
+        // The invariants hold between any two rounds, with freighters on their way and credits
+        // in transit, and not only once everything is home.
+        await expectInvariants(firstWeek.terms, unitsBefore)
         world.clock.advance(draw.int(20, 50) * MINUTE_MS)
       }
 
