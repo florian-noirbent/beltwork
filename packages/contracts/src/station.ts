@@ -107,7 +107,8 @@ export type UnmetPrerequisite = z.infer<typeof unmetPrerequisiteSchema>
  * What reaching one level of a building takes, shared by a buildable entry (level 1) and the next
  * level of a placed building:
  *
- * - `cost`: the resources it takes, in the order of `base_build_cost`. Never credits.
+ * - `cost`: the resources it takes, in the order of `base_build_cost`, then the resources that only
+ *   the building's `level_extra_costs` add at that level, in config order. Never credits.
  * - `duration_sec`: whole seconds from the order to the level.
  * - `unmet_prerequisites`: the prerequisites the station does not meet for it, in config order.
  *   The order is refused with `prerequisite_not_met` while the list is not empty.

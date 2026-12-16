@@ -1,6 +1,10 @@
 import { GAME_CONFIG_FILES, type GameConfig } from './files.js'
 import type { GameConfigIssue } from './issues.js'
-import { parseBuildingRequirement, type LevelScaling } from './schemas/buildings.js'
+import {
+  parseBuildingRequirement,
+  type BuildingDefinition,
+  type LevelScaling,
+} from './schemas/buildings.js'
 import {
   cyclerPathExtremes,
   minUnitsInTargetBand,
@@ -200,17 +204,37 @@ export const asteroidCompositionResourcesExist: ReferenceRule = {
   },
 }
 
+/**
+ * Every resource map that a level of a building can cost, with its issue path: the
+ * `base_build_cost` of level 1, which `upgrade_curve` scales for every level, and the `cost` of
+ * each `level_extra_costs` entry, which the levels from its `from_level` add (roadmap item
+ * `P3-09`).
+ *
+ * @param building A building of `buildings.json`.
+ * @param index Its index in `buildings`.
+ * @returns The maps in config order.
+ */
+function buildingCostMaps(
+  building: BuildingDefinition,
+  index: number,
+): { path: PropertyKey[]; cost: Readonly<Record<string, number>> }[] {
+  return [
+    { path: ['buildings', index, 'base_build_cost'], cost: building.base_build_cost },
+    ...(building.level_extra_costs ?? []).map((extraCost, extraIndex) => ({
+      path: ['buildings', index, 'level_extra_costs', extraIndex, 'cost'],
+      cost: extraCost.cost,
+    })),
+  ]
+}
+
 export const buildingResourcesExist: ReferenceRule = {
   name: 'building-resources-exist',
-  description: 'Every resource in a building build cost or upkeep is defined.',
+  description: 'Every resource in a building build cost, extra level cost or upkeep is defined.',
   check(config) {
     const resources = resourceIds(config)
     return config.buildings.buildings.flatMap((building, index) => [
-      ...checkResourceKeys(
-        resources,
-        FILE.buildings,
-        ['buildings', index, 'base_build_cost'],
-        building.base_build_cost,
+      ...buildingCostMaps(building, index).flatMap(({ path, cost }) =>
+        checkResourceKeys(resources, FILE.buildings, path, cost),
       ),
       ...checkResourceKeys(
         resources,
@@ -755,18 +779,12 @@ export const buildingCostsHoldNoCredits: ReferenceRule = {
         ? [{ file: FILE.resources, path: ['resources', index, 'id'], message }]
         : [],
     )
-    // Every level costs the resources of level 1 (upgrade_curve scales the amounts only), so the
-    // base cost is the only place a level cost can name credits.
+    // A level costs the resources of level 1 (upgrade_curve scales the amounts only) and those of
+    // the extra costs it has reached, so these are the only places a level cost can name credits.
     const costIssues = config.buildings.buildings.flatMap((building, index) =>
-      Object.hasOwn(building.base_build_cost, CREDITS_ID)
-        ? [
-            {
-              file: FILE.buildings,
-              path: ['buildings', index, 'base_build_cost', CREDITS_ID],
-              message,
-            },
-          ]
-        : [],
+      buildingCostMaps(building, index)
+        .filter(({ cost }) => Object.hasOwn(cost, CREDITS_ID))
+        .map(({ path }) => ({ file: FILE.buildings, path: [...path, CREDITS_ID], message })),
     )
     return [...resourceIssues, ...costIssues]
   },

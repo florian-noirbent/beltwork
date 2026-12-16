@@ -354,6 +354,51 @@ describe('buildingsConfigSchema', () => {
     ])
   })
 
+  it('accepts a building without level_extra_costs and one with an extra cost from level 2', () => {
+    const file = realFile('buildings')
+    deleteAt(file, ['buildings', 0, 'level_extra_costs'])
+    setAt(
+      file,
+      ['buildings', 1, 'level_extra_costs'],
+      [{ from_level: 2, cost: { station_parts: 1 }, cost_multiplier_per_level: 1 }],
+    )
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([])
+  })
+
+  it('refuses an extra cost from level 1, empty, fractional, shrinking or with an unknown key', () => {
+    const file = realFile('buildings')
+    setAt(
+      file,
+      ['buildings', 0, 'level_extra_costs'],
+      [
+        { from_level: 1, cost: { station_parts: 1 }, cost_multiplier_per_level: 1 },
+        { from_level: 3, cost: {}, cost_multiplier_per_level: 1 },
+        { from_level: 3, cost: { station_parts: 1.5 }, cost_multiplier_per_level: 0.9 },
+        { from_level: 3, cost: { station_parts: 1 }, cost_multiplier_per_level: 1, extra: 1 },
+      ],
+    )
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([
+      'buildings[0].level_extra_costs[0].from_level: Too small: expected number to be >=2',
+      'buildings[0].level_extra_costs[1].cost: must name at least one resource',
+      'buildings[0].level_extra_costs[2].cost.station_parts: Invalid input: expected int, received number',
+      'buildings[0].level_extra_costs[2].cost_multiplier_per_level: Too small: expected number to be >=1',
+      'buildings[0].level_extra_costs[3]: Unrecognized key: "extra"',
+    ])
+  })
+
+  it('refuses an extra cost whose from_level is above the max_level of its building', () => {
+    const file = realFile('buildings')
+    expect(getAt(file, ['buildings', 0, 'max_level'])).toBe(10)
+    setAt(
+      file,
+      ['buildings', 0, 'level_extra_costs'],
+      [{ from_level: 11, cost: { station_parts: 1 }, cost_multiplier_per_level: 1 }],
+    )
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([
+      'buildings[0].level_extra_costs[0].from_level: 11 is above max_level 10, so no level would pay this cost',
+    ])
+  })
+
   it('rejects an invalid rig', () => {
     const file = realFile('buildings')
     expect(getAt(file, ['buildings', 6, 'id'])).toBe('mining_docks')

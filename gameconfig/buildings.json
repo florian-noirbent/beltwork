@@ -32,6 +32,15 @@
         "cost_multiplier_per_level": 1.6,
         "time_multiplier_per_level": 1.45
       },
+      "level_extra_costs": [
+        {
+          "from_level": 5,
+          "cost": {
+            "station_parts": 2
+          },
+          "cost_multiplier_per_level": 1.5
+        }
+      ],
       "power_rules": {
         "idle_kw": 0
       },
@@ -74,6 +83,15 @@
         "cost_multiplier_per_level": 1.55,
         "time_multiplier_per_level": 1.4
       },
+      "level_extra_costs": [
+        {
+          "from_level": 6,
+          "cost": {
+            "station_parts": 2
+          },
+          "cost_multiplier_per_level": 1.5
+        }
+      ],
       "power_rules": {
         "idle_kw": 2
       },
@@ -109,6 +127,15 @@
         "cost_multiplier_per_level": 1.5,
         "time_multiplier_per_level": 1.35
       },
+      "level_extra_costs": [
+        {
+          "from_level": 5,
+          "cost": {
+            "station_parts": 2
+          },
+          "cost_multiplier_per_level": 1.5
+        }
+      ],
       "power_rules": {
         "idle_kw": 6
       },
@@ -148,6 +175,15 @@
         "cost_multiplier_per_level": 1.52,
         "time_multiplier_per_level": 1.35
       },
+      "level_extra_costs": [
+        {
+          "from_level": 5,
+          "cost": {
+            "station_parts": 2
+          },
+          "cost_multiplier_per_level": 1.5
+        }
+      ],
       "power_rules": {
         "idle_kw": 4
       },
@@ -184,6 +220,15 @@
         "cost_multiplier_per_level": 1.58,
         "time_multiplier_per_level": 1.42
       },
+      "level_extra_costs": [
+        {
+          "from_level": 5,
+          "cost": {
+            "station_parts": 2
+          },
+          "cost_multiplier_per_level": 1.5
+        }
+      ],
       "power_rules": {
         "idle_kw": 5,
         "active_kw_scale_per_level": 1.12
@@ -226,6 +271,15 @@
         "cost_multiplier_per_level": 1.62,
         "time_multiplier_per_level": 1.46
       },
+      "level_extra_costs": [
+        {
+          "from_level": 5,
+          "cost": {
+            "station_parts": 2
+          },
+          "cost_multiplier_per_level": 1.5
+        }
+      ],
       "power_rules": {
         "idle_kw": 6,
         "active_kw_scale_per_level": 1.12
@@ -263,6 +317,15 @@
         "cost_multiplier_per_level": 1.6,
         "time_multiplier_per_level": 1.43
       },
+      "level_extra_costs": [
+        {
+          "from_level": 5,
+          "cost": {
+            "station_parts": 2
+          },
+          "cost_multiplier_per_level": 1.5
+        }
+      ],
       "power_rules": {
         "idle_kw": 4,
         "active_kw": 18,
@@ -314,6 +377,15 @@
         "cost_multiplier_per_level": 1.5,
         "time_multiplier_per_level": 1.34
       },
+      "level_extra_costs": [
+        {
+          "from_level": 5,
+          "cost": {
+            "station_parts": 2
+          },
+          "cost_multiplier_per_level": 1.5
+        }
+      ],
       "power_rules": {
         "idle_kw": 3
       },
@@ -349,6 +421,15 @@
         "cost_multiplier_per_level": 1.6,
         "time_multiplier_per_level": 1.45
       },
+      "level_extra_costs": [
+        {
+          "from_level": 5,
+          "cost": {
+            "station_parts": 2
+          },
+          "cost_multiplier_per_level": 1.5
+        }
+      ],
       "power_rules": {
         "idle_kw": 3
       },

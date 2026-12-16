@@ -177,6 +177,23 @@ describe(buildingResourcesExist.name, () => {
       `buildings.json at buildings[1].base_build_cost.steel: unknown resource "steel" (not defined in resources.json; known: ${KNOWN_RESOURCES})`,
     ])
   })
+
+  it('reports unknown resources in extra level costs', () => {
+    expect(
+      issuesAfter(buildingResourcesExist, (config) =>
+        setAt(
+          config,
+          ['buildings', 'buildings', 2, 'level_extra_costs'],
+          [
+            { from_level: 3, cost: { station_parts: 1 }, cost_multiplier_per_level: 1 },
+            { from_level: 4, cost: { hull_plates: 2 }, cost_multiplier_per_level: 1 },
+          ],
+        ),
+      ),
+    ).toEqual([
+      `buildings.json at buildings[2].level_extra_costs[1].cost.hull_plates: unknown resource "hull_plates" (not defined in resources.json; known: ${KNOWN_RESOURCES})`,
+    ])
+  })
 })
 
 describe(buildingPrerequisitesExist.name, () => {
@@ -562,6 +579,26 @@ describe(buildingCostsHoldNoCredits.name, () => {
       ),
     ).toEqual([
       'buildings.json at buildings[8].base_build_cost.credits: credits are for trading only and never a building cost (decision D8, ADR-0008)',
+    ])
+  })
+
+  it('reports an extra level cost that names credits', () => {
+    expect(
+      issuesAfter(buildingCostsHoldNoCredits, (config) =>
+        setAt(
+          config,
+          ['buildings', 'buildings', tradeDockIndex(config), 'level_extra_costs'],
+          [
+            {
+              from_level: 4,
+              cost: { station_parts: 1, credits: 500 },
+              cost_multiplier_per_level: 1,
+            },
+          ],
+        ),
+      ),
+    ).toEqual([
+      'buildings.json at buildings[8].level_extra_costs[0].cost.credits: credits are for trading only and never a building cost (decision D8, ADR-0008)',
     ])
   })
 
