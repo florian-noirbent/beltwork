@@ -842,9 +842,15 @@ unprivileged user on port 8080 (`apps/web/nginx.conf`, published on 5173):
 - Configuration: Vite compiles `VITE_API_URL` and `VITE_GOOGLE_CLIENT_ID` into the bundle, so they
   are build arguments of the image (Compose passes them from the shell or the root `.env`), not
   run-time variables. Changing the API URL means rebuilding the web image.
-- Not done yet: nginx sends no security headers (`Content-Security-Policy`, `X-Frame-Options`,
-  `Referrer-Policy` and the like). They are deferred to roadmap item P8-06, with the deployment
-  they protect.
+- Security headers (`apps/web/security-headers.conf`, which every location of `nginx.conf`
+  includes, because an `add_header` in a location replaces those of the server block):
+  `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: strict-origin-when-cross-origin`, a `Permissions-Policy` that turns off the
+  camera, microphone, geolocation and payment, and a `Content-Security-Policy` limited to
+  `frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'`. It does not
+  restrict scripts, styles or connections yet: the app loads Google Identity Services and calls
+  the API on the origin of `VITE_API_URL`, a build argument, so that policy is left to the
+  deployment (roadmap item P8-07, [`docs/security.md`](security.md)).
 
 ### 4.10 Time and Deferred Events
 
