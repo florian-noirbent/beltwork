@@ -7,7 +7,8 @@
   work, `P1-07b`; a wake may be due later than the next change, section 3; idempotency keys,
   `P1-10`; D15 closed by ADR-0010, `P5-08`, Consequences; mining joins `simulateStation`,
   `P5-09`, sections 2 and 5 and Consequences; the wake instant as built by `P3-08`, sections 1
-  and 3); 2026-12-16 (the belt top-up, a world-scoped event, `P5-04`, section 5)
+  and 3); 2026-12-16 (the belt top-up, a world-scoped event, `P5-04`, section 5; the constraint
+  entries of `P4-07`, section 3)
 - **Roadmap decision:** D2 (station locking). It also states the rule from which D15 and D19
   follow. D15 itself is closed by roadmap item `P5-08`, and D19 by `P6-01`.
 - **Supersedes:** none
@@ -221,6 +222,15 @@ nothing else settles, is woken about every twelve hours. The reads of one window
 wake, so they do not move the row. The rule
 reads the instants of the terms that are not quiet before it simulates ahead, so the quiet changes
 must never move them; the upgrade, mining and trade trip instants are fixed when they start.
+
+Amended on 2026-12-16, as roadmap item `P4-07` built it: the constraint conditions write journal
+entries, so the rule above makes their instants wake instants without a change of its own. The
+instant a burned resource runs dry writes a supply warning, so the wake is due at it. A job that
+becomes blocked is a wake instant only when it writes an entry, which it no longer does when it
+blocks again within 30 minutes of its last wait. The instant a condition record closes, 30 minutes
+after the condition last cleared, writes the `info` entry that summarises it, so the wake is due at
+it, and `nextChangeAt` reports it too. The term of the conditions is quiet, so a condition that
+changes without writing an entry wakes no one.
 
 A new feature does not add an event type. It adds a rule to `simulateStation` and a term to
 `nextChangeAt`.

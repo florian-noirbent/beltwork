@@ -1850,7 +1850,9 @@ arrival` and `Trade return`, the page's labels, instead of `Trade`. The domain k
   enough inputs and for factories of the same level, where the refinery is the faster one.
   Nothing summarises the waits yet: that needs a rule for what one line stands for, which is the
   summary of an oscillating condition that `P4-07` builds, so `P4-07` now names this case. No
-  player meets it before then, since the web client has no factory panel until `P3-06`. The
+  player meets it before then, since the web client has no factory panel until `P3-06`. `P4-07`
+  built it: the waits of one job continue one condition record and write one summary entry once
+  they stop, and the test of 386 entries became the test of that summary. The
   banner of a `warning` entry, such as a blocked job, reads `Needs attention` beside its badge
   instead of `Completion registered` (`journalBannerTagline`). The settle use case
   needed no change beyond its comments: it already wrote the entries of the simulation and of the
@@ -2289,6 +2291,40 @@ is what creates trade.
   per wait today (386 in 8 hours in the test that `P3-07` left in `simulate-factory.test.ts`,
   which this item replaces). The summary must keep the journal of a settle independent of where
   the settle stops, as the entries of `P3-07` are.
+- **As built:** the summary needed state, so the station keeps a record per condition
+  (`StationState.conditions`, `station/conditions.ts`) and the API stores the records in the new
+  table `station_conditions` (migration `0024`). Four conditions are watched: the station throttled
+  (the efficiency factor below full speed while a factory job is not completed), storage over
+  capacity, a burned resource dry (one condition per resource) and a factory job blocked (one per
+  job, blueprint and reason, which replaces the entries that the start pass of `P3-07` wrote). A
+  condition that begins opens a record and writes its `warning` entry (`station_throttled` with
+  the reason and the factor, `storage_over_capacity`, `resource_dry`, `factory_blocked`). A
+  condition that clears marks the record cleared and writes nothing yet. If it comes back within
+  the hold (`STATION_CONDITION_HOLD_MS`, 30 minutes), the record continues and counts one more
+  occurrence, silently. Once it has stayed cleared for the whole hold, the record closes and writes
+  one `info` entry, `station_condition_cleared`, dated at the end of the hold, with the first
+  instant, the last clearing instant and the count. A blocked factory writes that entry only when
+  it blocked more than once, since a single wait needs no summary. The hold is a constant of the
+  code, like the wake window, because it decides only how the journal groups what happened. It is
+  longer than the longest cycle at the efficiency floor (12 minutes), so a wait between two cycles
+  always falls within it. The watch is a fifth instant step, `conditions`, after the other four
+  (`stationConditionsTerm`), and the fast path of the factory floor observes the conditions after
+  every factor change and stops at a record's close instant, so the entries and their instants are
+  the same however the settle is split, which the property test of `simulate.property.test.ts`
+  and the split tests check. Two consequences: the instant a burned resource runs dry now writes a
+  warning, so it is a wake instant and a wake row waits for it; and a record's close instant is a
+  change of the station, so `nextChangeAt` reports it. The API writes the entries with three new
+  event types of the registry, `station.constraint.slowdown.v1`, `station.constraint.over_capacity.v1`
+  and `station.constraint.supply.v1`, whose `warning` and `info` entries share the type, and the
+  blocked factory keeps `station.factory.blocked.v1` (`condition-journal-records.ts`). The
+  migration opens a record for every job already blocked, so it is not warned twice. A station
+  already throttled, over capacity or dry when the migration runs writes the warning at its next
+  instant. Tests: `conditions.test.ts` (the watch, the observation, the record checks, a throttle
+  that comes and goes with the cycles of a level 10 assembler over 8 hours, which writes one
+  warning and one summary, storage over capacity, and water that runs out and comes back), the
+  test of `simulate-factory.test.ts` that replaces the 386 entries (the 216 waits of the assembler
+  in one summary), `condition-journal-records.test.ts`, the repository round trip and the API tests
+  whose wakes moved to the dry instant.
 - **Files:** `packages/domain/src/station/journal.ts` (new entry kinds), the terms that write
   them, `packages/domain/src/station/factory-floor.ts`, journal registry.
 - **Acceptance:** Test: an oscillating condition over a long absence is summarised, not listed
