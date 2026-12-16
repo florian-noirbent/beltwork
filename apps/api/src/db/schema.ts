@@ -4,6 +4,7 @@ import type {
   FactoryBlockedReason,
   FactoryJobStatus,
   LedgerEntryKind,
+  StationConditionKind,
   TradeSide,
   TradeTripPhase,
   TripLineSide,
@@ -25,6 +26,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
@@ -449,6 +451,78 @@ export const factoryJobs = pgTable(
       sql`jsonb_typeof(${table.outputRemainder}) = 'object'
         and not jsonb_path_exists(${table.outputRemainder},
           '$.* ? (@.type() != "number" || @ < 0 || @ > 999 || @ != @.floor())')`,
+    ),
+  ],
+)
+
+/** The kind of a watched condition (`STATION_CONDITION_KINDS` of the domain, roadmap item `P4-07`). */
+export const stationConditionKindEnum = pgEnum('station_condition_kind', [
+  'station_throttled',
+  'storage_over_capacity',
+  'resource_dry',
+  'factory_blocked',
+] as const satisfies readonly StationConditionKind[])
+
+/**
+ * The condition records of a station (roadmap item `P4-07`, `conditions.ts` of the domain): one row
+ * per throttle, storage over capacity, dry resource or blocked factory job that holds, or that
+ * cleared less than the hold ago. The station repository stores the `conditions` of the station
+ * aggregate here. The subject columns that a kind uses are set and the others are `null`: a dry
+ * resource names its `resource_key`, a blocked job its building, blueprint and reason.
+ */
+export const stationConditions = pgTable(
+  'station_conditions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    stationId: uuid('station_id')
+      .references(() => stations.id, { onDelete: 'cascade' })
+      .notNull(),
+    kind: stationConditionKindEnum('kind').notNull(),
+    buildingId: uuid('building_id').references(() => stationBuildings.id, {
+      onDelete: 'cascade',
+    }),
+    blueprintKey: text('blueprint_key'),
+    blockedReason: factoryBlockedReasonEnum('blocked_reason'),
+    resourceKey: text('resource_key'),
+    /** Instant the condition began and its warning was written. */
+    openedAt: timestamp('opened_at', { withTimezone: true }).notNull(),
+    /** Instant the condition last cleared, or `null` while it holds. */
+    clearedAt: timestamp('cleared_at', { withTimezone: true }),
+    /** How many times the condition began since `opened_at`. */
+    occurrences: integer('occurrences').notNull(),
+  },
+  (table) => [
+    unique('station_conditions_subject_unique')
+      .on(
+        table.stationId,
+        table.kind,
+        table.buildingId,
+        table.blueprintKey,
+        table.blockedReason,
+        table.resourceKey,
+      )
+      .nullsNotDistinct(),
+    check('station_conditions_occurrences_chk', sql`${table.occurrences} >= 1`),
+    check(
+      'station_conditions_cleared_chk',
+      sql`${table.clearedAt} is null or ${table.clearedAt} >= ${table.openedAt}`,
+    ),
+    check(
+      'station_conditions_subject_chk',
+      sql`case ${table.kind}
+        when 'factory_blocked' then ${table.buildingId} is not null
+          and ${table.blueprintKey} is not null
+          and ${table.blockedReason} is not null
+          and ${table.resourceKey} is null
+        when 'resource_dry' then ${table.resourceKey} is not null
+          and ${table.buildingId} is null
+          and ${table.blueprintKey} is null
+          and ${table.blockedReason} is null
+        else ${table.buildingId} is null
+          and ${table.blueprintKey} is null
+          and ${table.blockedReason} is null
+          and ${table.resourceKey} is null
+      end`,
     ),
   ],
 )

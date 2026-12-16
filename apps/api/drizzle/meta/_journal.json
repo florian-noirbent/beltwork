@@ -169,6 +169,13 @@
       "when": 1797389989747,
       "tag": "0023_delivery_trips",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797396325650,
+      "tag": "0024_station_conditions",
+      "breakpoints": true
     }
   ]
 }
