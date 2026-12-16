@@ -1,0 +1,29 @@
+# Reverse proxy of the production stack (deploy/compose.yml, docs/deployment.md).
+#
+# BELTWORK_SITE_ADDRESS is the domain players open (BELTWORK_DOMAIN in .env). With a domain name,
+# Caddy obtains and renews its TLS certificate, serves HTTPS on 443 (and HTTP/3) and redirects
+# HTTP on 80 to it. Set it to `:80` to serve plain HTTP, as the end-to-end stack does
+# (deploy/compose.e2e.yml). A load balancer in front that terminates TLS needs that and its
+# addresses as trusted_proxies (docs/deployment.md, "Requirements").
+#
+# Caddy replaces any X-Forwarded-For a client sends with the client's own address (it trusts no
+# proxy in front of it), which is why the API may trust this hop (TRUST_PROXY in compose.yml).
+
+{$BELTWORK_SITE_ADDRESS} {
+	encode zstd gzip
+
+	# The player API. Its /health, /ready and /metrics are not routed: they stay inside the
+	# Compose network, for the health checks and a metrics scraper there.
+	handle /v1/* {
+		reverse_proxy api:3000
+	}
+
+	# Everything else is the web app, whose nginx answers index.html for client-side routes.
+	handle {
+		reverse_proxy web:8080
+	}
+
+	# The API sends Strict-Transport-Security itself; this adds it to the web app's responses
+	# (`?` sets it only where the upstream did not). Browsers ignore it over plain HTTP.
+	header ?Strict-Transport-Security "max-age=31536000"
+}

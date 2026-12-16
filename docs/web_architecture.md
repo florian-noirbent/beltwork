@@ -42,8 +42,9 @@ App root:
 
 `apps/web/src` is organized by responsibility:
 
-- `api/`: the HTTP client driven by the route contracts (`contractClient.ts`) and its error
-  classes (`errors.ts`), shared by every feature (section 7.4)
+- `api/`: the HTTP client driven by the route contracts (`contractClient.ts`), its error
+  classes (`errors.ts`) and the base URL of the API (`apiUrl.ts`), shared by every feature
+  (section 7.4)
 - `features/`: domain-facing modules (auth, catalog, station, journal, market, contracts, wallet,
   leaderboard and objectives API, context and state, and the live update stream)
 - `hooks/`: state orchestration hooks (session and station state) and shared hooks such as the
@@ -368,7 +369,12 @@ part of the wire format (`AuthType`, `StationBuildingStatus`, `MiningOperationSt
 `docs/route.md` names the contract and the schemas of every route.
 
 Every HTTP call goes through `callRoute(route, inputs)` in `src/api/contractClient.ts`, with a
-route contract of `apiRoutes`. The contract gives the method and the path, and types the inputs:
+route contract of `apiRoutes`. It sends the request to the path of the contract under the base URL
+of `resolveApiBaseUrl` (`src/api/apiUrl.ts`): the build's `VITE_API_URL`,
+`http://localhost:3000` when it is not set, and the page's own origin when it is empty, as in the
+release images, where the production proxy routes `/v1/` to the API. The Content-Security-Policy
+of the build allows connections to that API and nowhere else (`apps/web/build/`,
+`docs/architecture.md`, section 4.9). The contract gives the method and the path, and types the inputs:
 `params`, `query` and `body` are required, with the input type of their schema, exactly when the
 contract declares them. The response is checked against the same contract before anything reads
 it:

@@ -169,10 +169,12 @@ is open only while the page is visible, like the polls. A feed polls in every st
 - The duration histogram of the HTTP metrics records each stream for as long as it stayed open,
   under its own route label (`/v1/stream`), so it does not change the durations of the other
   routes.
-- A deployment's Content-Security-Policy (`P8-07`) must allow the API origin in `connect-src`,
-  which governs `EventSource` as it governs `fetch`, and a reverse proxy in front of the API must
-  not buffer `text/event-stream` responses and must keep a connection idle for longer than the
-  heartbeat.
+- A deployment's Content-Security-Policy must allow the API origin in `connect-src`, which
+  governs `EventSource` as it governs `fetch`, and a reverse proxy in front of the API must not
+  buffer `text/event-stream` responses and must keep a connection idle for longer than the
+  heartbeat. The production stack of `P8-07` meets both: the web app and the API share one origin,
+  so `connect-src 'self'` covers the stream, and its Caddy proxy flushes an event stream as it
+  comes (`docs/deployment.md`).
 - The contracts page still polls: the progress of a contract moves with other players' deliveries,
   and no event announces it yet. A `contracts` event written by the delivery commit would follow
   the same pattern.

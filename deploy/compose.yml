@@ -1,0 +1,181 @@
+# Production stack of Beltwork (roadmap item P8-07). docs/deployment.md describes the setup, the
+# variables, the release steps, the rollback and the backups.
+#
+# It runs the images of a release (.github/workflows/release.yml) on one Docker host:
+#
+#   proxy (Caddy, ports 80 and 443, TLS) -> /v1/*  -> api (and the worker, through the database)
+#                                         -> other -> web (nginx, static files)
+#   migrate -> bootstrap -> api, worker        (one-shots, on every `docker compose up`)
+#   postgres (named volume postgres_data)
+#
+# The web app and the API share one origin, https://$BELTWORK_DOMAIN: the web image is built with
+# an empty VITE_API_URL, so it calls /v1/... on the origin it is served from, and the same image
+# runs on any domain. Only the proxy publishes ports. The API's /health, /ready and /metrics and
+# the worker's metrics stay inside the Compose network.
+#
+# Usage, in a directory that holds this file, Caddyfile and a .env made from .env.example:
+#
+#   docker compose pull
+#   docker compose run --rm bootstrap    # migrate, then bootstrap, while the old release serves
+#   docker compose up --detach --wait    # replace the api, worker, web and proxy containers
+#
+# Every variable marked "required" below stops Compose with its message when it is not set.
+
+name: beltwork
+
+# Docker keeps container logs in JSON files that grow without bound by default. Every service
+# keeps at most five files of 10 MB; `docker compose logs` reads them.
+x-logging: &logging
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: '5'
+
+# One image serves the API, the worker and the one-shot commands (migrate, bootstrap).
+x-api-image: &api-image
+  image: ${BELTWORK_API_IMAGE:-ghcr.io/florian-noirbent/beltwork-api}:${BELTWORK_VERSION:?required, the release to run, such as 1.0.0}
+  <<: *logging
+
+# The API, the worker, migrate and bootstrap all validate the same environment at start
+# (apps/api/src/env-schema.ts), which in production refuses a missing or short secret or token
+# and a missing WEB_APP_URL. Only the API signs cookies and answers browsers; the others receive
+# the same block so that the validation passes.
+x-api-environment: &api-environment
+  NODE_ENV: production
+  DATABASE_URL: postgresql://beltwork:${POSTGRES_PASSWORD:?required, the password of the database user, URL-safe}@postgres:5432/beltwork
+  SESSION_COOKIE_SECRET: ${SESSION_COOKIE_SECRET:?required, at least 32 characters}
+  METRICS_TOKEN: ${METRICS_TOKEN:?required, at least 32 characters}
+  # The only origin CORS and the origin check allow: where players open the game.
+  WEB_APP_URL: https://${BELTWORK_DOMAIN:?required, the domain players open, such as beltwork.example.com}
+  # Google sign-in: the same client id the web image was built with (VITE_GOOGLE_CLIENT_ID).
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  # The proxy is the only way in, and it replaces any X-Forwarded-For a client sends with the
+  # client's address, so the API trusts the private ranges the Compose network uses. The rate
+  # limits then count each player's address, not the proxy's.
+  TRUST_PROXY: uniquelocal
+
+services:
+  postgres:
+    <<: *logging
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: beltwork
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: beltwork
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U beltwork -d beltwork']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # One-shot, on every `up`: applies the migrations the release adds, then exits. A failure
+  # stops the chain: bootstrap, api and worker do not start. `up` replaces the api and worker
+  # containers of a new image before the chain has run, so a release runs the chain first with
+  # `docker compose run --rm bootstrap`, which leaves the old ones serving when it fails.
+  migrate:
+    <<: *api-image
+    command: ['node', 'apps/api/dist/scripts/migrate.js']
+    environment: *api-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # One-shot, on every `up`: the idempotent world bootstrap adds what the new config or schema
+  # needs (asteroids, accounts, hubs, contract weeks, scheduled events) and changes nothing else.
+  bootstrap:
+    <<: *api-image
+    command: ['node', 'apps/api/dist/scripts/worldBootstrap.js']
+    environment: *api-environment
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  api:
+    <<: *api-image
+    restart: unless-stopped
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    environment:
+      <<: *api-environment
+      PORT: 3000
+      # The worker service runs the domain event agent (the production default, stated here).
+      RUN_WORKER_IN_PROCESS: 'false'
+    # Ready once the database answers and every migration of the image is applied.
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # The domain event agent. `docker compose up --scale worker=2` runs two, and each event still
+  # runs once. Its metrics are served on port 9464 inside the Compose network.
+  worker:
+    <<: *api-image
+    command: ['node', 'apps/api/dist/worker.js']
+    restart: unless-stopped
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    environment:
+      <<: *api-environment
+      WORKER_METRICS_PORT: 9464
+
+  # The static web build, served by nginx with its security headers. The build's
+  # Content-Security-Policy allows the own origin only (and Google sign-in when configured).
+  web:
+    <<: *logging
+    image: ${BELTWORK_WEB_IMAGE:-ghcr.io/florian-noirbent/beltwork-web}:${BELTWORK_VERSION}
+    restart: unless-stopped
+    # 127.0.0.1, not localhost: busybox wget may resolve localhost to ::1 first, and nginx listens
+    # on IPv4 only.
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:8080/']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # The only published service: terminates TLS with certificates it obtains and renews itself
+  # (Let's Encrypt), redirects HTTP to HTTPS, and routes by path (Caddyfile).
+  proxy:
+    <<: *logging
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    environment:
+      # The site address of the Caddyfile: a domain name turns automatic HTTPS on.
+      BELTWORK_SITE_ADDRESS: ${BELTWORK_DOMAIN}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates and the ACME account: keep this volume, or every restart asks for new ones.
+      - caddy_data:/data
+      - caddy_config:/config
+    # The admin endpoint answers on the loopback address of the container only.
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:2019/config/']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

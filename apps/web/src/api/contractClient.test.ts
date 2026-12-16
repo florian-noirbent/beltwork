@@ -66,6 +66,17 @@ describe('callRoute', () => {
       expect(new Headers(init?.headers).has('content-type')).toBe(false)
     })
 
+    it('sends the request to the origin of the web app when VITE_API_URL is empty', async () => {
+      vi.stubEnv('VITE_API_URL', '')
+      const fetchSpy = answerWith(
+        routeResponse(apiRoutes.station.getStation, 200, buildStationSnapshotResponse()),
+      )
+
+      await callRoute(apiRoutes.station.getStation)
+
+      expect(fetchSpy.mock.calls[0]?.[0]).toBe('/v1/station')
+    })
+
     it('fills encoded path parameters and sends the body as JSON', async () => {
       const fetchSpy = answerWith(
         routeResponse(apiRoutes.station.updateBuilding, 200, buildStationSnapshotResponse()),

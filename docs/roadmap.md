@@ -349,7 +349,11 @@ Invariants that must hold in property tests once the related phase lands:
   integer migration.
 - A PR whose migration needs a wipe to give a playable result says so in its description and in
   `docs/database.md`.
-- After `P8-07`, the default reverses: every migration preserves player data.
+- After `P8-07`, the default reverses: every migration preserves player data. `P8-07` has landed,
+  so this is the rule now. `docs/deployment.md` ("Migrations preserve player data") states what
+  it asks of a migration: no wipe, existing rows converted and tested, new concepts backfilled for
+  existing players, and compatibility with the previous release, which runs on the migrated schema
+  during a rollout and after a rollback.
 
 ## 4. Design Decisions
 
@@ -5434,7 +5438,10 @@ this a finished portfolio piece.
   clock, in steps until the awaited change is there. The CI job `End-to-end` installs Chromium,
   starts the stack, runs the suite, and on a failure prints the logs and uploads the Playwright
   report. Locally the golden path takes about ten seconds against a running stack and passed
-  every one of repeated runs; building the images takes most of the job's time.
+  every one of repeated runs; building the images takes most of the job's time. `P8-07` later
+  replaced the `e2e` profile with the production stack of `deploy/` and the changes of
+  `deploy/compose.e2e.yml`, with the same test clock, agent and empty database (see its
+  "As built").
 - **Depends on:** P7-04, P0-11. **Lane:** C.
 
 ### P8-05 Observability
@@ -5498,6 +5505,34 @@ this a finished portfolio piece.
 - **Files:** `.github/workflows/release.yml`, deployment files, `docs/deployment.md`.
 - **Acceptance:** A tagged release produces images. The deployed stack passes the end-to-end spec.
 - **Depends on:** P8-05, P8-04. **Lane:** E.
+- **As built:** the owner has not chosen a host or a domain, so the setup needs only a Linux host
+  with Docker. `deploy/compose.yml` runs the images of a release (`BELTWORK_VERSION`): `postgres`
+  in a named volume, the one-shot `migrate` and `bootstrap`, `api`, `worker`, `web`, and `proxy`,
+  a Caddy that obtains the TLS certificate of `BELTWORK_DOMAIN`, routes `/v1/*` to the API and the
+  rest to the web app (`deploy/Caddyfile`), and is the only service that publishes ports. The web
+  app and the API therefore share one origin: the release builds the web image with an empty
+  `VITE_API_URL`, which the client now reads as its own origin (`src/api/apiUrl.ts`), so one image
+  runs on any domain. `/health`, `/ready` and `/metrics` are not routed outside. The API trusts the
+  private addresses of the Compose network (`TRUST_PROXY=uniquelocal`), since Caddy replaces any
+  `X-Forwarded-For` a client sends. The Content-Security-Policy that `P8-06` left open is a Vite
+  plugin (`apps/web/build/contentSecurityPolicy.ts`) that writes a `<meta>` policy into
+  `index.html` from the build's own `VITE_*` values: the page's origin, the API's origin when it is
+  another one, and Google Identity Services only with a client id; the nginx header keeps
+  `frame-ancestors`. `.github/workflows/release.yml` builds both images on a
+  `v<major>.<minor>.<patch>` tag (no other shape of tag starts it), runs the golden path against
+  the end-to-end stack on those exact images, and only then pushes them to
+  `ghcr.io/<owner>/beltwork-api` and `beltwork-web` (tags `1.2.3`, `1.2`, `sha-<commit>`, no
+  `latest`); "Run workflow" and pull requests that change the images or `deploy/` run it as a dry
+  run that pushes nothing. The end-to-end stack is now this production stack with the changes of
+  `deploy/compose.e2e.yml` (the test clock with `NODE_ENV=development`, the agent in the API process
+  and no worker, plain HTTP on port 5174, the database in memory), which replaces the `e2e` profile
+  of `docker-compose.yml` that `P8-04` added; the CI job `End-to-end` builds and runs it, and the
+  golden path now also fails on any Content-Security-Policy violation. A release runs
+  `docker compose run --rm bootstrap` before `up`, because `up` replaces the API and worker
+  containers before the migration has run, and a failed migration would otherwise leave no API.
+  `docs/deployment.md` describes the setup, the variables, the release steps, the rollback, the
+  backups with `pg_dump` and `pg_restore`, and the rule that migrations preserve player data
+  from now on (section 3.8).
 
 ### P8-08 Final balance pass and config freeze
 

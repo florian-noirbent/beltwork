@@ -9,23 +9,23 @@ Copy `.env.example` to `.env`. Vite compiles these values into the bundle at bui
 Docker image takes them as build arguments, and a change needs a rebuild (root `README.md`,
 "Docker").
 
-| Variable                | Purpose                                                                                    |
-| ----------------------- | ------------------------------------------------------------------------------------------ |
-| `VITE_API_URL`          | Base URL of the API. Defaults to `http://localhost:3000`.                                  |
-| `VITE_GOOGLE_CLIENT_ID` | Google OAuth client id for Google sign-in. When empty, the Google button reports an error. |
+| Variable                | Purpose                                                                                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `VITE_API_URL`          | Base URL of the API. Defaults to `http://localhost:3000`. Empty: the API is on the page's own origin, as in the release images (`docs/deployment.md`). |
+| `VITE_GOOGLE_CLIENT_ID` | Google OAuth client id for Google sign-in. When empty, the Google button reports an error.                                                             |
 
 ## Scripts
 
 Run from the repository root with `--workspace @beltwork/web`, or from `apps/web`:
 
-| Script      | What it does                                                 |
-| ----------- | ------------------------------------------------------------ |
-| `dev`       | Vite dev server (`npm run dev:web` from the root).           |
-| `build`     | Typecheck (`tsc -b`) and production build into `dist/`.      |
-| `typecheck` | `tsc -b` only.                                               |
-| `test`      | Vitest with jsdom and Testing Library (`src/test/setup.ts`). |
-| `lint`      | ESLint with the web block of the root `eslint.config.mjs`.   |
-| `preview`   | Serve the production build locally.                          |
+| Script      | What it does                                                                                                           |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `dev`       | Vite dev server (`npm run dev:web` from the root).                                                                     |
+| `build`     | Typecheck (`tsc -b`) and production build into `dist/`, with the Content-Security-Policy of the build in `index.html`. |
+| `typecheck` | `tsc -b` only.                                                                                                         |
+| `test`      | Vitest with jsdom and Testing Library (`src/test/setup.ts`).                                                           |
+| `lint`      | ESLint with the web block of the root `eslint.config.mjs`.                                                             |
+| `preview`   | Serve the production build locally.                                                                                    |
 
 ## Structure
 
@@ -38,6 +38,9 @@ Run from the repository root with `--workspace @beltwork/web`, or from `apps/web
 - `src/components/`: shared presentational components.
 - `src/types/`: client-side view types.
 - `src/test/`: test setup (`setup.ts`) and fixtures for the canvas and the station context.
+- `build/`: build tooling run by `vite.config.ts`: the Vite plugin that writes the
+  Content-Security-Policy of the build into `index.html`, derived from `VITE_API_URL` and
+  `VITE_GOOGLE_CLIENT_ID` (`contentSecurityPolicy.ts`).
 
 [`docs/web_architecture.md`](../../docs/web_architecture.md) explains the architecture, data flow
 and patterns in detail. Lint rules and formatting are in

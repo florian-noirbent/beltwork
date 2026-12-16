@@ -1,0 +1,189 @@
+# Release images (roadmap item P8-07). docs/deployment.md, "Releasing", is the procedure.
+#
+# A version tag (v1.2.3: three numbers and nothing else, so no pre-release) builds the API image
+# and the web image, starts the end-to-end stack on those exact images (deploy/compose.yml with
+# deploy/compose.e2e.yml), runs the golden path against it, and only then publishes both images to
+# the GitHub Container Registry:
+#
+#   ghcr.io/<owner>/beltwork-api:1.2.3, :1.2 and :sha-<commit>
+#   ghcr.io/<owner>/beltwork-web:1.2.3, :1.2 and :sha-<commit>
+#
+# No `latest` tag: a deployment names the version it runs (BELTWORK_VERSION), so a rollback is a
+# change of that one value.
+#
+# Every other trigger is a dry run that does all of the above except the login and the push:
+# "Run workflow" on any branch (workflow_dispatch), and pull requests that change what the
+# release builds or runs. Publishing happens on a tag push only: the tag filter below starts the
+# workflow for a version tag only, and the first step fails the run before anything is built when
+# the pushed tag is not exactly v<major>.<minor>.<patch>.
+
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/actions/setup/**
+      - .dockerignore
+      - apps/api/Dockerfile
+      - apps/web/Dockerfile
+      - apps/web/nginx.conf
+      - apps/web/security-headers.conf
+      - deploy/**
+
+# One release of a ref at a time; a release in progress is never cancelled.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    name: Build, test and publish the images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Needed by the push to ghcr.io; the dry runs never log in.
+      packages: write
+    env:
+      PUBLISH: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    steps:
+      # The tag filter of the trigger already asks for this shape; this states it once more where
+      # a change of the filter cannot loosen it, and refuses leading zeros, which are not a version.
+      - name: Check the version tag
+        if: env.PUBLISH == 'true'
+        run: |
+          if ! [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::The tag $GITHUB_REF_NAME is not a version (v<major>.<minor>.<patch>): nothing is built or published."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Node and the workspace dependencies, for the Playwright suite.
+      - uses: ./.github/actions/setup
+
+      # Registry names and tags. On a dry run there is no version, so only sha-<commit> is set.
+      - name: Tags of the API image
+        id: api-meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/beltwork-api
+          flavor: latest=false
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha
+      - name: Tags of the web image
+        id: web-meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/beltwork-web
+          flavor: latest=false
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha
+
+      # Both images are built once, into the local image store, under their registry tags and
+      # the local tag `candidate` that the end-to-end stack runs. What is tested is what is pushed.
+      - name: Build the API image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          load: true
+          push: false
+          tags: |
+            beltwork-api:candidate
+            ${{ steps.api-meta.outputs.tags }}
+          labels: ${{ steps.api-meta.outputs.labels }}
+      # The web app calls the API on its own origin (an empty VITE_API_URL), behind the proxy of
+      # deploy/Caddyfile, so one image serves any domain. deploy/compose.e2e.yml builds the image
+      # of the CI end-to-end job with the same arguments. The Google client id is the repository
+      # variable VITE_GOOGLE_CLIENT_ID; unset, the image has no Google sign-in.
+      - name: Build the web image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          load: true
+          push: false
+          build-args: |
+            VITE_API_URL=
+            VITE_GOOGLE_CLIENT_ID=${{ vars.VITE_GOOGLE_CLIENT_ID }}
+          tags: |
+            beltwork-web:candidate
+            ${{ steps.web-meta.outputs.tags }}
+          labels: ${{ steps.web-meta.outputs.labels }}
+
+      # The production stack on the candidate images, with only the changes the test clock needs
+      # (deploy/compose.e2e.yml). --no-build: run the images above, not a new build.
+      - name: Install Chromium for Playwright
+        run: npm exec --workspace @beltwork/e2e -- playwright install --with-deps chromium
+      - name: Start the end-to-end stack on the candidate images
+        env:
+          BELTWORK_API_IMAGE: beltwork-api
+          BELTWORK_WEB_IMAGE: beltwork-web
+          BELTWORK_VERSION: candidate
+        run: npm run e2e:compose -- up --no-build --detach --wait
+      - name: Run the golden path
+        run: npm run e2e
+      - name: Show the logs of the stack
+        if: failure()
+        run: npm run e2e:compose -- logs
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-release
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 7
+      - name: Stop the end-to-end stack
+        if: always()
+        run: npm run e2e:stack:down
+
+      - name: Log in to the GitHub Container Registry
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the images
+        if: env.PUBLISH == 'true'
+        env:
+          TAGS: |
+            ${{ steps.api-meta.outputs.tags }}
+            ${{ steps.web-meta.outputs.tags }}
+        run: |
+          while read -r tag; do
+            if [ -n "$tag" ]; then
+              docker push "$tag"
+            fi
+          done <<< "$TAGS"
+      - name: Summary
+        if: success()
+        env:
+          TAGS: |
+            ${{ steps.api-meta.outputs.tags }}
+            ${{ steps.web-meta.outputs.tags }}
+        run: |
+          if [ "$PUBLISH" = 'true' ]; then
+            echo '### Published images' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo '### Dry run: built and tested, not published' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          while read -r tag; do
+            if [ -n "$tag" ]; then
+              echo "- \`$tag\`" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done <<< "$TAGS"

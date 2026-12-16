@@ -1,0 +1,303 @@
+# Deployment
+
+This document describes how Beltwork runs in production: the stack, its configuration, what runs
+on every release, how to release, how to roll back, and how to back the database up. It was
+written by roadmap item `P8-07` and describes the files as they are: the stack in `deploy/`, the
+release workflow in `.github/workflows/release.yml`.
+
+The setup does not depend on a hosting provider. It needs one Linux host with Docker, reachable
+from the internet on ports 80 and 443, and a domain name that points at it. The owner has not
+chosen the host or the domain yet; the questions left open are listed at the end.
+
+## The stack
+
+`deploy/compose.yml` runs the images of one release:
+
+```text
+                 +------------------------------------------------------------------+
+  players  --->  | proxy (Caddy) :80 :443  --/v1/*-->  api  ---+                    |
+  (HTTPS)        |                         --other-->  web     |--> postgres         |
+                 |                                    worker --+    (volume)         |
+                 |  migrate -> bootstrap -> api, worker   (one-shots, every release) |
+                 +------------------------------------------------------------------+
+```
+
+| Service     | Image                | Role                                                                                                                                                                              |
+| ----------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `postgres`  | `postgres:17-alpine` | The database, in the named volume `postgres_data`. Publishes no port.                                                                                                             |
+| `migrate`   | `beltwork-api`       | One-shot: applies the migrations the image ships that the database lacks, then exits.                                                                                             |
+| `bootstrap` | `beltwork-api`       | One-shot, after `migrate`: the idempotent world bootstrap, then exits.                                                                                                            |
+| `api`       | `beltwork-api`       | The HTTP API, after `bootstrap`. Healthy once `GET /ready` answers `200` (database reachable, every migration of the image applied).                                              |
+| `worker`    | `beltwork-api`       | The domain event agent (`node apps/api/dist/worker.js`), after `bootstrap`. `docker compose up --scale worker=2` runs two; each event still runs once.                            |
+| `web`       | `beltwork-web`       | nginx serving the static build, with its security headers.                                                                                                                        |
+| `proxy`     | `caddy:2.11-alpine`  | The only service that publishes ports. Obtains and renews the TLS certificate (Let's Encrypt), redirects HTTP to HTTPS, and routes `/v1/*` to `api` and everything else to `web`. |
+
+The web app and the API share one origin, `https://<BELTWORK_DOMAIN>`. The web image is built
+with an empty `VITE_API_URL`, so the app calls `/v1/...` on the origin it was loaded from, and the
+same image runs on any domain. One origin also keeps the session cookie first-party, needs no
+cross-origin request, and lets the Content-Security-Policy of the build allow connections to its
+own origin only (`connect-src 'self'`).
+
+The proxy does not route the API's `/health`, `/ready` and `/metrics`, nor the worker's metrics
+(port 9464). They are reachable inside the Compose network only, by the health checks and by a
+metrics scraper started in that network (section 4.14 of `docs/architecture.md` lists the
+metrics; a scrape sends `Authorization: Bearer <METRICS_TOKEN>`). An outside uptime monitor can
+request the home page and a public route such as `GET /v1/catalog`.
+
+The API keeps its rate limits in the memory of its process (`docs/security.md`), so the stack runs
+one `api` container. Do not scale it until the limits move to a shared store.
+
+### The live update stream
+
+Each visible tab of the game holds one Server-Sent Events stream open, `GET /v1/stream`
+(`docs/architecture.md`, section 4.21). It goes through the same `/v1/*` route of the proxy as the
+rest of the API, and needs nothing more from the stack:
+
+- The Content-Security-Policy of the web image allows connections to its own origin, which is the
+  API's, so `connect-src 'self'` covers the stream.
+- Caddy flushes a `text/event-stream` response as it comes and sets no timeout on a proxied
+  response, and the API sends a heartbeat comment every `STREAM_HEARTBEAT_MS` (25 seconds), so an
+  idle stream stays open.
+- The `api` container listens for the notifications of the `worker` with `LISTEN` on the same
+  database, over one connection of its own (outside the pool) that it opens with the first stream.
+
+The limits of the streams are kept in the memory of the API process, like the rate limits: a
+player holds at most `STREAM_MAX_PER_PLAYER` streams (4) and the process `STREAM_MAX_TOTAL` (1000),
+and openings draw on the `stream` budget (`STREAM_RATE_LIMIT_MAX`, 30 a minute per address). With
+one `api` container these are the limits of the whole deployment; a second container would double
+them. 1000 open streams are 1000 open connections of the proxy and the API, one per visible tab.
+
+The streams drop whenever the `api` container stops: on a release, a rollback, a restore or a
+restart. The API ends them when it shuts down, and each browser opens its stream again after 5
+seconds, then 15, then a minute, then every 5 minutes while the API is away; the pages poll
+meanwhile, and load their data again once the stream is back, so no event is missed for long.
+
+## Requirements
+
+- A Linux host with Docker Engine and the Compose plugin (`docker compose`), with ports 80 and
+  443 (TCP, and UDP 443 for HTTP/3) open to the internet. Nothing else of the repository is
+  needed on it.
+- A DNS `A` record (and `AAAA` for IPv6) of the domain pointing at the host, before the first
+  start: Caddy asks Let's Encrypt for the certificate then.
+- Access to the images. The release workflow publishes them to the GitHub Container Registry
+  (`ghcr.io/<owner>/beltwork-api` and `beltwork-web`). Packages of a private repository are private:
+  log the host in once with a token that has the `read:packages` scope,
+  `docker login ghcr.io -u <github user>`, or make the two packages public in their GitHub
+  settings.
+
+If a platform in front of the host terminates TLS itself (a load balancer that forwards plain
+HTTP), change the site address of the proxy to `:80` (the `BELTWORK_SITE_ADDRESS` of the `proxy`
+service), as the end-to-end stack does, and publish only port 80. Caddy then sees the load
+balancer as the client and gives its address to the API, so all players would share one
+rate-limit budget. Name the load balancer's addresses in the global options of the `Caddyfile`
+(`servers { trusted_proxies static <ranges> }`), so that Caddy keeps the `X-Forwarded-For` it
+sends, and add them to `TRUST_PROXY` in `compose.yml` when they are not private addresses. The
+stack is tested without such a platform only.
+
+## First setup
+
+On the host, in a directory of its own:
+
+1. Copy `deploy/compose.yml`, `deploy/Caddyfile` and `deploy/.env.example` from the release's tag
+   of the repository.
+2. Copy `.env.example` to `.env` and fill it in (next section). Keep `.env` readable by its owner
+   only (`chmod 600 .env`): it holds the secrets.
+3. Start the stack:
+
+   ```bash
+   docker compose pull
+   docker compose up --detach --wait
+   ```
+
+   `--wait` returns once `postgres`, `api`, `web` and `proxy` are healthy and `migrate` and
+   `bootstrap` have exited with success; it fails otherwise. On an empty volume, `migrate` creates
+   the schema and `bootstrap` creates the asteroid belt, the treasury, the hubs, the contract week
+   and the scheduled world events, so the game is playable at once.
+
+4. Open `https://<BELTWORK_DOMAIN>` and start as a guest.
+
+## Configuration
+
+`.env`, next to `compose.yml`, holds every value. Compose refuses to start when a required one is
+missing, and the API refuses a secret or token shorter than 32 characters.
+
+| Variable                | Required | Purpose                                                                                                                                                                                       |
+| ----------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BELTWORK_VERSION`      | yes      | The release to run: the version of a tag without its `v` (tag `v1.2.3` gives `1.2.3`). Both images use it.                                                                                    |
+| `BELTWORK_DOMAIN`       | yes      | The domain players open, such as `beltwork.example.com`. It is the proxy's site address, and `https://<domain>` is `WEB_APP_URL`, the only origin CORS and the origin check of the API allow. |
+| `POSTGRES_PASSWORD`     | yes      | Password of the `beltwork` database user. It goes into `DATABASE_URL`, so use URL-safe characters: `openssl rand -hex 32`. Changing it later needs `ALTER USER` in the database as well.      |
+| `SESSION_COOKIE_SECRET` | yes      | Signs the session cookies, at least 32 characters (`openssl rand -hex 32`). Changing it signs every player out.                                                                               |
+| `METRICS_TOKEN`         | yes      | Bearer token of `GET /metrics` on the API and the workers, at least 32 characters.                                                                                                            |
+| `GOOGLE_CLIENT_ID`      | no       | Google sign-in on the API. It must be the client id the web image was built with (the repository variable `VITE_GOOGLE_CLIENT_ID` of the release workflow). Empty turns Google sign-in off.   |
+| `BELTWORK_API_IMAGE`    | no       | The API image without its tag. Default `ghcr.io/florian-noirbent/beltwork-api`.                                                                                                               |
+| `BELTWORK_WEB_IMAGE`    | no       | The web image without its tag. Default `ghcr.io/florian-noirbent/beltwork-web`.                                                                                                               |
+
+`compose.yml` sets the rest: `NODE_ENV=production`, the database URL, `RUN_WORKER_IN_PROCESS=false`
+on the API (the worker runs the events), `WORKER_METRICS_PORT=9464` on the worker, and
+`TRUST_PROXY=uniquelocal`. The API trusts the `X-Forwarded-For` of private addresses because the
+proxy is its only way in and Caddy replaces the header a client sends with the client's address;
+the rate limits then count each player's address. Every other variable of the API keeps its
+default (`apps/api/src/env-schema.ts`; README, "Docker", lists the local ones). Among them, the
+limits and timings of the live update stream (section above, and `docs/architecture.md`, section
+4.7): `STREAM_RATE_LIMIT_MAX` (30) per `STREAM_RATE_LIMIT_WINDOW_MS` (60000),
+`STREAM_MAX_PER_PLAYER` (4), `STREAM_MAX_TOTAL` (1000), `STREAM_HEARTBEAT_MS` (25000) and
+`STREAM_HUB_PRICES_INTERVAL_MS` (2000). `.env` does not reach them: to change one, add it to the
+`environment` of the `api` service in `compose.yml`.
+
+The web image reads no variable at run time. Its `VITE_*` values are compiled in by the release
+workflow: an empty `VITE_API_URL`, and the repository variable `VITE_GOOGLE_CLIENT_ID` (Settings,
+Secrets and variables, Actions, Variables). Its Content-Security-Policy is written into
+`index.html` from the same values (`apps/web/build/contentSecurityPolicy.ts`): scripts, styles,
+images, fonts and connections from its own origin only, plus Google Identity Services when the
+build has a client id.
+
+## What runs on every release
+
+Every `docker compose up` runs the chain `postgres`, `migrate`, `bootstrap`, then `api` and
+`worker`, each step only once the one before succeeded:
+
+- `migrate` applies the migrations of the new image that the database lacks, in order, and records
+  them in `drizzle.__drizzle_migrations`. With nothing to apply it changes nothing.
+- `bootstrap` brings the world to what the new code and config expect, and only adds what is
+  missing: it tops the asteroid belt up, creates the accounts, hubs, contract week and scheduled
+  events that do not exist yet, and stores changed hub parameters with a `retune` row without
+  touching any stock (`docs/database.md`, "Lifecycle"). Running it twice is the same as running it
+  once.
+- A failed step stops the chain, and neither `api` nor `worker` starts.
+
+`up` replaces the `api` and `worker` containers of a new image before the chain has run. The
+release steps below therefore run the chain first with `docker compose run --rm bootstrap` (which
+runs `migrate` as its dependency): when a migration fails, the old release keeps serving and
+nothing else changed.
+
+## Migrations preserve player data
+
+From this release on, the database holds players' stations, and the default of roadmap section
+3.8 is reversed: every migration preserves player data. Concretely:
+
+- No migration deletes, truncates or resets player rows, and no change may need
+  `npm run db:reset`. That command is for development only: it refuses `NODE_ENV=production` and
+  the API image does not ship it.
+- A migration that changes the shape of existing rows converts them, and `src/db/migrations.test.ts`
+  tests the conversion on rows seeded in the schema before it.
+- A new concept that existing players need (a row per player, a starting value) is backfilled for
+  them, by the migration or by the idempotent bootstrap. Leaving existing players without it is no
+  longer acceptable.
+- A migration must keep the previous release working. While a release rolls out, the old `api`
+  and `worker` run against the migrated schema until their containers are replaced, and a rollback
+  runs the previous release on it (below). So a change is made in two releases: first add (a new
+  table, a nullable column or one with a default) and start writing it; drop or rename what the
+  old code reads only in a later release. The readiness check accepts a database with later
+  migrations than the image knows for the same reason.
+- A PR that adds a migration says in its description how existing data is carried over, and adds
+  the line of the migration to `docs/database.md`.
+
+## Releasing
+
+A release is a version tag on `master`. Publishing is the owner's decision; the workflow never
+publishes from anything but a pushed tag of the form `v<major>.<minor>.<patch>` (`v1.2.3`). A tag
+of another shape, such as the pre-release `v1.2.3-rc.1`, does not start it, and it does not check
+that the tagged commit is on `master`: that is step 1 below.
+
+1. Check that CI is green on the commit of `master` to release.
+2. Optionally, run the release workflow as a dry run first: Actions, Release, "Run workflow" on
+   `master`. It builds both images, runs the golden path against them and publishes nothing.
+3. Tag the commit and push the tag:
+
+   ```bash
+   git tag -a v1.2.3 -m "Beltwork 1.2.3"
+   git push origin v1.2.3
+   ```
+
+   The workflow builds `beltwork-api` and `beltwork-web`, starts the end-to-end stack on those
+   exact images (`deploy/compose.yml` with `deploy/compose.e2e.yml`), runs the golden path, and
+   only if it passes pushes the tags `1.2.3`, `1.2` and `sha-<commit>` of both images. Its summary
+   lists the pushed tags.
+
+4. On the host, back the database up (section "Backups"), then set `BELTWORK_VERSION=1.2.3` in
+   `.env`, take the `compose.yml` and `Caddyfile` of the new tag if they changed, and run:
+
+   ```bash
+   docker compose pull
+   docker compose run --rm bootstrap      # migrations and bootstrap; the old release still serves
+   docker compose up --detach --wait      # replace api, worker and web with the new images
+   ```
+
+   If `run` fails, nothing was replaced: read `docker compose logs migrate bootstrap`, set
+   `BELTWORK_VERSION` back, and fix forward. Players see an interruption of a few seconds while
+   the `api` container is replaced, and every open live update stream (`/v1/stream`) drops; the
+   browsers open them again by themselves (section "The live update stream").
+
+5. Check the release: `docker compose ps` shows `postgres`, `api`, `web` and `proxy` healthy and
+   `worker` running, the game loads at
+   `https://<BELTWORK_DOMAIN>`, and `docker compose logs --since 10m api worker` shows no error.
+
+## Rollback
+
+To run the previous release again, set `BELTWORK_VERSION` back to it in `.env` and run
+`docker compose up --detach --wait`. Its `migrate` finds no migration to apply (the database is
+ahead of it, which its readiness check accepts), its `bootstrap` stores the hub parameters of its
+own config again, and its `api` and `worker` replace the new ones. This works because every
+migration keeps the previous release working (section above).
+
+When a release has damaged data, or a migration was not compatible with the previous release,
+rolling the code back is not enough: restore the backup taken before the release (next section)
+with the previous `BELTWORK_VERSION`. Everything players did since that backup is lost, which is
+why the rules above matter.
+
+## Backups
+
+The database is the only state that matters: the images are rebuilt from tags, and Caddy obtains
+new certificates by itself (its volume `caddy_data` only spares Let's Encrypt the requests).
+
+Back up with `pg_dump` in its custom format, from the running database:
+
+```bash
+docker compose exec -T postgres pg_dump --username beltwork --format custom beltwork \
+  > "beltwork-$(date -u +%Y%m%dT%H%M%SZ).dump"
+```
+
+Take one before every release, and at least daily from `cron` on the host. Copy each file off the
+host (another machine or an object store), keep several days of them, and restore one into a
+scratch database from time to time to know that they work: a backup that was never restored is
+not known to be one.
+
+To restore, stop everything that writes, restore, and start again:
+
+```bash
+docker compose stop proxy api worker
+docker compose exec -T postgres pg_restore --username beltwork --dbname beltwork \
+  --clean --if-exists --single-transaction < beltwork-20270101T000000Z.dump
+docker compose up --detach --wait
+```
+
+`--clean --if-exists` drops and recreates every object of the dump, the migration journal
+(`drizzle.__drizzle_migrations`) included, and `--single-transaction` leaves the database as it
+was if the restore fails. Run it with the `BELTWORK_VERSION` the backup was taken with, or a later
+one: `up` then applies the migrations that are missing.
+
+## The end-to-end stack
+
+The CI job `End-to-end` and the release workflow run the golden path against this stack, built
+from the checkout, with the changes of `deploy/compose.e2e.yml` and the public test values of
+`deploy/e2e.env` (`npm run e2e:stack`; README, "End-to-end stack"). The changes are only those
+the test clock needs, plus what a machine without a domain needs: the API runs with
+`NODE_ENV=development`, because the test clock is refused in production, and runs the domain
+event agent in its process with no `worker`, because the clock offset lives in that process; the
+proxy serves plain HTTP on `http://localhost:5174`; the database lives in memory. Images, build
+arguments, proxy routes, the migrate and bootstrap chain, the trusted proxy and the
+Content-Security-Policy are production's.
+
+## Open questions for the owner
+
+- **Host and domain.** Any Linux host with Docker fits: a virtual machine of any cloud, or a
+  dedicated server. A platform that runs containers but not Compose would need the same services
+  described in its own format.
+- **The database.** The stack runs PostgreSQL in a container with a local volume. A managed
+  PostgreSQL 17 of the chosen provider would bring its own backups and point-in-time recovery; it
+  would replace the `postgres` service and the database URL of `compose.yml`.
+- **Image visibility.** Public packages on ghcr.io need no login on the host; private ones need a
+  token there.
+- **Where backups go, and how long they are kept.**
+- **Google sign-in.** It needs a client id for the chosen domain, set as the repository variable
+  `VITE_GOOGLE_CLIENT_ID` and as `GOOGLE_CLIENT_ID` in `.env`.
