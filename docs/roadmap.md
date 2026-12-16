@@ -5368,7 +5368,7 @@ this a finished portfolio piece.
   retry) or `EmptyState` (`components/feedback/StateMessages.tsx`) on every page and panel, and the
   session bootstrap shows a status line instead of a blank page. Keyboard access: `useDialogFocus`
   gives a dialog the focus when it opens, keeps Tab inside, closes it on Escape and gives the focus
-  back. It serves the "While you were away" dialog (the Escape and focus trap that the review of
+  back, also after the focused control left the page and the focus fell on the body. It serves the "While you were away" dialog (the Escape and focus trap that the review of
   `P8-02` asked for), the menu drawer of the shell below `lg`, and `SidePanel`, the details panel
   that the map and the station now share, with a Close button. Since a canvas cannot take the
   keyboard, each canvas page has a folded list of its elements as buttons

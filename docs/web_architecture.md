@@ -1080,8 +1080,8 @@ panels use it for building and resource icons.
 
 Roadmap item `P8-03` gave every page the same resilience and accessibility parts.
 
-**State messages** (`components/feedback/StateMessages.tsx`). Every page and panel shows the state
-of a request with one of three components:
+**State messages** (`components/feedback/StateMessages.tsx`). Pages and panels show the state of a
+request with one of three components:
 
 - `LoadingState`: a request is on its way. A polite live region (`role="status"`).
 - `ErrorState`: a request failed. An alert (`role="alert"`), with a Retry button when the caller
@@ -1091,7 +1091,9 @@ of a request with one of three components:
 Each takes a size, `sm` on pages and panels and `xs` inside a small card. The journal keeps its
 themed skeleton and archive panels, with the same roles: the skeleton is a status named "Loading
 the journal" and the failure panel an alert. Inline notes (a stale feed, a gate) keep their own
-`role="status"` lines.
+`role="status"` lines. Two places are too small for a message with a button and keep a short text
+of their own with the same roles: the chips over the map and station canvases ("Loading map...",
+"Map unavailable.", "Station unavailable.") and the credits of the sidebar (`WalletBalance`).
 
 **Error boundaries** (`components/errors/`). `ErrorBoundary` is the class component React requires
 to catch an error thrown while rendering. It shows a fallback instead of its children, renders them
@@ -1115,7 +1117,12 @@ returns (`ref`, `tabIndex={-1}`, `onKeyDown`). While it is open the hook focuses
 itself, so a screen reader reads its name first; Tab from the last control goes to the first and
 Shift+Tab from the first (or from the dialog) to the last; Escape calls `onClose` and stops there,
 so a dialog over another one closes alone; and when it closes, the focus returns to the element
-that had it before, when that element is still in the page. It is used by the "While you were
+that had it before, when that element is still in the page. A control that leaves the page while
+it has the focus (the Build button of an empty slot, whose panel changes once the building is
+placed) leaves the focus on the body, where the dialog element sees no key. The hook therefore
+also listens on the document while the dialog is open: when the focus is on no element, the dialog
+that opened last takes the next Tab (to its first control, Shift+Tab to its last) and the next
+Escape. It is used by the "While you were
 away" dialog (section 6.6), the menu drawer (section 6.6) and `SidePanel`.
 
 **Details panel** (`components/SidePanel.tsx`). The map and the station pages show the panel of the
@@ -1138,7 +1145,9 @@ string (section 15.2 checks both). `slate-500` and darker are not used for text.
 button (`stationButtonClassName` of `pages/styles.ts`) is a teal-700 to cyan-800 gradient under
 teal-50 text, about 5:1 at its lighter end. `index.css` draws a two pixel sky-300 outline around
 the element that has the keyboard focus (`:focus-visible`), since the browser default is hard to
-see on the dark surfaces.
+see on the dark surfaces. The rule is in the base layer, so a utility can override it: the dialog
+elements carry `outline-none`, since they take the focus only for the next Tab to start inside
+them.
 
 **Laptop and tablet layout.** The shell switches between the sidebar and the drawer at `lg`. The
 pages are single column below their own breakpoint: the market keeps the hub list beside the hub
