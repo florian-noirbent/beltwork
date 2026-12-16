@@ -26,6 +26,11 @@ const T0 = TEST_CLOCK_START.getTime()
  */
 const STORAGE_LEVEL_2 = { cost: { metals: 78, carbon_materials: 39 }, durationMs: 168_000 }
 const STORAGE_LEVEL_4 = { cost: { metals: 187, carbon_materials: 94 }, durationMs: 330_000 }
+/**
+ * Level 6 of storage, the first that its extra level cost reaches (2 station parts from level 6,
+ * multiplier 1.5): 50 * 1.55 ^ 5 = 447.33 metals, 223.67 carbon materials, and 2 station parts.
+ */
+const STORAGE_LEVEL_6_COST = { metals: 448, carbon_materials: 224, station_parts: 2 }
 /** Level 2 of the radiators: 55 * 1.5 = 82.5 metals and 40 * 1.5 = 60 water. */
 const RADIATORS_LEVEL_2_COST = { metals: 83, water: 60 }
 /** The starting kit of gameconfig/new-station.json, by resource key. */
@@ -393,6 +398,35 @@ describe('PATCH /v1/station/buildings/:buildingId', () => {
       expect(station.buildings[0]).toMatchObject({ level: 1, status: 'idle' })
       expect(inventoryOf(station)).toEqual(STARTING_KIT)
       expect(await wakeDueAt(pilot.stationId)).toEqual([])
+    },
+  )
+
+  it.runIf(runDbTests)(
+    'asks for the station parts of an extra level cost, and takes them with the rest (P3-09)',
+    async () => {
+      const pilot = await startPilot()
+      const storageId = await placeBuilding(pilot.app, pilot.cookie, 'storage', 2, 5)
+      await setStationInventory(pilot.stationId, PLENTY)
+
+      // The snapshot shows the parts in the cost of the next level, after the base resources.
+      expect((await snapshot(pilot)).buildings[0]?.next_level?.cost).toEqual(
+        Object.entries(STORAGE_LEVEL_6_COST).map(([resource_key, amount]) => ({
+          resource_key,
+          amount,
+        })),
+      )
+      const refused = await upgrade(pilot, storageId)
+      expect(refused.statusCode).toBe(409)
+      expect(refused.json()).toEqual({ error: 'insufficient_resources' })
+
+      await setStationInventory(pilot.stationId, { station_parts: 5 })
+      const response = await upgrade(pilot, storageId)
+
+      expect(response.statusCode).toBe(200)
+      expect(inventoryOf(response.json<StationSnapshotResponse>())).toEqual({
+        ...STARTING_KIT,
+        ...minus({ ...PLENTY, station_parts: 5 }, STORAGE_LEVEL_6_COST),
+      })
     },
   )
 

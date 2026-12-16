@@ -6,7 +6,12 @@ import {
   parsePrerequisite,
   type StationRules,
 } from '@beltwork/domain'
-import { parseBuildingRequirement, type GameCatalog } from '@beltwork/game-config'
+import {
+  parseBuildingRequirement,
+  type BuildingDefinition,
+  type DeepReadonly,
+  type GameCatalog,
+} from '@beltwork/game-config'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { loadApiGameConfig } from './game-config.js'
 
@@ -19,6 +24,55 @@ import { loadApiGameConfig } from './game-config.js'
 describe('construction rules on the repository config', () => {
   let catalog: GameCatalog
   let rules: StationRules
+
+  /** The resources that the extra level costs a level has reached add, in config order. */
+  function extraResourcesAt(building: DeepReadonly<BuildingDefinition>, level: number): string[] {
+    const base = new Set(Object.keys(building.base_build_cost))
+    const added = (building.level_extra_costs ?? [])
+      .filter((extraCost) => extraCost.from_level <= level)
+      .flatMap((extraCost) => Object.keys(extraCost.cost))
+      .filter((resourceId) => !base.has(resourceId))
+    return [...new Set(added)]
+  }
+
+  /**
+   * The highest level of each building that a station builds on its way to a level of one
+   * building: every level of it up to that one, the levels its prerequisites ask for and, for a
+   * factory, the level of life support that the gate needs, each with what it needs in turn.
+   */
+  function levelsToReach(
+    buildingId: string,
+    level: number,
+    reached = new Map<string, number>(),
+  ): Map<string, number> {
+    if ((reached.get(buildingId) ?? 0) >= level) {
+      return reached
+    }
+    reached.set(buildingId, level)
+    const building = catalog.buildingsById.get(buildingId)
+    for (const prerequisite of building?.unlock_prereqs.buildings_required ?? []) {
+      const requirement = parseBuildingRequirement(prerequisite)
+      levelsToReach(requirement.buildingId, requirement.level, reached)
+    }
+    if (rules.factoryBuildings.has(buildingId)) {
+      for (const [gateBuildingId] of rules.lifeSupport.gateScaling) {
+        // The reference rules keep every factory level within the gate at life support's top level.
+        const gateMaxLevel = catalog.buildingsById.get(gateBuildingId)?.max_level ?? 1
+        let gateLevel = 1
+        while (
+          gateLevel < gateMaxLevel &&
+          allowedFactoryLevel(
+            new Map([[gateBuildingId, gateLevel]]),
+            rules.lifeSupport.gateScaling,
+          ) < level
+        ) {
+          gateLevel += 1
+        }
+        levelsToReach(gateBuildingId, gateLevel, reached)
+      }
+    }
+    return reached
+  }
 
   beforeAll(async () => {
     const config = await loadApiGameConfig()
@@ -52,7 +106,10 @@ describe('construction rules on the repository config', () => {
         const durationMs = constructionDurationMs(building, level)
         const label = `${building.id} level ${String(level)}`
 
-        expect(Object.keys(cost), label).toEqual(Object.keys(building.base_build_cost))
+        expect(Object.keys(cost), label).toEqual([
+          ...Object.keys(building.base_build_cost),
+          ...extraResourcesAt(building, level),
+        ])
         for (const [resourceId, amount] of Object.entries(cost)) {
           expect(Number.isSafeInteger(amount), `${label} ${resourceId}`).toBe(true)
           expect(amount, `${label} ${resourceId}`).toBeGreaterThan(0)
@@ -73,6 +130,43 @@ describe('construction rules on the repository config', () => {
           )
         }
       }
+    }
+  })
+
+  it('needs station parts from a middle level of every building, and never at level 1 (P3-09)', () => {
+    for (const building of catalog.config.buildings.buildings) {
+      expect(constructionCost(building, 1), building.id).not.toHaveProperty('station_parts')
+      expect(constructionCost(building, building.max_level), building.id).toHaveProperty(
+        'station_parts',
+      )
+    }
+  })
+
+  it('lets a station make each resource of an extra level cost before it must pay one (P3-09)', () => {
+    const extraResources = new Set(
+      catalog.config.buildings.buildings.flatMap((building) =>
+        (building.level_extra_costs ?? []).flatMap((extraCost) => Object.keys(extraCost.cost)),
+      ),
+    )
+    expect([...extraResources]).toEqual(['station_parts'])
+    for (const resourceId of extraResources) {
+      const makers = catalog.config.blueprints.blueprints.filter((blueprint) =>
+        blueprint.outputs.some((output) => output.resource_id === resourceId),
+      )
+      const reachable = makers.filter((blueprint) =>
+        [
+          ...levelsToReach(blueprint.building_id, blueprint.unlock_prereqs.building_level_min),
+        ].every(([buildingId, topLevel]) => {
+          const building = catalog.buildingsById.get(buildingId)
+          return Array.from({ length: topLevel }, (_, index) => index + 1).every(
+            (level) => building && !Object.hasOwn(constructionCost(building, level), resourceId),
+          )
+        }),
+      )
+      expect(
+        reachable.map((blueprint) => blueprint.id),
+        resourceId,
+      ).not.toEqual([])
     }
   })
 
