@@ -10,6 +10,7 @@ import { useJournalNotifications } from '../../features/journal/useJournalNotifi
 import { useStation } from '../../features/station/useStation'
 import { stationSectionTitleClassName, stationButtonClassName } from '../../pages/styles'
 import { StationStatusBar } from './StationStatusBar'
+import { WalletBalance } from './WalletBalance'
 
 type StationLayoutProps = {
   children: ReactNode
@@ -106,6 +107,15 @@ export function StationLayout({ children }: StationLayoutProps) {
             Market
           </NavLink>
           <NavLink
+            to="/leaderboard"
+            className={({ isActive }) =>
+              `${navLinkClassName} ${isActive ? activeNavLinkClassName : ''}`
+            }
+            onClick={() => setIsSidebarOpen(false)}
+          >
+            Leaderboard
+          </NavLink>
+          <NavLink
             to="/account"
             className={({ isActive }) =>
               `${navLinkClassName} ${isActive ? activeNavLinkClassName : ''}`
@@ -183,6 +193,7 @@ export function StationLayout({ children }: StationLayoutProps) {
         })}
       </div>
 
+      <WalletBalance />
       <StationStatusBar status={stationStatus} />
 
       <div className="min-w-0 min-h-0 flex-1 flex flex-col overflow-hidden">{children}</div>

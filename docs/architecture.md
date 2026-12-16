@@ -78,14 +78,15 @@ build served by nginx.
 
 ### 3.1 Authenticated Shell and Routes
 
-Authenticated routes are mounted under one shell (`StationLayout` + `StationProvider` + journal notification provider). Inside the shell, `CatalogProvider` loads the game catalog (`GET /v1/catalog`) and renders the page only once it is ready, with a retry when the request fails:
+Authenticated routes are mounted under one shell (`StationLayout` + `StationProvider` + `WalletProvider` + journal notification provider). The shell header shows the player's credits and credits in transit (`P7-05`). Inside the shell, `CatalogProvider` loads the game catalog (`GET /v1/catalog`) and renders the page only once it is ready, with a retry when the request fails:
 
 - `/station`: station canvas home
 - `/journal`: player journal history
 - `/map`: map canvas
-- `/market`: hub market and trip builder (`?hub=<id>` opens one hub; `docs/web_architecture.md`,
-  section 9.6)
-- `/account`: account settings
+- `/market`: hub market and trip builder (`?hub=<id>` opens one hub, `?sell=<resourceId>` opens a
+  sale of one resource; `docs/web_architecture.md`, sections 6.4 and 9.6)
+- `/leaderboard`: net worth leaderboard of all players (`docs/web_architecture.md`, section 9.7)
+- `/account`: account settings, the wallet balances and the ledger entries
 
 Unauthenticated route:
 
@@ -257,6 +258,16 @@ Trade:
 
 - `POST /v1/trade/trips`
 - `GET /v1/trade/trips`
+
+Contracts:
+
+- `GET /v1/contracts`
+- `GET /v1/contracts/:contractId/leaderboard`
+- `POST /v1/contracts/quotes`
+
+Leaderboard:
+
+- `GET /v1/leaderboard`
 
 Health:
 
@@ -646,6 +657,8 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   of an idempotent command is kept for its key (section 4.17).
   `LAST_SEEN_THROTTLE_SECONDS` (a whole number of seconds, default 300) is the least time between
   two writes of a player's last connection date on one UTC day (section 4.18).
+  `LEADERBOARD_CACHE_SECONDS` (a whole number of seconds, default 60) is how long one API process
+  serves the same net worth leaderboard (section 4.19).
   `METRICS_TOKEN` is the bearer token of `GET /metrics`, and `WORKER_METRICS_PORT` (1 to 65535,
   unset by default) turns on the worker's metrics server (section 4.14).
 - Production refusals (`NODE_ENV=production`): the default `SESSION_COOKIE_SECRET` (it is public),
@@ -1141,6 +1154,7 @@ constraints and the market to it.
 | `src/contract/controller.ts`         | The weekly controller (ADR-0011, section 5): `contractPriceRange`, `activePlayerDays`, `contractBudget`, `nextReward`, `contractDemand` and `sizeContract`, which runs the four for a new contract.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `src/contract/delivery.ts`           | `quoteDeliveryTrip`: the rewards, the new progress and the trip times of a delivery trip, or a typed refusal; and `deliveryAllowed`, the Trade Dock gate.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `src/contract/leaderboard.ts`        | `rankContributions`: the participation leaderboard of a contract, a total order.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `src/net-worth/net-worth.ts`         | `netWorthCalculator`, the net worth of a player at the base values of the config (credits, inventory, goods on freighters and the construction cost of every paid building level), with `paidBuildingLevel`; and `rankNetWorths`, the order of the net worth leaderboard, with shared ranks ([ADR-0012](adr/0012-net-worth-leaderboard.md)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `src/ledger/accounts.ts`             | The account kinds of the ledger ([ADR-0008](adr/0008-currency-and-ledger.md), section 2): `ACCOUNT_KINDS`, the player kinds (`wallet`, `transit`) and the system kinds (`hub`, `contract`, `treasury`), and `LedgerAccount`, what a movement check needs to know of an account.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `src/ledger/entry-kinds.ts`          | `LEDGER_ENTRY_KINDS` and `LEDGER_ENTRY_KIND_RULES`: the tag of every entry kind (`faucet`, `sink` or `transfer`) and the account kinds its movements may leave and reach (ADR-0008, section 4), with `ledgerEntryTag`, `isAllowedMovement` and `moneySupplyChange`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `src/ledger/transaction.ts`          | `ledgerPostings`: checks the movements of one ledger transaction and turns each into a negative and a positive posting of its kind, so the postings sum to zero; and `accountBalanceChanges`, the net change of each account, in ascending account id.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -1332,8 +1346,9 @@ constraints and the market to it.
   fills the contract, and the meeting. `quoteTrip` refuses any delivery line with
   `trip_mixed_destination`. The station checks (Trade Dock level, free freighter, cargo,
   inventory) stay with the caller; `deliveryAllowed` is the first. The creation of a contract week
-  in the API (section 4.18) calls `weekOf`, `cyclerPath` and `sizeContract`; the delivery functions
-  are not called yet.
+  in the API (section 4.18) calls `weekOf`, `cyclerPath` and `sizeContract`; the contract routes
+  and the delivery commit (`P6-18`) call `deliveryAllowed`, `quoteDeliveryTrip`,
+  `lastDeliveryInstant` and `closestApproach`.
 - Ledger (`P6-02`, ADR-0008): the rule of each entry kind is a value of a mapped type over
   `LEDGER_ENTRY_KINDS`, so a kind without a rule does not compile, and the type of a rule ties its
   directions to its tag: a faucet leaves a system account and reaches a player account, a sink the
@@ -1871,7 +1886,8 @@ trip commit of `P6-05` (`application/trade/`, below) use it; tests that only nee
 **Trips.** A committed trip, to a hub or to the cycler, is a station-owned row of `trade_trips`
 with its `trade_trip_lines` (`P6-13`, `P6-17`). The settle of the station applies its arrival and
 its return (section 4.12, "Trade trips") without reading or locking the hub, the contract or the
-contract week. `GET /v1/trade/trips` lists the trips to hubs only (`listTrips`).
+contract week. `GET /v1/trade/trips` lists the trips to both destinations (`listTrips`), because
+each one takes a freighter of the station.
 
 **Trade commands.** Roadmap item `P6-05`, ADR-0009, section 8; `docs/route.md`, section 1.9.
 
@@ -1882,6 +1898,11 @@ contract week. `GET /v1/trade/trips` lists the trips to hubs only (`listTrips`).
 | Adapters    | `infra/trade-trip-queries.ts`, `infra/station.repository.ts` | `DrizzleTradeTripQueries`; the station repository inserts the trip rows and posts the commit transaction (section 4.13).                                                                       |
 | Services    | `services/trade.service.ts`                                  | The config of the commands, the trip ids, the clock and the trade counters (section 4.14).                                                                                                     |
 | HTTP        | `routes/trade.routes.ts`, `routes/hub.routes.ts`             | `POST /v1/trade/trips`, `GET /v1/trade/trips` and `POST /v1/hubs/:hubId/quotes`.                                                                                                               |
+
+`POST /v1/trade/trips` with the destination `cycler` goes to the delivery commit of section 4.18
+(`services/trade.service.ts` dispatches on the body). A trip to a hub with a delivery line, or to
+the cycler with a sale or a purchase line, is refused with `409 trip_mixed_destination` before
+anything is read (`requireTradeLines`, `requireDeliveryLines`).
 
 The quote reads the station and the hub's commodities with no lock and writes nothing. The commit
 is one idempotent station command (section 4.17) in one transaction, in the lock order of ADR-0003:
@@ -1952,13 +1973,14 @@ needs it, and the result does not depend on the caller or the time, but for the 
 exceptions of ADR-0011, section 6 (a guest who registered in between, and a connection of the last
 instant of Sunday that commits after a creation at the boundary).
 
-| Layer       | Where                                                                                                                       | What                                                                                                                                                                                                                                                                                                                                          |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Domain      | `packages/domain/src/contract`                                                                                              | `weekOf`, `cyclerPath` and `sizeContract` (section 4.12).                                                                                                                                                                                                                                                                                     |
-| Ports       | `application/ports/contract-repository.ts`, `application/ports/player-activity.ts`                                          | `ContractRepository` (the contract accounts, the cycler lock, the weeks, the contracts, the predecessor of a template and a page of a leaderboard) and `PlayerActivity` (`countRegisteredPlayerDays`).                                                                                                                                        |
-| Application | `application/contract/`                                                                                                     | `contractWeekRulesFromCatalog` (the config in the domain's units), `ensureContractWeek` and `ensureContractWeekInTransaction`, `currentContractWeek` (the read path of the routes of `P6-18` and `P7-11`), `bootstrapContracts` and `deliveryTripCommittedJournalRecord`, the journal row of a delivery commit (`P6-17`, written by `P6-18`). |
-| Adapters    | `infra/contract.repository.ts`, `infra/player-connections.ts`                                                               | `DrizzleContractRepository`, `DrizzlePlayerActivity` and `recordPlayerConnection`.                                                                                                                                                                                                                                                            |
-| Services    | `services/contract.service.ts`, `services/domain-events/handlers/contract-week-open.handler.ts`, `services/auth.service.ts` | `contractPorts`, the bootstrap step `bootstrapContractWeeks`, the handler of `contracts.week.open.v1`, and `resolveAuth`, which records a connection.                                                                                                                                                                                         |
+| Layer       | Where                                                                                                                       | What                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Domain      | `packages/domain/src/contract`, `packages/domain/src/station/commands/delivery-trip.ts`                                     | `weekOf`, `cyclerPath`, `sizeContract`, `meetCycler`, `quoteDeliveryTrip`, `lastDeliveryInstant` and `closestApproach` (section 4.12); the station command `commitDeliveryTrip` and its checks `deliveryTripStationRefusal`.                                                                                                                                                                                |
+| Ports       | `application/ports/contract-repository.ts`, `application/ports/player-activity.ts`                                          | `ContractRepository` (the contract accounts, the cycler lock, the weeks, the contracts, the predecessor of a template, a page of a leaderboard, a player's contribution and rank, and the writes of a delivery) and `PlayerActivity` (`countRegisteredPlayerDays`).                                                                                                                                         |
+| Application | `application/contract/`                                                                                                     | `contractWeekRulesFromCatalog` (the config in the domain's units), `ensureContractWeek` and `ensureContractWeekInTransaction`, `currentContractWeek` (the read path of the routes of `P6-18` and `P7-11`), `bootstrapContracts`, `listContracts`, `readContractLeaderboard`, `quoteDelivery`, `commitDeliveryTripForPlayer` and `deliveryTripCommittedJournalRecord`, the journal row of a delivery commit. |
+| Adapters    | `infra/contract.repository.ts`, `infra/player-connections.ts`                                                               | `DrizzleContractRepository`, `DrizzlePlayerActivity` and `recordPlayerConnection`.                                                                                                                                                                                                                                                                                                                          |
+| Services    | `services/contract.service.ts`, `services/domain-events/handlers/contract-week-open.handler.ts`, `services/auth.service.ts` | `contractPorts`, the bootstrap step `bootstrapContractWeeks`, the handler of `contracts.week.open.v1`, the contract reads, the delivery quote and commit with their config and the leaderboard cursor, and `resolveAuth`, which records a connection.                                                                                                                                                       |
+| HTTP        | `routes/contract.routes.ts`, `routes/trade.routes.ts`                                                                       | `GET /v1/contracts`, `GET /v1/contracts/:contractId/leaderboard`, `POST /v1/contracts/quotes`, and `POST /v1/trade/trips` with the destination `cycler`.                                                                                                                                                                                                                                                    |
 
 **Connections (D32).** A connection is a request with a valid session, a read as much as a
 command. `resolveAuth` runs before the route's own work and, after it has found the session, calls
@@ -2008,11 +2030,73 @@ and the event handler and a delivery that holds the cycler lock at the boundary 
 other without a deadlock (`services/contract-week-open.test.ts`). The connection rows are outside
 the lock order, and the count reads them without a lock.
 
-**Tests.** `application/contract/ensure-contract-week.test.ts` checks the order of the steps
+**Reads.** `GET /v1/contracts` reads the week of the clock's time through `currentContractWeek`,
+or a past week by any UTC date of it (`?week=`), without a lock; a later week, or a past week without a
+row, answers `404 contract_week_not_found`. For each contract it gives the progress, the top of
+the leaderboard (`CONTRACT_LEADERBOARD_TOP`) with the caller's contribution and rank, and for the
+current week the predecessor's reward and demand. For the current week it also gives the caller's
+station facts: `last_delivery_at` (`lastDeliveryInstant`, `null` when no instant of the week is early
+enough for a freighter to meet the cycler) and `closest_approach_at` (`closestApproach`), and the Trade Dock gate.
+`GET /v1/contracts/:contractId/leaderboard` pages the board by an offset in an opaque cursor; a
+page read while the contract is still open can shift by a row when the order changes between two
+pages. These are the participation leaderboards of the contracts (ADR-0011, section 9,
+`docs/route.md`, section 1.12), not the net worth leaderboard of all players (section 4.19).
+
+**Delivery quote and commit.** `quoteDelivery` reads the station, the contracts named and their
+week without a lock, refuses a station below the gate (`contract_locked`) and quotes the trip at
+the clock time with `quoteDeliveryTrip`; like the hub quote, it does not check the freighters, the
+cargo or the inventory, and it writes nothing. `commitDeliveryTripForPlayer` is one idempotent
+station command (section 4.17) in one transaction: the station lock and the settle; the contracts
+and their week read without a lock (`contract_not_found` for a contract that does not exist or
+belongs to another week than the first line's, and `400 invalid_payload` for two contracts of one
+resource); the station checks of `deliveryTripStationRefusal` (`contract_locked`,
+`no_free_freighter`, `cargo_capacity_exceeded`, `insufficient_inventory`) and a first quote that
+refuses a late trip (`cycler_out_of_reach`) before any shared lock; then the cycler lock, a second
+read of the progress and of the next week, and the quote that decides (`contract_closed`,
+`contract_demand_limit`). The command `commitDeliveryTrip` adds the trip with the meeting's times
+and moves the goods out of the inventory and the reward into transit; the station repository saves
+them with one `contract_reward` per line. Still under the cycler lock, the commit raises each
+contract's `committed_units`, writes `filled_at` when the demand is reached, adds the units to the
+player's contribution and writes the `station.contract.delivery.committed.v1` journal entry. No
+hub row is read or locked. A refusal from inside the transaction rolls everything back and is
+counted as a rejected command.
+
+**Tests.** `routes/contract.routes.test.ts` holds the route tests of the reads, the quote and the
+delivery commit (the cycler, the shared demand, the gate, the week boundary and the locks), and
+`routes/contracts.test.ts` checks their bodies against the contracts.
+`application/contract/ensure-contract-week.test.ts` checks the order of the steps
 against an in-memory store; `services/contract-week.test.ts` the sizing, the path, the
 independence from the caller and the time, and the concurrency on Postgres;
 `services/contract-week-open.test.ts` the event; `infra/player-connections.test.ts` and
 `routes/player-connection.routes.test.ts` the connections and the count.
+
+### 4.19 Net Worth Leaderboard
+
+Roadmap item `P7-08`, as decided in [ADR-0012](adr/0012-net-worth-leaderboard.md). One board ranks
+every player who has a station by net worth, counted at the `base_value_credits` of the config and
+never at a hub price. It is not the participation leaderboard of a contract (ADR-0011, section 9).
+
+| Layer       | Where                                                                                           | What                                                                                                                                                                                                                                  |
+| ----------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Domain      | `packages/domain/src/net-worth`                                                                 | `netWorthCalculator` and `rankNetWorths` (section 4.12).                                                                                                                                                                              |
+| Port        | `application/ports/net-worth-holdings.ts`                                                       | `NetWorthHoldingsReader` (`readAll`): what every player with a station holds, as stored, read from one snapshot.                                                                                                                      |
+| Application | `application/leaderboard/net-worth-leaderboard.ts`, `application/leaderboard/expiring-value.ts` | `netWorthValuationFromCatalog`, `computeNetWorthBoard` (read, count, rank), `toNetWorthLeaderboardResponse` (the top and the caller's row), and `createExpiringValue`, a value kept for a fixed time with at most one load at a time. |
+| Adapter     | `infra/net-worth-holdings.ts`                                                                   | `DrizzleNetWorthHoldings`: four statements (players with their station and accounts, inventory, purchase lines of trips that are not completed, buildings) in one read-only `REPEATABLE READ` transaction.                            |
+| Services    | `services/leaderboard.service.ts`                                                               | `createNetWorthLeaderboard`: the valuation, computed once, the adapter and the cache of the whole board for `LEADERBOARD_CACHE_SECONDS`, by the injected clock.                                                                       |
+| HTTP        | `routes/leaderboard.routes.ts`                                                                  | `GET /v1/leaderboard` (`docs/route.md`, section 1.11). The route module builds one leaderboard per server, so each API process keeps its own cache.                                                                                   |
+
+**No settle.** The board reads every station as its last settle stored it, takes no lock and
+writes nothing. A station's factory output and burned resources since that settle (the quiet
+changes of ADR-0003, section 3) reach the board at its next settle, which the wake bounds to about
+twelve hours while the worker runs. Credits in transit and goods on a freighter are counted at
+commit, so an arrival or a return that no settle has applied yet changes nothing.
+
+**Tests.** `packages/domain/src/net-worth/net-worth.test.ts` checks the parts, the paid level, the
+saturation and the order, with property tests for the sum and for an order that does not depend on
+the input; `application/leaderboard/*.test.ts` the cache, the valuation and the response;
+`routes/leaderboard.routes.test.ts` a fixed data set on Postgres (accounts, inventory, trips in
+every phase, buildings, a tie and a player without accounts), the cache time and that the read
+settles no station.
 
 ## 5. Persistence and Data Ownership
 

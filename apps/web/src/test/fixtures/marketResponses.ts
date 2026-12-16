@@ -4,6 +4,7 @@ import {
   hubSchema,
   hubsResponseSchema,
   tradeQuoteResponseSchema,
+  deliveryTripSchema,
   tradeTripSchema,
   type HubCommodity,
 } from '@beltwork/contracts'
@@ -122,6 +123,7 @@ export const buildTradeQuoteResponse = fixtureBuilder(tradeQuoteResponseSchema, 
 /** An outbound trip to the Ares depot that sold 10 water. */
 export const buildTradeTrip = fixtureBuilder(tradeTripSchema, {
   id: fixtureId(701),
+  destination: 'hub',
   hub_id: 'ares_depot',
   phase: 'outbound',
   launched_at: '2026-12-16T12:00:00.000Z',
@@ -135,6 +137,28 @@ export const buildTradeTrip = fixtureBuilder(tradeTripSchema, {
       quantity: 10,
       total_credits: 945,
       commission_credits: 48,
+    },
+  ],
+})
+
+/** An outbound delivery trip to the Aldrin Cycler with 10 station parts for a Mars contract. */
+export const buildDeliveryTrip = fixtureBuilder(deliveryTripSchema, {
+  id: fixtureId(702),
+  destination: 'cycler',
+  contract_week_id: fixtureId(801),
+  phase: 'outbound',
+  launched_at: '2026-12-16T12:00:00.000Z',
+  arrive_at: '2026-12-16T14:00:00.000Z',
+  return_at: '2026-12-16T16:00:00.000Z',
+  meeting_point: { x: 5_000, y: 4_500 },
+  transit_credits: 30_000,
+  lines: [
+    {
+      side: 'deliver',
+      contract_id: fixtureId(802),
+      resource_id: 'station_parts',
+      quantity: 10,
+      total_credits: 30_000,
     },
   ],
 })

@@ -8,8 +8,9 @@ import {
   type MarketHub,
   type MarketTradeDock,
   type MarketTrip,
-  type MarketWallet,
 } from '../../features/market/marketModels'
+import { formatCredits } from '../../features/wallet/creditsFormat'
+import type { Wallet } from '../../features/wallet/walletModels'
 import { hubStockLimitDetailsOf, priceMovedDetailsOf } from '../../features/market/tradeErrors'
 import {
   commitLinesOf,
@@ -31,21 +32,15 @@ import {
 } from '../../features/market/tripEstimate'
 import { useNowMs } from '../../hooks/useNowMs'
 import { stationButtonClassName, stationFieldClassName, stationLabelClassName } from '../styles'
-import {
-  formatClockTime,
-  formatCredits,
-  formatDurationMs,
-  formatRate,
-  formatUnits,
-} from './marketFormat'
-import { tradeErrorMessage } from './marketPresentation'
+import { formatClockTime, formatDurationMs, formatRate, formatUnits } from './marketFormat'
+import { tradeErrorMessage, tripLineVerb } from './marketPresentation'
 
 type TripBuilderProps = {
   hub: MarketHub
   /** The player's Trade Dock; the builder is closed without one. */
   tradeDock: MarketTradeDock | null
   trips: readonly MarketTrip[]
-  wallet: MarketWallet | null
+  wallet: Wallet | null
   /** Units of each resource the station holds, by resource id. */
   heldUnits: ReadonlyMap<string, number>
   state: TripBuilderState
@@ -196,7 +191,7 @@ export function TripBuilder({
         <ul className="grid gap-1">
           {step.trip.lines.map((line) => (
             <li key={line.resourceId}>
-              {line.side === 'sale' ? 'Sold' : 'Bought'} {formatUnits(line.quantity)}{' '}
+              {tripLineVerb(line.side)} {formatUnits(line.quantity)}{' '}
               {resources.name(line.resourceId)} for {formatCredits(line.totalCredits)}
               {line.commissionCredits > 0
                 ? ` (commission ${formatCredits(line.commissionCredits)})`

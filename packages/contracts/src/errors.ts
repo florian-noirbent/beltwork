@@ -73,6 +73,13 @@ export const API_ERROR_CODES = [
   'insufficient_funds',
   'hub_stock_limit',
   'price_moved',
+  'trip_mixed_destination',
+  'contract_week_not_found',
+  'contract_not_found',
+  'contract_locked',
+  'contract_closed',
+  'contract_demand_limit',
+  'cycler_out_of_reach',
   'idempotency_key_reused',
   'rate_limited',
   'not_found',
@@ -115,6 +122,8 @@ export const API_ERROR_STATUS = {
   operation_not_found: 404,
   wallet_not_found: 404,
   hub_not_found: 404,
+  contract_week_not_found: 404,
+  contract_not_found: 404,
   not_found: 404,
   request_timeout: 408,
   google_identity_in_use: 409,
@@ -147,6 +156,11 @@ export const API_ERROR_STATUS = {
   insufficient_funds: 409,
   hub_stock_limit: 409,
   price_moved: 409,
+  trip_mixed_destination: 409,
+  contract_locked: 409,
+  contract_closed: 409,
+  contract_demand_limit: 409,
+  cycler_out_of_reach: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
   idempotency_key_reused: 422,
@@ -177,14 +191,18 @@ export const INVALID_PAYLOAD_ERROR_CODE = 'invalid_payload' satisfies ApiErrorCo
 
 /**
  * The codes whose envelope always carries `details`: `invalid_payload`, with the issues of the
- * rejected input, and the trade refusals that tell the client what would be accepted instead,
- * `hub_stock_limit` (the largest quantity of each refused line) and `price_moved` (the fresh
- * price of every line). Every other code is sent without `details`.
+ * rejected input, and the trade and delivery refusals that tell the client what would be accepted
+ * instead: `hub_stock_limit` (the largest quantity of each refused line), `price_moved` (the fresh
+ * price of every line), `contract_demand_limit` (the largest quantity each refused line's contract
+ * can still take) and `cycler_out_of_reach` (the station's last instant for a delivery). Every
+ * other code is sent without `details`.
  */
 export const DETAILED_ERROR_CODES = [
   INVALID_PAYLOAD_ERROR_CODE,
   'hub_stock_limit',
   'price_moved',
+  'contract_demand_limit',
+  'cycler_out_of_reach',
 ] as const satisfies readonly ApiErrorCode[]
 
 /** A code from `DETAILED_ERROR_CODES`. */

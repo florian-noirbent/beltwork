@@ -1200,10 +1200,10 @@ describe('DrizzleStationRepository', () => {
         )
       })
 
-      it('migration 0024 opens a record for every job already blocked', async () => {
+      it('migration 0025 opens a record for every job already blocked', async () => {
         await seedStations()
         const migration = readFileSync(
-          new URL('../../drizzle/0024_station_conditions.sql', import.meta.url),
+          new URL('../../drizzle/0025_station_conditions.sql', import.meta.url),
           'utf8',
         )
         const backfill = migration.slice(migration.indexOf('INSERT INTO "station_conditions"'))

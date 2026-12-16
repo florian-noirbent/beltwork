@@ -131,7 +131,9 @@ typed but no code reads it yet (see the roadmap for when each part is simulated)
   `name`, `icon`, `tags`, which the web client shows), the storage rules of the domain
   (`base_volume_m3`, see "Power, heat, water and storage" below), and the creation of a contract
   week (`base_value_credits`, the reference value that bounds a template's reward, see
-  `contracts.json` below). The rest is descriptive: mass is
+  `contracts.json` below), and the net worth leaderboard (`base_value_credits`, the value of a unit
+  in the inventory, on a freighter or in a building's construction cost,
+  [ADR-0012](../docs/adr/0012-net-worth-leaderboard.md)). The rest is descriptive: mass is
   not a storage constraint. Volume is the only capacity metric
   ([ADR-0007](../docs/adr/0007-station-constraints.md), section 8), so the file has no
   `inventory_model` block any more.
@@ -442,8 +444,9 @@ gate, the cycler, and per issuing hub the resources it requests. The file is val
 The world bootstrap and the event that opens each week create the contract weeks and the contracts
 from it (`ensureContractWeek`, `docs/architecture.md`, section 4.18), and store the values each
 contract and each cycler path was made with, so a change of the file applies to the contracts
-created after it and never to an existing one. No route shows contracts yet and no delivery is
-possible yet (`P6-17`, `P6-18`).
+created after it and never to an existing one. `GET /v1/contracts` shows them, and a station whose
+Trade Dock has at least `min_trade_dock_level` delivers to them with a trip to the cycler
+(`P6-18`, `docs/route.md`).
 
 The controller values (ADR-0011, section 5), all whole numbers:
 

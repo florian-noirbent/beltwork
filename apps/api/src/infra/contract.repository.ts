@@ -1,12 +1,15 @@
-import { and, asc, count, desc, eq, gt, lt, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, inArray, lt, or, sql } from 'drizzle-orm'
 import type {
+  ContractDelivery,
   ContractRepository,
   LeaderboardPage,
   LeaderboardPageRequest,
   NewContract,
   NewContractWeek,
+  NewContribution,
   StoredContract,
   StoredContractWeek,
+  StoredContribution,
   StoredPredecessorContract,
 } from '../application/ports/contract-repository.js'
 import type { Tx } from '../db/client.js'
@@ -38,6 +41,14 @@ export class DrizzleContractRepository implements ContractRepository<Tx> {
       .select(weekColumns)
       .from(contractWeeks)
       .where(eq(contractWeeks.opensAt, new Date(opensAt)))
+    return row ? toStoredWeek(row) : null
+  }
+
+  async findWeekById(tx: Tx, contractWeekId: string): Promise<StoredContractWeek | null> {
+    const [row] = await tx
+      .select(weekColumns)
+      .from(contractWeeks)
+      .where(eq(contractWeeks.id, contractWeekId))
     return row ? toStoredWeek(row) : null
   }
 
@@ -120,6 +131,107 @@ export class DrizzleContractRepository implements ContractRepository<Tx> {
       .from(contracts)
       .where(eq(contracts.id, contractId))
     return row ? toStoredContract(row) : null
+  }
+
+  async findContracts(
+    tx: Tx,
+    contractIds: readonly string[],
+  ): Promise<Map<string, StoredContract>> {
+    if (contractIds.length === 0) {
+      return new Map()
+    }
+    const rows = await tx
+      .select(contractColumns)
+      .from(contracts)
+      .where(inArray(contracts.id, [...new Set(contractIds)]))
+    return new Map(rows.map((row) => [row.id, toStoredContract(row)]))
+  }
+
+  async recordDelivery(tx: Tx, delivery: ContractDelivery): Promise<void> {
+    const updated = await tx
+      .update(contracts)
+      .set({
+        committedUnits: delivery.committedAfter,
+        filledAt: delivery.filledAt === null ? null : new Date(delivery.filledAt),
+      })
+      .where(
+        and(
+          eq(contracts.id, delivery.contractId),
+          eq(contracts.committedUnits, delivery.committedBefore),
+        ),
+      )
+      .returning({ id: contracts.id })
+    if (updated.length === 0) {
+      throw new Error(
+        `cannot record a delivery to contract ${delivery.contractId}: its progress is no longer ${delivery.committedBefore}`,
+      )
+    }
+  }
+
+  async addContribution(tx: Tx, contribution: NewContribution): Promise<void> {
+    await tx
+      .insert(contractContributions)
+      .values({
+        contractId: contribution.contractId,
+        playerId: contribution.playerId,
+        units: contribution.units,
+        reachedAt: new Date(contribution.reachedAt),
+      })
+      .onConflictDoUpdate({
+        target: [contractContributions.contractId, contractContributions.playerId],
+        set: {
+          units: sql`${contractContributions.units} + excluded.units`,
+          reachedAt: sql`excluded.reached_at`,
+        },
+      })
+  }
+
+  async findContribution(
+    tx: Tx,
+    contractId: string,
+    playerId: string,
+  ): Promise<StoredContribution | null> {
+    const [mine] = await tx
+      .select({ units: contractContributions.units, reachedAt: contractContributions.reachedAt })
+      .from(contractContributions)
+      .where(
+        and(
+          eq(contractContributions.contractId, contractId),
+          eq(contractContributions.playerId, playerId),
+        ),
+      )
+    if (!mine) {
+      return null
+    }
+    // The rows before the player's in the order of `readLeaderboard`: more units, or as many units
+    // reached earlier, or both equal and a lower player id. A deleted player's row (null id) is
+    // never before another with the same units and instant, as on the board.
+    const [ahead] = await tx
+      .select({ count: count() })
+      .from(contractContributions)
+      .where(
+        and(
+          eq(contractContributions.contractId, contractId),
+          or(
+            gt(contractContributions.units, mine.units),
+            and(
+              eq(contractContributions.units, mine.units),
+              or(
+                lt(contractContributions.reachedAt, mine.reachedAt),
+                and(
+                  eq(contractContributions.reachedAt, mine.reachedAt),
+                  lt(contractContributions.playerId, playerId),
+                ),
+              ),
+            ),
+          ),
+        ),
+      )
+    return {
+      rank: (ahead?.count ?? 0) + 1,
+      units: mine.units,
+      reachedAt: mine.reachedAt.getTime(),
+    }
   }
 
   async readLeaderboard(

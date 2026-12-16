@@ -7,8 +7,9 @@
   work, `P1-07b`; a wake may be due later than the next change, section 3; idempotency keys,
   `P1-10`; D15 closed by ADR-0010, `P5-08`, Consequences; mining joins `simulateStation`,
   `P5-09`, sections 2 and 5 and Consequences; the wake instant as built by `P3-08`, sections 1
-  and 3); 2026-12-16 (the belt top-up, a world-scoped event, `P5-04`, section 5; the constraint
-  entries of `P4-07`, section 3)
+  and 3); 2026-12-16 (the belt top-up, a world-scoped event, `P5-04`, section 5; the net worth
+  leaderboard reads stations without settling them, `P7-08`, section 3; the constraint entries of
+  `P4-07`, section 3)
 - **Roadmap decision:** D2 (station locking). It also states the rule from which D15 and D19
   follow. D15 itself is closed by roadmap item `P5-08`, and D19 by `P6-01`.
 - **Supersedes:** none
@@ -222,6 +223,13 @@ nothing else settles, is woken about every twelve hours. The reads of one window
 wake, so they do not move the row. The rule
 reads the instants of the terms that are not quiet before it simulates ahead, so the quiet changes
 must never move them; the upgrade, mining and trade trip instants are fixed when they start.
+
+Amended on 2026-12-16, as roadmap item `P7-08` built it: one reader outside the station does not
+settle it, the net worth leaderboard of [ADR-0012](0012-net-worth-leaderboard.md). It reads every
+station as its last settle stored it, without a lock, so a station's quiet changes reach the board at
+its next settle, which the wake bounds to about twelve hours while the worker runs. The board shows
+the state of that earlier instant, never a quiet change before it happened, so the rule above
+holds for it.
 
 Amended on 2026-12-16, as roadmap item `P4-07` built it: the constraint conditions write journal
 entries, so the rule above makes their instants wake instants without a change of its own. The

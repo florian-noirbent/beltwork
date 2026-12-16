@@ -651,7 +651,7 @@ figures. The generation, the baseline, the floor and the storage capacity are un
   entry once it has stayed away for 30 minutes, which says how many times it came back. The dry
   instant now writes an entry, so the wake event is due at it (ADR-0003, section 3), and the close
   instant of a record is a change that `nextChangeAt` reports. A station that is already throttled,
-  over capacity or dry when the records are introduced (migration `0024`) writes its warning at
+  over capacity or dry when the records are introduced (migration `0025`) writes its warning at
   its next instant. The summary is dated at the end of the hold, so a player who comes back within
   the hold of a condition that has cleared sees its warning and not yet its summary.
 - **Known gaps.** Power and heat do not slow rigs or constructions, and a deficit does not change

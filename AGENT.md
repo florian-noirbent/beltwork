@@ -81,7 +81,8 @@ documents that match the code matter as much as features.
   `gameconfig/new-station.json`, paid from the world's treasury through a double-entry ledger
   ([ADR-0008](docs/adr/0008-currency-and-ledger.md)). `GET /v1/wallet` and
   `GET /v1/wallet/entries` read it. A player earns and spends credits by trading with the hubs
-  (below). The market page of the web client shows the balance; the ledger list is `P7-05`.
+  (below). The shell header of the web client shows the balance and the credits in transit, and the
+  account page lists the ledger entries.
 - **Hubs.** The world bootstrap creates the trading hubs of `gameconfig/hubs.json`, each with a
   ledger account and its commodities at their target stock ([ADR-0009](docs/adr/0009-hub-markets.md)).
   `GET /v1/hubs` shows their stocks, price estimates, 24-hour price change and traded volume, and
@@ -95,7 +96,8 @@ documents that match the code matter as much as features.
   is home, also while the player is away. `POST /v1/hubs/:hubId/quotes` estimates a trip and
   `GET /v1/trade/trips` lists the player's trips. The market page (`/market`) builds a trip with a
   live estimate priced in the browser with the domain's hub pricing, confirms it with a quote and
-  commits it with a price tolerance; the wallet and the Trade Dock in the station UI are `P7-05`.
+  commits it with a price tolerance. The Trade Dock panel of the station shows the freighters, the
+  trips and the commission, and the storage panel has a "Sell" shortcut to the market.
 - **Production.** The API starts and stops a factory job in the refinery or the assembler
   (`PUT` and `DELETE /v1/station/buildings/:buildingId/production`,
   [ADR-0006](docs/adr/0006-factory-jobs.md)): a blueprint runs continuously or for a batch of
@@ -114,11 +116,15 @@ documents that match the code matter as much as features.
   authenticated request records the player's connection (`players.last_seen_at` and one row per
   UTC day), which is what counts the daily active players. The station settle already applies a
   delivery trip to the cycler from its stored rows (`P6-17`): the reward moves to the wallet at the
-  meeting and the freighter is free at its return. No route shows contracts or commits a delivery
-  yet (`P6-18`), so no such trip exists outside the tests.
+  meeting and the freighter is free at its return. `GET /v1/contracts` shows a week's contracts
+  with their progress and leaderboards, `POST /v1/contracts/quotes` estimates a delivery, and
+  `POST /v1/trade/trips` with the destination `cycler` commits one (`P6-18`): the goods leave the
+  station for good, the contract's progress rises at once, and a station needs a Trade Dock of at
+  least `min_trade_dock_level`. `GET /v1/trade/trips` and the market page's trip list show the
+  delivery trips beside the trips to hubs. The web client has no contract page yet (`P7-10`).
 
-Not built yet: the factory screens, the trade screens, the contract routes and deliveries, and the
-cycler on the map. The roadmap plans each of them.
+Not built yet: the factory screens, the trade screens, the contract pages, and the cycler on the
+map. The roadmap plans each of them.
 
 ## Identity and Authentication
 
@@ -173,7 +179,7 @@ cycler on the map. The roadmap plans each of them.
   the build and upgrade commands), the storage capacity of Phase 4 (`P4-02`, called by the simulation and the mining
   launch), the hub pricing of Phase 6 (called by the hub state of the API), the delivery contract
   rules of Phase 6 (the week, the cycler path and the sizing are called by the creation of a
-  contract week; the delivery rules are not called yet), and
+  contract week; the delivery rules by the contract routes and the delivery commit), and
   the station simulation (`simulateStation` and `nextChangeAt`, `P1-07a`, and the wake instant
   `nextWakeAt`, `P3-08`), which the settle use
   case of `P1-07b` (`apps/api/src/application/settle-station.ts`) calls, and the mining state

@@ -2,12 +2,17 @@ import { apiRoutes } from '@beltwork/contracts'
 import { describe, expect, it } from 'vitest'
 import { ApiRequestError } from '../../api/errors'
 import { toMarketCommodity, toMarketTrip } from '../../features/market/marketModels'
-import { buildPricedHubCommodity, buildTradeTrip } from '../../test/fixtures/marketResponses'
+import {
+  buildDeliveryTrip,
+  buildPricedHubCommodity,
+  buildTradeTrip,
+} from '../../test/fixtures/marketResponses'
 import {
   notBoughtMark,
   notSoldMark,
   tradeErrorMessage,
   tripCountdownText,
+  tripLineVerb,
 } from './marketPresentation'
 
 describe('notBoughtMark and notSoldMark', () => {
@@ -34,6 +39,44 @@ describe('tripCountdownText', () => {
     expect(tripCountdownText(trip, trip.arriveAtMs)).toBe('Returning, home in 5m 00s')
     expect(tripCountdownText(trip, trip.returnAtMs)).toBe('Docking')
     expect(tripCountdownText({ ...trip, phase: 'completed' }, trip.arriveAtMs)).toBe('Home')
+  })
+})
+
+describe('tripLineVerb', () => {
+  it('names a sale, a purchase and a delivery', () => {
+    expect([tripLineVerb('sale'), tripLineVerb('purchase'), tripLineVerb('deliver')]).toEqual([
+      'Sold',
+      'Bought',
+      'Delivered',
+    ])
+  })
+})
+
+describe('toMarketTrip', () => {
+  it('maps a delivery trip to the cycler, without a hub and without commission', () => {
+    expect(toMarketTrip(buildDeliveryTrip())).toEqual({
+      id: buildDeliveryTrip().id,
+      destination: 'cycler',
+      hubId: null,
+      phase: 'outbound',
+      launchedAtMs: Date.parse('2026-12-16T12:00:00.000Z'),
+      arriveAtMs: Date.parse('2026-12-16T14:00:00.000Z'),
+      returnAtMs: Date.parse('2026-12-16T16:00:00.000Z'),
+      transitCredits: 30_000,
+      lines: [
+        {
+          resourceId: 'station_parts',
+          side: 'deliver',
+          quantity: 10,
+          totalCredits: 30_000,
+          commissionCredits: 0,
+        },
+      ],
+    })
+    expect(toMarketTrip(buildTradeTrip())).toMatchObject({
+      destination: 'hub',
+      hubId: 'ares_depot',
+    })
   })
 })
 

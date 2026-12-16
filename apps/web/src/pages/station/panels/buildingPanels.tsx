@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import { TRADE_DOCK_BUILDING_TYPE } from '../../../features/station/tradeDock'
 import { FactoryPanel } from './factory/FactoryPanel'
 import { FusionReactorPanel } from './FusionReactorPanel'
 import { LifeSupportPanel } from './LifeSupportPanel'
@@ -21,7 +22,7 @@ const buildingPanelByType: Partial<Record<string, BuildingPanelComponent>> = {
   refinery: FactoryPanel,
   assembler: FactoryPanel,
   storage: StoragePanel,
-  trade_dock: TradeDockPanel,
+  [TRADE_DOCK_BUILDING_TYPE]: TradeDockPanel,
 }
 
 export function renderBuildingPanel(props: BuildingPanelProps) {

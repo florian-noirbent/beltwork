@@ -1,5 +1,5 @@
 {
-  "id": "12cb0c8f-1dee-487b-840d-7c6e360a1f86",
+  "id": "4e2d8530-b23e-49bf-8a11-9544446aef6d",
   "prevId": "053e5fb2-a411-4177-9680-57b316ca13c2",
   "version": "7",
   "dialect": "postgresql",
@@ -615,6 +615,27 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "contracts_id_contract_week_unique_idx": {
+          "name": "contracts_id_contract_week_unique_idx",
+          "columns": [
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "contract_week_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -2721,135 +2742,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.station_conditions": {
-      "name": "station_conditions",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "station_id": {
-          "name": "station_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "station_condition_kind",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "building_id": {
-          "name": "building_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "blueprint_key": {
-          "name": "blueprint_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "blocked_reason": {
-          "name": "blocked_reason",
-          "type": "factory_blocked_reason",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "resource_key": {
-          "name": "resource_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "opened_at": {
-          "name": "opened_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cleared_at": {
-          "name": "cleared_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "occurrences": {
-          "name": "occurrences",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "station_conditions_station_id_stations_id_fk": {
-          "name": "station_conditions_station_id_stations_id_fk",
-          "tableFrom": "station_conditions",
-          "tableTo": "stations",
-          "columnsFrom": [
-            "station_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "station_conditions_building_id_station_buildings_id_fk": {
-          "name": "station_conditions_building_id_station_buildings_id_fk",
-          "tableFrom": "station_conditions",
-          "tableTo": "station_buildings",
-          "columnsFrom": [
-            "building_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "station_conditions_subject_unique": {
-          "name": "station_conditions_subject_unique",
-          "nullsNotDistinct": true,
-          "columns": [
-            "station_id",
-            "kind",
-            "building_id",
-            "blueprint_key",
-            "blocked_reason",
-            "resource_key"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "station_conditions_occurrences_chk": {
-          "name": "station_conditions_occurrences_chk",
-          "value": "\"station_conditions\".\"occurrences\" >= 1"
-        },
-        "station_conditions_cleared_chk": {
-          "name": "station_conditions_cleared_chk",
-          "value": "\"station_conditions\".\"cleared_at\" is null or \"station_conditions\".\"cleared_at\" >= \"station_conditions\".\"opened_at\""
-        },
-        "station_conditions_subject_chk": {
-          "name": "station_conditions_subject_chk",
-          "value": "case \"station_conditions\".\"kind\"\n        when 'factory_blocked' then \"station_conditions\".\"building_id\" is not null\n          and \"station_conditions\".\"blueprint_key\" is not null\n          and \"station_conditions\".\"blocked_reason\" is not null\n          and \"station_conditions\".\"resource_key\" is null\n        when 'resource_dry' then \"station_conditions\".\"resource_key\" is not null\n          and \"station_conditions\".\"building_id\" is null\n          and \"station_conditions\".\"blueprint_key\" is null\n          and \"station_conditions\".\"blocked_reason\" is null\n        else \"station_conditions\".\"building_id\" is null\n          and \"station_conditions\".\"blueprint_key\" is null\n          and \"station_conditions\".\"blocked_reason\" is null\n          and \"station_conditions\".\"resource_key\" is null\n      end"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.station_inventory": {
       "name": "station_inventory",
       "schema": "",
@@ -3105,6 +2997,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "contract_week_id": {
+          "name": "contract_week_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "quantity": {
           "name": "quantity",
           "type": "bigint",
@@ -3139,15 +3037,32 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "trade_trip_lines_contract_id_contracts_id_fk": {
-          "name": "trade_trip_lines_contract_id_contracts_id_fk",
+        "trade_trip_lines_trip_week_fk": {
+          "name": "trade_trip_lines_trip_week_fk",
+          "tableFrom": "trade_trip_lines",
+          "tableTo": "trade_trips",
+          "columnsFrom": [
+            "trip_id",
+            "contract_week_id"
+          ],
+          "columnsTo": [
+            "id",
+            "contract_week_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "trade_trip_lines_contract_week_fk": {
+          "name": "trade_trip_lines_contract_week_fk",
           "tableFrom": "trade_trip_lines",
           "tableTo": "contracts",
           "columnsFrom": [
-            "contract_id"
+            "contract_id",
+            "contract_week_id"
           ],
           "columnsTo": [
-            "id"
+            "id",
+            "contract_week_id"
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
@@ -3176,6 +3091,10 @@
         "trade_trip_lines_contract_chk": {
           "name": "trade_trip_lines_contract_chk",
           "value": "(\"trade_trip_lines\".\"side\" in ('sale', 'purchase')) = (\"trade_trip_lines\".\"contract_id\" is null)"
+        },
+        "trade_trip_lines_contract_week_chk": {
+          "name": "trade_trip_lines_contract_week_chk",
+          "value": "(\"trade_trip_lines\".\"contract_id\" is null) = (\"trade_trip_lines\".\"contract_week_id\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -3301,6 +3220,27 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "trade_trips_id_contract_week_unique_idx": {
+          "name": "trade_trips_id_contract_week_unique_idx",
+          "columns": [
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "contract_week_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -3450,16 +3390,6 @@
         "hub_purchase",
         "commission",
         "transit_release"
-      ]
-    },
-    "public.station_condition_kind": {
-      "name": "station_condition_kind",
-      "schema": "public",
-      "values": [
-        "station_throttled",
-        "storage_over_capacity",
-        "resource_dry",
-        "factory_blocked"
       ]
     },
     "public.trade_side": {

@@ -1,6 +1,10 @@
 import type { ApiErrorCode } from '@beltwork/contracts'
 import { apiErrorCodeOf } from '../../api/errors'
-import type { MarketCommodity, MarketTrip } from '../../features/market/marketModels'
+import type {
+  MarketCommodity,
+  MarketTrip,
+  MarketTripLine,
+} from '../../features/market/marketModels'
 import { formatDurationMs } from './marketFormat'
 
 /** Texts of the market page that depend on its data. */
@@ -54,6 +58,26 @@ const ERROR_MESSAGES: Partial<Record<ApiErrorCode, string>> = {
 export function tradeErrorMessage(error: unknown): string {
   const code = apiErrorCodeOf(error)
   return (code === null ? undefined : ERROR_MESSAGES[code]) ?? 'The request failed. Try again.'
+}
+
+/** The name of the destination of a delivery trip (ADR-0011). */
+export const CYCLER_NAME = 'Aldrin Cycler'
+
+/**
+ * The verb of a committed trip line.
+ *
+ * @param side The side of the line.
+ * @returns `Sold`, `Bought` or `Delivered`.
+ */
+export function tripLineVerb(side: MarketTripLine['side']): string {
+  switch (side) {
+    case 'sale':
+      return 'Sold'
+    case 'purchase':
+      return 'Bought'
+    case 'deliver':
+      return 'Delivered'
+  }
 }
 
 /**

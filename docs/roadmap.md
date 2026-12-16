@@ -421,7 +421,7 @@ there, "adds" means it fixes a rule the GDD leaves open, "no" means it is an eng
 | D19 | When the price of a trade is fixed       | (a) At commit: the hub's stock moves when the freighter is committed, so it always counts cargo in transit, and the price is final. (b) On arrival at the hub.                                                                                                                 | (a). It follows from the owner's requirement of 2026-12-14 that stock counts cargo in transit and that a transaction is priced consistently, and it is the trading counterpart of D15. The player knows the result before the freighter leaves, and nobody can move the price between commit and arrival. The price shown before commit is an estimate. The commit computes it again under the hub lock and is refused if it is worse than the limit the player accepted.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | adds                                                                                                        | Recorded in ADR-0009 (`P6-01`).                                                                                                        |
 | D20 | Recalling a committed trip               | (a) Not possible: a commit is final and is undone only by the opposite trade. (b) A recall reverses the trade at its fixed price. (c) A recall is priced as a new trade at the current price.                                                                                  | (a). Decided by the owner on 2026-12-14: no recall on trading. A free recall would let a player move a hub's price with cargo that never arrives. A mistake is undone by the opposite trade. Nothing is lost by a final commit: its outcome is the one the player confirmed, and no other player can change it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | adds                                                                                                        | Decided. Recorded in ADR-0009 (`P6-01`).                                                                                               |
 | D21 | Hub stock over time                      | (a) Exponential return to `target_stock` with a half-life per commodity, a closed form of the elapsed time. (b) A constant drift per hour. (c) No drift: only trades move the stock.                                                                                           | (c). Decided by the owner on 2026-12-14: no reversion and no drift, so that volumes are consistent. Hub stock changes only through player trades: every unit in a hub's stock was seeded or sold to it by a player, and every unit a player buys leaves it. A price moves only when somebody trades. It replaces the earlier default (a).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | adds                                                                                                        | Decided. Recorded in ADR-0009 (`P6-01`).                                                                                               |
-| D22 | Station building for trade               | (a) A building is required to trade, provides the freighters and sets the commission. (b) No building: every station has one freighter.                                                                                                                                        | (a). It is the building the GDD called "Trading hub" until 2026-12-14, renamed Trade Dock so that "hub" always means the map entity. Its level raises the number of freighters and lowers the commission, never below the floor `min_commission_rate` of `hubs.json`, a config value decided by the owner on 2026-12-15 that `P6-07` adds and `P7-12` sets. It is not in the pre-built core (D14), and its first level is cheap enough for the first session.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | changes (until 2026-12-14 section 6.2 named a "Trading hub" that sells on the market)                       | Recorded in ADR-0009 (`P6-01`). Built in `P6-07`.                                                                                      |
+| D22 | Station building for trade               | (a) A building is required to trade, provides the freighters and sets the commission. (b) No building: every station has one freighter.                                                                                                                                        | (a). It is the building the GDD called "Trading hub" until 2026-12-14, renamed Trade Dock so that "hub" always means the map entity. Its level raises the number of freighters and lowers the commission, never below the floor `min_commission_rate` of `hubs.json`, a config value decided by the owner on 2026-12-15 that `P6-07` adds and `P7-12` sets. It is not in the pre-built core (D14), and its first level is cheap enough for the first session.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | changes (until 2026-12-14 section 6.2 named a "Trading hub" that sells on the market)                       | Decided: (a), confirmed by the owner on 2026-12-16. Recorded in ADR-0009 (`P6-01`). Built in `P6-07`.                                  |
 | D23 | Source of credits and sink of goods      | (a) Hub stock that drifts back to its target (rejected with D21). (b) NPC delivery contracts that pay credits for goods and use the goods up. (c) Nothing: the starting grant only.                                                                                            | (b). Decided by the owner on 2026-12-14: deliveries to Mars and the Moon are both the item sink and the money faucet. They ask for advanced materials and are requested weekly. Recommended detail: "advanced materials" are the resources tagged `advanced_component` (today `rig_kits` and `station_parts`); a week runs from Monday 00:00 UTC to the next Monday 00:00 UTC; the reward is paid from a contract account of the issuing hub, a system account that may go below zero; delivered goods enter no stock. The goods travel to the Aldrin Cycler (D26, D31) and not to the hub.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | adds (section 7.4 already describes the contracts)                                                          | Decided. Recorded in ADR-0011 (`P6-01`).                                                                                               |
 | D24 | Who can fill a contract                  | (a) Each player gets contracts of their own. (b) Contracts are public and shared by all players.                                                                                                                                                                               | (b). Decided by the owner on 2026-12-14: contracts are publicly shared by all players, and everyone can contribute until the demand is reached. A contract has one demand and one progress number, the same for every player.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | adds                                                                                                        | Decided. Recorded in ADR-0011 (`P6-01`).                                                                                               |
 | D25 | Contract leaderboard and perks           | (a) No ranking. (b) A participation leaderboard per contract. (c) A leaderboard whose top ranks earn perks.                                                                                                                                                                    | (b) in the MVP, (c) beyond it. Decided by the owner on 2026-12-14, and confirmed the same day: "keep just a leaderboard for MVP". The MVP ranks the contributors of each contract and keeps every past board, which is the data the perks need. It gives no perk and has no tier and no threshold (section 15). Recommended detail: rank by units delivered; with equal units, the player who reached the total first ranks higher.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | adds (section 8.2 lists the ways players compete indirectly)                                                | Decided. Recorded in ADR-0011 (`P6-01`).                                                                                               |
@@ -2293,7 +2293,7 @@ is what creates trade.
   the settle stops, as the entries of `P3-07` are.
 - **As built:** the summary needed state, so the station keeps a record per condition
   (`StationState.conditions`, `station/conditions.ts`) and the API stores the records in the new
-  table `station_conditions` (migration `0024`). Four conditions are watched: the station throttled
+  table `station_conditions` (migration `0025`). Four conditions are watched: the station throttled
   (the efficiency factor below full speed while a factory job is not completed), storage over
   capacity, a burned resource dry (one condition per resource) and a factory job blocked (one per
   job, blueprint and reason, which replaces the entries that the start pass of `P3-07` wrote). A
@@ -4032,7 +4032,7 @@ owner confirmed (D32, point 4).
   `maxActiveFreighters`, `saleCommissionRate` and `tradeDockLevelStats`. The scenario takes a list
   of targets and builds the Trade Dock after the refinery, within 25 minutes; it also shows that a
   dock three times as expensive misses that budget. The dock's idle draw raises the bound of the
-  launch power check to 64 045 W (ADR-0007, section 10). `TradeDockPanel` is a stub until `P7-05`.
+  launch power check to 64 045 W (ADR-0007, section 10). `TradeDockPanel` was a stub until `P7-05`.
   The icon entry (`bld_trade_dock` and its visual description) is in `buildings.json`, but its
   image is not generated: until `npm run assets:generate` runs with an image provider, the station
   canvas draws a plain tile for the dock and the build list shows the fallback building icon.
@@ -4470,8 +4470,8 @@ owner confirmed (D32, point 4).
   delivery trip as one `contract_reward` per line from the contract account of the contract's
   issuer, which the new `Ledger.findContractAccountIds` finds, so `P6-18` only adds the trip to the
   state. No domain command adds a delivery trip to a station yet: that is the station side of the
-  commit of `P6-18`. `GET /v1/trade/trips` keeps listing trips to hubs only (`listTrips` filters
-  on `hub_id`). Tests insert delivery trips with `test/deliveryTripFixtures.ts`;
+  commit of `P6-18`. `GET /v1/trade/trips` kept listing trips to hubs only (`listTrips` filtered
+  on `hub_id`) until `P6-18`, which lists both kinds. Tests insert delivery trips with `test/deliveryTripFixtures.ts`;
   `services/delivery-trip-settle.test.ts` holds the acceptance tests with the API,
   `infra/station.repository.delivery-trips.test.ts` the repository and table checks, and
   `station/simulate.property.test.ts` the split invariance with a delivery trip, a sale trip and an
@@ -4546,6 +4546,37 @@ owner confirmed (D32, point 4).
   same instant do not wait for each other. Test: a guest delivers. Test: the leaderboard order with
   equal units follows `reached_at`. Test: with the worker stopped, the first read of a new week
   creates its cycler and its contracts from the week before. `docs/route.md` updated.
+- **As built:** the station side of the commit is the domain command `commitDeliveryTrip` with its
+  checks `deliveryTripStationRefusal` (`station/commands/delivery-trip.ts`), which share
+  `noFreeFreighterRefusal` with the trade command. The use cases are in `application/contract/`
+  (`listContracts`, `readContractLeaderboard`, `quoteDelivery`, `commitDeliveryTripForPlayer`),
+  the routes in `routes/contract.routes.ts`, and `services/trade.service.ts` sends a body with the
+  destination `cycler` to the delivery commit; `routes/hub.routes.ts` is unchanged. The commit
+  quotes once before the cycler lock, so a late trip (`cycler_out_of_reach`) is refused before
+  any shared lock, and once under it on the progress read again. Migration
+  `0024_delivery_line_contract_week` (the next free number when this item was built; a migration
+  merged in parallel may renumber it) adds `trade_trip_lines.contract_week_id` and two composite
+  foreign keys, `(trip_id, contract_week_id)` to `trade_trips` and
+  `(contract_id, contract_week_id)` to `contracts`, so the database refuses a delivery line whose
+  contract is not of its trip's week. Choices left open by the scope: whether the station may deliver and the
+  gate's level are one `delivery_gate` object of the answer, not repeated per contract; a week
+  after the current one, or a past week without a row, answers the new
+  `404 contract_week_not_found`; the leaderboard cursor is an offset, so a page of an open
+  contract can shift by a row; the quote checks the gate (`contract_locked`) but, like the hub
+  quote, not the freighters, the cargo or the inventory. `GET /v1/trade/trips` now lists the
+  delivery trips too (`freighterTripSchema`, told apart by `destination`), because each one takes a
+  freighter, and the market page's trip list, which the Trade Dock panel of `P7-05` reuses, shows
+  them with the Aldrin Cycler as destination; the panel counts them among the freighters away. The
+  return of a delivery trip writes an `important` journal entry, like the return of a trip to a
+  hub. Tests: `routes/contract.routes.test.ts` (every acceptance case above, two
+  deliveries that both fit committed to one contract at the same instant, and the lock order of
+  the commit: station, cycler, contract account),
+  `routes/contracts.test.ts` (every declared response), `station/commands/delivery-trip.test.ts`,
+  and the migration and table checks in `db/migrations.test.ts` and
+  `infra/station.repository.delivery-trips.test.ts`. The per-contract board is the participation
+  leaderboard of ADR-0011, section 9, not the net worth leaderboard of `P7-08` (ADR-0012).
+  `docs/route.md` (section 1.12, after the net worth leaderboard's section 1.11) and
+  `docs/architecture.md` (section 4.18) describe it.
 - **Depends on:** P6-17, P6-05. **Lane:** E.
 
 ### P6-09 Concurrency and invariant suite
@@ -4731,6 +4762,27 @@ the harness also reports how fast the money supply grows.
 - **Files:** `StationLayout.tsx`, `StoragePanel.tsx`, `TradeDockPanel.tsx`, `features/wallet/*`.
 - **Acceptance:** Component tests. The balance updates when a freighter arrives, without a full
   reload (the arrival is a term of `next_change_at`).
+- **As built:** the item needed no API change. The shell header (`WalletBalance` in
+  `components/station`, rendered by `StationLayout`) shows the balance and the credits in transit
+  from a `WalletProvider` (`features/wallet`), mounted inside `StationProvider`. It loads
+  `GET /v1/wallet` at once and again at each change of `snapshotRefreshRevision`, which the
+  due-event refresh at `next_change_at` raises, so a freighter's arrival shows without a reload; a
+  test drives the real `StationProvider` to the arrival with fake timers. The market page also
+  refreshes it after a commit. The ledger list is the wallet section of the account page
+  (`pages/account/WalletLedger.tsx`), which pages through `GET /v1/wallet/entries` and loads its
+  first page again when the balances change. The wallet fetch and its `Wallet` model moved from
+  `features/market` to `features/wallet`, which the market feed now uses. `TradeDockPanel` reads
+  `useMarketFeed` for the freighters away, the cargo of a leg, the commission and the trips (the
+  `TripList` of the market page) and links to `/market`. The storage panel's "Sell" link opens
+  `/market?sell=<resourceId>`, which opens the hub that bids the most for the resource with a sale
+  line filled in (`features/market/sellShortcut.ts`) and writes that hub to the URL, so a later
+  poll that moves the highest bid does not change the hub; a hub that does not buy the resource
+  says so, and a direct load of the address waits for the station's inventory, which fills the
+  line. Following D22 and the API, the link shows only
+  with a built Trade Dock (`features/station/tradeDock.ts`). Guests see all of it like any player.
+  No construction panel shows credits (D8). `docs/web_architecture.md` (sections 3, 4.3, 5, 6.4, 6.6, 7.2,
+  7.6, 7.7, 9.2, 9.6, 10, 11.2, 14 and 15), `docs/route.md`, `docs/architecture.md` and `AGENT.md`
+  describe it.
 - **Depends on:** P6-05. **Lane:** A.
 
 ### P7-12 Balancing pass: first iteration of all content values
@@ -4948,6 +5000,30 @@ the harness also reports how fast the money supply grows.
   it. This is the indirect competition of GDD section 8.2.
 - **Files:** new `routes/leaderboard.routes.ts`, a read-model query, a web page.
 - **Acceptance:** Tests with a fixed data set. Result is cached for a short, configured time.
+- **As built:** recorded in ADR-0012. This is one board of all players by net worth; the
+  participation leaderboard of each contract stays with `P6-18` and `P7-10`, and nothing here
+  changes it. The domain gains `netWorthCalculator`, `paidBuildingLevel` and `rankNetWorths`
+  (`packages/domain/src/net-worth/net-worth.ts`). "Building costs" is the construction cost of
+  every level a building has paid, the level under construction included, with each resource at
+  its `base_value_credits`; "goods on freighters" is the `purchase` lines of the trips that are not
+  `completed`. Players with the same net worth share a rank ("1, 2, 2, 4"). The read model
+  (`infra/net-worth-holdings.ts`, port `NetWorthHoldingsReader`) reads every station in four
+  statements in one read-only `REPEATABLE READ` transaction, and settles none. This answers the
+  open point of the `P3-08` review on readers that do not settle: the board counts each station as
+  its last settle stored it, so factory output reaches it at the next settle, which the wake bounds
+  to about twelve hours while the worker runs; credits in transit and goods on freighters are
+  counted at commit, so arrivals change nothing (ADR-0012, section 4, and an amendment of ADR-0003,
+  section 3). `GET /v1/leaderboard` needs a session and answers the top 50 rows by display name and
+  the caller's own row with the four parts of their net worth (`packages/contracts/src/leaderboard.ts`).
+  Each API process keeps the whole board for `LEADERBOARD_CACHE_SECONDS` (default 60, an
+  environment variable, since it is not a game number), counted by the injected clock
+  (`application/leaderboard/expiring-value.ts`, `services/leaderboard.service.ts`). The web page is
+  `/leaderboard` (`pages/LeaderboardPage.tsx`, `features/leaderboard/`), linked from the shell's
+  navigation. Tests: `net-worth.test.ts` (with property tests), `expiring-value.test.ts`,
+  `net-worth-leaderboard.test.ts`, `routes/leaderboard.routes.test.ts` (a fixed data set on
+  Postgres, the cache time, no settle) and `LeaderboardPage.test.tsx`. GDD section 8.2,
+  `gameconfig/README.md`, `docs/route.md` (section 1.11), `docs/architecture.md` (section 4.19) and
+  `docs/web_architecture.md` (sections 6.5, 7.8 and 9.7) describe it.
 - **Depends on:** P6-13. **Lane:** E.
 
 ## 14. Phase 8: MVP Polish and Release

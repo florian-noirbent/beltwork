@@ -1,13 +1,13 @@
 import { useMemo, useReducer, useState } from 'react'
 import { useCatalog } from '../../features/catalog/useCatalog'
-import type {
-  MarketHub,
-  MarketTradeDock,
-  MarketTrip,
-  MarketWallet,
-} from '../../features/market/marketModels'
+import type { MarketHub, MarketTradeDock, MarketTrip } from '../../features/market/marketModels'
+import {
+  saleShortcutQuantity,
+  saleShortcutTripBuilderState,
+} from '../../features/market/sellShortcut'
 import { initialTripBuilderState, tripBuilderReducer } from '../../features/market/tripBuilder'
 import { useStation } from '../../features/station/useStation'
+import type { Wallet } from '../../features/wallet/walletModels'
 import { stationSectionTitleClassName, stationSectionWrapperClassName } from '../styles'
 import { CommodityTable } from './CommodityTable'
 import { PriceChart } from './PriceChart'
@@ -17,22 +17,53 @@ type HubMarketProps = {
   hub: MarketHub
   tradeDock: MarketTradeDock | null
   trips: readonly MarketTrip[]
-  wallet: MarketWallet | null
+  wallet: Wallet | null
+  /**
+   * A resource to open the trip builder with a sale of (the sell shortcut, `?sell=<id>`), or
+   * `null`. It is used when the hub buys the resource and the station has a Trade Dock.
+   */
+  saleResourceId?: string | null
   /** Called once a trip is committed. */
   onCommitted: () => void
 }
 
 /**
  * One hub of the market page: its commodity table, the price chart of one commodity and the trip
- * builder. The page mounts it with the hub id as key, so a trip being built belongs to its hub.
+ * builder. The page mounts it with the hub id as key, so a trip being built belongs to its hub. A
+ * sale given by the sell shortcut is filled in with as much as the station holds, one freighter
+ * carries and the hub buys; when the hub does not buy the resource now, it says so.
  */
-export function HubMarket({ hub, tradeDock, trips, wallet, onCommitted }: HubMarketProps) {
+export function HubMarket({
+  hub,
+  tradeDock,
+  trips,
+  wallet,
+  saleResourceId = null,
+  onCommitted,
+}: HubMarketProps) {
   const catalog = useCatalog()
   const { inventory } = useStation()
   const [state, dispatch] = useReducer(
     tripBuilderReducer,
     catalog.defaultPriceTolerancePermille,
-    initialTripBuilderState,
+    (tolerancePermille) => {
+      const saleCommodity = hub.commodities.find(
+        (commodity) => commodity.resourceId === saleResourceId,
+      )
+      if (tradeDock === null || saleCommodity === undefined || saleCommodity.maxSaleUnits === 0) {
+        return initialTripBuilderState(tolerancePermille)
+      }
+      const heldUnits = inventory.find((row) => row.resourceKey === saleCommodity.resourceId)
+      return saleShortcutTripBuilderState(
+        tolerancePermille,
+        saleCommodity.resourceId,
+        saleShortcutQuantity(
+          heldUnits?.amount ?? 0,
+          tradeDock.cargoUnits,
+          saleCommodity.maxSaleUnits,
+        ),
+      )
+    },
   )
   const [chartChoice, setChartChoice] = useState<string | null>(null)
   const chartCommodity =
@@ -46,6 +77,15 @@ export function HubMarket({ hub, tradeDock, trips, wallet, onCommitted }: HubMar
     [state.lines],
   )
   const canAddLines = tradeDock !== null && state.step.kind === 'editing'
+  /** The resource of the sell shortcut, when this hub does not buy it now. */
+  const refusedSaleResourceId =
+    tradeDock !== null &&
+    saleResourceId !== null &&
+    !hub.commodities.some(
+      (commodity) => commodity.resourceId === saleResourceId && commodity.maxSaleUnits > 0,
+    )
+      ? saleResourceId
+      : null
 
   return (
     <div className="grid min-w-0 gap-4">
@@ -76,6 +116,12 @@ export function HubMarket({ hub, tradeDock, trips, wallet, onCommitted }: HubMar
       </section>
       <section aria-label="Trip" className={stationSectionWrapperClassName}>
         <h2 className={stationSectionTitleClassName}>Trip to {hub.name}</h2>
+        {refusedSaleResourceId === null ? null : (
+          <p role="status" className="text-sm text-amber-200">
+            {hub.name} does not buy {catalog.resources.name(refusedSaleResourceId)} now. Choose
+            another hub to sell it.
+          </p>
+        )}
         <TripBuilder
           hub={hub}
           tradeDock={tradeDock}
