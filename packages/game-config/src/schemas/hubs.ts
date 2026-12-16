@@ -173,6 +173,57 @@ export const minCommissionRateSchema = z.number().min(0).lt(1, 'must be below 1'
 export const priceTolerancePermilleSchema = z.int().nonnegative().lt(1000, 'must be below 1000')
 
 /**
+ * `market_guards`: the caps that keep one player from moving a hub's market too far (ADR-0013,
+ * roadmap `P7-07`). Each cap is a share of the commodity's `target_stock`, so it scales with the
+ * size of each market:
+ *
+ * - `max_trade_ratio`: one trade line moves at most `floor(max_trade_ratio * target_stock)` units,
+ *   so a single line moves the spot price by at most the factor `exp(elasticity * max_trade_ratio)`.
+ * - `max_player_buy_ratio` and `buy_window_hours`: one player buys at most
+ *   `floor(max_player_buy_ratio * target_stock)` units of one hub commodity within any
+ *   `buy_window_hours` hours, whatever the number of trips. Sales have no such cap.
+ *
+ * Both ratios are in `(0, 1]`. The first values are placeholders that the tuning item `P8-08` sets.
+ */
+export const marketGuardsSchema = z.strictObject({
+  max_trade_ratio: z.number().positive().max(1),
+  max_player_buy_ratio: z.number().positive().max(1),
+  buy_window_hours: positiveIntSchema,
+})
+
+export type MarketGuards = z.infer<typeof marketGuardsSchema>
+
+/** The ratios of `market_guards`, each of which must allow at least one unit of every commodity. */
+const MARKET_GUARD_RATIOS = ['max_trade_ratio', 'max_player_buy_ratio'] as const
+
+/**
+ * Reports each ratio of `market_guards` that allows less than one unit of a commodity: such a cap
+ * would refuse every line, or every purchase, of it.
+ *
+ * @param ctx The refinement context.
+ * @param guards The parsed `market_guards`.
+ * @param targetStock The commodity's `target_stock`.
+ * @param path Where to report the issue.
+ */
+function reportCapsBelowOneUnit(
+  ctx: z.RefinementCtx,
+  guards: MarketGuards,
+  targetStock: number,
+  path: (string | number)[],
+): void {
+  for (const ratio of MARKET_GUARD_RATIOS) {
+    const share = guards[ratio] * targetStock
+    if (share < 1) {
+      ctx.addIssue({
+        code: 'custom',
+        path,
+        message: `market_guards.${ratio} times target_stock is ${share}, which allows less than one unit`,
+      })
+    }
+  }
+}
+
+/**
  * Schema of `gameconfig/hubs.json`: the NPC trading hubs on the map and what each trades, and the
  * trade rules that do not belong to one hub.
  */
@@ -181,6 +232,7 @@ export const hubsConfigSchema = z
     defaults: hubDefaultsSchema,
     min_commission_rate: minCommissionRateSchema,
     default_price_tolerance_permille: priceTolerancePermilleSchema,
+    market_guards: marketGuardsSchema,
     /**
      * The Trade Dock stat that gives a station its number of freighters, the way `asteroids.json`
      * names `rig_slot_stat`. It uses the stepped form of `level_scaling`.
@@ -197,6 +249,9 @@ export const hubsConfigSchema = z
       (index) => ['hubs', index, 'id'],
       'hub id',
     )
+    // Zod runs this refinement even when `market_guards` failed its own schema, which reports it.
+    const parsedGuards = marketGuardsSchema.safeParse(config.market_guards)
+    const guards = parsedGuards.success ? parsedGuards.data : null
     config.hubs.forEach((hub, hubIndex) => {
       hub.commodities.forEach((commodity, commodityIndex) => {
         const pricing = resolveHubCommodityPricing(config.defaults, commodity)
@@ -204,6 +259,15 @@ export const hubsConfigSchema = z
         // already reported, and the cost of out-of-range parameters means nothing.
         if (!hubCommodityPricingSchema.safeParse(pricing).success) {
           return
+        }
+        if (guards !== null) {
+          reportCapsBelowOneUnit(ctx, guards, commodity.target_stock, [
+            'hubs',
+            hubIndex,
+            'commodities',
+            commodityIndex,
+            'target_stock',
+          ])
         }
         const cost = wholeMaxStockCost(pricing)
         if (!(cost < MAX_WHOLE_STOCK_COST_CREDITS)) {

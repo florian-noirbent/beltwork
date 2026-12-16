@@ -824,6 +824,52 @@ describe('hubsConfigSchema', () => {
     ])
   })
 
+  it('sets placeholder market guards (P7-07) that P8-08 tunes', () => {
+    expect(hubsConfigSchema.parse(realFile('hubs')).market_guards).toEqual({
+      max_trade_ratio: 0.2,
+      max_player_buy_ratio: 0.5,
+      buy_window_hours: 24,
+    })
+  })
+
+  it.each(['max_trade_ratio', 'max_player_buy_ratio'])('accepts a %s of 1', (key) => {
+    const file = realFile('hubs')
+    setAt(file, ['market_guards', key], 1)
+    expect(issuesOf(hubsConfigSchema, file)).toEqual([])
+  })
+
+  it.each([
+    ['max_trade_ratio', 0, 'Too small: expected number to be >0'],
+    ['max_trade_ratio', 1.5, 'Too big: expected number to be <=1'],
+    ['max_player_buy_ratio', -0.1, 'Too small: expected number to be >0'],
+    ['max_player_buy_ratio', 2, 'Too big: expected number to be <=1'],
+    ['buy_window_hours', 0, 'Too small: expected number to be >0'],
+    ['buy_window_hours', 1.5, 'Invalid input: expected int, received number'],
+  ])('rejects a market_guards.%s of %s', (key, value, message) => {
+    const file = realFile('hubs')
+    setAt(file, ['market_guards', key], value)
+    expect(issuesOf(hubsConfigSchema, file)).toEqual([`market_guards.${key}: ${message}`])
+  })
+
+  it('requires market_guards', () => {
+    const file = realFile('hubs')
+    deleteAt(file, ['market_guards'])
+    expect(issuesOf(hubsConfigSchema, file)).toEqual([
+      'market_guards: Invalid input: expected object, received undefined',
+    ])
+  })
+
+  it('rejects a guard ratio that allows less than one unit of a commodity', () => {
+    const file = realFile('hubs')
+    setAt(file, commodityPath(0, 'target_stock'), 4)
+    setAt(file, commodityPath(0, 'max_stock'), 10)
+    setAt(file, ['market_guards', 'max_trade_ratio'], 0.2)
+    setAt(file, ['market_guards', 'max_player_buy_ratio'], 0.25)
+    expect(issuesOf(hubsConfigSchema, file)).toEqual([
+      'hubs[0].commodities[0].target_stock: market_guards.max_trade_ratio times target_stock is 0.8, which allows less than one unit',
+    ])
+  })
+
   it('requires min_commission_rate and the two Trade Dock stat names', () => {
     const file = realFile('hubs')
     deleteAt(file, ['min_commission_rate'])
