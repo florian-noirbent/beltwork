@@ -12,7 +12,7 @@ import {
   type TradeLine,
   type TripQuote,
 } from '@beltwork/domain'
-import { parseGameCatalog, type MarketGuards } from '@beltwork/game-config'
+import { type MarketGuards } from '@beltwork/game-config'
 import type { FastifyInstance } from 'fastify'
 import type { LightMyRequestResponse } from 'fastify'
 import { describe, expect, it } from 'vitest'
@@ -30,7 +30,7 @@ import {
 import { expectLedgerConsistent } from '../test/invariants.js'
 import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
-import { testGameConfig } from '../test/testGameConfig.js'
+import { parseTestGameCatalog, testGameConfig } from '../test/testGameConfig.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
 import {
   commitTrade,
@@ -135,7 +135,7 @@ async function expectedQuote(
 function serverWithGuards(guards: Partial<MarketGuards>): Partial<BuildServerOptions> {
   const { hubs } = testGameConfig.catalog.config
   return apiGameConfigFromCatalog(
-    parseGameCatalog({
+    parseTestGameCatalog({
       ...testGameConfig.catalog.config,
       hubs: { ...hubs, market_guards: { ...hubs.market_guards, ...guards } },
     }),
@@ -636,7 +636,7 @@ describe.runIf(runDbTests)('trade routes', () => {
 
     it('charges the commission floor when the Trade Dock level rate is below it', async () => {
       const floor = 0.05
-      const catalog = parseGameCatalog({
+      const catalog = parseTestGameCatalog({
         ...testGameConfig.catalog.config,
         hubs: { ...testGameConfig.catalog.config.hubs, min_commission_rate: floor },
       })
