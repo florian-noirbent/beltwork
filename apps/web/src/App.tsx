@@ -7,6 +7,7 @@ import { JournalNotificationsProvider } from './features/journal/JournalNotifica
 import { useAuthSession } from './features/auth/useAuthSession'
 import { CatalogProvider } from './features/catalog/CatalogProvider'
 import { StationProvider } from './features/station/StationProvider'
+import { WalletProvider } from './features/wallet/WalletProvider'
 import { AccountPage } from './pages/AccountPage'
 import { JournalPage } from './pages/JournalPage'
 import { LoginPage } from './pages/LoginPage'
@@ -94,13 +95,15 @@ function AppRoutes() {
                 <Navigate replace to="/login" />
               ) : (
                 <StationProvider>
-                  <JournalNotificationsProvider>
-                    <StationLayout>
-                      <CatalogProvider>
-                        <Outlet />
-                      </CatalogProvider>
-                    </StationLayout>
-                  </JournalNotificationsProvider>
+                  <WalletProvider>
+                    <JournalNotificationsProvider>
+                      <StationLayout>
+                        <CatalogProvider>
+                          <Outlet />
+                        </CatalogProvider>
+                      </StationLayout>
+                    </JournalNotificationsProvider>
+                  </WalletProvider>
                 </StationProvider>
               )
             }

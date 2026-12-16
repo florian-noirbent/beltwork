@@ -1,6 +1,7 @@
 import { useSearchParams } from 'react-router-dom'
 import { useMarketFeed } from '../features/market/useMarketFeed'
 import { useStation } from '../features/station/useStation'
+import { useWallet } from '../features/wallet/useWallet'
 import { HubList } from './market/HubList'
 import { HubMarket } from './market/HubMarket'
 import { TripList } from './market/TripList'
@@ -19,6 +20,7 @@ export const MARKET_HUB_PARAM = 'hub'
 export function MarketPage() {
   const feed = useMarketFeed()
   const { refreshStationSnapshot } = useStation()
+  const { refresh: refreshWallet } = useWallet()
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedHubId = searchParams.get(MARKET_HUB_PARAM)
 
@@ -48,6 +50,7 @@ export function MarketPage() {
 
   function handleCommitted() {
     feed.refresh()
+    refreshWallet()
     void refreshStationSnapshot()
   }
 

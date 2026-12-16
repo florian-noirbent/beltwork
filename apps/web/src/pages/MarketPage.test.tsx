@@ -16,6 +16,8 @@ import {
   buildTradeTrip,
 } from '../test/fixtures/marketResponses'
 import { buildStationContextValue } from '../test/fixtures/stationContext'
+import { buildWalletContextValue } from '../test/fixtures/walletContext'
+import { WalletContext } from '../features/wallet/walletContext'
 import { MarketPage } from './MarketPage'
 import { formatCredits, formatUnitPrice } from './market/marketFormat'
 
@@ -24,16 +26,19 @@ const DEFAULT_TOLERANCE_PERMILLE = 20
 
 function renderMarket(path = '/market') {
   const station = buildStationContextValue({ inventory: [{ resourceKey: 'water', amount: 200 }] })
+  const wallet = buildWalletContextValue()
   render(
     <MemoryRouter initialEntries={[path]}>
       <StationContext.Provider value={station}>
-        <CatalogTestProvider>
-          <MarketPage />
-        </CatalogTestProvider>
+        <WalletContext.Provider value={wallet}>
+          <CatalogTestProvider>
+            <MarketPage />
+          </CatalogTestProvider>
+        </WalletContext.Provider>
       </StationContext.Provider>
     </MemoryRouter>,
   )
-  return { station }
+  return { station, wallet }
 }
 
 /** Waits for the market of a hub to show. */
@@ -200,7 +205,7 @@ describe('MarketPage', () => {
 
   it('sends each line with its quote adjusted by the tolerance, then shows the final prices', async () => {
     const api = stubMarketApi()
-    const { station } = renderMarket()
+    const { station, wallet } = renderMarket()
 
     await sellWater(10)
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Price tolerance (%)' }), {
@@ -230,6 +235,8 @@ describe('MarketPage', () => {
     })
     expect(commit?.headers.get('idempotency-key')).toMatch(/^[0-9a-f]{32}$/)
     expect(station.refreshStationSnapshot).toHaveBeenCalled()
+    // The shell header shows the balances after the commit.
+    expect(wallet.refresh).toHaveBeenCalled()
   })
 
   it('shows the new quote on price_moved and asks again, with new limits', async () => {
