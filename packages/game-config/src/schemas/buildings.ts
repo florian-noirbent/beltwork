@@ -60,10 +60,29 @@ export const levelMultiplierSchema = z.number().min(1)
  * How cost and duration grow with level: level `n` costs `base_build_cost * multiplier^(n - 1)`
  * per resource and takes `base_build_time_sec * multiplier^(n - 1)`, both rounded up to whole
  * units and whole seconds (`constructionCost` and `constructionDurationMs` in `@beltwork/domain`).
+ * A building's `level_extra_costs` add to that cost from their own level on.
  */
 export const upgradeCurveSchema = z.strictObject({
   cost_multiplier_per_level: levelMultiplierSchema,
   time_multiplier_per_level: levelMultiplierSchema,
+})
+
+/**
+ * A cost that a building adds to its levels from `from_level` on (roadmap item `P3-09`), so that
+ * higher levels need resources that level 1 does not, such as the assembler's `station_parts`.
+ * Level `n`, from `from_level` on, adds `cost * cost_multiplier_per_level ^ (n - from_level)` per
+ * resource, rounded up to a whole unit, to the cost that `base_build_cost` and `upgrade_curve` give
+ * it (`constructionCost` in `@beltwork/domain`). `from_level` is at least 2, since level 1 costs
+ * `base_build_cost` alone, and at most the building's `max_level`, which the buildings schema
+ * checks.
+ */
+export const levelExtraCostSchema = z.strictObject({
+  from_level: z.number().int().min(2),
+  cost: resourceQuantityMapSchema.refine(
+    (cost) => Object.keys(cost).length > 0,
+    'must name at least one resource',
+  ),
+  cost_multiplier_per_level: levelMultiplierSchema,
 })
 
 /**
@@ -229,6 +248,8 @@ export const buildingDefinitionSchema = z.strictObject({
   /** Duration of level 1 construction. An upgrade lasts the time of its level. */
   base_build_time_sec: positiveNumberSchema,
   upgrade_curve: upgradeCurveSchema,
+  /** Costs that higher levels add to the curve of `base_build_cost`. Absent means none. */
+  level_extra_costs: z.array(levelExtraCostSchema).optional(),
   power_rules: powerRulesSchema,
   heat_rules: heatRulesSchema,
   operational_rules: operationalRulesSchema.optional(),
@@ -318,11 +339,21 @@ export const buildingsConfigSchema = z
         (index) => ['buildings', buildingIndex, 'level_scaling', index, 'stat'],
         'level_scaling stat',
       )
+      building.level_extra_costs?.forEach((extraCost, extraIndex) => {
+        if (extraCost.from_level > building.max_level) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['buildings', buildingIndex, 'level_extra_costs', extraIndex, 'from_level'],
+            message: `${String(extraCost.from_level)} is above max_level ${String(building.max_level)}, so no level would pay this cost`,
+          })
+        }
+      })
     })
   })
 
 export type BuildingUnlockPrereqs = z.infer<typeof buildingUnlockPrereqsSchema>
 export type UpgradeCurve = z.infer<typeof upgradeCurveSchema>
+export type LevelExtraCost = z.infer<typeof levelExtraCostSchema>
 export type PowerRules = z.infer<typeof powerRulesSchema>
 export type HeatRules = z.infer<typeof heatRulesSchema>
 export type RigRules = z.infer<typeof rigRulesSchema>
