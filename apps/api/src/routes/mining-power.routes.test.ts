@@ -1,4 +1,5 @@
 import type { StationSnapshotResponse } from '@beltwork/contracts'
+import { STATION_CONDITION_HOLD_MS } from '@beltwork/domain'
 import { parseGameCatalog } from '@beltwork/game-config'
 import { and, eq } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
@@ -226,7 +227,7 @@ describe('power and water on a mining launch', () => {
   })
 
   it.runIf(runDbTests)(
-    'moves the next change of a dry station to the new dry instant when a rig brings water home',
+    'moves the next change of a dry station to the end of its dry warning and then to the new dry instant when a rig brings water home',
     async () => {
       await clearTestDatabase()
       const clock = createTestClock()
@@ -289,18 +290,33 @@ describe('power and water on a mining launch', () => {
       }
       expect(water.amount).toBeGreaterThan(0)
       // The reactor burns 0.005 water per second from the return on: 200 000 ms per unit. The
-      // station's next change is that dry instant, which a read sends. The burn is quiet (roadmap
-      // item P3-08): the return used the last wake and none waits for the dry instant.
+      // water that the return brought ended the station's dry condition, whose record closes, with
+      // its entry, at the end of its hold (roadmap item P4-07): that is the next change, which a
+      // read sends, and the wake. The new dry instant comes after it.
       const dryAt = operation.completedAt.getTime() + water.amount * 200_000
+      const closeAt = operation.completedAt.getTime() + STATION_CONDITION_HOLD_MS
+      expect(dryAt).toBeGreaterThan(closeAt)
       const station = await app.inject({
         method: 'GET',
         url: '/v1/station',
         headers: { cookie: pilot.cookie },
       })
       expect(station.json<StationSnapshotResponse>().next_change_at).toBe(
+        new Date(closeAt).toISOString(),
+      )
+      expect(wake?.dueAt).toEqual(new Date(closeAt))
+
+      // Once the record has closed, the next change is the new dry instant, whose warning is a
+      // wake too.
+      clock.set(new Date(closeAt))
+      const later = await app.inject({
+        method: 'GET',
+        url: '/v1/station',
+        headers: { cookie: pilot.cookie },
+      })
+      expect(later.json<StationSnapshotResponse>().next_change_at).toBe(
         new Date(dryAt).toISOString(),
       )
-      expect(wake).toBeUndefined()
     },
   )
 })

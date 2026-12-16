@@ -23,6 +23,7 @@ import {
   factoryJobs,
   miningOperations,
   stationBuildings,
+  stationConditions,
   stationInventory,
   stations,
   tradeTripLines,
@@ -34,6 +35,11 @@ import {
   factoryJobToColumns,
   type FactoryJobColumns,
 } from './factory-job-rows.js'
+import {
+  stationConditionsEqual,
+  stationConditionsFromRows,
+  stationConditionToColumns,
+} from './station-condition-rows.js'
 import {
   miningOperationChanged,
   miningOperationChangingColumns,
@@ -310,9 +316,53 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
           .map((row) => [row.resourceKey, row.consumptionRemainder]),
       ),
       miningOperations: operationRows.map(miningOperationFromRow),
+      conditions: await this.loadConditions(tx, stationId),
     }
     assertStationState(state)
     return state
+  }
+
+  /**
+   * The condition records of a station (roadmap item `P4-07`), with the type of the building that
+   * a blocked job's record names.
+   */
+  private async loadConditions(tx: Tx, stationId: string) {
+    const rows = await tx
+      .select({
+        kind: stationConditions.kind,
+        buildingId: stationConditions.buildingId,
+        buildingType: stationBuildings.buildingType,
+        blueprintKey: stationConditions.blueprintKey,
+        blockedReason: stationConditions.blockedReason,
+        resourceKey: stationConditions.resourceKey,
+        openedAt: stationConditions.openedAt,
+        clearedAt: stationConditions.clearedAt,
+        occurrences: stationConditions.occurrences,
+      })
+      .from(stationConditions)
+      .leftJoin(stationBuildings, eq(stationBuildings.id, stationConditions.buildingId))
+      .where(eq(stationConditions.stationId, stationId))
+    return stationConditionsFromRows(rows)
+  }
+
+  /**
+   * Writes the condition records of `next` when they differ from those of `loaded`: a station has
+   * a few of them, so the repository replaces them all rather than track each row. It runs after
+   * the buildings are saved, since a blocked job's record names its building.
+   */
+  private async saveConditions(tx: Tx, loaded: StationState, next: StationState): Promise<void> {
+    if (stationConditionsEqual(loaded.conditions, next.conditions)) {
+      return
+    }
+    await tx.delete(stationConditions).where(eq(stationConditions.stationId, next.id))
+    if (next.conditions.length > 0) {
+      await tx.insert(stationConditions).values(
+        next.conditions.map((record) => ({
+          stationId: next.id,
+          ...stationConditionToColumns(record),
+        })),
+      )
+    }
   }
 
   async save(tx: Tx, loaded: StationState, next: StationState): Promise<void> {
@@ -329,6 +379,7 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
 
     await this.saveBuildings(tx, loaded, next, writtenAt)
     await this.saveJobs(tx, loaded, next, writtenAt)
+    await this.saveConditions(tx, loaded, next)
     await this.saveInventory(tx, next.id, loaded, next, writtenAt)
     await this.saveMiningOperations(tx, loaded, next, writtenAt)
     await this.saveTripPhases(tx, loaded, next, writtenAt)

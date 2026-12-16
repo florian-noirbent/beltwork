@@ -2,6 +2,7 @@ import type { StationTerm } from './term.js'
 import { factoryCycleEndTerm } from './terms/factory-cycle-end.js'
 import { factoryStartPassTerm } from './terms/factory-start-pass.js'
 import { miningPhaseEndTerm } from './terms/mining-phase-end.js'
+import { stationConditionsTerm } from './terms/station-conditions.js'
 import { stationFactorTerm } from './terms/station-factor.js'
 import { tradeTripTerm } from './terms/trade-trip.js'
 import { upgradeCompletionTerm } from './terms/upgrade-completion.js'
@@ -22,8 +23,11 @@ import { waterConsumptionTerm } from './terms/water-consumption.js'
  * Power and heat have no term of their own: they are balances computed from the state
  * (`power.ts`, `heat.ts`), with no instant of their own (ADR-0007, section 9). The rigs away that
  * they read are the active mining operations, which change only at instants the mining term reports
- * or by a command. The station factor term (roadmap item `P4-04`), the one term of the last step,
- * reads both at an instant and fixes the duration of every cycle that the start pass started then.
+ * or by a command. The station factor term (roadmap item `P4-04`), the one term of step
+ * `station_factor`, reads both at an instant and fixes the duration of every cycle that the start
+ * pass started then.
+ * The station conditions term (roadmap item `P4-07`), the one term of the last step, then reads
+ * the conditions that the journal watches from the state the instant leaves.
  */
 export const STATION_TERMS: readonly StationTerm[] = [
   waterConsumptionTerm,
@@ -33,4 +37,5 @@ export const STATION_TERMS: readonly StationTerm[] = [
   tradeTripTerm,
   factoryStartPassTerm,
   stationFactorTerm,
+  stationConditionsTerm,
 ]

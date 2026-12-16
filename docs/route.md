@@ -543,8 +543,9 @@ Notes:
 - `next_change_at` is the instant at which the station next changes without a command (`null`
   when nothing will): the end of a running factory cycle, the finish of a construction or an
   upgrade, the end of a mining phase, the arrival or the return of a trade trip, the instant a
-  burned resource runs dry, or the instant burning brings an over-capacity station within its
-  capacity, whichever comes first. What the snapshot shows goes stale then, so a client that shows
+  burned resource runs dry, the instant burning brings an over-capacity station within its
+  capacity, or the end of the 30-minute hold of a journal condition that has cleared (roadmap item
+  `P4-07`), whichever comes first. What the snapshot shows goes stale then, so a client that shows
   it asks for a new one at that instant, as the web app does (`useStationState`). The station's
   wake event may be due later ([ADR-0003](adr/0003-station-settlement.md), section 3). It is
   also `null` when the next change is after the year 9999, which a timestamp cannot name: a
@@ -773,7 +774,9 @@ Query parameters, all optional and each given at most once:
   `station.trade.trip.committed.v1`, `station.trade.trip.arrived.v1`,
   `station.trade.trip.returned.v1`, `station.contract.delivery.committed.v1`,
   `station.contract.reward.received.v1`, `station.contract.delivery.returned.v1`,
-  `station.factory.batch.finished.v1` and `station.factory.blocked.v1`. Any other value answers
+  `station.factory.batch.finished.v1`, `station.factory.blocked.v1`,
+  `station.constraint.slowdown.v1`, `station.constraint.over_capacity.v1` and
+  `station.constraint.supply.v1`. Any other value answers
   `400 invalid_payload`.
 - `cursor`: the `next_cursor` of a previous page. A cursor that cannot be decoded answers
   `400 invalid_payload` with the detail `{ "code": "custom", "path": ["cursor"], "message": "Invalid journal cursor" }`.
@@ -795,9 +798,26 @@ Plating: 3 cycles.`), dated at the end of that cycle. A job that becomes blocked
 reason changes, writes `station.factory.blocked.v1` (`warning`, such as `Refinery stopped Metal
 Plating: missing inputs.` or `... storage is full.`), dated at the instant of the start pass that
 blocked it, which may be the instant of the command that placed the job. A job that stays blocked
-writes no second entry; one that resumes and blocks again writes one entry for each block, so a
-factory that waits for a slower one at almost every cycle writes almost one entry per cycle until
-roadmap item `P4-07` summarises them.
+writes no second entry, and one that resumes and blocks again within 30 minutes of its last wait
+writes none either (roadmap item `P4-07`). Once a job that blocked more than once has not blocked
+for 30 minutes, it writes one `info` entry of the same type, dated at the end of those 30
+minutes, which counts the waits, such as `Assembler stopped Emergency Coolant Pack 216 times for
+missing inputs; the last wait ended 30 minutes ago.` So a factory that waits for a slower one at
+almost every cycle writes two entries, not one per cycle.
+
+The station constraints write the same kind of pair (roadmap item `P4-07`, ADR-0007, section 9):
+a `warning` when a condition begins and an `info` entry of the same type once it has stayed
+cleared for 30 minutes, which says how many times it came back in between. A condition that comes
+back within the 30 minutes writes no new warning.
+
+| Event type                            | Warning when                                                                               | Example of the warning                                                              |
+| ------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `station.constraint.slowdown.v1`      | The station efficiency factor drops below full speed while a factory job is not completed. | `Factories slowed to 51.7% speed: too hot.`                                         |
+| `station.constraint.over_capacity.v1` | The inventory needs more room than the storage capacity.                                   | `Storage is over capacity: factories and mining launches wait until there is room.` |
+| `station.constraint.supply.v1`        | A resource that a built building burns runs out, one entry per resource.                   | `The station ran out of Water.`                                                     |
+
+The `info` entries read, for example, `Factories are no longer slowed down. It slowed down 3 times
+since the first warning.`
 
 ## 1.7 Catalog
 

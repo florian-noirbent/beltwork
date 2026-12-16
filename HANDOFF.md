@@ -17,13 +17,13 @@ phases 4 to 6 except P4-07, P6-18 and P6-09, and P7-04 of phase 7. Section 6 lis
 
 ### Open PRs (wave 16), all reviewed, CI green, mergeable, NOT merged
 
-| PR  | Branch                     | Item  | Notes                                                                        |
-| --- | -------------------------- | ----- | ---------------------------------------------------------------------------- |
-| #90 | `feat/contract-routes`     | P6-18 | Contract routes and delivery commit. Migration `0024`.                       |
-| #91 | `feat/balancing-pass`      | P7-12 | First iteration of all content values (79 changes, listed in the PR body).   |
-| #92 | `feat/wallet-ui`           | P7-05 | Wallet header, ledger list, Trade Dock panel, Sell shortcut.                 |
-| #93 | `feat/constraint-warnings` | P4-07 | Condition records and journal warnings. Migration `0024` (clashes with #90). |
-| #94 | `feat/leaderboard`         | P7-08 | Net worth leaderboard. Adds ADR-0012 with status **Proposed**.               |
+| PR  | Branch                     | Item  | Notes                                                                                      |
+| --- | -------------------------- | ----- | ------------------------------------------------------------------------------------------ |
+| #90 | `feat/contract-routes`     | P6-18 | Contract routes and delivery commit. Migration `0024`.                                     |
+| #91 | `feat/balancing-pass`      | P7-12 | First iteration of all content values (79 changes, listed in the PR body).                 |
+| #92 | `feat/wallet-ui`           | P7-05 | Wallet header, ledger list, Trade Dock panel, Sell shortcut.                               |
+| #93 | `feat/constraint-warnings` | P4-07 | Condition records and journal warnings. Migration renumbered to `0025` after #90's `0024`. |
+| #94 | `feat/leaderboard`         | P7-08 | Net worth leaderboard. Adds ADR-0012 with status **Proposed**.                             |
 
 These five were reviewed by an Opus agent, not by Fable (see section 2). Each review's fixes are
 pushed on its branch.
@@ -33,9 +33,11 @@ renumbered to `0025`, and #91 last, because it rewrites test expectations that p
 across the others. After each merge, merge `master` into the next branch, run `npm ci`,
 `npm run check` and the API DB tests, then push and wait for CI.
 
-- **#90 and #93 both add `apps/api/drizzle/0024_*`** and both touch `schema.ts`, the station
-  snapshot, the journal and `station-journal-records.ts`. To renumber the second one: save its
-  hand-written SQL if any, `git checkout origin/master -- apps/api/drizzle`, then
+- **#90 and #93 both added `apps/api/drizzle/0024_*`** (done: #93's migration was renumbered to
+  `0025_station_conditions.sql`, its backfill kept, when `master` was merged into it) and both
+  touch `schema.ts`, the station snapshot, the journal and `station-journal-records.ts`. To
+  renumber the second one: save its hand-written SQL if any,
+  `git checkout origin/master -- apps/api/drizzle`, then
   `npm run db:generate -w @beltwork/api -- --name <name>`, put back any hand-written SQL (the #93
   migration backfills `station_conditions` for jobs already blocked; keep that), check that a
   second generate reports no changes, and update every reference to the old number (docs, roadmap,

@@ -27,6 +27,7 @@ import {
   type FactoryCycle,
   type FactoryJob,
 } from './factory.js'
+import { observeStationConditions, stationConditionKey } from './conditions.js'
 import { stationEfficiency } from './efficiency.js'
 import { nextChangeAt } from './next-change.js'
 import type { StationRules } from './rules.js'
@@ -317,6 +318,7 @@ function stationOf(
       waterRemainder === 0 || !inventory.has('water')
         ? new Map()
         : new Map([['water', waterRemainder]]),
+    conditions: [],
   }
 }
 
@@ -815,7 +817,7 @@ describe('simulateStation properties', () => {
     )
   })
 
-  it('writes one entry per batch that finishes, and the blocked entry of every job that ends blocked', () => {
+  it('writes one entry per batch that finishes, and keeps the condition records of the end state', () => {
     fc.assert(
       fc.property(stationArbitrary, stepArbitrary, (station, step) => {
         const to = station.lastSimulatedAt + step
@@ -840,26 +842,31 @@ describe('simulateStation properties', () => {
             expect(building?.job?.blueprintId).toBe(entry.blueprintId)
           }
         }
-        // The last blocked entry of a job that ends blocked carries its reason, and a job that
-        // ends blocked has one unless it was blocked for that reason from the start.
-        station.buildings.forEach((building, index) => {
-          const before = building.job
-          const after = state.buildings[index]?.job
-          if (!before || after?.status !== 'blocked') {
-            return
-          }
-          const reasons = journal.flatMap((entry) =>
-            entry.kind === 'factory_blocked' && entry.buildingId === building.id
-              ? [entry.reason]
-              : [],
+        // Once an instant was applied, the condition records hold exactly the conditions that
+        // hold at the end (P4-07): nothing changes them between two instants. A job that ends
+        // blocked has an open record of its reason, opened by a blocked entry of the interval
+        // unless the record was opened before it.
+        const first = nextChangeAt(station, rules)
+        if (first !== null && first <= to) {
+          const open = state.conditions
+            .filter((record) => record.clearedAt === null)
+            .map((record) => stationConditionKey(record.condition))
+          expect(open).toEqual(
+            observeStationConditions(state, rules)
+              .map((observed) => observed.key)
+              .sort(),
           )
-          if (before.status !== 'blocked' || before.blockedReason !== after.blockedReason) {
-            expect(reasons.length).toBeGreaterThan(0)
+        }
+        for (const record of state.conditions) {
+          if (record.openedAt > station.lastSimulatedAt) {
+            const condition = record.condition
+            expect(journal).toContainEqual(
+              condition.kind === 'station_throttled'
+                ? expect.objectContaining({ kind: condition.kind, occurredAt: record.openedAt })
+                : { ...condition, occurredAt: record.openedAt },
+            )
           }
-          if (reasons.length > 0) {
-            expect(reasons.at(-1)).toBe(after.blockedReason)
-          }
-        })
+        }
       }),
     )
   })
@@ -1004,6 +1011,7 @@ describe('simulateStation properties', () => {
             walletCredits: 0,
             transitCredits: 0,
             consumptionRemainders: new Map(),
+            conditions: [],
           }
           const { state } = simulateStation(placed, START, START + step, rules)
           const job = state.buildings[0]?.job

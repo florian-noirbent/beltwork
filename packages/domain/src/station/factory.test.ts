@@ -45,6 +45,7 @@ function stationWithJob(
     walletCredits: 0,
     transitCredits: 0,
     consumptionRemainders: new Map(),
+    conditions: [],
   }
   return state
 }

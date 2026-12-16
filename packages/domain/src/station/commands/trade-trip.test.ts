@@ -54,6 +54,7 @@ const ADA: StationState = {
   buildings: [building('storage', 1, 1), building('trade_dock', 2, 1)],
   inventory: quantityMap([['metal_plates', 100]]),
   consumptionRemainders: new Map(),
+  conditions: [],
   miningOperations: [],
   tradeTrips: [],
   walletCredits: 10_000,

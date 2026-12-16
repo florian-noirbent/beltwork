@@ -40,6 +40,7 @@ function station(
     walletCredits: 0,
     transitCredits: 0,
     consumptionRemainders: new Map(),
+    conditions: [],
     miningOperations: rigsAwayOperations(rigsAway, START),
   }
 }
@@ -524,7 +525,9 @@ describe('the station factor in the simulation', () => {
   it('writes the same journal entries with and without the fast path at the floor, wherever the settle stops', () => {
     // No reactor and no radiators: every cycle runs at the floor of 250. A level 10 assembler
     // takes polymer parts faster than the level 1 refinery makes them, so it blocks and resumes
-    // again and again, and the refinery's batch finishes and the carbon runs out (P3-07).
+    // again and again, and the refinery's batch finishes and the carbon runs out (P3-07). Its
+    // waits come back within the hold, so they continue the condition that the start pass opened
+    // and write no entry (P4-07).
     const placed = station(
       [
         storageBuilding(2),
@@ -541,9 +544,17 @@ describe('the station factor in the simulation', () => {
     const fast = simulateStation(started.state, START, end, rules)
 
     expect(fast).toEqual(simulateStationWithTerms(REPLAY_TERMS, started.state, START, end, rules))
-    const kinds = fast.journal.map((entry) => entry.kind)
-    expect(kinds).toContain('factory_batch_finished')
-    expect(kinds).toContain('factory_blocked')
+    expect(started.journal.map((entry) => entry.kind)).toEqual([
+      'station_throttled',
+      'factory_blocked',
+    ])
+    expect(fast.journal.map((entry) => entry.kind)).toEqual(['factory_batch_finished'])
+    expect(
+      fast.state.conditions.map(({ condition, occurrences }) => [condition.kind, occurrences]),
+    ).toEqual([
+      ['factory_blocked', 35],
+      ['station_throttled', 1],
+    ])
     for (const middle of [START + 248_000 - 1, START + 248_000, START + 3_600_000]) {
       const first = simulateStation(started.state, START, middle, rules)
       const second = simulateStation(first.state, middle, end, rules)

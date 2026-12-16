@@ -1,6 +1,17 @@
 import { consumeCheckedStock, MILLIONTHS_PER_UNIT, toQuantity, type Quantity } from '../quantity.js'
 import { evaluateStat } from '../buildings/level-scaling.js'
-import { stationFactorPermille } from './efficiency.js'
+import {
+  conditionWarningEntry,
+  observedCondition,
+  observedThrottle,
+  STATION_THROTTLED,
+  stationConditionKey,
+  StationConditionWatch,
+  STORAGE_OVER_CAPACITY,
+  type ObservedStationCondition,
+  type StationConditionWarningEntry,
+} from './conditions.js'
+import { stationFactorPermille, stationSlowdownReason } from './efficiency.js'
 import {
   cycleOutput,
   factoryCycleDurationMs,
@@ -16,7 +27,7 @@ import { buildingDissipationMhps, buildingHeatMhps } from './heat.js'
 import { coveragePermille } from './permille.js'
 import { isBuiltLifeSupport } from './life-support.js'
 import { buildingDrawW, buildingGenerationW, isBuildingActive } from './power.js'
-import type { FactoryBatchFinishedEntry, FactoryBlockedEntry } from './journal.js'
+import type { FactoryBatchFinishedEntry } from './journal.js'
 import type { FactoryBlueprint, FactoryBuildingRules, RecipeLine, StationRules } from './rules.js'
 import { stationRigsAway, type StationBuildingState, type StationState } from './state.js'
 import { exceedsCapacity, storageCapacityCm3, unitVolumeCm3, type StorageRules } from './storage.js'
@@ -59,6 +70,8 @@ interface FloorJob {
    * the duration here.
    */
   slowed: { readonly permille: number; readonly durationMs: number } | null
+  /** The job's `factory_blocked` condition for each reason, built the first time it is seen. */
+  readonly blockedConditions: Partial<Record<FactoryBlockedReason, ObservedStationCondition>>
   changed: boolean
 }
 
@@ -122,6 +135,18 @@ interface FloorBurn {
   readonly rate: number
 }
 
+/** The `resource_dry` condition of a burned resource, by index. */
+interface FloorDryCondition {
+  readonly resource: number
+  readonly observed: ObservedStationCondition
+}
+
+/** The observed over-capacity condition, the same for every floor. */
+const OBSERVED_OVER_CAPACITY = observedCondition(STORAGE_OVER_CAPACITY)
+
+/** The key of the throttled condition. */
+const THROTTLED_KEY = stationConditionKey(STATION_THROTTLED)
+
 /**
  * A mutable working copy of the factories of a station: their jobs and the inventory. The factory
  * terms open one, apply the steps of ADR-0006, section 6 that are theirs at one instant, and turn it
@@ -146,7 +171,10 @@ interface FloorBurn {
  * ADR-0007, section 7). The loads it reads depend on levels and on the rigs away, which no factory
  * step changes, except for the state of each job's building and the supply of each generator, so
  * it computes them once, the first time it needs a factor, and then only sums them. While life
- * support is dry the factor is the floor whatever the loads.
+ * support is dry the factor is the floor whatever the loads. It also observes the conditions that
+ * the journal watches at the end of each instant (`observeConditions`, roadmap item `P4-07`), with
+ * the same condition records as the station conditions term, and knows when the next record
+ * closes (`nextConditionCloseAt`), which its own observations move.
  *
  * Nothing outside the factory terms holds a floor, so its mutability never leaks: a rule still
  * returns a new `StationState` and never changes one in place.
@@ -197,8 +225,25 @@ export class FactoryFloor {
   private loads: FloorLoads | null = null
   /** The factor that `stationPermille` computed last, with the states it holds for. */
   private lastPermille: { states: number; permille: number } | null = null
+  /** The `resource_dry` condition of each burned resource, in resource key order. */
+  private readonly dryConditions: FloorDryCondition[] = []
+  /** The working copy of the condition records, opened the first time the floor needs it. */
+  private watch: StationConditionWatch | null = null
+  /**
+   * Whether something that `observeConditions` reads may have changed since its last call, other
+   * than the storage use: a job blocked, changed its blocked reason, started after a block or
+   * completed, or a burned resource ran out or came back. It is `true` before the first call. A job
+   * whose cycle ends and whose next one starts at the same instant changes none of them, so the
+   * fast path observes nothing new at most cycle ends.
+   */
+  private observedMayChange = true
+  /** Whether the station was over capacity at the last call of `observeConditions`. */
+  private observedOverCapacity: boolean | null = null
+  /** The station factor that `applyStationFactor` computed last, and its instant. */
+  private factorAt = Number.NaN
+  private factorPermille = FULL_STATION_PERMILLE
   /** The journal entries of the changes the floor applied, in the order it applied them. */
-  private readonly entries: (FactoryBatchFinishedEntry | FactoryBlockedEntry)[] = []
+  private readonly entries: (FactoryBatchFinishedEntry | StationConditionWarningEntry)[] = []
 
   private readonly state: StationState
   private readonly rules: StationRules
@@ -218,7 +263,14 @@ export class FactoryFloor {
       this.burns.push({ resource, rate })
       this.burned[resource] = true
       this.remainders[resource] = state.consumptionRemainders.get(resourceKey) ?? 0
+      this.dryConditions.push({
+        resource,
+        observed: observedCondition({ kind: 'resource_dry', resourceKey }),
+      })
     }
+    this.dryConditions.sort((left, right) =>
+      left.observed.key < right.observed.key ? -1 : left.observed.key > right.observed.key ? 1 : 0,
+    )
     for (const building of state.buildings) {
       if (building.job !== null) {
         this.jobs.push(this.floorJob(building, building.job, rules))
@@ -281,6 +333,7 @@ export class FactoryFloor {
       if (job.original.targetCycles !== null && job.cyclesCompleted >= job.original.targetCycles) {
         job.status = 'completed'
         job.remainders.fill(0)
+        this.observedMayChange = true
         this.entries.push({
           kind: 'factory_batch_finished',
           occurredAt: at,
@@ -301,9 +354,9 @@ export class FactoryFloor {
    * cycle at `at`, in ascending slot order. A job does not start while the station is over
    * capacity (`storage_full`) or lacks an input (`missing_inputs`). A start takes all inputs of one
    * cycle at once, so an earlier building can leave too little for a later one. A job that cannot
-   * start is `blocked` with its reason. A job that becomes blocked, or whose blocked reason
-   * changes, gets a `factory_blocked` journal entry dated at `at`; a job that stays blocked for the
-   * same reason gets none.
+   * start is `blocked` with its reason. The journal entry of a block is the warning of its
+   * `factory_blocked` condition, which the conditions step writes at the end of the instant
+   * (`observeConditions` on the floor, the station conditions term on a state).
    *
    * ADR-0007 checks the capacity at each job's turn. The floor checks it once, at the first job
    * that tries to start, which gives the same answer: a start only takes units, so it never brings
@@ -321,6 +374,9 @@ export class FactoryFloor {
       overCapacity ??= this.isOverCapacity()
       const reason = factoryStartBlocker(job.inputs, this.held, overCapacity)
       if (reason === null) {
+        if (job.status === 'blocked') {
+          this.observedMayChange = true
+        }
         for (const input of job.inputs) {
           this.add(input.resource, -input.amount)
         }
@@ -341,14 +397,7 @@ export class FactoryFloor {
         job.status = 'blocked'
         job.blockedReason = reason
         job.changed = true
-        this.entries.push({
-          kind: 'factory_blocked',
-          occurredAt: at,
-          buildingId: job.building.id,
-          buildingType: job.building.buildingType,
-          blueprintId: job.original.blueprintId,
-          reason,
-        })
+        this.observedMayChange = true
       }
     }
   }
@@ -381,7 +430,11 @@ export class FactoryFloor {
       if (job.status !== 'running' || job.cycleStartedAt !== at) {
         continue
       }
-      permille ??= this.stationPermille()
+      if (permille === null) {
+        permille = this.stationPermille()
+        this.factorAt = at
+        this.factorPermille = permille
+      }
       if (permille === FULL_STATION_PERMILLE) {
         return
       }
@@ -441,6 +494,20 @@ export class FactoryFloor {
 
   /** The factor from the loads, with each job's building and each generator in its state. */
   private permilleOf(loads: FloorLoads): number {
+    const { powerPermille, heatPermille } = this.coveragesOf(loads)
+    return stationFactorPermille(
+      powerPermille,
+      heatPermille,
+      this.rules.efficiencyFloorPermille,
+      false,
+    )
+  }
+
+  /**
+   * The power and heat factors from the loads, with each job's building and each generator in its
+   * state.
+   */
+  private coveragesOf(loads: FloorLoads): { powerPermille: number; heatPermille: number } {
     let { drawW, heatMhps, generationW } = loads.fixed
     for (let index = 0; index < this.jobs.length; index += 1) {
       const jobLoads = loads.jobs[index]
@@ -454,12 +521,127 @@ export class FactoryFloor {
       heatMhps += load.heatMhps
       generationW += load.generationW
     }
-    return stationFactorPermille(
-      coveragePermille(generationW, drawW),
-      coveragePermille(loads.dissipationMhps, heatMhps),
-      this.rules.efficiencyFloorPermille,
-      false,
-    )
+    return {
+      powerPermille: coveragePermille(generationW, drawW),
+      heatPermille: coveragePermille(loads.dissipationMhps, heatMhps),
+    }
+  }
+
+  /**
+   * The end of an instant for the conditions that the journal watches (roadmap item `P4-07`): the
+   * step of the station conditions term (`terms/station-conditions.ts`) on the floor, for the fast
+   * path, which calls it after `applyStationFactor(at)`. It sees the conditions that
+   * `observeStationConditions` reads on the state: the throttle while a job is not completed, the
+   * storage over capacity, each dry burned resource and each blocked job, and writes the warning
+   * of each that begins. The fast path stops before the next record closes
+   * (`nextConditionCloseAt`), so no record closes here.
+   *
+   * @param at The instant being applied.
+   */
+  observeConditions(at: number): void {
+    const overCapacity = this.isOverCapacity()
+    if (!this.observedMayChange && overCapacity === this.observedOverCapacity) {
+      // Every condition that held at the last call still holds and no other began, so every
+      // record is as that call left it.
+      return
+    }
+    this.observedMayChange = false
+    this.observedOverCapacity = overCapacity
+
+    const watch = (this.watch ??= StationConditionWatch.open(this.state.conditions))
+    watch.beginObservation()
+    if (
+      this.hasUnfinishedJob() &&
+      this.isThrottled(at) &&
+      watch.see(THROTTLED_KEY, STATION_THROTTLED, at)
+    ) {
+      this.entries.push(conditionWarningEntry(this.throttle().warning, at))
+    }
+    if (overCapacity) {
+      this.see(watch, OBSERVED_OVER_CAPACITY, at)
+    }
+    for (const { resource, observed } of this.dryConditions) {
+      if (this.isDry(resource)) {
+        this.see(watch, observed, at)
+      }
+    }
+    for (const job of this.jobs) {
+      if (job.status === 'blocked' && job.blockedReason !== null) {
+        this.see(watch, this.blockedCondition(job, job.blockedReason), at)
+      }
+    }
+    watch.endObservation(at)
+  }
+
+  /**
+   * The next instant at which a condition record closes, which the floor's observations move: a
+   * condition that clears starts a hold, and one that comes back within its hold ends it.
+   *
+   * @returns An instant in whole milliseconds, or `null` while no record has cleared.
+   */
+  nextConditionCloseAt(): number | null {
+    this.watch ??= StationConditionWatch.open(this.state.conditions)
+    return this.watch.nextCloseAt()
+  }
+
+  /** Tells the watch that a condition holds, and writes its warning when it begins. */
+  private see(watch: StationConditionWatch, observed: ObservedStationCondition, at: number): void {
+    if (watch.see(observed.key, observed.condition, at)) {
+      this.entries.push(conditionWarningEntry(observed.warning, at))
+    }
+  }
+
+  /** The `factory_blocked` condition of a job for a reason. */
+  private blockedCondition(job: FloorJob, reason: FactoryBlockedReason): ObservedStationCondition {
+    return (job.blockedConditions[reason] ??= observedCondition({
+      kind: 'factory_blocked',
+      buildingId: job.building.id,
+      buildingType: job.building.buildingType,
+      blueprintId: job.original.blueprintId,
+      reason,
+    }))
+  }
+
+  /** Whether a job of the floor can still run cycles. */
+  private hasUnfinishedJob(): boolean {
+    for (const job of this.jobs) {
+      if (job.status !== 'completed') {
+        return true
+      }
+    }
+    return false
+  }
+
+  /**
+   * Whether the station factor of the floor is below full speed at `at`, with the factor that
+   * `applyStationFactor` computed at the same instant when it computed one.
+   */
+  private isThrottled(at: number): boolean {
+    const loads = (this.loads ??= this.computeLoads())
+    if (
+      loads.fullWhileSupplied &&
+      this.allSupplied(loads.generators) &&
+      this.allSupplied(loads.lifeSupport)
+    ) {
+      return false
+    }
+    const permille = this.factorAt === at ? this.factorPermille : this.stationPermille()
+    return permille < FULL_STATION_PERMILLE
+  }
+
+  /** The throttle of a floor that `isThrottled`, with its reason and factor. */
+  private throttle(): ObservedStationCondition {
+    const loads = (this.loads ??= this.computeLoads())
+    const stationPermille = this.stationPermille()
+    const reason = stationSlowdownReason({
+      ...this.coveragesOf(loads),
+      lifeSupportDry: !this.allSupplied(loads.lifeSupport),
+      stationPermille,
+    })
+    if (reason === null) {
+      throw new Error('the floor reads a throttle at full speed')
+    }
+    return observedThrottle(reason, stationPermille)
   }
 
   /**
@@ -584,6 +766,10 @@ export class FactoryFloor {
         this.remainders[resource] = after.remainderMillionths
         this.remaindersChanged = true
       }
+      if (this.isDry(resource)) {
+        // The fast path stops before a dry instant, but a burn to it would be a change to observe.
+        this.observedMayChange = true
+      }
     }
   }
 
@@ -621,12 +807,13 @@ export class FactoryFloor {
 
   /**
    * The journal entries of the changes the floor applied since it was opened: a batch that
-   * finished and a job that became blocked, in the order they were applied, so in time order and,
-   * at one instant, the cycle ends before the start pass and each step in slot order.
+   * finished, and the warning of each condition that began at an instant the floor observed, in
+   * the order they were applied, so in time order and, at one instant, the cycle ends before the
+   * conditions, each step in slot order.
    *
    * @returns A copy of the entries.
    */
-  journal(): (FactoryBatchFinishedEntry | FactoryBlockedEntry)[] {
+  journal(): (FactoryBatchFinishedEntry | StationConditionWarningEntry)[] {
     return [...this.entries]
   }
 
@@ -646,10 +833,12 @@ export class FactoryFloor {
         changedJobs.set(job.building.id, this.jobFromFloor(job))
       }
     }
+    const conditionsChanged = this.watch?.hasChanged() === true
     if (
       changedJobs.size === 0 &&
       !this.inventoryChanged &&
       !this.remaindersChanged &&
+      !conditionsChanged &&
       this.at === this.state.lastSimulatedAt
     ) {
       return this.state
@@ -669,6 +858,8 @@ export class FactoryFloor {
       consumptionRemainders: this.remaindersChanged
         ? this.consumptionRemainders()
         : this.state.consumptionRemainders,
+      conditions:
+        conditionsChanged && this.watch !== null ? this.watch.toRecords() : this.state.conditions,
     }
   }
 
@@ -730,6 +921,7 @@ export class FactoryFloor {
       remainders: blueprint.outputs.map((line) => job.outputRemainders.get(line.resourceKey) ?? 0),
       cycleParameters: null,
       slowed: null,
+      blockedConditions: {},
       changed: false,
     }
   }
@@ -749,7 +941,13 @@ export class FactoryFloor {
     // Only a change that is not a burn can move the cached instant, and only while one is cached.
     const mayMove = !burn && this.burns.length > 0 && this.consumptionChange !== undefined
     const moves = mayMove && (this.burned[resource] === true || this.isOverCapacity())
+    // A burn's caller checks the dryness itself, once it has set the remainder too.
+    const watchesDry = !burn && this.burned[resource] === true
+    const wasDry = watchesDry && this.isDry(resource)
     this.amounts[resource] = (this.amounts[resource] ?? 0) + amount
+    if (watchesDry && this.isDry(resource) !== wasDry) {
+      this.observedMayChange = true
+    }
     this.trackUse(amount * (this.volumesCm3[resource] ?? 0))
     if (this.present[resource] !== true) {
       this.present[resource] = true
@@ -759,6 +957,11 @@ export class FactoryFloor {
     if (moves || (mayMove && this.isOverCapacity())) {
       this.consumptionChange = undefined
     }
+  }
+
+  /** Whether a resource has no fuel: no whole unit and no consumption remainder. */
+  private isDry(resource: number): boolean {
+    return (this.amounts[resource] ?? 0) === 0 && (this.remainders[resource] ?? 0) === 0
   }
 
   /** Adds a change of the storage use, or stops tracking the use when it would be inexact. */

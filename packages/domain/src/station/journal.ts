@@ -1,4 +1,6 @@
 import type { MiningJournalEntry } from '../mining/journal.js'
+import type { StationCondition } from './conditions.js'
+import type { SlowdownReason } from './efficiency.js'
 import type { FactoryBlockedReason } from './factory.js'
 
 /**
@@ -107,10 +109,13 @@ export interface FactoryBatchFinishedEntry {
 
 /**
  * A factory job became blocked (ADR-0006, section 5): the start pass could not start its next
- * cycle, and the job was not blocked for that reason already. A job that stays blocked writes no
- * second entry, however often the start pass tries it again; one that unblocks and blocks again
- * writes one entry per block, and a blocked job whose reason changes writes one with the new
- * reason.
+ * cycle. It is the warning of the `factory_blocked` condition (`conditions.ts`, roadmap item
+ * `P4-07`), so it is written when the condition begins: a job that stays blocked writes no second
+ * entry, however often the start pass tries it again, and a blocked job whose reason changes
+ * writes one with the new reason. A job that runs again and blocks again for the same reason within
+ * `STATION_CONDITION_HOLD_MS` of its last wait continues the condition and writes no entry, so a
+ * factory that a slower one feeds writes one entry for its waits, and a summary when they stop
+ * (`StationConditionClearedEntry`).
  */
 export interface FactoryBlockedEntry {
   readonly kind: 'factory_blocked'
@@ -127,14 +132,74 @@ export interface FactoryBlockedEntry {
 }
 
 /**
+ * The station began to run its factories below full speed (ADR-0007, section 7): the warning of the
+ * `station_throttled` condition (roadmap item `P4-07`).
+ */
+export interface StationThrottledEntry {
+  readonly kind: 'station_throttled'
+  /** Instant the condition began, in whole milliseconds since the epoch. */
+  readonly occurredAt: number
+  /** Why the station is slow at that instant. */
+  readonly reason: SlowdownReason
+  /** The station efficiency factor at that instant, in whole thousandths, below 1000. */
+  readonly stationPermille: number
+}
+
+/**
+ * The station began to hold more than its storage capacity (ADR-0007, section 8), so its
+ * factories do not start new cycles: the warning of the `storage_over_capacity` condition.
+ */
+export interface StorageOverCapacityEntry {
+  readonly kind: 'storage_over_capacity'
+  /** Instant the condition began, in whole milliseconds since the epoch. */
+  readonly occurredAt: number
+}
+
+/**
+ * A resource that the station burns ran out (ADR-0007, section 6): the warning of the
+ * `resource_dry` condition.
+ */
+export interface ResourceDryEntry {
+  readonly kind: 'resource_dry'
+  /** Instant the condition began, in whole milliseconds since the epoch. */
+  readonly occurredAt: number
+  /** Resource id in `resources.json`, such as `water`. */
+  readonly resourceKey: string
+}
+
+/**
+ * A watched condition stayed cleared for `STATION_CONDITION_HOLD_MS` and its record closed
+ * (roadmap item `P4-07`): the info entry that sums up a throttle, an over-capacity storage, a dry
+ * resource, or the repeated waits of a factory job. It is written when the hold ends, not when the
+ * condition clears, because only then is it known that the condition did not come back. A factory
+ * job that blocked once writes none (`writesClearedEntry`).
+ */
+export interface StationConditionClearedEntry {
+  readonly kind: 'station_condition_cleared'
+  /** Instant the record closed: `clearedAt + STATION_CONDITION_HOLD_MS`. */
+  readonly occurredAt: number
+  /** The condition that cleared. */
+  readonly condition: StationCondition
+  /** Instant the condition first began, the instant of its warning. */
+  readonly openedAt: number
+  /** Instant the condition last cleared. */
+  readonly clearedAt: number
+  /** How many times the condition began from `openedAt` to `clearedAt`, at least 1. */
+  readonly occurrences: number
+}
+
+/**
  * Something that happened to a station by itself while it was simulated, for the player's journal.
  * The domain says what happened and when; the application turns an entry into a journal row (event
  * type, display text in the player's catalog terms, metadata). Each term of the simulation that
  * writes to the journal adds its own entry kind here: the construction and upgrade completions,
  * the mining phase end with the arrival and the return of a rig (`MiningJournalEntry`), the
- * arrival and the return of a trip to a hub or to the cycler, and the factory changes: a batch that finishes and a job
- * that becomes blocked. A factory cycle that ends or starts writes no entry, so a long absence
- * gives one entry per change of a job, not one per cycle.
+ * arrival and the return of a trip to a hub or to the cycler, a factory batch that finishes, and
+ * the watched conditions of `conditions.ts`: a warning when a factory job blocks, the station is
+ * throttled, storage goes over capacity or a burned resource runs out, and an info entry when such
+ * a condition has stayed cleared for `STATION_CONDITION_HOLD_MS`. A factory cycle that ends or
+ * starts writes no entry, and a condition that comes and goes within the hold writes no new one, so
+ * a long absence gives one entry per change, not one per cycle.
  */
 export type StationJournalEntry =
   | BuildingConstructionCompletedEntry
@@ -144,5 +209,9 @@ export type StationJournalEntry =
   | FactoryBatchFinishedEntry
   | FactoryBlockedEntry
   | MiningJournalEntry
+  | ResourceDryEntry
+  | StationConditionClearedEntry
+  | StationThrottledEntry
+  | StorageOverCapacityEntry
   | TradeTripArrivedEntry
   | TradeTripReturnedEntry

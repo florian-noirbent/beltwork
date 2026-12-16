@@ -190,6 +190,7 @@ describe('net worth across the construction commands', () => {
       ['carbon_materials', 500],
     ]),
     consumptionRemainders: new Map(),
+    conditions: [],
     miningOperations: [],
     tradeTrips: [],
     walletCredits: 0,

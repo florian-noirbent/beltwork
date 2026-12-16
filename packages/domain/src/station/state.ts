@@ -16,6 +16,7 @@ import {
   type MiningOperation,
 } from '../mining/operation.js'
 import { isQuantity, MILLIONTHS_PER_UNIT, type Quantity } from '../quantity.js'
+import { assertStationConditionRecords, type StationConditionRecords } from './conditions.js'
 import { assertFactoryJob, type FactoryJob } from './factory.js'
 
 /**
@@ -124,6 +125,13 @@ export interface StationState {
    * the launch and the recall change them, as commands (ADR-0010).
    */
   readonly miningOperations: readonly MiningOperation[]
+  /**
+   * What the station remembers of the conditions it watches for the journal (roadmap item
+   * `P4-07`, `conditions.ts`): one record per throttle, over-capacity storage, dry resource or
+   * blocked factory job that holds, or that cleared less than `STATION_CONDITION_HOLD_MS` ago, in
+   * ascending key order. A new station has none.
+   */
+  readonly conditions: StationConditionRecords
 }
 
 /**
@@ -432,7 +440,8 @@ function assertTradeTrips(state: StationState): void {
  * purchase lines; a delivery trip returns no earlier than it arrives, names a contract week, has a
  * finite meeting point and only delivery lines, each naming a contract, each contract once; the two
  * balances are whole credits of at least zero, and the transit balance covers
- * what the `outbound` trips release (`tradeTripTransitCredits`).
+ * what the `outbound` trips release (`tradeTripTransitCredits`); the condition records meet the
+ * invariants of `assertStationConditionRecords`.
  *
  * @param state The state to check.
  * @throws DomainError `invalid_station_state` naming the first invariant that does not hold, or
@@ -494,4 +503,5 @@ export function assertStationState(state: StationState): void {
     previous = operation
   }
   assertTradeTrips(state)
+  assertStationConditionRecords(state.conditions, state.lastSimulatedAt)
 }

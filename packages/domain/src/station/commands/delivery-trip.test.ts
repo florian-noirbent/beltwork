@@ -86,6 +86,7 @@ const ADA: StationState = {
     ['rig_kits', 5],
   ]),
   consumptionRemainders: new Map(),
+  conditions: [],
   miningOperations: [],
   tradeTrips: [],
   walletCredits: 1_000,

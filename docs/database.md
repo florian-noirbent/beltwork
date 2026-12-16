@@ -61,6 +61,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0022_contract_weeks.sql`               | Creates `contract_weeks`, `contracts`, `contract_contributions` and `player_connection_days`, and adds `players.last_seen_at` ([ADR-0011](adr/0011-delivery-contracts.md); roadmap item `P6-16`). Existing players start with no last connection and no connection day: their next authenticated request records them. No wipe is needed: the next run of the world bootstrap creates the contract accounts and the current week.                                                                                                                                                       |
 | `0023_delivery_trips.sql`               | Delivery trips to the Aldrin Cycler join the trip tables ([ADR-0011](adr/0011-delivery-contracts.md), section 7; roadmap item `P6-17`): adds `deliver` to `trade_side`, makes `trade_trips.hub_id` nullable, adds `trade_trips.contract_week_id`, `meet_x` and `meet_y` with the checks `trade_trips_destination_chk` and `trade_trips_meeting_point_chk`, relaxes `trade_trips_legs_chk` for trips to the cycler, and adds `trade_trip_lines.contract_id` with the check `trade_trip_lines_contract_chk`. Existing trips go to a hub and keep their rows unchanged. No wipe is needed. |
 | `0024_delivery_line_contract_week.sql`  | Adds `trade_trip_lines.contract_week_id` with the check `trade_trip_lines_contract_week_chk` and the unique indexes `trade_trips_id_contract_week_unique_idx` and `contracts_id_contract_week_unique_idx`, and replaces the foreign key of `trade_trip_lines.contract_id` with the composite foreign keys `trade_trip_lines_trip_week_fk` and `trade_trip_lines_contract_week_fk`, so that a delivery line's contract belongs to its trip's contract week (roadmap item `P6-18`). An existing delivery line takes the week of its trip. No wipe is needed.                              |
+| `0025_station_conditions.sql`           | Creates `station_condition_kind` and `station_conditions` (section `station_conditions`; roadmap item `P4-07`), and opens a record for every factory job already `blocked`, dated at the earlier of its `updated_at` and the station's `last_simulated_at`, so the job is not warned about twice. A station already throttled, over capacity or dry writes its warning at the next instant that its settle runs. No wipe is needed.                                                                                                                                                     |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -285,6 +286,18 @@ Why a factory job cannot start its next cycle (ADR-0006, section 5), the values 
 
 - `storage_full`: the station's storage is over capacity (ADR-0007, section 8)
 - `missing_inputs`: the inventory lacks at least one input of one cycle
+
+### `station_condition_kind`
+
+The kind of a station condition record (`station_conditions.kind`, roadmap item `P4-07`), the
+values of `STATION_CONDITION_KINDS` in `@beltwork/domain`, in its order;
+`apps/api/src/infra/station.repository.test.ts` checks that they match.
+
+- `station_throttled`: the station efficiency factor is below full speed while a factory job is
+  not completed
+- `storage_over_capacity`: the inventory needs more room than the storage capacity
+- `resource_dry`: a resource that a built building burns has run out
+- `factory_blocked`: a factory job is blocked
 
 ### `journal_importance`
 
@@ -620,6 +633,41 @@ The repository also refuses to load a job whose building is not one of the stati
 | `created_at`            | `timestamptz`                    | Creation timestamp: the instant the station was settled to when the job was first stored in the row.                                                                                                                                             |
 | `updated_at`            | `timestamptz`                    | Last update timestamp: the instant the station was settled to when the row was last written.                                                                                                                                                     |
 
+### `station_conditions`
+
+Purpose: the condition records of a station (roadmap item `P4-07`), which the journal uses to
+write one `warning` entry when a condition begins and one `info` entry once it has stayed cleared
+for the hold (`STATION_CONDITION_HOLD_MS` of `@beltwork/domain`, 30 minutes), instead of one entry
+per transition. The station repository loads the rows as `StationState.conditions`, in key order,
+and when the records changed it deletes the rows of the station and inserts the new ones. A record
+is deleted when its hold ends, and with its station or with the building that it names.
+
+Key constraints:
+
+- Primary key: `id`
+- Foreign keys: `station_id -> stations.id`, `building_id -> station_buildings.id`
+- `station_conditions_subject_unique`: one record per subject, unique
+  `(station_id, kind, building_id, blueprint_key, blocked_reason, resource_key)` with
+  `NULLS NOT DISTINCT`
+- `station_conditions_subject_chk`: a `factory_blocked` record has a building, a blueprint and a
+  reason and no resource, a `resource_dry` record has a resource and nothing else, and the other
+  kinds have none of them
+- `station_conditions_occurrences_chk`: `occurrences >= 1`
+- `station_conditions_cleared_chk`: `cleared_at` is `null` or not before `opened_at`
+
+| Column           | Type                             | Description                                                                                                 |
+| ---------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `id`             | `uuid`                           | Record row id. The domain record has no id: the save writes new rows.                                       |
+| `station_id`     | `uuid`                           | Owning station id.                                                                                          |
+| `kind`           | `station_condition_kind`         | What the condition is.                                                                                      |
+| `building_id`    | `uuid \| null`                   | Building of a blocked job; `null` for the other kinds.                                                      |
+| `blueprint_key`  | `text \| null`                   | Blueprint id in `blueprints.json` of a blocked job; `null` for the other kinds.                             |
+| `blocked_reason` | `factory_blocked_reason \| null` | Why the job is blocked; `null` for the other kinds.                                                         |
+| `resource_key`   | `text \| null`                   | Resource id in `resources.json` that ran dry; `null` for the other kinds.                                   |
+| `opened_at`      | `timestamptz`                    | Instant the condition began, when its warning was written.                                                  |
+| `cleared_at`     | `timestamptz \| null`            | Instant the condition last cleared; `null` while it holds. The record closes at this instant plus the hold. |
+| `occurrences`    | `integer`                        | Times the condition began since the record opened: 1, plus one for each return within the hold.             |
+
 ### `domain_events`
 
 Purpose: transient internal scheduler records for deferred domain-event processing. This table is
@@ -658,8 +706,11 @@ Current runtime behavior:
 - Each station has at most one wake row (`station.wake.v1`), due at its wake instant
   (`nextWakeAt`, ADR-0003, section 3): the first instant at which the station changes without a
   command in a way that someone outside it may see, such as the finish of an upgrade, the end of a
-  mining phase, the arrival or the return of a trade trip, a factory batch that finishes or a job
-  that becomes blocked. A factory cycle end that only adds outputs, the instant the water runs dry
+  mining phase, the arrival or the return of a trade trip, a factory batch that finishes, or a
+  change that writes a journal entry of a watched condition (`P4-07`): a job that becomes blocked,
+  a throttle, storage over capacity or a burned resource that runs dry when it begins, and the
+  summary of a condition record that closes. A factory cycle end that only adds outputs, a
+  condition that comes back within its 30-minute hold, the close of a record that writes no entry
   and the instant burning brings the station back within its storage capacity are skipped. When
   nothing of that kind happens within the wake look-ahead (six to twelve hours), the row is due at
   the first change after it. Every

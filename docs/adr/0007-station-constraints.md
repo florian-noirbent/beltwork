@@ -5,7 +5,8 @@
 - **Amended:** 2026-12-15 (the owner made the power check on a mining launch a config rule, D34,
   section 10), 2026-12-16 (the draw of each rig away of roadmap item `P5-07`, sections 4, 10, 11
   and 12), 2026-12-16 (the values were retuned by roadmap item `P4-08`; see the note after the
-  worked examples)
+  worked examples), 2026-12-16 (the condition records of roadmap item `P4-07`, section 9 and
+  Consequences)
 - **Roadmap decision:** D6 (power and heat model), D7 (storage overflow), D17 (reactor and life
   support without water), and D34 (power check on a mining launch), which this record added as a
   recommended default and which the owner then decided as a config rule. It also fixes the unit of
@@ -342,12 +343,30 @@ reports both:
 - the **fits instant** at which burning brings an over-capacity station to capacity (section 8).
 
 Continuous consumption up to an instant `t` is applied before step 2 of section 6 of ADR-0006, as
-that section already states. At a dry instant or a fits instant the four steps of that section run
+that section already states. At a dry instant or a fits instant the steps of that section run
 like at any other instant. The power, heat and station factors are not instants of their own: they
 change only when a building's level, a building's state or the supply changes, which all happen at
 instants the simulation already processes (a level change, a cycle start or end, a rig launch or
 return, an arrival, a dry instant). A factor is read only at a cycle start, so between two instants
 nothing depends on it.
+
+Amended on 2026-12-16, as roadmap item `P4-07` built it: the journal reports the constraints as
+conditions. A fifth step, `conditions`, runs at every instant after the station factor and looks at
+four conditions: the factor below full speed while a factory job is not completed, the station over
+capacity, a burned resource dry (one condition per resource) and a factory job blocked (ADR-0006,
+section 5). The station keeps a record per condition (`StationState.conditions`). A condition that
+begins opens its record and writes a `warning` entry. One that clears marks its record cleared and
+writes nothing. One that comes back within the hold, 30 minutes (`STATION_CONDITION_HOLD_MS`),
+continues its record and counts one more occurrence, silently. A record that has stayed cleared for
+the whole hold closes at the end of it and writes one `info` entry with the first instant, the last
+clearing instant and the count, and a blocked job writes it only when it blocked more than once.
+This adds a third kind of instant that `nextChangeAt` reports, the **close instant** of a record.
+The step changes nothing that the other steps read, so the outcome of the game is the same with or
+without it. The hold is a constant of the code, not a value of the game config, because it decides
+only how the journal groups what happened. It is longer than the longest cycle at the efficiency
+floor (12 minutes), so the wait between two cycles of a factory that a slower one feeds always
+falls within it, and that factory writes one warning and one summary instead of one entry per
+cycle.
 
 ### 10. Power check on a mining launch (D34, a config rule)
 
@@ -627,6 +646,14 @@ figures. The generation, the baseline, the floor and the storage capacity are un
   remainder is zero, and the factor of every cycle that starts at that instant is then the floor.
   Otherwise it is dry once the remainder is burned, at most 12.5 seconds later at today's rates.
   This is the player's choice, and the slowdown reason names it.
+- **The journal summarises an oscillating condition (`P4-07`).** A throttle, an overflow or a dry
+  resource that comes and goes with the cycles writes one `warning` when it begins and one `info`
+  entry once it has stayed away for 30 minutes, which says how many times it came back. The dry
+  instant now writes an entry, so the wake event is due at it (ADR-0003, section 3), and the close
+  instant of a record is a change that `nextChangeAt` reports. A station that is already throttled,
+  over capacity or dry when the records are introduced (migration `0025`) writes its warning at
+  its next instant. The summary is dated at the end of the hold, so a player who comes back within
+  the hold of a condition that has cleared sees its warning and not yet its summary.
 - **Known gaps.** Power and heat do not slow rigs or constructions, and a deficit does not change
   how much heat a factory makes (no feedback). Both can come later on the same kernel, as D6 notes.
 

@@ -88,6 +88,10 @@ async function wakeDueAt(stationId: string): Promise<Date[]> {
   return result.rows.map((row) => row.due_at)
 }
 
+/**
+ * The journal of the station without the constraint entries of roadmap item `P4-07`: the funds of
+ * these tests take the station over its storage capacity, which is not what they are about.
+ */
 async function journal(stationId: string) {
   const result = await pool.query<{
     event_type: string
@@ -99,6 +103,7 @@ async function journal(stationId: string) {
     `select event_type, importance, description, occurred_at, metadata_json
      from player_journal_entries
      where player_id = (select player_id from stations where id = $1)
+       and event_type not like 'station.constraint.%'
      order by occurred_at, id`,
     [stationId],
   )
@@ -207,12 +212,11 @@ describe('POST /v1/station/buildings', () => {
         },
       ])
       // The construction's wake is used. The next change is the instant life support runs dry,
-      // which the snapshot names; the burn is quiet (roadmap item P3-08) and the instant lies
-      // within the wake look-ahead (`wakeWindowEnd`), so no wake waits for it.
-      expect(station.next_change_at).toBe(
-        new Date(finishAt.getTime() + LIFE_SUPPORT_DRY_AFTER_MS).toISOString(),
-      )
-      expect(await wakeDueAt(pilot.stationId)).toEqual([])
+      // which the snapshot names. That instant writes a supply warning to the journal (roadmap
+      // item P4-07), so a wake waits for it.
+      const dryAt = new Date(finishAt.getTime() + LIFE_SUPPORT_DRY_AFTER_MS)
+      expect(station.next_change_at).toBe(dryAt.toISOString())
+      expect(await wakeDueAt(pilot.stationId)).toEqual([dryAt])
       // The refinery requires life support at level 1, which the station now meets.
       expect(
         station.buildable_buildings.find((building) => building.id === 'refinery')

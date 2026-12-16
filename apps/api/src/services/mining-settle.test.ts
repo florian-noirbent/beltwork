@@ -116,6 +116,17 @@ async function tripOutcome(trip: Trip) {
   return { inventory: snapshot?.inventory, journal: withoutIds, operation }
 }
 
+/**
+ * The mining entries of a journal, by type and instant. The station's reactor burns the water the
+ * rig brings home and runs dry, and its cargo takes storage over capacity, so the journal also holds
+ * the constraint entries of roadmap item `P4-07`, which these tests leave out.
+ */
+function miningEntries(journal: readonly { eventType: string; occurredAt: Date }[]) {
+  return journal
+    .filter(({ eventType }) => eventType.startsWith('station.mining.'))
+    .map(({ eventType, occurredAt }) => ({ eventType, occurredAt }))
+}
+
 /** The cargo of a full rig from a common chondrite, as the snapshot lists it. */
 function fullCargo(services: AppServices): StationSnapshotResponse['inventory'] {
   const composition = asteroidCompositionForTemplate(services.catalog, 'common_chondrite') ?? {}
@@ -148,12 +159,10 @@ describe.runIf(runDbTests)('mining settled on request', () => {
       completedAt: new Date(homeAt),
       returnReason: 'cargo_full',
     })
-    expect(outcome.journal.map(({ eventType, occurredAt }) => ({ eventType, occurredAt }))).toEqual(
-      [
-        { eventType: 'station.mining.rig.arrived.v1', occurredAt: new Date(trip.arrivalAt) },
-        { eventType: 'station.mining.rig.returned.v1', occurredAt: new Date(homeAt) },
-      ],
-    )
+    expect(miningEntries(outcome.journal)).toEqual([
+      { eventType: 'station.mining.rig.arrived.v1', occurredAt: new Date(trip.arrivalAt) },
+      { eventType: 'station.mining.rig.returned.v1', occurredAt: new Date(homeAt) },
+    ])
     // Nothing is under way any more, so the station has no wake row.
     expect(
       await db
@@ -174,7 +183,7 @@ describe.runIf(runDbTests)('mining settled on request', () => {
     const withWorker = await tripOutcome(running)
 
     expect(withWorker).toEqual(withoutWorker)
-    expect(withWorker.journal).toHaveLength(2)
+    expect(miningEntries(withWorker.journal)).toHaveLength(2)
   })
 
   it('recalls a rig whose arrival is overdue as a mining rig, with the units it mined', async () => {
@@ -209,7 +218,7 @@ describe.runIf(runDbTests)('mining settled on request', () => {
       isDepleted: false,
     })
     const journal = (await tripOutcome(trip)).journal
-    expect(journal.map(({ eventType, occurredAt }) => ({ eventType, occurredAt }))).toEqual([
+    expect(miningEntries(journal)).toEqual([
       { eventType: 'station.mining.rig.arrived.v1', occurredAt: new Date(trip.arrivalAt) },
     ])
   })

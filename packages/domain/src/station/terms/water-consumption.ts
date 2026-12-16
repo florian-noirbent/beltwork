@@ -19,9 +19,12 @@ import { burnFor, nextConsumptionChangeAt } from '../water.js'
  * to capacity. The burn up to the instant already did everything there is to do, so `applyAt`
  * changes nothing: the other steps of the instant run, and the start pass starts a job that
  * `storage_full` blocked. A dry resource is not burned, and the instant is reported again only
- * once the resource arrives again. The term is quiet (`StationTerm.quiet`): neither instant is seen
- * outside the station or writes a journal entry, so neither is a wake instant by itself, and
- * factory inputs and outputs move both, which a term that is not quiet must not allow.
+ * once the resource arrives again. The term is quiet (`StationTerm.quiet`): it writes no journal
+ * entry itself and neither instant is seen outside the station through it, and factory inputs and
+ * outputs move both, which a term that is not quiet must not allow. The fits instant is thus no
+ * wake instant. The dry instant is one when the station conditions term, at the end of the same
+ * instant, writes the `resource_dry` warning there (roadmap item `P4-07`): always, unless the
+ * resource came back less than `STATION_CONDITION_HOLD_MS` before, which continues its record.
  *
  * The fast path of the factory cycle end term replays this term itself between cycle ends, since
  * factory inputs and outputs move both instants (`FactoryFloor`).

@@ -1,5 +1,8 @@
 import {
+  evaluateStat,
+  factoryCycleDurationMs,
   runStartPass,
+  STATION_CONDITION_HOLD_MS,
   simulateStation,
   stationRulesFromCatalog,
   toQuantity,
@@ -117,6 +120,7 @@ describe('factory rules on the repository config', () => {
       walletCredits: 0,
       transitCredits: 0,
       consumptionRemainders: new Map(),
+      conditions: [],
     }
     // The example comes before the station factor of ADR-0007 and its station has no reactor or
     // radiators, so a floor of 1 keeps its cycles at full speed (ADR-0007, section 7).
@@ -133,5 +137,24 @@ describe('factory rules on the repository config', () => {
       cyclesCompleted: 4,
       outputRemainders: new Map([['metal_plates', 960]]),
     })
+  })
+
+  // The journal summarises the waits of a factory that a slower one feeds because each wait falls
+  // within the hold of its condition record (roadmap item `P4-07`, ADR-0007, section 9). That
+  // holds while every cycle, at the slowest speed of its building and at the efficiency floor, is
+  // shorter than the hold, which is a constant of the domain and not a value of the config.
+  it('runs every cycle at the efficiency floor in less than the condition hold', () => {
+    for (const blueprint of rules.blueprints.values()) {
+      const building = rules.factoryBuildings.get(blueprint.buildingType)
+      if (building === undefined) {
+        throw new Error(`no factory rules for ${blueprint.buildingType}`)
+      }
+      const slowest = factoryCycleDurationMs(
+        blueprint.baseDurationSec,
+        evaluateStat(building.speed, blueprint.minBuildingLevel),
+        rules.efficiencyFloorPermille,
+      )
+      expect(slowest, blueprint.id).toBeLessThan(STATION_CONDITION_HOLD_MS)
+    }
   })
 })

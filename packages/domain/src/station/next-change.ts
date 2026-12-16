@@ -29,8 +29,9 @@ export function earliestChangeAt(
 /**
  * The earliest instant at which a station changes by itself, without a command: the minimum over
  * every term of `STATION_TERMS` (the finish of a running upgrade, the end of a running factory
- * cycle, the arrival or the return of a trade trip, the instant a burned resource runs dry, and the
- * instant burning brings an over-capacity station to capacity). `simulateStation` stops at it,
+ * cycle, the arrival or the return of a trade trip, the instant a burned resource runs dry, the
+ * instant burning brings an over-capacity station to capacity, and the end of the hold of a
+ * cleared condition record, roadmap item `P4-07`). `simulateStation` stops at it,
  * and the station snapshot of the API sends it as `next_change_at`: the instant at which what a
  * client shows goes stale, so the web client refreshes then.
  *

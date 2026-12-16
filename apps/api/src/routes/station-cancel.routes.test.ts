@@ -155,7 +155,7 @@ describe('PATCH /v1/station/buildings/:buildingId with { "action": "cancel" }', 
   )
 
   it.runIf(runDbTests)(
-    'ends a running upgrade at its level, refunds its cost and deletes its wake row',
+    'ends a running upgrade at its level, refunds its cost and moves its wake row back to the dry instant',
     async () => {
       await clearTestDatabase()
       const pilot = await startPilot()
@@ -164,12 +164,13 @@ describe('PATCH /v1/station/buildings/:buildingId with { "action": "cancel" }', 
       const idle = await snapshot(pilot)
       const before = inventoryOf(idle)
       // The reactor burns water, so the station changes next when it runs dry. The burn is quiet
-      // (roadmap item P3-08): the station has no wake row for it.
+      // (roadmap item P3-08), but running dry writes the warning of the dry water (P4-07), so the
+      // wake row waits for it.
       const dryAt = idle.next_change_at
       if (dryAt === null) {
         throw new Error('expected the dry instant of the reactor as the next change')
       }
-      expect(await wakeDueAt(pilot.stationId)).toEqual([])
+      expect(await wakeDueAt(pilot.stationId)).toEqual([new Date(dryAt)])
       const finishAt = new Date(T0 + STORAGE_LEVEL_2.durationMs)
       expect(Date.parse(dryAt)).toBeGreaterThan(finishAt.getTime())
 
@@ -198,7 +199,7 @@ describe('PATCH /v1/station/buildings/:buildingId with { "action": "cancel" }', 
         finish_at: null,
       })
       expect(station.next_change_at).toBe(dryAt)
-      expect(await wakeDueAt(pilot.stationId)).toEqual([])
+      expect(await wakeDueAt(pilot.stationId)).toEqual([new Date(dryAt)])
     },
   )
 

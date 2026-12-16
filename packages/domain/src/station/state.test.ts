@@ -64,6 +64,7 @@ const station: StationState = {
   walletCredits: 0,
   transitCredits: 0,
   consumptionRemainders: new Map(),
+  conditions: [],
 }
 
 /** The fixture with some fields replaced. */

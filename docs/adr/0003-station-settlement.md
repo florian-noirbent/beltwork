@@ -8,7 +8,8 @@
   `P1-10`; D15 closed by ADR-0010, `P5-08`, Consequences; mining joins `simulateStation`,
   `P5-09`, sections 2 and 5 and Consequences; the wake instant as built by `P3-08`, sections 1
   and 3); 2026-12-16 (the belt top-up, a world-scoped event, `P5-04`, section 5; the net worth
-  leaderboard reads stations without settling them, `P7-08`, section 3)
+  leaderboard reads stations without settling them, `P7-08`, section 3; the constraint entries of
+  `P4-07`, section 3)
 - **Roadmap decision:** D2 (station locking). It also states the rule from which D15 and D19
   follow. D15 itself is closed by roadmap item `P5-08`, and D19 by `P6-01`.
 - **Supersedes:** none
@@ -229,6 +230,16 @@ station as its last settle stored it, without a lock, so a station's quiet chang
 its next settle, which the wake bounds to about twelve hours while the worker runs. The board shows
 the state of that earlier instant, never a quiet change before it happened, so the rule above
 holds for it.
+
+Amended on 2026-12-16, as roadmap item `P4-07` built it: the constraint conditions write journal
+entries, so the rule above makes their instants wake instants without a change of its own. The
+instant a burned resource runs dry writes a supply warning, so the wake is due at it, unless the
+resource came back less than 30 minutes before, which continues its record without a new warning.
+A job that becomes blocked is a wake instant only when it writes an entry, which it no longer does
+when it blocks again within 30 minutes of its last wait. The instant a condition record closes, 30 minutes
+after the condition last cleared, writes the `info` entry that summarises it, so the wake is due at
+it, and `nextChangeAt` reports it too. The term of the conditions is quiet, so a condition that
+changes without writing an entry wakes no one.
 
 A new feature does not add an event type. It adds a rule to `simulateStation` and a term to
 `nextChangeAt`.
