@@ -12,7 +12,6 @@ import {
   type TradeLine,
   type TripQuote,
 } from '@beltwork/domain'
-import { type MarketGuards } from '@beltwork/game-config'
 import type { FastifyInstance } from 'fastify'
 import type { LightMyRequestResponse } from 'fastify'
 import { describe, expect, it } from 'vitest'
@@ -118,32 +117,12 @@ async function expectedQuote(
   const stored = await hubPorts({ db }).transactions.run((tx) =>
     hubPorts({ db }).hubRepository.listCommodities(tx, HUB_ID),
   )
-  // The prices of lines within the guards, which do not change a price.
-  const result = quoteTrip(hubStateOf(hub, stored), lines, commissionRate, null)
+  const result = quoteTrip(hubStateOf(hub, stored), lines, commissionRate)
   if (!result.ok) {
     throw new Error(JSON.stringify(result.refusal))
   }
   return result.quote
 }
-
-/**
- * The game config of a server whose `market_guards` differ from the repository's.
- *
- * @param guards The values to replace.
- * @returns Server options with the changed catalog.
- */
-function serverWithGuards(guards: Partial<MarketGuards>): Partial<BuildServerOptions> {
-  const { hubs } = testGameConfig.catalog.config
-  return apiGameConfigFromCatalog(
-    parseTestGameCatalog({
-      ...testGameConfig.catalog.config,
-      hubs: { ...hubs, market_guards: { ...hubs.market_guards, ...guards } },
-    }),
-  )
-}
-
-/** Guards as wide as the schema allows: one line or one window may take the whole target stock. */
-const WIDEST_GUARDS: Partial<MarketGuards> = { max_trade_ratio: 1, max_player_buy_ratio: 1 }
 
 /** The commission rate of a Trade Dock at a level, under the test config. */
 function rateAt(level: number): number {
@@ -558,7 +537,6 @@ describe.runIf(runDbTests)('trade routes', () => {
           quantity: line.quantity,
         })),
         market.trade_dock?.commission_rate ?? Number.NaN,
-        null,
       )
       const estimate = await quoted(quote(world, trader, lines))
 
@@ -685,8 +663,7 @@ describe.runIf(runDbTests)('trade routes', () => {
   describe('stock limits', () => {
     it('refuses a sale above max_stock with the largest quantity that fits, also beside a valid line', async () => {
       const hubs = hubsConfigWith(HUB_ID, 'metal_plates', { target_stock: 100, max_stock: 150 })
-      // The line cap would refuse 60 of a target stock of 100 before the stock limit.
-      const world = await startWorld({ hubs, server: serverWithGuards(WIDEST_GUARDS) })
+      const world = await startWorld({ hubs })
       const trader = await joinTrader(world.app, { inventory: { metal_plates: 60 } })
       const rows = await tradeRows()
 
@@ -721,8 +698,8 @@ describe.runIf(runDbTests)('trade routes', () => {
         max_stock: 200,
         base_price: 10,
       })
-      const world = await startWorld({ hubs, server: serverWithGuards(WIDEST_GUARDS) })
-      // Another player's trade leaves 50 of the target stock of 80, within every cap of this one.
+      const world = await startWorld({ hubs })
+      // Another player's trade leaves 50 of the target stock of 80.
       await commitTestHubTrade(
         HUB_ID,
         [{ resourceId: 'water', side: 'purchase', quantity: 30 }],
@@ -745,11 +722,7 @@ describe.runIf(runDbTests)('trade routes', () => {
     })
   })
 
-  describe('market guards (ADR-0013)', () => {
-    /** Water at a target stock of 100 and a base price of 10: 20 units per line, 50 per window. */
-    const smallWater = () =>
-      hubsConfigWith(HUB_ID, 'water', { target_stock: 100, max_stock: 300, base_price: 10 })
-
+  describe('market abuse guards (ADR-0013)', () => {
     it('lets a guest complete a sale trip and a purchase trip', async () => {
       const world = await startWorld()
       const trader = await joinTrader(world.app, { inventory: { metals: 100 } })
@@ -778,129 +751,24 @@ describe.runIf(runDbTests)('trade routes', () => {
       })
     })
 
-    it('refuses a line above max_trade_ratio of the target stock, sale or purchase, and changes no row', async () => {
-      const world = await startWorld({ hubs: smallWater() })
-      const trader = await joinTrader(world.app, { inventory: { water: 21 } })
-      const rows = await tradeRows()
-
-      for (const line of [sale('water', 21), purchase('water', 21)]) {
-        const refused = await commit(world, trader, [line])
-        const estimate = await quote(world, trader, [line])
-        for (const response of [refused, estimate]) {
-          expectStatus(response, 409)
-          expect(response.json()).toEqual({
-            error: 'trade_size_limit',
-            details: [
-              {
-                message: expect.any(String) as string,
-                path: ['lines', 0],
-                resource_id: 'water',
-                side: line.side,
-                quantity: 21,
-                max_quantity: 20,
-              },
-            ],
-          })
-        }
-      }
-      expect(await tradeRows()).toEqual(rows)
-      await committed(commit(world, trader, [sale('water', 20)]))
-    })
-
-    it('caps what one player buys of one hub commodity per window, whatever the number of trips', async () => {
-      const hubs = smallWater()
+    it('puts no cap on a line or on what one player buys: only the stock limits hold', async () => {
+      const hubs = hubsConfigWith(HUB_ID, 'water', {
+        target_stock: 100,
+        max_stock: 300,
+        base_price: 10,
+      })
       const world = await startWorld({ hubs })
-      const trader = await joinTrader(world.app, { tradeDockLevel: 5 })
-      const other = await joinTrader(world.app)
+      // A Trade Dock of level 5 has three freighters.
+      const trader = await joinTrader(world.app, { tradeDockLevel: 5, inventory: { water: 150 } })
 
-      // Three trips: 20 + 20 + 10 = 50, the cap of the window.
-      const first = await committed(commit(world, trader, [purchase('water', 20)]))
+      // One line of the whole target stock, then the whole stock over two more trips.
+      await committed(commit(world, trader, [purchase('water', 100)]))
+      expect(await stockOf('water')).toBe(0)
       world.clock.set(new Date(T0 + 1_000))
-      await committed(commit(world, trader, [purchase('water', 20)]))
+      await committed(commit(world, trader, [sale('water', 150)]))
       world.clock.set(new Date(T0 + 2_000))
-      const overCap = await commit(world, trader, [purchase('water', 11)])
-      expectStatus(overCap, 409)
-      expect(overCap.json()).toMatchObject({
-        error: 'player_buy_limit',
-        details: [{ path: ['lines', 0], side: 'purchase', quantity: 11, max_quantity: 10 }],
-      })
-      await committed(commit(world, trader, [purchase('water', 10)]))
-
-      // Once a freighter is home, a fourth trip is still refused, and so is its quote.
-      world.clock.set(new Date(first.trip.return_at))
-      const rows = await tradeRows()
-      for (const response of [
-        await commit(world, trader, [purchase('water', 1)]),
-        await quote(world, trader, [purchase('water', 1)]),
-      ]) {
-        expectStatus(response, 409)
-        expect(response.json()).toMatchObject({
-          error: 'player_buy_limit',
-          details: [{ resource_id: 'water', quantity: 1, max_quantity: 0 }],
-        })
-      }
-      expect(await tradeRows()).toEqual(rows)
-
-      // Sales are not capped: the first trip brought 20 home, which go back to the hub. Another
-      // player can still buy in the same window.
-      await committed(commit(world, trader, [sale('water', 20)]))
-      await committed(commit(world, other, [purchase('water', 20)]))
-
-      // The first purchase leaves the window exactly one window after its commit.
-      const windowMs = testGameConfig.catalog.config.hubs.market_guards.buy_window_hours * HOUR_MS
-      world.clock.set(new Date(T0 + windowMs - 1))
-      expectStatus(await quote(world, trader, [purchase('water', 1)]), 409)
-      world.clock.set(new Date(T0 + windowMs))
-      const room = await quoted(quote(world, trader, [purchase('water', 20)]))
-      expect(room.lines[0]?.quantity).toBe(20)
-      expectStatus(await quote(world, trader, [purchase('water', 21)]), 409)
-    })
-
-    it('holds the cap when one player commits purchases at the same instant', async () => {
-      const world = await startWorld({ hubs: smallWater() })
-      // A Trade Dock of level 5 has three freighters, so no commit is refused for a freighter.
-      const trader = await joinTrader(world.app, { tradeDockLevel: 5 })
-
-      // Three purchases of 20 against a cap of 50: each commit reads the station's purchases under
-      // the station lock, so the third to get the lock sees the 40 units of the two before it.
-      const answers = await Promise.all(
-        [1, 2, 3].map(() => commit(world, trader, [purchase('water', 20)])),
-      )
-
-      expect(answers.map((answer) => answer.statusCode).sort()).toEqual([200, 200, 409])
-      expect(answers.find((answer) => answer.statusCode === 409)?.json()).toMatchObject({
-        error: 'player_buy_limit',
-        details: [{ resource_id: 'water', quantity: 20, max_quantity: 10 }],
-      })
-      const bought = await pool.query<{ units: string }>(
-        "select coalesce(sum(quantity), 0)::text as units from trade_trip_lines where side = 'purchase'",
-      )
-      expect(bought.rows[0]?.units).toBe('40')
-      expect(await stockOf('water')).toBe(60)
-    })
-
-    it('counts the purchases of each hub apart', async () => {
-      const otherHub = testHubsConfig.hubs.find((hub) => hub.id !== HUB_ID)
-      expect(otherHub?.commodities.map((commodity) => commodity.resource_id)).toContain('water')
-      const world = await startWorld({ hubs: smallWater() })
-      // The other hub's water gets the same small caps.
-      await pool.query(
-        "update hub_commodities set target_stock = 100, max_stock = 300, stock = 100 where hub_id = $1 and resource_id = 'water'",
-        [otherHub?.id],
-      )
-      const trader = await joinTrader(world.app, { tradeDockLevel: 5 })
-
-      await committed(commit(world, trader, [purchase('water', 20)]))
-      world.clock.set(new Date(T0 + 1_000))
-      await committed(commit(world, trader, [purchase('water', 20)]))
-      world.clock.set(new Date(T0 + 2_000))
-      await committed(commit(world, trader, [purchase('water', 10)]))
-
-      // The cap of the other hub's water is untouched.
-      const elsewhere = await quoted(
-        quote(world, trader, [purchase('water', 20)], otherHub?.id ?? ''),
-      )
-      expect(elsewhere.lines[0]?.quantity).toBe(20)
+      await committed(commit(world, trader, [purchase('water', 150)]))
+      expect(await stockOf('water')).toBe(0)
     })
 
     it('refuses a sale that would pay nothing after the commission, and changes no row', async () => {

@@ -532,7 +532,7 @@ from them. The world bootstrap creates the hubs from it, with their stocks at `t
 stores the parameters of each commodity (`apps/api`, roadmap `P6-12`); `GET /v1/hubs` prices the
 stored stocks with them. The trade quote and the trip commit (`POST /v1/hubs/:hubId/quotes`,
 `POST /v1/trade/trips`, roadmap `P6-05`) read the hubs, their positions,
-`min_commission_rate` and `market_guards` from it, and price with the stored parameters.
+`min_commission_rate` from it, and price with the stored parameters.
 
 - `defaults`: `elasticity` and `spread`, used by every commodity that does not give its own.
 - `min_commission_rate`: the floor under the commission on sales, a fraction in `[0, 1)`. The
@@ -548,24 +548,13 @@ stored stocks with them. The trade quote and the trip commit (`POST /v1/hubs/:hu
   the player back to the confirmation step (roadmap section 12, point 3). The player can change it
   on the market page; the API applies no tolerance of its own and serves the default in
   `GET /v1/catalog`. Added by `P7-04`.
-- `market_guards`: the caps that keep one player from moving a hub's market too far
-  ([ADR-0013](../docs/adr/0013-market-abuse-guards.md), roadmap `P7-07`). Each cap is a share of
-  the commodity's `target_stock`, rounded down to whole units, so it scales with each market. The
-  quote and the trip commit refuse a line beyond a cap, and the error details give the largest
-  quantity the cap allows. The final balance pass (`P8-08`) kept the first values and froze them;
-  the two targets they hold are under "Final balance pass".
-  - `max_trade_ratio` (0.2): one trade line, a sale or a purchase, moves at most
-    `floor(max_trade_ratio * target_stock)` units, or the line is refused with
-    `trade_size_limit`. A single line therefore moves the spot price by at most the factor
-    `exp(elasticity * max_trade_ratio)`, about 1.22 with an elasticity of 1.
-  - `max_player_buy_ratio` (0.5) and `buy_window_hours` (24): one player buys at most
-    `floor(max_player_buy_ratio * target_stock)` units of one hub commodity within any
-    `buy_window_hours` hours, counted from the purchase lines of the player's own trips committed
-    in that time, whatever their number. A purchase beyond it is refused with `player_buy_limit`.
-    It slows the cornering of a commodity and does not rule it out. Sales have no such cap.
-
-  Both ratios are in `(0, 1]` and `buy_window_hours` is a whole number of at least 1. The schema
-  refuses a ratio that allows less than one unit of a commodity. Added by `P7-07`.
+- No cap limits one trade line or what one player buys beyond the stock limits and the
+  freighter's cargo ([ADR-0013](../docs/adr/0013-market-abuse-guards.md)). The `market_guards`
+  block that `P7-07` added (`max_trade_ratio`, `max_player_buy_ratio`, `buy_window_hours`) was
+  removed on 2026-12-17, and the schema refuses it as an unknown key. How far one player moves a
+  market follows from `target_stock`, `elasticity`, the freighter's cargo and speed and the number
+  of freighters, which the target `MAX_PRICE_MOVE_PER_FREIGHTER` of the balance scenarios ties
+  together.
 
 - `freighter_slot_stat` (`max_active_freighters`) and `commission_rate_stat` (`commission_rate`):
   the Trade Dock stats of `buildings.json` that give the number of freighters at a level and the
@@ -1004,8 +993,8 @@ The balancing pass (`P7-12`) added these targets for the values it decided. They
 targets above: each is a constant of `packages/domain/test/scenarios/balance.test.ts`, the tools
 that compute the figures (`balance.ts`) are pure functions of a config, and each target has a test
 that a config which misses it fails, most of them with the values of before the pass. The review
-(`P7-13`) added the target of the raw resources, and the final balance pass (`P8-08`) the two
-targets of the market guards. Its one target that needs a run of the harness is not in this table:
+(`P7-13`) added the target of the raw resources. The final balance pass (`P8-08`) added two
+targets of the market guards, removed with the guards on 2026-12-17 (ADR-0013). Its one target that needs a run of the harness is not in this table:
 it is in `packages/domain/test/harness/tuning.test.ts` and under "Final balance pass".
 
 | Target                                                                                                                                                                         | Figure with these files                                                                                                                                               |
@@ -1018,8 +1007,6 @@ it is in `packages/domain/test/harness/tuning.test.ts` and under "Final balance 
 | At its seed stock no hub sells a contract resource below the seed reward of its contract.                                                                                      | The lowest ask is 7,202.5 credits for a rig kit at the Tranquility Relay, against 7,200.                                                                              |
 | The contracts of a week can pay, per daily active player, one to three times the reference value of what one rig mines in that week (`WEEKLY_BUDGET_IN_RIG_WEEKS`).            | 8,100,000 credits against 42 loads of 109,500: 1.76 times. Before the pass, 12 times.                                                                                 |
 | A first contract asks, per daily active player, for a tenth to a third of the week of one factory at level 1 (`SEED_DEMAND_SHARE_OF_FACTORY_WEEK`).                            | 430 rig kits, 10.7 percent, and 555 station parts, 16.5 percent (`P8-08`; 500 units of each before it). Before the balancing pass, 1.5 times that week for each.      |
-| The trade size cap lets a full freighter trade one line of any commodity (`market_guards.max_trade_ratio`, added by `P8-08`).                                                  | The smallest cap is 600 units, a fifth of a seed stock of 3,000, against a cargo of 500. A cap of a tenth would refuse a freighter of rig kits.                       |
-| One player needs at least two days to buy as many units as a commodity's seed stock holds (`MIN_DAYS_TO_BUY_A_SEED_STOCK`, added by `P8-08`).                                  | Two days: half the seed stock within any 24 hours. A cap of the whole seed stock would allow it in one.                                                               |
 | Deliveries open at a Trade Dock level that costs an advanced component (D30).                                                                                                  | The gate is level 5, the first level that costs station parts. Before the pass it was level 3.                                                                        |
 | One rig load keeps a refinery at level 1 working for 1.5 to 3 hours (`REFINERY_HOURS_PER_RIG_LOAD`).                                                                           | 1.7 hours: 33 cycles of plates, 3 of wire and 15 of polymer parts. Before the pass, 51 minutes.                                                                       |
 | Levels 1 to 3 of every building take at most 15 minutes each (`IN_SESSION_LEVEL`, `IN_SESSION_MINUTES`).                                                                       | At most 12.5 minutes, level 3 of the assembler.                                                                                                                       |
@@ -1383,7 +1370,7 @@ them with 14.
 | `max_step_permille` (1250)                                    | With 1100 or 1150 the rewards do not settle sooner: a contract is filled on target in 5.5 to 7.5 of 26 weeks against 7.2 to 8.5 with 1250 (long runs, on the budgets of before the pass).                                                                                         | Kept. The reward moves because the weekly supply moves, not because the step is too large.                                    |
 | `cycler.edge_margin_permille` (100)                           | The corner contractor needs about 21 minutes to the cycler with a margin of 0, 100, 300 or 450. The centre needs 10.2, 9.4, 7.8 and 7.1 minutes, so a larger margin only widens the gap.                                                                                          | Kept. No margin brings a corner nearer to the path.                                                                           |
 | `min_trade_dock_level` (5)                                    | The latecomer, a new station that builds nothing but the way to the gate in three sessions a day, delivers for the first time 7.3 days after it joins.                                                                                                                            | Kept, with question Q10.                                                                                                      |
-| `market_guards` (0.2, 0.5, 24 hours)                          | No bot reaches a cap: the bots buy 1,797 units in a whole run. The values are frozen with two targets of `balance.test.ts`: a full freighter trades one line of any commodity, and one player needs two days to buy a seed stock.                                                 | Kept and frozen.                                                                                                              |
+| `market_guards` (0.2, 0.5, 24 hours)                          | No bot reaches a cap: the bots buy 1,797 units in a whole run. The values are frozen with two targets of `balance.test.ts`: a full freighter trades one line of any commodity, and one player needs two days to buy a seed stock.                                                 | Kept and frozen. Removed on 2026-12-17 with the guards (ADR-0013).                                                            |
 | The hub commodities, `defaults` and `min_commission_rate`     | The ratio of sinks to faucets counts the hubs net, and the bots sell to the hubs and do not buy, so no spread, commission or stock moves it (question Q4). A larger `max_stock` only delays the hour at which a market is full.                                                   | Kept. The stocks are not sized to a player count either, since no world has one yet (recommendation 5 of the balancing pass). |
 | `mining_speed_units_per_min` of the rig (60)                  | With 100, a rig round trip takes 8.0 to 13.8 minutes instead of 10.8 to 16.0. The small stations then fill their storage sooner with goods no hub buys and stop: the small contractor delivers 9,677 units instead of 19,710 and the latecomer 361 instead of 11,500 (long runs). | Kept, with questions Q3 and Q7.                                                                                               |
 | The last level of the mining docks and of the Trade Dock (R5) | Not a harness figure. Moving a rig slot or a freighter to level 10 needs another form of the stat, which is a schema change.                                                                                                                                                      | Kept, as the review left it.                                                                                                  |

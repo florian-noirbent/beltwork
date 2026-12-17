@@ -6,7 +6,8 @@
   values: sections 1, 2 and 7); 2026-12-15 (`P6-12`: a hub or a commodity removed from the config,
   and the parameters a `retune` row keeps: section 4); 2026-12-16 (what the balancing pass `P7-12`
   decided: sections 1 and 7); 2026-12-16 (`P7-07`: the guards of section 9 are built and recorded
-  in ADR-0013: section 9)
+  in ADR-0013: section 9); 2026-12-17 (the owner removed the caps per line and per player of
+  ADR-0013: section 9)
 - **Roadmap decision:** D9 (market mechanism), D10 (market geography), D11 (delivery of traded
   goods), D13 (guest accounts and trading), D19 (when the price of a trade is fixed), D20
   (recalling a committed trip), D21 (hub stock over time) and D22 (station building for trade)
@@ -424,21 +425,24 @@ without a lock and writes nothing.
 - _Many players selling at one hub._ This is the game, not abuse: the price there falls for
   everyone and other hubs become the better destination. At `max_stock` the hub stops buying. The
   price rises again when players buy there.
-- _Size._ A line is limited by the freighter's cargo, by the stock limits and by a cap relative to
-  `target_stock` (`P7-07`, `trade_size_limit`). Trips are limited by the number of freighters and the
-  travel time.
+- _Size._ A line is limited by the freighter's cargo and by the stock limits. Trips are limited by
+  the number of freighters and the travel time.
 - _Cornering a commodity._ A rich player can buy a commodity until the hub has none, and every other
   buyer then gets `hub_stock_limit` until somebody sells. It costs the cornering player the highest
   prices, the goods sell back only at a loss, and an empty hub pays its best price to the first
   seller. But it breaks the cozy pillar (no loss caused by other players) for anyone who needs that
-  commodity. `P7-07` adds a cap on what one player can buy of one hub commodity per time window
-  (`player_buy_limit`). The cap slows cornering and does not rule it out. D17 makes sure that no
-  station depends on a purchase to recover.
+  commodity. D17 makes sure that no station depends on a purchase to recover.
 
 Amendment of 2026-12-16 (`P7-07`). The two caps named above are built, with a refusal of a sale that
 would pay nothing (`zero_proceeds`) and a rate limit on the quote and commit routes.
 [ADR-0013](0013-market-abuse-guards.md) records them, their config (`market_guards` of `hubs.json`)
 and the full threat model of the market and the contracts. Nothing in this record changes.
+
+Amendment of 2026-12-17. The owner removed the two caps before accepting ADR-0013: the limits of
+the market come from its design (the curve, the stock limits, and the freighters' cargo, number and
+travel time), not from refusals of their own. `trade_size_limit`, `player_buy_limit` and the
+`market_guards` block are gone; `zero_proceeds` and the rate limit stay. Cornering is accepted
+([ADR-0013](0013-market-abuse-guards.md), sections 1 and 2).
 
 ### 10. Worked example: one trip that sells and buys
 

@@ -1,7 +1,9 @@
 # ADR-0013: Market abuse guards and threat model
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-16
+- **Amended:** 2026-12-17, sections 1, 2, 4, 6 and 7: the owner removed the caps per line and per
+  player before accepting the record.
 - **Roadmap decision:** none. It applies D13 (guest accounts and trading), D20 (no recall), D21 (no
   stock drift), D28 (no limit per player on a contract) and D32 (who counts as active), which the
   owner decided.
@@ -14,88 +16,91 @@ ADR-0009 builds the hub markets so that most manipulation does not pay: the pric
 at commit under the hub lock (D19), the stock counts cargo in transit, a commit cannot be recalled
 (D20), a trade is priced over the stock change it causes, rounding is in the hub's favour, and a
 round trip loses the spread (ADR-0009, sections 2, 3 and 9). ADR-0011 builds the delivery contracts
-on the same commit and adds a weekly controller and a moving Aldrin Cycler. Neither record bounds
-three things:
+on the same commit and adds a weekly controller and a moving Aldrin Cycler. Neither record says
+what bounds three things:
 
-- **How far one line moves a price.** A line is limited only by the freighter's cargo and by the
-  stock limits. A freighter of 500 units is a large share of a commodity whose target stock is a few
+- **How far one line moves a price.** A line is limited by the freighter's cargo and by the stock
+  limits. A freighter of 500 units is a large share of a commodity whose target stock is a few
   thousand.
 - **Cornering.** A rich player can buy a commodity until the hub has none. Every other buyer then gets
-  `hub_stock_limit` until somebody sells. That is a loss caused by another player, against the cozy
-  pillar of the game design document.
-- **Request volume.** The quote and commit routes have no rate limit. A script can poll quotes in a
+  `hub_stock_limit` until somebody sells.
+- **Request volume.** The quote and commit routes had no rate limit. A script could poll quotes in a
   loop or retry commits as fast as the network allows.
 
-Roadmap item `P7-07` adds the guards for these and records the threat model of the market and of
-the contracts: what is prevented, what is only limited, and what is accepted. The owner's decisions
-frame it: guests trade like any player (D13), so no guard depends on the kind of account; a hub
-stops buying at `max_stock` and stops selling at zero, with no price floor or ceiling and no stock
-drift (D21); a trip goes from the station to one hub and back, and buying at one hub to sell at
-another takes two trips; a committed trip cannot be recalled (D20).
+Roadmap item `P7-07` records the threat model of the market and of the contracts: what is
+prevented, what is only limited, and what is accepted. The owner's decisions frame it: guests trade
+like any player (D13), so no guard depends on the kind of account; a hub stops buying at
+`max_stock` and stops selling at zero, with no price floor or ceiling and no stock drift (D21); a
+trip goes from the station to one hub and back, and buying at one hub to sell at another takes two
+trips; a committed trip cannot be recalled (D20).
+
+The first version of this record (2026-12-16) added two caps that raised errors of their own: a cap
+on one line, `max_trade_ratio` (`409 trade_size_limit`), and a cap on what one player buys of one
+hub commodity in a sliding window, `max_player_buy_ratio` and `buy_window_hours`
+(`409 player_buy_limit`). In review, the owner removed both (2026-12-17): the limits of the market
+must come from the game design, the price curve and the freighters' speed, number and cargo, made
+watertight, and not from arbitrary refusals. The line cap never bound at the shipped values (its
+smallest value was 600 units against a cargo of 500), and the price curve already makes a buyer pay
+for every unit of the move they cause. This text is the amended record; the caps are listed under
+the alternatives.
 
 ### What exists today
 
 - `quoteTrip` in `packages/domain/src/hub/trip.ts` prices the lines of one trip against one hub and
-  refuses it with `commodity_not_traded`, `hub_stock_limit` or `price_moved`.
+  refuses it with `trip_mixed_destination`, `commodity_not_traded`, `hub_stock_limit`,
+  `zero_proceeds` or `price_moved`.
 - `quoteTrade` (`apps/api/src/application/trade/quote-trade.ts`) serves `POST /v1/hubs/:hubId/quotes`
   without a lock. `commitTradeTripForPlayer` (`commit-trade-trip.ts`) serves `POST /v1/trade/trips`
   to a hub in the lock order of ADR-0009, section 8: station lock and settle, station checks, hub
   lock, pricing, writes. `POST /v1/contracts/quotes` estimates a delivery trip without a lock.
-- `apps/api/src/http/rate-limit.ts` limits the routes whose contract declares `429 rate_limited`:
-  until this record, the six routes that sign in, create a guest or change credentials, with one
-  budget per client IP address.
-- Every trip is a row of `trade_trips` with its `trade_trip_lines`. The rows are station-owned: only a
-  transaction that holds the station lock writes them, and a trip is never deleted (D20). The index
-  `trade_trips_station_launched_idx` covers `(station_id, launched_at, id)`.
+- `apps/api/src/http/rate-limit.ts` limits the routes whose contract declares `429 rate_limited`,
+  with one budget per client IP address.
+- The freighter's cargo (`cargo_units` of the Trade Dock in `gameconfig/buildings.json`), the
+  number of freighters (the `max_active_freighters` stat of the Trade Dock level) and their speed
+  bound what one station can carry per trip and per hour. `balance.test.ts` holds the target that a
+  full freighter moves the spot price of any commodity at its target stock by at most a fifth.
 
 ## Decision
 
-The guards live where the rule they enforce lives: the caps in the domain pricing, the purchases they
-count in a read of the station's own rows, and the request budget at the HTTP edge. Their numbers
-are config values of `gameconfig/hubs.json` and environment variables. None of them looks at the
-kind of account.
+The market is bounded by its design: the price curve, the stock limits, and the freighters'
+cargo, number and travel time. No guard caps a line or a player beyond them. The guards that remain
+are the refusal of a sale that pays nothing, in the domain pricing, and the request budget at the
+HTTP edge. None of them looks at the kind of account.
 
-### 1. A cap on one line (`max_trade_ratio`)
+### 1. What bounds a trade
 
-One trade line, a sale or a purchase, moves at most `floor(max_trade_ratio * target_stock)` units of
-its commodity (`maxLineUnits`). A larger line is refused with `409 trade_size_limit`, and the details
-give that largest quantity for each refused line. The cap is a share of the commodity's target stock,
-so it scales with each market: a commodity with a deep stock takes larger lines than a scarce one.
+- **The price curve.** Since `spot(S) = P0 * exp(k * (1 - S / S0))`, a line of `q` units moves the
+  spot price by the factor `spot(S - q) / spot(S) = exp(k * q / S0)`, up for a purchase and down
+  for a sale, and the line is priced over the whole stock change it causes (ADR-0009, section 2).
+  Whoever moves a price pays for every step of the move. Splitting a trade does not change the
+  price (path independence), and a round trip loses the spread and the commission, so moving a
+  price never pays for itself.
+- **The stock limits.** A hub stops selling at zero and stops buying at `max_stock`
+  (`409 hub_stock_limit`, ADR-0009). These are the only quantity refusals of a hub.
+- **The freighter.** One trip carries at most `cargo_units` per leg (500 today,
+  `409 cargo_capacity_exceeded`). This bounds one line. The balance target "a full freighter moves
+  the spot price of any commodity at its target stock by at most a fifth"
+  (`MAX_PRICE_MOVE_PER_FREIGHTER` in `packages/domain/test/scenarios/balance.test.ts`) keeps
+  `cargo_units`, `target_stock` and `elasticity` in step: a config change that lets one freighter
+  move a price further fails the balance tests in the same pull request.
+- **The fleet and travel time.** A station runs as many freighters as its Trade Dock level gives
+  (`409 no_free_freighter`), and each is away for a round trip whose length follows the distance to
+  the hub. They bound how much one station moves per hour. They are levers of the design: if play
+  shows that one station moves a market too fast, the fix is in these values (cargo, freighter
+  count, speed, stocks, elasticity), not in a cap that refuses a trade.
 
-Since `spot(S) = P0 * exp(k * (1 - S / S0))`, a line of `q` units moves the spot price by the factor
-`spot(S - q) / spot(S) = exp(k * q / S0)`. With `q <= max_trade_ratio * S0`, the largest single line
-moves the spot price by at most the factor `exp(elasticity * max_trade_ratio)`, up for a purchase and
-down for a sale, wherever the stock stands. A property test in `packages/domain` checks this bound
-over random parameters, stocks and ratios.
+### 2. No cap per line or per player
 
-### 2. A cap on what one player buys (`max_player_buy_ratio`, `buy_window_hours`)
+No trade line and no player is capped beyond section 1. In particular, one player may buy as much
+of a hub commodity as the stock holds and their freighters carry, whatever they bought before.
 
-One player buys at most `floor(max_player_buy_ratio * target_stock)` units of one hub commodity
-within any `buy_window_hours` hours (`playerBuyCapUnits`). A purchase line that would take the
-player's purchases in the window above the cap is refused with `409 player_buy_limit`, and the
-details give what the player may still buy in the window (`playerBuyRoomUnits`), which may be zero.
-The cap is per hub and per commodity: water bought at one hub does not count at another.
-
-- **The window slides.** A purchase counts while its trip's commit lies after
-  `at - buy_window_hours`, where `at` is the instant of the quote or commit (`buyWindowStart`). It
-  stops counting exactly one window after its commit. A window that reset at fixed times would let a
-  player buy twice the cap around the reset.
-- **It is counted from the player's own trip lines.** `TradeTripQueries.purchasedUnitsSince` sums
-  the purchase lines of the station's trips to this hub launched in the window, whatever their
-  phase, in one indexed query. The trips are station-owned rows, so the commit reads them under the
-  station lock it already holds, after the station checks and before the hub lock: no other
-  transaction can add a trip to the station meanwhile, and the guard needs no new lock, no new table
-  and no migration. The quote reads them without a lock, like everything else it reads.
-- **Sales have no such cap.** Filling a hub takes goods that a player mined or made, and a full hub
-  that stops buying is what the owner's `max_stock` rule intends. The line cap still applies to
-  sales.
-- **It slows cornering and does not rule it out.** Nothing refills a hub but sales (D21). A player
-  who waits for the window, or several players who act together, can still empty a hub. What the
-  cap does is turn emptying a hub at its seed into days of buying at rising prices, which leaves
-  time for others to sell there, and it bounds what one account takes per window. Several accounts
-  multiply the cap; the guards against account farming are the rate limit on guest creation and the
-  cleanup of abandoned guests (`P8-06`). D17 already makes sure that no station depends on a
-  purchase to recover.
+- **Cornering is accepted.** Nothing refills a hub but sales (D21), so a rich player, or several
+  acting together, can empty a hub of a commodity. The price curve makes them pay for it: the spot
+  price at zero stock is `exp(elasticity)` times the price at the target stock, and every unit
+  bought on the way pays its step. The empty hub then pays its best price to the first seller, which
+  draws goods back. D17 already makes sure that no station depends on a purchase to recover.
+- **Sales have no cap either.** Filling a hub takes goods that a player mined or made, and a full
+  hub that stops buying is what the owner's `max_stock` rule intends.
 
 ### 3. No sale for nothing (`zero_proceeds`)
 
@@ -103,20 +108,18 @@ A sale line whose proceeds, once the commission is taken, would be zero credits 
 `409 zero_proceeds`, and the details list the refused lines. This happens when a unit is worth less
 than one credit at that stock (the proceeds round down to zero), or when the commission, rounded up,
 takes the whole of a tiny total. Such a sale would give goods away and push the price down at no cost
-in credits, which is a mistake for a player and a free lever for a griefer. The rule has no config
-value, so `quoteTrip` applies it with or without guards, and the web estimate reports it too.
+in credits, which is a mistake for a player and a free lever for a griefer. It is not a cap: it
+follows from the price and the commission, has no config value, and `quoteTrip` always applies it,
+so the web estimate reports it too.
 
 ### 4. The order of the checks
 
 `quoteTrip` refuses a trip at the first check that fails, and lists every line that fails it:
-`trip_mixed_destination`, `commodity_not_traded`, `trade_size_limit`, `player_buy_limit`,
-`hub_stock_limit`, `zero_proceeds`, `price_moved`. The two caps come before the stock limits because
-they do not depend on the stock. Each cap reports its own largest quantity, so a line cut down to one
-cap may still meet the next. The quote route and the commit run the same function with the same
-inputs, so a quote refuses exactly what a commit at the same instant and the same stocks would
-refuse. `quoteTrip` takes the guards as an argument (`TripGuards`: the rules and the player's
-purchases in the window). The web client passes none for its live estimate, because it does not know
-the player's purchases, and the quote route then reports the caps.
+`trip_mixed_destination`, `commodity_not_traded`, `hub_stock_limit`, `zero_proceeds`,
+`price_moved`. The quote route, the commit and the web client's live estimate run the same function
+on the same kind of input, so a quote refuses exactly what a commit at the same instant and the
+same stocks would refuse, and the estimate in the browser refuses what the quote route would at the
+stocks it last read.
 
 ### 5. Rate limits on the quote and commit routes
 
@@ -153,8 +156,8 @@ counted apart from it ([`docs/security.md`](../security.md)).
 | Profit from a round trip, by one account or several                          | A round trip loses the spread, and rounding is in the hub's favour (ADR-0009, section 2).                                                                                                                                                                                                                          | Prevented |
 | Splitting a trade to get a better price                                      | Path independence: parts never pay more than the single trade.                                                                                                                                                                                                                                                     | Prevented |
 | A sale that gives goods away to push a price down                            | `zero_proceeds` (section 3).                                                                                                                                                                                                                                                                                       | Prevented |
-| Moving a price far with one line                                             | `trade_size_limit`: at most the factor `exp(elasticity * max_trade_ratio)` per line (section 1). Several lines on several trips still move it further, each at the price of the curve, limited by freighters and travel time.                                                                                      | Limited   |
-| Cornering a commodity                                                        | `player_buy_limit` per player, hub commodity and window (section 2). Several accounts, or patience, still empty a hub; the cornering player pays the highest prices and sells back only at a loss, and an empty hub pays its best price to the first seller.                                                       | Limited   |
+| Moving a price far with one line                                             | One line is at most one freighter's cargo, and the balance target keeps one full freighter's move of a spot price at a target stock within a fifth (section 1). Several trips move it further, each at the price of the curve, limited by freighters and travel time.                                              | Limited   |
+| Cornering a commodity                                                        | Nothing blocks it (section 2). The cornering player pays the curve for every unit, up to `exp(elasticity)` times the seed price at zero stock, sells back only at a loss, and the empty hub pays its best price to the first seller. No station depends on a purchase to recover (D17).                            | Accepted  |
 | Moving value between two accounts through a hub                              | One account sells, the other buys the goods back. Both trades are on the curve, so the pair loses the spread and the commission, every trade is in the hub's public history (`hub_trades`), and anyone can buy the goods in between. Nothing blocks it.                                                            | Accepted  |
 | Many players selling at one hub                                              | This is the game: the price falls there and other hubs become the better destination. At `max_stock` the hub stops buying.                                                                                                                                                                                         | Accepted  |
 | Scripts polling quotes or hammering the commit                               | The `trade` rate-limit budget (section 5). The quote binds nobody and the commit prices again under the hub lock, so polling gains information that the hubs feed already gives to everyone.                                                                                                                       | Limited   |
@@ -168,62 +171,54 @@ counted apart from it ([`docs/security.md`](../security.md)).
 
 ### 7. Config
 
-`gameconfig/hubs.json` holds the caps in one block, `market_guards`, with `max_trade_ratio` and
-`max_player_buy_ratio` in `(0, 1]` and `buy_window_hours` a whole number of at least 1. The schema
-refuses a ratio that allows less than one unit of any commodity, which would forbid every line or
-every purchase of it. The first values, 0.2, 0.5 and 24 hours, are placeholders: the tuning item
-`P8-08` sets them from the harness (`P7-06`) and from play. With them, one line moves the spot price
-by at most `exp(0.2)`, about 1.22 times, at an elasticity of 1, and one player needs two days to buy
-the seed of a commodity, at rising prices.
-
-**Note of 2026-12-16.** The final balance pass (`P8-08`) kept the three values and froze them. The
-harness could not tune them, because none of its bots reaches a cap. Two targets of
-`packages/domain/test/scenarios/balance.test.ts` now hold them: a full freighter trades one line
-of any commodity (the smallest cap is 600 units against a cargo of 500), and one player needs at
-least two days to buy as many units as a seed stock holds.
+No config block of its own. The values that bound the market are those of section 1: `target_stock`,
+`max_stock`, `elasticity` and `spread` in `gameconfig/hubs.json`, and the freighter's `cargo_units`
+and speed and the `max_active_freighters` stat of the Trade Dock in `gameconfig/buildings.json`. The
+balance target of section 1 ties them together. The `market_guards` block of the first version
+(`max_trade_ratio` 0.2, `max_player_buy_ratio` 0.5, `buy_window_hours` 24) is gone, and the
+config schema refuses it as an unknown key.
 
 ## Consequences
 
-- **The caps are testable without a database.** They are pure functions of the parameters, the stock
-  and the purchases, beside the pricing in `packages/domain/src/hub`.
-- **No new lock and no migration.** The buy cap reads rows the station lock already covers, with an
-  existing index. The lock order of ADR-0003 and ADR-0009, section 8 is unchanged.
-- **The quote route reads one more query.** It sums the station's purchases at the hub within the
-  window, in the same transaction as its other reads.
-- **The live estimate of the web client does not apply the caps.** The quote route reports them, and
-  the trip builder offers the largest quantity each refusal allows, as it does for the stock limits,
-  and says which cap refused the line.
+- **A trade is refused only by the rules of the market.** The quote, the commit and the live
+  estimate refuse the same things, and the trip builder needs no message for a cap the player
+  cannot see coming.
+- **The design carries the limits.** A change to cargo, freighter count, speed, stocks or elasticity
+  is a change to how fast one player can move a market. `balance.test.ts` checks the bound of one
+  freighter; the economy harness (`P7-06`) shows the rest over a run.
+- **No read of the player's purchases.** The quote and the commit read no trip history to price a
+  trip, and the lock order of ADR-0003 and ADR-0009, section 8 is unchanged.
 - **The trade routes answer `429 rate_limited`.** A client that sends more than the trade budget in a
   window waits for it to reset. The auth budget is unaffected.
 - **Rules every later change must respect:**
   - no guard may depend on the kind of account (D13);
-  - a cap on what players buy reads only the station's own rows, so that it never needs another
-    lock;
-  - sales get no cap per player while the owner's `max_stock` rule stands;
+  - a limit on trading comes from the design values of section 1, not from a cap that refuses a
+    trade the market could take; a new cap needs a new decision of the owner;
   - a route that a script could call in a loop to watch or race the market names the `trade`
     budget.
-- **Follow-up work:** `P8-08` tunes the three values (it kept them, see the note in section 7). `P8-06` adds the guards against account farming
-  that the cornering and the contract budget rely on. The harness (`P7-06`) can report how often the
-  caps refuse a line.
+- **Follow-up work:** `P8-06` adds the guards against account farming. If play shows cornering or
+  one station moving a market too fast, the answer is a retune of the values of section 1.
 
 ## Alternatives considered
 
-**A cap per player on sales too.** It would stop one player from filling a hub to `max_stock`. The
+**A cap on one line (`max_trade_ratio`, `409 trade_size_limit`).** The first version of this record.
+Each line moved at most `floor(max_trade_ratio * target_stock)` units, so one line moved the spot
+price by at most `exp(elasticity * max_trade_ratio)`. Removed by the owner: at 0.2 its smallest value
+was 600 units, above the cargo of 500, so it never refused a line; and splitting a trade gives the
+same total move at the same price, so the cap only paced what the cargo already paces. The bound it
+gave is now the balance target on one freighter.
+
+**A cap on what one player buys per window (`max_player_buy_ratio`, `buy_window_hours`,
+`409 player_buy_limit`).** The first version of this record: half a seed stock per player, hub
+commodity and sliding 24 hours, counted from the player's own trip lines. Removed by the owner: it
+refused a trade the market could take, for a reason the player cannot see from the prices; the
+curve already charges the buyer for every unit of the move; and several accounts or patience got
+around it anyway. Cornering is accepted (section 2), and the levers against it are the design
+values.
+
+**A cap per player on sales.** It would stop one player from filling a hub to `max_stock`. The
 owner's rule is that a full hub stops buying, and filling it takes goods that the player produced, so
 a cap would punish production and protect nobody from a loss.
-
-**A fixed window that resets at set times, such as midnight UTC.** Simpler to explain, but a player
-could buy the cap just before the reset and again just after it. The sliding window has no such
-edge, and the trips already store their commit times.
-
-**A counter table per player and hub commodity.** It would make the check one row read, but it is
-state of its own that must be written in step with every commit, cleaned up, and locked. The trip
-lines already hold the answer and are covered by the station lock.
-
-**A cap in absolute units, or on credits spent.** A number of units does not fit both a commodity with
-a stock of 3,000 and one with a stock of 40,000, and a cap on credits would let a player corner a
-cheap commodity. A share of the target stock fits every market and follows a retune of
-`target_stock`.
 
 **A cooldown per hub, or a global cap on a hub's sales per hour.** It would make one player's purchase
 refuse another player's, which is the loss to avoid.

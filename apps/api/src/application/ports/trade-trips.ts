@@ -52,23 +52,4 @@ export interface TradeTripQueries<TTx> {
    * @returns The trips with their lines, each line list ordered by resource id.
    */
   listTrips(tx: TTx, stationId: string, recentCompleted: number): Promise<TradeTrip[]>
-
-  /**
-   * Sums, by commodity, the units that a station bought at one hub on the trips it launched after
-   * an instant: the purchases that count against the player's buy cap (ADR-0013). Every trip of the
-   * station counts, whatever its phase, since a trip is never deleted (D20).
-   *
-   * @param tx Transaction of the caller. The trips are station-owned, so under the station lock no
-   *   other transaction adds one while the caller reads them.
-   * @param stationId The station.
-   * @param hubId The hub.
-   * @param launchedAfter The start of the buy window, exclusive (`buyWindowStart`).
-   * @returns Units by resource id; a commodity bought in no such trip is absent.
-   */
-  purchasedUnitsSince(
-    tx: TTx,
-    stationId: string,
-    hubId: string,
-    launchedAfter: Date,
-  ): Promise<Map<string, number>>
 }

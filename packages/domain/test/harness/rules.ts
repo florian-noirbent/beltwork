@@ -5,13 +5,11 @@ import {
 } from '@beltwork/game-config'
 import {
   contractPriceRange,
-  marketGuardRulesFromConfig,
   tradeDockRulesFromCatalog,
   type BuildingConstruction,
   type ContractControllerParameters,
   type ContractPriceRange,
   type HubCommodityParameters,
-  type MarketGuardRules,
   type Point,
   type TradeDockRules,
   type WorldBounds,
@@ -25,7 +23,7 @@ import {
 
 /**
  * The rules of the economy harness (roadmap item `P7-06`), read once from a game config: the station
- * rules of the scenarios, the Trade Dock, the market guards, the hubs with their pricing parameters,
+ * rules of the scenarios, the Trade Dock, the hubs with their pricing parameters,
  * the contract templates with their price ranges, and the nearest asteroid of every template. Every
  * value comes from the config; the harness adds no game number of its own.
  */
@@ -76,7 +74,6 @@ export interface HarnessRules {
   /** The rig dock, the station rules and the scanner rules of the scenarios. */
   readonly scenario: ScenarioRules
   readonly tradeDock: TradeDockRules
-  readonly guards: MarketGuardRules
   /** The construction definition of every building type, by building id. */
   readonly buildings: ReadonlyMap<string, BuildingConstruction>
   readonly hubs: readonly HarnessHub[]
@@ -103,7 +100,6 @@ export function harnessRules(config: HarnessConfig): HarnessRules {
     config,
     scenario: scenarioRules(config),
     tradeDock: tradeDockRulesFromCatalog({ config }),
-    guards: marketGuardRulesFromConfig(config.hubs.market_guards),
     buildings: new Map(config.buildings.buildings.map((building) => [building.id, building])),
     hubs: config.hubs.hubs.map((hub) => ({
       id: hub.id,

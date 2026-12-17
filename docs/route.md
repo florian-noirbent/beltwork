@@ -1024,13 +1024,13 @@ migration `0011_wallet_ledger` (roadmap section 3.8). Every player created since
 Contracts: `apiRoutes.hub` (`packages/contracts/src/hub.ts`) and `apiRoutes.trade`
 (`packages/contracts/src/trade.ts`).
 
-| Method | Path                                            | Contract          | Purpose                                                                    | Input schemas                                                            | 200 body                        | Errors                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ------ | ----------------------------------------------- | ----------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/v1/hubs`                                      | `listHubs`        | The trading hubs, their positions, stocks and price estimates.             | none                                                                     | `hubsResponseSchema`            | `401 unauthorized`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `POST` | `/v1/hubs/:hubId/quotes`                        | `createQuote`     | Price a trip at one hub, binding nobody.                                   | params `hubQuoteParamsSchema`, body `tradeQuoteRequestSchema`            | `tradeQuoteResponseSchema`      | `400 invalid_payload`, `401 unauthorized`, `404 station_not_found \| hub_not_found`, `409 trade_dock_required \| commodity_not_traded \| trade_size_limit \| player_buy_limit \| hub_stock_limit \| zero_proceeds`, `429 rate_limited`                                                                                                                                                                                                                                                                                                                        |
-| `GET`  | `/v1/hubs/:hubId/commodities/:resource/history` | `getPriceHistory` | The spot price of one hub commodity over a time range.                     | params `hubPriceHistoryParamsSchema`, query `hubPriceHistoryQuerySchema` | `hubPriceHistoryResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `404 hub_not_found`, `409 commodity_not_traded`                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `POST` | `/v1/trade/trips`                               | `commitTrip`      | Commit a trip to a hub or a delivery trip to the cycler, send a freighter. | body `tradeTripRequestSchema`, `Idempotency-Key` header                  | `tradeTripCommitResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `404 station_not_found \| hub_not_found \| wallet_not_found \| contract_not_found`, `409 trip_mixed_destination \| trade_dock_required \| no_free_freighter \| cargo_capacity_exceeded \| insufficient_inventory \| storage_full \| commodity_not_traded \| trade_size_limit \| player_buy_limit \| hub_stock_limit \| zero_proceeds \| price_moved \| insufficient_funds \| contract_locked \| contract_closed \| contract_demand_limit \| cycler_out_of_reach`, `422 idempotency_key_reused`, `429 rate_limited` |
-| `GET`  | `/v1/trade/trips`                               | `listTrips`       | The player's active trips and the most recent completed ones.              | none                                                                     | `tradeTripsResponseSchema`      | `401 unauthorized`, `404 station_not_found`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Method | Path                                            | Contract          | Purpose                                                                    | Input schemas                                                            | 200 body                        | Errors                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------ | ----------------------------------------------- | ----------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/v1/hubs`                                      | `listHubs`        | The trading hubs, their positions, stocks and price estimates.             | none                                                                     | `hubsResponseSchema`            | `401 unauthorized`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `POST` | `/v1/hubs/:hubId/quotes`                        | `createQuote`     | Price a trip at one hub, binding nobody.                                   | params `hubQuoteParamsSchema`, body `tradeQuoteRequestSchema`            | `tradeQuoteResponseSchema`      | `400 invalid_payload`, `401 unauthorized`, `404 station_not_found \| hub_not_found`, `409 trade_dock_required \| commodity_not_traded \| hub_stock_limit \| zero_proceeds`, `429 rate_limited`                                                                                                                                                                                                                                                                                                                        |
+| `GET`  | `/v1/hubs/:hubId/commodities/:resource/history` | `getPriceHistory` | The spot price of one hub commodity over a time range.                     | params `hubPriceHistoryParamsSchema`, query `hubPriceHistoryQuerySchema` | `hubPriceHistoryResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `404 hub_not_found`, `409 commodity_not_traded`                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `POST` | `/v1/trade/trips`                               | `commitTrip`      | Commit a trip to a hub or a delivery trip to the cycler, send a freighter. | body `tradeTripRequestSchema`, `Idempotency-Key` header                  | `tradeTripCommitResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `404 station_not_found \| hub_not_found \| wallet_not_found \| contract_not_found`, `409 trip_mixed_destination \| trade_dock_required \| no_free_freighter \| cargo_capacity_exceeded \| insufficient_inventory \| storage_full \| commodity_not_traded \| hub_stock_limit \| zero_proceeds \| price_moved \| insufficient_funds \| contract_locked \| contract_closed \| contract_demand_limit \| cycler_out_of_reach`, `422 idempotency_key_reused`, `429 rate_limited` |
+| `GET`  | `/v1/trade/trips`                               | `listTrips`       | The player's active trips and the most recent completed ones.              | none                                                                     | `tradeTripsResponseSchema`      | `401 unauthorized`, `404 station_not_found`                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 `GET /v1/hubs` lists every hub of `gameconfig/hubs.json`, in the order of the file
 ([ADR-0009](adr/0009-hub-markets.md)), and the player's Trade Dock. It takes no lock and writes
@@ -1165,11 +1165,8 @@ Refusals: `404 hub_not_found` for a hub that `gameconfig/hubs.json` does not lis
 `404 station_not_found`, `409 trade_dock_required` for a station without a built Trade Dock,
 `409 commodity_not_traded` for a commodity the hub does not list or, on a sale, one whose
 `hub_buys` is false, then the refusals of the hub that the commit gives, in its order and with the
-same details (below): `409 trade_size_limit`, `409 player_buy_limit`, `409 hub_stock_limit` and
-`409 zero_proceeds`. The quote applies the market guards as the commit would at the time of the
-request: the player's purchases at this hub within the buy window are read without a lock, and the
-room under the buy cap grows as they leave the window. `max_quantity` of a priced line is the stock
-limit only; the caps are reported by their refusals.
+same details (below): `409 hub_stock_limit` and `409 zero_proceeds`. `max_quantity` of a priced
+line is the stock limit, the only cap on a line ([ADR-0013](adr/0013-market-abuse-guards.md)).
 
 ### Trade Trip Commit
 
@@ -1220,27 +1217,16 @@ Refusals, the first that applies, in this order; none changes any row:
    `409 storage_full` (the goods bought would not fit in the storage, counting the inventory
    left after the sale and the goods every trip still away brings home).
 3. The hub: `404 hub_not_found` when the world bootstrap has not created the configured hub
-   yet, then `409 commodity_not_traded`, then the market guards of
-   [ADR-0013](adr/0013-market-abuse-guards.md) (`409 trade_size_limit`, then
-   `409 player_buy_limit`), then `409 hub_stock_limit`, then `409 zero_proceeds`, then
-   `409 price_moved`. The player's purchases at this hub within the buy window are read under the
-   station lock, before the hub lock.
+   yet, then `409 commodity_not_traded`, then `409 hub_stock_limit`, then `409 zero_proceeds`
+   ([ADR-0013](adr/0013-market-abuse-guards.md)), then `409 price_moved`. No cap limits a line or
+   a player beyond the stock limits and the freighter's cargo.
 4. The wallet: `409 insufficient_funds` when the net proceeds and the wallet together cannot pay
    the purchases.
 
-**Details.** Five refusals carry `details`, one entry per line, with `message`, `path`
+**Details.** Three refusals carry `details`, one entry per line, with `message`, `path`
 (`["lines", index]`), `resource_id` and `quantity`, and `side` for all but `zero_proceeds`. A line is
-never filled in part, and the whole trip is refused, also its valid lines. Each cap reports its own
-largest quantity, so a line cut down to it may still meet a later check:
+never filled in part, and the whole trip is refused, also its valid lines:
 
-- `409 trade_size_limit` (`tradeSizeLimitErrorSchema`) lists every line, sale or purchase, of more
-  than `floor(max_trade_ratio * target_stock)` units of its commodity (`market_guards` of
-  `gameconfig/hubs.json`), with that number as `max_quantity`.
-- `409 player_buy_limit` (`playerBuyLimitErrorSchema`) lists every purchase line that would take
-  what the player bought of that commodity at this hub within the last `buy_window_hours` hours
-  above `floor(max_player_buy_ratio * target_stock)`, with what the player may still buy in the
-  window as `max_quantity` (zero when nothing is left). Every purchase line of the player's trips
-  to this hub committed in the window counts, whatever the number of trips; sales are not capped.
 - `409 hub_stock_limit` (`hubStockLimitErrorSchema`) lists every line that would take the stock
   above `max_stock` (a sale) or below zero (a purchase), with `max_quantity`, the largest
   quantity of that side that fits now.
@@ -1597,14 +1583,13 @@ Error responses, from a route or not, use one envelope, `apiErrorResponseSchema`
   (`apiErrorSchema([...codes])`), so every error body a route declares is an `ApiErrorResponse`
   (checked by `packages/contracts/src/routes.test.ts`).
 - `details` is present only with `400 invalid_payload` (`invalidPayloadErrorSchema`),
-  `409 hub_stock_limit`, `409 trade_size_limit`, `409 player_buy_limit`, `409 zero_proceeds`,
+  `409 hub_stock_limit`, `409 zero_proceeds`,
   `409 price_moved`, `409 contract_demand_limit` and `409 cycler_out_of_reach`
   (`DETAILED_ERROR_CODES`). With `invalid_payload` it
   lists the issues of the rejected input: each has a `message`, and usually a `code` and a `path`
-  (`apiErrorDetailSchema`). For a contract input they are its Zod issues. The five trade refusals
+  (`apiErrorDetailSchema`). For a contract input they are its Zod issues. The three trade refusals
   and the two delivery refusals have their own detail schemas (`hubStockLimitErrorSchema`,
-  `tradeSizeLimitErrorSchema`, `playerBuyLimitErrorSchema`, `zeroProceedsErrorSchema`,
-  `priceMovedErrorSchema`, section 1.9; `contractDemandLimitErrorSchema`,
+  `zeroProceedsErrorSchema`, `priceMovedErrorSchema`, section 1.9; `contractDemandLimitErrorSchema`,
   `cyclerOutOfReachErrorSchema`, section 1.12).
 
 The only route that answers an error status without the envelope is `GET /ready`, whose `503` is
@@ -1673,8 +1658,6 @@ table written out by hand, so moving a code to another status fails a test.
 | `insufficient_inventory`             | `409`  | The station does not hold the goods it sells or delivers                                                          |
 | `insufficient_funds`                 | `409`  | The net proceeds and the wallet together cannot pay the purchases                                                 |
 | `hub_stock_limit`                    | `409`  | A line would take the hub's stock above `max_stock` or below zero (with details)                                  |
-| `trade_size_limit`                   | `409`  | A line moves more than `max_trade_ratio` of its commodity's target stock (with details)                           |
-| `player_buy_limit`                   | `409`  | A purchase would take the player above the buy cap of the commodity in the buy window (with details)              |
 | `zero_proceeds`                      | `409`  | A sale would pay nothing once the commission is taken (with details)                                              |
 | `price_moved`                        | `409`  | A line's fresh price is worse than its `limit_total_credits` (with details)                                       |
 | `trip_mixed_destination`             | `409`  | A trip to a hub has a delivery line, or a trip to the cycler a sale or a purchase line                            |
@@ -1754,7 +1737,7 @@ Routes and services never choose an error status. They throw `ApiError`
 (`apps/api/src/errors/api-error.ts`) with a code; `StationBuildError`, `MiningOperationError`,
 `TradeError` and `ContractError` are subclasses that narrow the codes of the station, mining, trade
 and contract commands. A code of `DETAILED_ERROR_CODES` other than `invalid_payload`
-(`hub_stock_limit`, `trade_size_limit`, `player_buy_limit`, `zero_proceeds`, `price_moved`,
+(`hub_stock_limit`, `zero_proceeds`, `price_moved`,
 `contract_demand_limit`, `cycler_out_of_reach`) is thrown only
 with its `details`, which the type of `ApiError` requires. The codes of section 3.2
 other than `invalid_payload`, and `rate_limited`, are reserved (`RESERVED_ERROR_CODES`) and cannot

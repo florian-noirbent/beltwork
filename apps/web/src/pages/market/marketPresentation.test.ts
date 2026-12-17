@@ -91,20 +91,11 @@ describe('toMarketTrip', () => {
 })
 
 describe('quantityLimitMessage', () => {
-  it('says which cap refused a line and the largest quantity it allows', () => {
+  it('says the largest quantity the hub takes', () => {
     expect(quantityLimitMessage('hub_stock_limit', 1_200)).toBe(
       'The hub can take at most 1,200 now.',
     )
     expect(quantityLimitMessage('hub_stock_limit', 0)).toBe('The hub takes none now.')
-    expect(quantityLimitMessage('trade_size_limit', 600)).toBe(
-      'One line moves at most 600 of this commodity at this hub. Send the rest on another trip.',
-    )
-    expect(quantityLimitMessage('player_buy_limit', 10)).toBe(
-      'You have nearly reached your buy limit for this commodity at this hub: at most 10 more for now.',
-    )
-    expect(quantityLimitMessage('player_buy_limit', 0)).toBe(
-      'You have reached your buy limit for this commodity at this hub. It frees up as your earlier purchases age; other hubs are not affected.',
-    )
   })
 })
 

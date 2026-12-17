@@ -50,9 +50,8 @@ export function notSoldMark(commodity: MarketCommodity): string | null {
 
 /**
  * Why a line does not fit, and the largest quantity that does: the text beside a line that a
- * quantity cap refused. Each cap has its own text, because what the player can do differs: wait
- * for the hub's stock to move, split the line over several trips, or wait for the buy window
- * (ADR-0013).
+ * quantity cap refused. The only cap is the hub's stock limits: the player waits for the stock to
+ * move (ADR-0013).
  *
  * @param cap The cap that refused the line: the code of the refusal.
  * @param maxQuantity The largest quantity the cap allows, which may be zero.
@@ -64,12 +63,6 @@ export function quantityLimitMessage(cap: QuantityLimitCode, maxQuantity: number
       return maxQuantity > 0
         ? `The hub can take at most ${formatUnits(maxQuantity)} now.`
         : 'The hub takes none now.'
-    case 'trade_size_limit':
-      return `One line moves at most ${formatUnits(maxQuantity)} of this commodity at this hub. Send the rest on another trip.`
-    case 'player_buy_limit':
-      return maxQuantity > 0
-        ? `You have nearly reached your buy limit for this commodity at this hub: at most ${formatUnits(maxQuantity)} more for now.`
-        : 'You have reached your buy limit for this commodity at this hub. It frees up as your earlier purchases age; other hubs are not affected.'
   }
 }
 

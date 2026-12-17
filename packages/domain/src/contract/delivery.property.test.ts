@@ -268,7 +268,7 @@ describe('quoteDeliveryTrip properties', () => {
             one.quantity === other.quantity ? 0 : one.quantity < other.quantity ? -1 : 1,
           )
           const mixed = { ok: false, refusal: { code: 'trip_mixed_destination' } }
-          expect(quoteTrip(hub, lines, 0.05, null)).toEqual(mixed)
+          expect(quoteTrip(hub, lines, 0.05)).toEqual(mixed)
           expect(quoteDeliveryTrip(WEEK, new Map(), lines, STATION, FREIGHTER, at)).toEqual(mixed)
         },
       ),

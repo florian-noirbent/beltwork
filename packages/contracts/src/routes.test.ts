@@ -62,19 +62,6 @@ const sampleErrorBodies: ApiErrorResponse[] = [
       },
     ],
   },
-  ...(['trade_size_limit', 'player_buy_limit'] as const).map((error) => ({
-    error,
-    details: [
-      {
-        message: 'over the cap',
-        path: ['lines', 1],
-        resource_id: 'water',
-        side: 'purchase',
-        quantity: 10,
-        max_quantity: 3,
-      },
-    ],
-  })),
   {
     error: 'zero_proceeds',
     details: [{ message: 'pays nothing', path: ['lines', 0], resource_id: 'slag', quantity: 1 }],
@@ -343,8 +330,8 @@ describe('apiRoutes', () => {
 
   it('requires the details of the trade refusals that carry them, and only on those codes', () => {
     const conflict = declaredSchema(apiRoutes.trade.commitTrip, 409)
-    const [stockLimit, sizeLimit, buyLimit, zeroProceeds, priceMoved] = sampleErrorBodies.slice(-5)
-    for (const body of [stockLimit, sizeLimit, buyLimit, zeroProceeds, priceMoved]) {
+    const [stockLimit, zeroProceeds, priceMoved] = sampleErrorBodies.slice(-3)
+    for (const body of [stockLimit, zeroProceeds, priceMoved]) {
       expect(conflict?.safeParse(body).success, body?.error).toBe(true)
       expect(declaredSchema(apiRoutes.hub.createQuote, 409)?.safeParse(body).success).toBe(
         body?.error !== 'price_moved',
@@ -352,7 +339,7 @@ describe('apiRoutes', () => {
     }
     expect(conflict?.safeParse({ error: 'hub_stock_limit' }).success).toBe(false)
     expect(conflict?.safeParse({ error: 'zero_proceeds' }).success).toBe(false)
-    expect(conflict?.safeParse({ ...zeroProceeds, error: 'trade_size_limit' }).success).toBe(false)
+    expect(conflict?.safeParse({ ...zeroProceeds, error: 'hub_stock_limit' }).success).toBe(false)
     expect(conflict?.safeParse({ error: 'price_moved', details: [{ message: 'x' }] }).success).toBe(
       false,
     )

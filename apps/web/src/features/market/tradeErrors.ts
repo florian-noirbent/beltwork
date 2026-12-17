@@ -1,8 +1,6 @@
 import {
   hubStockLimitErrorSchema,
-  playerBuyLimitErrorSchema,
   priceMovedErrorSchema,
-  tradeSizeLimitErrorSchema,
   type PriceMovedDetail,
   type QuantityLimitDetail,
 } from '@beltwork/contracts'
@@ -16,8 +14,6 @@ import { ApiRequestError } from '../../api/errors'
 /** The refusals by a quantity cap, each with the schema of its body. */
 const QUANTITY_LIMIT_SCHEMAS = {
   hub_stock_limit: hubStockLimitErrorSchema,
-  trade_size_limit: tradeSizeLimitErrorSchema,
-  player_buy_limit: playerBuyLimitErrorSchema,
 } as const
 
 /** The code of a refusal by a quantity cap: it names the cap that refused the lines. */
@@ -50,8 +46,7 @@ export function priceMovedDetailsOf(error: unknown): PriceMovedDetail[] | null {
 
 /**
  * The lines refused by a quantity cap, each with the largest quantity the cap allows: the hub's
- * stock limits (`409 hub_stock_limit`), the largest line of a commodity (`409 trade_size_limit`) or
- * what the player may still buy of it in the buy window (`409 player_buy_limit`, ADR-0013).
+ * stock limits (`409 hub_stock_limit`). No cap limits a line or a player beyond them (ADR-0013).
  *
  * @param error Anything caught from a quote or a commit.
  * @returns The cap that refused and the details, or `null` for any other error.

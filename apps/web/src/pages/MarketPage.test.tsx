@@ -327,7 +327,6 @@ describe('MarketPage', () => {
       hubStateOf(toMarketHub(buildHub())),
       [{ resourceId: 'water', side: 'sale', quantity: 120 }],
       0.05,
-      null,
     )
     if (!quote.ok) {
       throw new Error('the fixture sale must fit')
@@ -468,14 +467,14 @@ describe('MarketPage', () => {
     expect(screen.getByRole('button', { name: 'Review trip' })).toBeEnabled()
   })
 
-  it('offers the largest line of the hub on trade_size_limit of the commit', async () => {
+  it('offers the largest quantity that fits on hub_stock_limit of the commit', async () => {
     stubMarketApi({
       commitTrip: () =>
         routeResponse(apiRoutes.trade.commitTrip, 409, {
-          error: 'trade_size_limit',
+          error: 'hub_stock_limit',
           details: [
             {
-              message: 'water: at most 3 in one line',
+              message: 'water: at most 3 fit',
               path: ['lines', 0],
               resource_id: 'water',
               side: 'sale',
@@ -493,20 +492,20 @@ describe('MarketPage', () => {
 
     const sale = await screen.findByRole('listitem', { name: 'Sale of Water Ice' })
     expect(await within(sale).findByRole('alert')).toHaveTextContent(
-      'One line moves at most 3 of this commodity at this hub. Send the rest on another trip.',
+      'The hub can take at most 3 now.',
     )
     expect(within(sale).getByRole('button', { name: 'Use 3' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Review trip' })).toBeDisabled()
   })
 
-  it('says that the buy limit is reached on player_buy_limit of the quote, and offers no quantity', async () => {
+  it('says that the hub takes none on hub_stock_limit of the quote, and offers no quantity', async () => {
     stubMarketApi({
       createQuote: () =>
         routeResponse(apiRoutes.hub.createQuote, 409, {
-          error: 'player_buy_limit',
+          error: 'hub_stock_limit',
           details: [
             {
-              message: 'water: nothing left in the buy window',
+              message: 'water: the hub has none',
               path: ['lines', 0],
               resource_id: 'water',
               side: 'purchase',
@@ -522,9 +521,7 @@ describe('MarketPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Review trip' }))
 
     const bought = await screen.findByRole('listitem', { name: 'Purchase of Water Ice' })
-    expect(await within(bought).findByRole('alert')).toHaveTextContent(
-      'You have reached your buy limit for this commodity at this hub.',
-    )
+    expect(await within(bought).findByRole('alert')).toHaveTextContent('The hub takes none now.')
     expect(within(bought).queryByRole('button', { name: /^Use/ })).toBeNull()
     expect(screen.getByRole('button', { name: 'Review trip' })).toBeDisabled()
   })
