@@ -161,7 +161,11 @@ Every `docker compose up` runs the chain `postgres`, `migrate`, `bootstrap`, the
 - `bootstrap` brings the world to what the new code and config expect, and only adds what is
   missing: it tops the asteroid belt up, creates the accounts, hubs, contract week and scheduled
   events that do not exist yet, and stores changed hub parameters with a `retune` row without
-  touching any stock (`docs/database.md`, "Lifecycle"). Running it twice is the same as running it
+  touching any stock (`docs/database.md`, "Lifecycle"). Last, it counts the stored net worth of
+  every station again at the new config's values (`station_net_worth`, ADR-0012, section 6), so a
+  change of `base_value_credits` or of a building cost reaches the leaderboard here. Stations that
+  the old release settles after this step keep their previous row until their next settle by the
+  new release, since the old release does not write it. Running it twice is the same as running it
   once.
 - A failed step stops the chain, and neither `api` nor `worker` starts.
 

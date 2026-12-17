@@ -1325,8 +1325,8 @@ all players. The participation leaderboard of each delivery contract (ADR-0011, 
 different board, read with `GET /v1/contracts/:contractId/leaderboard` (section 1.12). The
 response holds:
 
-- `computed_at`: when the board was computed;
-- `player_count`: the players on the board, every player who has a station;
+- `computed_at`: when the board was read, the clock time of the request;
+- `player_count`: the players on the board, every player whose station has a stored net worth;
 - `entries`: the top of the board in rank order, at most `NET_WORTH_LEADERBOARD_TOP_SIZE` (50)
   rows, each with `rank`, `display_name`, `net_worth_credits` and `is_own`, which marks the
   caller's row. Players with the same net worth share a rank and the next rank skips as many places
@@ -1335,14 +1335,16 @@ response holds:
   `credits` (wallet and transit account), `inventory_credits`, `freighter_cargo_credits` (goods
   bought at a hub that are on a freighter) and `buildings_credits` (the construction cost of every
   level of every building, including a level under construction). `own` is `null` for a caller who
-  was not on the board when it was computed, such as a player who joined after `computed_at`.
+  is not on the board: a player without a station, or whose station has no stored net worth yet
+  (one that the previous release created during a rollout, until its next settle).
 
 Goods and building costs count at the `base_value_credits` of each resource, never at a hub price.
-The route reads every station as its last settle stored it: it settles no station, takes no lock
-and writes nothing, so a station's factory output since its last settle shows from its next one
-(ADR-0012, section 4). Each API process computes the board at most once per
-`LEADERBOARD_CACHE_SECONDS` (60 by default), counted by the clock from the start of the
-computation, and every caller in that time reads the same board.
+The route reads the net worth that the last settle of each station stored (`station_net_worth`,
+`docs/database.md`): it settles no station, takes no lock and writes nothing, so a station's
+factory output since its last settle shows from its next one, and every command shows at once
+(ADR-0012, sections 4 and 5). It keeps no cache: each request reads the top through the board
+index, the caller's row and rank (one more than the number of larger net worths) and the player
+count, from one snapshot.
 
 ## 1.12 Delivery Contracts
 

@@ -5234,30 +5234,51 @@ the harness also reports how fast the money supply grows.
   it. This is the indirect competition of GDD section 8.2.
 - **Files:** new `routes/leaderboard.routes.ts`, a read-model query, a web page.
 - **Acceptance:** Tests with a fixed data set. Result is cached for a short, configured time.
+  Revised on 2026-12-17 with the owner: the net worth is stored per station and the board is read
+  through an index, so a read is cheap and needs no cache (see "As built").
 - **As built:** recorded in ADR-0012. This is one board of all players by net worth; the
   participation leaderboard of each contract stays with `P6-18` and `P7-10`, and nothing here
-  changes it. The domain gains `netWorthCalculator`, `paidBuildingLevel` and `rankNetWorths`
-  (`packages/domain/src/net-worth/net-worth.ts`). "Building costs" is the construction cost of
-  every level a building has paid, the level under construction included, with each resource at
-  its `base_value_credits`; "goods on freighters" is the `purchase` lines of the trips that are not
-  `completed`. Players with the same net worth share a rank ("1, 2, 2, 4"). The read model
-  (`infra/net-worth-holdings.ts`, port `NetWorthHoldingsReader`) reads every station in four
-  statements in one read-only `REPEATABLE READ` transaction, and settles none. This answers the
-  open point of the `P3-08` review on readers that do not settle: the board counts each station as
-  its last settle stored it, so factory output reaches it at the next settle, which the wake bounds
-  to about twelve hours while the worker runs; credits in transit and goods on freighters are
-  counted at commit, so arrivals change nothing (ADR-0012, section 4, and an amendment of ADR-0003,
-  section 3). `GET /v1/leaderboard` needs a session and answers the top 50 rows by display name and
-  the caller's own row with the four parts of their net worth (`packages/contracts/src/leaderboard.ts`).
-  Each API process keeps the whole board for `LEADERBOARD_CACHE_SECONDS` (default 60, an
-  environment variable, since it is not a game number), counted by the injected clock
-  (`application/leaderboard/expiring-value.ts`, `services/leaderboard.service.ts`). The web page is
-  `/leaderboard` (`pages/LeaderboardPage.tsx`, `features/leaderboard/`), linked from the shell's
-  navigation. Tests: `net-worth.test.ts` (with property tests), `expiring-value.test.ts`,
-  `net-worth-leaderboard.test.ts`, `routes/leaderboard.routes.test.ts` (a fixed data set on
-  Postgres, the cache time, no settle) and `LeaderboardPage.test.tsx`. GDD section 8.2,
-  `gameconfig/README.md`, `docs/route.md` (section 1.11), `docs/architecture.md` (section 4.19) and
+  changes it. The domain gains `netWorthCalculator`, `paidBuildingLevel`, `stationNetWorthHoldings`
+  and `rankNetWorths` (`packages/domain/src/net-worth/net-worth.ts`). "Building costs" is the
+  construction cost of every level a building has paid, the level under construction included,
+  with each resource at its `base_value_credits`; "goods on freighters" is the `purchase` lines of
+  the trips that are not `completed`. Players with the same net worth share a rank ("1, 2, 2, 4").
+  `GET /v1/leaderboard` needs a session and answers the top 50 rows by display name and the
+  caller's own row with the four parts of their net worth (`packages/contracts/src/leaderboard.ts`).
+  The web page is `/leaderboard` (`pages/LeaderboardPage.tsx`, `features/leaderboard/`), linked
+  from the shell's navigation.
+
+  The first build computed the board on read: a read model loaded every station in four statements
+  and each API process kept the whole board for `LEADERBOARD_CACHE_SECONDS` (60 seconds). On
+  2026-12-17 the owner judged that this does not scale and approved a stored design, which replaced
+  it (ADR-0012, revised, sections 4 to 6). Migration `0027_station_net_worth` adds
+  `station_net_worth`, one row per station with its net worth and its four parts, and the index
+  `station_net_worth_board_idx` on `(net_worth DESC, player_id)`. The settle writes the row last in
+  step 5 from the state it saved (`recordStationNetWorth`,
+  `application/leaderboard/station-net-worth.ts`), so every settle and every command that changes
+  holdings keeps it current under the station lock, and the creation of a station writes its first
+  row. The board reads the top through the index, the caller's row and rank (one more than the
+  number of larger net worths) and the player count from one snapshot (`infra/net-worth-board.ts`),
+  settles nothing and keeps no cache; `LEADERBOARD_CACHE_SECONDS` and `expiring-value.ts` are
+  removed. The world bootstrap ends with `recountStationNetWorths`, which counts every row again
+  from the stored rows in batches at the config of the release, without settling, and creates the
+  missing rows; it locks the rows of `station_net_worth`, not the stations
+  (`infra/station-net-worth-recount.ts`, `keyShareStationBatch` and `lockStationNetWorthRows` of
+  `db/row-locks.ts`). This answers the open point of the `P3-08` review on readers that do not
+  settle: the board counts each station as its last settle stored it, so factory output reaches it
+  at the next settle, which the wake bounds to about twelve hours while the worker runs; credits in
+  transit and goods on freighters are counted at commit, so arrivals change nothing (ADR-0012,
+  section 4, and amendments of ADR-0003, sections 3 and 4). Tests: `net-worth.test.ts` (with
+  property tests), `station-net-worth.test.ts` and `net-worth-leaderboard.test.ts` of the
+  application, `settle-station.test.ts`, `services/station-net-worth.test.ts` (the creation, a
+  read, a wake and every holdings-changing command write the row), `services/net-worth-recount.test.ts`
+  (a fixed data set on Postgres, stale and missing rows, another valuation, a settle beside the
+  recount), `routes/leaderboard.routes.test.ts` (ranks from the table, ties, the caller below the
+  top, no settle), the migration test, the invariant `netWorthViolations` in the concurrency suite
+  and `LeaderboardPage.test.tsx`. GDD section 8.2, `gameconfig/README.md`, `docs/route.md`
+  (section 1.11), `docs/database.md`, `docs/architecture.md` (section 4.19) and
   `docs/web_architecture.md` (sections 6.5, 7.8 and 9.7) describe it.
+
 - **Depends on:** P6-13. **Lane:** E.
 
 ## 14. Phase 8: MVP Polish and Release
@@ -5733,10 +5754,12 @@ lives.
    net worth board belongs in the MVP at all: MVP criterion 21 names only the contract
    leaderboards. Two consequences of the record need the owner's view. Net worth counts goods at
    their base value, so buying below it raises a player's net worth (water at Tranquility Relay was
-   asked about 84 against a base value of 100 when the board was built). And the board reads each
+   asked about 84 against a base value of 100 when the board was built). And the board counts each
    station as it was last settled, so a station whose owner is away can show factory output up to
    about twelve hours late; the alternative, simulating every station at each refresh, is rejected
-   in the record for its cost.
+   in the record for its cost. On 2026-12-17 the owner approved storing the net worth of each
+   station, written by the settle, in place of the computation on read; the record was revised to
+   that design and stays Proposed.
 2. **ADR-0013, market abuse guards (`P7-07`), status Proposed.** Accept the threat model and the
    guards, or name the ones to change.
 3. **ADR-0014, live updates over Server-Sent Events (`P8-10`), status Proposed.** Accept the stream

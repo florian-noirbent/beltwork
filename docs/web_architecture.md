@@ -601,8 +601,9 @@ which `GET /v1/contracts/:contractId/leaderboard` serves.
   returns the parsed body, which the page uses as it is.
 - `useLeaderboard.ts`: loads the board when the page mounts and again on `reload()`, and drops a
   response that arrives after a newer request or after the page unmounted. Its state is `loading`,
-  `error` or `ready` with the board. It does not poll: the API keeps one board for
-  `LEADERBOARD_CACHE_SECONDS`, so a poll would mostly fetch the same board again.
+  `error` or `ready` with the board. It does not poll: a ranking of long-run wealth changes
+  slowly, and the page has a refresh button. The API reads the stored rows on every request, so a
+  refresh shows the last settle of every station.
 
 ## 7.9 Contracts Feature (`features/contracts`)
 
