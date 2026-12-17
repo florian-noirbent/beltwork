@@ -12,9 +12,7 @@ const detail = {
   max_quantity: 3,
 }
 
-function refusal(
-  code: 'hub_stock_limit' | 'trade_size_limit' | 'player_buy_limit' | 'price_moved',
-) {
+function refusal(code: 'hub_stock_limit' | 'price_moved') {
   return new ApiRequestError(apiRoutes.trade.commitTrip, 409, code, {
     error: code,
     details: [detail],
@@ -22,12 +20,12 @@ function refusal(
 }
 
 describe('quantityLimitRefusalOf', () => {
-  it.each(['hub_stock_limit', 'trade_size_limit', 'player_buy_limit'] as const)(
-    'reads the cap and the largest quantity of each line refused with %s',
-    (code) => {
-      expect(quantityLimitRefusalOf(refusal(code))).toEqual({ code, details: [detail] })
-    },
-  )
+  it('reads the cap and the largest quantity of each line refused with hub_stock_limit', () => {
+    expect(quantityLimitRefusalOf(refusal('hub_stock_limit'))).toEqual({
+      code: 'hub_stock_limit',
+      details: [detail],
+    })
+  })
 
   it('ignores every other error', () => {
     expect(quantityLimitRefusalOf(refusal('price_moved'))).toBeNull()

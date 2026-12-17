@@ -73,8 +73,6 @@ export const API_ERROR_CODES = [
   'insufficient_inventory',
   'insufficient_funds',
   'hub_stock_limit',
-  'trade_size_limit',
-  'player_buy_limit',
   'zero_proceeds',
   'price_moved',
   'trip_mixed_destination',
@@ -162,8 +160,6 @@ export const API_ERROR_STATUS = {
   insufficient_inventory: 409,
   insufficient_funds: 409,
   hub_stock_limit: 409,
-  trade_size_limit: 409,
-  player_buy_limit: 409,
   zero_proceeds: 409,
   price_moved: 409,
   trip_mixed_destination: 409,
@@ -203,8 +199,7 @@ export const INVALID_PAYLOAD_ERROR_CODE = 'invalid_payload' satisfies ApiErrorCo
 /**
  * The codes whose envelope always carries `details`: `invalid_payload`, with the issues of the
  * rejected input, and the trade and delivery refusals that tell the client what would be accepted
- * instead: `hub_stock_limit`, `trade_size_limit` and `player_buy_limit` (the largest quantity of
- * each refused line), `zero_proceeds` (the sale lines that would pay nothing), `price_moved` (the
+ * instead: `hub_stock_limit` (the largest quantity of each refused line), `zero_proceeds` (the sale lines that would pay nothing), `price_moved` (the
  * fresh price of every line), `contract_demand_limit` (the largest quantity each refused line's contract
  * can still take) and `cycler_out_of_reach` (the station's last instant for a delivery). Every
  * other code is sent without `details`.
@@ -212,8 +207,6 @@ export const INVALID_PAYLOAD_ERROR_CODE = 'invalid_payload' satisfies ApiErrorCo
 export const DETAILED_ERROR_CODES = [
   INVALID_PAYLOAD_ERROR_CODE,
   'hub_stock_limit',
-  'trade_size_limit',
-  'player_buy_limit',
   'zero_proceeds',
   'price_moved',
   'contract_demand_limit',

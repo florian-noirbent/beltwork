@@ -1,10 +1,4 @@
-import type {
-  MarketGuardRules,
-  StorageRules,
-  TradeDockRules,
-  TradeLine,
-  TripLine,
-} from '@beltwork/domain'
+import type { StorageRules, TradeDockRules, TradeLine, TripLine } from '@beltwork/domain'
 import type { HubConfig, HubsConfig } from '../hub/hub-commodities.js'
 import { TradeError } from './trade-errors.js'
 
@@ -16,8 +10,6 @@ export interface TradeConfig {
   readonly tradeDock: TradeDockRules
   /** Unit volumes and storage capacity, for the storage check of a purchase. */
   readonly storage: StorageRules
-  /** The caps of `market_guards` in `hubs.json` (ADR-0013), from `marketGuardRulesFromConfig`. */
-  readonly guards: MarketGuardRules
 }
 
 /**

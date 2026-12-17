@@ -345,17 +345,6 @@ export {
   type TradableQuantities,
 } from './hub/pricing.js'
 export {
-  assertMarketGuardRules,
-  buyWindowStart,
-  marketGuardRulesFromConfig,
-  maxLineUnits,
-  playerBuyCapUnits,
-  playerBuyRoomUnits,
-  shareOfStockUnits,
-  type MarketGuardRules,
-  type TripGuards,
-} from './hub/guards.js'
-export {
   isDeliveryTrip,
   isDeliveryTripLine,
   quoteTrip,

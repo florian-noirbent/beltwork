@@ -1488,12 +1488,6 @@ describe('route contracts', () => {
         409,
         await quoteAt(trader.cookie, hubId, quoteLine('polymer_parts', 'sale', 1)),
       )
-      const quoteSize = expectContractResponse(
-        createQuote,
-        409,
-        await quoteAt(trader.cookie, hubId, quoteLine('water', 'purchase', 1_000_000)),
-      )
-      expect(quoteSize).toMatchObject({ error: 'trade_size_limit' })
       await pool.query(
         "update hub_commodities set stock = 5 where hub_id = $1 and resource_id = 'wire_spools'",
         [hubId],
@@ -1561,48 +1555,8 @@ describe('route contracts', () => {
       ])
       expectContractResponse(commitTrip, 409, await commitAs(trader.cookie, [sell(10)]))
 
-      // The market guards (ADR-0013), for a trader with three freighters. Coolant cells get a
-      // target stock of 5: one unit per line, two per player and buy window.
-      const guarded = await joinTrader(app, { tradeDockLevel: 5, inventory: { water: 10 } })
-      await pool.query(
-        "update hub_commodities set target_stock = 5, max_stock = 10, stock = 5 where hub_id = $1 and resource_id = 'coolant_cells'",
-        [hubId],
-      )
-      expect(
-        expectContractResponse(
-          createQuote,
-          409,
-          await quoteAt(guarded.cookie, hubId, quoteLine('coolant_cells', 'purchase', 2)),
-        ),
-      ).toMatchObject({ error: 'trade_size_limit' })
-      expect(
-        expectContractResponse(
-          commitTrip,
-          409,
-          await commitAs(guarded.cookie, [buy('coolant_cells', 2)]),
-        ),
-      ).toMatchObject({ error: 'trade_size_limit' })
-      for (let trip = 0; trip < 2; trip += 1) {
-        expectContractResponse(
-          commitTrip,
-          200,
-          await commitAs(guarded.cookie, [buy('coolant_cells', 1)]),
-        )
-      }
-      expect(
-        expectContractResponse(
-          createQuote,
-          409,
-          await quoteAt(guarded.cookie, hubId, quoteLine('coolant_cells', 'purchase', 1)),
-        ),
-      ).toMatchObject({ error: 'player_buy_limit' })
-      expect(
-        expectContractResponse(
-          commitTrip,
-          409,
-          await commitAs(guarded.cookie, [buy('coolant_cells', 1)]),
-        ),
-      ).toMatchObject({ error: 'player_buy_limit' })
+      // The refusal of a sale that pays nothing (ADR-0013).
+      const seller = await joinTrader(app, { inventory: { water: 10 } })
       // Water at a base price of 1 near its max_stock: a unit sells for less than one credit.
       await pool.query(
         "update hub_commodities set base_price = 1, stock = 49000 where hub_id = $1 and resource_id = 'water'",
@@ -1610,13 +1564,13 @@ describe('route contracts', () => {
       )
       const sellWater = { resource_id: 'water', side: 'sale' as const, quantity: 1 }
       expect(
-        expectContractResponse(createQuote, 409, await quoteAt(guarded.cookie, hubId, [sellWater])),
+        expectContractResponse(createQuote, 409, await quoteAt(seller.cookie, hubId, [sellWater])),
       ).toMatchObject({ error: 'zero_proceeds' })
       expect(
         expectContractResponse(
           commitTrip,
           409,
-          await commitAs(guarded.cookie, [{ ...sellWater, limit_total_credits: 0 }]),
+          await commitAs(seller.cookie, [{ ...sellWater, limit_total_credits: 0 }]),
         ),
       ).toMatchObject({ error: 'zero_proceeds' })
 

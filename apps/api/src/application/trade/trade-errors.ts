@@ -6,7 +6,6 @@ import type {
 } from '@beltwork/contracts'
 import {
   isDeliveryLine,
-  type QuantityLimitBreach,
   type QuotedTradeLine,
   type TradeLine,
   type TradeTripCommitRefusal,
@@ -53,9 +52,9 @@ export function commitRefusalError(refusal: TradeTripCommitRefusal): TradeError 
 }
 
 /**
- * The error of a refusal of the hub (`quoteTrip`): `commodity_not_traded`; `trade_size_limit`,
- * `player_buy_limit` or `hub_stock_limit` with one detail per refused line (its index in the
- * request and the largest quantity of its side that the cap allows); `zero_proceeds` with one
+ * The error of a refusal of the hub (`quoteTrip`): `commodity_not_traded`; `hub_stock_limit` with
+ * one detail per refused line (its index in the request and the largest quantity of its side that
+ * fits); `zero_proceeds` with one
  * detail per sale line that would pay nothing; or `price_moved` with one detail per line of the
  * trip (its fresh price, and whether it is worse than the line's limit).
  *
@@ -70,29 +69,17 @@ export function hubRefusalError(refusal: TripRefusal, lines: readonly TradeLine[
   switch (refusal.code) {
     case 'commodity_not_traded':
       return new TradeError('commodity_not_traded')
-    case 'trade_size_limit':
-      return quantityLimitError(
-        refusal.code,
-        refusal.lines,
-        lines,
-        (line) =>
-          `a ${line.side} of ${line.quantity} ${line.resourceId} exceeds the largest line the hub takes: at most ${line.maxQuantity}`,
-      )
-    case 'player_buy_limit':
-      return quantityLimitError(
-        refusal.code,
-        refusal.lines,
-        lines,
-        (line) =>
-          `a purchase of ${line.quantity} ${line.resourceId} exceeds what you may still buy of it at this hub in the buy window: at most ${line.maxQuantity}`,
-      )
     case 'hub_stock_limit':
-      return quantityLimitError(
-        refusal.code,
-        refusal.lines,
-        lines,
-        (line) =>
-          `a ${line.side} of ${line.quantity} ${line.resourceId} exceeds the hub's stock limit: at most ${line.maxQuantity} fit`,
+      return new ApiError(
+        'hub_stock_limit',
+        refusal.lines.map((line): QuantityLimitDetail => ({
+          message: `a ${line.side} of ${line.quantity} ${line.resourceId} exceeds the hub's stock limit: at most ${line.maxQuantity} fit`,
+          path: ['lines', lineIndex(lines, line.resourceId)],
+          resource_id: line.resourceId,
+          side: line.side,
+          quantity: line.quantity,
+          max_quantity: line.maxQuantity,
+        })),
       )
     case 'zero_proceeds':
       return new ApiError(
@@ -118,26 +105,6 @@ export function hubRefusalError(refusal: TripRefusal, lines: readonly TradeLine[
     case 'trip_mixed_destination':
       throw new Error('a delivery line reached the pricing of a trip to a hub')
   }
-}
-
-/** The error of a refusal by a quantity cap, with one detail per refused line. */
-function quantityLimitError(
-  code: 'trade_size_limit' | 'player_buy_limit' | 'hub_stock_limit',
-  breaches: readonly QuantityLimitBreach[],
-  lines: readonly TradeLine[],
-  message: (line: QuantityLimitBreach) => string,
-): ApiError {
-  return new ApiError(
-    code,
-    breaches.map((line): QuantityLimitDetail => ({
-      message: message(line),
-      path: ['lines', lineIndex(lines, line.resourceId)],
-      resource_id: line.resourceId,
-      side: line.side,
-      quantity: line.quantity,
-      max_quantity: line.maxQuantity,
-    })),
-  )
 }
 
 /** The detail of one line of a `price_moved` refusal; `moved` is the domain's verdict. */

@@ -521,21 +521,19 @@ Files:
   with `quoteTrip` of `@beltwork/domain` on the stocks and parameters of the last snapshot, the
   same function the quote route calls, so the estimate needs no request per keystroke. It returns
   the quote, or the largest quantity that fits each line the stock cannot take, or the lines the
-  hub does not trade, or the sale lines that would pay nothing once the commission is taken. It
-  passes no market guards to `quoteTrip` (ADR-0013): the browser does not know the player's recent
-  purchases, so the line cap and the buy cap are reported by the quote route. `limitTotalCredits` turns an estimate into the `limit_total_credits` of a
+  hub does not trade, or the sale lines that would pay nothing once the commission is taken: every
+  refusal the quote route gives at the same stocks (ADR-0013). `limitTotalCredits` turns an estimate into the `limit_total_credits` of a
   line: `floor(estimate * (1000 - tolerance) / 1000)` for a sale and
   `ceil(estimate * (1000 + tolerance) / 1000)` for a purchase, the tolerance in thousandths.
   `cargoLoad` sums the units of each leg and `activeTripCount` the freighters away.
 - `tripBuilder.ts`: the reducer of the trip builder. Its steps are `editing` (the player fills in
   lines), `quoting` (the quote route confirms the estimate), `confirming` (the quote and the limit
   of each line, still estimates), `committing` and `committed` (the trip at the prices the commit
-  fixed). A refusal by a quantity cap of the quote or the commit (`409 hub_stock_limit`,
-  `trade_size_limit` or `player_buy_limit`) goes back to `editing` with the largest quantity that
-  the cap allows for each refused line, which the player can take with one click, and with the cap
-  that refused (`refusedBy`), so that the line says why it does not fit (`quantityLimitMessage` in
-  `pages/market/marketPresentation.ts`: the hub's stock, the largest line, or the player's buy
-  limit). A
+  fixed). A refusal by a quantity cap of the quote or the commit (`409 hub_stock_limit`, the hub's
+  stock moved since the snapshot) goes back to `editing` with the largest quantity that fits each
+  refused line, which the player can take with one click, and with the cap that refused
+  (`refusedBy`), so that the line says why it does not fit (`quantityLimitMessage` in
+  `pages/market/marketPresentation.ts`). A
   `409 price_moved` of the commit stays in `confirming` with the fresh prices of the refusal,
   flagged as moved, and a new idempotency key: the player confirms again with new limits. Each
   confirmation has its own key, so a commit retried after a lost answer sends the trip at most
@@ -544,8 +542,8 @@ Files:
   (`tradeErrorMessage`). `commitLinesOf` builds the lines of the commit from the confirmed quote
   and the tolerance.
 - `tradeErrors.ts`: reads the `details` of `409 price_moved` (`priceMovedDetailsOf`) and of the
-  refusals by a quantity cap, `409 hub_stock_limit`, `trade_size_limit` and `player_buy_limit`
-  (`quantityLimitRefusalOf`, which also gives the code of the cap), from the `body` of an
+  refusals by a quantity cap, `409 hub_stock_limit` (`quantityLimitRefusalOf`, which also gives the
+  code of the cap), from the `body` of an
   `ApiRequestError` with the schemas of `@beltwork/contracts`.
 - `hubLink.ts`: `marketHubPath(hubId)` builds `/market?hub=<id>` (`MARKET_HUB_PARAM`), the link
   of the map's hub panel that the market page reads (roadmap item `P7-09`).

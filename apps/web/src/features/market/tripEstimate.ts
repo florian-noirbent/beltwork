@@ -7,10 +7,8 @@ import type { MarketHub, MarketTrip } from './marketModels'
  * `@beltwork/domain` (`quoteTrip`), on the stocks and parameters of the last `GET /v1/hubs`. It is
  * the price the quote route gives for the same stocks, so it needs no request per keystroke. Like
  * every price before a commit, it binds nobody (ADR-0009, section 3): the quote route confirms it,
- * and the commit prices the lines again under the hub lock. It applies the hub's stock limits and
- * refuses a sale that pays nothing, but not the market guards of ADR-0013 (the largest line and the
- * player's buy cap): the browser does not know the player's recent purchases, so the quote route
- * reports those.
+ * and the commit prices the lines again under the hub lock. It applies every refusal the quote
+ * route applies at the same stocks: the hub's stock limits and a sale that pays nothing (ADR-0013).
  */
 
 /** The estimate of a trip, or why the hub would refuse it. */
@@ -57,7 +55,7 @@ export function estimateTrip(
   if (filled.length === 0) {
     return { kind: 'empty' }
   }
-  const result = quoteTrip(hubStateOf(hub), filled, commissionRate, null)
+  const result = quoteTrip(hubStateOf(hub), filled, commissionRate)
   if (result.ok) {
     return { kind: 'priced', quote: result.quote }
   }
@@ -74,8 +72,7 @@ export function estimateTrip(
     case 'zero_proceeds':
       return { kind: 'zero_proceeds', resourceIds: result.refusal.resourceIds }
     default:
-      // The lines carry no limit and no delivery, and no guards are given, so no other refusal
-      // can occur.
+      // The lines carry no limit and no delivery, so no other refusal can occur.
       throw new Error(`unexpected refusal of an estimate: ${result.refusal.code}`)
   }
 }

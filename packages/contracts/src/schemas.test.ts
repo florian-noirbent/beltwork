@@ -31,8 +31,6 @@ import {
 import {
   freighterTripSchema,
   hubStockLimitErrorSchema,
-  playerBuyLimitErrorSchema,
-  tradeSizeLimitErrorSchema,
   zeroProceedsErrorSchema,
   priceMovedErrorSchema,
   tradeQuoteRequestSchema,
@@ -1115,25 +1113,15 @@ describe('trade schemas', () => {
     ).toBe(false)
   })
 
-  it('gives the market guard refusals of ADR-0013 their details, which are API error details', () => {
+  it('gives the zero_proceeds refusal of ADR-0013 its details, which are API error details', () => {
     const detail = {
-      message: 'a purchase of 700 water is above the cap: at most 600',
+      message: 'a sale of 700 water is above the stock limit: at most 600',
       path: ['lines', 0],
       resource_id: 'water',
-      side: 'purchase',
+      side: 'sale',
       quantity: 700,
       max_quantity: 600,
     }
-    for (const [schema, error] of [
-      [tradeSizeLimitErrorSchema, 'trade_size_limit'],
-      [playerBuyLimitErrorSchema, 'player_buy_limit'],
-    ] as const) {
-      const body = { error, details: [detail] }
-      expect(schema.parse(body)).toEqual(body)
-      expect(apiErrorResponseSchema.safeParse(body).success).toBe(true)
-      expect(schema.safeParse({ error }).success).toBe(false)
-    }
-
     const zeroProceeds = {
       error: 'zero_proceeds',
       details: [{ message: 'pays nothing', path: ['lines', 2], resource_id: 'slag', quantity: 1 }],

@@ -3,7 +3,6 @@ import {
   findBuiltStationBuilding,
   hubBuysCommodity,
   isMiningOperationActive,
-  maxLineUnits,
   stationScanArea,
   storageCapacityCm3,
   storageUseCm3,
@@ -363,8 +362,8 @@ export function bestBidHub(world: EconomyWorld, at: number, resourceId: string):
 
 /**
  * The sale lines of one freighter to a hub: the offered units of every resource the hub buys, in
- * the order offered, each within the line cap of the market guards and, when `withinRoom`, within
- * the room the hub has left, all together within the freighter's cargo.
+ * the order offered, each, when `withinRoom`, within the room the hub has left, all together within
+ * the freighter's cargo.
  *
  * @param world The world.
  * @param at The instant.
@@ -392,9 +391,7 @@ export function saleLines(
     const room = withinRoom
       ? tradableQuantities(parameters, world.markets.stock(hubId, resourceId, at)).maxSale
       : Number.MAX_SAFE_INTEGER
-    const quantity = Math.floor(
-      Math.min(offered, room, maxLineUnits(parameters, world.rules.guards), cargo),
-    )
+    const quantity = Math.floor(Math.min(offered, room, cargo))
     if (quantity > 0) {
       lines.push({ resourceId, side: 'sale', quantity })
       cargo -= quantity

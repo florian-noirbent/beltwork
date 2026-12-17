@@ -297,10 +297,9 @@ export type TradeTripsResponse = z.infer<typeof tradeTripsResponseSchema>
 const linePathSchema = z.tuple([z.literal('lines'), z.int().nonnegative()])
 
 /**
- * One entry of `details` of a refusal by a quantity cap (`hub_stock_limit`, `trade_size_limit` or
- * `player_buy_limit`): a refused line, with the largest quantity of its side that this cap allows.
- * The line is refused as a whole and never filled in part. Each cap reports its own largest
- * quantity, so a line cut to it may still meet another cap.
+ * One entry of `details` of a refusal by a quantity limit (`hub_stock_limit`): a refused line, with
+ * the largest quantity of its side that the limit allows. The line is refused as a whole and never
+ * filled in part.
  */
 export const quantityLimitDetailSchema = z.strictObject({
   message: z.string(),
@@ -359,25 +358,6 @@ export const hubStockLimitErrorSchema = apiErrorWithDetailsSchema(
   hubStockLimitDetailSchema,
 )
 
-/**
- * `409 trade_size_limit`: lines that move more than `floor(max_trade_ratio * target_stock)` units of
- * their commodity (ADR-0013), each with that largest quantity.
- */
-export const tradeSizeLimitErrorSchema = apiErrorWithDetailsSchema(
-  'trade_size_limit',
-  quantityLimitDetailSchema,
-)
-
-/**
- * `409 player_buy_limit`: purchase lines that would take what the player bought of their commodity
- * at this hub within the buy window above its cap (ADR-0013), each with what the player may still
- * buy in the window.
- */
-export const playerBuyLimitErrorSchema = apiErrorWithDetailsSchema(
-  'player_buy_limit',
-  quantityLimitDetailSchema,
-)
-
 /** `409 zero_proceeds`, with every sale line that would pay nothing. */
 export const zeroProceedsErrorSchema = apiErrorWithDetailsSchema(
   'zero_proceeds',
@@ -385,15 +365,10 @@ export const zeroProceedsErrorSchema = apiErrorWithDetailsSchema(
 )
 
 /**
- * The `409` refusals of a hub that carry details, for the quote and the commit: the quantity caps
+ * The `409` refusals of a hub that carry details, for the quote and the commit: the stock limits
  * and the sale that pays nothing.
  */
-export const hubLimitErrorSchemas = [
-  hubStockLimitErrorSchema,
-  tradeSizeLimitErrorSchema,
-  playerBuyLimitErrorSchema,
-  zeroProceedsErrorSchema,
-] as const
+export const hubLimitErrorSchemas = [hubStockLimitErrorSchema, zeroProceedsErrorSchema] as const
 
 /** `409 price_moved`, with the fresh price of every line. */
 export const priceMovedErrorSchema = apiErrorWithDetailsSchema(
