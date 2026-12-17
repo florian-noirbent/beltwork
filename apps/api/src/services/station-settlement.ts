@@ -6,7 +6,7 @@ import type { AppServices } from '../types/api.js'
 /**
  * The ports and settings of the settle sequence (`settleStation`, `settleStationOfPlayer`), taken
  * from the service container: the four station ports, the station rules of the simulation, the
- * game catalog for journal text, and
+ * net worth store and valuation, the game catalog for journal text, and
  * the histogram `beltwork_station_settle_duration_seconds` of the process's metrics.
  *
  * @param services App services.
@@ -19,6 +19,8 @@ export function settleStationDeps(services: AppServices): SettleStationDeps<Tx> 
     journal: services.stationJournal,
     wakeSchedule: services.stationWakeSchedule,
     stationRules: services.stationRules,
+    netWorths: services.stationNetWorths,
+    netWorthValuation: services.netWorthValuation,
     catalog: services.catalog,
     observeSettle: ({ trigger, result, seconds }) =>
       services.metrics.stationSettleDuration.observe({ trigger, result }, seconds),

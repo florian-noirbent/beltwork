@@ -9,7 +9,8 @@
   `P5-09`, sections 2 and 5 and Consequences; the wake instant as built by `P3-08`, sections 1
   and 3); 2026-12-16 (the belt top-up, a world-scoped event, `P5-04`, section 5; the net worth
   leaderboard reads stations without settling them, `P7-08`, section 3; the constraint entries of
-  `P4-07`, section 3)
+  `P4-07`, section 3); 2026-12-17 (the stored net worth of each station, ADR-0012, sections 3
+  and 4)
 - **Roadmap decision:** D2 (station locking). It also states the rule from which D15 and D19
   follow. D15 itself is closed by roadmap item `P5-08`, and D19 by `P6-01`.
 - **Supersedes:** none
@@ -233,6 +234,11 @@ its next settle, which the wake bounds to about twelve hours while the worker ru
 the state of that earlier instant, never a quiet change before it happened, so the rule above
 holds for it.
 
+Amended on 2026-12-17, with the revision of ADR-0012 that the owner approved: the board no longer
+reads the stations' rows. Each settle stores the net worth of the state it saves in the station's
+row of `station_net_worth`, and the board ranks those rows. What it shows is still the state of the
+station's last settle, so nothing of the paragraph above changes.
+
 Amended on 2026-12-16, as roadmap item `P4-07` built it: the constraint conditions write journal
 entries, so the rule above makes their instants wake instants without a change of its own. The
 instant a burned resource runs dry writes a supply warning, so the wake is due at it, unless the
@@ -276,6 +282,16 @@ transaction inserts, updates or deletes these rows only while it holds the stati
 foreign-key inserts no longer wait for the station lock, the database does not enforce the insert
 part of this rule. It is a convention that code review and the concurrency tests of `P1-05` must
 keep.
+
+Amended on 2026-12-17 by the revision of ADR-0012: the lock also covers the station's row of
+`station_net_worth`, which the settle writes last in step 5. One transaction writes that row
+without the station lock: the net worth recount of the world bootstrap (ADR-0012, section 6). It
+holds no station lock, takes a key share lock on a batch of station rows, which conflicts with no
+station lock, and locks the batch's rows of `station_net_worth` before it reads the stations, so a
+settle and the recount never overwrite each other's newer value and cannot deadlock. The deletion
+of a player, which deletes both the station and that row by cascade, takes the station row
+`FOR UPDATE` right after its station lock (`lockStationRowForDeletion`), so it queues behind the
+recount's key share lock before it holds anything the recount waits for.
 
 The `simulation_locks` table, `acquireStationLeaseLock`, `releaseStationLeaseLock`, the
 `requiresStationLock` flag and the `lock_contended` result with its one-second retry are removed

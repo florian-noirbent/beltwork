@@ -9,9 +9,9 @@ export type LeaderboardState =
   | { readonly status: 'ready'; readonly board: NetWorthLeaderboardResponse }
 
 /**
- * Loads the net worth leaderboard when the page mounts, and again on `reload`. The server keeps a
- * board for `LEADERBOARD_CACHE_SECONDS`, so the hook does not poll. A response that arrives after
- * a newer request started, or after the page unmounted, is dropped.
+ * Loads the net worth leaderboard when the page mounts, and again on `reload`. The hook does not
+ * poll: a ranking of long-run wealth changes slowly, and the player reloads it when they want.
+ * A response that arrives after a newer request started, or after the page unmounted, is dropped.
  *
  * @returns The state and a function that loads the board again.
  */

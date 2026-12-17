@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { StationState } from '@beltwork/domain'
 import type { LedgerTransaction } from '../application/ports/ledger.js'
+import type { StationNetWorthRow } from '../application/ports/station-net-worths.js'
 import { asteroid, stationBuildings, stationInventory, stations } from '../db/schema.js'
 import type { Database } from '../db/client.js'
 import { mapRules } from '../map/config.js'
@@ -157,6 +159,40 @@ function createFakeLedger() {
   return { ledger, posted, openedFor }
 }
 
+/**
+ * A station repository whose `load` returns the created station as a bare state, and a net worth
+ * store that records what station creation stores.
+ */
+function createFakeNetWorthPorts() {
+  const saved: StationNetWorthRow[] = []
+  const services = createTestServices()
+  const stationRepository = {
+    ...services.stationRepository,
+    load: (_tx: unknown, stationId: string): Promise<StationState> =>
+      Promise.resolve({
+        id: stationId,
+        playerId: 'player-of-' + stationId,
+        position: { x: 0, y: 0 },
+        lastSimulatedAt: TEST_CLOCK_START.getTime(),
+        buildings: [],
+        inventory: new Map(),
+        consumptionRemainders: new Map(),
+        conditions: [],
+        miningOperations: [],
+        tradeTrips: [],
+        walletCredits: 750,
+        transitCredits: 0,
+      }),
+  }
+  const stationNetWorths = {
+    save: (_tx: unknown, rows: readonly StationNetWorthRow[]) => {
+      saved.push(...rows)
+      return Promise.resolve()
+    },
+  }
+  return { ports: { stationRepository, stationNetWorths }, saved }
+}
+
 describe('createStationForPlayer', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -175,9 +211,10 @@ describe('createStationForPlayer', () => {
     })
 
     const { ledger, posted, openedFor } = createFakeLedger()
+    const netWorths = createFakeNetWorthPorts()
     // The repository's config, whose new station has its startup buildings (test/testGameConfig.ts).
     const stationId = await createStationForPlayer(
-      createTestServices({ ...repositoryGameConfig, db, ledger }),
+      createTestServices({ ...repositoryGameConfig, db, ledger, ...netWorths.ports }),
       'player-1',
     )
 
@@ -241,6 +278,21 @@ describe('createStationForPlayer', () => {
         ],
       },
     ])
+    // The station as the repository loads it in the creation's transaction is counted last.
+    expect(netWorths.saved).toEqual([
+      {
+        stationId: 'st-new',
+        playerId: 'player-of-st-new',
+        netWorth: {
+          credits: 750,
+          inventoryCredits: 0,
+          freighterCargoCredits: 0,
+          buildingsCredits: 0,
+          totalCredits: 750,
+        },
+        updatedAt: TEST_CLOCK_START.getTime(),
+      },
+    ])
   })
 
   it('logs a warning when station spawn falls back to the hub distance alone', async () => {
@@ -257,7 +309,10 @@ describe('createStationForPlayer', () => {
 
     const logger = createTestLogger()
     const { ledger } = createFakeLedger()
-    await createStationForPlayer(createTestServices({ db, logger, ledger }), 'player-2')
+    await createStationForPlayer(
+      createTestServices({ db, logger, ledger, ...createFakeNetWorthPorts().ports }),
+      'player-2',
+    )
 
     expect(logger.warn).toHaveBeenCalledWith(
       { playerId: 'player-2', maxAttempts: 5000, x: 42, y: 24 },
@@ -265,7 +320,7 @@ describe('createStationForPlayer', () => {
     )
   })
 
-  it('returns existing station id when insert conflicts and skips startup buildings, inventory and wallet', async () => {
+  it('returns existing station id when insert conflicts and skips startup buildings, inventory, wallet and net worth', async () => {
     const { db, captures } = createFakeDb({
       stationPoints: [],
       asteroidPoints: [],
@@ -279,9 +334,14 @@ describe('createStationForPlayer', () => {
     })
 
     const { ledger, posted, openedFor } = createFakeLedger()
-    const stationId = await createStationForPlayer(createTestServices({ db, ledger }), 'player-3')
+    const netWorths = createFakeNetWorthPorts()
+    const stationId = await createStationForPlayer(
+      createTestServices({ db, ledger, ...netWorths.ports }),
+      'player-3',
+    )
 
     expect(stationId).toBe('st-existing')
+    expect(netWorths.saved).toEqual([])
     expect(captures.insertedBuildingValues).toBeNull()
     expect(captures.insertedInventoryValues).toBeNull()
     expect(openedFor).toEqual([])

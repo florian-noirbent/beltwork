@@ -16,7 +16,9 @@ This document describes the current PostgreSQL schema implemented in
   `gameconfig/contracts.json`, the contract week of the current time with its contracts, and the
   row of the world-scoped event that opens the next week, creates the row of the world-scoped
   event that deletes old `idempotency_keys`, and creates the row of the world-scoped event that
-  deletes abandoned guests. It only adds what is missing, so it is safe to run
+  deletes abandoned guests. Last, it counts the row of `station_net_worth` of every station again
+  from the station's stored rows at the config's values, creating the rows that are missing
+  (section `station_net_worth`). It only adds what is missing, so it is safe to run
   again; each run replaces the asteroids depleted since the last top-up. It never changes a hub
   stock: when the configured
   parameters of a hub commodity changed, it stores the new ones and writes a `retune` row to
@@ -69,6 +71,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0024_delivery_line_contract_week.sql`  | Adds `trade_trip_lines.contract_week_id` with the check `trade_trip_lines_contract_week_chk` and the unique indexes `trade_trips_id_contract_week_unique_idx` and `contracts_id_contract_week_unique_idx`, and replaces the foreign key of `trade_trip_lines.contract_id` with the composite foreign keys `trade_trip_lines_trip_week_fk` and `trade_trip_lines_contract_week_fk`, so that a delivery line's contract belongs to its trip's contract week (roadmap item `P6-18`). An existing delivery line takes the week of its trip. No wipe is needed.                              |
 | `0025_station_conditions.sql`           | Creates `station_condition_kind` and `station_conditions` (section `station_conditions`; roadmap item `P4-07`), and opens a record for every factory job already `blocked`, dated at the earlier of its `updated_at` and the station's `last_simulated_at`, so the job is not warned about twice. A station already throttled, over capacity or dry writes its warning at the next instant that its settle runs. No wipe is needed.                                                                                                                                                     |
 | `0026_away_summary.sql`                 | Adds `players.away_since`, the start of the absence whose "While you were away" summary waits (roadmap item `P8-02`). Existing players start with none: their next return after an absence sets it. No wipe is needed.                                                                                                                                                                                                                                                                                                                                                                  |
+| `0027_station_net_worth.sql`            | Creates `station_net_worth`, the stored net worth of each station that the net worth leaderboard ranks ([ADR-0012](adr/0012-net-worth-leaderboard.md), sections 4 to 6; section `station_net_worth`), with the board index `station_net_worth_board_idx`. It creates no row: the value needs the config, so the world bootstrap that runs after the migrations on every release counts a row for every existing station. The previous release does not read the table. No wipe is needed.                                                                                               |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -131,13 +134,15 @@ clause.
   waits for the station lock. `FOR UPDATE` would make it wait.
 - **What it covers.** The station lock covers the rows the station owns: `station_buildings`,
   `station_inventory`, its `factory_jobs`, its `mining_operations`, its `domain_events`, its
-  `player_journal_entries`, its `trade_trips` and their `trade_trip_lines`, its player's `wallet`
-  and `transit` rows of `accounts`, and its player's `idempotency_keys`. Commands
+  `player_journal_entries`, its `trade_trips` and their `trade_trip_lines`, its row of
+  `station_net_worth`, its player's `wallet` and `transit` rows of `accounts`, and its player's
+  `idempotency_keys`. Commands
   and event handlers change these rows only while they hold the station lock. The exceptions are
   the creation of a station, which inserts its starting rows and opens its player's accounts
   without the lock, the deletion of a player, which removes everything by cascade, and the cleanup
   of old idempotency keys, a world-scoped event that deletes keys no command writes any more
-  (section `idempotency_keys`). The database does not enforce the rule for inserts; the code and
+  (section `idempotency_keys`), and the net worth recount of the world bootstrap (below). The
+  database does not enforce the rule for inserts; the code and
   the concurrency tests do.
 - **Lock order.** A transaction takes its locks in this order and never goes back up the list:
   the station row (at most one), that station's `domain_events` rows (`claimDomainEventRow`),
@@ -191,6 +196,20 @@ clause.
   its hub lock, so locking them never waits.
   Creating a player locks the treasury to pay the starting grant, so concurrent sign-ups queue on
   that row.
+- **Stored net worth.** The settle writes the station's row of `station_net_worth` last, under the
+  station lock, and takes no explicit lock after it: what a command writes afterwards is covered by
+  the locks its transaction already holds. The net worth recount of the world bootstrap writes
+  the rows without the station lock ([ADR-0012](adr/0012-net-worth-leaderboard.md), section 6). It
+  holds no other lock: per batch it selects the stations `FOR KEY SHARE` (`keyShareStationBatch`),
+  which conflicts with no station lock and keeps them from being deleted while it inserts their
+  missing rows, then locks the batch's rows of `station_net_worth` `FOR NO KEY UPDATE` in ascending
+  station id (`lockStationNetWorthRows`), and only then reads the stations' rows, in a
+  `READ COMMITTED` transaction. A settle that wrote a row first is waited for and its commit read;
+  a settle that comes later waits and writes its own value over the recount's. The deletion of a
+  player conflicts with both locks of the recount, in an order that depends on the names of the
+  cascade triggers, so `deletePlayerUnderStationLock` selects the station row `FOR UPDATE`
+  (`lockStationRowForDeletion`) right after the station lock: it waits for a batch before it
+  deletes anything, and a later batch waits for it and skips the station.
 - **Asteroids.** Only the two mining commands lock an asteroid, after their station lock
   ([ADR-0010](adr/0010-mining-reservation.md)): the launch, before it reserves units on it, and the
   recall, before it gives back the units its rig did not mine. Two stations that launch at one
@@ -697,6 +716,51 @@ Key constraints:
 | `opened_at`      | `timestamptz`                    | Instant the condition began, when its warning was written.                                                  |
 | `cleared_at`     | `timestamptz \| null`            | Instant the condition last cleared; `null` while it holds. The record closes at this instant plus the hold. |
 | `occurrences`    | `integer`                        | Times the condition began since the record opened: 1, plus one for each return within the hold.             |
+
+### `station_net_worth`
+
+Purpose: the net worth of each station and its four parts, in whole credits, which the net worth
+leaderboard ranks ([ADR-0012](adr/0012-net-worth-leaderboard.md); `GET /v1/leaderboard`). It is a
+projection of the station's other rows: `netWorthCalculator` of `@beltwork/domain` counts the
+wallet and transit balances, the inventory, the goods bought at a hub on a trip that is not
+completed and the paid building levels, at the `base_value_credits` of the config.
+
+- The settle writes the row last in its transaction, from the state it saved, under the station
+  lock: every read that settles, every command and every wake updates it. The creation of a station
+  writes its first row in the same transaction.
+- The world bootstrap counts every row again from the stored rows of its station, in batches of 500
+  stations, and inserts the missing rows (section "Row locks", "Stored net worth"). A change of
+  `base_value_credits` or of a building cost therefore reaches every row at the bootstrap of the
+  release that brings it, and a station that the previous release created or changed during a
+  rollout gets its row there.
+- `GET /v1/leaderboard` reads the top through `station_net_worth_board_idx`, the caller's row
+  through `station_net_worth_player_id_unique_idx` with its rank (one more than the count of rows
+  with a larger `net_worth`), and the count of rows, without a lock.
+- The row is deleted with its station or its player.
+
+Key constraints:
+
+- Primary key: `station_id`
+- Foreign keys: `station_id -> stations.id`, `player_id -> players.id`
+- `station_net_worth_player_id_unique_idx`: unique `player_id`, one row per player as one station
+  per player
+- `station_net_worth_board_idx`: `(net_worth DESC NULLS FIRST, player_id)`, the order of the board
+  (ADR-0012, section 3). `NULLS FIRST` is what `ORDER BY net_worth DESC` means, so the planner reads
+  the top from the index.
+- `station_net_worth_parts_chk`: every part lies between 0 and `Number.MAX_SAFE_INTEGER`, and
+  `net_worth` is the sum of the four parts, saturated at `Number.MAX_SAFE_INTEGER` as the calculator
+  saturates
+
+| Column                    | Type          | Description                                                                                                                             |
+| ------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `station_id`              | `uuid`        | The station.                                                                                                                            |
+| `player_id`               | `uuid`        | The station's player, as in `stations.player_id`.                                                                                       |
+| `net_worth`               | `bigint`      | The sum of the four parts.                                                                                                              |
+| `credits`                 | `bigint`      | The wallet and transit balances.                                                                                                        |
+| `inventory_credits`       | `bigint`      | The inventory at the base values.                                                                                                       |
+| `freighter_cargo_credits` | `bigint`      | The goods bought at a hub that are on a freighter, at the base values.                                                                  |
+| `buildings_credits`       | `bigint`      | Every paid level of every building, at the base values of its construction cost.                                                        |
+| `updated_at`              | `timestamptz` | The instant of the station state the row counts: the settle instant, which equals `stations.last_simulated_at` when the row is written. |
 
 ### `domain_events`
 

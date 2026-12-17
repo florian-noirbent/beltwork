@@ -10,6 +10,10 @@ import {
 } from '@beltwork/domain'
 import type { GameCatalog } from '@beltwork/game-config'
 import { startStopwatch } from '../clock.js'
+import {
+  recordStationNetWorth,
+  type RecordStationNetWorthDeps,
+} from './leaderboard/station-net-worth.js'
 import type { StationJournal } from './ports/station-journal.js'
 import type { StationRepository } from './ports/station-repository.js'
 import type { StationTransactions } from './ports/station-transactions.js'
@@ -67,8 +71,12 @@ export type SettleObservation = {
   readonly seconds: number
 }
 
-/** The ports and settings the settle sequence runs on. `TTx` is the adapters' transaction. */
-export type SettleStationDeps<TTx> = {
+/**
+ * The ports and settings the settle sequence runs on. `TTx` is the adapters' transaction. The
+ * net worth store and valuation (`netWorths`, `netWorthValuation`) count the stored net worth of
+ * the station at the end of step 5 (ADR-0012, section 4).
+ */
+export type SettleStationDeps<TTx> = RecordStationNetWorthDeps<TTx> & {
   readonly transactions: StationTransactions<TTx>
   readonly stations: StationRepository<TTx>
   readonly journal: StationJournal<TTx>
@@ -156,14 +164,20 @@ class CommandRejection extends Error {
  *    starts;
  * 5. saves the difference with `stations.save` between the state as loaded and the new one, so
  *    the rows of a removed job are deleted, appends the journal entries of steps 3 and 4, and keeps
- *    the station's one wake row due at `nextWakeAt` of the new state, or deletes it.
+ *    the station's one wake row due at `nextWakeAt` of the new state, or deletes it, and last
+ *    stores the station's net worth counted from the new state (`recordStationNetWorth`, ADR-0012,
+ *    section 4), so every settle and every command keeps the leaderboard's row of the station
+ *    current. The one other writer of that row, the recount of the world bootstrap, holds it at
+ *    most for one batch of its own (ADR-0012, section 6).
  *
  * Between the load and the save, nothing writes: only pure code and the reads of a command
  * preparation run, which is what the repository's `save` relies on. The caller may write rows
  * outside the aggregate after this function returns, in the same transaction; a mining command
  * writes its asteroid, for example. Such a write must not change anything `nextWakeAt` reads,
  * since the wake row would then be due at the wrong instant: since roadmap item `P5-09` the
- * mining operations are part of the aggregate, so no caller writes them directly.
+ * mining operations are part of the aggregate, so no caller writes them directly. Nor may it change
+ * what the station holds, which the stored net worth would then miss: every holding is a row of
+ * the aggregate, so no caller writes one directly.
  *
  * A command that throws rejects the settle: nothing is written here, and the error is thrown
  * again so that the caller's transaction rolls back. Every call is recorded with
@@ -235,6 +249,7 @@ async function runSettleSteps<TTx>(
     journal.map((entry) => toStationJournalRecord(entry, deps.catalog)),
   )
   await deps.wakeSchedule.schedule(tx, next.id, wakeAt)
+  await recordStationNetWorth(deps, tx, next)
 
   return {
     state: next,

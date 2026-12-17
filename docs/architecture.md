@@ -662,12 +662,13 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   `new-station.json` stands in one of the `STATION_SLOT_COUNT` slots of the HTTP contract, and
   `miningDockRigConfig` (`mining-config.service.ts`) gives the `mining_docks` rig, its rig slot
   scaling and its mining rate scaling. Last, `stationRulesFromCatalog` of `@beltwork/domain` builds the
-  `StationRules` that the station simulation reads (section 4.12).
+  `StationRules` that the station simulation reads (section 4.12), and `netWorthValuationFromCatalog`
+  the base values and building cost curves that the stored net worth is counted at (section 4.19).
 - Failure: any issue stops the process before it listens. Every issue is printed to standard
   error as `file at path: message`, and the process exits with code 1.
 - Injection: the result, `ApiGameConfig`, is passed to `buildServerWithServices` and reaches
-  services and domain event handlers as `AppServices.catalog`, `AppServices.miningDockRig` and
-  `AppServices.stationRules`. No
+  services and domain event handlers as `AppServices.catalog`, `AppServices.miningDockRig`,
+  `AppServices.stationRules` and `AppServices.netWorthValuation`. No
   module reads config files or recomputes these settings on its own, and nothing is cached at
   module level. Small pure projections, such as `mapRules` (`map/config.ts`), turn catalog data
   into the shapes services use.
@@ -723,8 +724,6 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   greater than `LAST_SEEN_THROTTLE_SECONDS` in every environment) is the gap after the last
   connection from which a request counts as a return for the "While you were away" summary
   (section 4.1).
-  `LEADERBOARD_CACHE_SECONDS` (a whole number of seconds, default 60) is how long one API process
-  serves the same net worth leaderboard (section 4.19).
   `METRICS_TOKEN` is the bearer token of `GET /metrics`, and `WORKER_METRICS_PORT` (1 to 65535,
   unset by default) turns on the worker's metrics server (section 4.14).
   `STREAM_MAX_PER_PLAYER` (default 4), `STREAM_MAX_TOTAL` (default 1000), `STREAM_HEARTBEAT_MS`
@@ -789,9 +788,9 @@ A migrated database is empty: it becomes playable after the world bootstrap.
 migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) still generates
   migrations.
 - World bootstrap: `bootstrapWorld` (`services/world-bootstrap.service.ts`) runs each step that
-  makes the world playable. Each step creates only what is missing and never changes player data,
-  so running it twice leaves the same world as running it once (`world-bootstrap.service.test.ts`).
-  It has seven steps. The first, `topUpAsteroidBelt` (`services/asteroid-belt.service.ts`), tops the
+  makes the world playable. Each step creates only what is missing and never changes player data
+  (the stored net worth of the eighth step is derived from it), so running it twice leaves the same world as running it once (`world-bootstrap.service.test.ts`).
+  It has eight steps. The first, `topUpAsteroidBelt` (`services/asteroid-belt.service.ts`), tops the
   non-depleted asteroids up to `target_non_depleted_asteroids` of `gameconfig/map.json` at the
   clock time (see "Belt replenishment" below). The second, `ensureAsteroidBeltTopUpScheduled`
   (same file), inserts the repeating row of the world-scoped event `world.asteroid_belt.top_up.v1`
@@ -813,7 +812,11 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
   deletes old idempotency keys (section 4.17) when it is missing; its fixed `idempotency_key` keeps
   the world at one. The seventh, `ensureGuestCleanupScheduled`
   (`services/guest-cleanup.service.ts`), does the same for the event that deletes abandoned
-  guests (below). The bootstrap takes the database, the catalog and the clock, which seeds and
+  guests (below). The eighth, `recountStationNetWorths`
+  (`application/leaderboard/station-net-worth.ts`), counts the stored net worth of every station
+  again from its stored rows at the catalog's values, in batches, settling none, and creates the
+  rows that are missing (section 4.19). It is the one step that writes a table of the players'
+  stations, and that table is derived from their other rows. The bootstrap takes the database, the catalog and the clock, which seeds and
   dates the new asteroids, dates the `retune` rows and names the current contract week
   (`Pick<AppServices, 'db' | 'catalog' | 'clock'>`); the commands pass the system clock.
 - Guest cleanup (roadmap item `P8-06`): the world-scoped event `world.guests.cleanup.v1`
@@ -822,8 +825,9 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
   (`abandonedGuestCondition`: no email, no password, no linked identity, no live session, created
   at least a day before the event's `due_at`) and moves its row one hour later. Its own
   transaction locks no station; each deletion runs in a transaction of its own that takes the
-  guest's station lock first and checks the condition again (`deletePlayerUnderStationLock`,
-  `services/session.service.ts`), like the deletion at logout.
+  guest's station lock first, then the station row for deletion (section 4.19), and checks the
+  condition again (`deletePlayerUnderStationLock`, `services/session.service.ts`), like the
+  deletion at logout.
 - Belt replenishment (roadmap item `P5-04`): a top-up, `topUpAsteroidBeltInTransaction`
   (`services/asteroid-belt.service.ts`), takes the `asteroidBeltTopUp` advisory lock, so two
   top-ups never overlap and cannot overfill the belt, reads the stations and the asteroids without
@@ -1296,7 +1300,7 @@ the market and contract rules; the table below lists every module.
 | `src/contract/controller.ts`         | The weekly controller (ADR-0011, section 5): `contractPriceRange`, `activePlayerDays`, `contractBudget`, `nextReward`, `contractDemand` and `sizeContract`, which runs the four for a new contract.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `src/contract/delivery.ts`           | `quoteDeliveryTrip`: the rewards, the new progress and the trip times of a delivery trip, or a typed refusal; and `deliveryAllowed`, the Trade Dock gate.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `src/contract/leaderboard.ts`        | `rankContributions`: the participation leaderboard of a contract, a total order.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `src/net-worth/net-worth.ts`         | `netWorthCalculator`, the net worth of a player at the base values of the config (credits, inventory, goods on freighters and the construction cost of every paid building level), with `paidBuildingLevel`; and `rankNetWorths`, the order of the net worth leaderboard, with shared ranks ([ADR-0012](adr/0012-net-worth-leaderboard.md)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `src/net-worth/net-worth.ts`         | `netWorthCalculator`, the net worth of a player at the base values of the config (credits, inventory, goods on freighters and the construction cost of every paid building level), with `paidBuildingLevel`; `stationNetWorthHoldings`, what a station aggregate holds in the form the calculator counts, which the settle stores; and `rankNetWorths`, the order of the net worth leaderboard, with shared ranks ([ADR-0012](adr/0012-net-worth-leaderboard.md)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `src/ledger/accounts.ts`             | The account kinds of the ledger ([ADR-0008](adr/0008-currency-and-ledger.md), section 2): `ACCOUNT_KINDS`, the player kinds (`wallet`, `transit`) and the system kinds (`hub`, `contract`, `treasury`), and `LedgerAccount`, what a movement check needs to know of an account.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `src/ledger/entry-kinds.ts`          | `LEDGER_ENTRY_KINDS` and `LEDGER_ENTRY_KIND_RULES`: the tag of every entry kind (`faucet`, `sink` or `transfer`) and the account kinds its movements may leave and reach (ADR-0008, section 4), with `ledgerEntryTag`, `isAllowedMovement` and `moneySupplyChange`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `src/ledger/transaction.ts`          | `ledgerPostings`: checks the movements of one ledger transaction and turns each into a negative and a positive posting of its kind, so the postings sum to zero; and `accountBalanceChanges`, the net change of each account, in ascending account id.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -2277,31 +2281,62 @@ independence from the caller and the time, and the concurrency on Postgres;
 
 ### 4.19 Net Worth Leaderboard
 
-Roadmap item `P7-08`, as decided in [ADR-0012](adr/0012-net-worth-leaderboard.md). One board ranks
-every player who has a station by net worth, counted at the `base_value_credits` of the config and
-never at a hub price. It is not the participation leaderboard of a contract (ADR-0011, section 9).
+Roadmap item `P7-08`, as decided in [ADR-0012](adr/0012-net-worth-leaderboard.md) and revised with
+the owner on 2026-12-17. One board ranks every player who has a station by net worth, counted at
+the `base_value_credits` of the config and never at a hub price. It is not the participation
+leaderboard of a contract (ADR-0011, section 9). The net worth of each station is stored in
+`station_net_worth`, written by the settle, and the board ranks those rows.
 
-| Layer       | Where                                                                                           | What                                                                                                                                                                                                                                  |
-| ----------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Domain      | `packages/domain/src/net-worth`                                                                 | `netWorthCalculator` and `rankNetWorths` (section 4.12).                                                                                                                                                                              |
-| Port        | `application/ports/net-worth-holdings.ts`                                                       | `NetWorthHoldingsReader` (`readAll`): what every player with a station holds, as stored, read from one snapshot.                                                                                                                      |
-| Application | `application/leaderboard/net-worth-leaderboard.ts`, `application/leaderboard/expiring-value.ts` | `netWorthValuationFromCatalog`, `computeNetWorthBoard` (read, count, rank), `toNetWorthLeaderboardResponse` (the top and the caller's row), and `createExpiringValue`, a value kept for a fixed time with at most one load at a time. |
-| Adapter     | `infra/net-worth-holdings.ts`                                                                   | `DrizzleNetWorthHoldings`: four statements (players with their station and accounts, inventory, purchase lines of trips that are not completed, buildings) in one read-only `REPEATABLE READ` transaction.                            |
-| Services    | `services/leaderboard.service.ts`                                                               | `createNetWorthLeaderboard`: the valuation, computed once, the adapter and the cache of the whole board for `LEADERBOARD_CACHE_SECONDS`, by the injected clock.                                                                       |
-| HTTP        | `routes/leaderboard.routes.ts`                                                                  | `GET /v1/leaderboard` (`docs/route.md`, section 1.11). The route module builds one leaderboard per server, so each API process keeps its own cache.                                                                                   |
+| Layer       | Where                                                                                              | What                                                                                                                                                                                                                                                                                                                                     |
+| ----------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Domain      | `packages/domain/src/net-worth`                                                                    | `netWorthCalculator`, `stationNetWorthHoldings` (the holdings of a station aggregate) and `rankNetWorths` (section 4.12).                                                                                                                                                                                                                |
+| Ports       | `application/ports/station-net-worths.ts`                                                          | `StationNetWorths` (`save`: upsert rows), `StationNetWorthRecount` (`run`, `lockNextBatch`, `readHoldings`: the recount of the world bootstrap) and `NetWorthBoardReader` (`read`: the top, the caller's row and rank, the player count).                                                                                                |
+| Application | `application/leaderboard/station-net-worth.ts`, `application/leaderboard/net-worth-leaderboard.ts` | `netWorthValuationFromCatalog`, `recordStationNetWorth` (count a saved state and store it, called by the settle and by the creation of a station), `recountStationNetWorths` (the bootstrap step); `readNetWorthLeaderboard` and `toNetWorthLeaderboardResponse` (rank the top with `rankNetWorths`, build the response).                |
+| Adapters    | `infra/station-net-worths.ts`, `infra/station-net-worth-recount.ts`, `infra/net-worth-board.ts`    | `DrizzleStationNetWorths` (one `INSERT ... ON CONFLICT DO UPDATE`); `DrizzleStationNetWorthRecount` (a `READ COMMITTED` transaction per batch, the batch locks of `db/row-locks.ts`, and four statements that read the holdings of the batch); `DrizzleNetWorthBoard` (three statements in one read-only `REPEATABLE READ` transaction). |
+| Services    | `services/leaderboard.service.ts`, `services/world-bootstrap.service.ts`                           | `createNetWorthLeaderboard`: the board reader and the clock of `computed_at`, with no cache. `bootstrapWorld` runs the recount as its eighth step with the catalog's valuation.                                                                                                                                                          |
+| HTTP        | `routes/leaderboard.routes.ts`                                                                     | `GET /v1/leaderboard` (`docs/route.md`, section 1.11).                                                                                                                                                                                                                                                                                   |
 
-**No settle.** The board reads every station as its last settle stored it, takes no lock and
-writes nothing. A station's factory output and burned resources since that settle (the quiet
-changes of ADR-0003, section 3) reach the board at its next settle, which the wake bounds to about
-twelve hours while the worker runs. Credits in transit and goods on a freighter are counted at
-commit, so an arrival or a return that no settle has applied yet changes nothing.
+**Writes.** The settle writes the station's row last in step 5, from the state it saved (section
+6), so every read that settles, every command and every wake keeps it current under the station
+lock. The creation of a station writes its first row (`createStationForPlayer`). No command writes
+the holdings of another player's station: trades and deliveries move credits between the station's
+own accounts and system accounts. A deleted player loses the row with the station.
+
+**Read.** The board takes no lock, settles nothing and keeps no cache: each request reads the top
+`NET_WORTH_LEADERBOARD_TOP_SIZE` rows through `station_net_worth_board_idx` (`net_worth DESC,
+player_id`), the caller's row with its rank (one more than the count of larger net worths) and the
+number of rows, from one snapshot. A station's factory output and burned resources since its last
+settle (the quiet changes of ADR-0003, section 3) reach the board at its next settle, which the
+wake bounds to about twelve hours while the worker runs. Credits in transit and goods on a
+freighter are counted at commit, so an arrival or a return that no settle has applied yet changes
+nothing.
+
+**Recount.** The world bootstrap counts every row again at the config of the release, in batches of
+500 stations in ascending id, and creates the missing rows (ADR-0012, section 6). It takes no
+station lock: in each batch it takes a key share lock on the stations (`keyShareStationBatch`),
+inserts the missing rows, locks the batch's rows of `station_net_worth` (`lockStationNetWorthRows`)
+and only then reads the holdings, so a settle that wrote a row first is waited for and read, and a
+settle that comes later writes its own value after the batch. The deletion of a player would
+conflict with both locks in an order that depends on the database, so it takes the station row
+`FOR UPDATE` right after its station lock (`lockStationRowForDeletion`) and queues behind a batch
+before it deletes anything.
 
 **Tests.** `packages/domain/src/net-worth/net-worth.test.ts` checks the parts, the paid level, the
-saturation and the order, with property tests for the sum and for an order that does not depend on
-the input; `application/leaderboard/*.test.ts` the cache, the valuation and the response;
-`routes/leaderboard.routes.test.ts` a fixed data set on Postgres (accounts, inventory, trips in
-every phase, buildings, a tie and a player without accounts), the cache time and that the read
-settles no station.
+saturation, the holdings of an aggregate and the order, with property tests for the sum and for an
+order that does not depend on the input; `application/leaderboard/*.test.ts` the valuation, the
+record, the batches of the recount and the response; `application/settle-station.test.ts` that the
+settle writes the row last; `services/station-net-worth.test.ts` on Postgres that the creation of a
+station, a read, a wake and every command that changes holdings (build, upgrade, cancel,
+production start and stop, mining launch, recall and return, trade commit and freighter return,
+delivery) write the row; `services/net-worth-recount.test.ts` the recount over a fixed data set
+(accounts, inventory, trips in every phase, buildings, a player without accounts), a stale row,
+another valuation, a settle that holds a row while the recount runs, a settle that comes after
+the recount locked the row, and the deletion of a player beside a batch;
+`routes/leaderboard.routes.test.ts` the ranks from the table (shared ranks, ties by player id, the
+caller below the top), that a change shows at once and that the read settles no station. The
+invariant `netWorthViolations` (`test/invariants.ts`) checks that every station's row equals a
+fresh count of its stored rows, in those tests and after the random run of the concurrency suite
+(`routes/trade.concurrency.test.ts`).
 
 ### 4.20 Guided First Session
 
@@ -2476,6 +2511,8 @@ sequenceDiagram
     S->>DB: save changed rows, last_simulated_at = settleAt,<br/>post transit releases dated at their arrival
     S->>DB: insert journal entries (occurred at their own instants)
     S->>DB: upsert the station.wake.v1 row due at the wake instant, or delete it
+    S->>D: stationNetWorthHoldings(state), netWorthCalculator
+    S->>DB: upsert the station's station_net_worth row
     S->>DB: COMMIT
     Note over S,DB: The station lock is released by the commit
     S-->>C: settled state
@@ -2484,7 +2521,15 @@ sequenceDiagram
 Rules that go with the sequence:
 
 - **Station rules.** `rules` is the `StationRules` that `loadApiGameConfig` builds once at boot
-  (`AppServices.stationRules`, section 4.6); the settle reads no config file.
+  (`AppServices.stationRules`, section 4.6); the settle reads no config file. The base values and
+  cost curves that the net worth is counted at come from the same load
+  (`AppServices.netWorthValuation`).
+- **The net worth comes last.** The last write of step 5 is the station's row of
+  `station_net_worth`, counted from the state just saved (`recordStationNetWorth`, ADR-0012,
+  section 4), so every settle and every command keeps the leaderboard's row of the station current.
+  It reads no row. The settle takes no explicit lock after it, and a command then writes only rows
+  that the locks it already holds cover, which the net worth recount of the world bootstrap relies
+  on (section 4.19).
 - **Jobs the config no longer runs.** A factory job whose blueprint was removed from the config,
   or now runs in another building type, is removed before the simulation (ADR-0006, Known gaps).
   The save compares the new state with the state as loaded, so it deletes the job's row. The
@@ -2540,7 +2585,7 @@ Rules that go with the sequence:
 runs the five steps in a caller's transaction, and `settleStationOfPlayer(deps, request, andThen)`
 opens the transaction through the `StationTransactions` port, finds the player's station, settles
 it and runs `andThen` in the same transaction before it commits. The use case is application code:
-it reaches the database only through four ports (`application/ports/`), whose Drizzle adapters are
+it reaches the database only through five ports (`application/ports/`), whose Drizzle adapters are
 in `infra/` and are built once by `createStationPorts` (`app-services.ts`):
 
 | Port                  | Step | Adapter                                                         | What it does                                                                                                                           |
@@ -2549,6 +2594,7 @@ in `infra/` and are built once by `createStationPorts` (`app-services.ts`):
 | `StationRepository`   | 2, 5 | `DrizzleStationRepository` (`infra/station.repository.ts`)      | Loads the aggregate and saves the rows that differ (section 4.13).                                                                     |
 | `StationJournal`      | 5    | `DrizzleStationJournal` (`infra/station-journal.ts`)            | Appends `player_journal_entries` rows, mapped from the simulation's entries by `toStationJournalRecord`.                               |
 | `StationWakeSchedule` | 5    | `DrizzleStationWakeSchedule` (`infra/station-wake-schedule.ts`) | Upserts the station's wake row at `nextWakeAt`, resetting its processing columns, or deletes it (`docs/database.md`, `domain_events`). |
+| `StationNetWorths`    | 5    | `DrizzleStationNetWorths` (`infra/station-net-worths.ts`)       | Upserts the station's row of `station_net_worth` (section 4.19).                                                                       |
 
 A command is a `StationCommand`, a pure function `(settled, at) => state` applied at the settle
 instant, which the settle follows with the start pass. The build, upgrade, cancel and production commands
@@ -2561,7 +2607,8 @@ the command moved on the asteroid. Event handlers settle in the processor's tran
 save only pure code runs, which is what the repository's `save` relies on.
 
 `services/station-settlement.ts` builds the use case's dependencies from `AppServices`
-(`settleStationDeps`): the four ports, the game catalog for the journal text, and the histogram
+(`settleStationDeps`): the five ports, the station rules, the net worth valuation, the game catalog
+for the journal text, and the histogram
 `beltwork_station_settle_duration_seconds` (section 4.14), which records every settle by trigger
 and result. `application/settle-station.test.ts` tests the use case against in-memory ports, and
 `services/settle-station.test.ts` against Postgres through the routes and the processor.

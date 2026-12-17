@@ -1,6 +1,7 @@
 import { gt, and, eq, exists, isNull, ne, not, sql, type SQL } from 'drizzle-orm'
 import { randomBytes } from 'node:crypto'
 import { playerIdentities, sessions, players } from '../db/schema.js'
+import { lockStationRowForDeletion } from '../db/row-locks.js'
 import type { AppServices } from '../types/api.js'
 
 const SESSION_DURATION_MS = 30 * 24 * 60 * 60 * 1000
@@ -191,7 +192,10 @@ export async function revokeSessionAndDeleteEphemeralGuestIfNeeded(
 
 /**
  * Deletes a player in a transaction that holds their station's lock first, if they have a
- * station, so that the cascade to the station's rows follows the lock order of ADR-0003.
+ * station, so that the cascade to the station's rows follows the lock order of ADR-0003. It then
+ * takes the station row for deletion (`lockStationRowForDeletion`) before it deletes anything, so
+ * that it queues behind a net worth recount of the world bootstrap that holds the station, instead
+ * of deadlocking with it in the cascade (ADR-0012, section 6).
  *
  * @param services The station ports.
  * @param playerId Player to delete.
@@ -207,6 +211,7 @@ export async function deletePlayerUnderStationLock(
     const stationId = await services.stationRepository.findStationIdOfPlayer(tx, playerId)
     if (stationId !== null) {
       await services.stationTransactions.lockStation(tx, stationId)
+      await lockStationRowForDeletion(tx, stationId)
     }
     const deleted = await tx
       .delete(players)

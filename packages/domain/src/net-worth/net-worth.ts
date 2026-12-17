@@ -4,6 +4,8 @@ import {
   type ConstructionCurve,
   type ResourceQuantities,
 } from '../construction/level-cost.js'
+import { isDeliveryTrip } from '../hub/trip.js'
+import { stationBuildingStatus, type StationState } from '../station/state.js'
 
 /**
  * The values a net worth is counted at (ADR-0012, section 2): config values only, never a hub
@@ -39,6 +41,45 @@ export interface NetWorthHoldings {
   /** Units by resource id bought at a hub and on a freighter that is not home yet. */
   readonly freighterCargo: ResourceQuantities
   readonly buildings: readonly NetWorthBuilding[]
+}
+
+/**
+ * What a station holds, in the form `netWorthCalculator` counts (ADR-0012, section 2): the
+ * balances, the inventory, the goods bought at a hub on every freighter that is not home yet, and
+ * the buildings with their status. A trip the state still carries in phase `completed` (one that a
+ * settle completed and has not saved yet) has put its goods in the inventory, so its lines are not
+ * counted on a freighter. Sale and delivery lines are not goods on a freighter: they left the
+ * inventory for credits, which the balances hold.
+ *
+ * It reads only the aggregate, so the settle counts a station's net worth from the state it saves,
+ * and gives what a read of the same rows as stored gives.
+ *
+ * @param state A station.
+ * @returns Its holdings.
+ */
+export function stationNetWorthHoldings(state: StationState): NetWorthHoldings {
+  const freighterCargo: Record<string, number> = {}
+  for (const trip of state.tradeTrips) {
+    if (trip.phase === 'completed' || isDeliveryTrip(trip)) {
+      continue
+    }
+    for (const line of trip.lines) {
+      if (line.side === 'purchase') {
+        freighterCargo[line.resourceId] = (freighterCargo[line.resourceId] ?? 0) + line.quantity
+      }
+    }
+  }
+  return {
+    walletCredits: state.walletCredits,
+    transitCredits: state.transitCredits,
+    inventory: Object.fromEntries(state.inventory),
+    freighterCargo,
+    buildings: state.buildings.map((building) => ({
+      buildingType: building.buildingType,
+      level: building.level,
+      status: stationBuildingStatus(building),
+    })),
+  }
 }
 
 /** A net worth and its parts, in whole credits. `totalCredits` is the sum of the four parts. */

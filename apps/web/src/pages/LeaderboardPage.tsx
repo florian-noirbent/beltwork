@@ -102,8 +102,8 @@ function Board({ board }: { board: NetWorthLeaderboardResponse }) {
 /**
  * Route `/leaderboard`: every commander ranked by net worth (ADR-0012), the top of the board and
  * the player's own row, with the parts of the player's net worth. Values are counted at the base
- * value of each resource, never at hub prices, and the board is refreshed by the server at most
- * once per cache period.
+ * value of each resource, never at hub prices. Each load reads the net worth the server stored at
+ * the last settle of every station; the page loads the board when it opens and on "Refresh".
  *
  * @returns The page.
  */

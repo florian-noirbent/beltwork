@@ -582,4 +582,21 @@ describe.runIf(runDbTests)('migrations over existing rows', () => {
       ])
     })
   })
+
+  describe('0027_station_net_worth', () => {
+    it('applies over existing stations and leaves their rows to the world bootstrap, which counts them with the config (roadmap section 3.8)', async () => {
+      await migrateOverSeededRows('0026_away_summary', async () => {
+        await pool.query(`insert into players (id, display_name) values ($1, 'Pilot')`, [PLAYER_ID])
+        await pool.query(`insert into stations (id, player_id, x, y) values ($1, $2, 0, 0)`, [
+          STATION_ID,
+          PLAYER_ID,
+        ])
+      })
+
+      const rows = await pool.query('select count(*)::int as rows from station_net_worth')
+      expect(rows.rows).toEqual([{ rows: 0 }])
+      const stations = await pool.query('select id from stations')
+      expect(stations.rows).toEqual([{ id: STATION_ID }])
+    })
+  })
 })

@@ -8,6 +8,7 @@ import { DrizzleIdempotencyKeys } from './infra/idempotency-keys.js'
 import { PgLiveUpdateListener, pgNotificationConnection } from './infra/live-update-listener.js'
 import { DrizzleLedger } from './infra/ledger.js'
 import { DrizzleStationJournal } from './infra/station-journal.js'
+import { DrizzleStationNetWorths } from './infra/station-net-worths.js'
 import { DrizzleStationTransactions } from './infra/station-transactions.js'
 import { DrizzleStationWakeSchedule } from './infra/station-wake-schedule.js'
 import { DrizzleStationRepository } from './infra/station.repository.js'
@@ -19,16 +20,21 @@ import { createDefaultVerifyGoogleIdToken } from './utils/google.js'
 /**
  * Builds the Drizzle adapters of the station ports that the settle sequence runs on
  * (`application/settle-station.ts`), and the ledger, which the station repository posts the
- * transit releases through.
+ * transit releases through, and the store of the stations' net worth, which the settle writes.
  *
  * @param database Client whose transactions the settle opens.
- * @returns The four station ports and the ledger of `AppServices`.
+ * @returns The four station ports, the ledger and the net worth store of `AppServices`.
  */
 export function createStationPorts(
   database: Database,
 ): Pick<
   AppServices,
-  'stationTransactions' | 'stationRepository' | 'stationJournal' | 'stationWakeSchedule' | 'ledger'
+  | 'stationTransactions'
+  | 'stationRepository'
+  | 'stationJournal'
+  | 'stationWakeSchedule'
+  | 'ledger'
+  | 'stationNetWorths'
 > {
   const ledger = new DrizzleLedger()
   return {
@@ -37,6 +43,7 @@ export function createStationPorts(
     stationJournal: new DrizzleStationJournal(),
     stationWakeSchedule: new DrizzleStationWakeSchedule(),
     ledger,
+    stationNetWorths: new DrizzleStationNetWorths(),
   }
 }
 
@@ -135,6 +142,7 @@ export function createAppServices(options: BuildServerOptions, logger: AppLogger
     stationRules: options.stationRules,
     scannerRules: options.scannerRules,
     tradeDock: options.tradeDock,
+    netWorthValuation: options.netWorthValuation,
     domainEventHandlers: buildGameDomainEventHandlerRegistry(),
   }
 }

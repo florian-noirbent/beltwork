@@ -153,7 +153,8 @@ typed but no code reads it.
   week (`base_value_credits`, the reference value that bounds a template's reward, see
   `contracts.json` below), and the net worth leaderboard (`base_value_credits`, the value of a unit
   in the inventory, on a freighter or in a building's construction cost,
-  [ADR-0012](../docs/adr/0012-net-worth-leaderboard.md)). The rest is descriptive: mass is
+  [ADR-0012](../docs/adr/0012-net-worth-leaderboard.md); the stored net worth of every station is
+  counted again at the new values by the world bootstrap of the release that changes them). The rest is descriptive: mass is
   not a storage constraint. Volume is the only capacity metric
   ([ADR-0007](../docs/adr/0007-station-constraints.md), section 8), so the file has no
   `inventory_model` block any more.

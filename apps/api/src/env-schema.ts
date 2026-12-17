@@ -230,11 +230,6 @@ const envSchema = z
      */
     AWAY_SUMMARY_MIN_ABSENCE_SECONDS: z.coerce.number().int().positive().default(1800),
     /**
-     * How long one API process serves the same net worth leaderboard (`GET /v1/leaderboard`,
-     * ADR-0012, section 5), in seconds, counted from the start of its computation.
-     */
-    LEADERBOARD_CACHE_SECONDS: z.coerce.number().int().positive().default(60),
-    /**
      * Bearer token a scrape of `GET /metrics` (and of the worker's metrics server) must send.
      * Optional outside production, where unset leaves the metrics open; required in production.
      */

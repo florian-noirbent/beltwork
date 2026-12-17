@@ -1,16 +1,26 @@
-import { and, eq } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray } from 'drizzle-orm'
 import type { Tx } from './client.js'
-import { accounts, asteroid, contractWeeks, domainEvents, hubs, stations } from './schema.js'
+import {
+  accounts,
+  asteroid,
+  contractWeeks,
+  domainEvents,
+  hubs,
+  stationNetWorth,
+  stations,
+} from './schema.js'
 
 /**
  * Row locks of the simulation, in one place so the lock mode and the lock order of ADR-0003 are
  * written down once. Every explicit row lock in the API is taken through a function of this
  * module.
  *
- * Every lock here is `SELECT ... FOR NO KEY UPDATE`. It excludes a second holder of the same lock
- * and any `UPDATE` or `DELETE` of the row, but not the `FOR KEY SHARE` lock that PostgreSQL takes
- * on a row when another row that references it is inserted. An insert that references a locked
- * station, operation, asteroid, hub or contract week therefore never waits for the lock.
+ * Every lock of the lock order below is `SELECT ... FOR NO KEY UPDATE`. It excludes a second
+ * holder of the same lock and any `UPDATE` or `DELETE` of the row, but not the `FOR KEY SHARE` lock
+ * that PostgreSQL takes on a row when another row that references it is inserted. An insert that
+ * references a locked station, operation, asteroid, hub or contract week therefore never waits for
+ * the lock. Three functions take another mode, and say why: `claimDomainEventRow` (`FOR UPDATE`),
+ * `lockStationRowForDeletion` (`FOR UPDATE`) and `keyShareStationBatch` (`FOR KEY SHARE`).
  *
  * Lock order (ADR-0003, section 5). A transaction acquires its locks in this order and never goes
  * back up the list:
@@ -27,9 +37,18 @@ import { accounts, asteroid, contractWeeks, domainEvents, hubs, stations } from 
  * 6. ledger account rows (`lockLedgerAccountRows`), in ascending id.
  *
  * The station lock covers every row the station owns: its buildings, inventory, mining
- * operations, events and journal entries, and its player's wallet and transit accounts. A
- * transaction writes those rows only while it holds the station lock, and may write them at any
- * point once it does.
+ * operations, events and journal entries, its stored net worth, and its player's wallet and
+ * transit accounts. A transaction writes those rows only while it holds the station lock, and may
+ * write them at any point once it does.
+ *
+ * One transaction writes a station's stored net worth without the station lock: the recount of
+ * the world bootstrap (ADR-0012, section 6). It holds no other lock, takes a key share lock on a
+ * batch of station rows (`keyShareStationBatch`), which conflicts with no station lock, and then
+ * locks their rows of `station_net_worth` (`lockStationNetWorthRows`). A settle writes that row
+ * last, so it may wait for the recount, which waits for no other lock that a settle holds. The
+ * deletion of a player conflicts with both of the recount's locks, so it takes the station row
+ * `FOR UPDATE` first (`lockStationRowForDeletion`) and queues behind the recount's key share lock
+ * before it holds anything else the recount waits for.
  */
 
 /**
@@ -64,6 +83,33 @@ export async function withStationLock(tx: Tx, stationId: string): Promise<boolea
     .from(stations)
     .where(eq(stations.id, stationId))
     .for('no key update')
+
+  return lockedRows.length > 0
+}
+
+/**
+ * Takes the row of a station that the transaction is about to delete with `SELECT ... FOR UPDATE`,
+ * after its station lock (`withStationLock`). The deletion of a player is the one caller.
+ *
+ * The delete itself would take the same lock, but only when the cascade from `players` reaches
+ * `stations`, and PostgreSQL runs the cascades of the tables that reference `players` in the order
+ * of their trigger names, which depends on the object ids of the database. Where the cascade to
+ * `station_net_worth` runs first, the deletion would hold the station's stored net worth while it
+ * waits for the key share lock of the net worth recount (`keyShareStationBatch`), and the recount
+ * would hold that lock while it waits for the stored net worth: a deadlock. With this lock first,
+ * the deletion waits for the recount while it holds only the station lock, which the recount never
+ * waits for, and a recount that comes later waits for the deletion and then skips the station.
+ *
+ * @param tx Transaction that holds the station lock of `stationId` and deletes the station.
+ * @param stationId Station to delete.
+ * @returns `true` when the station exists and is now locked.
+ */
+export async function lockStationRowForDeletion(tx: Tx, stationId: string): Promise<boolean> {
+  const lockedRows = await tx
+    .select({ id: stations.id })
+    .from(stations)
+    .where(eq(stations.id, stationId))
+    .for('update')
 
   return lockedRows.length > 0
 }
@@ -250,4 +296,71 @@ export async function lockLedgerAccountRows(
     }
   }
   return lockedRows
+}
+
+/** A station of a batch of the net worth recount. */
+export type KeySharedStation = {
+  readonly stationId: string
+  readonly playerId: string
+  readonly lastSimulatedAt: Date
+}
+
+/**
+ * Takes the next batch of stations in ascending id with `SELECT ... FOR KEY SHARE`, so that none
+ * of them is deleted until the transaction ends and a row that references them can be inserted. A
+ * station deleted while the select waited for it is skipped, so a batch may be shorter than
+ * `limit` before the end. The lock does not conflict with the station lock (`FOR NO KEY
+ * UPDATE`): a settle runs beside it. It does conflict with the deletion of a station, which
+ * queues behind it or ahead of it on the station row (`lockStationRowForDeletion`). Used by the
+ * net worth recount of the world bootstrap only, in a transaction that holds no other lock.
+ *
+ * @param tx Transaction of the recount.
+ * @param afterStationId The last station of the previous batch, or `null` for the first.
+ * @param limit Most stations in the batch.
+ * @returns The stations, in ascending id.
+ */
+export async function keyShareStationBatch(
+  tx: Tx,
+  afterStationId: string | null,
+  limit: number,
+): Promise<KeySharedStation[]> {
+  return tx
+    .select({
+      stationId: stations.id,
+      playerId: stations.playerId,
+      lastSimulatedAt: stations.lastSimulatedAt,
+    })
+    .from(stations)
+    .where(afterStationId === null ? undefined : gt(stations.id, afterStationId))
+    .orderBy(asc(stations.id))
+    .limit(limit)
+    .for('key share')
+}
+
+/**
+ * Locks the rows of `station_net_worth` of some stations, `SELECT ... FOR NO KEY UPDATE` in
+ * ascending station id, without their station locks: the net worth recount of the world bootstrap
+ * (ADR-0012, section 6). A settle that wrote one of the rows holds it until it commits, so the
+ * recount reads that station after the settle. A settle that comes later waits to write its row
+ * until the recount commits.
+ *
+ * @param tx Transaction of the recount, holding only the key share locks of
+ *   `keyShareStationBatch`.
+ * @param stationIds The stations.
+ * @returns The stations whose rows are now locked, in ascending id.
+ */
+export async function lockStationNetWorthRows(
+  tx: Tx,
+  stationIds: readonly string[],
+): Promise<string[]> {
+  if (stationIds.length === 0) {
+    return []
+  }
+  const rows = await tx
+    .select({ stationId: stationNetWorth.stationId })
+    .from(stationNetWorth)
+    .where(inArray(stationNetWorth.stationId, [...stationIds]))
+    .orderBy(asc(stationNetWorth.stationId))
+    .for('no key update')
+  return rows.map((row) => row.stationId)
 }

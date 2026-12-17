@@ -1,127 +1,91 @@
 import { NET_WORTH_LEADERBOARD_TOP_SIZE } from '@beltwork/contracts'
-import { constructionCost } from '@beltwork/domain'
 import { describe, expect, it } from 'vitest'
-import { testGameCatalog } from '../../test/testGameConfig.js'
-import type { PlayerHoldings } from '../ports/net-worth-holdings.js'
-import {
-  computeNetWorthBoard,
-  netWorthValuationFromCatalog,
-  toNetWorthLeaderboardResponse,
-} from './net-worth-leaderboard.js'
+import type {
+  NetWorthBoardReader,
+  StoredNetWorthBoard,
+  StoredNetWorthStanding,
+} from '../ports/station-net-worths.js'
+import { readNetWorthLeaderboard, toNetWorthLeaderboardResponse } from './net-worth-leaderboard.js'
 
-const valuation = {
-  resourceValues: new Map([['metals', 100]]),
-  buildingCurves: new Map(),
-}
-
-function holdings(playerId: string, walletCredits: number): PlayerHoldings {
+function standing(playerId: string, credits: number, inventoryCredits = 0): StoredNetWorthStanding {
   return {
     playerId,
     displayName: `Pilot ${playerId}`,
-    walletCredits,
-    transitCredits: 0,
-    inventory: {},
-    freighterCargo: {},
-    buildings: [],
+    credits,
+    inventoryCredits,
+    freighterCargoCredits: 0,
+    buildingsCredits: 0,
+    totalCredits: credits + inventoryCredits,
   }
 }
 
-async function boardOf(players: PlayerHoldings[]) {
-  return computeNetWorthBoard(
-    { holdings: { readAll: () => Promise.resolve(players) }, valuation },
-    0,
-  )
-}
-
-describe('netWorthValuationFromCatalog', () => {
-  it('values every resource at its base value and keeps every building curve', () => {
-    const fromCatalog = netWorthValuationFromCatalog(testGameCatalog)
-    for (const resource of testGameCatalog.config.resources.resources) {
-      expect(fromCatalog.resourceValues.get(resource.id)).toBe(resource.base_value_credits)
-    }
-    for (const building of testGameCatalog.config.buildings.buildings) {
-      const curve = fromCatalog.buildingCurves.get(building.id)
-      expect(curve && constructionCost(curve, 2)).toEqual(constructionCost(building, 2))
-    }
-  })
-})
-
-describe('computeNetWorthBoard', () => {
-  it('counts and ranks every player, at the time it is given', async () => {
-    const board = await computeNetWorthBoard(
-      {
-        holdings: {
-          readAll: () =>
-            Promise.resolve([
-              holdings('b', 10),
-              { ...holdings('a', 0), inventory: { metals: 2 } },
-              holdings('c', 10),
-            ]),
-        },
-        valuation,
+describe('readNetWorthLeaderboard', () => {
+  it('reads the top of the board size and the caller, and dates the board at the read', async () => {
+    const reads: Array<[string, number]> = []
+    const reader: NetWorthBoardReader = {
+      read: (playerId, topSize) => {
+        reads.push([playerId, topSize])
+        return Promise.resolve({ playerCount: 0, top: [], own: null })
       },
-      1_234,
-    )
+    }
 
-    expect(board.computedAt).toBe(1_234)
-    expect(
-      board.entries.map(({ playerId, rank, totalCredits }) => [rank, playerId, totalCredits]),
-    ).toEqual([
-      [1, 'a', 200],
-      [2, 'b', 10],
-      [2, 'c', 10],
-    ])
-    expect(board.entries[0]).toMatchObject({
-      displayName: 'Pilot a',
-      inventoryCredits: 200,
-      credits: 0,
+    const response = await readNetWorthLeaderboard(reader, 'caller', 1_234)
+
+    expect(reads).toEqual([['caller', NET_WORTH_LEADERBOARD_TOP_SIZE]])
+    expect(response).toEqual({
+      computed_at: '1970-01-01T00:00:01.234Z',
+      player_count: 0,
+      entries: [],
+      own: null,
     })
   })
 })
 
 describe('toNetWorthLeaderboardResponse', () => {
-  it('marks the caller in the top and gives their row with its parts', async () => {
-    const board = await boardOf([
-      holdings('a', 30),
-      { ...holdings('b', 5), inventory: { metals: 1 } },
-    ])
+  it('ranks the top with shared ranks and marks the caller, and gives their row with its parts', () => {
+    const board: StoredNetWorthBoard = {
+      playerCount: 4,
+      top: [standing('a', 0, 200), standing('b', 10), standing('c', 10), standing('d', 5)],
+      own: { ...standing('c', 10), rank: 2 },
+    }
 
-    expect(toNetWorthLeaderboardResponse(board, 'b')).toEqual({
+    expect(toNetWorthLeaderboardResponse(board, 'c', 0)).toEqual({
       computed_at: '1970-01-01T00:00:00.000Z',
-      player_count: 2,
+      player_count: 4,
       entries: [
-        { rank: 1, display_name: 'Pilot b', net_worth_credits: 105, is_own: true },
-        { rank: 2, display_name: 'Pilot a', net_worth_credits: 30, is_own: false },
+        { rank: 1, display_name: 'Pilot a', net_worth_credits: 200, is_own: false },
+        { rank: 2, display_name: 'Pilot b', net_worth_credits: 10, is_own: false },
+        { rank: 2, display_name: 'Pilot c', net_worth_credits: 10, is_own: true },
+        { rank: 4, display_name: 'Pilot d', net_worth_credits: 5, is_own: false },
       ],
       own: {
-        rank: 1,
-        display_name: 'Pilot b',
-        net_worth_credits: 105,
-        credits: 5,
-        inventory_credits: 100,
+        rank: 2,
+        display_name: 'Pilot c',
+        net_worth_credits: 10,
+        credits: 10,
+        inventory_credits: 0,
         freighter_cargo_credits: 0,
         buildings_credits: 0,
       },
     })
   })
 
-  it("shows only the top, and the caller's row wherever it stands", async () => {
-    const players = Array.from({ length: NET_WORTH_LEADERBOARD_TOP_SIZE + 5 }, (_, index) =>
-      holdings(`p${String(index).padStart(3, '0')}`, 1_000 - index),
-    )
-    const board = await boardOf(players)
-    const last = players.at(-1)?.playerId ?? ''
+  it("gives the caller's row from the read when they are below the top", () => {
+    const board: StoredNetWorthBoard = {
+      playerCount: 80,
+      top: [standing('a', 30)],
+      own: { ...standing('z', 1, 4), rank: 77 },
+    }
 
-    const response = toNetWorthLeaderboardResponse(board, last)
+    const response = toNetWorthLeaderboardResponse(board, 'z', 0)
 
-    expect(response.player_count).toBe(players.length)
-    expect(response.entries).toHaveLength(NET_WORTH_LEADERBOARD_TOP_SIZE)
+    expect(response.player_count).toBe(80)
     expect(response.entries.some((entry) => entry.is_own)).toBe(false)
-    expect(response.own?.rank).toBe(players.length)
+    expect(response.own).toMatchObject({ rank: 77, net_worth_credits: 5, inventory_credits: 4 })
   })
 
-  it('gives no row of the caller when they are not on the board', async () => {
-    const board = await boardOf([holdings('a', 1)])
-    expect(toNetWorthLeaderboardResponse(board, 'newcomer').own).toBeNull()
+  it('gives no row of the caller when they are not on the board', () => {
+    const board: StoredNetWorthBoard = { playerCount: 1, top: [standing('a', 1)], own: null }
+    expect(toNetWorthLeaderboardResponse(board, 'newcomer', 0).own).toBeNull()
   })
 })

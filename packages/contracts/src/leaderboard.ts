@@ -40,20 +40,21 @@ export const ownNetWorthEntrySchema = z.strictObject({
 export type OwnNetWorthEntry = z.infer<typeof ownNetWorthEntrySchema>
 
 /**
- * `GET /v1/leaderboard` body. The board is computed for every player with a station at
- * `computed_at` and kept for `LEADERBOARD_CACHE_SECONDS`, so every reader in that time gets the
- * same board. Each station is counted as stored at its last settlement (ADR-0012, section 4).
+ * `GET /v1/leaderboard` body, read at `computed_at` from the net worth that the API stores for
+ * every station (ADR-0012, section 4). Each station counts as its last settlement stored it, and
+ * every settle and command of a station updates its row, so the board is never older than the last
+ * settle of each station.
  */
 export const netWorthLeaderboardResponseSchema = z.strictObject({
-  /** When the board was computed. */
+  /** When the board was read. */
   computed_at: isoDateTimeSchema,
   /** Players on the board. */
   player_count: countSchema,
   /** The top of the board, in rank order: at most `NET_WORTH_LEADERBOARD_TOP_SIZE` rows. */
   entries: z.array(netWorthLeaderboardEntrySchema).max(NET_WORTH_LEADERBOARD_TOP_SIZE),
   /**
-   * The caller's row, also when it is not in `entries`, or `null` when the caller was not on the
-   * board when it was computed (a player who joined after `computed_at`).
+   * The caller's row, also when it is not in `entries`, or `null` when the caller is not on the
+   * board: a player without a station, or whose station has no stored net worth yet.
    */
   own: ownNetWorthEntrySchema.nullable(),
 })

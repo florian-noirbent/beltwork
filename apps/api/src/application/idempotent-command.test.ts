@@ -103,6 +103,10 @@ function inMemoryDeps(store: Store): { deps: IdempotentSettleDeps<FakeTx>; calls
     wakeSchedule: {
       schedule: () => Promise.resolve(),
     },
+    netWorths: {
+      save: () => Promise.resolve(),
+    },
+    netWorthValuation: testGameConfig.netWorthValuation,
     idempotencyKeys: {
       find(tx, playerId, key) {
         tx.calls.push('find key')

@@ -8,6 +8,7 @@ import type { FastifyBaseLogger } from 'fastify'
 import type { IdempotencyKeys } from '../application/ports/idempotency-keys.js'
 import type { Ledger, LedgerQueries } from '../application/ports/ledger.js'
 import type { StationJournal } from '../application/ports/station-journal.js'
+import type { StationNetWorths } from '../application/ports/station-net-worths.js'
 import type { StationRepository } from '../application/ports/station-repository.js'
 import type { StationTransactions } from '../application/ports/station-transactions.js'
 import type { StationWakeSchedule } from '../application/ports/station-wake-schedule.js'
@@ -62,7 +63,8 @@ export type AppLogger = Pick<FastifyBaseLogger, 'debug' | 'info' | 'warn' | 'err
  * stateless, so one instance of each serves every request (`createStationPorts`). `ledger` reads
  * and writes the accounts and entries of the double-entry ledger inside a transaction of `db`; it
  * is stateless too, and `createStationPorts` builds it with the station repository, which posts
- * the transit releases of trade trips through it. `idempotencyKeys` stores the responses of the
+ * the transit releases of trade trips through it. `stationNetWorths` stores the net worth of each
+ * station, which the settle writes (ADR-0012). `idempotencyKeys` stores the responses of the
  * idempotent commands (roadmap item `P1-10`), also stateless.
  */
 export type AppServices = ApiGameConfig & {
@@ -81,6 +83,7 @@ export type AppServices = ApiGameConfig & {
   stationJournal: StationJournal<Tx>
   stationWakeSchedule: StationWakeSchedule<Tx>
   ledger: Ledger<Tx> & LedgerQueries<Tx>
+  stationNetWorths: StationNetWorths<Tx>
   idempotencyKeys: IdempotencyKeys<Tx>
   /**
    * The live update streams of this process (`GET /v1/stream`, ADR-0014), built by
