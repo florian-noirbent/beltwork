@@ -400,7 +400,7 @@ export type MapPanelContext = {
   onClose: () => void
   /**
    * The market feed of the map page (`useMarketFeed`): the hubs with their price estimates, the
-   * player's Trade Dock and trips. The hub panel reads it, so the page polls the market once.
+   * player's Trade Dock and trips. The hub panel reads it, so the page loads the market once.
    */
   market: MarketFeed
 }

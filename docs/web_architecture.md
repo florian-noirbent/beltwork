@@ -512,11 +512,12 @@ Files:
   a player without a station has no trip (`404 station_not_found`) and one created before the
   ledger no wallet (`404 wallet_not_found`). `fetchPriceHistory`, `requestQuote` and `commitTrip` call the price
   history, the quote and the commit; `commitTrip` sends the idempotency key of the confirmation.
-- `useMarketFeed.ts`: the hook of the snapshot, through `useLiveFeed` (section 8.3). While the
-  page is visible it polls every `MARKET_FEED_POLL_MS` (10 seconds) when the live update stream is
-  not open, and when it is open it loads after each `hub_prices` or `journal` event
-  (`MARKET_FEED_EVENTS`; every change of a trip writes a journal entry) instead. `refresh()` loads
-  at once and restarts the interval, which the page calls after a commit.
+- `useMarketFeed.ts`: the hook of the snapshot, `usePollingFeed` with a period of `null` (section
+  8.3): it loads once when the page that uses it opens and the browser tab is visible, and neither
+  polls nor follows the live update stream (ADR-0014, section 6). Hub volumes are large, so a price
+  moves slowly, and the review of a trip prices it again on the server. `refresh()` loads at once;
+  the market page calls it when the player presses `New trip` after a sent trip, and the error
+  states call it to retry.
 - `tripEstimate.ts`: the live estimate of the trip builder. `estimateTrip` prices the filled lines
   with `quoteTrip` of `@beltwork/domain` on the stocks and parameters of the last snapshot, the
   same function the quote route calls, so the estimate needs no request per keystroke. It returns
@@ -709,7 +710,8 @@ The browser side of the live update stream (roadmap item `P8-10`,
 - `liveUpdatesTransport.ts`: the URL and the retry delays (`liveUpdatesRetryDelayMs`).
 
 The stream replaces polls, never the data's own routes: every state but `open` keeps the polling
-of decision D12 (`useLiveFeed`, section 8.3). The contracts page does not use it yet and polls.
+of decision D12 (`useLiveFeed`, section 8.3). Today only the journal banners follow it: the market
+feed loads on demand (section 7.6) and the contracts page polls.
 
 ## 8. Hooks Layer (Role of `hooks/`)
 
@@ -796,8 +798,8 @@ Important behavior:
 
 ## 8.3 `usePollingFeed` and `useLiveFeed`
 
-The polling behind the feeds of the market page (`useMarketFeed`, section 7.6) and of the contracts
-(`useContractsFeed`, section 7.9), decision D12: polling behind one hook, so the transport can
+The polling behind the feeds of the market page (`useMarketFeed`, section 7.6, which loads once)
+and of the contracts (`useContractsFeed`, section 7.9), decision D12: polling behind one hook, so the transport can
 change. It takes a stable `load` function and a period. It loads at once and then every period
 while the page is visible, and sends nothing while it is hidden (Page Visibility API); when the
 page becomes visible again it loads at once. A period of `null` loads once, for data that does not
@@ -810,7 +812,8 @@ update stream (section 7.11): while the stream is `open` it passes a period of `
 interval stops, and it calls `refresh()` at each event of `events`. Each change of the stream's
 state restarts the feed, which loads at once: when the stream opens, the load catches a change made
 before the stream listened, and when it closes or breaks, the feed polls again from a fresh load.
-The market feed uses it (section 7.6); the contracts feed still uses `usePollingFeed`.
+No feed uses it today: the market feed loads on demand (section 7.6) and the contracts feed
+polls with `usePollingFeed`.
 
 ## 9. Page Layer (Role of `pages/`)
 
@@ -857,8 +860,7 @@ Core responsibilities:
   for `uiNowMs` (`drawMiningOperationOverlays`)
 - Hubs (roadmap item `P7-09`): each hub of the map snapshot drawn with the icon of its operator.
   The page reads the market feed (`useMarketFeed`, section 7.6), which loads the hubs, the trips
-  and the wallet while the page is visible (at each event of the live update stream, or every 10
-  seconds when it is not open), once for the whole page: the hub
+  and the wallet when the page opens, once for the whole page: the hub
   panel takes its prices from it through the panel context (`MapPanelContext.market`), and the
   freighters are drawn from its trips
 - Freighter overlays: the freighter of each trip drawn like a rig, as a dot on a dashed line from
@@ -959,7 +961,7 @@ Journal history screen responsibilities:
 Market screen responsibilities (`pages/MarketPage.tsx` and `pages/market/`):
 
 - Reads its data from `useMarketFeed` (section 7.6) and shows a loading state, a failure with a
-  retry, a note when a poll failed and the prices shown are the last loaded, and an empty state
+  retry, a note when a reload failed and the prices shown are the last loaded, and an empty state
   when no hub is open
 - `HubList`: the hubs with their operator (`hubOperatorName` of `marketPresentation.ts`, which the
   hub panel of the map uses too), distance from the station and the time of one leg of a trip; the
@@ -1332,7 +1334,7 @@ construction section, which the section above describes.
 ### Trade panels
 
 The Trade Dock panel (`TradeDockPanel`, roadmap item `P7-05`) reads `useMarketFeed` (section 7.6),
-so it polls while it is open and the page is visible. It shows the figures the API gives for the
+so it loads when the panel opens. It shows the figures the API gives for the
 station's Trade Dock (`trade_dock` of `GET /v1/hubs`): the freighters away against
 `max_active_freighters`, the `cargo_units` of one leg and the commission rate on sales; then the
 station's trips with their countdowns, with the `TripList` of the market page (delivery trips to

@@ -137,8 +137,16 @@ is open only while the page is visible, like the polls. A feed polls in every st
 - `useLiveFeed` is `usePollingFeed` with its interval stopped while the stream is open, and a load
   at every event the feed names. When the stream opens, the feed loads once, since a change made
   before the stream listened would otherwise be missed; when it closes or breaks, the feed loads at
-  once and polls again. `useMarketFeed` uses it with `hub_prices` and `journal` (every change of a
-  trip writes a journal row).
+  once and polls again. No feed uses it today (see the next item).
+- The market feed (`useMarketFeed`: the hubs, the trips and the wallet, which the market page, the
+  map and the Trade Dock panel read) follows neither the stream nor a poll. It loads when its page
+  opens, and the market page loads it again when the player presses `New trip` after a sent trip.
+  Hub volumes are meant to be large enough that a price moves slowly, and the review of a trip
+  prices it again on the server and refuses a line worse than its limit, so a table a few minutes
+  old costs no bad trade. A first version loaded the market at every `hub_prices` and `journal`
+  event, and while the stream was closed polled it every 10 seconds; on a busy server that reloaded
+  the page almost without pause, since every trade on any hub and every settle of the player's
+  station announced a change.
 - `JournalNotificationsProvider` loads the new entries at each `journal` event, besides the station
   refreshes it already followed.
 - A broken stream is opened again by the browser after the `retry:` delay (`STREAM_RETRY_MS`, 5
@@ -148,17 +156,18 @@ is open only while the page is visible, like the polls. A feed polls in every st
 
 ## Consequences
 
-- The market page and the trade panels show a price change within about two seconds of its
-  commit instead of up to ten, and stop sending a poll every ten seconds while the stream is open.
-  The journal banners appear when the worker writes the entry, even before the browser's own
-  refresh at the station's next change.
+- The market page and the trade panels show the prices of the moment they opened, or of the last
+  `New trip`, and send no request while the player watches them. A price change made by another
+  player meanwhile shows only at the review of a trip. The `hub_prices` event therefore has no
+  consumer in the web app today; it is kept for a later feed that needs it. The journal banners
+  appear when the worker writes the entry, even before the browser's own refresh at the station's
+  next change.
 - Every API process holds one more database connection while any stream is open, and one open
   HTTP connection per visible tab. The limits of section 5 bound both.
 - The heartbeat reads the session of every open stream every 25 seconds, one indexed read each,
   and writes nothing. An open stream alone does not make its player present. A visible market
-  page used to poll every ten seconds, which kept its player connected; while its stream is open
-  it sends a request only when an event arrives, when the player acts and when it becomes visible
-  again, so a player who watches a quiet market for longer than
+  page used to poll every ten seconds, which kept its player connected; it now sends a request
+  only when it opens and when the player acts, so a player who watches a market for longer than
   `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` without acting is recorded as back from an absence at the
   next request, as on the station page before. The alternative, recording a connection at every
   heartbeat, was rejected: every tab left open and visible would count as an active player every

@@ -59,8 +59,8 @@ export function MapPage() {
     clearSelectedElement,
     refreshMapSnapshot,
   } = useStation()
-  // The hubs' prices for the hub panel and the player's trips for the freighters, polled while the
-  // page is visible (decision D12).
+  // The hubs' prices for the hub panel and the player's trips for the freighters, loaded when the
+  // page opens (ADR-0014).
   const market = useMarketFeed()
   const trips = market.snapshot?.trips ?? NO_TRIPS
 

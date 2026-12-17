@@ -25,10 +25,10 @@ import { ErrorState, LoadingState } from '../components/feedback/StateMessages'
  * URL names one, and no hub is selected; choosing a hub in the list drops both. The hub
  * comes from `?hub=<id>`, so a link can open the builder of one hub; without one, or with an id no
  * hub has, the first hub is shown. With `?sell=<resourceId>` and no hub, the page opens the hub of
- * `hubForSale` and writes it to the URL, so that the hub stays open when a later poll or the
- * player's own sale moves the bids; it waits for the station's inventory, which fills the sale
- * line. The data comes from `useMarketFeed`, which polls while the
- * page is visible.
+ * `hubForSale` and writes it to the URL, so that the hub stays open when a later load of the
+ * market or the player's own sale moves the bids; it waits for the station's inventory, which fills the sale
+ * line. The data comes from `useMarketFeed`, which loads when the page
+ * opens and again when the player starts a new trip.
  */
 export function MarketPage() {
   const feed = useMarketFeed()
@@ -85,8 +85,11 @@ export function MarketPage() {
       hubs[0] ??
       null)
 
+  /**
+   * A commit changes the station and the wallet; the market's own data loads again only when the
+   * player starts a new trip (`feed.refresh`), so the sent trip stays on screen as it was priced.
+   */
   function handleCommitted() {
-    feed.refresh()
     refreshWallet()
     void refreshStationSnapshot()
   }
@@ -123,6 +126,7 @@ export function MarketPage() {
           wallet={wallet}
           saleResourceId={saleResourceId}
           onCommitted={handleCommitted}
+          onNewTrip={feed.refresh}
         />
       )}
     </div>

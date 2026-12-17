@@ -25,6 +25,8 @@ type HubMarketProps = {
   saleResourceId?: string | null
   /** Called once a trip is committed. */
   onCommitted: () => void
+  /** Called when the player starts a new trip after a sent one. */
+  onNewTrip: () => void
 }
 
 /**
@@ -40,6 +42,7 @@ export function HubMarket({
   wallet,
   saleResourceId = null,
   onCommitted,
+  onNewTrip,
 }: HubMarketProps) {
   const catalog = useCatalog()
   const { inventory } = useStation()
@@ -131,6 +134,7 @@ export function HubMarket({
           state={state}
           dispatch={dispatch}
           onCommitted={onCommitted}
+          onNewTrip={onNewTrip}
         />
       </section>
     </div>

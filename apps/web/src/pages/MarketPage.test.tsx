@@ -4,7 +4,6 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { hubStateOf } from '../features/market/tripEstimate'
-import { MARKET_FEED_POLL_MS } from '../features/market/useMarketFeed'
 import { toMarketHub } from '../features/market/marketModels'
 import { StationContext, type StationContextValue } from '../features/station/stationContext'
 import { fixtureId, requestErrorResponse, routeResponse } from '../test/fixtures/apiResponses'
@@ -172,8 +171,7 @@ describe('MarketPage', () => {
     expect(screen.getByRole('spinbutton', { name: 'Quantity of Water Ice' })).toHaveValue(200)
   })
 
-  it('keeps the hub and the sale of the sell shortcut when a later poll moves the highest bid', async () => {
-    vi.useFakeTimers()
+  it('keeps the hub of the sell shortcut when the reload of a new trip moves the highest bid', async () => {
     let relayWaterStock = 500
     const api = stubMarketApi({
       listHubs: () =>
@@ -193,23 +191,17 @@ describe('MarketPage', () => {
         ),
     })
     renderMarket('/market?sell=water')
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0)
-    })
-    expect(screen.getByRole('region', { name: 'Market of Tranquility Relay' })).toBeInTheDocument()
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'Quantity of Water Ice' }), {
-      target: { value: '120' },
-    })
+    expect(await findHubMarket('Tranquility Relay')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Review trip' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm trip' }))
+    await screen.findByRole('region', { name: 'Trip sent' })
 
     // The relay now holds more water than Ares, so Ares bids more.
     relayWaterStock = 1_500
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(MARKET_FEED_POLL_MS)
-    })
+    fireEvent.click(screen.getByRole('button', { name: 'New trip' }))
 
-    expect(api.requestsTo('listHubs').length).toBeGreaterThan(1)
-    expect(screen.getByRole('region', { name: 'Market of Tranquility Relay' })).toBeInTheDocument()
-    expect(screen.getByRole('spinbutton', { name: 'Quantity of Water Ice' })).toHaveValue(120)
+    await vi.waitFor(() => expect(api.requestsTo('listHubs')).toHaveLength(2))
+    expect(await findHubMarket('Tranquility Relay')).toBeInTheDocument()
   })
 
   it('opens the sale at the hub named in the URL, with no line for a commodity the hub does not trade', async () => {
@@ -380,6 +372,12 @@ describe('MarketPage', () => {
     expect(station.refreshStationSnapshot).toHaveBeenCalled()
     // The shell header shows the balances after the commit.
     expect(wallet.refresh).toHaveBeenCalled()
+    // The market keeps the prices it opened with until the player starts a new trip.
+    expect(api.requestsTo('listHubs')).toHaveLength(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'New trip' }))
+    await vi.waitFor(() => expect(api.requestsTo('listHubs')).toHaveLength(2))
+    expect(await screen.findByRole('region', { name: 'Trip builder' })).toBeInTheDocument()
   })
 
   it('shows the new quote on price_moved and asks again, with new limits', async () => {
