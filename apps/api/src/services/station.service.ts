@@ -26,6 +26,7 @@ import {
   toStationSnapshot,
   type BuildableBuildingDefinition,
 } from '../application/station-snapshot.js'
+import { recordStationNetWorth } from '../application/leaderboard/station-net-worth.js'
 import { openPlayerWallet } from '../application/wallet.js'
 import type { Tx } from '../db/client.js'
 import {
@@ -125,7 +126,9 @@ function findBuildableBuilding(
  * settle also schedules the station's wake event (ADR-0003, section 3); creation schedules none.
  * While the station scan guarantee of `map.json` is on, creation asks for a belt top-up at its
  * instant (`requestAsteroidBeltTopUp`, roadmap item `P5-04`), so the worker soon gives the new
- * station its asteroids within the level 1 scan range.
+ * station its asteroids within the level 1 scan range. Last, it stores the new station's net worth
+ * (`recordStationNetWorth`, ADR-0012, section 4), counted from the station as created, so the new
+ * player is on the leaderboard from the start.
  *
  * The station's rows are inserted without the station lock: no other transaction can see the
  * station before this one commits. The grant locks the treasury, so concurrent creations queue on
@@ -229,6 +232,16 @@ export async function createStationForPlayer(
         at: spawnedAt,
       })
     }
+
+    const created = await services.stationRepository.load(tx, insertedStation.id)
+    if (created === null) {
+      throw new Error(`the station ${insertedStation.id} was not created`)
+    }
+    await recordStationNetWorth(
+      { netWorths: services.stationNetWorths, netWorthValuation: services.netWorthValuation },
+      tx,
+      created,
+    )
 
     return insertedStation.id
   })

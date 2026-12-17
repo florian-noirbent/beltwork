@@ -35,6 +35,7 @@ import {
   expectNoViolations,
   hubViolations,
   ledgerViolations,
+  netWorthViolations,
   trackedUnits,
   tripViolations,
   type ExpectedContractTerms,
@@ -173,12 +174,19 @@ const TRADER_INVENTORY: Readonly<Record<string, number>> = {
   station_parts: 600,
 }
 
-/** A guest whose station has a Trade Dock at the delivery gate and {@link TRADER_INVENTORY}. */
 /** A trader of the random run, which sends its requests from an address of its own. */
 type ClientTrader = TestTrader & { readonly remoteAddress: string }
 
-function joinFullTrader(world: World): Promise<TestTrader> {
-  return joinTrader(world.app, { tradeDockLevel: GATE, inventory: TRADER_INVENTORY })
+/**
+ * A guest whose station has a Trade Dock at the delivery gate and {@link TRADER_INVENTORY}. It
+ * reads the station once after `joinTrader`: the fixture writes
+ * the buildings and the goods as rows, and that settle counts them in the stored net worth, which
+ * `netWorthViolations` checks.
+ */
+async function joinFullTrader(world: World): Promise<TestTrader> {
+  const trader = await joinTrader(world.app, { tradeDockLevel: GATE, inventory: TRADER_INVENTORY })
+  await readStations(world, [trader])
+  return trader
 }
 
 /** The terms the controller gives the next contract of a template, from its predecessor as stored. */
@@ -214,6 +222,7 @@ async function expectInvariants(
     ...(await contractViolations(testContractRules, expectedTerms)),
     ...(await tripViolations(FREIGHTER_SPEED)),
     ...(await eventViolations()),
+    ...(await netWorthViolations(testGameConfig.netWorthValuation)),
   ])
   expect(await trackedUnits()).toEqual(unitsBefore)
 }

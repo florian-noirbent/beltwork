@@ -1223,3 +1223,57 @@ export const contractContributions = pgTable(
     check('contract_contributions_units_chk', sql`${table.units} between 1 and ${maxHubStock}`),
   ],
 )
+
+/**
+ * The net worth of every station and its four parts (ADR-0012), in whole credits: the read model of
+ * the net worth leaderboard (`GET /v1/leaderboard`). One row per station, a row of the station that
+ * its lock covers. The settle sequence writes it at the end of step 5 from the state it saves, so
+ * every settle and every command of the station keeps it current, and the creation of a station
+ * writes its first row. The world bootstrap counts every row again from the stored rows of its
+ * station, since a change of `base_value_credits` or of a building cost changes every value, and
+ * creates the rows that are missing. Each part is at most `Number.MAX_SAFE_INTEGER`, where
+ * `netWorthCalculator` saturates.
+ */
+export const stationNetWorth = pgTable(
+  'station_net_worth',
+  {
+    stationId: uuid('station_id')
+      .primaryKey()
+      .references(() => stations.id, { onDelete: 'cascade' }),
+    /** The station's player, as in `stations.player_id`: the board ranks players. */
+    playerId: uuid('player_id')
+      .references(() => players.id, { onDelete: 'cascade' })
+      .notNull(),
+    /** The sum of the four parts, saturating at `Number.MAX_SAFE_INTEGER`. */
+    netWorth: bigint('net_worth', { mode: 'number' }).notNull(),
+    /** The wallet and the transit account. */
+    credits: bigint('credits', { mode: 'number' }).notNull(),
+    /** The inventory at the base values. */
+    inventoryCredits: bigint('inventory_credits', { mode: 'number' }).notNull(),
+    /** The goods bought at a hub that are on a freighter, at the base values. */
+    freighterCargoCredits: bigint('freighter_cargo_credits', { mode: 'number' }).notNull(),
+    /** Every paid level of every building, at the base values of its construction cost. */
+    buildingsCredits: bigint('buildings_credits', { mode: 'number' }).notNull(),
+    /**
+     * The instant of the station state the row counts: the settle instant, which is the station's
+     * `last_simulated_at` when the row is written, or that column as the bootstrap read it.
+     */
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex('station_net_worth_player_id_unique_idx').on(table.playerId),
+    // The board order: the larger net worth first, then the player id (ADR-0012, section 3).
+    // `NULLS FIRST` is what `ORDER BY net_worth DESC` means, so the planner reads the top from
+    // this index; with `NULLS LAST` it would sort the whole table, although no value is null.
+    index('station_net_worth_board_idx').on(table.netWorth.desc().nullsFirst(), table.playerId),
+    check(
+      'station_net_worth_parts_chk',
+      sql`${table.credits} between 0 and ${maxCreditAmount}
+        and ${table.inventoryCredits} between 0 and ${maxCreditAmount}
+        and ${table.freighterCargoCredits} between 0 and ${maxCreditAmount}
+        and ${table.buildingsCredits} between 0 and ${maxCreditAmount}
+        and ${table.netWorth} = least(${table.credits} + ${table.inventoryCredits}
+          + ${table.freighterCargoCredits} + ${table.buildingsCredits}, ${maxCreditAmount})`,
+    ),
+  ],
+)

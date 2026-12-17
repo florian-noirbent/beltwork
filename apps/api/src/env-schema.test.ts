@@ -341,16 +341,6 @@ describe('parseEnv', () => {
     })
   })
 
-  describe('LEADERBOARD_CACHE_SECONDS', () => {
-    it('defaults to one minute and refuses zero and fractions', () => {
-      expect(parseEnv({}).LEADERBOARD_CACHE_SECONDS).toBe(60)
-      expect(parseEnv({ LEADERBOARD_CACHE_SECONDS: '5' }).LEADERBOARD_CACHE_SECONDS).toBe(5)
-      for (const value of ['0', '1.5']) {
-        expect(refusal({ LEADERBOARD_CACHE_SECONDS: value })).toMatch(/LEADERBOARD_CACHE_SECONDS/)
-      }
-    })
-  })
-
   describe('IDEMPOTENCY_KEY_RETENTION_HOURS', () => {
     it('defaults to 24 hours and refuses zero and fractions', () => {
       expect(parseEnv({}).IDEMPOTENCY_KEY_RETENTION_HOURS).toBe(24)

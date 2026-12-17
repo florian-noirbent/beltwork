@@ -1,5 +1,7 @@
 import {
   launchMiningOperation,
+  netWorthCalculator,
+  stationNetWorthHoldings,
   toQuantity,
   withMiningOperation,
   type StationState,
@@ -7,6 +9,7 @@ import {
 import { describe, expect, it } from 'vitest'
 import { testGameCatalog, testGameConfig } from '../test/testGameConfig.js'
 import type { StationJournalRecord } from './ports/station-journal.js'
+import type { StationNetWorthRow } from './ports/station-net-worths.js'
 import {
   settleStation,
   settleStationOfPlayer,
@@ -24,11 +27,12 @@ import {
 const T0 = Date.parse('2026-03-11T18:00:00.000Z')
 const UPGRADE_MS = 60_000
 
-/** What the in-memory ports store: one station, its journal and its wake row. */
+/** What the in-memory ports store: one station, its journal, its wake row and its net worth. */
 type Store = {
   station: StationState | null
   journal: StationJournalRecord[]
   wakeAt: number | null
+  netWorth?: StationNetWorthRow
 }
 
 /** The transaction handle of the in-memory ports: it records the port calls in order. */
@@ -79,7 +83,7 @@ function inMemoryDeps(store: Store, options: { failOn?: string } = {}) {
   const deps: SettleStationDeps<FakeTx> = {
     transactions: {
       async run(work) {
-        const before = { ...store, journal: [...store.journal] }
+        const before = { ...store, journal: [...store.journal], netWorth: store.netWorth }
         lastTx = { calls: [] }
         try {
           return await work(lastTx)
@@ -123,6 +127,14 @@ function inMemoryDeps(store: Store, options: { failOn?: string } = {}) {
         return Promise.resolve()
       },
     },
+    netWorths: {
+      save(tx, rows) {
+        call(tx, 'net worth')
+        store.netWorth = rows[0]
+        return Promise.resolve()
+      },
+    },
+    netWorthValuation: testGameConfig.netWorthValuation,
     stationRules: testGameConfig.stationRules,
     catalog: testGameCatalog,
     observeSettle: (observation) => observations.push(observation),
@@ -134,7 +146,7 @@ function inMemoryDeps(store: Store, options: { failOn?: string } = {}) {
 const storageName = testGameCatalog.buildingsById.get('storage')?.name ?? 'storage'
 
 describe('settleStation', () => {
-  it('locks, loads, simulates to the effective time, then saves, writes the journal and the wake', async () => {
+  it('locks, loads, simulates to the effective time, then saves, writes the journal, the wake and the net worth', async () => {
     const store: Store = { station: storageStation(), journal: [], wakeAt: T0 + UPGRADE_MS }
     const { deps, observations } = inMemoryDeps(store)
     const tx: FakeTx = { calls: [] }
@@ -145,7 +157,7 @@ describe('settleStation', () => {
       trigger: 'read',
     })
 
-    expect(tx.calls).toEqual(['lock', 'load', 'save', 'journal', 'wake'])
+    expect(tx.calls).toEqual(['lock', 'load', 'save', 'journal', 'wake', 'net worth'])
     expect(settled?.state.lastSimulatedAt).toBe(T0 + 90_000)
     expect(settled?.state.buildings[0]).toMatchObject({ level: 2, upgrade: null })
     expect(settled?.nextChangeAt).toBeNull()
@@ -165,6 +177,16 @@ describe('settleStation', () => {
     expect(observations).toEqual([
       { trigger: 'read', result: 'settled', seconds: expect.any(Number) as number },
     ])
+    // Counted from the saved state, at the settle instant: the storage level 2 it finished.
+    expect(store.netWorth).toEqual({
+      stationId: 'station-1',
+      playerId: 'player-1',
+      netWorth: netWorthCalculator(testGameConfig.netWorthValuation)(
+        stationNetWorthHoldings(store.station as StationState),
+      ),
+      updatedAt: T0 + 90_000,
+    })
+    expect(store.netWorth?.netWorth.buildingsCredits).toBeGreaterThan(0)
   })
 
   it('keeps the wake row at the next change when nothing is due yet', async () => {
@@ -258,7 +280,7 @@ describe('settleStation', () => {
 
     // The preparation ran after the load, in the same transaction, and saw the completed upgrade.
     expect(prepared).toEqual([{ calls: ['lock', 'load'], level: 2, at: T0 + 90_000 }])
-    expect(tx.calls).toEqual(['lock', 'load', 'read', 'save', 'journal', 'wake'])
+    expect(tx.calls).toEqual(['lock', 'load', 'read', 'save', 'journal', 'wake', 'net worth'])
     expect(settled?.state.inventory).toEqual(new Map([['metals', toQuantity(7)]]))
     expect(store.station?.inventory).toEqual(new Map([['metals', toQuantity(7)]]))
   })
@@ -596,7 +618,7 @@ describe('settleStation', () => {
 
         // The in-memory `save` checks that it received the state as loaded, so the repository
         // sees the job go and deletes its row.
-        expect(tx.calls).toEqual(['lock', 'load', 'save', 'journal', 'wake'])
+        expect(tx.calls).toEqual(['lock', 'load', 'save', 'journal', 'wake', 'net worth'])
         expect(settled?.state.buildings[1]?.job).toBeNull()
         expect(settled?.state.inventory).toEqual(new Map())
         expect(store.station).toBe(settled?.state)
@@ -632,7 +654,16 @@ describe('settleStationOfPlayer', () => {
     )
 
     expect(result).toBe(2)
-    expect(lastTx()?.calls).toEqual(['find', 'lock', 'load', 'save', 'journal', 'wake', 'andThen'])
+    expect(lastTx()?.calls).toEqual([
+      'find',
+      'lock',
+      'load',
+      'save',
+      'journal',
+      'wake',
+      'net worth',
+      'andThen',
+    ])
   })
 
   it('rolls the settle back when the continuation throws', async () => {

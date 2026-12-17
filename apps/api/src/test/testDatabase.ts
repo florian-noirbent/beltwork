@@ -24,6 +24,7 @@ const testTables = [
   'mining_operations',
   'scanned_asteroids',
   'asteroid',
+  'station_net_worth',
   'station_inventory',
   'station_buildings',
   'stations',

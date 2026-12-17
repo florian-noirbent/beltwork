@@ -1,4 +1,9 @@
 import {
+  describeStationNetWorthRecountReport,
+  recountStationNetWorths,
+  type StationNetWorthRecountReport,
+} from '../application/leaderboard/station-net-worth.js'
+import {
   bootstrapHubs,
   describeBootstrapHubsReport,
   type BootstrapHubsReport,
@@ -33,6 +38,9 @@ import {
   type ContractBootstrapReport,
 } from './contract.service.js'
 import { hubPorts } from './hub.service.js'
+import { DrizzleStationNetWorthRecount } from '../infra/station-net-worth-recount.js'
+import { DrizzleStationNetWorths } from '../infra/station-net-worths.js'
+import { netWorthValuationFromCatalog } from '../application/leaderboard/station-net-worth.js'
 
 /**
  * What `bootstrapWorld` needs: the database, the catalog and the clock, which seeds and dates the
@@ -51,12 +59,14 @@ export type WorldBootstrapReport = {
   contracts: ContractBootstrapReport
   idempotencyKeys: IdempotencyKeysCleanupReport
   guests: GuestCleanupScheduleReport
+  netWorth: StationNetWorthRecountReport
 }
 
 /**
  * Brings a migrated database to a playable state. Each step creates only what is missing, so the
  * bootstrap is idempotent: running it twice leaves the same world as running it once. It never
- * deletes or changes player data, and never changes a hub stock or an existing contract.
+ * deletes or changes player data, and never changes a hub stock or an existing contract. The one
+ * table of players' stations it writes, `station_net_worth`, is derived from their other rows.
  *
  * Steps, in order:
  *
@@ -79,6 +89,11 @@ export type WorldBootstrapReport = {
  *    missing (`ensureIdempotencyKeysCleanupScheduled`). Without it the keys are never deleted.
  * 7. Guests: create the world-scoped event that deletes abandoned guests if it is missing
  *    (`ensureGuestCleanupScheduled`). Without it they are only deleted when they log out.
+ * 8. Net worth: count the stored net worth of every station again from its stored rows at the
+ *    catalog's base values and building costs, and create the rows that are missing
+ *    (`recountStationNetWorths`, ADR-0012, section 6). It settles no station. A change of the
+ *    values in the config changes every row here, and a station that the previous release created
+ *    or changed during a rollout gets its row.
  *
  * @param services Database, catalog and clock.
  * @returns What each step did.
@@ -96,6 +111,11 @@ export async function bootstrapWorld(
   const contracts = await bootstrapContractWeeks(services)
   const idempotencyKeys = await ensureIdempotencyKeysCleanupScheduled(services)
   const guests = await ensureGuestCleanupScheduled(services)
+  const netWorth = await recountStationNetWorths({
+    recount: new DrizzleStationNetWorthRecount(services.db),
+    netWorths: new DrizzleStationNetWorths(),
+    netWorthValuation: netWorthValuationFromCatalog(services.catalog),
+  })
   return {
     asteroidBelt,
     asteroidBeltSchedule,
@@ -104,6 +124,7 @@ export async function bootstrapWorld(
     contracts,
     idempotencyKeys,
     guests,
+    netWorth,
   }
 }
 
@@ -122,5 +143,6 @@ export function describeWorldBootstrapReport(report: WorldBootstrapReport): stri
     describeContractBootstrapReport(report.contracts),
     describeIdempotencyKeysCleanupReport(report.idempotencyKeys),
     describeGuestCleanupScheduleReport(report.guests),
+    describeStationNetWorthRecountReport(report.netWorth),
   ]
 }

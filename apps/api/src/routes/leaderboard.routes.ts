@@ -8,8 +8,8 @@ import type { AppServices, ResolvedAuthSession } from '../types/api.js'
 const routes = apiRoutes.leaderboard
 
 /**
- * Registers `GET /v1/leaderboard`, the net worth leaderboard (ADR-0012). The leaderboard and its
- * cache are built here, once per server, so each API process keeps its own cache.
+ * Registers `GET /v1/leaderboard`, the net worth leaderboard (ADR-0012), read from the stored net
+ * worth of every station on each request.
  *
  * @param app Fastify instance.
  * @param services Services the handler uses.

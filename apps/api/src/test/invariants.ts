@@ -4,6 +4,7 @@ import {
   isAllowedMovement,
   ledgerEntryTag,
   LEDGER_ENTRY_KINDS,
+  netWorthCalculator,
   portableDistanceUnits,
   quotePurchase,
   quoteSale,
@@ -14,15 +15,18 @@ import {
   type CyclerPath,
   type HubCommodityParameters,
   type LedgerEntryKind,
+  type NetWorthValuation,
 } from '@beltwork/domain'
 import { expect } from 'vitest'
 import type { ContractWeekRules } from '../application/contract/contract-rules.js'
-import { pool } from '../db/client.js'
+import { db, pool } from '../db/client.js'
+import { stationNetWorth, stations } from '../db/schema.js'
+import { DrizzleStationNetWorthRecount } from '../infra/station-net-worth-recount.js'
 
 /**
  * Invariants of roadmap section 3.2 read from the rows of the test database: the ledger
  * (ADR-0008), the hub stocks and their history (ADR-0009), the contracts and the delivery trips
- * (ADR-0011) and the conservation of goods. Each check returns the violations it found, one
+ * (ADR-0011), the stored net worth of every station (ADR-0012) and the conservation of goods. Each check returns the violations it found, one
  * sentence each, so that one failure names every broken rule at once. The concurrency suite
  * (`routes/trade.concurrency.test.ts`) runs them all; route tests run the ledger check after their
  * own concurrent commits.
@@ -702,6 +706,56 @@ export async function eventViolations(): Promise<string[]> {
   return failed.rows.map(
     (row) => `event ${row.event_type} failed: ${row.last_error ?? 'no error recorded'}`,
   )
+}
+
+/**
+ * The stored net worth of ADR-0012, section 4: every station has one row of `station_net_worth`,
+ * for its player, whose net worth and parts equal what `netWorthCalculator` counts from the
+ * station's stored rows now, and whose `updated_at` is the station's `last_simulated_at`. It holds
+ * after every settle and command, since the settle writes the row from the state it saves; a test
+ * that writes a station's rows directly breaks it until the next settle of that station.
+ *
+ * @param valuation The values to count at: those of the services that wrote the rows.
+ * @returns The violations.
+ */
+export async function netWorthViolations(valuation: NetWorthValuation): Promise<string[]> {
+  const netWorth = netWorthCalculator(valuation)
+  const recount = new DrizzleStationNetWorthRecount(db)
+  const stationIds = (await db.select({ id: stations.id }).from(stations)).map((row) => row.id)
+  const stored = await recount.run((tx) => recount.readHoldings(tx, stationIds))
+  const rows = new Map(
+    (await db.select().from(stationNetWorth)).map((row) => [row.stationId, row] as const),
+  )
+  const violations: string[] = []
+  for (const station of stored) {
+    const row = rows.get(station.stationId)
+    if (row === undefined) {
+      violations.push(`station ${station.stationId} has no stored net worth`)
+      continue
+    }
+    const expected = netWorth(station.holdings)
+    const actual = {
+      credits: row.credits,
+      inventoryCredits: row.inventoryCredits,
+      freighterCargoCredits: row.freighterCargoCredits,
+      buildingsCredits: row.buildingsCredits,
+      totalCredits: row.netWorth,
+    }
+    if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+      violations.push(
+        `station ${station.stationId} stores the net worth ${JSON.stringify(actual)}, its rows count ${JSON.stringify(expected)}`,
+      )
+    }
+    if (row.playerId !== station.playerId) {
+      violations.push(`the net worth of station ${station.stationId} names another player`)
+    }
+    if (row.updatedAt.getTime() !== station.lastSimulatedAt) {
+      violations.push(
+        `the net worth of station ${station.stationId} is dated ${row.updatedAt.toISOString()}, the station ${new Date(station.lastSimulatedAt).toISOString()}`,
+      )
+    }
+  }
+  return violations
 }
 
 /** Asserts that a list of violations is empty, naming each one. */

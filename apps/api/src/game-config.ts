@@ -3,12 +3,14 @@ import {
   scannerRulesFromCatalog,
   stationRulesFromCatalog,
   tradeDockRulesFromCatalog,
+  type NetWorthValuation,
   type ScannerRules,
   type StationRules,
   type TradeDockRules,
 } from '@beltwork/domain'
 import { GAME_CONFIG_FILES, GameConfigError, type GameCatalog } from '@beltwork/game-config'
 import { defaultGameConfigDir, loadGameCatalog } from '@beltwork/game-config/loader'
+import { netWorthValuationFromCatalog } from './application/leaderboard/station-net-worth.js'
 import { miningDockRigConfig, type MiningDockRigConfig } from './services/mining-config.service.js'
 
 /**
@@ -26,6 +28,11 @@ export type ApiGameConfig = {
   scannerRules: ScannerRules
   /** The Trade Dock: its freighter, freighter slots and commission (`tradeDockRulesFromCatalog`). */
   tradeDock: TradeDockRules
+  /**
+   * The base values and building costs that a net worth is counted at
+   * (`netWorthValuationFromCatalog`, ADR-0012, section 2).
+   */
+  netWorthValuation: NetWorthValuation
 }
 
 /**
@@ -72,6 +79,7 @@ export function apiGameConfigFromCatalog(catalog: GameCatalog): ApiGameConfig {
     stationRules: stationRulesFromCatalog(catalog),
     scannerRules: scannerRulesFromCatalog(catalog),
     tradeDock: tradeDockRulesFromCatalog(catalog),
+    netWorthValuation: netWorthValuationFromCatalog(catalog),
   }
 }
 
