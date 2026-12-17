@@ -1,5 +1,6 @@
 import {
   describeStationNetWorthRecountReport,
+  netWorthValuationFromCatalog,
   recountStationNetWorths,
   type StationNetWorthRecountReport,
 } from '../application/leaderboard/station-net-worth.js'
@@ -8,6 +9,8 @@ import {
   describeBootstrapHubsReport,
   type BootstrapHubsReport,
 } from '../application/hub/bootstrap-hubs.js'
+import { DrizzleStationNetWorthRecount } from '../infra/station-net-worth-recount.js'
+import { DrizzleStationNetWorths } from '../infra/station-net-worths.js'
 import {
   describeAsteroidBeltReport,
   describeAsteroidBeltScheduleReport,
@@ -38,9 +41,6 @@ import {
   type ContractBootstrapReport,
 } from './contract.service.js'
 import { hubPorts } from './hub.service.js'
-import { DrizzleStationNetWorthRecount } from '../infra/station-net-worth-recount.js'
-import { DrizzleStationNetWorths } from '../infra/station-net-worths.js'
-import { netWorthValuationFromCatalog } from '../application/leaderboard/station-net-worth.js'
 
 /**
  * What `bootstrapWorld` needs: the database, the catalog and the clock, which seeds and dates the

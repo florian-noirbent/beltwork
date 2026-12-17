@@ -825,8 +825,9 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
   (`abandonedGuestCondition`: no email, no password, no linked identity, no live session, created
   at least a day before the event's `due_at`) and moves its row one hour later. Its own
   transaction locks no station; each deletion runs in a transaction of its own that takes the
-  guest's station lock first and checks the condition again (`deletePlayerUnderStationLock`,
-  `services/session.service.ts`), like the deletion at logout.
+  guest's station lock first, then the station row for deletion (section 4.19), and checks the
+  condition again (`deletePlayerUnderStationLock`, `services/session.service.ts`), like the
+  deletion at logout.
 - Belt replenishment (roadmap item `P5-04`): a top-up, `topUpAsteroidBeltInTransaction`
   (`services/asteroid-belt.service.ts`), takes the `asteroidBeltTopUp` advisory lock, so two
   top-ups never overlap and cannot overfill the belt, reads the stations and the asteroids without
@@ -2321,7 +2322,10 @@ nothing.
 station lock: in each batch it takes a key share lock on the stations (`keyShareStationBatch`),
 inserts the missing rows, locks the batch's rows of `station_net_worth` (`lockStationNetWorthRows`)
 and only then reads the holdings, so a settle that wrote a row first is waited for and read, and a
-settle that comes later writes its own value after the batch.
+settle that comes later writes its own value after the batch. The deletion of a player would
+conflict with both locks in an order that depends on the database, so it takes the station row
+`FOR UPDATE` right after its station lock (`lockStationRowForDeletion`) and queues behind a batch
+before it deletes anything.
 
 **Tests.** `packages/domain/src/net-worth/net-worth.test.ts` checks the parts, the paid level, the
 saturation, the holdings of an aggregate and the order, with property tests for the sum and for an
@@ -2332,7 +2336,8 @@ station, a read, a wake and every command that changes holdings (build, upgrade,
 production start and stop, mining launch, recall and return, trade commit and freighter return,
 delivery) write the row; `services/net-worth-recount.test.ts` the recount over a fixed data set
 (accounts, inventory, trips in every phase, buildings, a player without accounts), a stale row,
-another valuation and a settle that holds a row while the recount runs;
+another valuation, a settle that holds a row while the recount runs, a settle that comes after
+the recount locked the row, and the deletion of a player beside a batch;
 `routes/leaderboard.routes.test.ts` the ranks from the table (shared ranks, ties by player id, the
 caller below the top), that a change shows at once and that the read settles no station. The
 invariant `netWorthViolations` (`test/invariants.ts`) checks that every station's row equals a
@@ -2528,8 +2533,9 @@ Rules that go with the sequence:
 - **The net worth comes last.** The last write of step 5 is the station's row of
   `station_net_worth`, counted from the state just saved (`recordStationNetWorth`, ADR-0012,
   section 4), so every settle and every command keeps the leaderboard's row of the station current.
-  It reads no row. The settle takes no lock after it, which the net worth recount of the world
-  bootstrap relies on (section 4.19).
+  It reads no row. The settle takes no explicit lock after it, and a command then writes only rows
+  that the locks it already holds cover, which the net worth recount of the world bootstrap relies
+  on (section 4.19).
 - **Jobs the config no longer runs.** A factory job whose blueprint was removed from the config,
   or now runs in another building type, is removed before the simulation (ADR-0006, Known gaps).
   The save compares the new state with the state as loaded, so it deletes the job's row. The

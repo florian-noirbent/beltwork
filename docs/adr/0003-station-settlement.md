@@ -288,7 +288,10 @@ Amended on 2026-12-17 by the revision of ADR-0012: the lock also covers the stat
 without the station lock: the net worth recount of the world bootstrap (ADR-0012, section 6). It
 holds no station lock, takes a key share lock on a batch of station rows, which conflicts with no
 station lock, and locks the batch's rows of `station_net_worth` before it reads the stations, so a
-settle and the recount never overwrite each other's newer value and cannot deadlock.
+settle and the recount never overwrite each other's newer value and cannot deadlock. The deletion
+of a player, which deletes both the station and that row by cascade, takes the station row
+`FOR UPDATE` right after its station lock (`lockStationRowForDeletion`), so it queues behind the
+recount's key share lock before it holds anything the recount waits for.
 
 The `simulation_locks` table, `acquireStationLeaseLock`, `releaseStationLeaseLock`, the
 `requiresStationLock` flag and the `lock_contended` result with its one-second retry are removed

@@ -27,7 +27,8 @@ const standingColumns = {
  *
  * - the top, through the index `station_net_worth_board_idx` (`net_worth DESC, player_id`);
  * - the caller's row, through `station_net_worth_player_id_unique_idx`, with the count of the rows
- *   whose net worth is larger, a range of the same board index;
+ *   whose net worth is larger: a range of the same board index for a row near the top, a scan of
+ *   the narrow table for a row far down;
  * - the number of rows.
  *
  * It holds the client whose transaction it opens, and no state of its own.

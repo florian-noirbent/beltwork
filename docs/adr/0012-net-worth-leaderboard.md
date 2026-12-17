@@ -177,9 +177,24 @@ bootstrap, which runs on every release after the migrations, ends with a recount
   transaction. If a settle wrote a row first, the recount waits for that settle to commit and then
   reads what it saved. If the recount holds a row first, the settle waits to write the value of its
   own state over the recount's when the batch commits. Either way the row ends with the value of the
-  last committed state of the station. A settle takes no lock after it writes its row, so a recount
-  that waits for a row waits for a transaction that waits for nothing; the two cannot deadlock.
-  This is the one writer of a station's row that does not hold the station lock.
+  last committed state of the station. After it writes its row, the transaction of a settle takes no
+  explicit lock and writes only rows that the locks it already holds cover (the hub stocks of a
+  trade, the asteroid of a mining launch, the contract progress of a delivery), so a recount that
+  waits for a row waits for a transaction that waits for nothing; the two cannot deadlock. This is
+  the one writer of a station's row that does not hold the station lock.
+- The deletion of a player (`deletePlayerUnderStationLock`: a guest who logs out, the cleanup of
+  abandoned guests) is the one transaction that conflicts with both locks of the recount: the
+  cascade deletes the station, which waits for the key share lock, and the station's row of
+  `station_net_worth`. PostgreSQL runs the cascades from `players` in the order of their trigger
+  names, which end with an object id, so which comes first depends on the database; with the stored
+  row first, the deletion would hold it while it waits for the station, and the recount would hold
+  the station while it waits for the row. So the deletion takes the station row `FOR UPDATE`
+  (`lockStationRowForDeletion`) right after its station lock and before it deletes anything: it
+  waits for a batch while it holds only the station lock, which the recount never waits for, and a
+  batch that comes later waits for the deletion and skips the station. The previous release does
+  not take that lock, so during the rollout of this release alone a guest deleted while the
+  bootstrap runs can still meet the deadlock; PostgreSQL then ends one of the two, and a deletion
+  or a bootstrap that failed that way is safe to run again.
 - Running it twice with the same config changes nothing. The migration that adds the table
   (`0027_station_net_worth`) creates no row: the value needs the config, which only the
   application has, and the bootstrap that runs after it counts every station, so the board is
@@ -200,7 +215,9 @@ bootstrap, which runs on every release after the migrations, ends with a recount
   revision leaves the table unread and unwritten, and the next release counts it again.
 - During a rollout the previous release settles stations without writing their rows. Those rows
   stay at their last value until the station's next settle by the new release, or the next
-  bootstrap.
+  bootstrap. Such a settle does not wait for the recount either, so a batch that reads a station
+  while the previous release settles it can count rows of before and of after that settle; the
+  same next settle or bootstrap corrects it.
 - `station_net_worth` is a projection: it can always be counted again from the rows of the
   stations, and the invariant tests (`netWorthViolations` of `test/invariants.ts`) check that every
   row equals that count after a run of commands.

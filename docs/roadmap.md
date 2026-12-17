@@ -5264,7 +5264,8 @@ the harness also reports how fast the money supply grows.
   from the stored rows in batches at the config of the release, without settling, and creates the
   missing rows; it locks the rows of `station_net_worth`, not the stations
   (`infra/station-net-worth-recount.ts`, `keyShareStationBatch` and `lockStationNetWorthRows` of
-  `db/row-locks.ts`). This answers the open point of the `P3-08` review on readers that do not
+  `db/row-locks.ts`), and the deletion of a player takes the station row `FOR UPDATE` first
+  (`lockStationRowForDeletion`) so that it cannot deadlock with a batch. This answers the open point of the `P3-08` review on readers that do not
   settle: the board counts each station as its last settle stored it, so factory output reaches it
   at the next settle, which the wake bounds to about twelve hours while the worker runs; credits in
   transit and goods on freighters are counted at commit, so arrivals change nothing (ADR-0012,
@@ -5272,8 +5273,8 @@ the harness also reports how fast the money supply grows.
   property tests), `station-net-worth.test.ts` and `net-worth-leaderboard.test.ts` of the
   application, `settle-station.test.ts`, `services/station-net-worth.test.ts` (the creation, a
   read, a wake and every holdings-changing command write the row), `services/net-worth-recount.test.ts`
-  (a fixed data set on Postgres, stale and missing rows, another valuation, a settle beside the
-  recount), `routes/leaderboard.routes.test.ts` (ranks from the table, ties, the caller below the
+  (a fixed data set on Postgres, stale and missing rows, another valuation, a settle before and
+  after the recount's lock, the deletion of a player beside a batch), `routes/leaderboard.routes.test.ts` (ranks from the table, ties, the caller below the
   top, no settle), the migration test, the invariant `netWorthViolations` in the concurrency suite
   and `LeaderboardPage.test.tsx`. GDD section 8.2, `gameconfig/README.md`, `docs/route.md`
   (section 1.11), `docs/database.md`, `docs/architecture.md` (section 4.19) and

@@ -197,14 +197,19 @@ clause.
   Creating a player locks the treasury to pay the starting grant, so concurrent sign-ups queue on
   that row.
 - **Stored net worth.** The settle writes the station's row of `station_net_worth` last, under the
-  station lock, and takes no lock after it. The net worth recount of the world bootstrap writes
+  station lock, and takes no explicit lock after it: what a command writes afterwards is covered by
+  the locks its transaction already holds. The net worth recount of the world bootstrap writes
   the rows without the station lock ([ADR-0012](adr/0012-net-worth-leaderboard.md), section 6). It
   holds no other lock: per batch it selects the stations `FOR KEY SHARE` (`keyShareStationBatch`),
   which conflicts with no station lock and keeps them from being deleted while it inserts their
   missing rows, then locks the batch's rows of `station_net_worth` `FOR NO KEY UPDATE` in ascending
   station id (`lockStationNetWorthRows`), and only then reads the stations' rows, in a
   `READ COMMITTED` transaction. A settle that wrote a row first is waited for and its commit read;
-  a settle that comes later waits and writes its own value over the recount's.
+  a settle that comes later waits and writes its own value over the recount's. The deletion of a
+  player conflicts with both locks of the recount, in an order that depends on the names of the
+  cascade triggers, so `deletePlayerUnderStationLock` selects the station row `FOR UPDATE`
+  (`lockStationRowForDeletion`) right after the station lock: it waits for a batch before it
+  deletes anything, and a later batch waits for it and skips the station.
 - **Asteroids.** Only the two mining commands lock an asteroid, after their station lock
   ([ADR-0010](adr/0010-mining-reservation.md)): the launch, before it reserves units on it, and the
   recall, before it gives back the units its rig did not mine. Two stations that launch at one
