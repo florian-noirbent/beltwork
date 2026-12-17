@@ -113,10 +113,9 @@ documents that match the code matter as much as features.
   trips and the commission, and the storage panel has a "Sell" shortcut to the market. On the map,
   a hub's panel shows its prices, its distance and the round trip of a freighter and opens the
   trip builder of the hub, and the freighters on their trips are drawn like rigs. The market
-  guards of `hubs.json` cap one trade line against a commodity's target stock, refuse a sale that
-  would pay nothing, and cap what one player buys of one hub commodity in a window, and the trade
-  routes have a rate limit of their own ([ADR-0013](docs/adr/0013-market-abuse-guards.md),
-  Proposed, `P7-07`).
+  has no cap per line or per player: the price curve, the stock limits and the freighters' cargo,
+  number and travel time bound it. A sale that would pay nothing is refused, and the trade routes
+  have a rate limit of their own ([ADR-0013](docs/adr/0013-market-abuse-guards.md), `P7-07`).
 - **Live updates.** While a page of the shell is visible, the browser holds one Server-Sent Events
   stream, `GET /v1/stream` ([ADR-0014](docs/adr/0014-live-updates-over-server-sent-events.md)):
   the API tells it when the player's journal grew or a hub's prices moved, from PostgreSQL

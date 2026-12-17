@@ -84,8 +84,6 @@ const EXPECTED_STATUS: ReadonlyArray<readonly [ApiErrorCode, number]> = [
   ['insufficient_inventory', 409],
   ['insufficient_funds', 409],
   ['hub_stock_limit', 409],
-  ['trade_size_limit', 409],
-  ['player_buy_limit', 409],
   ['zero_proceeds', 409],
   ['price_moved', 409],
   ['trip_mixed_destination', 409],

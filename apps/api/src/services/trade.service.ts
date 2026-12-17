@@ -5,7 +5,7 @@ import type {
   TradeTripRequest,
   TradeTripsResponse,
 } from '@beltwork/contracts'
-import { marketGuardRulesFromConfig, type HubTradeTrip } from '@beltwork/domain'
+import type { HubTradeTrip } from '@beltwork/domain'
 import { randomUUID } from 'node:crypto'
 import type { IdempotentRequest } from '../application/idempotent-command.js'
 import { commitTradeTripForPlayer } from '../application/trade/commit-trade-trip.js'
@@ -26,7 +26,7 @@ const tradeTripQueries = new DrizzleTradeTripQueries()
  * The game config of the trade use cases, from the service container.
  *
  * @param services App services.
- * @returns The hubs, the Trade Dock, the storage rules and the market guards.
+ * @returns The hubs, the Trade Dock and the storage rules.
  */
 export function tradeConfig(
   services: Pick<AppServices, 'catalog' | 'tradeDock' | 'stationRules'>,
@@ -35,7 +35,6 @@ export function tradeConfig(
     hubs: services.catalog.config.hubs,
     tradeDock: services.tradeDock,
     storage: services.stationRules.storage,
-    guards: marketGuardRulesFromConfig(services.catalog.config.hubs.market_guards),
   }
 }
 
@@ -54,7 +53,7 @@ export function countCommittedTrip(metrics: AppMetrics, trip: HubTradeTrip): voi
 }
 
 /**
- * `POST /v1/hubs/:hubId/quotes` (`quoteTrade`), at the clock time, which ends the buy window.
+ * `POST /v1/hubs/:hubId/quotes` (`quoteTrade`).
  *
  * @param services App services.
  * @param playerId The player.
@@ -72,7 +71,6 @@ export function quoteTradeForPlayer(
     { ...hubPorts(services), tradeTrips: tradeTripQueries, config: tradeConfig(services) },
     {
       playerId,
-      effectiveAt: services.clock.now().getTime(),
       hubId,
       lines: toTradeLines(body.lines),
     },
@@ -105,7 +103,6 @@ export function commitTradeTrip(
       ...idempotentSettleDeps(services),
       hubRepository: hubPorts(services).hubRepository,
       ledger: services.ledger,
-      tradeTrips: tradeTripQueries,
       config: tradeConfig(services),
       newTripId: randomUUID,
       observeCommittedTrip: (trip) => countCommittedTrip(services.metrics, trip),

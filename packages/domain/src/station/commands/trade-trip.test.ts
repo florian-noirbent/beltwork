@@ -97,7 +97,7 @@ const ADA_LINES: readonly TradeLine[] = [
 ]
 
 function quoteOf(lines: readonly TradeLine[], hub: HubState = MOON_RELAY, rate = 0.05): TripQuote {
-  const result = quoteTrip(hub, lines, rate, null)
+  const result = quoteTrip(hub, lines, rate)
   if (!result.ok) {
     throw new Error(`expected a quote, got ${JSON.stringify(result)}`)
   }

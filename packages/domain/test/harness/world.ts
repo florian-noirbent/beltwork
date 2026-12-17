@@ -25,7 +25,6 @@ import {
   tradeTripStationRefusal,
   upgradeStationBuilding,
   withMiningOperation,
-  buyWindowStart,
   type DeliveryCargoLine,
   type LedgerMovement,
   type MiningLaunchTarget,
@@ -388,8 +387,7 @@ export class EconomyWorld {
 
   /**
    * Sends a trip to a hub, as `POST /v1/trade/trips` does (ADR-0009, section 8): the station
-   * check, the quote under the market guards of the bot's purchases in the buy window, the commit,
-   * the new stocks and the ledger transaction of the commit.
+   * check, the quote, the commit, the new stocks and the ledger transaction of the commit.
    *
    * @throws Error when the trip changes the goods of the world.
    */
@@ -405,7 +403,6 @@ export class EconomyWorld {
       this.markets.hubState(hubId, at),
       lines,
       saleCommissionRate(this.rules.tradeDock, level),
-      { rules: this.rules.guards, boughtInWindow: this.boughtInWindow(botId, hubId, at) },
     )
     if (!quoted.ok) {
       const { refusal } = quoted
@@ -614,28 +611,6 @@ export class EconomyWorld {
     }
     const slots = evaluateStat(this.rules.tradeDock.freighterSlots, level)
     return slots - station.tradeTrips.filter(isTradeTripActive).length
-  }
-
-  /**
-   * The units of each commodity the bot bought at the hub in the buy window ending at `at`, as the
-   * API counts them for the market guards: the purchase lines of its trips launched after
-   * `buyWindowStart`, which is excluded, up to `at`.
-   */
-  boughtInWindow(botId: string, hubId: string, at: number): Map<string, number> {
-    const from = buyWindowStart(at, this.rules.guards)
-    const bought = new Map<string, number>()
-    for (const trade of this.markets.trades()) {
-      if (
-        trade.botId === botId &&
-        trade.hubId === hubId &&
-        trade.side === 'purchase' &&
-        trade.at > from &&
-        trade.at <= at
-      ) {
-        add(bought, trade.resourceId, trade.quantity)
-      }
-    }
-    return bought
   }
 
   private tradeTripRules(): TradeTripRules {

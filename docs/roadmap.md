@@ -3109,17 +3109,16 @@ station lock, so they cannot deadlock. The second one is priced on the stock the
 - _Many players selling at one hub._ This is not abuse, it is the game: the price there falls for
   everyone and other hubs become the better destination. When the stock reaches `max_stock` the
   hub stops buying that commodity. The price rises again when players buy there.
-- _Size._ A line is limited by the freighter's cargo, by the stock limits and by a cap relative to
-  `target_stock` (`P7-07`, ADR-0013). Trips are limited by the number of freighters and the travel
-  time.
+- _Size._ A line is limited by the freighter's cargo and by the stock limits. Trips are limited by
+  the number of freighters and the travel time (ADR-0013).
 - _Cornering a commodity._ An empty stock is one way to hurt others that the price curve does not
   stop: a rich player can buy a commodity until the hub has none, and every other buyer then gets
   `hub_stock_limit` until somebody sells. It costs the cornering player the highest price, the
   goods can only be sold back at a loss, and an empty hub pays its best price to the first
   seller. But it breaks the cozy pillar (no loss caused by other players) for anyone who needs
-  that commodity. `P7-07` adds a cap on what one player can buy of one hub commodity per time
-  window. The cap slows cornering and does not rule it out. D17 already makes sure that no
-  station depends on a purchase to recover.
+  that commodity. The owner accepted it (ADR-0013, 2026-12-17): the price curve charges the
+  cornering player for every unit, and no cap per player refuses a trade. D17 already makes sure
+  that no station depends on a purchase to recover.
 
 ### Delivery contracts design
 
@@ -3615,7 +3614,7 @@ bounds that can be stated. A week adds at most its budgets, which is the sum of
 `base_budget_credits` per daily active player. A reward is never above twice the base value of the
 goods. And hub prices follow the stock and not the money in the game (hub design, point 2), so a
 larger money supply does not raise a single price: it lets a rich player buy more of a hub's stock,
-which the purchase cap of `P7-07` limits. The harness (`P7-06`) reports per week the budgets, what
+and the price curve makes them pay for every unit of the move (ADR-0013). The harness (`P7-06`) reports per week the budgets, what
 the contracts issued, what the spread and the commission took back, the money supply in total and
 per player, and the units destroyed. It asserts the identities of the ledger and the weekly bound,
 and no balance.
@@ -5224,6 +5223,11 @@ the harness also reports how fast the money supply grows.
   whatever the number of trips, and a second player can still buy in the same window. Test: the
   largest single line moves the spot price by at most `e^(elasticity * max_trade_ratio)`.
   Accepted ADR.
+- **Amended 2026-12-17:** in the review of ADR-0013 the owner removed the line cap and the buy cap
+  (`max_trade_ratio`, `max_player_buy_ratio`, `buy_window_hours`, the refusals `trade_size_limit`
+  and `player_buy_limit`, and the `market_guards` block): the limits of the market come from the
+  price curve and the freighters' cargo, number and travel time. `zero_proceeds`, the rate limits
+  and the threat model stay, and the ADR is accepted in its amended form.
 - **Depends on:** P6-05. **Lane:** D.
 
 ### P7-08 Leaderboard
@@ -5737,8 +5741,10 @@ lives.
    station as it was last settled, so a station whose owner is away can show factory output up to
    about twelve hours late; the alternative, simulating every station at each refresh, is rejected
    in the record for its cost.
-2. **ADR-0013, market abuse guards (`P7-07`), status Proposed.** Accept the threat model and the
-   guards, or name the ones to change.
+2. **ADR-0013, market abuse guards (`P7-07`).** Decided on 2026-12-17: the owner removed the caps
+   per line and per player (`max_trade_ratio`, `max_player_buy_ratio`, `buy_window_hours`) and
+   accepted the amended record. The limits of the market come from the price curve and the
+   freighters' cargo, number and travel time.
 3. **ADR-0014, live updates over Server-Sent Events (`P8-10`), status Proposed.** Accept the stream
    as the transport of D12, with polling kept as its fallback.
 

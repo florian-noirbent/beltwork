@@ -7,8 +7,6 @@ import {
   findStationBuilding,
   hubBuysCommodity,
   isConstructionQueueFull,
-  maxLineUnits,
-  playerBuyRoomUnits,
   saleCommissionRate,
   stationBuildingStatus,
   stationTradeDockLevel,
@@ -252,8 +250,8 @@ interface Haul {
 
 /**
  * The haul with the largest margin now: for every commodity listed at two hubs, the ask at one
- * against the bid at the other less the commission, for as many units as the freighter, the line
- * cap, the buy cap, the stock, the room at the other hub and the wallet allow.
+ * against the bid at the other less the commission, for as many units as the freighter, the stock,
+ * the room at the other hub and the wallet allow.
  */
 function bestHaul(world: EconomyWorld, botId: string, at: number): Haul | null {
   const station = world.station(botId)
@@ -276,13 +274,9 @@ function bestHaul(world: EconomyWorld, botId: string, at: number): Haul | null {
         if (margin < HAUL_MIN_MARGIN * ask) {
           continue
         }
-        const bought = world.boughtInWindow(botId, from.id, at).get(resourceId) ?? 0
         const quantity = Math.floor(
           Math.min(
             world.freighter().cargoUnits,
-            maxLineUnits(buying, world.rules.guards),
-            maxLineUnits(selling, world.rules.guards),
-            playerBuyRoomUnits(buying, world.rules.guards, bought),
             tradableQuantities(buying, fromStock).maxPurchase,
             tradableQuantities(selling, toStock).maxSale,
             (station.walletCredits * HAUL_WALLET_SHARE) / ask,

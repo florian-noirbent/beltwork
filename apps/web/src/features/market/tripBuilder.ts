@@ -15,9 +15,8 @@ import { limitTotalCredits } from './tripEstimate'
  * 4. `committing`: the commit route prices the lines again under the hub lock.
  * 5. `committed`: the trip is sent at the prices the commit fixed.
  *
- * A refusal by a quantity cap of the quote or the commit (`409 hub_stock_limit`,
- * `trade_size_limit` or `player_buy_limit`) goes back to `editing`, with the largest quantity that
- * the cap allows for each refused line. A `409 price_moved` of the commit stays in `confirming`
+ * A refusal by a quantity cap of the quote or the commit (`409 hub_stock_limit`) goes back to
+ * `editing`, with the largest quantity that the cap allows for each refused line. A `409 price_moved` of the commit stays in `confirming`
  * with the fresh prices of the refusal, flagged as moved, and asks again.
  */
 

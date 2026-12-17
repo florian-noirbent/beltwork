@@ -23,6 +23,7 @@ import {
   type TradeLine,
   type TradeTripLine,
   type TripQuote,
+  type TripQuoteResult,
 } from './trip.js'
 
 const EXAMPLE: HubCommodityParameters = {
@@ -57,7 +58,6 @@ describe('quoteTrip', () => {
           { resourceId: 'water_ice', side: 'purchase', quantity: 500 },
         ],
         0.05,
-        null,
       ),
     )
     const purchase = quotePurchase(HUB.get('water_ice')!.parameters, 11_500, 500)
@@ -103,10 +103,10 @@ describe('quoteTrip', () => {
     const delivery = { side: 'deliver', contractId: 'mars-station-parts', quantity: 1 } as const
     const mixed = { ok: false, refusal: { code: 'trip_mixed_destination' } }
     expect(
-      quoteTrip(HUB, [{ resourceId: 'iron_ore', side: 'sale', quantity: 1 }, delivery], 0.05, null),
+      quoteTrip(HUB, [{ resourceId: 'iron_ore', side: 'sale', quantity: 1 }, delivery], 0.05),
     ).toEqual(mixed)
-    expect(quoteTrip(HUB, [delivery], 0.05, null)).toEqual(mixed)
-    expect(quoteTrip(HUB, [{ ...delivery, quantity: 0 }], 2, null)).toEqual(mixed)
+    expect(quoteTrip(HUB, [delivery], 0.05)).toEqual(mixed)
+    expect(quoteTrip(HUB, [{ ...delivery, quantity: 0 }], 2)).toEqual(mixed)
   })
 
   it('refuses commodities the hub does not trade, before any other check', () => {
@@ -119,7 +119,6 @@ describe('quoteTrip', () => {
           { resourceId: 'gold', side: 'sale', quantity: 1 },
         ],
         0,
-        null,
       ),
     ).toEqual({
       ok: false,
@@ -141,7 +140,6 @@ describe('quoteTrip', () => {
           { resourceId: 'rig_kits', side: 'sale', quantity: 1 },
         ],
         0,
-        null,
       ),
     ).toEqual({ ok: false, refusal: { code: 'commodity_not_traded', resourceIds: ['rig_kits'] } })
   })
@@ -153,8 +151,8 @@ describe('quoteTrip', () => {
     const usual: HubState = new Map([['rig_kits', { parameters: EXAMPLE, stock: 10_000 }]])
     const lines: TradeLine[] = [{ resourceId: 'rig_kits', side: 'purchase', quantity: 1_000 }]
 
-    expect(quoteTrip(hub, lines, 0, null)).toEqual(quoteTrip(usual, lines, 0, null))
-    expect(quoteOf(quoteTrip(hub, lines, 0, null)).purchaseCostCredits).toBe(110_430)
+    expect(quoteTrip(hub, lines, 0)).toEqual(quoteTrip(usual, lines, 0))
+    expect(quoteOf(quoteTrip(hub, lines, 0)).purchaseCostCredits).toBe(110_430)
   })
 
   it('refuses the whole trip on a stock limit and lists every line with what fits', () => {
@@ -166,7 +164,6 @@ describe('quoteTrip', () => {
           { resourceId: 'water_ice', side: 'sale', quantity: 501 },
         ],
         0,
-        null,
       ),
     ).toEqual({
       ok: false,
@@ -185,21 +182,16 @@ describe('quoteTrip', () => {
       { resourceId: 'iron_ore', side: 'sale', quantity: 1_000, limitTotalCredits: 90_404 },
       { resourceId: 'water_ice', side: 'purchase', quantity: 1, limitTotalCredits: 1_000_000 },
     ]
-    const accepted = quoteOf(quoteTrip(HUB, atLimit, 0, null))
+    const accepted = quoteOf(quoteTrip(HUB, atLimit, 0))
 
-    const saleMoved = quoteTrip(HUB, [{ ...atLimit[0]!, limitTotalCredits: 90_405 }], 0, null)
+    const saleMoved = quoteTrip(HUB, [{ ...atLimit[0]!, limitTotalCredits: 90_405 }], 0)
     expect(saleMoved).toMatchObject({
       ok: false,
       refusal: { code: 'price_moved', resourceIds: ['iron_ore'] },
     })
 
     const purchaseCost = accepted.lines[1]!.totalCredits
-    const purchaseAtLimit = quoteTrip(
-      HUB,
-      [{ ...atLimit[1]!, limitTotalCredits: purchaseCost }],
-      0,
-      null,
-    )
+    const purchaseAtLimit = quoteTrip(HUB, [{ ...atLimit[1]!, limitTotalCredits: purchaseCost }], 0)
     expect(purchaseAtLimit.ok).toBe(true)
     const bothMoved = quoteTrip(
       HUB,
@@ -208,7 +200,6 @@ describe('quoteTrip', () => {
         { ...atLimit[1]!, limitTotalCredits: purchaseCost - 1 },
       ],
       0,
-      null,
     )
     expect(bothMoved).toEqual({
       ok: false,
@@ -225,7 +216,6 @@ describe('quoteTrip', () => {
           { resourceId: 'water_ice', side: 'purchase', quantity: 10 },
         ],
         0,
-        null,
       ),
     )
     expect(quote.commissionCredits).toBe(0)
@@ -246,7 +236,7 @@ describe('quoteTrip', () => {
       [[line], Number.NaN],
     ]
     for (const [lines, rate] of cases) {
-      expect(() => quoteTrip(HUB, lines, rate, null)).toThrowError(
+      expect(() => quoteTrip(HUB, lines, rate)).toThrowError(
         expect.objectContaining({ code: 'invalid_trade_input' }) as Error,
       )
     }
@@ -266,7 +256,7 @@ describe('quoteTrip', () => {
   it('prices each line as quoteSale and quotePurchase do, and sums them', () => {
     fc.assert(
       fc.property(tripCase, ([lines, rate]) => {
-        const result = quoteTrip(HUB, lines, rate, null)
+        const result = quoteTrip(HUB, lines, rate)
         const singles = lines.map((line) => {
           const { parameters, stock } = HUB.get(line.resourceId)!
           return line.side === 'sale'
@@ -294,9 +284,56 @@ describe('quoteTrip', () => {
         expect(quote.grossProceedsCredits).toBe(gross)
         expect(quote.purchaseCostCredits).toBe(cost)
         expect(quote.netProceedsCredits).toBeGreaterThanOrEqual(0)
-        expect(quoteTrip(HUB, lines, rate, null)).toEqual(result)
+        expect(quoteTrip(HUB, lines, rate)).toEqual(result)
       }),
     )
+  })
+})
+
+function refusalOf(result: TripQuoteResult) {
+  if (result.ok) {
+    throw new Error('expected a refusal, got a quote')
+  }
+  return result.refusal
+}
+
+describe('quoteTrip refuses a sale that pays nothing', () => {
+  // A commodity so cheap at full stock that one unit sells for one credit.
+  const cheap: HubCommodityParameters = {
+    targetStock: 100,
+    maxStock: 1_000,
+    basePrice: 100,
+    elasticity: 5,
+    spread: 0.1,
+  }
+
+  it('when the commission takes the whole proceeds', () => {
+    const hub: HubState = new Map([['slag', { parameters: cheap, stock: 190 }]])
+    const sale: TradeLine = { resourceId: 'slag', side: 'sale', quantity: 1 }
+    const priced = quoteTrip(hub, [sale], 0)
+    expect(priced.ok && priced.quote.lines[0]?.totalCredits).toBe(1)
+
+    const refusal = { ok: false, refusal: { code: 'zero_proceeds', resourceIds: ['slag'] } }
+    expect(quoteTrip(hub, [sale], 0.03)).toEqual(refusal)
+  })
+
+  it('when the proceeds round down to zero', () => {
+    const hub: HubState = new Map([['slag', { parameters: cheap, stock: 900 }]])
+    const sale: TradeLine = { resourceId: 'slag', side: 'sale', quantity: 1 }
+    expect(refusalOf(quoteTrip(hub, [sale], 0))).toEqual({
+      code: 'zero_proceeds',
+      resourceIds: ['slag'],
+    })
+  })
+
+  it('but not a purchase, and only after the stock limits', () => {
+    const full: HubState = new Map([['slag', { parameters: cheap, stock: 1_000 }]])
+    expect(quoteTrip(full, [{ resourceId: 'slag', side: 'purchase', quantity: 1 }], 0.5).ok).toBe(
+      true,
+    )
+    expect(
+      refusalOf(quoteTrip(full, [{ resourceId: 'slag', side: 'sale', quantity: 1 }], 0.5)).code,
+    ).toBe('hub_stock_limit')
   })
 })
 
