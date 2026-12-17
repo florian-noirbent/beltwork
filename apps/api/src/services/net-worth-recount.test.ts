@@ -1,12 +1,14 @@
 import type { NetWorthValuation } from '@beltwork/domain'
-import { asc, eq } from 'drizzle-orm'
+import { asc, eq, sql } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import {
   netWorthValuationFromCatalog,
   recountStationNetWorths,
 } from '../application/leaderboard/station-net-worth.js'
+import { createStationPorts } from '../app-services.js'
 import { db } from '../db/client.js'
-import { stationNetWorth } from '../db/schema.js'
+import { keyShareStationBatch, lockStationNetWorthRows } from '../db/row-locks.js'
+import { players, stationNetWorth } from '../db/schema.js'
 import { DrizzleStationNetWorthRecount } from '../infra/station-net-worth-recount.js'
 import { DrizzleStationNetWorths } from '../infra/station-net-worths.js'
 import { expectNoViolations, netWorthViolations } from '../test/invariants.js'
@@ -17,11 +19,17 @@ import {
   valueOf,
   type TestHoldings,
 } from '../test/netWorthFixtures.js'
-import { beginHeldTransaction, waitUntilBlockedBy } from '../test/rowLocks.js'
+import {
+  backendPid,
+  beginHeldTransaction,
+  createDeferred,
+  waitUntilBlockedBy,
+} from '../test/rowLocks.js'
 import { TEST_CLOCK_START } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { testGameCatalog } from '../test/testGameConfig.js'
 import { insertTestHub } from '../test/tradeTripFixtures.js'
+import { deletePlayerUnderStationLock } from './session.service.js'
 
 /**
  * The net worth step of the world bootstrap (`recountStationNetWorths`, ADR-0012, section 6)
@@ -52,6 +60,40 @@ async function storedRowOf(stationId: string) {
     .from(stationNetWorth)
     .where(eq(stationNetWorth.stationId, stationId))
   return row
+}
+
+/**
+ * Runs `work` while the cascade of a player's deletion reaches `station_net_worth` before
+ * `stations`. PostgreSQL runs the cascades of one delete in the order of the names of their
+ * triggers, which end with an object id, so the order differs from one database to another: in the
+ * test database the cascade to `stations` comes first. The trigger is renamed for the time of
+ * `work`, and gets its name back afterwards.
+ *
+ * @param work What to run under that order.
+ */
+async function withNetWorthCascadeFirst(work: () => Promise<void>): Promise<void> {
+  const found = await db.execute<{ name: string }>(sql`
+    select trigger.tgname as name
+    from pg_trigger trigger
+    join pg_constraint foreign_key on foreign_key.oid = trigger.tgconstraint
+    where foreign_key.conname = 'station_net_worth_player_id_players_id_fk'
+      and trigger.tgrelid = 'players'::regclass
+      and trigger.tgtype & 8 = 8`)
+  const name = found.rows[0]?.name
+  if (name === undefined) {
+    throw new Error('the delete cascade from players to station_net_worth has no trigger')
+  }
+  const first = 'RI_ConstraintTrigger_a_0'
+  await db.execute(
+    sql`alter trigger ${sql.identifier(name)} on players rename to ${sql.identifier(first)}`,
+  )
+  try {
+    await work()
+  } finally {
+    await db.execute(
+      sql`alter trigger ${sql.identifier(first)} on players rename to ${sql.identifier(name)}`,
+    )
+  }
 }
 
 /** A fixed data set with every kind of holding, and the rows that must not count. */
@@ -181,5 +223,99 @@ describe.runIf(runDbTests)('net worth recount', () => {
 
     expect((await storedRowOf(twin.stationId))?.netWorth).toBe(1_000 + 5 * baseValue('metals'))
     expectNoViolations(await netWorthViolations(valuation))
+  })
+
+  it('holds a row against a settle that comes later, whose value then replaces the recount', async () => {
+    await clearTestDatabase()
+    const twin = await insertHoldings(TWIN, await insertTestHub())
+    await recount()
+    const port = new DrizzleStationNetWorthRecount(db)
+    const locked = createDeferred<number>()
+    const settleWaits = createDeferred()
+    const running = recountStationNetWorths({
+      recount: {
+        run: (work) => port.run(work),
+        lockNextBatch: async (tx, after, limit) => {
+          const batch = await port.lockNextBatch(tx, after, limit)
+          if (batch.stationIds.length > 0) {
+            locked.resolve(await backendPid(tx))
+            await settleWaits.promise
+          }
+          return batch
+        },
+        readHoldings: (tx, stationIds) => port.readHoldings(tx, stationIds),
+      },
+      netWorths: new DrizzleStationNetWorths(),
+      netWorthValuation: valuation,
+    })
+    running.catch((error: unknown) => {
+      locked.reject(error)
+    })
+    const recountPid = await locked.promise
+    // Stands for a settle that changed the station's rows and now writes its row, last.
+    const settle = await beginHeldTransaction()
+    await settle.query(
+      `update station_inventory set amount = 5 where station_id = $1 and resource_key = 'metals'`,
+      [twin.stationId],
+    )
+    const settled = 1_000 + 5 * baseValue('metals')
+    const writing = settle.query(
+      `update station_net_worth set net_worth = $2, inventory_credits = $3 where station_id = $1`,
+      [twin.stationId, settled, 5 * baseValue('metals')],
+    )
+
+    try {
+      await waitUntilBlockedBy(recountPid)
+    } finally {
+      settleWaits.resolve()
+    }
+    await running
+    // The recount read the station before the settle committed, and stored the older value.
+    expect((await storedRowOf(twin.stationId))?.netWorth).toBe(1_000 + baseValue('metals'))
+    await writing
+    await settle.commit()
+
+    expect((await storedRowOf(twin.stationId))?.netWorth).toBe(settled)
+    expectNoViolations(await netWorthViolations(valuation))
+  })
+
+  it('lets the deletion of a player queue behind a batch, whatever the order of the cascades', async () => {
+    await clearTestDatabase()
+    const twin = await insertHoldings(TWIN, await insertTestHub())
+    await recount()
+
+    await withNetWorthCascadeFirst(async () => {
+      const held = createDeferred<number>()
+      const deletionWaits = createDeferred()
+      // The statements of `lockNextBatch`, with the deletion started between the two locks.
+      const batch = db.transaction(
+        async (tx) => {
+          await keyShareStationBatch(tx, null, 10)
+          held.resolve(await backendPid(tx))
+          await deletionWaits.promise
+          return lockStationNetWorthRows(tx, [twin.stationId])
+        },
+        { isolationLevel: 'read committed' },
+      )
+      batch.catch((error: unknown) => {
+        held.reject(error)
+      })
+      const batchPid = await held.promise
+      const deleting = deletePlayerUnderStationLock(createStationPorts(db), twin.playerId)
+
+      try {
+        await waitUntilBlockedBy(batchPid)
+      } finally {
+        deletionWaits.resolve()
+      }
+
+      // Neither waits for the other in a cycle: the batch locks its row, and the deletion follows.
+      expect(await batch).toEqual([twin.stationId])
+      expect(await deleting).toBe(true)
+    })
+
+    expect(await db.select().from(players)).toEqual([])
+    expect(await storedRows()).toEqual([])
+    expect(await recount()).toEqual({ counted: 0 })
   })
 })

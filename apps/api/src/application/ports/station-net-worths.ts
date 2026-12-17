@@ -68,7 +68,9 @@ export interface LockedNetWorthBatch {
  * the end of its transaction, so either the settle wrote its row first and the recount waits for
  * its commit and then reads what it saved, or the recount holds the row first and the settle waits
  * to write its own value over the recount's. Either way the row ends with the value of the last
- * committed state of the station.
+ * committed state of the station. The deletion of a player, which deletes the station and its row,
+ * takes the station row for deletion first, so it queues behind a batch or ahead of it (ADR-0012,
+ * section 6).
  */
 export interface StationNetWorthRecount<TTx> {
   /**

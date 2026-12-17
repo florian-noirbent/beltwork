@@ -15,10 +15,12 @@ import {
  * written down once. Every explicit row lock in the API is taken through a function of this
  * module.
  *
- * Every lock here is `SELECT ... FOR NO KEY UPDATE`. It excludes a second holder of the same lock
- * and any `UPDATE` or `DELETE` of the row, but not the `FOR KEY SHARE` lock that PostgreSQL takes
- * on a row when another row that references it is inserted. An insert that references a locked
- * station, operation, asteroid, hub or contract week therefore never waits for the lock.
+ * Every lock of the lock order below is `SELECT ... FOR NO KEY UPDATE`. It excludes a second
+ * holder of the same lock and any `UPDATE` or `DELETE` of the row, but not the `FOR KEY SHARE` lock
+ * that PostgreSQL takes on a row when another row that references it is inserted. An insert that
+ * references a locked station, operation, asteroid, hub or contract week therefore never waits for
+ * the lock. Three functions take another mode, and say why: `claimDomainEventRow` (`FOR UPDATE`),
+ * `lockStationRowForDeletion` (`FOR UPDATE`) and `keyShareStationBatch` (`FOR KEY SHARE`).
  *
  * Lock order (ADR-0003, section 5). A transaction acquires its locks in this order and never goes
  * back up the list:
@@ -43,7 +45,10 @@ import {
  * the world bootstrap (ADR-0012, section 6). It holds no other lock, takes a key share lock on a
  * batch of station rows (`keyShareStationBatch`), which conflicts with no station lock, and then
  * locks their rows of `station_net_worth` (`lockStationNetWorthRows`). A settle writes that row
- * last, so it may wait for the recount, which waits for no lock that a settle holds.
+ * last, so it may wait for the recount, which waits for no other lock that a settle holds. The
+ * deletion of a player conflicts with both of the recount's locks, so it takes the station row
+ * `FOR UPDATE` first (`lockStationRowForDeletion`) and queues behind the recount's key share lock
+ * before it holds anything else the recount waits for.
  */
 
 /**
@@ -78,6 +83,33 @@ export async function withStationLock(tx: Tx, stationId: string): Promise<boolea
     .from(stations)
     .where(eq(stations.id, stationId))
     .for('no key update')
+
+  return lockedRows.length > 0
+}
+
+/**
+ * Takes the row of a station that the transaction is about to delete with `SELECT ... FOR UPDATE`,
+ * after its station lock (`withStationLock`). The deletion of a player is the one caller.
+ *
+ * The delete itself would take the same lock, but only when the cascade from `players` reaches
+ * `stations`, and PostgreSQL runs the cascades of the tables that reference `players` in the order
+ * of their trigger names, which depends on the object ids of the database. Where the cascade to
+ * `station_net_worth` runs first, the deletion would hold the station's stored net worth while it
+ * waits for the key share lock of the net worth recount (`keyShareStationBatch`), and the recount
+ * would hold that lock while it waits for the stored net worth: a deadlock. With this lock first,
+ * the deletion waits for the recount while it holds only the station lock, which the recount never
+ * waits for, and a recount that comes later waits for the deletion and then skips the station.
+ *
+ * @param tx Transaction that holds the station lock of `stationId` and deletes the station.
+ * @param stationId Station to delete.
+ * @returns `true` when the station exists and is now locked.
+ */
+export async function lockStationRowForDeletion(tx: Tx, stationId: string): Promise<boolean> {
+  const lockedRows = await tx
+    .select({ id: stations.id })
+    .from(stations)
+    .where(eq(stations.id, stationId))
+    .for('update')
 
   return lockedRows.length > 0
 }
@@ -278,8 +310,9 @@ export type KeySharedStation = {
  * of them is deleted until the transaction ends and a row that references them can be inserted. A
  * station deleted while the select waited for it is skipped, so a batch may be shorter than
  * `limit` before the end. The lock does not conflict with the station lock (`FOR NO KEY
- * UPDATE`): a settle runs beside it. Used by the net worth recount of the world bootstrap only,
- * in a transaction that holds no other lock.
+ * UPDATE`): a settle runs beside it. It does conflict with the deletion of a station, which
+ * queues behind it or ahead of it on the station row (`lockStationRowForDeletion`). Used by the
+ * net worth recount of the world bootstrap only, in a transaction that holds no other lock.
  *
  * @param tx Transaction of the recount.
  * @param afterStationId The last station of the previous batch, or `null` for the first.
