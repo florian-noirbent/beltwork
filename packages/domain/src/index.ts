@@ -495,6 +495,7 @@ export {
   netWorthCalculator,
   paidBuildingLevel,
   rankNetWorths,
+  stationNetWorthHoldings,
   type NetWorth,
   type NetWorthBuilding,
   type NetWorthHoldings,

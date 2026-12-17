@@ -4,13 +4,15 @@ import type { ConstructionCurve } from '../construction/level-cost.js'
 import { buildStationBuilding, type BuildingConstruction } from '../station/commands/build.js'
 import { cancelStationConstruction } from '../station/commands/cancel.js'
 import { upgradeStationBuilding } from '../station/commands/upgrade.js'
-import { stationBuildingStatus, type StationState } from '../station/state.js'
+import type { StationState } from '../station/state.js'
 import { quantityMap } from '../test-support/quantity-map.js'
 import { testStationRules } from '../test-support/station-rules.js'
+import { deliveryTrip, tradeTrip } from '../test-support/trade-trips.js'
 import {
   netWorthCalculator,
   paidBuildingLevel,
   rankNetWorths,
+  stationNetWorthHoldings,
   type NetWorthHoldings,
   type NetWorthValuation,
 } from './net-worth.js'
@@ -164,20 +166,7 @@ describe('net worth across the construction commands', () => {
   const netWorth = netWorthCalculator(valuation)
   const AT = 60_000
 
-  /** The holdings of a station state, as the read model would read its rows. */
-  function holdingsOf(state: StationState): NetWorthHoldings {
-    return {
-      walletCredits: state.walletCredits,
-      transitCredits: state.transitCredits,
-      inventory: Object.fromEntries(state.inventory),
-      freighterCargo: {},
-      buildings: state.buildings.map((building) => ({
-        buildingType: building.buildingType,
-        level: building.level,
-        status: stationBuildingStatus(building),
-      })),
-    }
-  }
+  const holdingsOf = stationNetWorthHoldings
 
   const empty: StationState = {
     id: 'station-1',
@@ -233,6 +222,52 @@ describe('net worth across the construction commands', () => {
     expect(upgradeCancelled.ok).toBe(true)
     if (!upgradeCancelled.ok) return
     expect(netWorth(holdingsOf(upgradeCancelled.state)).totalCredits).toBe(before)
+  })
+})
+
+describe('stationNetWorthHoldings', () => {
+  const station: StationState = {
+    id: 'station-1',
+    playerId: 'player-1',
+    position: { x: 0, y: 0 },
+    lastSimulatedAt: 0,
+    buildings: [
+      {
+        id: 'b-storage',
+        buildingType: 'storage',
+        slotIndex: 1,
+        level: 2,
+        upgrade: { startedAt: 0, finishAt: 60_000 },
+        job: null,
+      },
+    ],
+    inventory: quantityMap([
+      ['metals', 7],
+      ['water', 0],
+    ]),
+    consumptionRemainders: new Map(),
+    conditions: [],
+    miningOperations: [],
+    tradeTrips: [
+      tradeTrip({ id: 'out', launchedAt: 0, legMs: 1_000 }),
+      tradeTrip({ id: 'back', launchedAt: 0, legMs: 1_000, phase: 'returning' }),
+      tradeTrip({ id: 'home', launchedAt: 0, legMs: 1_000, phase: 'completed' }),
+      deliveryTrip({ id: 'cycler', launchedAt: 0, outMs: 1_000, backMs: 2_000 }),
+    ],
+    walletCredits: 900,
+    transitCredits: 40,
+  }
+
+  it('reads the balances, the inventory, the buildings and the goods bought on freighters', () => {
+    expect(stationNetWorthHoldings(station)).toEqual({
+      walletCredits: 900,
+      transitCredits: 40,
+      inventory: { metals: 7, water: 0 },
+      // 200 water bought on each of the two trips that are not home; the completed trip's goods
+      // are in the inventory, and sale and delivery lines are not goods on a freighter.
+      freighterCargo: { water: 400 },
+      buildings: [{ buildingType: 'storage', level: 2, status: 'upgrading' }],
+    })
   })
 })
 
