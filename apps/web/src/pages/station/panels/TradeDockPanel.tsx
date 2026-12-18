@@ -11,8 +11,8 @@ import { ErrorState, LoadingState } from '../../../components/feedback/StateMess
  * Panel of the Trade Dock, the station building that trades with the NPC hubs (decision D22): the
  * commission its level sets, its freighters away out of how many, the cargo of one leg, the
  * station's trips with their countdowns (`TripList` of the market page) and a link to the market.
- * The figures are those of the API (`trade_dock` of `GET /v1/hubs`), loaded and polled by
- * `useMarketFeed` while the panel is open and the page is visible. A Trade Dock under construction
+ * The figures are those of the API (`trade_dock` of `GET /v1/hubs`), loaded by `useMarketFeed`
+ * when the panel opens. A Trade Dock under construction
  * does not trade yet.
  */
 export function TradeDockPanel({ data, context }: BuildingPanelProps) {

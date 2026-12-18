@@ -183,8 +183,8 @@ renderers and right-side panel:
 - The hub panel shows the hub's operator, its commodities with bid and ask estimates, its
   distance and the round trip of a freighter, from `GET /v1/hubs`, and links to the trip builder
   of the hub (`/market?hub=<id>`); without a built Trade Dock it says that a trip needs one. The
-  page polls the market feed of the market page for it, and draws the freighter of each trip to a
-  hub like a rig, positioned for the current time from the trip's times (roadmap item `P7-09`).
+  page loads the market feed of the market page for it when it opens, and draws the freighter of
+  each trip to a hub like a rig, positioned for the current time from the trip's times (roadmap item `P7-09`).
 
 ### 3.4 Journal Page
 
@@ -219,8 +219,8 @@ State is managed through `StationProvider` / `useStationState`:
 - Shell-wide completion banners poll the journal endpoint after those refreshes, and at each
   `journal` event of the live update stream, and show new journal entries for 8 seconds.
 - The live update stream (`LiveUpdatesProvider`, section 4.21) is open while the page is visible.
-  While it is open the market feed stops polling and loads at each `hub_prices` or `journal`
-  event; whenever it is not open the feed polls, the fallback of decision D12.
+  The market feed does not follow it: it loads when its page opens and when the player starts a
+  new trip (ADR-0014, section 6).
 
 No `react-query` usage in the current implementation.
 
@@ -2387,7 +2387,7 @@ no game state; the browser loads the data through the routes it polls otherwise.
 | HTTP      | `http/live-update-streams.ts`                  | `LiveUpdateStreams`, one per process in `AppServices.liveUpdateStreams` (`createLiveUpdateStreams`): the open streams, their limits, the heartbeat that checks each session again, `journal` to the player's streams, `hub_prices` to all, merged over `STREAM_HUB_PRICES_INTERVAL_MS`.                                                                                                            |
 | HTTP      | `http/server-sent-events.ts`                   | The wire format (`formatStreamEvent`, `formatStreamComment`, `formatStreamRetry`) and `sendEventStream`, which answers with the event stream headers.                                                                                                                                                                                                                                              |
 | Route     | `routes/stream.routes.ts`                      | `GET /v1/stream`: `requireSession`, then `LiveUpdateStreams.open`, with `findRequestSession` on the same cookie as the heartbeat's check.                                                                                                                                                                                                                                                          |
-| Web       | `features/liveUpdates`, `hooks/useLiveFeed.ts` | `LiveUpdatesProvider` holds the `EventSource`; `useLiveFeed` replaces the polls of a feed while the stream is open (`docs/web_architecture.md`, sections 7.11 and 8.3).                                                                                                                                                                                                                            |
+| Web       | `features/liveUpdates`, `hooks/useLiveFeed.ts` | `LiveUpdatesProvider` holds the `EventSource`; `useLiveFeed` can replace the polls of a feed while the stream is open (no feed uses it today) (`docs/web_architecture.md`, sections 7.11 and 8.3).                                                                                                                                                                                                 |
 
 **Delivery.** A notification is sent in the transaction of the write, so it is delivered when the
 transaction commits, never when it rolls back, and once per payload per transaction: a trip of

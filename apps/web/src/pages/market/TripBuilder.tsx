@@ -49,8 +49,10 @@ type TripBuilderProps = {
   heldUnits: ReadonlyMap<string, number>
   state: TripBuilderState
   dispatch: Dispatch<TripBuilderAction>
-  /** Called once a trip is committed, to reload the market and the station. */
+  /** Called once a trip is committed, to reload the station and the wallet. */
   onCommitted: () => void
+  /** Called when the player leaves a sent trip for a new one: the market loads its prices again. */
+  onNewTrip: () => void
 }
 
 /** How often the arrival and return times of the estimate move, in milliseconds. */
@@ -102,6 +104,7 @@ export function TripBuilder({
   state,
   dispatch,
   onCommitted,
+  onNewTrip,
 }: TripBuilderProps) {
   const { resources } = useCatalog()
   const { step } = state
@@ -220,7 +223,10 @@ export function TripBuilder({
         <button
           type="button"
           className={`${stationButtonClassName} justify-self-start`}
-          onClick={() => dispatch({ type: 'newTrip' })}
+          onClick={() => {
+            dispatch({ type: 'newTrip' })
+            onNewTrip()
+          }}
         >
           New trip
         </button>
