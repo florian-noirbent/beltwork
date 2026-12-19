@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Plugin } from 'vite'
 
@@ -14,6 +14,10 @@ import type { Plugin } from 'vite'
  * A copy is written again only when its source is newer. A source that is not a PNG yet (a Git LFS
  * pointer in a checkout without LFS) is skipped with a warning, and the client falls back as it
  * does for a missing icon.
+ *
+ * Vite copies the whole `public` folder into the build. The client never loads the sources, so
+ * after a build the plugin removes their folders from the output, which keeps about 45 MB of PNG
+ * out of the web image.
  */
 
 /** Where the sources are, under the web app's `public` folder. */
@@ -125,10 +129,27 @@ export async function writeOptimizedImages(
 /** The Vite plugin: writes the copies once, before the dev server or the build starts. */
 export function optimizedImagesPlugin(): Plugin {
   let publicDirectory = ''
+  let outputDirectory = ''
   return {
     name: 'beltwork:optimized-images',
     configResolved(config) {
       publicDirectory = config.publicDir
+      outputDirectory = path.resolve(config.root, config.build.outDir)
+    },
+    async closeBundle() {
+      if (process.env.VITEST || !publicDirectory || !outputDirectory) {
+        return
+      }
+      // Only the folders of the sources: the build's own files share the `assets` folder.
+      const sourceFolders = await readdir(path.join(publicDirectory, SOURCE_ROOT), {
+        withFileTypes: true,
+      })
+      for (const folder of sourceFolders.filter((entry) => entry.isDirectory())) {
+        await rm(path.join(outputDirectory, SOURCE_ROOT, folder.name), {
+          recursive: true,
+          force: true,
+        })
+      }
     },
     async buildStart() {
       if (process.env.VITEST || !publicDirectory) {
