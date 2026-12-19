@@ -159,7 +159,8 @@ function printHelp() {
   console.log(
     '  --comfy-workflow <name>     auto (default, from the model file name), checkpoint, krea2-turbo,',
   )
-  console.log('                              krea2-style-reference, flux3-klein or ming-image')
+  console.log('                              krea2-style-reference, flux3-klein, ming-image,')
+  console.log('                              qwen-image-2.1 or minimax-h3-image')
   console.log('  --comfy-clip <name>         Text encoder override (krea2 and ming workflows)')
   console.log('  --comfy-vae <name>          VAE override (krea2 and ming workflows)')
   console.log(

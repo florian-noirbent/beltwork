@@ -48,6 +48,21 @@ export const COMFY_WORKFLOW_PRESETS = {
     clip: 'qwen3vl_4b_fp8_scaled.safetensors',
     vae: 'flux3-klein-ae.safetensors',
   },
+  'qwen-image-2.1': {
+    // Turbo checkpoint: 8 steps through fixed sigmas in the workflow; steps and scheduler are unused.
+    template: 'qwen-image-2.1.json',
+    defaults: { steps: 8, cfg: 1, samplerName: 'euler', scheduler: 'simple' },
+    clip: 'qwen3vl_8b_w4a8.safetensors',
+    vae: 'qwen_image_2.1_vae_bf16.safetensors',
+  },
+  'minimax-h3-image': {
+    // Native around 16 MP and weak under 4 MP: render at twice the size, then scale down.
+    template: 'minimax-h3-image.json',
+    defaults: { steps: 6, cfg: 1, samplerName: 'euler', scheduler: 'simple' },
+    clip: 'qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors',
+    vae: 'minimax_h3_image_vae_fp16.safetensors',
+    renderScale: 2,
+  },
   'ming-image': {
     template: 'ming-image.json',
     defaults: { steps: 12, cfg: 1, samplerName: 'euler', scheduler: 'simple' },
@@ -71,6 +86,12 @@ export function resolveComfyWorkflow(checkpoint, workflow, styleReference) {
   }
   if (name.startsWith('flux3-image-klein')) {
     return 'flux3-klein'
+  }
+  if (name.startsWith('qwen_image_2.1')) {
+    return 'qwen-image-2.1'
+  }
+  if (name.startsWith('minimax_h3_image')) {
+    return 'minimax-h3-image'
   }
   if (name.startsWith('ming_image')) {
     return 'ming-image'
@@ -238,6 +259,8 @@ export function createComfyUIProvider(config) {
         __NEGATIVE_PROMPT__: spec.negativePrompt,
         __WIDTH__: width,
         __HEIGHT__: height,
+        __RENDER_WIDTH__: width * (preset.renderScale ?? 1),
+        __RENDER_HEIGHT__: height * (preset.renderScale ?? 1),
         __SEED__: seed,
         __STEPS__: settings.steps,
         __CFG__: settings.cfg,
