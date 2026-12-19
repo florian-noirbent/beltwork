@@ -1586,15 +1586,18 @@ The generator picks a ComfyUI workflow from the model file name given in `COMFYU
 steps, cfg, sampler and scheduler (`--comfy-steps` and the other `--comfy-*` options override
 them):
 
-| Workflow                                                     | Model files (in ComfyUI `models/`)                                                                                                                                      | Defaults                                       | Use                                                 |
-| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------- |
-| `krea2-turbo` (file name starts with `krea2`)                | `diffusion_models/krea2_turbo_fp8_scaled.safetensors`, `text_encoders/qwen3vl_4b_fp8_scaled.safetensors`, `vae/qwen_image_vae.safetensors`                              | 8 steps, cfg 1, euler, simple                  | Recommended for every family                        |
-| `krea2-style-reference` (the same, with `--comfy-style-ref`) | the three above and `loras/krea2_style_reference.safetensors`                                                                                                           | 8 steps, cfg 1, euler, simple, LoRA strength 1 | A new asset that must match art that already exists |
-| `ming-image` (file name starts with `ming_image`)            | `diffusion_models/ming_image_0.2_design_int8_convrot.safetensors`, `text_encoders/ming_image_0.2_ling_mini_2.0_w4a8.safetensors`, `vae/ming_image_vae_bf16.safetensors` | 12 steps, cfg 1, euler, simple                 | Images with text or UI layouts                      |
-| `checkpoint` (any other name)                                | one all-in-one checkpoint in `checkpoints/`, such as `sd3.5_large_fp8_scaled.safetensors`                                                                               | 28 steps, cfg 4.5 (7 for icons), euler, normal | Older SDXL and SD3.5 checkpoints                    |
+| Workflow                                                     | Model files (in ComfyUI `models/`)                                                                                                                                                                              | Defaults                                       | Use                                                                         |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------- |
+| `krea2-turbo` (file name starts with `krea2`)                | `diffusion_models/krea2_turbo_fp8_scaled.safetensors`, `text_encoders/qwen3vl_4b_fp8_scaled.safetensors`, `vae/qwen_image_vae.safetensors`                                                                      | 8 steps, cfg 1, euler, simple                  | Recommended for every family                                                |
+| `krea2-style-reference` (the same, with `--comfy-style-ref`) | the three above and `loras/krea2_style_reference.safetensors`                                                                                                                                                   | 8 steps, cfg 1, euler, simple, LoRA strength 1 | A new asset that must match art that already exists                         |
+| `flux3-klein` (file name starts with `flux3-image-klein`)    | `diffusion_models/flux3-image-klein-bf16-bfl.safetensors` (`model.safetensors` of `black-forest-labs/flux-3-image-klein`), `vae/flux3-klein-ae.safetensors` (its `ae.safetensors`), and the Krea 2 text encoder | 15 steps, cfg 1, er_sde, simple                | Third choice: the most realistic materials and rock; less of a painted look |
+| `ming-image` (file name starts with `ming_image`)            | `diffusion_models/ming_image_0.2_design_int8_convrot.safetensors`, `text_encoders/ming_image_0.2_ling_mini_2.0_w4a8.safetensors`, `vae/ming_image_vae_bf16.safetensors`                                         | 12 steps, cfg 1, euler, simple                 | Images with text or UI layouts                                              |
+| `checkpoint` (any other name)                                | one all-in-one checkpoint in `checkpoints/`, such as `sd3.5_large_fp8_scaled.safetensors`                                                                                                                       | 28 steps, cfg 4.5 (7 for icons), euler, normal | Older SDXL and SD3.5 checkpoints                                            |
 
-All files come from the Comfy-Org repackages on Hugging Face (`Comfy-Org/Krea-2`,
-`Comfy-Org/Ming-Image`, `Comfy-Org/BiRefNet-v2`), in the folder their path names. ComfyUI 0.49 or
+All files except FLUX 3 Klein come from the Comfy-Org repackages on Hugging Face
+(`Comfy-Org/Krea-2`, `Comfy-Org/Ming-Image`, `Comfy-Org/BiRefNet-v2`), in the folder their path
+names. FLUX 3 Klein is gated: accept its license on Hugging Face first, then download the two
+files named in the table and rename them as shown. ComfyUI 0.49 or
 later is needed for Krea 2 and Ming-Image.
 
 How to write prompts for these models:
@@ -1614,12 +1617,14 @@ How to write prompts for these models:
   or `none` to skip it), and its PNG is saved with an alpha channel.
 
 Measured on the owner's PC (RTX 5080 16 GB, 64 GB RAM), 1024x1024, model already loaded: Krea 2
-Turbo 13 to 18 s per image (18 to 48 s with a style reference), Ming-Image 0.2 Design 6 s,
+Turbo 13 to 18 s per image (18 to 48 s with a style reference), Ming-Image 0.2 Design 6 s, FLUX 3 Image
+Klein 7 s,
 SD3.5 Large fp8 39 to 48 s. Krea 2 gives the bolder silhouettes that read best at icon size, and it
 is the only one of the two with a style reference; Ming-Image renders more detail and follows
 lighting instructions more literally. Both follow the background and "no planet, no ground"
 constraints that SD3.5 ignored.
-Krea 2 is released under the Krea 2 Community License: Krea claims no rights on the images it
+FLUX 3 Klein is released under the FLUX Kommunity License (free under a revenue threshold, see
+the license). Krea 2 is released under the Krea 2 Community License: Krea claims no rights on the images it
 generates, but read the license before a commercial release.
 
 ## Generation record

@@ -41,6 +41,13 @@ export const COMFY_WORKFLOW_PRESETS = {
     vae: 'qwen_image_vae.safetensors',
     styleLora: 'krea2_style_reference.safetensors',
   },
+  'flux3-klein': {
+    template: 'flux3-klein.json',
+    defaults: { steps: 15, cfg: 1, samplerName: 'er_sde', scheduler: 'simple' },
+    // Same Qwen3-VL 4B text encoder as Krea 2; the VAE is ae.safetensors of the BFL repo.
+    clip: 'qwen3vl_4b_fp8_scaled.safetensors',
+    vae: 'flux3-klein-ae.safetensors',
+  },
   'ming-image': {
     template: 'ming-image.json',
     defaults: { steps: 12, cfg: 1, samplerName: 'euler', scheduler: 'simple' },
@@ -61,6 +68,9 @@ export function resolveComfyWorkflow(checkpoint, workflow, styleReference) {
   const name = (checkpoint ?? '').toLowerCase()
   if (name.startsWith('krea2')) {
     return styleReference ? 'krea2-style-reference' : 'krea2-turbo'
+  }
+  if (name.startsWith('flux3-image-klein')) {
+    return 'flux3-klein'
   }
   if (name.startsWith('ming_image')) {
     return 'ming-image'
