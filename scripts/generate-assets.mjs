@@ -222,8 +222,8 @@ async function loadAssetSpecs(configPath, arrayKey, type) {
     if (!size || typeof size !== 'string') {
       throw new Error(`Missing size for ${id}`)
     }
-    if (outputBackground !== 'opaque') {
-      throw new Error(`Invalid output_background for ${id}. Expected "opaque".`)
+    if (outputBackground !== 'opaque' && outputBackground !== 'transparent') {
+      throw new Error(`Invalid output_background for ${id}. Expected "opaque" or "transparent".`)
     }
     if (!masterPrompt || typeof masterPrompt !== 'string') {
       throw new Error(`Missing master_prompt for ${id}`)

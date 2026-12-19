@@ -101,6 +101,6 @@
       "icon_visual_description": "a heavy modular hull panel section with docking connectors, cable ports and small green indicator lights, sturdy and premium"
     }
   ],
-  "icon_master_prompt": "premium hard sci-fi game item icon, stylized 2D digital painting with crisp painted edges, single centered object filling about 70 percent of the frame, three-quarter view, soft warm key light from the upper left and a thin cyan rim light, plain deep navy background with a soft radial vignette, no text, no frame, no border, no scenery, high readability at 24px, calm space industry mood",
-  "icon_output_background": "opaque"
+  "icon_master_prompt": "premium hard sci-fi game item icon, stylized 2D digital painting with crisp painted edges and bold readable silhouette, single centered object filling about 70 percent of the frame, three-quarter view, soft warm key light from the upper left and a thin cyan rim light, readable at 24px, calm space industry mood, plain flat dark navy background, nothing else in the frame, no text, no frame, no border, no scenery, no planet, no ground, no cast shadow",
+  "icon_output_background": "transparent"
 }

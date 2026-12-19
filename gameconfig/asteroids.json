@@ -83,6 +83,6 @@
   "scan_rules": {
     "scan_range_stat": "scan_range_units"
   },
-  "icon_master_prompt": "premium hard sci-fi asteroid icon, stylized 2D digital painting with crisp painted edges, single asteroid centered and filling about 70 percent of the frame, soft warm key light from the upper left and a thin cyan rim light, plain deep navy background with a soft radial vignette and no stars, no text, no frame, no border, high readability at 24px",
-  "icon_output_background": "opaque"
+  "icon_master_prompt": "premium hard sci-fi asteroid icon, stylized 2D digital painting with crisp painted edges and bold readable silhouette, single asteroid centered and filling about 70 percent of the frame, soft warm key light from the upper left and a thin cyan rim light, readable at 24px, plain flat dark navy background, nothing else in the frame, no text, no frame, no border, no scenery, no planet, no ground, no cast shadow, no stars",
+  "icon_output_background": "transparent"
 }
