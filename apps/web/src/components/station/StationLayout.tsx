@@ -11,10 +11,25 @@ import { journalEventTypeLabel } from '../../features/journal/journalEventTypes'
 import { useJournalNotifications } from '../../features/journal/useJournalNotifications'
 import { useStation } from '../../features/station/useStation'
 import { useDialogFocus } from '../../hooks/useDialogFocus'
-import { stationSectionTitleClassName, stationButtonClassName } from '../../pages/styles'
+import { stationSecondaryButtonClassName } from '../../pages/styles'
+import { getStationIconPath } from '../../features/station/iconPaths'
+import { useNowMs } from '../../hooks/useNowMs'
+import { formatSince } from './formatSince'
+import { UiIcon, type UiIconName } from '../icons/UiIcon'
 import { FirstSessionObjectives } from './FirstSessionObjectives'
 import { StationStatusBar } from './StationStatusBar'
 import { WalletBalance } from './WalletBalance'
+
+/** The pages of the station menu, in order. Contracts shows once they are unlocked. */
+const navItems: ReadonlyArray<{ to: string; label: string; icon: UiIconName; end?: boolean }> = [
+  { to: '/station', label: 'Station', icon: 'station', end: true },
+  { to: '/journal', label: 'Journal', icon: 'journal' },
+  { to: '/map', label: 'Map', icon: 'map' },
+  { to: '/market', label: 'Market', icon: 'market' },
+  { to: CONTRACTS_PATH, label: 'Contracts', icon: 'contracts' },
+  { to: '/leaderboard', label: 'Leaderboard', icon: 'leaderboard' },
+  { to: '/account', label: 'Account settings', icon: 'account' },
+]
 
 /** The id of the station menu, which the Menu button controls. */
 const STATION_MENU_ID = 'station-menu'
@@ -41,16 +56,13 @@ export function StationLayout({ children }: StationLayoutProps) {
   const { notifications, dismissNotification } = useJournalNotifications()
   const showsContracts = useContractsUnlocked()
   const closeSidebar = () => setIsSidebarOpen(false)
+  const nowMs = useNowMs(true, 30_000)
   // Below the `lg` breakpoint the menu is a drawer over the page, modal for the keyboard while it
   // is open. From `lg` up it is always shown, and the Menu button that opens the drawer is hidden.
   const drawerFocusProps = useDialogFocus<HTMLElement>({
     isOpen: isSidebarOpen,
     onClose: closeSidebar,
   })
-
-  const navLinkClassName =
-    'rounded-md border border-slate-300/20 px-3 py-2 text-sm text-slate-200 transition hover:bg-slate-700/35 hover:text-sky-100'
-  const activeNavLinkClassName = 'border-sky-300/40 bg-sky-500/20 text-sky-100'
 
   async function handleDisconnect() {
     const didDisconnect = await disconnect()
@@ -83,121 +95,125 @@ export function StationLayout({ children }: StationLayoutProps) {
         id={STATION_MENU_ID}
         aria-label="Station menu"
         {...drawerFocusProps}
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col overflow-y-auto border-r border-slate-300/20 bg-slate-950/90 p-4 shadow-2xl outline-none backdrop-blur-md transition-transform lg:visible lg:translate-x-0 ${isSidebarOpen ? 'translate-x-0' : 'invisible -translate-x-full'}`}
+        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col overflow-y-auto border-r border-slate-300/10 bg-[linear-gradient(180deg,rgb(11_18_32/0.94),rgb(6_10_19/0.97))] px-4 pb-4 shadow-[24px_0_60px_-30px_rgb(0_0_0/0.9)] outline-none backdrop-blur-xl transition-transform duration-300 ease-out-soft lg:visible lg:translate-x-0 ${isSidebarOpen ? 'translate-x-0' : 'invisible -translate-x-full'}`}
       >
-        <div className="flex justify-end lg:hidden">
+        <div className="flex items-center justify-between pt-5">
+          <p className="m-0 flex items-center gap-2 font-display text-[15px] font-semibold tracking-[0.18em] text-slate-50 uppercase">
+            <span
+              aria-hidden="true"
+              className="size-2 rounded-full bg-sky-400 shadow-[0_0_12px_2px_rgb(91_224_230/0.6)] animate-breathe"
+            />
+            Beltwork
+          </p>
           <button
             type="button"
             onClick={closeSidebar}
-            className="rounded-md border border-slate-300/30 px-3 py-1 text-sm text-slate-200"
+            className="flex items-center gap-1.5 rounded-lg border border-slate-300/15 px-2.5 py-1 text-xs text-slate-200 transition hover:bg-slate-800/70 lg:hidden"
           >
+            <UiIcon name="close" className="size-3.5" />
             Close menu
           </button>
         </div>
-        <div className="pt-4">
-          <section aria-label="Station status" className={`grid gap-2 p-4`}>
-            <h1 className={stationSectionTitleClassName}>Station</h1>
-            <div className="grid gap-1 text-sm text-slate-300">
-              <p>Commander: {profile.displayName}</p>
-              <p>Account: {profile.authType === 'guest' ? 'guest' : 'activated'}</p>
-              <p>Last updated at: {lastUpdatedAt.toISOString()}</p>
-            </div>
-          </section>
-        </div>
-        <nav aria-label="Station navigation" className="grid gap-2 mt-4">
-          <NavLink
-            to="/station"
-            end
-            className={({ isActive }) =>
-              `${navLinkClassName} ${isActive ? activeNavLinkClassName : ''}`
-            }
-            onClick={closeSidebar}
-          >
-            Station
-          </NavLink>
-          <NavLink
-            to="/journal"
-            className={({ isActive }) =>
-              `${navLinkClassName} ${isActive ? activeNavLinkClassName : ''}`
-            }
-            onClick={closeSidebar}
-          >
-            Journal
-          </NavLink>
-          <NavLink
-            to="/map"
-            className={({ isActive }) =>
-              `${navLinkClassName} ${isActive ? activeNavLinkClassName : ''}`
-            }
-            onClick={closeSidebar}
-          >
-            Map
-          </NavLink>
-          <NavLink
-            to="/market"
-            className={({ isActive }) =>
-              `${navLinkClassName} ${isActive ? activeNavLinkClassName : ''}`
-            }
-            onClick={closeSidebar}
-          >
-            Market
-          </NavLink>
-          {showsContracts ? (
-            <NavLink
-              to={CONTRACTS_PATH}
-              className={({ isActive }) =>
-                `${navLinkClassName} ${isActive ? activeNavLinkClassName : ''}`
-              }
-              onClick={closeSidebar}
+
+        <section
+          aria-label="Station status"
+          className="mt-5 grid grid-cols-[auto_1fr] items-center gap-3 rounded-2xl border border-slate-300/10 bg-slate-900/50 p-3"
+        >
+          <img
+            src={getStationIconPath()}
+            alt=""
+            className="size-12 rounded-xl bg-slate-950/80 object-contain p-1 ring-1 ring-sky-300/20"
+          />
+          <div className="min-w-0">
+            <h1 className="m-0 text-[11px] font-medium tracking-[0.2em] text-sky-200/80 uppercase">
+              Station
+            </h1>
+            <p
+              className="m-0 truncate font-display text-[15px] text-slate-50"
+              title={profile.displayName}
             >
-              Contracts
-            </NavLink>
-          ) : null}
-          <NavLink
-            to="/leaderboard"
-            className={({ isActive }) =>
-              `${navLinkClassName} ${isActive ? activeNavLinkClassName : ''}`
-            }
-            onClick={closeSidebar}
-          >
-            Leaderboard
-          </NavLink>
-          <NavLink
-            to="/account"
-            className={({ isActive }) =>
-              `${navLinkClassName} ${isActive ? activeNavLinkClassName : ''}`
-            }
-            onClick={closeSidebar}
-          >
-            Account settings
-          </NavLink>
+              <span className="sr-only">Commander: </span>
+              {profile.displayName}
+            </p>
+            <p className="m-0 flex items-center gap-1.5 text-xs text-slate-400">
+              <span
+                className={`rounded-full px-1.5 py-px text-[10px] tracking-wide uppercase ${profile.authType === 'guest' ? 'bg-amber-400/12 text-amber-200' : 'bg-emerald-400/12 text-emerald-200'}`}
+              >
+                <span className="sr-only">Account: </span>
+                {profile.authType === 'guest' ? 'guest' : 'activated'}
+              </span>
+              <time dateTime={lastUpdatedAt.toISOString()} title={lastUpdatedAt.toLocaleString()}>
+                updated {formatSince(lastUpdatedAt, nowMs)}
+              </time>
+            </p>
+          </div>
+        </section>
+
+        <nav aria-label="Station navigation" className="mt-5 grid gap-0.5">
+          {navItems
+            .filter((item) => item.to !== CONTRACTS_PATH || showsContracts)
+            .map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                onClick={closeSidebar}
+                className={({ isActive }) =>
+                  `group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition duration-200 ease-out ${isActive ? 'bg-sky-400/10 text-sky-50' : 'text-slate-300 hover:bg-slate-800/55 hover:text-slate-50'}`
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className={`absolute top-1.5 bottom-1.5 left-0 w-0.5 rounded-full bg-sky-400 shadow-[0_0_10px_rgb(91_224_230/0.8)] transition duration-300 ease-out-soft ${isActive ? 'scale-y-100 opacity-100' : 'scale-y-0 opacity-0'}`}
+                    />
+                    <UiIcon
+                      name={item.icon}
+                      className={`size-[18px] transition duration-200 ${isActive ? 'text-sky-300' : 'text-slate-400 group-hover:text-slate-200'}`}
+                    />
+                    {item.label}
+                  </>
+                )}
+              </NavLink>
+            ))}
         </nav>
 
         <FirstSessionObjectives />
 
-        <div className="mt-auto flex gap-2">
+        <div className="mt-auto flex gap-2 pt-4">
           <button
             type="button"
             onClick={handleRefreshStation}
             disabled={isShellRefreshPending}
-            className={`${stationButtonClassName} disabled:cursor-not-allowed disabled:opacity-60`}
+            className={`${stationSecondaryButtonClassName} flex flex-1 items-center justify-center gap-2`}
           >
+            <UiIcon
+              name="refresh"
+              className={`size-4 ${isShellRefreshPending ? 'animate-spin' : ''}`}
+            />
             {isShellRefreshPending ? 'Refreshing...' : 'Refresh station'}
           </button>
-          <button type="button" onClick={handleDisconnect} className={stationButtonClassName}>
+          <button
+            type="button"
+            onClick={handleDisconnect}
+            className={`${stationSecondaryButtonClassName} flex items-center gap-2 hover:border-rose-300/40 hover:text-rose-200`}
+          >
+            <UiIcon name="power" />
             Disconnect
           </button>
         </div>
       </aside>
 
-      <div className="mb-4 lg:hidden">
+      <div className="mb-3 lg:hidden">
         <button
           type="button"
           aria-expanded={isSidebarOpen}
           aria-controls={STATION_MENU_ID}
-          className="rounded-md border border-slate-300/30 px-3 py-2 text-sm text-slate-200"
+          className={`${stationSecondaryButtonClassName} flex items-center gap-2`}
           onClick={() => setIsSidebarOpen(true)}
         >
+          <UiIcon name="menu" />
           Menu
         </button>
       </div>
@@ -213,7 +229,7 @@ export function StationLayout({ children }: StationLayoutProps) {
               key={notification.id}
               role="group"
               aria-label="Completion banner"
-              className={`pointer-events-auto w-full overflow-hidden rounded-2xl border ${theme.card} shadow-[0_24px_50px_rgba(0,0,0,0.4)] animate-[banner-pop-in_180ms_ease-out]`}
+              className={`pointer-events-auto w-full overflow-hidden rounded-2xl border ${theme.card} shadow-[0_24px_50px_rgba(0,0,0,0.4)] animate-banner-in backdrop-blur-xl`}
             >
               <div className="flex gap-4 px-4 py-3.5">
                 <div className={`mt-1 h-12 w-1 shrink-0 rounded-full ${theme.accent}`} />

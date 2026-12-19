@@ -22,6 +22,8 @@ import { clampMapCameraOffset, initialMapView, zoomMapViewAt } from './map/rende
 import { drawScanArea, drawScanRangeMarkers } from './map/render/scanArea'
 import { useCanvasCamera, type CameraOffset, type CanvasSize } from './render/useCanvasCamera'
 import { canvasOverlayClassName, canvasPageClassName, canvasViewportClassName } from './styles'
+import { MapAmbientCanvas } from './map/MapAmbientCanvas'
+import type { AmbientFocus } from './map/render/ambient'
 
 const DRAG_THRESHOLD_MOUSE_PX = 4
 const DRAG_THRESHOLD_TOUCH_PX = 12
@@ -71,7 +73,8 @@ export function MapPage() {
   const dragThresholdRef = useRef(DRAG_THRESHOLD_MOUSE_PX)
   const suppressNextSelectionRef = useRef(false)
 
-  // Centre on the player station once both the canvas size and the player position are known.
+  // Centre on the player station, framing its scan area, once the canvas size, the player
+  // position and the map snapshot are known.
   const {
     containerRef,
     canvasSize,
@@ -79,7 +82,10 @@ export function MapPage() {
     setView,
   } = useCanvasCamera({
     scene: mapSnapshot.worldBounds,
-    getInitialView: (size) => (playerAnchor ? initialMapView(size, playerAnchor) : null),
+    getInitialView: (size) =>
+      playerAnchor && !isMapLoading
+        ? initialMapView(size, playerAnchor, mapSnapshot.scanArea?.rangeUnits ?? null)
+        : null,
     clampOffset: clampToWorld,
   })
   const [isDragging, setIsDragging] = useState(false)
@@ -193,6 +199,7 @@ export function MapPage() {
           setImageVersion((previous) => previous + 1)
         },
         selectedElementRef,
+        hoveredElementRef,
       )
     }
 
@@ -216,6 +223,7 @@ export function MapPage() {
     elements,
     freighterNowMs,
     hubById,
+    hoveredElementRef,
     imageVersion,
     mapSnapshot.asteroids,
     mapSnapshot.scanArea,
@@ -333,6 +341,26 @@ export function MapPage() {
         }
       : undefined
 
+  const ambientFocus: AmbientFocus[] = []
+  for (const [element, selected] of [
+    [selectedElement, true],
+    [hoveredElement, false],
+  ] as const) {
+    if (element === null || (!selected && element === selectedElement)) {
+      continue
+    }
+    const { coordinates, iconSize } = withMapEntityRenderer(element, (renderer, data) => ({
+      coordinates: renderer.getCoordinates(data),
+      iconSize: renderer.getIconSize(data),
+    }))
+    ambientFocus.push({
+      x: coordinates.x * scale + offset.x,
+      y: coordinates.y * scale + offset.y,
+      radius: iconSize / 2,
+      selected,
+    })
+  }
+
   const selectedLabel = selectedElement
     ? withMapEntityRenderer(selectedElement, (renderer, data) => renderer.getLabel(data))
     : null
@@ -341,27 +369,30 @@ export function MapPage() {
     <section aria-label="Map page canvas" className={canvasPageClassName}>
       <div ref={containerRef} className={canvasViewportClassName}>
         <div className={canvasOverlayClassName}>
-          <span className="rounded-md bg-slate-900/75 px-2 py-1 text-xs text-slate-200">
+          <span className="rounded-full border border-slate-300/12 bg-slate-950/70 px-2.5 py-1 backdrop-blur-md text-xs text-slate-200">
             Entities: {elements.length}
           </span>
-          <span className="rounded-md bg-slate-900/75 px-2 py-1 text-xs text-slate-200">
+          <span className="rounded-full border border-slate-300/12 bg-slate-950/70 px-2.5 py-1 backdrop-blur-md text-xs text-slate-200">
             Zoom: {(scale * 100).toFixed(0)}%
           </span>
           {isMapLoading ? (
             <span
               role="status"
-              className="rounded-md bg-slate-900/75 px-2 py-1 text-xs text-slate-200"
+              className="rounded-full border border-slate-300/12 bg-slate-950/70 px-2.5 py-1 backdrop-blur-md text-xs text-slate-200"
             >
               Loading map...
             </span>
           ) : null}
           {mapError ? (
-            <span role="alert" className="rounded-md bg-red-900/70 px-2 py-1 text-xs text-red-100">
+            <span
+              role="alert"
+              className="rounded-md bg-rose-900/70 px-2 py-1 text-xs text-rose-100"
+            >
               Map unavailable.
             </span>
           ) : null}
           {selectedLabel ? (
-            <span className="rounded-md bg-slate-900/75 px-2 py-1 text-xs text-slate-200">
+            <span className="rounded-full border border-slate-300/12 bg-slate-950/70 px-2.5 py-1 backdrop-blur-md text-xs text-slate-200">
               Selected: {selectedLabel}
             </span>
           ) : null}
@@ -382,7 +413,7 @@ export function MapPage() {
 
         {hoveredElement && hoverPosition && !selectedElementRef ? (
           <div
-            className="pointer-events-none absolute z-20 rounded-md bg-slate-900/90 px-3 py-2 text-xs text-slate-100 shadow-lg"
+            className="bw-glass pointer-events-none absolute z-20 animate-fade-in rounded-xl px-3 py-2 text-xs text-slate-100"
             style={tooltipStyle}
           >
             {withMapEntityRenderer(hoveredElement, (renderer, data) =>
@@ -394,7 +425,7 @@ export function MapPage() {
         {canvasSize ? (
           <canvas
             ref={canvasRef}
-            className="block h-full w-full touch-none"
+            className={`relative block h-full w-full touch-none ${hoveredElement ? 'cursor-pointer' : isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
@@ -411,6 +442,20 @@ export function MapPage() {
         ) : (
           <div className="h-full w-full" />
         )}
+
+        {/* After the main canvas in the document, so queries find that one first; it paints
+            under it all the same (`-z-10`). */}
+        {canvasSize ? (
+          <MapAmbientCanvas
+            frame={{
+              width: canvasSize.width,
+              height: canvasSize.height,
+              camera: { scale, offsetX: offset.x, offsetY: offset.y },
+              scanArea: mapSnapshot.scanArea,
+              focus: ambientFocus,
+            }}
+          />
+        ) : null}
 
         <AbstractPanel
           selectedElement={selectedElement}

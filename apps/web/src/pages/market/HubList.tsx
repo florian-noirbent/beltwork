@@ -30,7 +30,7 @@ export function HubList({ hubs, selectedHubId, onSelect }: HubListProps) {
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => onSelect(hub.id)}
-                  className={`w-full rounded-lg border px-3 py-2 text-left text-sm transition ${isSelected ? 'border-sky-300/50 bg-sky-500/20 text-sky-50' : 'border-slate-300/20 text-slate-200 hover:bg-slate-700/35'}`}
+                  className={`w-full rounded-lg border px-3 py-2 text-left text-sm transition ${isSelected ? 'border-sky-300/50 bg-sky-500/20 text-sky-50' : 'border-slate-300/14 text-slate-200 hover:bg-slate-700/35'}`}
                 >
                   <span className="block font-medium">{hub.name}</span>
                   <span className="block text-xs text-slate-300">

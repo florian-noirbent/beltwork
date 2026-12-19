@@ -38,11 +38,13 @@ export function CostList({ lines }: CostListProps) {
                 src={resources.iconPath(line.resourceKey)}
                 family="resource"
                 alt={`${name} icon`}
-                className="h-5 w-5 shrink-0 rounded-sm border border-slate-500/40 bg-slate-900/60 object-cover"
+                className="h-5 w-5 shrink-0 bw-icon-tile"
               />
               <span className="truncate">{name}</span>
             </span>
-            <span className={isShort ? 'font-medium text-red-300' : 'font-medium text-emerald-200'}>
+            <span
+              className={isShort ? 'font-medium text-rose-300' : 'font-medium text-emerald-200'}
+            >
               {amountFormat.format(line.owned)} / {amountFormat.format(line.amount)}
               {isShort ? ` (${amountFormat.format(line.shortfall)} missing)` : null}
             </span>

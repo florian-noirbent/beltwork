@@ -85,7 +85,7 @@ export function PriceChart({ hubId, resourceId, spotPriceCredits }: PriceChartPr
               type="button"
               aria-pressed={value === range}
               onClick={() => setRange(value)}
-              className={`rounded border px-2 py-0.5 text-xs ${value === range ? 'border-sky-300/50 bg-sky-500/20 text-sky-50' : 'border-slate-300/30 text-slate-200'}`}
+              className={`rounded border px-2 py-0.5 text-xs ${value === range ? 'border-sky-300/50 bg-sky-500/20 text-sky-50' : 'border-slate-300/18 text-slate-200'}`}
             >
               {value}
             </button>

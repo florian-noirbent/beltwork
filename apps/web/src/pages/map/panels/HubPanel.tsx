@@ -12,7 +12,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../../components/feedba
 const boxClassName =
   'rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-200'
 const linkClassName =
-  'justify-self-start rounded-md border border-slate-300/35 bg-slate-800/75 px-3 py-2 text-sm text-slate-100 transition hover:bg-slate-700/80'
+  'justify-self-start rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-2 text-sm text-slate-100 transition hover:bg-slate-700/80'
 
 /** Shown without a built Trade Dock, which a trip needs (decision D22). */
 const TRADE_DOCK_REQUIRED_MESSAGE =
@@ -124,7 +124,11 @@ function CommodityList({ commodities }: { commodities: readonly MarketCommodity[
         return (
           <li key={commodity.resourceId} aria-label={name} className="grid gap-0.5">
             <span className="flex items-center gap-2 font-medium text-slate-100">
-              <img src={resources.iconPath(commodity.resourceId)} alt="" className="h-5 w-5" />
+              <img
+                src={resources.iconPath(commodity.resourceId)}
+                alt=""
+                className="bw-icon-tile h-5 w-5"
+              />
               {name}
             </span>
             <span className="text-xs">

@@ -20,9 +20,9 @@ describe('FirstSessionObjectivesView', () => {
     expect(within(section).getByText('First session: 1 of 3 done')).toBeInTheDocument()
     const items = within(section).getAllByRole('listitem')
     expect(items.map((item) => item.textContent)).toEqual([
-      '[x] Send a mining rig (done)',
-      '[ ] Build RadiatorsSelect an empty slot and build Radiators.',
-      '[ ] Sell goods at a hub',
+      'Send a mining rig (done)',
+      'Build RadiatorsSelect an empty slot and build Radiators.',
+      'Sell goods at a hub',
     ])
     expect(items[1]).toHaveAttribute('aria-current', 'step')
     expect(within(section).queryByText('Open the Market and sell.')).not.toBeInTheDocument()

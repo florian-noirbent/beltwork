@@ -1,9 +1,11 @@
 import colors from 'tailwindcss/colors'
+import themeSource from '../index.css?raw'
 
 /**
  * Colour maths for the palette test (`colorContrast.test.ts`, roadmap item `P8-03`): the WCAG 2
- * contrast ratio of two Tailwind colours, read from the `tailwindcss` package itself, so the test
- * checks the exact values the build emits.
+ * contrast ratio of two Tailwind colours, so the test checks the exact values the build emits. A
+ * colour the `@theme` block of `index.css` retunes (`--color-slate-900: #111a2c`, or a `var()` of
+ * another) is read from there; every other one from the `tailwindcss` package.
  *
  * Tailwind 4 writes its palette in OKLCH. The conversion goes OKLCH to OKLab to linear sRGB (the
  * matrices of Björn Ottosson's OKLab definition), clamped to the sRGB gamut as a browser would
@@ -29,6 +31,10 @@ const OKLCH_PATTERN = /^oklch\(([\d.]+)%\s+([\d.]+)\s+([\d.]+)\)$/
  * @returns Gamma-encoded sRGB.
  */
 export function tailwindRgb({ hue, shade }: Pick<TailwindColor, 'hue' | 'shade'>): Rgb {
+  const themed = themeColor(`${hue}-${shade}`)
+  if (themed !== null) {
+    return themed
+  }
   const scale = (colors as unknown as Record<string, Record<string, string> | string>)[hue]
   const value = typeof scale === 'object' ? scale[shade] : undefined
   if (value === undefined) {
@@ -44,6 +50,34 @@ export function tailwindRgb({ hue, shade }: Pick<TailwindColor, 'hue' | 'shade'>
     Number(match[3]),
   ]
   return oklchToRgb(lightness, chroma, hueDegrees)
+}
+
+const THEME_COLORS = new Map(
+  [...themeSource.matchAll(/--color-([a-z]+-\d+):\s*([^;]+);/g)].map((match) => [
+    match[1],
+    match[2].trim(),
+  ]),
+)
+
+/**
+ * @param name A palette entry such as `slate-900`.
+ * @returns Its sRGB value when the theme of `index.css` sets it, following `var()` references;
+ *   `null` when the theme leaves it to Tailwind.
+ */
+function themeColor(name: string): Rgb | null {
+  const value = THEME_COLORS.get(name)
+  if (value === undefined) {
+    return null
+  }
+  const reference = /^var\(--color-([a-z]+-\d+)\)$/.exec(value)
+  if (reference !== null) {
+    return themeColor(reference[1])
+  }
+  const hex = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(value)
+  if (hex === null) {
+    throw new Error(`unexpected theme colour format ${value}`)
+  }
+  return [hex[1], hex[2], hex[3]].map((channel) => parseInt(channel, 16) / 255) as unknown as Rgb
 }
 
 /**

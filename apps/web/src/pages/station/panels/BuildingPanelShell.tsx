@@ -38,14 +38,14 @@ export function BuildingPanelShell({
 
       {placeholder ? <p className="text-sm text-slate-300">{placeholder}</p> : null}
 
-      {context.actionError ? <p className="text-sm text-red-300">{context.actionError}</p> : null}
+      {context.actionError ? <p className="text-sm text-rose-300">{context.actionError}</p> : null}
 
       <BuildingConstructionSection data={data} context={context} />
 
       {showGoToMap ? (
         <button
           type="button"
-          className="rounded-md border border-slate-300/35 bg-slate-800/75 px-3 py-2 text-sm text-slate-100 transition hover:bg-slate-700/80"
+          className="rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-2 text-sm text-slate-100 transition hover:bg-slate-700/80"
           onClick={context.onGoToMap}
         >
           Go to Map

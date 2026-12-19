@@ -16,6 +16,16 @@ describe('initialMapView', () => {
     expect(view.offset.x + 2000 * view.scale).toBe(500)
     expect(view.offset.y + 3000 * view.scale).toBe(400)
   })
+
+  it('zooms out so the scan area fits the canvas, never in beyond the initial scale', () => {
+    const view = initialMapView({ width: 1000, height: 800 }, { x: 2000, y: 3000 }, 1000)
+
+    expect(view.scale).toBeCloseTo((800 * 0.86) / 2000, 6)
+    expect(view.offset.x + 2000 * view.scale).toBe(500)
+    expect(initialMapView({ width: 1000, height: 800 }, { x: 0, y: 0 }, 10).scale).toBe(
+      MAP_INITIAL_SCALE,
+    )
+  })
 })
 
 describe('zoomMapViewAt', () => {

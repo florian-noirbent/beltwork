@@ -59,7 +59,7 @@ export function AwaySummaryDialog() {
         aria-modal="true"
         aria-labelledby="away-summary-title"
         {...dialogFocusProps}
-        className="grid max-h-full w-full max-w-lg gap-3 overflow-y-auto rounded-2xl outline-none border border-slate-300/30 bg-slate-900/95 p-5 shadow-2xl"
+        className="grid max-h-full w-full max-w-lg gap-3 overflow-y-auto rounded-2xl outline-none border border-slate-300/18 bg-slate-900/95 p-5 shadow-2xl"
       >
         <header>
           <h2 id="away-summary-title" className={stationSectionTitleClassName}>

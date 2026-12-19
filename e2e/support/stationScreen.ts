@@ -33,7 +33,7 @@ export class StationScreen {
    */
   async open(): Promise<void> {
     await this.page.goto('/station')
-    const canvas = this.scene.locator('canvas')
+    const canvas = this.scene.locator('canvas:not([aria-hidden="true"])')
     await expect(canvas).toBeVisible()
     await expect(this.page.getByRole('region', { name: 'Station constraints' })).toBeVisible()
     await expectShellAboveCanvas(this.page, canvas)
@@ -50,7 +50,7 @@ export class StationScreen {
     if (slot === undefined) {
       throw new Error(`the station has no slot ${slotIndex}`)
     }
-    const box = await this.scene.locator('canvas').boundingBox()
+    const box = await this.scene.locator('canvas:not([aria-hidden="true"])').boundingBox()
     if (box === null) {
       throw new Error('the station canvas is not displayed')
     }

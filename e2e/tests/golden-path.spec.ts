@@ -83,7 +83,7 @@ test('a new player mines, refines, sells at a hub and sees the credits', async (
 
   /** Sends the station's rig from the map to the asteroid, then plays the round trip. */
   async function mineOnce(): Promise<void> {
-    const panel = await mapScreen.selectAsteroid(asteroid, station, map.world_bounds)
+    const panel = await mapScreen.selectAsteroid(asteroid, station, map.world_bounds, map.scan_area)
     await panel.getByRole('button', { name: 'Deploy mining rig' }).click()
     await expect(panel.getByText('Mining rig deployed')).toBeVisible()
     await api.advanceClockUntil(
@@ -94,7 +94,7 @@ test('a new player mines, refines, sells at a hub and sees the credits', async (
   }
 
   await test.step('scan the nearest asteroid and send a rig from the map', async () => {
-    const panel = await mapScreen.selectAsteroid(asteroid, station, map.world_bounds)
+    const panel = await mapScreen.selectAsteroid(asteroid, station, map.world_bounds, map.scan_area)
     await panel.getByRole('button', { name: 'Scan', exact: true }).click()
     await expect(panel.getByText('Scan completed')).toBeVisible()
     await panel.getByRole('button', { name: 'Deploy mining rig' }).click()

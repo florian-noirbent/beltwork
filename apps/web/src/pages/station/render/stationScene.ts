@@ -7,6 +7,8 @@ import { constructionJobProgress } from '../panels/construction/constructionOrde
 
 const EMPTY_PLATFORM_PATH = getIconPath('building', 'empty_platform')
 const BUILDING_HIT_CENTER_OFFSET_Y_FACTOR = 0.3
+/** How far a building under the pointer rises, in station image pixels. */
+const HOVER_LIFT_PX = 6
 
 /**
  * How a building under construction (level 0) is drawn, so it reads apart from a built one: its
@@ -188,9 +190,16 @@ function drawSlotOverlay(
       ? loadImage(entity.presentation.iconPath, imageCache, onImageReady)
       : loadImage(EMPTY_PLATFORM_PATH, imageCache, onImageReady)
   const baseOverlayRect = resolveOverlayRect(slotX, slotY, slotWidth, slotHeight, slotImage)
+  const isLifted = entity.kind === 'building_slot' && hoveredSlotIndex === slot.slotIndex
   const overlayRect =
     entity.kind === 'building_slot'
-      ? scaleRectFromBottomCenter(baseOverlayRect, slotX, slotY + slotHeight / 2, 1.8)
+      ? scaleRectFromBottomCenter(
+          baseOverlayRect,
+          slotX,
+          // A building under the pointer rises a little off its pad.
+          slotY + slotHeight / 2 - (isLifted ? HOVER_LIFT_PX * camera.scale : 0),
+          1.8,
+        )
       : baseOverlayRect
   const overlayRadius = Math.max(
     10,

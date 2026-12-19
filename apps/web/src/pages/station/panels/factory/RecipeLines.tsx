@@ -34,7 +34,7 @@ export function RecipeLines({ title, lines, heldByResource }: RecipeLinesProps) 
                 <img
                   src={resources.iconPath(line.resourceId)}
                   alt=""
-                  className="h-6 w-6 shrink-0 rounded-sm border border-slate-500/40 bg-slate-900/60 object-cover"
+                  className="h-6 w-6 shrink-0 bw-icon-tile"
                   onError={(event) => {
                     if (event.currentTarget.src.endsWith(iconFallbackPaths.resource)) {
                       return

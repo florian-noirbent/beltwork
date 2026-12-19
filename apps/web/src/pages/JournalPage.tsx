@@ -8,7 +8,7 @@ import {
 import type { JournalEventRow, JournalFilters } from '../types/app'
 
 const journalPageClassName =
-  'relative overflow-hidden rounded-[28px] border border-slate-300/20 bg-[linear-gradient(160deg,rgba(5,10,18,0.96),rgba(13,22,30,0.9))] shadow-[0_24px_80px_rgba(0,0,0,0.42)] backdrop-blur-md'
+  'relative overflow-hidden rounded-[28px] border border-slate-300/14 bg-[linear-gradient(160deg,rgba(5,10,18,0.96),rgba(13,22,30,0.9))] shadow-[0_24px_80px_rgba(0,0,0,0.42)] backdrop-blur-md'
 const journalPanelClassName =
   'rounded-2xl border border-slate-300/12 bg-slate-950/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]'
 const filterChipBaseClassName =
@@ -192,7 +192,7 @@ function JournalFilterChip({
       className={`${filterChipBaseClassName} ${
         active
           ? 'border-sky-300/35 bg-sky-400/12 text-sky-100 shadow-[0_0_18px_rgba(56,189,248,0.18)]'
-          : 'border-slate-300/10 bg-slate-950/55 text-slate-400 hover:border-slate-300/20 hover:text-slate-200'
+          : 'border-slate-300/10 bg-slate-950/55 text-slate-400 hover:border-slate-300/14 hover:text-slate-200'
       }`}
     >
       {label}
@@ -227,7 +227,7 @@ function JournalToolbarShell({
             type="button"
             onClick={onClearFilters}
             disabled={!hasActiveFilters(filters)}
-            className="rounded-full border border-slate-300/10 bg-slate-950/55 px-3 py-1 text-xs text-slate-300 transition hover:border-slate-300/20 hover:text-slate-50 disabled:opacity-40"
+            className="rounded-full border border-slate-300/10 bg-slate-950/55 px-3 py-1 text-xs text-slate-300 transition hover:border-slate-300/14 hover:text-slate-50 disabled:opacity-40"
           >
             Clear filters
           </button>
@@ -429,11 +429,11 @@ function JournalPaginationPanel({
           role="alert"
           className={`${journalPanelClassName} mb-3 flex flex-wrap items-center justify-between gap-3 px-4 py-3`}
         >
-          <p className="m-0 text-sm text-red-200/90">{loadMoreError}</p>
+          <p className="m-0 text-sm text-rose-200/90">{loadMoreError}</p>
           <button
             type="button"
             onClick={onLoadMore}
-            className="rounded-full border border-red-300/20 bg-red-400/10 px-4 py-2 text-sm text-red-100 transition hover:bg-red-400/16"
+            className="rounded-full border border-rose-300/20 bg-rose-400/10 px-4 py-2 text-sm text-rose-100 transition hover:bg-rose-400/16"
           >
             Retry load more
           </button>
@@ -590,7 +590,7 @@ export function JournalPage() {
           <JournalStatePanel
             title="Archive link unavailable"
             description="The station could not recover its recent transmissions. Try reloading the journal to re-establish the archive feed."
-            toneClassName="text-red-300/80"
+            toneClassName="text-rose-300/80"
             role="alert"
             actionLabel="Reload journal"
             onAction={() => {
