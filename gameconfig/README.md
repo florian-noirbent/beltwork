@@ -1614,7 +1614,11 @@ How to write prompts for these models:
   or `none` to skip it), and its PNG is saved with an alpha channel.
 
 Measured on the owner's PC (RTX 5080 16 GB, 64 GB RAM), 1024x1024, model already loaded: Krea 2
-Turbo 13 to 18 s per image (18 to 48 s with a style reference), SD3.5 Large fp8 39 to 48 s.
+Turbo 13 to 18 s per image (18 to 48 s with a style reference), Ming-Image 0.2 Design 6 s,
+SD3.5 Large fp8 39 to 48 s. Krea 2 gives the bolder silhouettes that read best at icon size, and it
+is the only one of the two with a style reference; Ming-Image renders more detail and follows
+lighting instructions more literally. Both follow the background and "no planet, no ground"
+constraints that SD3.5 ignored.
 Krea 2 is released under the Krea 2 Community License: Krea claims no rights on the images it
 generates, but read the license before a commercial release.
 

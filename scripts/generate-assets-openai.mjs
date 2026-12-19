@@ -342,7 +342,7 @@ async function main() {
       outputPath,
       positivePrompt,
       negativePrompt: NEGATIVE_PROMPT,
-      outputBackground,
+      outputBackground: opts.background ?? outputBackground,
     })
     console.log(`Saved ${outputPath}`)
   }
