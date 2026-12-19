@@ -1543,10 +1543,11 @@ and the dry run above lists it as the one file to generate. It is also the case 
 operator's colour and the cycler as an amber disk, and `npm run assets:generate:game:dry-run` lists
 them.
 
-Generate all icon PNGs (31 files) with ComfyUI:
+Generate all icon PNGs (31 files) with ComfyUI and the recommended model (see "Image models"
+below):
 
 ```powershell
-$env:COMFYUI_CHECKPOINT="your_checkpoint.safetensors"
+$env:COMFYUI_CHECKPOINT="krea2_turbo_fp8_scaled.safetensors"
 npm run assets:generate
 ```
 
@@ -1574,11 +1575,53 @@ npm run assets:generate -- --size 1536x1536
 npm run assets:generate -- --out-dir gameconfig/generated/icons
 npm run assets:generate -- --rebuild-all
 npm run assets:generate -- --provider openai --model gpt-image-1 --background transparent
+npm run assets:generate -- --only bld_trade_dock --comfy-style-ref apps/web/public/assets/icons/buildings/bld_refinery.png --comfy-style-strength 0.6
 ```
+
+### Image models
+
+The generator picks a ComfyUI workflow from the model file name given in `COMFYUI_CHECKPOINT` or
+`--comfy-checkpoint` (`--comfy-workflow` forces one). The workflow graphs are in
+`scripts/image-providers/comfyui-workflows/`, one per model family, and each comes with its own
+steps, cfg, sampler and scheduler (`--comfy-steps` and the other `--comfy-*` options override
+them):
+
+| Workflow                                                     | Model files (in ComfyUI `models/`)                                                                                                                                      | Defaults                                       | Use                                                 |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------- |
+| `krea2-turbo` (file name starts with `krea2`)                | `diffusion_models/krea2_turbo_fp8_scaled.safetensors`, `text_encoders/qwen3vl_4b_fp8_scaled.safetensors`, `vae/qwen_image_vae.safetensors`                              | 8 steps, cfg 1, euler, simple                  | Recommended for every family                        |
+| `krea2-style-reference` (the same, with `--comfy-style-ref`) | the three above and `loras/krea2_style_reference.safetensors`                                                                                                           | 8 steps, cfg 1, euler, simple, LoRA strength 1 | A new asset that must match art that already exists |
+| `ming-image` (file name starts with `ming_image`)            | `diffusion_models/ming_image_0.2_design_int8_convrot.safetensors`, `text_encoders/ming_image_0.2_ling_mini_2.0_w4a8.safetensors`, `vae/ming_image_vae_bf16.safetensors` | 12 steps, cfg 1, euler, simple                 | Images with text or UI layouts                      |
+| `checkpoint` (any other name)                                | one all-in-one checkpoint in `checkpoints/`, such as `sd3.5_large_fp8_scaled.safetensors`                                                                               | 28 steps, cfg 4.5 (7 for icons), euler, normal | Older SDXL and SD3.5 checkpoints                    |
+
+All files come from the Comfy-Org repackages on Hugging Face (`Comfy-Org/Krea-2`,
+`Comfy-Org/Ming-Image`, `Comfy-Org/BiRefNet-v2`), in the folder their path names. ComfyUI 0.49 or
+later is needed for Krea 2 and Ming-Image.
+
+How to write prompts for these models:
+
+- The `krea2` and `ming-image` workflows run at cfg 1 and do not use a negative prompt, so the
+  negative prompts of the scripts only apply to the `checkpoint` workflow. Write every constraint
+  in the positive prompt instead (`plain deep navy background`, `no planet, no ground, no text`):
+  Krea 2 follows them closely, where SD3.5 ignored most of them.
+- `--comfy-style-ref <image>` copies the look of an existing image (palette, rendering, level of
+  detail) onto the new subject. Strength 1 follows the reference closely, down to its shapes;
+  0.6 keeps its palette and rendering and lets the prompt decide the shape, which suits a new
+  building next to the existing ones. Use one reference per family, so the family stays
+  coherent.
+- An asset whose `output_background` (or family `icon_output_background`) is `transparent`
+  gets a background removal pass in ComfyUI (BiRefNet v2,
+  `background_removal/birefnet_v2_dis5k_bf16.safetensors`, `--comfy-bg-removal` to change it
+  or `none` to skip it), and its PNG is saved with an alpha channel.
+
+Measured on the owner's PC (RTX 5080 16 GB, 64 GB RAM), 1024x1024, model already loaded: Krea 2
+Turbo 13 to 18 s per image (18 to 48 s with a style reference), SD3.5 Large fp8 39 to 48 s.
+Krea 2 is released under the Krea 2 Community License: Krea claims no rights on the images it
+generates, but read the license before a commercial release.
 
 ## Generation record
 
-Last full icon batch was generated with:
+The recommended model since December 2026 is Krea 2 Turbo (see "Image models"). Last full icon
+batch was generated with:
 
 - provider: `comfyui`
 - checkpoint: `zavychromaxl_v80.safetensors`
