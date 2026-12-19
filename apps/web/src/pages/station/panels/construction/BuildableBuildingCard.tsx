@@ -26,14 +26,14 @@ export function BuildableBuildingCard({
   return (
     <li
       aria-label={building.name}
-      className="grid gap-2 rounded-md border border-slate-300/35 bg-slate-800/75 p-3 text-sm text-slate-100"
+      className="grid gap-2 rounded-md border border-slate-300/20 bg-slate-800/75 p-3 text-sm text-slate-100"
     >
       <span className="flex min-w-0 items-center gap-2">
         <CatalogIcon
           src={buildings.iconPath(building.id)}
           family="building"
           alt={`${building.name} icon`}
-          className="h-8 w-8 shrink-0 rounded-sm border border-slate-500/40 bg-slate-900/60 object-cover"
+          className="h-8 w-8 shrink-0 bw-icon-tile"
         />
         <span className="truncate font-medium">{building.name}</span>
       </span>
@@ -42,7 +42,7 @@ export function BuildableBuildingCard({
         type="button"
         aria-label={`Build ${building.name}`}
         disabled={context.isActionPending || !assessment.canOrder}
-        className="rounded-md border border-slate-300/35 bg-slate-900/70 px-3 py-1.5 text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
+        className="rounded-md border border-slate-300/20 bg-slate-900/70 px-3 py-1.5 text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
         onClick={() => {
           void context.onBuildBuilding(slotIndex, building.id)
         }}

@@ -26,7 +26,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../../components/feedba
 const boxClassName =
   'rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-200'
 const linkClassName =
-  'justify-self-start rounded-md border border-slate-300/35 bg-slate-800/75 px-3 py-2 text-sm text-slate-100 transition hover:bg-slate-700/80'
+  'justify-self-start rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-2 text-sm text-slate-100 transition hover:bg-slate-700/80'
 
 /** How often the times of the panel move, in milliseconds, as on the contracts page. */
 const CLOCK_TICK_MS = 1_000
@@ -172,7 +172,11 @@ function WeekContracts({ snapshot, lastDeliveryAtMs, nowMs }: WeekContractsProps
             return (
               <li key={contract.id} aria-label={name} className="grid gap-0.5">
                 <span className="flex items-center gap-2 font-medium text-slate-100">
-                  <img src={resources.iconPath(contract.resourceId)} alt="" className="h-5 w-5" />
+                  <img
+                    src={resources.iconPath(contract.resourceId)}
+                    alt=""
+                    className="bw-icon-tile h-5 w-5"
+                  />
                   {name}
                   <span className="text-xs text-slate-400">for {issuerName(contract.hubId)}</span>
                 </span>

@@ -48,7 +48,8 @@ function buildBaseState() {
         composition: { metals: 0.7, conductors: 0.15, carbon_materials: 0.1, water: 0.05 },
       },
     ],
-    scanArea: { x: 140, y: -25, rangeUnits: 1200 },
+    // Small enough that the first view, which frames the scan area, stays at 100%.
+    scanArea: { x: 140, y: -25, rangeUnits: 250 },
     cycler: null,
   }
   return buildStationContextValue({
@@ -252,6 +253,18 @@ describe('MapPage camera', () => {
     expect(state.setSelectedElementRef).toHaveBeenCalledWith({ type: 'station', id: 'station-1' })
   })
 
+  it('zooms the first view out so a large scan area fits the canvas', () => {
+    stubCanvasViewport({ width: 800, height: 600 })
+    const spies = captureCanvasDrawing()
+    const state = buildBaseState()
+    state.mapSnapshot.scanArea = { x: 140, y: -25, rangeUnits: 1200 }
+
+    renderWithState(state)
+
+    // The 2 400 unit wide scan disk spans 86% of the 600 pixel side.
+    expect(getDrawnCamera(spies).scale).toBeCloseTo((600 * 0.86) / 2400, 6)
+  })
+
   it('keeps the view unset until the player position is known, then applies it once', () => {
     stubCanvasViewport({ width: 800, height: 600 })
     const state = buildStationContextValue({ ...buildBaseState(), playerAnchor: null })
@@ -423,11 +436,11 @@ describe('MapPage camera', () => {
 
     const { offsetX, offsetY, scale } = getDrawnCamera(spies)
     const arcs = spies.arc.mock.calls
-    // The scan disk: 1 200 map units around the station at (140, -25).
+    // The scan disk: 250 map units around the station at (140, -25).
     expect(arcs).toContainEqual([
       140 * scale + offsetX,
       -25 * scale + offsetY,
-      1200 * scale,
+      250 * scale,
       0,
       Math.PI * 2,
     ])

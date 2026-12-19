@@ -18,7 +18,7 @@ type CommodityTableProps = {
 const headerCellClassName = 'px-2 py-1 text-left text-xs font-normal uppercase text-slate-400'
 const cellClassName = 'px-2 py-1 align-top'
 const smallButtonClassName =
-  'rounded border border-slate-300/30 px-2 py-0.5 text-xs text-slate-100 transition hover:bg-slate-700/40 disabled:cursor-not-allowed disabled:opacity-50'
+  'rounded border border-slate-300/18 px-2 py-0.5 text-xs text-slate-100 transition hover:bg-slate-700/40 disabled:cursor-not-allowed disabled:opacity-50'
 
 /**
  * The commodities of one hub: the bid and ask estimates, the price range the hub can ever reach
@@ -67,14 +67,14 @@ export function CommodityTable({
               <tr
                 key={commodity.resourceId}
                 aria-label={name}
-                className={`border-t border-slate-400/15 ${commodity.resourceId === chartResourceId ? 'bg-sky-500/10' : ''}`}
+                className={`border-t border-slate-400/12 transition-colors duration-150 ${commodity.resourceId === chartResourceId ? 'bg-sky-500/10' : 'hover:bg-slate-700/25'}`}
               >
                 <th scope="row" className={`${cellClassName} text-left font-normal`}>
                   <span className="flex items-center gap-2">
                     <img
                       src={resources.iconPath(commodity.resourceId)}
                       alt=""
-                      className="h-5 w-5"
+                      className="bw-icon-tile h-6 w-6"
                     />
                     {name}
                   </span>

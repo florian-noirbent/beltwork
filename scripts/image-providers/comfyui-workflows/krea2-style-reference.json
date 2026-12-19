@@ -1,0 +1,78 @@
+{
+  "1": {
+    "class_type": "UNETLoader",
+    "inputs": { "unet_name": "__CHECKPOINT__", "weight_dtype": "default" }
+  },
+  "2": {
+    "class_type": "CLIPLoader",
+    "inputs": { "clip_name": "__CLIP__", "type": "krea2", "device": "default" }
+  },
+  "3": { "class_type": "VAELoader", "inputs": { "vae_name": "__VAE__" } },
+  "4": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "model": ["1", 0],
+      "lora_name": "__STYLE_LORA__",
+      "strength_model": "__STYLE_STRENGTH__"
+    }
+  },
+  "5": {
+    "class_type": "ModelSamplingFlux",
+    "inputs": {
+      "model": ["4", 0],
+      "max_shift": 1.15,
+      "base_shift": 0.5,
+      "width": "__WIDTH__",
+      "height": "__HEIGHT__"
+    }
+  },
+  "6": { "class_type": "LoadImage", "inputs": { "image": "__STYLE_REFERENCE__" } },
+  "7": {
+    "class_type": "TextEncodeQwenImageEditPlus",
+    "inputs": {
+      "clip": ["2", 0],
+      "vae": ["3", 0],
+      "image1": ["6", 0],
+      "prompt": "__POSITIVE_PROMPT__"
+    }
+  },
+  "8": {
+    "class_type": "FluxKontextMultiReferenceLatentMethod",
+    "inputs": { "conditioning": ["7", 0], "reference_latents_method": "index_timestep_zero" }
+  },
+  "9": { "class_type": "ConditioningZeroOut", "inputs": { "conditioning": ["8", 0] } },
+  "10": {
+    "class_type": "CFGGuider",
+    "inputs": { "model": ["5", 0], "positive": ["8", 0], "negative": ["9", 0], "cfg": "__CFG__" }
+  },
+  "11": { "class_type": "RandomNoise", "inputs": { "noise_seed": "__SEED__" } },
+  "12": { "class_type": "KSamplerSelect", "inputs": { "sampler_name": "__SAMPLER_NAME__" } },
+  "13": {
+    "class_type": "BasicScheduler",
+    "inputs": {
+      "model": ["5", 0],
+      "scheduler": "__SCHEDULER__",
+      "steps": "__STEPS__",
+      "denoise": "__DENOISE__"
+    }
+  },
+  "14": {
+    "class_type": "EmptyLatentImage",
+    "inputs": { "width": "__WIDTH__", "height": "__HEIGHT__", "batch_size": 1 }
+  },
+  "15": {
+    "class_type": "SamplerCustomAdvanced",
+    "inputs": {
+      "noise": ["11", 0],
+      "guider": ["10", 0],
+      "sampler": ["12", 0],
+      "sigmas": ["13", 0],
+      "latent_image": ["14", 0]
+    }
+  },
+  "16": { "class_type": "VAEDecode", "inputs": { "samples": ["15", 0], "vae": ["3", 0] } },
+  "17": {
+    "class_type": "SaveImage",
+    "inputs": { "filename_prefix": "__FILENAME_PREFIX__", "images": ["16", 0] }
+  }
+}

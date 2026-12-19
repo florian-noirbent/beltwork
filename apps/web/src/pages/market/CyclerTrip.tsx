@@ -31,7 +31,7 @@ type CyclerTripProps = {
 const CLOCK_TICK_MS = 1_000
 
 const smallButtonClassName =
-  'rounded border border-slate-300/30 px-2 py-0.5 text-xs text-slate-100 transition hover:bg-slate-700/40 disabled:cursor-not-allowed disabled:opacity-50'
+  'rounded border border-slate-300/18 px-2 py-0.5 text-xs text-slate-100 transition hover:bg-slate-700/40 disabled:cursor-not-allowed disabled:opacity-50'
 
 /**
  * The trip of the market page whose destination is the week's Aldrin Cycler

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { useDialogFocus } from '../hooks/useDialogFocus'
+import { UiIcon } from './icons/UiIcon'
 
 type SidePanelProps = {
   /** Whether an element is selected. A closed panel is hidden and renders no children. */
@@ -44,7 +45,7 @@ export function SidePanel({
         <div
           aria-hidden="true"
           data-testid="side-panel-backdrop"
-          className="absolute inset-0 z-20 bg-slate-950/45"
+          className="absolute inset-0 z-20 animate-fade-in bg-[radial-gradient(ellipse_at_right,rgb(6_10_19/0.55),rgb(6_10_19/0.25))]"
           onPointerDown={(event) => {
             event.preventDefault()
             onBackdropPointerDown?.()
@@ -57,7 +58,7 @@ export function SidePanel({
           ? { role: 'dialog', 'aria-modal': true, 'aria-label': label }
           : { 'aria-hidden': true })}
         {...dialogFocusProps}
-        className={`absolute inset-y-0 right-0 z-30 w-[min(92vw,380px)] overflow-y-auto border-l border-slate-300/20 bg-slate-950/95 p-4 shadow-2xl outline-none backdrop-blur-md transition-transform duration-300 ease-out ${isOpen ? 'translate-x-0' : 'invisible translate-x-full'}`}
+        className={`absolute inset-y-0 right-0 z-30 w-[min(92vw,380px)] overflow-y-auto border-l border-slate-300/12 bg-[linear-gradient(180deg,rgb(17_26_44/0.96),rgb(11_18_32/0.97))] p-4 shadow-[-30px_0_60px_-20px_rgb(0_0_0/0.8)] outline-none backdrop-blur-xl transition duration-300 ease-out-soft ${isOpen ? 'translate-x-0 opacity-100' : 'invisible translate-x-8 opacity-0'}`}
         onClick={(event) => event.stopPropagation()}
       >
         {isOpen ? (
@@ -66,12 +67,13 @@ export function SidePanel({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-md border border-slate-300/35 bg-slate-800/75 px-3 py-1 text-sm text-slate-100 transition hover:bg-slate-700/80"
+                className="flex items-center gap-1.5 rounded-lg border border-slate-300/15 bg-slate-800/50 px-2.5 py-1 text-xs text-slate-200 transition hover:border-slate-300/18 hover:bg-slate-700/70"
               >
+                <UiIcon name="close" className="size-3.5" />
                 Close
               </button>
             </div>
-            {children}
+            <div className="grid animate-panel-in gap-3">{children}</div>
           </>
         ) : null}
       </div>

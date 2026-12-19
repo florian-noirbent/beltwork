@@ -49,7 +49,7 @@ export function ContractCard({ contract, week, nowMs, canDeliver, boardPath }: C
   return (
     <article
       aria-label={`Contract for ${resourceName}`}
-      className="grid gap-2 rounded-xl border border-slate-300/20 p-3"
+      className="grid gap-2 rounded-xl border border-slate-300/14 p-3"
     >
       <header className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-base text-slate-100">{resourceName}</h3>

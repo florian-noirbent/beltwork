@@ -41,7 +41,7 @@ export function StoragePanel({ data, context }: BuildingPanelProps) {
                   <img
                     src={resources.iconPath(resource.resourceKey)}
                     alt={`${resources.name(resource.resourceKey)} icon`}
-                    className="h-7 w-7 shrink-0 rounded-sm border border-slate-500/40 bg-slate-900/60 object-cover"
+                    className="h-7 w-7 shrink-0 bw-icon-tile"
                     onError={(event) => {
                       if (event.currentTarget.src.endsWith(iconFallbackPaths.resource)) {
                         return
@@ -59,7 +59,7 @@ export function StoragePanel({ data, context }: BuildingPanelProps) {
                     <Link
                       to={marketSellPath(resource.resourceKey)}
                       aria-label={`Sell ${resources.name(resource.resourceKey)}`}
-                      className="rounded border border-slate-300/30 px-2 py-0.5 text-xs text-slate-100 transition hover:bg-slate-700/40"
+                      className="rounded border border-slate-300/18 px-2 py-0.5 text-xs text-slate-100 transition hover:bg-slate-700/40"
                     >
                       Sell
                     </Link>

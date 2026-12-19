@@ -117,7 +117,8 @@ Additional behavior:
 The station home is a canvas scene that fills the shell below the credits and the station status
 bar:
 
-- Background image: `public/assets/page/station_map.png`
+- Background image: `public/assets/page/station_map.png`, served as its WebP copy
+  `/img/page/station_map.webp` (`docs/web_architecture.md`, section 13.4)
 - Fixed slot layout: 10 slots
 - Camera interactions: pan/zoom with clamped boundaries to image extents
 - Slot interactions:

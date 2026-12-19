@@ -53,7 +53,7 @@ export function BuildingConstructionSection({ data, context }: BuildingConstruct
       <button
         type="button"
         disabled={context.isActionPending || !assessment.canOrder}
-        className="rounded-md border border-slate-300/35 bg-slate-800/75 px-3 py-2 text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
+        className="rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-2 text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
         onClick={() => {
           void context.onUpgradeBuilding(data.buildingId)
         }}

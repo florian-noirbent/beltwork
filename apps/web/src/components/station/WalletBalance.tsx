@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom'
 import { formatCredits } from '../../features/wallet/creditsFormat'
 import { useWallet } from '../../features/wallet/useWallet'
+import { useAnimatedNumber } from '../../hooks/useAnimatedNumber'
+import { UiIcon } from '../icons/UiIcon'
 
 /** The account page, which lists the ledger entries. */
 const LEDGER_PATH = '/account'
@@ -32,15 +34,14 @@ export function WalletBalance() {
   } else {
     content = (
       <>
-        <span>
+        <span className="flex items-baseline gap-2">
+          <UiIcon name="credits" className="size-4 self-center text-amber-300" />
           <span className="text-slate-400">Credits </span>
-          <span className="font-medium text-slate-100">{formatCredits(wallet.balanceCredits)}</span>
+          <AnimatedCredits credits={wallet.balanceCredits} className="text-base text-amber-100" />
         </span>
-        <span>
+        <span className="flex items-baseline gap-2">
           <span className="text-slate-400">In transit </span>
-          <span className="font-medium text-slate-100">
-            {formatCredits(wallet.inTransitCredits)}
-          </span>
+          <AnimatedCredits credits={wallet.inTransitCredits} className="text-slate-100" />
         </span>
       </>
     )
@@ -49,12 +50,46 @@ export function WalletBalance() {
   return (
     <section
       aria-label="Credits"
-      className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-slate-300/20 bg-slate-950/70 px-4 py-2 text-xs text-slate-200"
+      className="bw-glass mb-2 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-2xl px-4 py-2.5 text-xs text-slate-200"
     >
       {content}
-      <Link to={LEDGER_PATH} className="ml-auto text-sky-200 underline-offset-2 hover:underline">
+      <Link
+        to={LEDGER_PATH}
+        className="ml-auto rounded-full px-2.5 py-1 text-sky-200 transition hover:bg-sky-400/10 hover:text-sky-100"
+      >
         Ledger
       </Link>
     </section>
+  )
+}
+
+/**
+ * A credit amount that counts to each new value and flashes mint when it grows, coral when it
+ * shrinks. Screen readers get the final value only.
+ */
+function AnimatedCredits({ credits, className }: { credits: number; className: string }) {
+  const { value, direction, changeCount } = useAnimatedNumber(credits)
+  const flash =
+    direction === 'up'
+      ? 'animate-value-flash-up'
+      : direction === 'down'
+        ? 'animate-value-flash-down'
+        : ''
+  const shown = Math.round(value)
+  return (
+    <span className={`bw-figure font-medium ${className}`}>
+      {shown === credits ? (
+        <span key={changeCount} className={`inline-block ${flash}`}>
+          {formatCredits(credits)}
+        </span>
+      ) : (
+        <>
+          <span className="sr-only">{formatCredits(credits)}</span>
+          <span key={changeCount} aria-hidden="true" className={`inline-block ${flash}`}>
+            {formatCredits(shown)}
+          </span>
+        </>
+      )}
+    </span>
   )
 }

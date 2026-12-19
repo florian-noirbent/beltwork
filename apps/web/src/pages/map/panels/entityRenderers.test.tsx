@@ -91,8 +91,8 @@ describe('entityRenderers', () => {
 
     expect(hub.getLabel(mars)).toBe('Ares Freight Depot')
     expect(hub.getCoordinates(mars)).toEqual({ x: 8, y: 9 })
-    expect(hub.getIconPath(mars)).toBe('/assets/icons/hubs/hub_mars.png')
-    expect(hub.getIconPath(moon)).toBe('/assets/icons/hubs/hub_moon.png')
+    expect(hub.getIconPath(mars)).toBe('/img/icons/hubs/hub_mars.webp')
+    expect(hub.getIconPath(moon)).toBe('/img/icons/hubs/hub_moon.webp')
     expect(hub.getFallbackColor(mars)).not.toBe(hub.getFallbackColor(moon))
     // A hub is drawn larger than a station, and its hit radius follows its icon on screen.
     expect(hub.getIconSize(mars)).toBeGreaterThan(entityRenderers.station.getIconSize(mars))

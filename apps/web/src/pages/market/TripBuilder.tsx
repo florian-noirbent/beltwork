@@ -59,7 +59,7 @@ type TripBuilderProps = {
 const CLOCK_TICK_MS = 1_000
 
 const smallButtonClassName =
-  'rounded border border-slate-300/30 px-2 py-0.5 text-xs text-slate-100 transition hover:bg-slate-700/40 disabled:cursor-not-allowed disabled:opacity-50'
+  'rounded border border-slate-300/18 px-2 py-0.5 text-xs text-slate-100 transition hover:bg-slate-700/40 disabled:cursor-not-allowed disabled:opacity-50'
 const disabledButtonClassName = 'disabled:cursor-not-allowed disabled:opacity-60'
 
 /** The largest quantity of a line that does not fit, and the cap that sets it. */
@@ -318,7 +318,7 @@ export function TripBuilder({
               <li
                 key={line.key}
                 aria-label={`${line.side === 'sale' ? 'Sale' : 'Purchase'} of ${name}`}
-                className="grid gap-1 rounded-lg border border-slate-300/20 p-2"
+                className="grid gap-1 rounded-lg border border-slate-300/14 p-2"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="min-w-28">{name}</span>

@@ -2,6 +2,7 @@ import { useCallback, useState, type SubmitEvent } from 'react'
 import { GoogleSignInButton } from '../features/auth/GoogleSignInButton'
 import {
   stationButtonClassName as buttonClassName,
+  stationSecondaryButtonClassName as secondaryButtonClassName,
   stationCardClassName as cardClassName,
   stationFieldClassName as fieldClassName,
   stationLabelClassName as labelClassName,
@@ -34,13 +35,46 @@ export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn }: LoginPagePro
   }, [])
 
   return (
-    <section aria-label="Login page" className="mx-auto w-full max-w-3xl pt-8 md:pt-16">
-      <p className="mb-1 text-xs uppercase tracking-widest text-sky-200">Beltwork Relay</p>
-      <h1 className="text-3xl tracking-tight md:text-4xl">Log in</h1>
-      <p className="mt-2 text-slate-300">Start as a guest or sign in with your account.</p>
+    <section
+      aria-label="Login page"
+      className="mx-auto grid min-h-full w-full max-w-md content-center gap-6 py-8"
+    >
+      <header className="animate-rise-in text-center">
+        <p
+          aria-hidden="true"
+          className="m-0 font-display text-5xl font-semibold tracking-[0.22em] text-slate-50 uppercase [text-shadow:0_0_40px_rgb(91_224_230/0.35)] md:text-6xl"
+        >
+          Beltwork
+        </p>
+        <h1 className="mt-3 text-base font-normal tracking-normal text-slate-300">
+          Log in, or start a station in the belt in one click.
+        </h1>
+      </header>
 
-      <div className={`${cardClassName} mt-5 flex justify-center p-4`}>
-        <form onSubmit={onSignIn} className="grid w-full max-w-xl gap-2">
+      <div className="grid animate-rise-in gap-3 [animation-delay:80ms]">
+        <button
+          type="button"
+          onClick={onStartNow}
+          className={`${buttonClassName} w-full py-3 text-base`}
+        >
+          Start now
+        </button>
+        <p className="m-0 text-center text-xs text-slate-400">
+          No account needed. Add an email or Google later to keep your station.
+        </p>
+      </div>
+
+      <div
+        aria-hidden="true"
+        className="flex items-center gap-3 text-[11px] tracking-[0.2em] text-slate-400 uppercase"
+      >
+        <span className="h-px flex-1 bg-gradient-to-r from-transparent to-slate-500/50" />
+        or sign in
+        <span className="h-px flex-1 bg-gradient-to-l from-transparent to-slate-500/50" />
+      </div>
+
+      <div className={`${cardClassName} p-5 [animation-delay:160ms]`}>
+        <form onSubmit={onSignIn} className="grid w-full gap-2">
           <label htmlFor="email" className={labelClassName}>
             Email
           </label>
@@ -63,7 +97,7 @@ export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn }: LoginPagePro
             className={fieldClassName}
           />
 
-          <button type="submit" className={buttonClassName}>
+          <button type="submit" className={`${secondaryButtonClassName} mt-2`}>
             Sign in
           </button>
 
@@ -81,10 +115,6 @@ export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn }: LoginPagePro
           ) : null}
         </form>
       </div>
-
-      <button type="button" onClick={onStartNow} className={`${buttonClassName} mt-5 w-full`}>
-        Start now
-      </button>
     </section>
   )
 }

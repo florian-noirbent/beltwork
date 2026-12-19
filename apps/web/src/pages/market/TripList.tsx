@@ -40,7 +40,7 @@ export function TripList({ trips, hubs }: TripListProps) {
             <li
               key={trip.id}
               aria-label={`Trip to ${destinationName(trip)}`}
-              className="rounded-lg border border-slate-300/20 p-2 text-sm"
+              className="rounded-lg border border-slate-300/14 p-2 text-sm"
             >
               <p className="flex justify-between gap-2">
                 <span>{destinationName(trip)}</span>

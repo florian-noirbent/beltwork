@@ -108,7 +108,7 @@ describe('colour contrast of the web palette', () => {
     })
 
     // The primary button is one of the pairs checked.
-    expect(checked).toContain('text-teal-50 on from-teal-700')
+    expect(checked).toContain('text-sky-50 on from-sky-700')
     expect([...new Set(failures)]).toEqual([])
   })
 })

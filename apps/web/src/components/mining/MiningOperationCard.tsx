@@ -74,7 +74,7 @@ export function MiningOperationCard({
       <button
         type="button"
         disabled={isActionPending || !canRecall}
-        className="rounded-md border border-slate-300/35 bg-slate-800/75 px-3 py-1 text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
+        className="rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-1 text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
         onClick={() => {
           onRecall(operation.id)
         }}

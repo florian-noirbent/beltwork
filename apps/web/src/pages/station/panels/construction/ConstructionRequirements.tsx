@@ -71,5 +71,5 @@ function BlockerNotice({ blocker }: { blocker: ConstructionBlocker }) {
     )
   }
 
-  return <p className="m-0 text-xs text-red-300">Not enough resources.</p>
+  return <p className="m-0 text-xs text-rose-300">Not enough resources.</p>
 }

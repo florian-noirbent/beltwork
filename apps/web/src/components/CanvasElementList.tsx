@@ -47,7 +47,7 @@ export function CanvasElementList({ title, items, selectedKey, onSelect }: Canva
                     type="button"
                     aria-current={item.key === selectedKey ? 'true' : undefined}
                     onClick={() => onSelect(item.key)}
-                    className={`w-full rounded border px-2 py-1 text-left transition hover:bg-slate-700/60 ${item.key === selectedKey ? 'border-sky-300/50 bg-sky-500/20 text-sky-50' : 'border-slate-300/20'}`}
+                    className={`w-full rounded border px-2 py-1 text-left transition hover:bg-slate-700/60 ${item.key === selectedKey ? 'border-sky-300/50 bg-sky-500/20 text-sky-50' : 'border-slate-300/14'}`}
                   >
                     {item.label}
                   </button>

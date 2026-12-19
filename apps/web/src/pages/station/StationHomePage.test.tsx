@@ -153,7 +153,7 @@ describe('StationHomePage', () => {
     expect(screen.getByRole('button', { name: /life support/i })).toBeInTheDocument()
     expect(screen.getByAltText('Fusion Reactor icon')).toHaveAttribute(
       'src',
-      '/assets/icons/buildings/bld_fusion_reactor.png',
+      '/img/icons/buildings/bld_fusion_reactor.webp',
     )
   })
 
@@ -226,11 +226,11 @@ describe('StationHomePage', () => {
     expect(screen.getByText('Water Ice')).toBeInTheDocument()
     expect(screen.getByAltText('Water Ice icon')).toHaveAttribute(
       'src',
-      '/assets/icons/ressources/res_water.png',
+      '/img/icons/ressources/res_water.webp',
     )
     expect(screen.getByAltText('Carbon Materials icon')).toHaveAttribute(
       'src',
-      '/assets/icons/ressources/res_carbon.png',
+      '/img/icons/ressources/res_carbon.webp',
     )
     expect(screen.getByText('100')).toBeInTheDocument()
   })
@@ -450,7 +450,7 @@ describe('StationHomePage camera', () => {
   function getDrawnBackground(spies: CanvasContextSpies) {
     const backgroundDraws = spies.drawImage.mock.calls.filter(
       ([image]) =>
-        image instanceof HTMLImageElement && image.src.endsWith('/assets/page/station_map.png'),
+        image instanceof HTMLImageElement && image.src.endsWith('/img/page/station_map.webp'),
     )
     const latest = backgroundDraws.at(-1)
     if (!latest) {
