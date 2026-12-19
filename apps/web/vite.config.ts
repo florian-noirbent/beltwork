@@ -3,6 +3,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { defaultClientConditions } from 'vite'
 import { defineConfig } from 'vitest/config'
 import { contentSecurityPolicyPlugin } from './build/contentSecurityPolicy'
+import { optimizedImagesPlugin } from './build/optimizedImages'
 
 /**
  * Workspace packages (`@beltwork/contracts`) export their TypeScript sources under the
@@ -20,7 +21,7 @@ const conditions = ['@beltwork/source', ...defaultClientConditions]
  * Content-Security-Policy into `index.html` (`build/contentSecurityPolicy.ts`).
  */
 export default defineConfig({
-  plugins: [react(), tailwindcss(), contentSecurityPolicyPlugin()],
+  plugins: [react(), tailwindcss(), contentSecurityPolicyPlugin(), optimizedImagesPlugin()],
   resolve: {
     conditions,
   },

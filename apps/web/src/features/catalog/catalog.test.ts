@@ -23,13 +23,13 @@ describe('createCatalog', () => {
     expect(catalog.resources.get('water')).toEqual({
       id: 'water',
       name: 'Water Ice',
-      iconPath: '/assets/icons/ressources/res_water.png',
+      iconPath: '/img/icons/ressources/res_water.webp',
       tags: ['raw'],
     })
     expect(catalog.buildings.get('scanner_survey')).toEqual({
       id: 'scanner_survey',
       name: 'Survey Array',
-      iconPath: '/assets/icons/buildings/bld_scanner_survey.png',
+      iconPath: '/img/icons/buildings/bld_scanner_survey.webp',
       description: 'Scans asteroids.',
       maxLevel: 10,
       enabled: true,
@@ -37,7 +37,7 @@ describe('createCatalog', () => {
     expect(catalog.blueprints.get('refine_metal_plates')).toEqual({
       id: 'refine_metal_plates',
       name: 'Metal Plating',
-      iconPath: '/assets/icons/blueprints/bp_refine_metal_plates.png',
+      iconPath: '/img/icons/blueprints/bp_refine_metal_plates.webp',
       description: 'Presses metals into plates.',
       buildingId: 'refinery',
       minBuildingLevel: 1,
@@ -63,14 +63,14 @@ describe('createCatalog', () => {
   it('uses the icon id of the config, not one derived from the entry id', () => {
     // `carbon_materials` uses the icon `res_carbon`.
     expect(catalog.resources.iconPath('carbon_materials')).toBe(
-      '/assets/icons/ressources/res_carbon.png',
+      '/img/icons/ressources/res_carbon.webp',
     )
   })
 
   it('looks names and icons up by id', () => {
     expect(catalog.resources.name('metal_plates')).toBe('Metal Plates')
     expect(catalog.buildings.name('refinery')).toBe('Refinery')
-    expect(catalog.buildings.iconPath('refinery')).toBe('/assets/icons/buildings/bld_refinery.png')
+    expect(catalog.buildings.iconPath('refinery')).toBe('/img/icons/buildings/bld_refinery.webp')
     expect(catalog.blueprints.name('refine_metal_plates')).toBe('Metal Plating')
   })
 

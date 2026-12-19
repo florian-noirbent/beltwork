@@ -1,5 +1,8 @@
 /**
- * Paths of the generated icons under `public/assets/icons`.
+ * Paths of the generated icons.
+ *
+ * The sources are the PNGs under `public/assets/icons`; the client loads the WebP copy of each at
+ * the size it draws it, under `/img/icons` (`build/optimizedImages.ts`).
  *
  * Each family of icons has its own folder, the one `scripts/generate-assets-openai.mjs` writes to.
  * Which icon a resource, building type or blueprint uses is not decided here: the catalog
@@ -9,7 +12,7 @@
 
 import type { HubOperator } from '@beltwork/contracts'
 
-const ICON_ROOT = '/assets/icons'
+const ICON_ROOT = '/img/icons'
 
 /** Folder of each icon family. `ressources` is the folder name the generator uses. */
 const iconFamilyFolders = {
@@ -30,10 +33,10 @@ export type IconFamily = keyof typeof iconFamilyFolders
  *
  * @param family The family of the icon, which picks its folder.
  * @param iconId The icon id, such as `res_metals`, without extension.
- * @returns The public path of the PNG, such as `/assets/icons/ressources/res_metals.png`.
+ * @returns The public path of the icon, such as `/img/icons/ressources/res_metals.webp`.
  */
 export function getIconPath(family: IconFamily, iconId: string): string {
-  return `${ICON_ROOT}/${iconFamilyFolders[family]}/${iconId}.png`
+  return `${ICON_ROOT}/${iconFamilyFolders[family]}/${iconId}.webp`
 }
 
 /**
@@ -74,7 +77,7 @@ export function getStationIconPath(): string {
 /**
  * @param operator Who runs the hub.
  * @returns The icon of a hub on the map: one per operator, such as
- *   `/assets/icons/hubs/hub_mars.png` (entries `hub_mars` and `hub_moon` of
+ *   `/img/icons/hubs/hub_mars.webp` (entries `hub_mars` and `hub_moon` of
  *   `gameconfig/game_assets.json`).
  */
 export function getHubIconPath(operator: HubOperator): string {
@@ -82,7 +85,7 @@ export function getHubIconPath(operator: HubOperator): string {
 }
 
 /**
- * @returns The icon of the Aldrin Cycler on the map, `/assets/icons/cyclers/aldrin_cycler.png`
+ * @returns The icon of the Aldrin Cycler on the map, `/img/icons/cyclers/aldrin_cycler.webp`
  *   (entry `aldrin_cycler` of `gameconfig/game_assets.json`).
  */
 export function getCyclerIconPath(): string {

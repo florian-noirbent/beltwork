@@ -11,7 +11,7 @@ function createImage(width = 64, height = 64) {
   } as HTMLImageElement
 }
 
-const STORAGE_ICON_PATH = '/assets/icons/buildings/bld_storage.png'
+const STORAGE_ICON_PATH = '/img/icons/buildings/bld_storage.webp'
 
 function createBuildingEntity(status: 'constructing' | 'idle' | 'upgrading'): StationSlotEntity {
   const isRunning = status !== 'idle'

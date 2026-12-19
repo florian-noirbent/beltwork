@@ -34,7 +34,7 @@ const DRAG_THRESHOLD_MOUSE_PX = 4
 const DRAG_THRESHOLD_TOUCH_PX = 12
 const MIN_SCALE_FACTOR = 0.7
 const MAX_SCALE_FACTOR = 3
-const STATION_BACKGROUND_PATH = '/assets/page/station_map.png'
+const STATION_BACKGROUND_PATH = '/img/page/station_map.webp'
 const CONSTRUCTION_PROGRESS_TICK_MS = 250
 
 function clampToStationImage(

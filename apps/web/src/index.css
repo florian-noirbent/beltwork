@@ -1,9 +1,201 @@
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/space-grotesk';
 @import 'tailwindcss';
 
+/*
+ * The design tokens of Beltwork: a calm control room in deep space. Dark navy glass, one cool
+ * signal colour for what the player can act on, one warm brass colour for credits and building,
+ * mint for success and coral for errors.
+ *
+ * The scales Tailwind ships under the names slate, sky, cyan, teal, amber, emerald and rose are
+ * retuned here to those tokens, so every existing utility class (`bg-slate-900`, `text-sky-100`,
+ * `text-amber-200` ...) takes the palette without being rewritten. New code may use the semantic
+ * names (`ink`, `signal`, `brass`, `mint`, `coral`) for the same colours.
+ */
+@theme {
+  --font-sans: 'Inter Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Space Grotesk Variable', 'Inter Variable', 'Segoe UI', sans-serif;
+
+  /* Ink: the navy greys of every surface and text. */
+  --color-slate-50: #f3f6fb;
+  --color-slate-100: #e7eef8;
+  --color-slate-200: #ccd7e6;
+  --color-slate-300: #a8b5c8;
+  --color-slate-400: #7f8ca2;
+  --color-slate-500: #5d6a80;
+  --color-slate-600: #435068;
+  --color-slate-700: #2c3851;
+  --color-slate-800: #1b263b;
+  --color-slate-900: #111a2c;
+  --color-slate-950: #0b1220;
+
+  /* Signal: cyan, for actions, selection, focus and the scan range. */
+  --color-sky-50: #ecfdfe;
+  --color-sky-100: #d5f8fa;
+  --color-sky-200: #aef0f4;
+  --color-sky-300: #81e7ed;
+  --color-sky-400: #5be0e6;
+  --color-sky-500: #2ec5cd;
+  --color-sky-600: #1c9fa8;
+  --color-sky-700: #187e87;
+  --color-sky-800: #17636c;
+  --color-sky-900: #154f57;
+  --color-sky-950: #08333a;
+  --color-cyan-50: var(--color-sky-50);
+  --color-cyan-100: var(--color-sky-100);
+  --color-cyan-200: var(--color-sky-200);
+  --color-cyan-300: var(--color-sky-300);
+  --color-cyan-400: var(--color-sky-400);
+  --color-cyan-500: var(--color-sky-500);
+  --color-cyan-600: var(--color-sky-600);
+  --color-cyan-700: var(--color-sky-700);
+  --color-cyan-800: var(--color-sky-800);
+  --color-cyan-900: var(--color-sky-900);
+  --color-cyan-950: var(--color-sky-950);
+  --color-teal-50: var(--color-sky-50);
+  --color-teal-100: var(--color-sky-100);
+  --color-teal-200: var(--color-sky-200);
+  --color-teal-300: var(--color-sky-300);
+  --color-teal-400: var(--color-sky-400);
+  --color-teal-500: var(--color-sky-500);
+  --color-teal-600: var(--color-sky-600);
+  --color-teal-700: var(--color-sky-700);
+  --color-teal-800: var(--color-sky-800);
+  --color-teal-900: var(--color-sky-900);
+  --color-teal-950: var(--color-sky-950);
+
+  /* Brass: amber, for credits, construction and warnings that cost something. */
+  --color-amber-50: #fef8ec;
+  --color-amber-100: #fdefd5;
+  --color-amber-200: #f9deaa;
+  --color-amber-300: #f5ca7e;
+  --color-amber-400: #f2b65e;
+  --color-amber-500: #e39a36;
+  --color-amber-600: #c27a24;
+  --color-amber-700: #985c1e;
+  --color-amber-800: #74461b;
+  --color-amber-900: #573617;
+  --color-amber-950: #2f1c0a;
+
+  /* Mint: success. */
+  --color-emerald-100: #d8f7e9;
+  --color-emerald-200: #b5eed5;
+  --color-emerald-300: #8de3bd;
+  --color-emerald-400: #5ad6a0;
+  --color-emerald-500: #2ebd84;
+  --color-emerald-600: #1f9a6a;
+  --color-emerald-700: #1a7854;
+  --color-emerald-800: #175e43;
+  --color-emerald-900: #134c37;
+
+  /* Coral: errors and losses. */
+  --color-rose-100: #fde3e3;
+  --color-rose-200: #fbc6c7;
+  --color-rose-300: #f6a0a2;
+  --color-rose-400: #f2777a;
+  --color-rose-500: #e4545a;
+  --color-rose-600: #c63c45;
+  --color-rose-700: #a12f39;
+  --color-rose-800: #7f2830;
+  --color-rose-900: #64232a;
+
+  /* Semantic names of the same colours. */
+  --color-ink-void: #060a13;
+  --color-ink-base: #0b1220;
+  --color-ink-raised: #111a2c;
+  --color-ink-overlay: #172238;
+  --color-signal: #5be0e6;
+  --color-brass: #f2b65e;
+  --color-mint: #5ad6a0;
+  --color-coral: #f2777a;
+  --color-azure: #6ea8ff;
+  --color-mars: #e07a4f;
+  --color-moon: #a9bfe3;
+
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.5, 1);
+
+  --animate-rise-in: rise-in 320ms var(--ease-out-soft) both;
+  --animate-fade-in: fade-in 200ms var(--ease-out-soft) both;
+  --animate-panel-in: panel-in 320ms var(--ease-out-soft) both;
+  --animate-banner-in: banner-in 420ms var(--ease-spring) both;
+  --animate-value-flash-up: value-flash-up 900ms var(--ease-out-soft);
+  --animate-value-flash-down: value-flash-down 900ms var(--ease-out-soft);
+  --animate-breathe: breathe 2.8s ease-in-out infinite;
+
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 8px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes panel-in {
+    from {
+      opacity: 0;
+      transform: translate3d(24px, 0, 0);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes banner-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, -14px, 0) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes value-flash-up {
+    0% {
+      color: var(--color-emerald-300);
+      text-shadow: 0 0 14px rgb(90 214 160 / 0.55);
+    }
+    100% {
+      text-shadow: 0 0 0 transparent;
+    }
+  }
+  @keyframes value-flash-down {
+    0% {
+      color: var(--color-rose-300);
+      text-shadow: 0 0 14px rgb(242 119 122 / 0.5);
+    }
+    100% {
+      text-shadow: 0 0 0 transparent;
+    }
+  }
+  @keyframes breathe {
+    0%,
+    100% {
+      opacity: 0.55;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+}
+
 :root {
-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-  color: #111827;
-  background: #e7ecff;
+  font-family: var(--font-sans);
+  font-feature-settings: 'cv11', 'ss01';
+  color: var(--color-slate-100);
+  background: var(--color-ink-void);
+  color-scheme: dark;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -23,10 +215,85 @@
     outline: 2px solid --theme(--color-sky-300);
     outline-offset: 2px;
   }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+
+  /* Every figure lines up in columns. */
+  table,
+  output,
+  data,
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  ::selection {
+    background: rgb(91 224 230 / 0.3);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(127 140 162 / 0.35) transparent;
+  }
+}
+
+@layer components {
+  /*
+   * The one glass surface of the app: a raised navy panel with a faint top highlight and a
+   * hairline rim.
+   */
+  .bw-glass {
+    background:
+      linear-gradient(180deg, rgb(255 255 255 / 0.035), transparent 38%), rgb(17 26 44 / 0.72);
+    border: 1px solid rgb(150 180 220 / 0.14);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.05),
+      0 18px 40px -18px rgb(0 0 0 / 0.7);
+    backdrop-filter: blur(14px) saturate(1.1);
+  }
+
+  /*
+   * The frame of every icon: a rounded tile with a hairline rim, so art drawn on a backdrop and
+   * art cut out sit the same way.
+   */
+  .bw-icon-tile {
+    border-radius: 0.5rem;
+    background: radial-gradient(circle at 50% 35%, rgb(44 56 81 / 0.9), rgb(11 18 32 / 0.95));
+    box-shadow:
+      inset 0 0 0 1px rgb(150 180 220 / 0.16),
+      0 2px 6px -2px rgb(0 0 0 / 0.6);
+    object-fit: cover;
+  }
+
+  /* A number that changed: `animate-value-flash-up` or `-down` replays on each new key. */
+  .bw-figure {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/*
+ * Motion stays out of the way of players who ask for less. Transitions and keyframes collapse
+ * to an instant, and the canvases read the same media query to stop their ambient animation.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
 }
 
 body {
   margin: 0;
   min-width: 320px;
+  min-height: 100vh;
+}
+#root {
   min-height: 100vh;
 }

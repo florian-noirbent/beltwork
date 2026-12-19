@@ -52,7 +52,7 @@ describe('EmptySlotPanel', () => {
 
     expect(screen.getByAltText('Fusion Reactor icon')).toHaveAttribute(
       'src',
-      '/assets/icons/buildings/bld_fusion_reactor.png',
+      '/img/icons/buildings/bld_fusion_reactor.webp',
     )
     expect(card('Fusion Reactor').getByText('Metals').closest('li')).toHaveTextContent('120 / 80')
     expect(card('Fusion Reactor').getByText('Conductors').closest('li')).toHaveTextContent(

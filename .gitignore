@@ -28,3 +28,6 @@ Thumbs.db
 # Playwright output of the end-to-end suite
 e2e/test-results/
 e2e/playwright-report/
+
+# WebP copies of the art, written by apps/web/build/optimizedImages.ts
+apps/web/public/img/
