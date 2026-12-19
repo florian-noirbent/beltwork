@@ -26,13 +26,19 @@ function parseArgs(argv, forcedTarget = null) {
     background: process.env.OPENAI_IMAGE_BACKGROUND || null,
     comfyUrl: process.env.COMFYUI_URL || 'http://127.0.0.1:8188',
     comfyCheckpoint: process.env.COMFYUI_CHECKPOINT || '',
-    comfySteps: 28,
-    comfyCfg: 4.5,
-    comfySampler: 'euler',
-    comfyScheduler: 'normal',
+    comfyWorkflow: process.env.COMFYUI_WORKFLOW || 'auto',
+    comfyClip: process.env.COMFYUI_CLIP || '',
+    comfyVae: process.env.COMFYUI_VAE || '',
+    comfyStyleRef: process.env.COMFYUI_STYLE_REF || '',
+    comfyStyleStrength: null,
+    comfyBgRemoval: process.env.COMFYUI_BG_REMOVAL ?? 'birefnet_v2_dis5k_bf16.safetensors',
+    comfySteps: null,
+    comfyCfg: null,
+    comfySampler: null,
+    comfyScheduler: null,
     comfyDenoise: 1,
     comfyPollMs: 1200,
-    comfyTimeoutMs: 120000,
+    comfyTimeoutMs: 300000,
     seedBase: 730001,
     dryRun: false,
     rebuildAll: false,
@@ -52,6 +58,12 @@ function parseArgs(argv, forcedTarget = null) {
       background: { type: 'string' },
       'comfy-url': { type: 'string' },
       'comfy-checkpoint': { type: 'string' },
+      'comfy-workflow': { type: 'string' },
+      'comfy-clip': { type: 'string' },
+      'comfy-vae': { type: 'string' },
+      'comfy-style-ref': { type: 'string' },
+      'comfy-style-strength': { type: 'string' },
+      'comfy-bg-removal': { type: 'string' },
       'comfy-steps': { type: 'string' },
       'comfy-cfg': { type: 'string' },
       'comfy-sampler': { type: 'string' },
@@ -110,6 +122,19 @@ function parseArgs(argv, forcedTarget = null) {
     background: values.background ?? defaults.background,
     comfyUrl: values['comfy-url'] ?? defaults.comfyUrl,
     comfyCheckpoint: values['comfy-checkpoint'] ?? defaults.comfyCheckpoint,
+    comfyWorkflow: values['comfy-workflow'] ?? defaults.comfyWorkflow,
+    comfyClip: values['comfy-clip'] ?? defaults.comfyClip,
+    comfyVae: values['comfy-vae'] ?? defaults.comfyVae,
+    comfyStyleRef: values['comfy-style-ref']
+      ? path.resolve(values['comfy-style-ref'])
+      : defaults.comfyStyleRef
+        ? path.resolve(defaults.comfyStyleRef)
+        : '',
+    comfyStyleStrength: parseNumber(values['comfy-style-strength'], defaults.comfyStyleStrength),
+    comfyBgRemoval:
+      values['comfy-bg-removal'] === 'none'
+        ? ''
+        : (values['comfy-bg-removal'] ?? defaults.comfyBgRemoval),
     comfySteps: parseNumber(values['comfy-steps'], defaults.comfySteps),
     comfyCfg: parseNumber(values['comfy-cfg'], defaults.comfyCfg),
     comfySampler: values['comfy-sampler'] ?? defaults.comfySampler,
@@ -136,13 +161,27 @@ function printHelp() {
   console.log('  --background <mode>         OpenAI background override')
   console.log('  --comfy-url <url>           ComfyUI endpoint (default: http://127.0.0.1:8188)')
   console.log('  --comfy-checkpoint <name>   ComfyUI checkpoint name (required for comfyui)')
-  console.log('  --comfy-steps <n>           ComfyUI sampler steps (default: 28)')
-  console.log('  --comfy-cfg <n>             ComfyUI cfg scale (default: 4.5)')
-  console.log('  --comfy-sampler <name>      ComfyUI sampler (default: euler)')
-  console.log('  --comfy-scheduler <name>    ComfyUI scheduler (default: normal)')
+  console.log(
+    '  --comfy-workflow <name>     auto (default, from the model file name), checkpoint, krea2-turbo,',
+  )
+  console.log('                              krea2-style-reference or ming-image')
+  console.log('  --comfy-clip <name>         Text encoder override (krea2 and ming workflows)')
+  console.log('  --comfy-vae <name>          VAE override (krea2 and ming workflows)')
+  console.log(
+    '  --comfy-style-ref <image>   Style reference image (switches krea2 to style reference)',
+  )
+  console.log('  --comfy-style-strength <n>  Style reference LoRA strength (default: 1)')
+  console.log(
+    '  --comfy-bg-removal <name>   Background removal model for transparent assets, or none',
+  )
+  console.log('                              (default: birefnet_v2_dis5k_bf16.safetensors)')
+  console.log('  --comfy-steps <n>           ComfyUI sampler steps (default: per workflow)')
+  console.log('  --comfy-cfg <n>             ComfyUI cfg scale (default: per workflow)')
+  console.log('  --comfy-sampler <name>      ComfyUI sampler (default: per workflow)')
+  console.log('  --comfy-scheduler <name>    ComfyUI scheduler (default: per workflow)')
   console.log('  --comfy-denoise <n>         ComfyUI denoise strength (default: 1)')
   console.log('  --comfy-poll-ms <n>         ComfyUI poll interval ms (default: 1200)')
-  console.log('  --comfy-timeout-ms <n>      ComfyUI timeout ms (default: 120000)')
+  console.log('  --comfy-timeout-ms <n>      ComfyUI timeout ms (default: 300000)')
   console.log('  --seed-base <n>             Base seed for deterministic generation order')
   console.log('  --rebuild-all               Regenerate all assets, including existing files')
   console.log('  --only <id,id,...>          Generate only specific asset ids')
@@ -246,6 +285,12 @@ function createProvider(opts, size, seed) {
     return createComfyUIProvider({
       endpoint: opts.comfyUrl,
       checkpoint: opts.comfyCheckpoint,
+      workflow: opts.comfyWorkflow,
+      clip: opts.comfyClip,
+      vae: opts.comfyVae,
+      styleReference: opts.comfyStyleRef,
+      styleStrength: opts.comfyStyleStrength,
+      backgroundRemoval: opts.comfyBgRemoval,
       size,
       steps: opts.comfySteps,
       cfg: opts.comfyCfg,
@@ -299,7 +344,7 @@ export async function run(argv = process.argv.slice(2), forcedTarget = null) {
 
   console.log(`Target: ${opts.target}`)
   console.log(`Provider: ${opts.provider}`)
-  console.log(`Model: ${opts.model}`)
+  console.log(`Model: ${opts.provider === 'comfyui' ? opts.comfyCheckpoint : opts.model}`)
   console.log(`Selected assets: ${selected.length}`)
   console.log(`Existing skipped: ${skippedExisting}`)
   console.log(`To generate: ${planned.length}`)
