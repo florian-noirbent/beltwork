@@ -13,7 +13,15 @@ function formatCredits(credits: number): string {
   return `${creditsFormat.format(credits)} cr`
 }
 
-const rowClassName = 'grid grid-cols-[4rem_1fr_auto] gap-3 border-b border-slate-400/20 px-2 py-1.5'
+const rowClassName =
+  'grid grid-cols-[4rem_1fr_auto] items-center gap-3 rounded-lg px-2 py-1.5 transition-colors duration-150'
+
+/** The medal of the first three ranks: brass, silver and bronze. */
+const medalClassNames: Record<number, string> = {
+  1: 'bg-amber-400/20 text-amber-200 ring-1 ring-amber-300/50 shadow-[0_0_12px_rgb(242_182_94/0.35)]',
+  2: 'bg-slate-300/15 text-slate-100 ring-1 ring-slate-200/40',
+  3: 'bg-amber-700/30 text-amber-200 ring-1 ring-amber-600/50',
+}
 
 /** One row of the board. */
 function BoardRow({
@@ -30,9 +38,13 @@ function BoardRow({
   return (
     <li
       aria-current={isOwn ? 'true' : undefined}
-      className={`${rowClassName} ${isOwn ? 'rounded-md bg-teal-400/15 text-teal-100' : 'text-slate-200'}`}
+      className={`${rowClassName} ${isOwn ? 'bg-sky-400/12 text-sky-50 ring-1 ring-sky-300/25' : 'text-slate-200 hover:bg-slate-700/25'}`}
     >
-      <span>#{rank}</span>
+      <span
+        className={`justify-self-start rounded-full px-2 py-0.5 text-xs font-medium tabular-nums ${medalClassNames[rank] ?? 'text-slate-300'}`}
+      >
+        #{rank}
+      </span>
       <span className="truncate">{isOwn ? `${name} (you)` : name}</span>
       <span className="text-right tabular-nums">{formatCredits(credits)}</span>
     </li>
