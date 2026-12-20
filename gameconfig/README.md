@@ -1547,7 +1547,7 @@ Generate all icon PNGs (31 files) with ComfyUI and the recommended model (see "I
 below):
 
 ```powershell
-$env:COMFYUI_CHECKPOINT="krea2_turbo_fp8_scaled.safetensors"
+$env:COMFYUI_CHECKPOINT="flux3-image-klein-bf16-bfl.safetensors"
 npm run assets:generate
 ```
 
@@ -1588,9 +1588,9 @@ them):
 
 | Workflow                                                      | Model files (in ComfyUI `models/`)                                                                                                                                                                              | Defaults                                                                 | Use                                                                                               |
 | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| `krea2-turbo` (file name starts with `krea2`)                 | `diffusion_models/krea2_turbo_fp8_scaled.safetensors`, `text_encoders/qwen3vl_4b_fp8_scaled.safetensors`, `vae/qwen_image_vae.safetensors`                                                                      | 8 steps, cfg 1, euler, simple                                            | Recommended default; best for the hub, cycler and other scene pieces                              |
+| `krea2-turbo` (file name starts with `krea2`)                 | `diffusion_models/krea2_turbo_fp8_scaled.safetensors`, `text_encoders/qwen3vl_4b_fp8_scaled.safetensors`, `vae/qwen_image_vae.safetensors`                                                                      | 8 steps, cfg 1, euler, simple                                            | Second choice: more playful cartoon shapes, less consistent; the only one with a style reference  |
 | `krea2-style-reference` (the same, with `--comfy-style-ref`)  | the three above and `loras/krea2_style_reference.safetensors`                                                                                                                                                   | 8 steps, cfg 1, euler, simple, LoRA strength 1                           | A new asset that must match art that already exists                                               |
-| `flux3-klein` (file name starts with `flux3-image-klein`)     | `diffusion_models/flux3-image-klein-bf16-bfl.safetensors` (`model.safetensors` of `black-forest-labs/flux-3-image-klein`), `vae/flux3-klein-ae.safetensors` (its `ae.safetensors`), and the Krea 2 text encoder | 15 steps, cfg 1, er_sde, simple                                          | Third choice: the most realistic materials and rock; less of a painted look                       |
+| `flux3-klein` (file name starts with `flux3-image-klein`)     | `diffusion_models/flux3-image-klein-bf16-bfl.safetensors` (`model.safetensors` of `black-forest-labs/flux-3-image-klein`), `vae/flux3-klein-ae.safetensors` (its `ae.safetensors`), and the Krea 2 text encoder | 15 steps, cfg 1, er_sde, simple                                          | Default (chosen by the owner, December 2026), with the cel-shaded cartoon prompt wording below    |
 | `minimax-h3-image` (file name starts with `minimax_h3_image`) | `diffusion_models/minimax_h3_image_pruned_nvfp4.safetensors`, `text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors`, `vae/minimax_h3_image_vae_fp16.safetensors` (`Comfy-Org/MiniMax-H3-Image`)          | 6 steps, cfg 1, euler, simple; renders at twice the size and scales down | Best item and building icons: bold, painted, readable at small size. Weaker on the hub and cycler |
 | `qwen-image-2.1` (file name starts with `qwen_image_2.1`)     | `diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors`, `text_encoders/qwen3vl_8b_w4a8.safetensors`, `vae/qwen_image_2.1_vae_bf16.safetensors` (`Comfy-Org/Qwen-Image-2.1`)                           | 8 fixed sigmas, cfg 1, euler                                             | Fastest (3 s); clean but plainer, smaller subjects                                                |
 | `ming-image` (file name starts with `ming_image`)             | `diffusion_models/ming_image_0.2_design_int8_convrot.safetensors`, `text_encoders/ming_image_0.2_ling_mini_2.0_w4a8.safetensors`, `vae/ming_image_vae_bf16.safetensors`                                         | 12 steps, cfg 1, euler, simple                                           | Images with text or UI layouts                                                                    |
@@ -1604,6 +1604,19 @@ files named in the table and rename them as shown. ComfyUI 0.49 or
 later is needed for Krea 2 and Ming-Image.
 
 How to write prompts for these models:
+
+- FLUX 3 Klein draws realistic materials unless the prompt asks for a cartoon look. Write each
+  prompt as one descriptive paragraph, not a tag list, and use the cel-shaded wording that the
+  owner chose: "The image is a cartoon game asset illustration in a cheerful stylized mobile-game
+  art style, showing <subject, its angle and how much of the frame it fills>. It is drawn with
+  bold, clean dark outlines around every shape, simplified chunky forms with slightly exaggerated
+  proportions, and flat cel-shaded colours: each surface has one base colour, one shadow tone and
+  one crisp highlight. There are no photographic textures, no scratches, no fine surface detail
+  and no realistic reflections. <background>. The look is friendly, bright and instantly readable
+  as a small game icon."
+- Do not call buildings or scene pieces an "icon" in the subject: several models then draw an
+  app-icon tile with rounded corners. Say "no people" for stations and ships and "no planet" for
+  space scenes.
 
 - The `krea2` and `ming-image` workflows run at cfg 1 and do not use a negative prompt, so the
   negative prompts of the scripts only apply to the `checkpoint` workflow. Write every constraint
@@ -1633,7 +1646,8 @@ generates, but read the license before a commercial release.
 
 ## Generation record
 
-The recommended model since December 2026 is Krea 2 Turbo (see "Image models"). Last full icon
+The chosen model since December 2026 is FLUX 3 Image Klein with cel-shaded cartoon prompts (see
+"Image models"). Last full icon
 batch was generated with:
 
 - provider: `comfyui`
