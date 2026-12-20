@@ -1525,7 +1525,14 @@ Each asset family config also defines:
 - `icon_master_prompt`: family-level master prompt
 - `icon_output_background`: family-level output background mode (`transparent` or `opaque`)
 
-The batch generator reads these fields directly from each config file.
+The batch generator reads these fields directly from each config file. The master prompts (and
+the `master_prompt` of `game_assets.json`) are the cel-shaded paragraph template of "How to write
+prompts" below, with the family's angle, framing and background sentence filled in and a
+`{subject}` slot where the generator puts the entry's description (`icon_visual_description` or
+`asset_visual_description`). Write a description as a subject phrase that fits after "showing",
+such as `a stack of four thick steel plates, slightly fanned out`, with no style words: the
+template carries the style. A master prompt without `{subject}` gets the description appended
+after `Asset focus:` (the page backgrounds still work that way).
 
 ```bash
 npm run assets:generate -- --dry-run

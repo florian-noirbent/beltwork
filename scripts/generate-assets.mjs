@@ -252,6 +252,10 @@ function buildPrompt(spec) {
   if (spec.type === 'pages') {
     return `${spec.masterPrompt} ${GLOBAL_ASTEROID_FIELD_REQUIREMENT} Asset focus: ${spec.description}`
   }
+  if (spec.masterPrompt.includes('{subject}')) {
+    // Cel-shaded paragraph template of gameconfig/README.md: the description fills the slot.
+    return spec.masterPrompt.replace('{subject}', spec.description.replace(/\.\s*$/, ''))
+  }
   return `${spec.masterPrompt} Asset focus: ${spec.description}`
 }
 

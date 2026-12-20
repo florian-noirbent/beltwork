@@ -8,7 +8,7 @@
       "base_mass_kg": 1,
       "base_volume_m3": 0.01,
       "base_value_credits": 100,
-      "icon_visual_description": "a sealed industrial water canister with a translucent window showing soft blue water, steel end caps and a carry handle"
+      "icon_visual_description": "a sealed industrial water canister with a round window showing bright blue water, chunky steel end caps and a carry handle"
     },
     {
       "id": "metals",
@@ -18,7 +18,7 @@
       "base_mass_kg": 2,
       "base_volume_m3": 0.008,
       "base_value_credits": 200,
-      "icon_visual_description": "a neat stack of three refined steel ingots with rounded edges, brushed metal texture, small warm reflections"
+      "icon_visual_description": "a neat stack of three refined steel ingots with rounded edges, in soft blue-grey metal colours"
     },
     {
       "id": "conductors",
@@ -28,7 +28,7 @@
       "base_mass_kg": 1.2,
       "base_volume_m3": 0.007,
       "base_value_credits": 400,
-      "icon_visual_description": "a bundle of polished copper-gold conductor rods tied with a band, next to a small coil of copper wire, bright metallic glint"
+      "icon_visual_description": "a bundle of copper-gold conductor rods tied with a band, next to a small coil of copper wire"
     },
     {
       "id": "carbon_materials",
@@ -38,7 +38,7 @@
       "base_mass_kg": 0.8,
       "base_volume_m3": 0.012,
       "base_value_credits": 150,
-      "icon_visual_description": "a small heap of matte black carbon pellets beside two thin woven carbon-fibre sheets, subtle blue-gray highlights"
+      "icon_visual_description": "a small heap of matte black carbon pellets beside two thin woven carbon-fibre sheets, with blue-grey highlights"
     },
     {
       "id": "metal_plates",
@@ -48,7 +48,7 @@
       "base_mass_kg": 1.8,
       "base_volume_m3": 0.01,
       "base_value_credits": 550,
-      "icon_visual_description": "a stack of four thick machined steel plates, slightly fanned out, with bolt holes along the edges and bevelled corners"
+      "icon_visual_description": "a stack of four thick steel plates, slightly fanned out, with bolt holes along the edges and bevelled corners"
     },
     {
       "id": "wire_spools",
@@ -58,7 +58,7 @@
       "base_mass_kg": 1,
       "base_volume_m3": 0.01,
       "base_value_credits": 750,
-      "icon_visual_description": "a single compact spool of insulated teal wire with copper ends showing, neat even winding, metal spool flanges"
+      "icon_visual_description": "a single compact spool of insulated teal wire with copper ends showing, neat even winding and grey metal flanges"
     },
     {
       "id": "polymer_parts",
@@ -68,7 +68,7 @@
       "base_mass_kg": 0.9,
       "base_volume_m3": 0.012,
       "base_value_credits": 400,
-      "icon_visual_description": "a small group of moulded off-white polymer brackets and housings with rounded corners and screw bosses, smooth satin plastic"
+      "icon_visual_description": "a small group of moulded off-white plastic brackets and housings with rounded corners and screw bosses"
     },
     {
       "id": "coolant_cells",
@@ -88,7 +88,7 @@
       "base_mass_kg": 4,
       "base_volume_m3": 0.03,
       "base_value_credits": 7200,
-      "icon_visual_description": "an open rugged equipment case holding a mini drill head, clamps and tool modules in foam cutouts"
+      "icon_visual_description": "an open rugged orange equipment case holding a mini drill head, clamps and tool modules in foam cutouts"
     },
     {
       "id": "station_parts",
@@ -98,9 +98,9 @@
       "base_mass_kg": 5,
       "base_volume_m3": 0.04,
       "base_value_credits": 9000,
-      "icon_visual_description": "a heavy modular hull panel section with docking connectors, cable ports and small green indicator lights, sturdy and premium"
+      "icon_visual_description": "a heavy modular hull panel section with docking connectors, cable ports and small green indicator lights"
     }
   ],
-  "icon_master_prompt": "premium hard sci-fi game item icon, stylized 2D digital painting with crisp painted edges and bold readable silhouette, single centered object filling about 70 percent of the frame, three-quarter view, soft warm key light from the upper left and a thin cyan rim light, readable at 24px, calm space industry mood, plain flat dark navy background, nothing else in the frame, no text, no frame, no border, no scenery, no planet, no ground, no cast shadow",
+  "icon_master_prompt": "The image is a cartoon game asset illustration in a cheerful stylized mobile-game art style, showing {subject}, as a single object in a three-quarter view, centred and filling about 70 percent of the frame. It is drawn with bold, clean dark outlines around every shape, simplified chunky forms with slightly exaggerated proportions, and flat cel-shaded colours: each surface has one base colour, one shadow tone and one crisp highlight. There are no photographic textures, no scratches, no fine surface detail and no realistic reflections. The background is a plain flat light grey, with nothing else in it: no scenery, no ground, no cast shadow, no text and no border. The look is friendly, bright and instantly readable as a small game icon.",
   "icon_output_background": "transparent"
 }

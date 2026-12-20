@@ -259,7 +259,15 @@ async function loadIconSpecsFromConfig() {
   }))
 }
 
+/**
+ * Builds the positive prompt of one icon. A master prompt with a `{subject}` slot (the cel-shaded
+ * paragraph template of gameconfig/README.md) gets the description in that slot; an older master
+ * prompt without one gets it appended.
+ */
 function buildPrompt(masterPrompt, description) {
+  if (masterPrompt.includes('{subject}')) {
+    return masterPrompt.replace('{subject}', description.replace(/\.\s*$/, ''))
+  }
   return `${masterPrompt} Asset focus: ${description}`
 }
 

@@ -24,7 +24,7 @@
       "unlock_prereqs": {
         "building_level_min": 1
       },
-      "icon_visual_description": "process icon showing raw ingot transforming into stacked plate."
+      "icon_visual_description": "a raw metal ingot on the left turning into a neat stack of metal plates on the right, linked by a bold cyan arrow"
     },
     {
       "id": "refine_wire_spools",
@@ -50,7 +50,7 @@
       "unlock_prereqs": {
         "building_level_min": 1
       },
-      "icon_visual_description": "conductor rod feeding into a neat wire spool output."
+      "icon_visual_description": "a copper conductor rod on the left feeding into a neat spool of wire on the right, linked by a bold cyan arrow"
     },
     {
       "id": "refine_polymer_parts",
@@ -76,7 +76,7 @@
       "unlock_prereqs": {
         "building_level_min": 1
       },
-      "icon_visual_description": "carbon feedstock entering mold press, polymer part emerging."
+      "icon_visual_description": "black carbon pellets on the left entering a small mould press in the middle, with an off-white plastic part coming out on the right"
     },
     {
       "id": "refine_coolant_cells",
@@ -106,7 +106,7 @@
       "unlock_prereqs": {
         "building_level_min": 2
       },
-      "icon_visual_description": "liquid fill process into coolant cartridge, safety seal indicator."
+      "icon_visual_description": "a pipe pouring pale cyan coolant into a cylindrical coolant cartridge with a green safety seal on its cap"
     },
     {
       "id": "assemble_rig_kits",
@@ -140,7 +140,7 @@
       "unlock_prereqs": {
         "building_level_min": 1
       },
-      "icon_visual_description": "grouped components assembled into a rugged toolkit crate."
+      "icon_visual_description": "a few loose tool components on the left being assembled into a rugged orange toolkit case on the right, linked by a bold cyan arrow"
     },
     {
       "id": "assemble_station_parts",
@@ -174,7 +174,7 @@
       "unlock_prereqs": {
         "building_level_min": 2
       },
-      "icon_visual_description": "mixed industrial parts merging into a clean station module panel."
+      "icon_visual_description": "a few mixed industrial parts on the left merging into a clean station hull panel on the right, linked by a bold cyan arrow"
     },
     {
       "id": "assemble_emergency_coolant_pack",
@@ -204,7 +204,7 @@
       "unlock_prereqs": {
         "building_level_min": 1
       },
-      "icon_visual_description": "emergency coolant package with cross symbol and blue coolant motif."
+      "icon_visual_description": "an emergency coolant pack, a sturdy white case with a red cross symbol and a blue coolant canister strapped to it"
     }
   ],
   "global_rules": {
@@ -213,6 +213,6 @@
     "max_batch_cycles": 1000,
     "duration_formula": "cycle_duration_ms = ceil(base_duration_sec * 1000 / (production_speed_multiplier * station_efficiency_factor))"
   },
-  "icon_master_prompt": "cozy hard sci-fi blueprint icon, stylized 2D digital painting, clean silhouette, technical schema/blueprint vibe with readable process flow cues, centered composition, high readability at small size, blue schematic grid background, warm and friendly engineering mood",
+  "icon_master_prompt": "The image is a cartoon game asset illustration in a cheerful stylized mobile-game art style, showing {subject}, seen in a slight three-quarter view, the whole process centred and filling about 75 percent of the frame. It is drawn with bold, clean dark outlines around every shape, simplified chunky forms with slightly exaggerated proportions, and flat cel-shaded colours: each surface has one base colour, one shadow tone and one crisp highlight. There are no photographic textures, no scratches, no fine surface detail and no realistic reflections. The background is a flat blue blueprint sheet with a faint white grid that fills the whole frame from edge to edge, with nothing else on it: no paper edges, no border, no people, no text, no letters and no numbers. The look is friendly, bright and instantly readable as a small game icon.",
   "icon_output_background": "opaque"
 }

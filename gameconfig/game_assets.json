@@ -4,41 +4,41 @@
       "id": "ast_default",
       "output_path": "apps/web/public/assets/icons/asteroids/ast_default.png",
       "size": "1024x1024",
-      "output_background": "opaque",
-      "master_prompt": "stylized sci-fi game icon, 2D painted icon style, single centered object, no scene, no horizon, no platform, no characters, high contrast silhouette, readable at 24px, dark space backdrop with subtle stars",
-      "asset_visual_description": "generic unscanned asteroid icon, simplified faceted rocky chunk only, floating in empty space, neutral gray and charcoal tones, soft rim light, minimal highlights, no lens flare, no tools, no laser, no mining elements, no text, no ground, no floor, no cast shadow, no horizon"
+      "output_background": "transparent",
+      "master_prompt": "The image is a cartoon game asset illustration in a cheerful stylized mobile-game art style, showing {subject}, as a single asteroid floating on its own, centred and filling about 70 percent of the frame. It is drawn with bold, clean dark outlines around every shape, simplified chunky forms with slightly exaggerated proportions, and flat cel-shaded colours: each surface has one base colour, one shadow tone and one crisp highlight. There are no photographic textures, no scratches, no fine surface detail and no realistic reflections. The background is a plain flat light grey, with nothing else in it: no planet, no moon, no stars, no ground, no people, no text and no border. The look is friendly, bright and instantly readable as a small game icon.",
+      "asset_visual_description": "a generic unscanned asteroid, a simple faceted rocky chunk in neutral grey and charcoal tones, with no tools, no lasers and no mining equipment"
     },
     {
       "id": "default_station",
       "output_path": "apps/web/public/assets/icons/stations/default_station.png",
       "size": "1024x1024",
-      "output_background": "opaque",
-      "master_prompt": "stylized sci-fi game icon, flat 2D painted icon style, single centered object only, no scene, no horizon, no platform, no character, no person, no astronaut, no planet, no moon, high contrast silhouette, readable at 24px, dark space backdrop with subtle stars",
-      "asset_visual_description": "default orbital station icon only, compact industrial station with ring and core module, floating in empty space, centered, simple strong silhouette, cyan navigation lights, no ground, no base, no landing pad, no text"
+      "output_background": "transparent",
+      "master_prompt": "The image is a cartoon game asset illustration in a cheerful stylized mobile-game art style, showing {subject}, seen from slightly above in a three-quarter view, centred and filling about 75 percent of the frame. It is drawn with bold, clean dark outlines around every shape, simplified chunky forms with slightly exaggerated proportions, and flat cel-shaded colours: each surface has one base colour, one shadow tone and one crisp highlight. There are no photographic textures, no scratches, no fine surface detail and no realistic reflections. The background is a plain flat light grey, with nothing else in it: no planet, no moon, no stars, no ground, no people, no text and no border. The look is friendly, bright and instantly readable as a small game icon.",
+      "asset_visual_description": "a compact orbital mining station with a ring around a central core module, a few solar panels and cyan navigation lights, floating on its own"
     },
     {
       "id": "hub_mars",
       "output_path": "apps/web/public/assets/icons/hubs/hub_mars.png",
       "size": "1024x1024",
       "output_background": "transparent",
-      "master_prompt": "premium hard sci-fi map icon, stylized 2D digital painting with crisp painted edges and bold readable silhouette, single centered object filling about 75 percent of the frame, seen from slightly above, soft warm key light from the upper left and a thin cyan rim light, readable at 32px, plain flat dark navy background, nothing else in the frame, no text, no frame, no border, no scenery, no planet, no ground, no cast shadow",
-      "asset_visual_description": "large orbital trading hub run by Mars, wide cargo depot station with docking arms and stacked freight containers, rust red and ochre hull plating, warm orange navigation lights, floating in empty space, centered, simple strong silhouette, no planet, no ground, no text"
+      "master_prompt": "The image is a cartoon game asset illustration in a cheerful stylized mobile-game art style, showing {subject}, seen from slightly above in a three-quarter view, centred and filling about 75 percent of the frame. It is drawn with bold, clean dark outlines around every shape, simplified chunky forms with slightly exaggerated proportions, and flat cel-shaded colours: each surface has one base colour, one shadow tone and one crisp highlight. There are no photographic textures, no scratches, no fine surface detail and no realistic reflections. The background is a plain flat light grey, with nothing else in it: no planet, no moon, no stars, no ground, no people, no text and no border. The look is friendly, bright and instantly readable as a small game icon.",
+      "asset_visual_description": "a large orbital trading hub run by Mars, a wide cargo depot station with docking arms and stacked freight containers, rust-red and ochre hull plating and warm orange navigation lights, floating on its own"
     },
     {
       "id": "hub_moon",
       "output_path": "apps/web/public/assets/icons/hubs/hub_moon.png",
       "size": "1024x1024",
       "output_background": "transparent",
-      "master_prompt": "premium hard sci-fi map icon, stylized 2D digital painting with crisp painted edges and bold readable silhouette, single centered object filling about 75 percent of the frame, seen from slightly above, soft warm key light from the upper left and a thin cyan rim light, readable at 32px, plain flat dark navy background, nothing else in the frame, no text, no frame, no border, no scenery, no planet, no ground, no cast shadow",
-      "asset_visual_description": "large orbital trading hub run by the Moon, wide relay station with docking arms and a ring of freight bays, pale silver and white hull plating, cool blue navigation lights, floating in empty space, centered, simple strong silhouette, no moon, no ground, no text"
+      "master_prompt": "The image is a cartoon game asset illustration in a cheerful stylized mobile-game art style, showing {subject}, seen from slightly above in a three-quarter view, centred and filling about 75 percent of the frame. It is drawn with bold, clean dark outlines around every shape, simplified chunky forms with slightly exaggerated proportions, and flat cel-shaded colours: each surface has one base colour, one shadow tone and one crisp highlight. There are no photographic textures, no scratches, no fine surface detail and no realistic reflections. The background is a plain flat light grey, with nothing else in it: no planet, no moon, no stars, no ground, no people, no text and no border. The look is friendly, bright and instantly readable as a small game icon.",
+      "asset_visual_description": "a large orbital trading hub run by the Moon, a wide relay station with docking arms and a ring of freight bays, pale silver and white hull plating and cool blue navigation lights, floating on its own"
     },
     {
       "id": "aldrin_cycler",
       "output_path": "apps/web/public/assets/icons/cyclers/aldrin_cycler.png",
       "size": "1024x1024",
       "output_background": "transparent",
-      "master_prompt": "premium hard sci-fi map icon, stylized 2D digital painting with crisp painted edges and bold readable silhouette, single centered object filling about 75 percent of the frame, seen from slightly above, soft warm key light from the upper left and a thin cyan rim light, readable at 32px, plain flat dark navy background, nothing else in the frame, no text, no frame, no border, no scenery, no planet, no ground, no cast shadow",
-      "asset_visual_description": "Aldrin Cycler, a long interplanetary cargo ship that never stops, slender spine with a rotating habitat ring and open cargo cradles along its length, gold and white hull plating, bright amber engine glow at the stern, floating in empty space, centered, seen from three quarters, simple strong silhouette, no planet, no ground, no text"
+      "master_prompt": "The image is a cartoon game asset illustration in a cheerful stylized mobile-game art style, showing {subject}, seen from the side in a three-quarter view, the ship lying diagonally across the frame and filling about 80 percent of it. It is drawn with bold, clean dark outlines around every shape, simplified chunky forms with slightly exaggerated proportions, and flat cel-shaded colours: each surface has one base colour, one shadow tone and one crisp highlight. There are no photographic textures, no scratches, no fine surface detail and no realistic reflections. The background is a plain flat light grey, with nothing else in it: no planet, no moon, no stars, no ground, no people, no text and no border. The look is friendly, bright and instantly readable as a small game icon.",
+      "asset_visual_description": "the Aldrin Cycler, a long interplanetary cargo ship with a slender spine, a rotating habitat ring and open cargo cradles along its length, gold and white hull plating and a bright amber engine glow at the stern"
     }
   ]
 }

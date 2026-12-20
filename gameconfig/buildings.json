@@ -62,7 +62,7 @@
           "per_level_multiplier": 1.1
         }
       ],
-      "icon_visual_description": "compact fusion core unit with circular chamber, soft cyan plasma glow, safe contained design.",
+      "icon_visual_description": "a compact fusion reactor building with a round reactor chamber and a soft cyan plasma glow in its windows",
       "enabled": true
     },
     {
@@ -105,7 +105,7 @@
           "per_level_add": 40
         }
       ],
-      "icon_visual_description": "cargo bay container cluster with labeled drawers and stacked crates, tidy and practical.",
+      "icon_visual_description": "a cargo storage building made of a cluster of container bays with stacked crates and large drawers",
       "enabled": true
     },
     {
@@ -154,7 +154,7 @@
           "per_level_add": 1
         }
       ],
-      "icon_visual_description": "life-support module with air recycler vents, green status lights, small plant-friendly vibe.",
+      "icon_visual_description": "a life-support module building with air recycler vents, green status lights and a small greenhouse dome with plants",
       "enabled": true
     },
     {
@@ -198,7 +198,7 @@
           "semantics": "map_units_from_the_station_within_which_asteroids_can_be_scanned"
         }
       ],
-      "icon_visual_description": "rotating sensor dish and scanning antenna array, gentle radar arc motif.",
+      "icon_visual_description": "a survey scanner building with a large sensor dish and an antenna array on its roof",
       "enabled": true
     },
     {
@@ -249,7 +249,7 @@
           "per_level_multiplier": 1.02
         }
       ],
-      "icon_visual_description": "compact refining machine with pipes and separator tank, warm amber process lights.",
+      "icon_visual_description": "a compact refinery building with pipes, a tall separator tank and warm amber process lights",
       "enabled": true
     },
     {
@@ -295,7 +295,7 @@
           "per_level_multiplier": 1.1
         }
       ],
-      "icon_visual_description": "precision assembly bench with robotic arm and component tray, friendly utility aesthetic.",
+      "icon_visual_description": "an assembly workshop building with a large robotic arm over a work bench and component trays",
       "enabled": true
     },
     {
@@ -366,7 +366,7 @@
           "per_level_multiplier": 1.09
         }
       ],
-      "icon_visual_description": "docking clamp platform with small mining shuttle cradle, clear mechanical silhouette.",
+      "icon_visual_description": "a mining dock building with docking clamps holding a small mining shuttle in its cradle",
       "enabled": true
     },
     {
@@ -409,7 +409,7 @@
           "per_level_multiplier": 1.15
         }
       ],
-      "icon_visual_description": "fold-out radiator fins with cool blue thermal gradient and vent detail.",
+      "icon_visual_description": "a radiator building with large fold-out radiator fins in cool blue tones and vents",
       "enabled": true
     },
     {
@@ -466,10 +466,10 @@
           "semantics": "fraction_of_sale_proceeds"
         }
       ],
-      "icon_visual_description": "isometric view of a sci-fi trade dock building on a square metal base platform, a freight docking ring with a boxy cargo freighter held in its clamps, stacked orange and navy cargo containers, a small control tower with a beacon, navy-blue hull panels with amber-yellow trim, detailed cel-shaded game asset, isolated on a plain flat light gray background",
+      "icon_visual_description": "a trade dock building with a freight docking ring holding a boxy cargo freighter in its clamps, stacked orange and navy cargo containers and a small control tower with a beacon, with navy-blue hull panels and amber-yellow trim",
       "enabled": true
     }
   ],
-  "icon_master_prompt": "cozy hard sci-fi building icon, stylized 2D digital painting, clean silhouette, soft ambient lighting, centered composition, high readability at small size, space station interior/exterior background context, warm and friendly orbital industry mood",
-  "icon_output_background": "opaque"
+  "icon_master_prompt": "The image is a cartoon game asset illustration in a cheerful stylized mobile-game art style, showing {subject}, in an isometric view from above, standing on a square metal base platform, the whole building centred and filling about 80 percent of the frame. It is drawn with bold, clean dark outlines around every shape, simplified chunky forms with slightly exaggerated proportions, and flat cel-shaded colours: each surface has one base colour, one shadow tone and one crisp highlight. There are no photographic textures, no scratches, no fine surface detail and no realistic reflections. The background is a plain flat light grey, with nothing else in it: no scenery, no people, no text and no border. The look is friendly, bright and instantly readable as a small game icon.",
+  "icon_output_background": "transparent"
 }
