@@ -111,6 +111,8 @@ Validation runs in two steps:
      whole-number positions of the world, so placement has room away from the hubs. The check
      bounds the positions in a disk by the area of the disk widened by half a grid cell diagonal
      (about 0.71), and adds the disks up without removing their overlaps;
+   - `station_spawn_rules.min_border_distance` (`map.json`) leaves positions for new stations inside
+     the world, and the same disks hold at most half of them;
    - the issuing hubs of `contracts.json` are hubs of `hubs.json`, and every template names a
      resource with the tag `advanced_component`;
    - every contract template has a price range that holds a whole number of credits, and its
@@ -435,8 +437,8 @@ materials have a use ("Review of the balancing pass", finding R1).
   level, to 3300 at level 8. With the 200 asteroids of `map.json` spread evenly over the world, a
   station away from the edge of the world has about 9 asteroids within 1200 units on average
   (200 times the share of the world's area that the disk covers, less the 250 units around the
-  station where no asteroid spawns). Nothing guarantees one while
-  `map.json` `asteroid_spawn_rules.station_scan_guarantee` is off.
+  station where no asteroid spawns), and the station scan guarantee (`map.json`
+  `asteroid_spawn_rules.station_scan_guarantee`) keeps at least one there.
 - `icon_master_prompt`, `icon_output_background`: icon generation.
 
 Intent of the values (`P7-12`). The five templates stay, with their weights, compositions and
@@ -480,14 +482,21 @@ state in the database.
   `min_hub_distance`, the smallest distance between a hub of `hubs.json` and any new station or
   asteroid, so that nothing is placed on top of a hub and no station starts next to one. Used by:
   placement. A new station that cannot meet every distance after its attempts falls back to a
-  position that still keeps `min_hub_distance` and ignores the others. The cross-file check of the
+  position that still keeps `min_hub_distance` and `min_border_distance` (below) and ignores the
+  others. The cross-file check of the
   hub disks (step 2 of the validation above) keeps at least half of the world's positions open to placement, so
   the fallback practically always finds a position. Two hubs may lie close together: a pair of close
   hubs leaves more room, not less, and their spacing is a balancing value. The distance applies to
   new positions only: stations and asteroids placed before it was added keep theirs until the
   development database is reset (`npm run db:reset`). The balancing pass (`P7-12`) kept 500: a
   freighter crosses it in 100 seconds, so no station has a trip to a hub that is close to free.
-- `station_spawn_rules`: `mode` (`random`), `avoid_overlap_radius`. Used by: station placement.
+- `station_spawn_rules`: `mode` (`random`), `avoid_overlap_radius`, and `min_border_distance`, the
+  smallest distance between a new station and every side of the world, a whole number of map units.
+  Used by: station placement, which never drops the border distance. With 1000, less than the first
+  scan range of 1200, at most 8 percent of a new station's scan range lies outside the world (at a
+  corner of the area it leaves, against 75 percent in a corner of the world), and new stations
+  start on 64 percent of the map. The owner asked for it on 2026-12-22 (questions Q2 and Q9 below).
+  It applies to new stations only: an existing station near a border stays where it is.
 - `asteroid_spawn_rules` (roadmap item `P5-04`): the belt replenishment. A top-up brings the
   asteroids that are not depleted up to `target_non_depleted_asteroids`, placing new ones with
   full deposits at the spawn distances above. The world bootstrap runs one, and during play the
@@ -509,11 +518,8 @@ state in the database.
     not depleted within the level 1 scan range of the scanner (the smallest `scan_range_stat` at
     level 1 of the buildings that scale it, `asteroids.json`), and the creation of a station
     triggers a top-up. Those asteroids count towards the target, and the guarantee can leave the
-    belt above it. A station whose range has no room left is logged and stays short. It is off
-    today (`false`, `1`): the scan range alone decides what a new station can mine, and the
-    owner decides whether to turn it on (roadmap item `P5-04`, open question from `P5-03`). The
-    balancing pass recommends turning it on with `min_asteroids` 1 (see "Recommendations for the
-    owner" below).
+    belt above it. A station whose range has no room left is logged and stays short. It is on
+    with one asteroid (`true`, `1`) since the owner's answer to question Q2 on 2026-12-22.
 
 Intent of the values (`P7-12`). The map is unchanged: a square of 10,000 units, 200 asteroids that
 are not depleted, and the spawn distances. A rig flies 300 units a minute, so the nearest common
@@ -1106,7 +1112,8 @@ These are questions the pass may not decide. Each states what the pass would do 
    asteroid there, because a new one appears only when another is emptied, anywhere on the map.
    The larger deposits of this pass delay that by weeks and do not prevent it. One guaranteed
    asteroid of a random template keeps every station playable and leaves the scanner its purpose,
-   which is choice. The value stays off in this pass because the question is the owner's.
+   which is choice. The value stays off in this pass because the question is the owner's. The owner turned
+   it on on 2026-12-22.
 3. **Contract budgets: keep one budget per template.** The two resources have different reference
    values and recipes, and the controller balances each contract from its own predecessor (D27).
    One shared budget for a week would need a rule that splits it, and the split would move one
@@ -1307,6 +1314,8 @@ Each would change a decision of the owner or of the GDD, so the review changed n
   review agrees with recommendation 2 of the pass: about one station in ten that starts in a corner
   has no asteroid in range and cannot pay for a larger scanner, which is the early choice that
   ruins later play of S3, made for the player by chance. One guaranteed asteroid removes it.
+  **Answered on 2026-12-22: yes.** The guarantee is on with one asteroid, and new stations no longer
+  start near a border (`station_spawn_rules.min_border_distance`).
 - **Q3. Should a session of 5 to 15 minutes hold two rig trips (GDD, section 11)?** A trip to the
   nearest common asteroid takes 13.7 minutes and one to the edge of the first scan range 18. The
   targets of the pass count two launches a session (`WEEKLY_LOADS_PER_RIG`), which only a session
@@ -1497,7 +1506,13 @@ Q3 are the questions of the review above, and the figures here add to them.
   keeps the ratio. The corner contractor is paid the same reward per unit and delivers 8 percent
   fewer units than its twin at the centre in the long runs. The owner accepted the difference in
   freighter time when the cycler was designed (roadmap section 4); is it still accepted at this
-  size?
+  size? **Answered on 2026-12-22: no station should start in a corner.** A new station now stands
+  at least 1000 units from every side (`station_spawn_rules.min_border_distance`). In a long run
+  with the corner contractor moved to that corner, (1000, 1000), its mean trip to the cycler takes
+  17.6 minutes against 9.0 at the centre, 1.9 times as long, where the corner of the map takes 20.1
+  against 9.3. The harness still plays its edge and corner contractors 150 units from the sides,
+  the worst case of a station placed before the change, because the contract budgets were tuned
+  with them there.
 - **Q10. Is a week to the gate late enough?** The latecomer delivers 7.3 days after it joins, with
   one rig, a refinery at level 2 and an assembler at level 2. The gate is level 5 because that is
   the first level of the Trade Dock that costs station parts. Levels 6 and 7 cost about 17 more

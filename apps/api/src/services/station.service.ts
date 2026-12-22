@@ -10,6 +10,7 @@ import {
   cancelStationConstruction,
   distanceUnits,
   findPointWithFallback,
+  stationSpawnBounds,
   stationSpawnRules,
   travelDurationMs,
   upgradeStationBuilding,
@@ -121,6 +122,10 @@ function findBuildableBuilding(
  * transit accounts with the starting grant paid from the treasury (`openPlayerWallet`). A player
  * has one station: when theirs exists already, nothing is written and its id is returned.
  *
+ * The station stands at a random position at least `station_spawn_rules.min_border_distance` of
+ * `map.json` from every side of the world (`stationSpawnBounds`), away from the hubs and, when
+ * there is room, from the other stations and the asteroids (`stationSpawnRules`).
+ *
  * The startup buildings are part of the station from its creation instant, which is also its
  * `last_simulated_at`, so the first settle burns what they consume from that instant on. That
  * settle also schedules the station's wake event (ADR-0003, section 3); creation schedules none.
@@ -161,7 +166,10 @@ export async function createStationForPlayer(
     .from(asteroid)
 
   const { point: stationPoint, usedFallback } = findPointWithFallback({
-    worldBounds: mapConfig.worldBounds,
+    worldBounds: stationSpawnBounds(
+      mapConfig.worldBounds,
+      mapConfig.stationSpawnRules.minBorderDistance,
+    ),
     maxAttempts: STATION_SPAWN_MAX_ATTEMPTS,
     ...stationSpawnRules(spawnDistances(mapConfig), {
       hubs: mapConfig.hubPoints,

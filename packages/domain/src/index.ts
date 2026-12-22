@@ -31,6 +31,7 @@ export {
 } from './map/placement.js'
 export {
   asteroidSpawnRules,
+  stationSpawnBounds,
   stationSpawnRules,
   type OccupiedMap,
   type SpawnDistances,

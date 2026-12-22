@@ -2680,9 +2680,9 @@ multiplies its importance.
   requires one, or whether a player in that case is expected to upgrade the scanner. The item
   built the first option as a config rule, `asteroid_spawn_rules.station_scan_guarantee`
   (`enabled`, `min_asteroids`), and left it off (`false`, `1`), which keeps the behaviour of the
-  scope above: the top-up fills the belt to its target and promises nothing near a station. Turning
-  it on is a config change. Whether to turn it on, and with which count, is an open question for
-  the owner; the counts are content values for the balancing pass (`P7-12`).
+  scope above: the top-up fills the belt to its target and promises nothing near a station. The owner
+  turned it on with one asteroid on 2026-12-22, together with a smallest distance between a new
+  station and the borders of the map (`station_spawn_rules.min_border_distance`).
 - **As built:** `packages/domain/src/world/asteroid-generation.ts` holds the generator that
   `apps/api/src/map/asteroid-spawn.ts` held, which is deleted: `selectWeightedTemplate` and
   `planAsteroidBeltTopUp`, a pure function of a seed, the config values and the map (stations with
@@ -5772,11 +5772,13 @@ All three records are decided.
 1. **The ten questions of the balancing passes.** `gameconfig/README.md` lists them as Q1 to Q10
    ("Questions for the owner" of the review of `P7-12`, and "Findings that no value can fix" of
    `P8-08`): whether hub stock should return towards its target (D21), whether the station scan
-   guarantee should be on (`map.json`, `station_scan_guarantee`, off today), whether a session
+   guarantee should be on (`map.json`, `station_scan_guarantee`), whether a session
    should hold two rig trips, the ratio of sinks to faucets that stays at 0 against
    `sink_faucet_target`, the growth of the money supply, contractors that hold back as a group, a
    storage full of goods that no hub buys, a reward that does not settle in its price range, the
    corner stations' longer trips to the cycler, and the week it takes to reach the contract gate.
+   Q2 and Q9 were answered on 2026-12-22: the guarantee is on, and no new station starts near a
+   border or in a corner.
 2. **Contract budgets per template or together.** Each template has its own
    `base_budget_credits` (`contracts.json`), so the station parts and the rig kits are sized and
    paid apart; the two together pay 8,100,000 credits per daily active player and week. The

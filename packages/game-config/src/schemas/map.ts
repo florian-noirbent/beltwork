@@ -34,10 +34,16 @@ export const stationSpawnRulesSchema = z.strictObject({
   mode: z.literal('random'),
   /** Minimum distance between a new station and existing stations. */
   avoid_overlap_radius: nonNegativeNumberSchema,
+  /**
+   * Minimum distance between a new station and every side of the world, in whole world units, so
+   * that little of its scan range lies outside the world. A reference rule checks that the area it
+   * leaves has room for stations.
+   */
+  min_border_distance: z.number().int().nonnegative(),
 })
 
 /**
- * The station scan guarantee (roadmap item `P5-04`, an open question for the owner): when
+ * The station scan guarantee (roadmap item `P5-04`): when
  * `enabled`, every belt top-up first places new asteroids so that each station has at least
  * `min_asteroids` asteroids that are not depleted within the level 1 scan range of the scanner.
  */
