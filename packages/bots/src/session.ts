@@ -99,23 +99,20 @@ export async function runBotSession(input: BotSessionInput): Promise<BotSessionR
   const context: PlayContext = { ...base, strategy: chosen.strategy }
 
   const chat = apiChatClient(api)
-  let chatAvailable = ask !== null && input.chats
   const events = scheduleSession({
     startsAt: timer.now(),
     endsAt,
     acts: drawInteger(profile.acts_per_session, random),
-    chats: chatAvailable
-      ? Math.min(
-          drawInteger(profile.chat_calls_per_session, random),
-          catalog.config.bots.ai.max_chat_calls_per_session,
-        )
-      : 0,
+    chats:
+      ask !== null && input.chats
+        ? Math.min(
+            drawInteger(profile.chat_calls_per_session, random),
+            catalog.config.bots.ai.max_chat_calls_per_session,
+          )
+        : 0,
     random,
   })
   for (const event of events) {
-    if (event.kind === 'chat' && !chatAvailable) {
-      continue
-    }
     if (!(await timer.sleepUntil(event.at))) {
       return { state, end: 'interrupted' }
     }
@@ -141,7 +138,6 @@ export async function runBotSession(input: BotSessionInput): Promise<BotSessionR
       lastChatMessageId: state.lastChatMessageId,
       look: () => look(context),
     })
-    chatAvailable = outcome.available
     await save({ memory: outcome.memory, lastChatMessageId: outcome.lastChatMessageId })
   }
   return { state, end: 'completed' }

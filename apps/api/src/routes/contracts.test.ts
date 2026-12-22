@@ -1780,6 +1780,34 @@ describe('route contracts', () => {
       expect(body.objectives.every((objective) => objective.completed_at === null)).toBe(true)
     })
 
+    it('chat routes', async () => {
+      await clearTestDatabase()
+      const app = buildContractTestServer()
+      const { listMessages, postMessage } = apiRoutes.chat
+      const cookie = await startGuestSession(app)
+      const post = (body: string) =>
+        app.inject({
+          method: 'POST',
+          url: postMessage.path,
+          headers: { cookie },
+          payload: { body },
+        })
+      const list = (query: string) =>
+        app.inject({ method: 'GET', url: `${listMessages.path}${query}`, headers: { cookie } })
+
+      expectContractResponse(postMessage, 400, await post(''))
+      for (let i = 0; i < env.CHAT_POST_MAX; i += 1) {
+        expectContractResponse(postMessage, 200, await post(`message ${i}`))
+      }
+      expect(expectContractResponse(postMessage, 429, await post('one more'))).toEqual({
+        error: 'chat_too_fast',
+      })
+
+      const page = expectContractResponse(listMessages, 200, await list(''))
+      expect(page.messages).toHaveLength(env.CHAT_POST_MAX)
+      expectContractResponse(listMessages, 400, await list('?before=1&after=1'))
+    })
+
     it('stream routes', async () => {
       await clearTestDatabase()
       const app = buildContractTestServer()

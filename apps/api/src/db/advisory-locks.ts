@@ -16,10 +16,16 @@ export const AdvisoryLockKey = {
   /** Serializes `topUpAsteroidBelt`, so two overlapping runs cannot overfill the belt. */
   asteroidBeltTopUp: 1,
   /**
+   * Serializes the posts to the world chat, so message ids become visible in their order (a reader
+   * of the messages after an id misses none) and two posts of a player cannot both take the last
+   * place of their pace limit.
+   */
+  chatPost: 2,
+  /**
    * Held by the one bots process that plays (`bots/leader-lock.ts`), for as long as its connection
    * lives. It is the only session-level lock of the list.
    */
-  botsLeader: 2,
+  botsLeader: 3,
 } as const
 
 export type AdvisoryLockKey = (typeof AdvisoryLockKey)[keyof typeof AdvisoryLockKey]

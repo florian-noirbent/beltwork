@@ -1290,6 +1290,35 @@ export const stationNetWorth = pgTable(
 )
 
 /**
+ * The messages of the world chat, one conversation of every player. A message is never changed, and
+ * `world.chat_messages.cleanup.v1` deletes it after `CHAT_MESSAGE_RETENTION_DAYS`.
+ *
+ * Posts run one at a time (`AdvisoryLockKey.chatPost`), so `id` grows in the order in which the
+ * messages become visible and works as the cursor of a reader.
+ */
+export const chatMessages = pgTable(
+  'chat_messages',
+  {
+    id: bigint('id', { mode: 'number' }).generatedAlwaysAsIdentity().primaryKey(),
+    /** The author, or `null` once the player is deleted: the conversation keeps its messages. */
+    playerId: uuid('player_id').references(() => players.id, { onDelete: 'set null' }),
+    /** The author's display name when they posted, so a rename leaves the conversation readable. */
+    authorName: text('author_name').notNull(),
+    /** Plain text on one line, 1 to 280 characters. */
+    body: text('body').notNull(),
+    /** The injected clock's time of the post, not the database's `now()`. */
+    sentAt: timestamp('sent_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    // The pace limit counts a player's recent messages, and the deletion of a player finds theirs.
+    index('chat_messages_player_sent_at_idx').on(table.playerId, table.sentAt),
+    // The cleanup deletes the oldest messages.
+    index('chat_messages_sent_at_idx').on(table.sentAt),
+    check('chat_messages_body_chk', sql`char_length(${table.body}) between 1 and 280`),
+  ],
+)
+
+/**
  * The players that the bots process plays. A bot is an ordinary row of `players` with its own row
  * here, and this table is the only place that tells the two apart: no public route reads it.
  */

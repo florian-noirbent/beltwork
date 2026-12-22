@@ -1,4 +1,4 @@
-import { CHAT_MESSAGE_MAX_CHARS } from './client.js'
+import { CHAT_MESSAGE_MAX_LENGTH } from '@beltwork/contracts'
 
 /** Why a message that the model wrote is not sent. */
 export type MessageProblem = 'empty' | 'too_long' | 'link' | 'claims_human' | 'real_life'
@@ -96,7 +96,7 @@ function problemOf(body: string): MessageProblem | null {
   if (body === '') {
     return 'empty'
   }
-  if (body.length > CHAT_MESSAGE_MAX_CHARS) {
+  if (body.length > CHAT_MESSAGE_MAX_LENGTH) {
     return 'too_long'
   }
   if (LINK.test(body)) {

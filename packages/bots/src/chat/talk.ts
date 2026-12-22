@@ -1,3 +1,4 @@
+import type { ChatMessage } from '@beltwork/contracts'
 import type { BotProfileConfig, GameCatalog } from '@beltwork/game-config'
 import type { GameView } from '../game/view.js'
 import type { AskModel } from '../play/askModel.js'
@@ -6,15 +7,13 @@ import { chatAnswerSchema, chatPrompt, chatSystemPrompt } from '../prompts/chatP
 import { readJsonObject } from '../strategy/json.js'
 import { withChatNote } from '../strategy/memory.js'
 import { providerJsonSchema } from '../strategy/schema.js'
-import type { ChatClient, ChatMessage } from './client.js'
+import type { ChatClient } from './client.js'
 import { guardMessage } from './guard.js'
 
 /** What one look at the chat changes in the state of the bot. */
 export interface ChatOutcome {
   readonly memory: string
   readonly lastChatMessageId: number | null
-  /** `false` when the server has no chat: the bot does not look again in this session. */
-  readonly available: boolean
 }
 
 /** What one look at the chat reads. */
@@ -45,7 +44,7 @@ interface ChatAnswer {
 export async function talk(input: TalkInput): Promise<ChatOutcome> {
   const { chat, ask, actions, catalog, profile, displayName, memory, lastChatMessageId } = input
   const { ai } = catalog.config.bots
-  const unchanged: ChatOutcome = { memory, lastChatMessageId, available: true }
+  const unchanged: ChatOutcome = { memory, lastChatMessageId }
   const reading = { kind: 'read_chat', reason: 'looks at the chat', detail: {} }
 
   let page
@@ -54,13 +53,6 @@ export async function talk(input: TalkInput): Promise<ChatOutcome> {
   } catch (error) {
     await actions.failed(reading, error)
     return unchanged
-  }
-  if (page.kind === 'unavailable') {
-    await actions.skipped('no_chat', 'not_found', {
-      ...reading,
-      reason: 'this server has no chat',
-    })
-    return { ...unchanged, available: false }
   }
   if (page.kind === 'refused') {
     await actions.record(reading, 'refused', page.code)
@@ -144,7 +136,7 @@ async function send(
     await actions.record(
       note,
       reply.kind === 'ok' ? 'ok' : 'refused',
-      reply.kind === 'ok' ? null : reply.kind === 'refused' ? reply.code : 'not_found',
+      reply.kind === 'ok' ? null : reply.code,
     )
   } catch (error) {
     await actions.failed(note, error)

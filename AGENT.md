@@ -171,6 +171,11 @@ documents that match the code matter as much as features.
   config's values, and the board reads the stored rows through an index on every request, with no
   cache.
 
+- **World chat.** Every page of the shell has a chat bar at the bottom, which opens one conversation
+  shared by all players (`GET` and `POST /v1/chat/messages`). A message is plain text of at most 280
+  characters under the author's display name, a player may post 5 per 30 seconds, and messages are
+  deleted after 30 days. New ones arrive through the live update stream.
+
 - **Bot players.** A separate process (`apps/api/src/bots.ts`, `npm run dev:bots`) plays bot players
   while fewer than 50 real players are active a day
   ([ADR-0015](docs/adr/0015-bot-players.md)). It creates and retires them, plans their sessions from
@@ -212,8 +217,8 @@ station, and at the Trade Dock gate the week's contracts with their "Deliver" li
   lint rule forbids `Date.now()`, `new Date()` without arguments and the database clock.
 - The server never pushes state: updates reach the browser when a page loads, after a command,
   and when the web client refreshes at the station's next change (`next_change_at` of the
-  snapshot, `P3-08`). The live update stream (ADR-0014) only tells the browser that the journal or
-  a hub's prices changed, and the browser reads the new state through the usual routes; polling
+  snapshot, `P3-08`). The live update stream (ADR-0014) only tells the browser that the journal,
+  a hub's prices or the world chat changed, and the browser reads the new state through the usual routes; polling
   stays the fallback. There is no WebSocket.
 
 ## Stack
@@ -234,7 +239,7 @@ station, and at the Trade Dock gate the week's contracts with their "Deliver" li
 - `apps/api`: HTTP API and domain event processing. It owns the database schema and the
   migrations, and it is the only part that talks to the database.
 - `packages/bots`: the behaviour of a bot player, with no I/O of its own. The bots process of
-  `apps/api` implements its ports (`docs/architecture.md`, section 4.22).
+  `apps/api` implements its ports (`docs/architecture.md`, section 4.23).
 - `packages/game-config`: schemas, typed catalog and loader for `gameconfig/*.json`.
 - `packages/contracts`: Zod schemas and types for every HTTP request, response and error body.
 - `packages/domain`: pure game rules, with no I/O, clock or random source of their own. It holds

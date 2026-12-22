@@ -1,7 +1,7 @@
 import type { BotProfileConfig } from '@beltwork/game-config'
 import { loadGameCatalog } from '@beltwork/game-config/loader'
 import { describe, expect, it } from 'vitest'
-import type { ChatMessage } from './chat/client.js'
+import type { ChatMessage } from '@beltwork/contracts'
 import type { BotState, LanguageModel } from './ports.js'
 import { runBotSession, type BotSessionInput } from './session.js'
 import {
@@ -215,16 +215,6 @@ describe('the chat of a session', () => {
     expect(recorder.actions.filter(({ kind }) => kind === 'chat')).toMatchObject([
       { outcome: 'skipped', code },
       { outcome: 'skipped', code },
-    ])
-  })
-
-  it('looks once when the server has no chat, and asks no model', async () => {
-    const model = scriptedModel(strategyText())
-    const { recorder, run } = setUp(model, { chats: true })
-    expect((await run()).end).toBe('completed')
-    expect(model.requests).toHaveLength(1)
-    expect(recorder.actions.filter(({ kind }) => kind === 'read_chat')).toMatchObject([
-      { outcome: 'skipped', code: 'not_found' },
     ])
   })
 

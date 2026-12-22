@@ -1,6 +1,7 @@
 import type { BotSessionInput } from '@beltwork/bots'
 import { Client } from 'pg'
 import { describe, expect, it, vi } from 'vitest'
+import { AdvisoryLockKey } from '../db/advisory-locks.js'
 import { databaseUrl, db, pool } from '../db/client.js'
 import { botSessions } from '../db/schema.js'
 import { createTestServices } from '../test/createTestServices.js'
@@ -18,7 +19,7 @@ async function terminateLeader() {
   await admin.connect()
   await admin.query(`
     select pg_terminate_backend(pid) from pg_locks
-    where locktype = 'advisory' and objid = 2 and objsubid = 2 and granted
+    where locktype = 'advisory' and objid = ${String(AdvisoryLockKey.botsLeader)} and objsubid = 2 and granted
       and database = (select oid from pg_database where datname = current_database())`)
   await admin.end()
 }

@@ -181,6 +181,16 @@ describe('parseEnv', () => {
     })
   })
 
+  describe('world chat', () => {
+    it('defaults to 5 messages per 30 seconds and player, kept for 30 days', () => {
+      const env = parseEnv({})
+      expect(env.CHAT_POST_MAX).toBe(5)
+      expect(env.CHAT_POST_WINDOW_SECONDS).toBe(30)
+      expect(env.CHAT_MESSAGE_RETENTION_DAYS).toBe(30)
+      expect(refusal({ CHAT_POST_MAX: '0' })).toMatch(/CHAT_POST_MAX/)
+    })
+  })
+
   describe('trade rate limit', () => {
     it('defaults to 120 requests per minute', () => {
       const env = parseEnv({})

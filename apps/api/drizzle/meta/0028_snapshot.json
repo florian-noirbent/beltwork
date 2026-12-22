@@ -1,5 +1,5 @@
 {
-  "id": "50a06b0c-afc0-4c50-9bc5-f1343e416b89",
+  "id": "84922e4e-1bf1-4808-9ccd-a70057c7dc96",
   "prevId": "3d0a0d40-6b8d-49b6-9aa4-765a69db0b16",
   "version": "7",
   "dialect": "postgresql",
@@ -288,8 +288,8 @@
       },
       "isRLSEnabled": false
     },
-    "public.bot_actions": {
-      "name": "bot_actions",
+    "public.chat_messages": {
+      "name": "chat_messages",
       "schema": "",
       "columns": {
         "id": {
@@ -299,7 +299,7 @@
           "notNull": true,
           "identity": {
             "type": "always",
-            "name": "bot_actions_id_seq",
+            "name": "chat_messages_id_seq",
             "schema": "public",
             "increment": "1",
             "startWith": "1",
@@ -309,447 +309,34 @@
             "cycle": false
           }
         },
-        "session_id": {
-          "name": "session_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "at": {
-          "name": "at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "outcome": {
-          "name": "outcome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "detail": {
-          "name": "detail",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "bot_actions_session_idx": {
-          "name": "bot_actions_session_idx",
-          "columns": [
-            {
-              "expression": "session_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "bot_actions_session_id_bot_sessions_id_fk": {
-          "name": "bot_actions_session_id_bot_sessions_id_fk",
-          "tableFrom": "bot_actions",
-          "tableTo": "bot_sessions",
-          "columnsFrom": [
-            "session_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.bot_ai_calls": {
-      "name": "bot_ai_calls",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "bot_ai_calls_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "session_id": {
-          "name": "session_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "purpose": {
-          "name": "purpose",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "model": {
-          "name": "model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "system_prompt": {
-          "name": "system_prompt",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "prompt": {
-          "name": "prompt",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "response_text": {
-          "name": "response_text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "parsed": {
-          "name": "parsed",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "error": {
-          "name": "error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "input_tokens": {
-          "name": "input_tokens",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cached_input_tokens": {
-          "name": "cached_input_tokens",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "output_tokens": {
-          "name": "output_tokens",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "latency_ms": {
-          "name": "latency_ms",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "memory_before": {
-          "name": "memory_before",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "memory_after": {
-          "name": "memory_after",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "bot_ai_calls_session_idx": {
-          "name": "bot_ai_calls_session_idx",
-          "columns": [
-            {
-              "expression": "session_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "bot_ai_calls_started_idx": {
-          "name": "bot_ai_calls_started_idx",
-          "columns": [
-            {
-              "expression": "started_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "bot_ai_calls_session_id_bot_sessions_id_fk": {
-          "name": "bot_ai_calls_session_id_bot_sessions_id_fk",
-          "tableFrom": "bot_ai_calls",
-          "tableTo": "bot_sessions",
-          "columnsFrom": [
-            "session_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.bot_players": {
-      "name": "bot_players",
-      "schema": "",
-      "columns": {
-        "player_id": {
-          "name": "player_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "profile_id": {
-          "name": "profile_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "bot_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'active'"
-        },
-        "chats": {
-          "name": "chats",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "memory": {
-          "name": "memory",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "strategy": {
-          "name": "strategy",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_chat_message_id": {
-          "name": "last_chat_message_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "next_session_at": {
-          "name": "next_session_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "next_session_minutes": {
-          "name": "next_session_minutes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "retired_at": {
-          "name": "retired_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "retired_reason": {
-          "name": "retired_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "bot_players_status_next_session_idx": {
-          "name": "bot_players_status_next_session_idx",
-          "columns": [
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "next_session_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "bot_players_player_id_players_id_fk": {
-          "name": "bot_players_player_id_players_id_fk",
-          "tableFrom": "bot_players",
-          "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.bot_sessions": {
-      "name": "bot_sessions",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
         "player_id": {
           "name": "player_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "bot_session_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'running'"
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "planned_end_at": {
-          "name": "planned_end_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ended_at": {
-          "name": "ended_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
           "notNull": false
         },
-        "error": {
-          "name": "error",
+        "author_name": {
+          "name": "author_name",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
         }
       },
       "indexes": {
-        "bot_sessions_player_started_idx": {
-          "name": "bot_sessions_player_started_idx",
+        "chat_messages_player_sent_at_idx": {
+          "name": "chat_messages_player_sent_at_idx",
           "columns": [
             {
               "expression": "player_id",
@@ -758,7 +345,7 @@
               "nulls": "last"
             },
             {
-              "expression": "started_at",
+              "expression": "sent_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -769,11 +356,11 @@
           "method": "btree",
           "with": {}
         },
-        "bot_sessions_started_idx": {
-          "name": "bot_sessions_started_idx",
+        "chat_messages_sent_at_idx": {
+          "name": "chat_messages_sent_at_idx",
           "columns": [
             {
-              "expression": "started_at",
+              "expression": "sent_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -786,24 +373,29 @@
         }
       },
       "foreignKeys": {
-        "bot_sessions_player_id_bot_players_player_id_fk": {
-          "name": "bot_sessions_player_id_bot_players_player_id_fk",
-          "tableFrom": "bot_sessions",
-          "tableTo": "bot_players",
+        "chat_messages_player_id_players_id_fk": {
+          "name": "chat_messages_player_id_players_id_fk",
+          "tableFrom": "chat_messages",
+          "tableTo": "players",
           "columnsFrom": [
             "player_id"
           ],
           "columnsTo": [
-            "player_id"
+            "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "chat_messages_body_chk": {
+          "name": "chat_messages_body_chk",
+          "value": "char_length(\"chat_messages\".\"body\") between 1 and 280"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.contract_contributions": {
@@ -4109,24 +3701,6 @@
         "guest",
         "local",
         "google"
-      ]
-    },
-    "public.bot_session_status": {
-      "name": "bot_session_status",
-      "schema": "public",
-      "values": [
-        "running",
-        "completed",
-        "interrupted",
-        "failed"
-      ]
-    },
-    "public.bot_status": {
-      "name": "bot_status",
-      "schema": "public",
-      "values": [
-        "active",
-        "retired"
       ]
     },
     "public.building_status": {

@@ -40,7 +40,7 @@ The reasons behind the main design choices are recorded as Architecture Decision
     `WORKER_METRICS_PORT` is set (section 4.14);
   - the bots (`src/bots.ts`, `npm run dev:bots`, `node apps/api/dist/bots.js`), which play the bot
     players through the API's own server without listening, and open no port except their operator
-    console when `BOTS_CONSOLE_PORT` is set (section 4.22). The game runs without this process.
+    console when `BOTS_CONSOLE_PORT` is set (section 4.23). The game runs without this process.
 
   The agent runs in the worker, in the API, or in both. The API starts its own agent only when
   `RUN_WORKER_IN_PROCESS` is `true`, the default in development, so `npm run dev:api` alone still
@@ -68,7 +68,7 @@ The reasons behind the main design choices are recorded as Architecture Decision
   import only `zod` and Node built-ins (enforced by ESLint) and holds no game rules.
 - `packages/bots` (`@beltwork/bots`): how a bot player behaves: its prompts, its strategy and the
   rules that play it. It has no I/O: the bots process gives it the game API, the language model, the
-  clock and the recorder through the ports of `src/ports.ts` (section 4.22).
+  clock and the recorder through the ports of `src/ports.ts` (section 4.23).
 - `packages/contracts` (`@beltwork/contracts`): Zod schemas and inferred types for every HTTP
   request, response and error body, and one contract per route (`apiRoutes`). Used by the API, which
   validates requests and types responses with them, and by the web client, which parses every
@@ -310,6 +310,11 @@ First session objectives:
 Live updates:
 
 - `GET /v1/stream` (Server-Sent Events, section 4.21)
+
+World chat (section 4.22):
+
+- `GET /v1/chat/messages`
+- `POST /v1/chat/messages`
 
 Health:
 
@@ -735,8 +740,10 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   unset by default) turns on the worker's metrics server (section 4.14).
   `STREAM_MAX_PER_PLAYER` (default 4), `STREAM_MAX_TOTAL` (default 1000), `STREAM_HEARTBEAT_MS`
   (default 25000) and `STREAM_HUB_PRICES_INTERVAL_MS` (default 2000), whole positive numbers, set
-  the limits and timings of the live update streams (section 4.21).
-  The `BOTS_*` variables are read by the bots process only (section 4.22): `BOTS_LLM_PROVIDER`
+  the limits and timings of the live update streams (section 4.21). `CHAT_POST_MAX` (default 5),
+  `CHAT_POST_WINDOW_SECONDS` (default 30) and `CHAT_MESSAGE_RETENTION_DAYS` (default 30) set the pace
+  limit and the retention of the world chat (section 4.22).
+  The `BOTS_*` variables are read by the bots process only (section 4.23): `BOTS_LLM_PROVIDER`
   (`anthropic` or `openai_compatible`), `BOTS_LLM_MODEL` (unset, no model is called),
   `BOTS_LLM_BASE_URL`, `BOTS_LLM_API_KEY`, `BOTS_LLM_TIMEOUT_MS` (default 60000),
   `BOTS_CONSOLE_PORT` (unset, no console) and `BOTS_CONSOLE_TOKEN` (required with a port, at least 16
@@ -824,7 +831,9 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
   deletes old idempotency keys (section 4.17) when it is missing; its fixed `idempotency_key` keeps
   the world at one. The seventh, `ensureGuestCleanupScheduled`
   (`services/guest-cleanup.service.ts`), does the same for the event that deletes abandoned
-  guests (below). The eighth, `recountStationNetWorths`
+  guests (below). The eighth, `ensureChatCleanupScheduled` (`services/chat-cleanup.service.ts`), does
+  the same for the event that deletes old chat messages (section 4.22). The ninth,
+  `recountStationNetWorths`
   (`application/leaderboard/station-net-worth.ts`), counts the stored net worth of every station
   again from its stored rows at the catalog's values, in batches, settling none, and creates the
   rows that are missing (section 4.19). It is the one step that writes a table of the players'
@@ -1025,9 +1034,10 @@ no station lock and must never take one (ADR-0003, section 5): `withStationLock`
 transaction that claimed a world-scoped event, and the throw counts as a failed attempt. Inserts
 take their scope columns from `stationEventScope(stationId)` or `WORLD_EVENT_SCOPE`
 (`services/domain-events/event-scope.ts`).
-Four world-scoped event types exist today: the cleanup of idempotency keys,
+Five world-scoped event types exist today: the cleanup of idempotency keys,
 `world.idempotency_keys.cleanup.v1` (section 4.17), the cleanup of abandoned guests,
-`world.guests.cleanup.v1` (section 4.8), the belt top-up,
+`world.guests.cleanup.v1` (section 4.8), the cleanup of chat messages,
+`world.chat_messages.cleanup.v1` (section 4.22), the belt top-up,
 `world.asteroid_belt.top_up.v1` (section 4.8), and the opening of a contract week,
 `contracts.week.open.v1` (section 4.18). Every other event type is station-scoped. A row whose
 handler has the other scope is
@@ -1905,7 +1915,7 @@ are constants; `hub_id` is a configured hub and `side` a trade side. The number 
 | `process_uptime_seconds`                        | gauge     | none                                 | API, worker     | Seconds since the process started.                                                                                                                                                                                                                                                                                                                                                                      |
 
 The bots process also reports the HTTP, settle and trade metrics of the requests that its bots make,
-as a target of its own; its console serves them all (section 4.22). The API has no metric about bots.
+as a target of its own; its console serves them all (section 4.23). The API has no metric about bots.
 
 The backlog and ledger gauges are read from shared tables, so only the API adds their collectors
 (`addDomainEventBacklogCollector` and `addLedgerCollector` in `buildServerWithServices`, unless
@@ -2236,7 +2246,7 @@ opened earlier, and takes its cycler lock; it creates nothing when a later week 
 whose clock is behind another's); it inserts the week with `ON CONFLICT DO NOTHING` on `opens_at`,
 with the path that `cyclerPath` draws from `cycler.seed`, `cycler.edge_margin_permille`, the map
 bounds and `opens_at`; it counts the connection days of registered players (bot players among them
-while `population.count_in_contract_budgets` of `gameconfig/bots.json` is on, section 4.22) over the
+while `population.count_in_contract_budgets` of `gameconfig/bots.json` is on, section 4.23) over the
 seven UTC days before `opens_at` once; and for each template it reads the predecessor contract, the latest of the
 template in an earlier week, sizes the new contract with `sizeContract` and inserts it with the
 reward, the demand, the budget and the active player days. `ensureContractWeek` runs the same in a
@@ -2405,9 +2415,10 @@ contract.
 ### 4.21 Live Updates
 
 Roadmap item `P8-10`, decision D12, [ADR-0014](adr/0014-live-updates-over-server-sent-events.md).
-The API pushes two kinds of change to the browsers over one Server-Sent Events stream per visible
+The API pushes three kinds of change to the browsers over one Server-Sent Events stream per visible
 tab, `GET /v1/stream` (`docs/route.md`, section 1.15): `journal` (rows were added to the player's
-journal) and `hub_prices` (the prices of some hubs moved). An event names the change and carries
+journal), `hub_prices` (the prices of some hubs moved) and `chat` (a message was posted to the world
+chat, section 4.22). An event names the change and carries
 no game state; the browser loads the data through the routes it polls otherwise.
 
 | Layer     | Where                                          | What                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -2415,10 +2426,10 @@ no game state; the browser loads the data through the routes it polls otherwise.
 | Contracts | `packages/contracts/src/stream.ts`             | The route (`apiRoutes.stream.open`, a `stream` route on the `stream` budget), `streamEventSchemas` and `429 stream_limit_reached`.                                                                                                                                                                                                                                                                 |
 | Adapters  | `infra/live-update-channel.ts`                 | The channel `beltwork_live_updates`, its JSON payloads (`encodeLiveUpdate`, `decodeLiveUpdate`) and `notifyLiveUpdate`, a `pg_notify` in the caller's transaction. `DrizzleStationJournal.append` sends `journal` for the player; `DrizzleHubRepository.insertCommodity`, `updateParameters` and `updateStock` send `hub_prices` for the hub.                                                      |
 | Adapters  | `infra/live-update-listener.ts`                | `PgLiveUpdateListener`: a dedicated `pg.Client`, outside the pool, that runs `LISTEN` when the first stream opens, hands each decoded notification on, and reports a lost connection once (`live_update_listener_lost`); the next opening connects again. It probes the connection with `SELECT 1` every `LIVE_UPDATE_LISTENER_PROBE_MS` (30 seconds), and a probe that fails or is late loses it. |
-| HTTP      | `http/live-update-streams.ts`                  | `LiveUpdateStreams`, one per process in `AppServices.liveUpdateStreams` (`createLiveUpdateStreams`): the open streams, their limits, the heartbeat that checks each session again, `journal` to the player's streams, `hub_prices` to all, merged over `STREAM_HUB_PRICES_INTERVAL_MS`.                                                                                                            |
+| HTTP      | `http/live-update-streams.ts`                  | `LiveUpdateStreams`, one per process in `AppServices.liveUpdateStreams` (`createLiveUpdateStreams`): the open streams, their limits, the heartbeat that checks each session again, `journal` to the player's streams, `chat` to all, `hub_prices` to all, merged over `STREAM_HUB_PRICES_INTERVAL_MS`.                                                                                             |
 | HTTP      | `http/server-sent-events.ts`                   | The wire format (`formatStreamEvent`, `formatStreamComment`, `formatStreamRetry`) and `sendEventStream`, which answers with the event stream headers.                                                                                                                                                                                                                                              |
 | Route     | `routes/stream.routes.ts`                      | `GET /v1/stream`: `requireSession`, then `LiveUpdateStreams.open`, with `findRequestSession` on the same cookie as the heartbeat's check.                                                                                                                                                                                                                                                          |
-| Web       | `features/liveUpdates`, `hooks/useLiveFeed.ts` | `LiveUpdatesProvider` holds the `EventSource`; `useLiveFeed` can replace the polls of a feed while the stream is open (no feed uses it today) (`docs/web_architecture.md`, sections 7.11 and 8.3).                                                                                                                                                                                                 |
+| Web       | `features/liveUpdates`, `hooks/useLiveFeed.ts` | `LiveUpdatesProvider` holds the `EventSource`; `useLiveFeed` can replace the polls of a feed while the stream is open (the world chat uses it) (`docs/web_architecture.md`, sections 7.11 and 8.3).                                                                                                                                                                                                |
 
 **Delivery.** A notification is sent in the transaction of the write, so it is delivered when the
 transaction commits, never when it rolls back, and once per payload per transaction: a trip of
@@ -2448,7 +2459,23 @@ the route over a listening server on Postgres (headers, the events of a trade co
 and for another, the limit, a logout, a replaced session, a lost listener and a stream opened again,
 the shutdown, no connection recorded at a heartbeat); `routes/contracts.test.ts` the `200`, the `429`s and the `401` against the contract.
 
-### 4.22 Bot Players
+### 4.22 World Chat
+
+One conversation shared by every player (`docs/route.md`, section 1.16).
+
+| Layer     | Where                                                                                | What                                                                                                                                                                                                                                                                           |
+| --------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Contracts | `packages/contracts/src/chat.ts`                                                     | The two routes, the message, the limits of a text and its normalization (`chatMessageBodySchema`), which the web client shares.                                                                                                                                                |
+| Route     | `routes/chat.routes.ts`                                                              | `GET` and `POST /v1/chat/messages`, for any session.                                                                                                                                                                                                                           |
+| Service   | `services/chat.service.ts`                                                           | `listChatMessages` pages by message id. `postChatMessage` checks the player's pace, stores the message under their current display name and sends the `chat` live update, in one transaction under the `chatPost` advisory lock (`docs/database.md`, section `chat_messages`). |
+| Cleanup   | `services/chat-cleanup.service.ts`, `domain-events/handlers/chat-cleanup.handler.ts` | The bootstrap step that schedules `world.chat_messages.cleanup.v1`, and its handler, which deletes the messages older than `CHAT_MESSAGE_RETENTION_DAYS` every hour.                                                                                                           |
+| Web       | `features/chat`, `components/chat`                                                   | The chat bar and panel of the shell (`docs/web_architecture.md`, section 7.12).                                                                                                                                                                                                |
+
+**Tests.** `routes/chat.routes.test.ts` the routes on Postgres: paging, the pace limit under
+simultaneous posts, a renamed and a deleted author, the event on another player's stream and the
+cleanup; `packages/contracts/src/chat.test.ts` the normalization and the query.
+
+### 4.23 Bot Players
 
 [ADR-0015](adr/0015-bot-players.md) gives the reasons. The bots process (`src/bots.ts`) keeps the
 number of active players above a floor. `packages/bots` holds how a bot behaves; the files below, in

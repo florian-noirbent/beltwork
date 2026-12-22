@@ -1,5 +1,4 @@
-import type { RouteContract } from '@beltwork/contracts'
-import type { ChatMessage } from '../chat/client.js'
+import type { ChatMessage, RouteContract } from '@beltwork/contracts'
 import type { GameView } from '../game/view.js'
 import type {
   AiCallRecord,
@@ -93,8 +92,8 @@ export class FakeGame implements GameApi {
   readonly commands: SentCommand[] = []
   /** Answers by `METHOD /path`, used until they are deleted. */
   readonly overrides = new Map<string, Override>()
-  /** The chat, or `null` when the server has none. */
-  chat: ChatMessage[] | null = null
+  /** The world chat, oldest first. */
+  chat: ChatMessage[] = []
   /** The journal, the newest first. */
   journal: string[] = []
   view: GameView
@@ -183,9 +182,7 @@ export class FakeGame implements GameApi {
       case 'POST /v1/trade/trips':
         return this.#tripTo(body)
       case 'GET /v1/chat/messages':
-        return this.chat === null
-          ? { status: 404, body: { error: 'Not Found' } }
-          : ok({ messages: this.chat, has_more: false })
+        return ok({ messages: this.chat, has_more: false })
       case 'POST /v1/chat/messages':
         return ok({ message: this.#say(String(body.body)) })
       default:
@@ -271,13 +268,13 @@ export class FakeGame implements GameApi {
 
   #say(body: string): ChatMessage {
     const message = {
-      id: (this.chat?.at(-1)?.id ?? 0) + 1,
+      id: (this.chat.at(-1)?.id ?? 0) + 1,
       author_name: 'Bot',
       body,
       sent_at: hoursLater(0),
       is_own: true,
     }
-    this.chat?.push(message)
+    this.chat.push(message)
     return message
   }
 }

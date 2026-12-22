@@ -183,6 +183,15 @@ const envSchema = z
      * together when it ends, so a burst of trades makes each browser load the hubs once.
      */
     STREAM_HUB_PRICES_INTERVAL_MS: z.coerce.number().int().positive().default(2_000),
+    /** Messages one player may post to the world chat within `CHAT_POST_WINDOW_SECONDS`. */
+    CHAT_POST_MAX: z.coerce.number().int().positive().default(5),
+    /** Length of the sliding window of `CHAT_POST_MAX`, in seconds. */
+    CHAT_POST_WINDOW_SECONDS: z.coerce.number().int().positive().default(30),
+    /**
+     * How long a message of the world chat is kept, in days. The cleanup event
+     * `world.chat_messages.cleanup.v1` deletes older ones every hour.
+     */
+    CHAT_MESSAGE_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
     /** Reverse proxies whose `X-Forwarded-For` is trusted (`trustProxySchema`). Default: none. */
     TRUST_PROXY: trustProxySchema,
     GOOGLE_CLIENT_ID: z.string().default(''),

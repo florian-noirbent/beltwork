@@ -20,6 +20,11 @@ import {
   type AsteroidBeltScheduleReport,
 } from './asteroid-belt.service.js'
 import {
+  describeChatCleanupScheduleReport,
+  ensureChatCleanupScheduled,
+  type ChatCleanupScheduleReport,
+} from './chat-cleanup.service.js'
+import {
   describeIdempotencyKeysCleanupReport,
   ensureIdempotencyKeysCleanupScheduled,
   type IdempotencyKeysCleanupReport,
@@ -59,6 +64,7 @@ export type WorldBootstrapReport = {
   contracts: ContractBootstrapReport
   idempotencyKeys: IdempotencyKeysCleanupReport
   guests: GuestCleanupScheduleReport
+  chat: ChatCleanupScheduleReport
   netWorth: StationNetWorthRecountReport
 }
 
@@ -89,7 +95,9 @@ export type WorldBootstrapReport = {
  *    missing (`ensureIdempotencyKeysCleanupScheduled`). Without it the keys are never deleted.
  * 7. Guests: create the world-scoped event that deletes abandoned guests if it is missing
  *    (`ensureGuestCleanupScheduled`). Without it they are only deleted when they log out.
- * 8. Net worth: count the stored net worth of every station again from its stored rows at the
+ * 8. Chat: create the world-scoped event that deletes old chat messages if it is missing
+ *    (`ensureChatCleanupScheduled`). Without it the messages are never deleted.
+ * 9. Net worth: count the stored net worth of every station again from its stored rows at the
  *    catalog's base values and building costs, and create the rows that are missing
  *    (`recountStationNetWorths`, ADR-0012, section 6). It settles no station. A change of the
  *    values in the config changes every row here, and a station that the previous release created
@@ -111,6 +119,7 @@ export async function bootstrapWorld(
   const contracts = await bootstrapContractWeeks(services)
   const idempotencyKeys = await ensureIdempotencyKeysCleanupScheduled(services)
   const guests = await ensureGuestCleanupScheduled(services)
+  const chat = await ensureChatCleanupScheduled(services)
   const netWorth = await recountStationNetWorths({
     recount: new DrizzleStationNetWorthRecount(services.db),
     netWorths: new DrizzleStationNetWorths(),
@@ -124,6 +133,7 @@ export async function bootstrapWorld(
     contracts,
     idempotencyKeys,
     guests,
+    chat,
     netWorth,
   }
 }
@@ -143,6 +153,7 @@ export function describeWorldBootstrapReport(report: WorldBootstrapReport): stri
     describeContractBootstrapReport(report.contracts),
     describeIdempotencyKeysCleanupReport(report.idempotencyKeys),
     describeGuestCleanupScheduleReport(report.guests),
+    describeChatCleanupScheduleReport(report.chat),
     describeStationNetWorthRecountReport(report.netWorth),
   ]
 }

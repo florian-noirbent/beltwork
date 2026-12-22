@@ -1,7 +1,7 @@
 import type { JournalEvent } from '@beltwork/contracts'
 import { loadGameCatalog } from '@beltwork/game-config/loader'
 import { describe, expect, it } from 'vitest'
-import type { ChatMessage } from '../chat/client.js'
+import type { ChatMessage } from '@beltwork/contracts'
 import { guardMessage } from '../chat/guard.js'
 import { gameRules } from '../game/rules.js'
 import {

@@ -23,15 +23,18 @@ const SESSION_MS = 30 * 60_000
 
 const bots = testBotsConfig()
 
-/** A model that always answers the default strategy of an archetype, in a code fence. */
+/** A model that plans the default strategy of an archetype, in a code fence, and greets the chat. */
 function scriptedModel(profile: BotProfileConfig): LanguageModel {
   const strategy = bots.default_strategies[profile.archetype]
   return {
     name: 'scripted/model',
-    complete: () =>
+    complete: ({ purpose }) =>
       Promise.resolve({
         kind: 'answer',
-        text: `\`\`\`json\n${JSON.stringify({ ...strategy, memory: 'keep going' })}\n\`\`\``,
+        text:
+          purpose === 'chat'
+            ? JSON.stringify({ message: 'Anyone selling water?', memory_note: null })
+            : `\`\`\`json\n${JSON.stringify({ ...strategy, memory: 'keep going' })}\n\`\`\``,
         usage: { inputTokens: 1, cachedInputTokens: 0, outputTokens: 1 },
       }),
   }
@@ -144,6 +147,7 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('a bot on the real server', () 
       ).toEqual([])
       expect(calls.length).toBeGreaterThan(0)
       expect(calls.every(({ status }) => status === 'ok')).toBe(true)
+      expect(done(actions, 'chat')).toBeGreaterThan(0)
       expect(state.memory).toBe('keep going')
     },
     120_000,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CHAT_MESSAGE_MAX_CHARS } from './client.js'
+import { CHAT_MESSAGE_MAX_LENGTH } from '@beltwork/contracts'
 import { guardMessage } from './guard.js'
 
 describe('guardMessage', () => {
@@ -65,8 +65,8 @@ describe('guardMessage', () => {
 
   it('stops an empty message and one above the limit', () => {
     expect(guardMessage(' \n ')).toEqual({ ok: false, problem: 'empty' })
-    expect(guardMessage('a'.repeat(CHAT_MESSAGE_MAX_CHARS)).ok).toBe(true)
-    expect(guardMessage('a'.repeat(CHAT_MESSAGE_MAX_CHARS + 1))).toEqual({
+    expect(guardMessage('a'.repeat(CHAT_MESSAGE_MAX_LENGTH)).ok).toBe(true)
+    expect(guardMessage('a'.repeat(CHAT_MESSAGE_MAX_LENGTH + 1))).toEqual({
       ok: false,
       problem: 'too_long',
     })

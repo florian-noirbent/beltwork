@@ -1,6 +1,6 @@
 import type { BotProfileConfig, GameCatalog } from '@beltwork/game-config'
 import { z } from 'zod'
-import { CHAT_MESSAGE_MAX_CHARS, type ChatMessage } from '../chat/client.js'
+import { CHAT_MESSAGE_MAX_LENGTH, type ChatMessage } from '@beltwork/contracts'
 import type { GameView } from '../game/view.js'
 import { gameDocumentation } from './documentation.js'
 import { contractSummary, stationSummary } from './stationReport.js'
@@ -19,7 +19,7 @@ export function chatSystemPrompt(catalog: GameCatalog): string {
     '',
     '# Your answer',
     'Answer with one JSON object and nothing else: {"message": string or null, "memory_note": string or null}.',
-    `- message: at most ${String(CHAT_MESSAGE_MAX_CHARS)} characters, one line, plain text, no link. Answer a question you can answer, ask one, or comment on the game. Use null when you have nothing useful to add, when others are talking to each other, or when your own message was the last one.`,
+    `- message: at most ${String(CHAT_MESSAGE_MAX_LENGTH)} characters, one line, plain text, no link. Answer a question you can answer, ask one, or comment on the game. Use null when you have nothing useful to add, when others are talking to each other, or when your own message was the last one.`,
     '- memory_note: one short line worth remembering for the strategy, such as a useful tip or what a neighbour plans. Usually null.',
     '',
     '# Honesty',

@@ -46,7 +46,7 @@ App root:
   classes (`errors.ts`) and the base URL of the API (`apiUrl.ts`), shared by every feature
   (section 7.4)
 - `features/`: domain-facing modules (auth, catalog, station, journal, market, contracts, wallet,
-  leaderboard and objectives API, context and state, and the live update stream)
+  leaderboard, objectives and chat API, context and state, and the live update stream)
 - `hooks/`: state orchestration hooks (session and station state) and shared hooks such as the
   clock (`useNowMs`), polling (`usePollingFeed`) and polling replaced by the live update stream
   (`useLiveFeed`)
@@ -261,6 +261,7 @@ query parameter.
   Escape closes it like its Close button, and the focus then returns where it was
 - The station status bar (`StationStatusBar`, section 10)
 - The guided first session in the sidebar (`FirstSessionObjectives`, sections 7.10 and 10)
+- The world chat under the page (`WorldChat`, sections 7.12 and 10)
 - Disconnect behavior and route return to `/login`
 
 ### 6.7 Contracts Route Surface
@@ -710,8 +711,21 @@ The browser side of the live update stream (roadmap item `P8-10`,
 - `liveUpdatesTransport.ts`: the URL and the retry delays (`liveUpdatesRetryDelayMs`).
 
 The stream replaces polls, never the data's own routes: every state but `open` keeps the polling
-of decision D12 (`useLiveFeed`, section 8.3). Today only the journal banners follow it: the market
+of decision D12 (`useLiveFeed`, section 8.3). Today the journal banners and the world chat (section 7.12) follow it: the market
 feed loads on demand (section 7.6) and the contracts page polls.
+
+## 7.12 Chat Feature (`features/chat`)
+
+The world chat (`docs/route.md`, section 1.16), which `components/chat/WorldChat.tsx` shows.
+
+- `api.ts`: `fetchChatMessages(position)` and `postChatMessage(body)`.
+- `chatLog.ts`: `createChatLog()` holds a run of messages without a gap. It loads the newest page
+  first, then only what was posted after the newest message held, and older pages on demand. When
+  more than one page was posted meanwhile (a tab hidden for long), it starts over from the newest
+  page. Overlapping loads are merged by message id.
+- `useWorldChat.ts`: the hook of the shell. It loads through `useLiveFeed` (section 8.3), at each
+  `chat` event of the live update stream, or every `CHAT_POLL_MS` (10 s) while the stream is not
+  open.
 
 ## 8. Hooks Layer (Role of `hooks/`)
 
@@ -1065,6 +1079,14 @@ Contracts screen responsibilities (`pages/ContractsPage.tsx` and `pages/contract
   the station and map canvases included (section 10.1)
 - The guided first session (`FirstSessionObjectives`) in the sidebar, which scrolls when it is
   taller than the window
+
+`components/chat/WorldChat.tsx` is the world chat of the shell: a bar in a row of its own under every
+page, which sticks to the bottom of the window on a page longer than it, with the last message and the
+number of messages that arrived unread since the shell opened. It opens a panel above it that is not
+modal, so the page stays usable: it takes the focus in the message field, and Escape closes it.
+`ChatMessageList.tsx` is a `log` that follows new messages while it is scrolled to the end and stays
+in place otherwise; it renders each message as text. `ChatMessageForm.tsx` keeps the draft of a
+message that was refused and says why.
 
 `components/station/WalletBalance.tsx` (roadmap item `P7-05`) shows the `wallet` of `useWallet`
 (section 7.7): the balance the player can spend and the credits in transit, with a link to the

@@ -67,7 +67,8 @@ buttons to press. A first session goes like this:
 Beyond the first session, the assembler turns components into rig kits and station parts, which the
 higher building levels need. A Trade Dock at level 5 opens the weekly contracts of Mars and the
 Moon: every player delivers to the same contracts by meeting the Aldrin Cycler on its path across
-the map, and each contract has a leaderboard. A net worth leaderboard ranks all players.
+the map, and each contract has a leaderboard. A net worth leaderboard ranks all players, and a world chat lets them
+talk.
 
 ## Architecture
 
@@ -498,7 +499,7 @@ which pays each new player's starting credits, create the trading hubs of `gamec
 with their stocks, create the contract week of the current time with its Aldrin Cycler path and
 its delivery contracts and schedule the event that opens each next week, schedule the hourly
 event that deletes old idempotency keys, schedule the hourly event that deletes abandoned
-guests, and count the stored net worth of every station again at the config's values, for the
+guests, schedule the hourly event that deletes old chat messages, and count the stored net worth of every station again at the config's values, for the
 net worth leaderboard). Players cannot be created before it has run. Idempotent: it only
 creates what is missing, so it is safe to run again. It never changes a hub stock: after a change
 of `hubs.json` it stores the new values of a hub commodity and records the step in the hub's price
