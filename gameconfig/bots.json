@@ -1,0 +1,160 @@
+{
+  "population": {
+    "min_daily_active_players": 50,
+    "max_new_bots_per_hour": 6,
+    "max_retired_per_hour": 3,
+    "daily_replacement_permille": 30,
+    "max_concurrent_sessions": 10,
+    "count_in_contract_budgets": true
+  },
+  "ai": {
+    "max_chat_calls_per_session": 5,
+    "max_calls_per_day": 600,
+    "journal_entries": 40,
+    "chat_messages": 30,
+    "memory_max_chars": 3000,
+    "log_retention_days": 30
+  },
+  "profiles": [
+    {
+      "id": "casual_miner",
+      "weight": 30,
+      "archetype": "miner",
+      "persona": "You play to relax after work. You like sending rigs out and selling raw ore, and you upgrade when it is easy.",
+      "sessions_per_day": {
+        "min": 1,
+        "max": 2
+      },
+      "session_minutes": {
+        "min": 20,
+        "max": 35
+      },
+      "active_hours_utc": [6, 7, 11, 12, 17, 18, 19, 20, 21],
+      "skip_day_permille": 150,
+      "acts_per_session": {
+        "min": 3,
+        "max": 6
+      },
+      "water_reserve_units": 300,
+      "storage_high_permille": 700,
+      "mistake_permille": 150,
+      "chat_permille": 150,
+      "chat_calls_per_session": {
+        "min": 1,
+        "max": 2
+      }
+    },
+    {
+      "id": "workshop_refiner",
+      "weight": 22,
+      "archetype": "refiner",
+      "persona": "You enjoy production chains. You want a clean refinery line and sell components rather than ore.",
+      "sessions_per_day": {
+        "min": 1,
+        "max": 3
+      },
+      "session_minutes": {
+        "min": 25,
+        "max": 40
+      },
+      "active_hours_utc": [7, 8, 12, 13, 18, 19, 20, 21, 22],
+      "skip_day_permille": 80,
+      "acts_per_session": {
+        "min": 4,
+        "max": 8
+      },
+      "water_reserve_units": 400,
+      "storage_high_permille": 700,
+      "mistake_permille": 80,
+      "chat_permille": 250,
+      "chat_calls_per_session": {
+        "min": 1,
+        "max": 3
+      }
+    },
+    {
+      "id": "market_hauler",
+      "weight": 14,
+      "archetype": "hauler",
+      "persona": "You watch prices closely and look for gaps between the hubs. You keep credits liquid.",
+      "sessions_per_day": {
+        "min": 2,
+        "max": 3
+      },
+      "session_minutes": {
+        "min": 20,
+        "max": 35
+      },
+      "active_hours_utc": [0, 1, 6, 12, 13, 17, 20, 21, 23],
+      "skip_day_permille": 60,
+      "acts_per_session": {
+        "min": 4,
+        "max": 8
+      },
+      "water_reserve_units": 300,
+      "storage_high_permille": 650,
+      "mistake_permille": 60,
+      "chat_permille": 350,
+      "chat_calls_per_session": {
+        "min": 1,
+        "max": 4
+      }
+    },
+    {
+      "id": "station_builder",
+      "weight": 20,
+      "archetype": "builder",
+      "persona": "You care about your station more than your wallet. Every session should end with something under construction.",
+      "sessions_per_day": {
+        "min": 1,
+        "max": 2
+      },
+      "session_minutes": {
+        "min": 25,
+        "max": 45
+      },
+      "active_hours_utc": [8, 9, 14, 15, 16, 19, 20, 21],
+      "skip_day_permille": 100,
+      "acts_per_session": {
+        "min": 4,
+        "max": 8
+      },
+      "water_reserve_units": 500,
+      "storage_high_permille": 750,
+      "mistake_permille": 100,
+      "chat_permille": 250,
+      "chat_calls_per_session": {
+        "min": 1,
+        "max": 3
+      }
+    },
+    {
+      "id": "cycler_contractor",
+      "weight": 14,
+      "archetype": "contractor",
+      "persona": "You play for the weekly delivery contracts and plan the whole week around the Aldrin Cycler.",
+      "sessions_per_day": {
+        "min": 2,
+        "max": 3
+      },
+      "session_minutes": {
+        "min": 30,
+        "max": 45
+      },
+      "active_hours_utc": [1, 2, 7, 8, 14, 18, 19, 22, 23],
+      "skip_day_permille": 40,
+      "acts_per_session": {
+        "min": 5,
+        "max": 10
+      },
+      "water_reserve_units": 500,
+      "storage_high_permille": 750,
+      "mistake_permille": 40,
+      "chat_permille": 400,
+      "chat_calls_per_session": {
+        "min": 2,
+        "max": 5
+      }
+    }
+  ]
+}

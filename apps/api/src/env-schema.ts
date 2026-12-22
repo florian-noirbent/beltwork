@@ -242,6 +242,40 @@ const envSchema = z
       emptyAsUnset,
       z.coerce.number().int().min(1).max(65_535).optional(),
     ),
+    /**
+     * API that the bots' language model is called through (`src/bots.ts`): `anthropic`, the
+     * Messages API, or `openai_compatible`, the chat completions API that OpenAI, Ollama, vLLM and
+     * most local servers offer. Only the bots process reads the `BOTS_*` variables.
+     */
+    BOTS_LLM_PROVIDER: z.enum(['anthropic', 'openai_compatible']).default('anthropic'),
+    /**
+     * Model of the bots, such as `claude-haiku-5-5`. Unset, no model is called: the bots play the
+     * default strategy of their archetype and do not chat.
+     */
+    BOTS_LLM_MODEL: z.preprocess(emptyAsUnset, z.string().optional()),
+    /**
+     * Endpoint of the model, such as `http://localhost:11434/v1`. Unset, the provider's own.
+     * `openai_compatible` has none, and requires it as soon as a model is set.
+     */
+    BOTS_LLM_BASE_URL: z.preprocess(emptyAsUnset, z.url({ protocol: /^https?$/ }).optional()),
+    /** Key of the endpoint. A local server usually needs none. */
+    BOTS_LLM_API_KEY: z.preprocess(emptyAsUnset, z.string().optional()),
+    /** How long one call to the model may take, in milliseconds. */
+    BOTS_LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
+    /**
+     * Port of the operator console of the bots process, which shows every bot with its sessions,
+     * actions, prompts and answers, and serves its `/metrics`. Unset, there is none. Never publish
+     * it: it names the accounts that are bots.
+     */
+    BOTS_CONSOLE_PORT: z.preprocess(
+      emptyAsUnset,
+      z.coerce.number().int().min(1).max(65_535).optional(),
+    ),
+    /**
+     * Password of the console (HTTP Basic, any user name). The console does not start without it,
+     * in any environment.
+     */
+    BOTS_CONSOLE_TOKEN: z.preprocess(emptyAsUnset, z.string().min(16).optional()),
   })
   .superRefine((values, context) => {
     if (values.AWAY_SUMMARY_MIN_ABSENCE_SECONDS <= values.LAST_SEEN_THROTTLE_SECONDS) {
@@ -249,6 +283,26 @@ const envSchema = z
         code: 'custom',
         path: ['AWAY_SUMMARY_MIN_ABSENCE_SECONDS'],
         message: 'must be greater than LAST_SEEN_THROTTLE_SECONDS',
+      })
+    }
+
+    if (
+      values.BOTS_LLM_PROVIDER === 'openai_compatible' &&
+      values.BOTS_LLM_MODEL !== undefined &&
+      values.BOTS_LLM_BASE_URL === undefined
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['BOTS_LLM_BASE_URL'],
+        message: 'must be set when BOTS_LLM_PROVIDER is openai_compatible',
+      })
+    }
+
+    if (values.BOTS_CONSOLE_PORT !== undefined && values.BOTS_CONSOLE_TOKEN === undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['BOTS_CONSOLE_TOKEN'],
+        message: 'must be set when BOTS_CONSOLE_PORT is: the console names the bot accounts',
       })
     }
 

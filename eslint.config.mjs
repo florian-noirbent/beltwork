@@ -384,6 +384,30 @@ export default defineConfig([
     globals: {},
   }),
 
+  packageConfig({
+    name: 'bots',
+    allowedImports: 'zod$|@beltwork/(contracts|domain|game-config)$',
+    testImports: '@beltwork/game-config/loader$',
+    importRule:
+      '@beltwork/bots may import only zod, the contracts, the domain, the game-config types and its own files.',
+    globals: {},
+  }),
+
+  {
+    // A bot takes its clock and its random source as ports, like the domain takes them as parameters.
+    name: 'beltwork/bots-purity',
+    files: ['packages/bots/**/*.ts'],
+    rules: domainPurityRules,
+  },
+
+  {
+    name: 'beltwork/bots-vitest-config',
+    files: ['packages/bots/vitest.config.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': 'off',
+    },
+  },
+
   {
     // Roadmap section 3.1: the domain contains no I/O, no clock and no randomness without a seed.
     name: 'beltwork/domain-purity',
