@@ -4,7 +4,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
 import { parseArgs as parseNodeArgs } from 'node:util'
-import { createComfyUIProvider } from './image-providers/comfyui.mjs'
+import { createComfyUIProvider, resolveComfyWorkflow } from './image-providers/comfyui.mjs'
 import { createOpenAIProvider } from './image-providers/openai.mjs'
 
 const NEGATIVE_PROMPT =
@@ -26,13 +26,19 @@ function parseArgs(argv) {
     background: process.env.OPENAI_IMAGE_BACKGROUND || null,
     comfyUrl: process.env.COMFYUI_URL || 'http://127.0.0.1:8188',
     comfyCheckpoint: process.env.COMFYUI_CHECKPOINT || '',
-    comfySteps: 28,
-    comfyCfg: 7,
-    comfySampler: 'euler',
-    comfyScheduler: 'normal',
+    comfyWorkflow: process.env.COMFYUI_WORKFLOW || 'auto',
+    comfyClip: process.env.COMFYUI_CLIP || '',
+    comfyVae: process.env.COMFYUI_VAE || '',
+    comfyStyleRef: process.env.COMFYUI_STYLE_REF || '',
+    comfyStyleStrength: null,
+    comfyBgRemoval: process.env.COMFYUI_BG_REMOVAL ?? 'birefnet_v2_dis5k_bf16.safetensors',
+    comfySteps: null,
+    comfyCfg: null,
+    comfySampler: null,
+    comfyScheduler: null,
     comfyDenoise: 1,
     comfyPollMs: 1200,
-    comfyTimeoutMs: 120000,
+    comfyTimeoutMs: 300000,
     dryRun: false,
     rebuildAll: false,
     only: null,
@@ -52,6 +58,12 @@ function parseArgs(argv) {
       background: { type: 'string' },
       'comfy-url': { type: 'string' },
       'comfy-checkpoint': { type: 'string' },
+      'comfy-workflow': { type: 'string' },
+      'comfy-clip': { type: 'string' },
+      'comfy-vae': { type: 'string' },
+      'comfy-style-ref': { type: 'string' },
+      'comfy-style-strength': { type: 'string' },
+      'comfy-bg-removal': { type: 'string' },
       'comfy-steps': { type: 'string' },
       'comfy-cfg': { type: 'string' },
       'comfy-sampler': { type: 'string' },
@@ -106,6 +118,19 @@ function parseArgs(argv) {
     background: values.background ?? defaults.background,
     comfyUrl: values['comfy-url'] ?? defaults.comfyUrl,
     comfyCheckpoint: values['comfy-checkpoint'] ?? defaults.comfyCheckpoint,
+    comfyWorkflow: values['comfy-workflow'] ?? defaults.comfyWorkflow,
+    comfyClip: values['comfy-clip'] ?? defaults.comfyClip,
+    comfyVae: values['comfy-vae'] ?? defaults.comfyVae,
+    comfyStyleRef: values['comfy-style-ref']
+      ? path.resolve(values['comfy-style-ref'])
+      : defaults.comfyStyleRef
+        ? path.resolve(defaults.comfyStyleRef)
+        : '',
+    comfyStyleStrength: parseNumber(values['comfy-style-strength'], defaults.comfyStyleStrength),
+    comfyBgRemoval:
+      values['comfy-bg-removal'] === 'none'
+        ? ''
+        : (values['comfy-bg-removal'] ?? defaults.comfyBgRemoval),
     comfySteps: parseNumber(values['comfy-steps'], defaults.comfySteps),
     comfyCfg: parseNumber(values['comfy-cfg'], defaults.comfyCfg),
     comfySampler: values['comfy-sampler'] ?? defaults.comfySampler,
@@ -131,13 +156,28 @@ function printHelp() {
   console.log('  --background <mode>         Background override (transparent or opaque)')
   console.log('  --comfy-url <url>           ComfyUI endpoint (default: http://127.0.0.1:8188)')
   console.log('  --comfy-checkpoint <name>   ComfyUI checkpoint name (required for comfyui)')
-  console.log('  --comfy-steps <n>           ComfyUI sampler steps (default: 28)')
-  console.log('  --comfy-cfg <n>             ComfyUI cfg scale (default: 7)')
-  console.log('  --comfy-sampler <name>      ComfyUI sampler (default: euler)')
-  console.log('  --comfy-scheduler <name>    ComfyUI scheduler (default: normal)')
+  console.log(
+    '  --comfy-workflow <name>     auto (default, from the model file name), checkpoint, krea2-turbo,',
+  )
+  console.log('                              krea2-style-reference, flux3-klein, ming-image,')
+  console.log('                              qwen-image-2.1 or minimax-h3-image')
+  console.log('  --comfy-clip <name>         Text encoder override (krea2 and ming workflows)')
+  console.log('  --comfy-vae <name>          VAE override (krea2 and ming workflows)')
+  console.log(
+    '  --comfy-style-ref <image>   Style reference image (switches krea2 to style reference)',
+  )
+  console.log('  --comfy-style-strength <n>  Style reference LoRA strength (default: 1)')
+  console.log(
+    '  --comfy-bg-removal <name>   Background removal model for transparent assets, or none',
+  )
+  console.log('                              (default: birefnet_v2_dis5k_bf16.safetensors)')
+  console.log('  --comfy-steps <n>           ComfyUI sampler steps (default: per workflow)')
+  console.log('  --comfy-cfg <n>             ComfyUI cfg scale (default: per workflow)')
+  console.log('  --comfy-sampler <name>      ComfyUI sampler (default: per workflow)')
+  console.log('  --comfy-scheduler <name>    ComfyUI scheduler (default: per workflow)')
   console.log('  --comfy-denoise <n>         ComfyUI denoise strength (default: 1)')
   console.log('  --comfy-poll-ms <n>         ComfyUI poll interval ms (default: 1200)')
-  console.log('  --comfy-timeout-ms <n>      ComfyUI timeout ms (default: 120000)')
+  console.log('  --comfy-timeout-ms <n>      ComfyUI timeout ms (default: 300000)')
   console.log('  --rebuild-all               Regenerate all icons, including existing files')
   console.log('  --out-dir <path>            Output directory')
   console.log('  --only <id,id,...>          Generate only specific icon ids')
@@ -268,7 +308,10 @@ async function main() {
 
   console.log(`Output dir: ${opts.outDir}`)
   console.log(`Provider: ${provider.name}`)
-  console.log(`Model: ${opts.model}`)
+  console.log(`Model: ${opts.provider === 'comfyui' ? opts.comfyCheckpoint : opts.model}`)
+  if (provider.workflow) {
+    console.log(`ComfyUI workflow: ${provider.workflow} ${JSON.stringify(provider.settings)}`)
+  }
   console.log(`Size: ${opts.size}`)
   console.log(`Background: ${opts.background ?? 'family-config'}`)
   console.log(`Selected icons: ${selected.length}`)
@@ -300,7 +343,7 @@ async function main() {
       outputPath,
       positivePrompt,
       negativePrompt: NEGATIVE_PROMPT,
-      outputBackground,
+      outputBackground: opts.background ?? outputBackground,
     })
     console.log(`Saved ${outputPath}`)
   }
@@ -331,9 +374,21 @@ function createProvider(opts) {
     return createComfyUIProvider({
       endpoint: opts.comfyUrl,
       checkpoint: opts.comfyCheckpoint,
+      workflow: opts.comfyWorkflow,
+      clip: opts.comfyClip,
+      vae: opts.comfyVae,
+      styleReference: opts.comfyStyleRef,
+      styleStrength: opts.comfyStyleStrength,
+      backgroundRemoval: opts.comfyBgRemoval,
       size: opts.size,
       steps: opts.comfySteps,
-      cfg: opts.comfyCfg,
+      // Icons historically used cfg 7 with SDXL/SD3.5 checkpoints; other workflows use their preset.
+      cfg:
+        opts.comfyCfg ??
+        (resolveComfyWorkflow(opts.comfyCheckpoint, opts.comfyWorkflow, opts.comfyStyleRef) ===
+        'checkpoint'
+          ? 7
+          : null),
       samplerName: opts.comfySampler,
       scheduler: opts.comfyScheduler,
       denoise: opts.comfyDenoise,

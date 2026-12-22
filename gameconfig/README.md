@@ -1543,10 +1543,11 @@ and the dry run above lists it as the one file to generate. It is also the case 
 operator's colour and the cycler as an amber disk, and `npm run assets:generate:game:dry-run` lists
 them.
 
-Generate all icon PNGs (31 files) with ComfyUI:
+Generate all icon PNGs (31 files) with ComfyUI and the recommended model (see "Image models"
+below):
 
 ```powershell
-$env:COMFYUI_CHECKPOINT="your_checkpoint.safetensors"
+$env:COMFYUI_CHECKPOINT="flux3-image-klein-bf16-bfl.safetensors"
 npm run assets:generate
 ```
 
@@ -1574,11 +1575,80 @@ npm run assets:generate -- --size 1536x1536
 npm run assets:generate -- --out-dir gameconfig/generated/icons
 npm run assets:generate -- --rebuild-all
 npm run assets:generate -- --provider openai --model gpt-image-1 --background transparent
+npm run assets:generate -- --only bld_trade_dock --comfy-style-ref apps/web/public/assets/icons/buildings/bld_refinery.png --comfy-style-strength 0.6
 ```
+
+### Image models
+
+The generator picks a ComfyUI workflow from the model file name given in `COMFYUI_CHECKPOINT` or
+`--comfy-checkpoint` (`--comfy-workflow` forces one). The workflow graphs are in
+`scripts/image-providers/comfyui-workflows/`, one per model family, and each comes with its own
+steps, cfg, sampler and scheduler (`--comfy-steps` and the other `--comfy-*` options override
+them):
+
+| Workflow                                                      | Model files (in ComfyUI `models/`)                                                                                                                                                                              | Defaults                                                                 | Use                                                                                               |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `krea2-turbo` (file name starts with `krea2`)                 | `diffusion_models/krea2_turbo_fp8_scaled.safetensors`, `text_encoders/qwen3vl_4b_fp8_scaled.safetensors`, `vae/qwen_image_vae.safetensors`                                                                      | 8 steps, cfg 1, euler, simple                                            | Second choice: more playful cartoon shapes, less consistent; the only one with a style reference  |
+| `krea2-style-reference` (the same, with `--comfy-style-ref`)  | the three above and `loras/krea2_style_reference.safetensors`                                                                                                                                                   | 8 steps, cfg 1, euler, simple, LoRA strength 1                           | A new asset that must match art that already exists                                               |
+| `flux3-klein` (file name starts with `flux3-image-klein`)     | `diffusion_models/flux3-image-klein-bf16-bfl.safetensors` (`model.safetensors` of `black-forest-labs/flux-3-image-klein`), `vae/flux3-klein-ae.safetensors` (its `ae.safetensors`), and the Krea 2 text encoder | 15 steps, cfg 1, er_sde, simple                                          | Default (chosen by the owner, December 2026), with the cel-shaded cartoon prompt wording below    |
+| `minimax-h3-image` (file name starts with `minimax_h3_image`) | `diffusion_models/minimax_h3_image_pruned_nvfp4.safetensors`, `text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors`, `vae/minimax_h3_image_vae_fp16.safetensors` (`Comfy-Org/MiniMax-H3-Image`)          | 6 steps, cfg 1, euler, simple; renders at twice the size and scales down | Best item and building icons: bold, painted, readable at small size. Weaker on the hub and cycler |
+| `qwen-image-2.1` (file name starts with `qwen_image_2.1`)     | `diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors`, `text_encoders/qwen3vl_8b_w4a8.safetensors`, `vae/qwen_image_2.1_vae_bf16.safetensors` (`Comfy-Org/Qwen-Image-2.1`)                           | 8 fixed sigmas, cfg 1, euler                                             | Fastest (3 s); clean but plainer, smaller subjects                                                |
+| `ming-image` (file name starts with `ming_image`)             | `diffusion_models/ming_image_0.2_design_int8_convrot.safetensors`, `text_encoders/ming_image_0.2_ling_mini_2.0_w4a8.safetensors`, `vae/ming_image_vae_bf16.safetensors`                                         | 12 steps, cfg 1, euler, simple                                           | Images with text or UI layouts                                                                    |
+| `checkpoint` (any other name)                                 | one all-in-one checkpoint in `checkpoints/`, such as `sd3.5_large_fp8_scaled.safetensors`                                                                                                                       | 28 steps, cfg 4.5 (7 for icons), euler, normal                           | Older SDXL and SD3.5 checkpoints                                                                  |
+
+All files except FLUX 3 Klein come from the Comfy-Org repackages on Hugging Face
+(`Comfy-Org/Krea-2`, `Comfy-Org/Ming-Image`, `Comfy-Org/BiRefNet-v2`, `Comfy-Org/MiniMax-H3-Image`,
+`Comfy-Org/Qwen-Image-2.1`), in the folder their path
+names. FLUX 3 Klein is gated: accept its license on Hugging Face first, then download the two
+files named in the table and rename them as shown. ComfyUI 0.49 or
+later is needed for Krea 2 and Ming-Image.
+
+How to write prompts for these models:
+
+- FLUX 3 Klein draws realistic materials unless the prompt asks for a cartoon look. Write each
+  prompt as one descriptive paragraph, not a tag list, and use the cel-shaded wording that the
+  owner chose: "The image is a cartoon game asset illustration in a cheerful stylized mobile-game
+  art style, showing <subject, its angle and how much of the frame it fills>. It is drawn with
+  bold, clean dark outlines around every shape, simplified chunky forms with slightly exaggerated
+  proportions, and flat cel-shaded colours: each surface has one base colour, one shadow tone and
+  one crisp highlight. There are no photographic textures, no scratches, no fine surface detail
+  and no realistic reflections. <background>. The look is friendly, bright and instantly readable
+  as a small game icon."
+- Do not call buildings or scene pieces an "icon" in the subject: several models then draw an
+  app-icon tile with rounded corners. Say "no people" for stations and ships and "no planet" for
+  space scenes.
+
+- The `krea2` and `ming-image` workflows run at cfg 1 and do not use a negative prompt, so the
+  negative prompts of the scripts only apply to the `checkpoint` workflow. Write every constraint
+  in the positive prompt instead (`plain deep navy background`, `no planet, no ground, no text`):
+  Krea 2 follows them closely, where SD3.5 ignored most of them.
+- `--comfy-style-ref <image>` copies the look of an existing image (palette, rendering, level of
+  detail) onto the new subject. Strength 1 follows the reference closely, down to its shapes;
+  0.6 keeps its palette and rendering and lets the prompt decide the shape, which suits a new
+  building next to the existing ones. Use one reference per family, so the family stays
+  coherent.
+- An asset whose `output_background` (or family `icon_output_background`) is `transparent`
+  gets a background removal pass in ComfyUI (BiRefNet v2,
+  `background_removal/birefnet_v2_dis5k_bf16.safetensors`, `--comfy-bg-removal` to change it
+  or `none` to skip it), and its PNG is saved with an alpha channel.
+
+Measured on the owner's PC (RTX 5080 16 GB, 64 GB RAM), 1024x1024, model already loaded: Krea 2
+Turbo 13 to 18 s per image (18 to 48 s with a style reference), Ming-Image 0.2 Design 6 s, FLUX 3 Image
+Klein 7 s, MiniMax H3-Image 8 to 11 s, Qwen-Image 2.1 Turbo 3 s,
+SD3.5 Large fp8 39 to 48 s. Krea 2 gives the bolder silhouettes that read best at icon size, and it
+is the only one of the two with a style reference; Ming-Image renders more detail and follows
+lighting instructions more literally. Both follow the background and "no planet, no ground"
+constraints that SD3.5 ignored.
+Beltwork is not a commercial project, so the non-commercial licenses of MiniMax H3-Image and
+Qwen-Image 2.1 are acceptable here. FLUX 3 Klein is released under the FLUX Kommunity License (free under a revenue threshold, see
+the license). Krea 2 is released under the Krea 2 Community License: Krea claims no rights on the images it
+generates, but read the license before a commercial release.
 
 ## Generation record
 
-Last full icon batch was generated with:
+The chosen model since December 2026 is FLUX 3 Image Klein with cel-shaded cartoon prompts (see
+"Image models"). Last full icon
+batch was generated with:
 
 - provider: `comfyui`
 - checkpoint: `zavychromaxl_v80.safetensors`

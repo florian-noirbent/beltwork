@@ -619,7 +619,8 @@ refuses `TEST_CLOCK_ENABLED` with `NODE_ENV=production`, and the worker refuses 
 ## Asset scripts env
 
 The root `.env.example` holds two groups of variables: the ones of the asset generation scripts in
-`scripts/` (`ASSET_IMAGE_PROVIDER`, `COMFYUI_URL`, `COMFYUI_CHECKPOINT`, `OPENAI_API_KEY`), and
+`scripts/` (`ASSET_IMAGE_PROVIDER`, `COMFYUI_URL`, `COMFYUI_CHECKPOINT`, `OPENAI_API_KEY`, and the
+optional `COMFYUI_*` overrides), and
 the optional Docker Compose values of the table above. Docker Compose reads a root `.env` file
 itself. The asset scripts do not load it: they read their variables from the shell environment.
 The asset commands are described in `gameconfig/README.md` ("Icon generation").
