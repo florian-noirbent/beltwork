@@ -1,0 +1,201 @@
+import {
+  apiRoutes,
+  chatMessageSchema,
+  type ChatMessage,
+  type ChatMessagesResponse,
+} from '@beltwork/contracts'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { LiveUpdatesProvider } from '../../features/liveUpdates/LiveUpdatesProvider'
+import { expectNoAxeViolations } from '../../test/axe'
+import {
+  fixtureBuilder,
+  requestErrorResponse,
+  routeResponse,
+} from '../../test/fixtures/apiResponses'
+import { stubEventSource } from '../../test/fixtures/eventSource'
+import { WorldChat } from './WorldChat'
+
+const { listMessages, postMessage } = apiRoutes.chat
+
+const buildChatMessage = fixtureBuilder(chatMessageSchema, {
+  id: 1,
+  author_name: 'Calm Prospector 0421',
+  body: 'Anyone selling water?',
+  sent_at: '2026-03-11T18:00:00.000Z',
+  is_own: false,
+})
+
+/** The messages the API holds. */
+let stored: ChatMessage[] = []
+/** Answers the next post instead of storing it. */
+let refusal: (() => Response) | null = null
+const PAGE_SIZE = 50
+
+function listPage(params: URLSearchParams): ChatMessagesResponse {
+  const after = Number(params.get('after') ?? 0)
+  const before = Number(params.get('before') ?? Number.MAX_SAFE_INTEGER)
+  const matching = stored.filter(({ id }) => id > after && id < before)
+  const page = after > 0 ? matching.slice(0, PAGE_SIZE) : matching.slice(-PAGE_SIZE)
+  return { messages: page, has_more: matching.length > page.length }
+}
+
+function stubApi() {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input: string, init?: RequestInit) => {
+      const url = new URL(input, 'http://localhost')
+      if (url.pathname !== listMessages.path) {
+        return Promise.resolve(requestErrorResponse(404, { error: 'not_found' }))
+      }
+      if (init?.method !== 'POST') {
+        return Promise.resolve(routeResponse(listMessages, 200, listPage(url.searchParams)))
+      }
+      if (refusal !== null) {
+        return Promise.resolve(refusal())
+      }
+      const { body } = JSON.parse(String(init.body)) as { body: string }
+      const message = buildChatMessage({
+        id: (stored.at(-1)?.id ?? 0) + 1,
+        author_name: 'Me',
+        body,
+        is_own: true,
+      })
+      stored.push(message)
+      return Promise.resolve(routeResponse(postMessage, 200, { message }))
+    }),
+  )
+}
+
+/** Renders the chat with an open live update stream. */
+async function renderChat() {
+  const sources = stubEventSource()
+  const view = render(
+    <LiveUpdatesProvider>
+      <WorldChat />
+    </LiveUpdatesProvider>,
+  )
+  await act(async () => sources.latest().open())
+  return {
+    ...view,
+    /** Another player posts a message, which the stream announces. */
+    receive: async (message: Partial<ChatMessage>) => {
+      stored.push(buildChatMessage({ id: (stored.at(-1)?.id ?? 0) + 1, ...message }))
+      await act(async () => sources.latest().emit('chat', {}))
+    },
+  }
+}
+
+const bar = () => screen.getByRole('button', { name: /^World chat/ })
+const field = () => screen.getByRole('textbox', { name: 'Message to all players' })
+const log = () => screen.getByRole('log', { name: 'Messages' })
+
+function sendDraft(text: string) {
+  fireEvent.change(field(), { target: { value: text } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+}
+
+describe('WorldChat', () => {
+  beforeEach(() => {
+    stored = [buildChatMessage()]
+    refusal = null
+    stubApi()
+  })
+
+  it('shows the last message in the bar, and counts the ones that arrive while it is closed', async () => {
+    const { receive } = await renderChat()
+
+    expect(await screen.findByText('Calm Prospector 0421: Anyone selling water?')).toBeVisible()
+    expect(bar()).toHaveAccessibleName('World chat')
+
+    await receive({ author_name: 'Bold Miner 7', body: 'Ceres is out of ice' })
+    await receive({ author_name: 'Bold Miner 7', body: 'Try Vesta' })
+
+    expect(await screen.findByText('Bold Miner 7: Try Vesta')).toBeVisible()
+    await waitFor(() => expect(bar()).toHaveAccessibleName('World chat, 2 unread'))
+
+    fireEvent.click(bar())
+    expect(bar()).toHaveAccessibleName('World chat')
+    expect(within(log()).getAllByRole('listitem')).toHaveLength(3)
+
+    // What arrived while the panel was open is read once it closes.
+    await receive({ body: 'Thanks' })
+    expect(await within(log()).findByText('Thanks')).toBeVisible()
+    fireEvent.click(bar())
+    expect(bar()).toHaveAccessibleName('World chat')
+  })
+
+  it('opens a labelled panel with the focus in the field, and gives it back on Escape', async () => {
+    const { container } = await renderChat()
+    fireEvent.click(bar())
+
+    expect(screen.getByRole('region', { name: 'World chat' })).toBeVisible()
+    expect(field()).toHaveFocus()
+    await within(log()).findByText('Anyone selling water?')
+    await expectNoAxeViolations(container)
+
+    fireEvent.keyDown(field(), { key: 'Escape' })
+    expect(screen.queryByRole('log')).not.toBeInTheDocument()
+    expect(bar()).toHaveFocus()
+  })
+
+  it('sends a message, shows it and empties the field', async () => {
+    await renderChat()
+    fireEvent.click(bar())
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+
+    sendDraft('I have 40 to spare')
+
+    expect(await within(log()).findByText('I have 40 to spare')).toBeVisible()
+    await waitFor(() => expect(field()).toHaveValue(''))
+  })
+
+  it('keeps the draft and says why when the API refuses it', async () => {
+    refusal = () => routeResponse(postMessage, 429, { error: 'chat_too_fast' })
+    await renderChat()
+    fireEvent.click(bar())
+
+    sendDraft('spam')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/too fast/)
+    expect(field()).toHaveValue('spam')
+  })
+
+  it('shows a message as text, never as markup', async () => {
+    stored = [buildChatMessage({ body: '<img src=x onerror=alert(1)>' })]
+    await renderChat()
+    fireEvent.click(bar())
+
+    expect(await within(log()).findByText('<img src=x onerror=alert(1)>')).toBeVisible()
+    expect(log().querySelector('img')).toBeNull()
+  })
+
+  it('loads older messages on demand', async () => {
+    stored = Array.from({ length: PAGE_SIZE + 2 }, (_, index) =>
+      buildChatMessage({ id: index + 1, body: `message ${index + 1}` }),
+    )
+    await renderChat()
+    fireEvent.click(bar())
+    await within(log()).findByText('message 3')
+    expect(within(log()).queryByText('message 1')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show older messages' }))
+
+    expect(await within(log()).findByText('message 1')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Show older messages' })).not.toBeInTheDocument()
+  })
+
+  it('offers a retry when the chat cannot be loaded', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(requestErrorResponse(500, { error: 'internal_error' }))),
+    )
+    await renderChat()
+    fireEvent.click(bar())
+    expect(await screen.findByText('The chat could not be loaded.')).toBeVisible()
+
+    stubApi()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await within(log()).findByText('Anyone selling water?')).toBeVisible()
+  })
+})

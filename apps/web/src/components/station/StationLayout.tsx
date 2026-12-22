@@ -12,6 +12,7 @@ import { useJournalNotifications } from '../../features/journal/useJournalNotifi
 import { useStation } from '../../features/station/useStation'
 import { useDialogFocus } from '../../hooks/useDialogFocus'
 import { stationSectionTitleClassName, stationButtonClassName } from '../../pages/styles'
+import { WorldChat } from '../chat/WorldChat'
 import { FirstSessionObjectives } from './FirstSessionObjectives'
 import { StationStatusBar } from './StationStatusBar'
 import { WalletBalance } from './WalletBalance'
@@ -25,7 +26,7 @@ type StationLayoutProps = {
 
 /**
  * The authenticated shell around every page: the station menu, the completion banners, the
- * credits and the station status bar.
+ * credits, the station status bar and, at the bottom, the world chat (`WorldChat`).
  *
  * The menu is a fixed sidebar from the `lg` breakpoint up. Below it, the Menu button opens it as a
  * drawer over the page, which is modal for the keyboard (`useDialogFocus`, roadmap item `P8-03`):
@@ -252,6 +253,8 @@ export function StationLayout({ children }: StationLayoutProps) {
       <StationStatusBar status={stationStatus} />
 
       <div className="min-w-0 min-h-0 flex-1 flex flex-col overflow-hidden">{children}</div>
+
+      <WorldChat />
     </section>
   )
 }
