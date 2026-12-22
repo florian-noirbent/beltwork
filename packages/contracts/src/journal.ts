@@ -42,6 +42,7 @@ export interface JournalEventTypeDefinition {
  * - `station.contract.reward.received.v1`: a freighter met the cycler, and the reward of its
  *   deliveries moved to the wallet.
  * - `station.contract.delivery.returned.v1`: a freighter came home empty from the cycler.
+ * - `station.inventory.discarded.v1`: the player threw goods of the inventory away.
  * - `station.factory.batch.finished.v1`: a factory job in batch mode ran its last cycle.
  * - `station.factory.blocked.v1`: a factory job became blocked, or its blocked reason changed (a
  *   `warning`), and the summary of the waits of a job that blocked again and again, once it has
@@ -68,6 +69,7 @@ export const JOURNAL_EVENT_TYPE_REGISTRY = {
   'station.contract.delivery.committed.v1': { label: 'Delivery launch' },
   'station.contract.reward.received.v1': { label: 'Contract reward' },
   'station.contract.delivery.returned.v1': { label: 'Delivery return' },
+  'station.inventory.discarded.v1': { label: 'Discard' },
   'station.factory.batch.finished.v1': { label: 'Batch finished' },
   'station.factory.blocked.v1': { label: 'Factory blocked' },
   'station.constraint.slowdown.v1': { label: 'Slowdown' },

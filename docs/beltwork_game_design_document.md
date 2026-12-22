@@ -161,7 +161,7 @@ Constructing a building and upgrading it cost resources and time, and both grow 
 
 - Fusion reactor - produce power for all other buildings - consume water at a constant rate - level up: more power. Without water it still supplies a smaller baseline that always covers the buildings other than the factories with one rig out, so a lack of power never keeps a station whose owner was away from sending a rig for water (decision D17)
 
-- Storage - station inventory - level up: more space. Above capacity, nothing is lost: deliveries still arrive, but factories wait and no rig can be launched until the station is back within capacity (decision D7)
+- Storage - station inventory - level up: more space. Above capacity, nothing is lost: deliveries still arrive, but factories wait and no rig can be launched until the station is back within capacity (decision D7). Goods can be discarded for nothing to make room, so a station full of goods that no hub buys is never stuck
 
 - Life support - caps the level of every factory at its own level (`max_factory_level_gate`, 1 plus 1 per level) - consume water at a constant rate (0.001 per second today), from the same water as the reactor. Without water it holds every factory at its slowest speed (the efficiency floor, a quarter of full speed today), whatever the power and heat, and stops nothing; the cap is unchanged (decision D17)
 
