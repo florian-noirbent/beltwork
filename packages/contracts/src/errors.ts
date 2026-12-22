@@ -83,6 +83,8 @@ export const API_ERROR_CODES = [
   'contract_demand_limit',
   'cycler_out_of_reach',
   'idempotency_key_reused',
+  'chat_message_refused',
+  'chat_check_unavailable',
   'chat_too_fast',
   'stream_limit_reached',
   'rate_limited',
@@ -99,7 +101,8 @@ export const API_ERROR_CODES = [
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
 
 /** HTTP status of an error response. */
-export type ApiErrorStatus = 400 | 401 | 403 | 404 | 408 | 409 | 413 | 415 | 422 | 429 | 431 | 500
+export type ApiErrorStatus =
+  400 | 401 | 403 | 404 | 408 | 409 | 413 | 415 | 422 | 429 | 431 | 500 | 503
 
 /**
  * The HTTP status of each error code. A code always answers with the same status, whatever the
@@ -168,6 +171,7 @@ export const API_ERROR_STATUS = {
   contract_closed: 409,
   contract_demand_limit: 409,
   cycler_out_of_reach: 409,
+  chat_message_refused: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
   idempotency_key_reused: 422,
@@ -176,6 +180,7 @@ export const API_ERROR_STATUS = {
   rate_limited: 429,
   request_header_too_large: 431,
   internal_error: 500,
+  chat_check_unavailable: 503,
 } as const satisfies Record<ApiErrorCode, ApiErrorStatus>
 
 export const apiErrorCodeSchema = z.enum(API_ERROR_CODES)
@@ -226,6 +231,18 @@ export const UNAUTHORIZED_ERROR_CODE = 'unauthorized' satisfies ApiErrorCode
  * rate-limit budget in the current time window.
  */
 export const RATE_LIMITED_ERROR_CODE = 'rate_limited' satisfies ApiErrorCode
+
+/**
+ * Error code returned with status 409 by `POST /v1/chat/messages` when the check of the text finds
+ * that it does not belong in the chat (abuse, sexual content, advertising or a scam).
+ */
+export const CHAT_MESSAGE_REFUSED_ERROR_CODE = 'chat_message_refused' satisfies ApiErrorCode
+
+/**
+ * Error code returned with status 503 by `POST /v1/chat/messages` when the text could not be
+ * checked. The message was not posted, and sending it again later may work.
+ */
+export const CHAT_CHECK_UNAVAILABLE_ERROR_CODE = 'chat_check_unavailable' satisfies ApiErrorCode
 
 /**
  * Error code returned with status 429 by `POST /v1/chat/messages` when the player already posted

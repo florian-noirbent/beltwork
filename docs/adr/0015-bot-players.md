@@ -38,6 +38,8 @@ and not for bots.
   sign-in route, token or header for bots, so nothing on the network can be attacked to become one.
 - Rate limits are counted per process, so bots take nothing from the players' budgets. Each bot
   has a client address of its own, so bots share no budget either.
+- Its server does not check chat messages with Jev (`bots/bots-server.ts`). The owner decided that the
+  check is for players only.
 - It runs no domain event agent. The commits of bots notify the browsers like any other, because
   live updates travel through PostgreSQL (ADR-0014).
 - One process plays at a time. It holds a session-level advisory lock on a connection of its own

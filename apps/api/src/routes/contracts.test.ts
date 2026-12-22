@@ -10,10 +10,11 @@ import {
 } from '@beltwork/contracts'
 import { eq } from 'drizzle-orm'
 import Fastify, { type FastifyInstance, type LightMyRequestResponse } from 'fastify'
-import { describe, expect, it, type RunnerTask } from 'vitest'
+import { describe, expect, it, vi, type RunnerTask } from 'vitest'
 import { lastDeliveryInstant } from '@beltwork/domain'
 import { z } from 'zod'
 import { env } from '../config.js'
+import type { ChatModerator } from '../application/ports/chat-moderator.js'
 import { WALLET_ENTRIES_PAGE_SIZE } from '../application/wallet.js'
 import { db, pool } from '../db/client.js'
 import {
@@ -51,7 +52,7 @@ import { clearTestDatabase } from '../test/testDatabase.js'
 import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
 import { testGameCatalog, testGameConfig } from '../test/testGameConfig.js'
 import { buildTestServer } from '../test/testServer.js'
-import type { GoogleIdentityClaims } from '../types/api.js'
+import type { BuildServerOptions, GoogleIdentityClaims } from '../types/api.js'
 import { registerApiRoutes } from './index.js'
 
 /**
@@ -252,11 +253,15 @@ function fakeVerifyGoogleIdToken(idToken: string): Promise<GoogleIdentityClaims>
   })
 }
 
-function buildContractTestServer(clock: TestClock = createTestClock()): FastifyInstance {
+function buildContractTestServer(
+  clock: TestClock = createTestClock(),
+  overrides: Pick<BuildServerOptions, 'chatModerator'> = {},
+): FastifyInstance {
   return buildTestServer({
     checkReadiness: () => Promise.resolve(),
     verifyGoogleIdToken: fakeVerifyGoogleIdToken,
     clock,
+    ...overrides,
   })
 }
 
@@ -1782,7 +1787,8 @@ describe('route contracts', () => {
 
     it('chat routes', async () => {
       await clearTestDatabase()
-      const app = buildContractTestServer()
+      const review = vi.fn<ChatModerator['review']>().mockResolvedValue('allowed')
+      const app = buildContractTestServer(undefined, { chatModerator: { review } })
       const { listMessages, postMessage } = apiRoutes.chat
       const cookie = await startGuestSession(app)
       const post = (body: string) =>
@@ -1796,6 +1802,10 @@ describe('route contracts', () => {
         app.inject({ method: 'GET', url: `${listMessages.path}${query}`, headers: { cookie } })
 
       expectContractResponse(postMessage, 400, await post(''))
+      review.mockResolvedValueOnce('refused')
+      expectContractResponse(postMessage, 409, await post('refused'))
+      review.mockResolvedValueOnce('unavailable')
+      expectContractResponse(postMessage, 503, await post('unchecked'))
       for (let i = 0; i < env.CHAT_POST_MAX; i += 1) {
         expectContractResponse(postMessage, 200, await post(`message ${i}`))
       }

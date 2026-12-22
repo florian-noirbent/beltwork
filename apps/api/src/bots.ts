@@ -1,6 +1,7 @@
 import { runBotSession } from '@beltwork/bots'
 import type { BotsConfig } from '@beltwork/game-config'
 import { createAiBudget } from './bots/ai-budget.js'
+import { buildBotsServer } from './bots/bots-server.js'
 import { startBotsConsole } from './bots/console/console-server.js'
 import { createLanguageModel } from './bots/llm/create-language-model.js'
 import { secureRandom01 } from './bots/random.js'
@@ -9,7 +10,6 @@ import { env } from './config.js'
 import { databaseUrl, handlePoolErrors, pool } from './db/client.js'
 import { createBotMetrics } from './observability/bot-metrics.js'
 import { exitOnShutdownSignal, loadGameConfigOrExit } from './process-lifecycle.js'
-import { buildServerWithServices } from './server.js'
 
 /**
  * Boots the bots process (ADR-0015): loads the game config, builds the API's server without
@@ -34,7 +34,7 @@ async function start() {
   }
   const gameConfig = await loadGameConfigOrExit('Bots', env.GAME_CONFIG_DIR)
 
-  const { app, services } = buildServerWithServices({ ...gameConfig, reportsWorldMetrics: false })
+  const { app, services } = buildBotsServer(gameConfig)
   handlePoolErrors(pool, services.logger, () => services.metrics.dbPoolClientErrors.inc({}))
   await app.ready()
 

@@ -1552,10 +1552,10 @@ and when the API shuts down. A client that opens it again should load its data a
 Contracts: `apiRoutes.chat` (`packages/contracts/src/chat.ts`). One conversation is shared by every
 player, guests included.
 
-| Method | Path                | Contract       | Purpose                                                                | Input schemas                       | 200 body                        | Errors                                                                                                        |
-| ------ | ------------------- | -------------- | ---------------------------------------------------------------------- | ----------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/v1/chat/messages` | `listMessages` | A page of the chat: the newest messages, or those before or after one. | query `chatMessagesQuerySchema`     | `chatMessagesResponseSchema`    | `400 invalid_payload`, `401 unauthorized`                                                                     |
-| `POST` | `/v1/chat/messages` | `postMessage`  | Post a message.                                                        | body `chatMessagePostRequestSchema` | `chatMessagePostResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `429 rate_limited \| chat_too_fast` (`chatPostRefusedErrorSchema`) |
+| Method | Path                | Contract       | Purpose                                                                | Input schemas                       | 200 body                        | Errors                                                                                                                                                                  |
+| ------ | ------------------- | -------------- | ---------------------------------------------------------------------- | ----------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/v1/chat/messages` | `listMessages` | A page of the chat: the newest messages, or those before or after one. | query `chatMessagesQuerySchema`     | `chatMessagesResponseSchema`    | `400 invalid_payload`, `401 unauthorized`                                                                                                                               |
+| `POST` | `/v1/chat/messages` | `postMessage`  | Post a message.                                                        | body `chatMessagePostRequestSchema` | `chatMessagePostResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `409 chat_message_refused`, `429 rate_limited \| chat_too_fast` (`chatPostRefusedErrorSchema`), `503 chat_check_unavailable` |
 
 A message (`chatMessageSchema`) has `id`, `author_name`, `body`, `sent_at` and `is_own`, which marks
 the caller's messages. `author_name` is the display name the author had when they posted; no player
@@ -1573,6 +1573,10 @@ order of their ids.
   `CHAT_POST_MAX` messages (default 5) within `CHAT_POST_WINDOW_SECONDS` (default 30), from any
   address; a further one answers `429 chat_too_fast`. It takes no `Idempotency-Key`: a post whose
   answer was lost may be there twice when it is sent again.
+- Before a message is posted, its text is checked (`docs/architecture.md`, section 4.22). A text with
+  abuse, sexual content, advertising or a scam answers `409 chat_message_refused`. When the check
+  fails, the message is not posted either: `503 chat_check_unavailable`, and the client may send it
+  again later.
 
 Each post sends a `chat` event to every live update stream (section 1.15). Messages are deleted after
 `CHAT_MESSAGE_RETENTION_DAYS` (default 30).
@@ -1647,6 +1651,8 @@ table written out by hand, so moving a code to another status fails a test.
 | `invalid_credentials`                | `401`  | Unknown email, no password set, or wrong password                                                                 |
 | `invalid_google_token`               | `401`  | The Google ID token is rejected                                                                                   |
 | `google_email_not_verified`          | `401`  | The Google account's email is not verified                                                                        |
+| `chat_message_refused`               | `409`  | The check of a chat message found abuse, sexual content, advertising or a scam (section 1.16)                     |
+| `chat_check_unavailable`             | `503`  | A chat message could not be checked, so it was not posted (section 1.16)                                          |
 | `chat_too_fast`                      | `429`  | The player already posted `CHAT_POST_MAX` chat messages within `CHAT_POST_WINDOW_SECONDS` (section 1.16)          |
 | `origin_not_allowed`                 | `403`  | A state-changing request or a stream opening comes from a browser origin the API does not serve (section 3.2)     |
 | `player_not_found`                   | `404`  | The player of the request no longer exists                                                                        |

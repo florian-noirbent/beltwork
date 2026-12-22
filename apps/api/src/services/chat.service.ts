@@ -7,6 +7,7 @@ import {
 } from '@beltwork/contracts'
 import { and, asc, count, desc, eq, gt, lt } from 'drizzle-orm'
 import { AdvisoryLockKey, advisoryTransactionLock } from '../db/advisory-locks.js'
+import type { Database, Tx } from '../db/client.js'
 import { chatMessages, players } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import { notifyLiveUpdate } from '../infra/live-update-channel.js'
@@ -59,32 +60,31 @@ export async function listChatMessages(
  * Posts run one at a time (`AdvisoryLockKey.chatPost`). A player who already posted `CHAT_POST_MAX`
  * messages within the last `CHAT_POST_WINDOW_SECONDS` is refused, whichever address they post from.
  *
- * @param services Database, clock and environment.
+ * `chatModerator` checks the text first, before the transaction, so that a slow check holds neither
+ * the lock nor a connection. A player over the pace limit is refused before the check, which costs
+ * money, and the limit is read again under the lock, where simultaneous posts cannot pass it.
+ *
+ * @param services Database, clock, environment and chat moderator.
  * @param playerId The author.
  * @param body The text, normalized by `chatMessageBodySchema`.
  * @returns The message as stored.
- * @throws ApiError `chat_too_fast` over the pace limit, `unauthorized` when the player was deleted
+ * @throws ApiError `chat_too_fast` over the pace limit, `chat_message_refused` when the check
+ *   refuses the text, `chat_check_unavailable` when it could not be checked, `unauthorized` when the player was deleted
  *   since the request was authenticated.
  */
 export async function postChatMessage(
-  services: Pick<AppServices, 'db' | 'clock' | 'env'>,
+  services: Pick<AppServices, 'db' | 'clock' | 'env' | 'chatModerator'>,
   playerId: string,
   body: string,
 ): Promise<ChatMessagePostResponse> {
-  const { CHAT_POST_MAX, CHAT_POST_WINDOW_SECONDS } = services.env
+  await requirePaceLeft(services, services.db, playerId, services.clock.now())
+  await requireAcceptableText(services, body)
 
   return services.db.transaction(async (tx) => {
     await tx.execute(advisoryTransactionLock(AdvisoryLockKey.chatPost))
     const sentAt = services.clock.now()
 
-    const windowStart = new Date(sentAt.getTime() - CHAT_POST_WINDOW_SECONDS * MS_PER_SECOND)
-    const [recent] = await tx
-      .select({ posted: count() })
-      .from(chatMessages)
-      .where(and(eq(chatMessages.playerId, playerId), gt(chatMessages.sentAt, windowStart)))
-    if ((recent?.posted ?? 0) >= CHAT_POST_MAX) {
-      throw new ApiError('chat_too_fast')
-    }
+    await requirePaceLeft(services, tx, playerId, sentAt)
 
     const [author] = await tx
       .select({ displayName: players.displayName })
@@ -104,6 +104,37 @@ export async function postChatMessage(
     await notifyLiveUpdate(tx, { kind: 'chat' })
     return { message: toChatMessage(row, playerId) }
   })
+}
+
+/** Throws `chat_too_fast` when the player used up their messages of the window that ends at `at`. */
+async function requirePaceLeft(
+  { env }: Pick<AppServices, 'env'>,
+  database: Database | Tx,
+  playerId: string,
+  at: Date,
+): Promise<void> {
+  const windowStart = new Date(at.getTime() - env.CHAT_POST_WINDOW_SECONDS * MS_PER_SECOND)
+  const [recent] = await database
+    .select({ posted: count() })
+    .from(chatMessages)
+    .where(and(eq(chatMessages.playerId, playerId), gt(chatMessages.sentAt, windowStart)))
+  if ((recent?.posted ?? 0) >= env.CHAT_POST_MAX) {
+    throw new ApiError('chat_too_fast')
+  }
+}
+
+/** Throws the error of the moderator's verdict unless it allows the text. */
+async function requireAcceptableText(
+  { chatModerator }: Pick<AppServices, 'chatModerator'>,
+  text: string,
+): Promise<void> {
+  const verdict = await chatModerator.review(text)
+  if (verdict === 'refused') {
+    throw new ApiError('chat_message_refused')
+  }
+  if (verdict === 'unavailable') {
+    throw new ApiError('chat_check_unavailable')
+  }
 }
 
 function toChatMessage(row: ChatMessageRow, viewerId: string): ChatMessage {

@@ -8,6 +8,7 @@ import { eq } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ChatModerator } from '../application/ports/chat-moderator.js'
 import { env } from '../config.js'
 import { db } from '../db/client.js'
 import { chatMessages, domainEvents, players } from '../db/schema.js'
@@ -34,10 +35,14 @@ type Chatter = { cookie: string; id: string; name: string }
 let app: FastifyInstance
 let clock: TestClock
 
-async function startServer(): Promise<void> {
+async function startServer(chatModerator?: ChatModerator): Promise<void> {
   await clearTestDatabase()
   clock = createTestClock()
-  app = buildTestServer({ checkReadiness: async () => {}, clock })
+  app = buildTestServer({
+    checkReadiness: async () => {},
+    clock,
+    ...(chatModerator === undefined ? {} : { chatModerator }),
+  })
 }
 
 async function join(): Promise<Chatter> {
@@ -180,6 +185,41 @@ describe.runIf(runDbTests)('chat routes', () => {
 
     clock.advance(env.CHAT_POST_WINDOW_SECONDS * 1000)
     await post(eager, 'back again')
+  })
+
+  it('posts a message only when the moderator allows its normalized text', async () => {
+    const review = vi.fn<ChatModerator['review']>()
+    await startServer({ review })
+    const author = await join()
+
+    review.mockResolvedValueOnce('refused')
+    const refused = await send(author, ' something\nrude ')
+    expect(refused.statusCode).toBe(409)
+    expect(refused.json()).toEqual({ error: 'chat_message_refused' })
+    expect(review).toHaveBeenLastCalledWith('something rude')
+
+    review.mockResolvedValueOnce('unavailable')
+    const unchecked = await send(author, 'hello')
+    expect(unchecked.statusCode).toBe(503)
+    expect(unchecked.json()).toEqual({ error: 'chat_check_unavailable' })
+    expect((await read(author)).messages).toEqual([])
+
+    review.mockResolvedValueOnce('allowed')
+    await post(author, 'hello')
+    expect((await read(author)).bodies).toEqual(['hello'])
+  })
+
+  it('does not check the message of a player over the pace limit', async () => {
+    const review = vi.fn<ChatModerator['review']>().mockResolvedValue('allowed')
+    await startServer({ review })
+    const eager = await join()
+    await insertMessages(
+      eager,
+      Array.from({ length: env.CHAT_POST_MAX }, () => 'hello'),
+    )
+
+    expect((await send(eager, 'more')).json()).toEqual({ error: 'chat_too_fast' })
+    expect(review).not.toHaveBeenCalled()
   })
 
   it('keeps the messages of a renamed and of a deleted player under the name they posted with', async () => {

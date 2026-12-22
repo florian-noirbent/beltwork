@@ -86,6 +86,11 @@ export function createAppMetrics(options: AppMetricsOptions = {}) {
       'Units traded in the trips committed by this process, by hub and side (sale or purchase, seen from the player).',
       ['hub_id', 'side'],
     ),
+    chatChecks: registry.counter(
+      'beltwork_chat_checks_total',
+      'Chat messages checked by Jev before they are posted, by verdict: allowed, refused or unavailable (the check failed and the message was not posted).',
+      ['verdict'],
+    ),
     dbPoolClientErrors: registry.counter(
       'beltwork_db_pool_client_errors_total',
       'Errors of database connections outside a query, such as a PostgreSQL restart. The pool drops the connection and opens a new one when it needs one.',
