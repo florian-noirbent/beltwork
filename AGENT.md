@@ -166,7 +166,7 @@ documents that match the code matter as much as features.
 
 - **Net worth leaderboard.** The leaderboard page (`/leaderboard`, `GET /v1/leaderboard`) ranks
   every player by net worth: credits, goods and the paid building levels at their base value
-  ([ADR-0012](docs/adr/0012-net-worth-leaderboard.md), Proposed, `P7-08`). Each settle stores its
+  ([ADR-0012](docs/adr/0012-net-worth-leaderboard.md), `P7-08`). Each settle stores its
   station's net worth in `station_net_worth`, the world bootstrap counts every row again at the
   config's values, and the board reads the stored rows through an index on every request, with no
   cache.

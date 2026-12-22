@@ -73,12 +73,9 @@ reverses a decision of the record still needs a new ADR that supersedes it.
 | [0009](0009-hub-markets.md)                          | Hub markets                                             | Accepted | D9, D10, D11, D13, D19, D20, D21, D22 |
 | [0010](0010-mining-reservation.md)                   | The mining haul is reserved at launch                   | Accepted | D15                                   |
 | [0011](0011-delivery-contracts.md)                   | Delivery contracts and the Aldrin Cycler                | Accepted | D23 to D32                            |
-| [0012](0012-net-worth-leaderboard.md)                | Net worth leaderboard                                   | Proposed | none                                  |
+| [0012](0012-net-worth-leaderboard.md)                | Net worth leaderboard                                   | Accepted | none                                  |
 | [0013](0013-market-abuse-guards.md)                  | Market abuse guards and threat model                    | Accepted | none                                  |
-| [0014](0014-live-updates-over-server-sent-events.md) | Live updates over Server-Sent Events                    | Proposed | D12                                   |
-
-ADR-0012 and ADR-0014 are Proposed: the code follows them, and they wait for the owner's
-acceptance ([roadmap](../roadmap.md), section 16.1).
+| [0014](0014-live-updates-over-server-sent-events.md) | Live updates over Server-Sent Events                    | Accepted | D12                                   |
 
 ## Where each design decision is recorded
 
