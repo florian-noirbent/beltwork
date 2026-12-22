@@ -863,6 +863,45 @@ first upgrade is any building to level 2, and the last objective any building to
 first three levels fit in a session (`P7-12`). Neither reaches the contract gate (level 5 of the
 Trade Dock). The final balance pass (`P8-08`) left the list as it is.
 
+### `bots.json`: bot players
+
+The bot players that keep a young world alive ([ADR-0015](../docs/adr/0015-bot-players.md)). Used by:
+the bots process (`apps/api/src/bots.ts`), and by the sizing of the contracts for one flag. No route
+serves the file.
+
+`population` sets how many bots play and how they come and go:
+
+- `min_daily_active_players` (50): the floor. Bots fill the gap between it and the real players,
+  guests included, of the last 24 hours. The number of active bots is a little higher than the gap,
+  since bots skip days. At 0 every bot retires.
+- `max_new_bots_per_hour` (6): the most bots created in an hour. A new world reaches the floor within
+  ten hours.
+- `max_retired_per_hour` (3): the most bots that leave in an hour when real players join. It is lower
+  than the pace of creation, so a short rush of visitors empties no part of the map.
+- `surplus_tolerance` (2): bots above the need that are left alone, so that a count that moves by one
+  or two players every hour does not retire and create stations all day.
+- `daily_replacement_permille` (30): the share of the active bots replaced by new ones per day. With
+  56 bots it is one or two a day, so a bot plays for about a month.
+- `max_concurrent_sessions` (10): the most sessions at once. With the profiles below about two run on
+  average, and more in the evening.
+- `min_minutes_between_sessions` (90): the least time a bot stays away.
+- `default_name_permille` (200): the share of the bots that keep the default name of a new guest, as
+  many players do.
+- `count_in_contract_budgets` (true): whether bots count as daily active players when the contracts of
+  a week are sized (`contracts.json`). They deliver to the contracts, so a budget without them would
+  leave less to the players. A change applies to the next week.
+
+`ai` bounds the calls to the language model: `max_chat_calls_per_session` over every profile's own
+range, `max_calls_per_day` for all bots in one UTC day, the number of `journal_entries` and
+`chat_messages` in a prompt, the length of a bot's memory (`memory_max_chars`), and
+`log_retention_days`, after which the recorded sessions, actions and calls are deleted.
+
+`play` holds the numbers of the fixed rules that carry out a strategy, and `default_strategies` the
+strategy of each archetype for a session without a valid answer of the model.
+
+`profiles[]` are the kinds of bots, drawn for a new bot in proportion to `weight`. The schema
+(`packages/game-config/src/schemas/bots.ts`) describes every field.
+
 ### `game_assets.json` and `page-assets.json`: standalone generated images
 
 - `game_assets[]` / `page_assets[]`: `id`, `output_path` (repository-relative `.png`), `size`

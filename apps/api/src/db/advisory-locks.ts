@@ -15,6 +15,11 @@ export const BELTWORK_ADVISORY_LOCK_NAMESPACE = 0x42_57_4b_00 // "BWK\0"
 export const AdvisoryLockKey = {
   /** Serializes `topUpAsteroidBelt`, so two overlapping runs cannot overfill the belt. */
   asteroidBeltTopUp: 1,
+  /**
+   * Held by the one bots process that plays (`bots/leader-lock.ts`), for as long as its connection
+   * lives. It is the only session-level lock of the list.
+   */
+  botsLeader: 2,
 } as const
 
 export type AdvisoryLockKey = (typeof AdvisoryLockKey)[keyof typeof AdvisoryLockKey]
@@ -29,4 +34,18 @@ export type AdvisoryLockKey = (typeof AdvisoryLockKey)[keyof typeof AdvisoryLock
  */
 export function advisoryTransactionLock(key: AdvisoryLockKey): SQL {
   return sql`select pg_advisory_xact_lock(${BELTWORK_ADVISORY_LOCK_NAMESPACE}::int4, ${key}::int4)`
+}
+
+/**
+ * Statement that tries to take a session-level advisory lock, without waiting. PostgreSQL holds it
+ * until the connection ends, so it needs a connection of its own, outside the pool.
+ *
+ * @param key Lock to take.
+ * @returns The text and the values of a `pg` query, whose one row says whether it was `taken`.
+ */
+export function tryAdvisorySessionLock(key: AdvisoryLockKey): { text: string; values: number[] } {
+  return {
+    text: 'select pg_try_advisory_lock($1::int4, $2::int4) as taken',
+    values: [BELTWORK_ADVISORY_LOCK_NAMESPACE, key],
+  }
 }

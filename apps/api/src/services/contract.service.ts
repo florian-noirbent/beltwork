@@ -39,16 +39,19 @@ export const CONTRACT_WEEK_OPEN_EVENT_TYPE = 'contracts.week.open.v1'
 
 /**
  * Builds the Drizzle adapters that the contract use cases of `application/contract` run on:
- * transactions of `services.db`, the contract repository and the player activity. All are stateless.
+ * transactions of `services.db`, the contract repository and the player activity, which counts the
+ * bot players when `bots.json` says so. All are stateless.
  *
- * @param services The database.
+ * @param services The database, and the catalog.
  * @returns The ports.
  */
-export function contractPorts(services: Pick<AppServices, 'db'>): ContractWeekDeps<Tx> {
+export function contractPorts(services: Pick<AppServices, 'db' | 'catalog'>): ContractWeekDeps<Tx> {
   return {
     transactions: new DrizzleTransactions(services.db),
     contractRepository: new DrizzleContractRepository(),
-    playerActivity: new DrizzlePlayerActivity(),
+    playerActivity: new DrizzlePlayerActivity({
+      countBots: services.catalog.config.bots.population.count_in_contract_budgets,
+    }),
   }
 }
 

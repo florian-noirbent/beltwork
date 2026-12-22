@@ -101,7 +101,7 @@ export function ensureTestWeek(
   week: ContractWeek,
   rules: ContractWeekRules = testContractRules,
 ): Promise<EnsureContractWeekOutcome> {
-  return ensureContractWeek(contractPorts({ db }), rules, week)
+  return ensureContractWeek(contractPorts({ db, catalog: testGameCatalog }), rules, week)
 }
 
 /**

@@ -29,6 +29,7 @@ chosen the host or the domain yet; the questions left open are listed at the end
 | `bootstrap` | `beltwork-api`       | One-shot, after `migrate`: the idempotent world bootstrap, then exits.                                                                                                            |
 | `api`       | `beltwork-api`       | The HTTP API, after `bootstrap`. Healthy once `GET /ready` answers `200` (database reachable, every migration of the image applied).                                              |
 | `worker`    | `beltwork-api`       | The domain event agent (`node apps/api/dist/worker.js`), after `bootstrap`. `docker compose up --scale worker=2` runs two; each event still runs once.                            |
+| `bots`      | `beltwork-api`       | Optional (section "Bot players"): plays the bot players (`node apps/api/dist/bots.js`), after `bootstrap`. Publishes no port.                                                     |
 | `web`       | `beltwork-web`       | nginx serving the static build, with its security headers.                                                                                                                        |
 | `proxy`     | `caddy:2.11-alpine`  | The only service that publishes ports. Obtains and renews the TLS certificate (Let's Encrypt), redirects HTTP to HTTPS, and routes `/v1/*` to `api` and everything else to `web`. |
 
@@ -71,6 +72,38 @@ The streams drop whenever the `api` container stops: on a release, a rollback, a
 restart. The API ends them when it shuts down, and each browser opens its stream again after 5
 seconds, then 15, then a minute, then every 5 minutes while the API is away; the pages poll
 meanwhile, and load their data again once the stream is back, so no event is missed for long.
+
+### Bot players
+
+The `bots` service keeps a young world alive with bot players
+([ADR-0015](adr/0015-bot-players.md)). It belongs to the Compose profile `bots`, so it runs only when
+`.env` sets:
+
+```bash
+COMPOSE_PROFILES=bots
+```
+
+Then every command of this document handles it with the others. How many bots play, when, and how
+many calls to the model they may make a day is in `gameconfig/bots.json`, which the image contains.
+
+- **The model.** Set `BOTS_LLM_MODEL` and `BOTS_LLM_API_KEY`, or `BOTS_LLM_PROVIDER=openai_compatible`
+  with `BOTS_LLM_BASE_URL` for a local server. Without a model the bots play the default strategy of
+  their profile and do not chat. With one, chat messages of real players are sent to that provider
+  ([`docs/security.md`](security.md)).
+- **The console.** With `BOTS_CONSOLE_PORT=9465` and a `BOTS_CONSOLE_TOKEN`, an operator console shows
+  every bot with its sessions, actions, prompts and answers, and serves the metrics of the process.
+  It names the accounts that are bots, so the stack publishes it nowhere and the proxy does not route
+  it. Open it from your machine through SSH, with the address that the container has on the host:
+
+  ```bash
+  docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' beltwork-bots-1
+  ssh -L 9465:<that address>:9465 <host>   # then open http://localhost:9465
+  ```
+
+- **Stopping the bots.** `docker compose stop bots` ends their sessions within 90 seconds and keeps
+  their accounts and plans. To let them leave the world as players do, release a config with
+  `min_daily_active_players` set to 0 and leave the service running: they retire a few an hour.
+- **Several instances.** A second one waits until the first ends. It is a spare and adds no speed.
 
 ## Requirements
 
@@ -129,6 +162,13 @@ missing, and the API refuses a secret or token shorter than 32 characters.
 | `SESSION_COOKIE_SECRET` | yes      | Signs the session cookies, at least 32 characters (`openssl rand -hex 32`). Changing it signs every player out.                                                                               |
 | `METRICS_TOKEN`         | yes      | Bearer token of `GET /metrics` on the API and the workers, at least 32 characters.                                                                                                            |
 | `GOOGLE_CLIENT_ID`      | no       | Google sign-in on the API. It must be the client id the web image was built with (the repository variable `VITE_GOOGLE_CLIENT_ID` of the release workflow). Empty turns Google sign-in off.   |
+| `COMPOSE_PROFILES`      | no       | `bots` runs the bot players. Empty leaves them out.                                                                                                                                           |
+| `BOTS_LLM_PROVIDER`     | no       | `anthropic` (default) or `openai_compatible`.                                                                                                                                                 |
+| `BOTS_LLM_MODEL`        | no       | Model of the bots. Empty: no model is called.                                                                                                                                                 |
+| `BOTS_LLM_BASE_URL`     | no       | Endpoint of the model. Empty: the provider's own; required for `openai_compatible`.                                                                                                           |
+| `BOTS_LLM_API_KEY`      | no       | Key of the endpoint.                                                                                                                                                                          |
+| `BOTS_CONSOLE_PORT`     | no       | Port of the operator console inside the Compose network. Empty: no console.                                                                                                                   |
+| `BOTS_CONSOLE_TOKEN`    | no       | Password of the console, at least 16 characters. Required with a port.                                                                                                                        |
 | `BELTWORK_API_IMAGE`    | no       | The API image without its tag. Default `ghcr.io/florian-noirbent/beltwork-api`.                                                                                                               |
 | `BELTWORK_WEB_IMAGE`    | no       | The web image without its tag. Default `ghcr.io/florian-noirbent/beltwork-web`.                                                                                                               |
 

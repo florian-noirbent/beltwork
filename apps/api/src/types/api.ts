@@ -40,6 +40,11 @@ export type BuildServerOptions = ApiGameConfig & {
   clock?: Clock
   /** The live update streams. Defaults to `createLiveUpdateStreams` with the environment's limits. */
   liveUpdateStreams?: LiveUpdateStreams
+  /**
+   * Whether the metrics of the process report the shared world (the event backlog and the ledger).
+   * Defaults to `true`. The bots process turns it off, so that only the API reports them.
+   */
+  reportsWorldMetrics?: boolean
 }
 
 export type ResolvedAuthSession = {
