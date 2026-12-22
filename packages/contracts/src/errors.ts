@@ -83,6 +83,7 @@ export const API_ERROR_CODES = [
   'contract_demand_limit',
   'cycler_out_of_reach',
   'idempotency_key_reused',
+  'chat_too_fast',
   'stream_limit_reached',
   'rate_limited',
   'origin_not_allowed',
@@ -170,6 +171,7 @@ export const API_ERROR_STATUS = {
   payload_too_large: 413,
   unsupported_media_type: 415,
   idempotency_key_reused: 422,
+  chat_too_fast: 429,
   stream_limit_reached: 429,
   rate_limited: 429,
   request_header_too_large: 431,
@@ -224,6 +226,13 @@ export const UNAUTHORIZED_ERROR_CODE = 'unauthorized' satisfies ApiErrorCode
  * rate-limit budget in the current time window.
  */
 export const RATE_LIMITED_ERROR_CODE = 'rate_limited' satisfies ApiErrorCode
+
+/**
+ * Error code returned with status 429 by `POST /v1/chat/messages` when the player already posted
+ * `CHAT_POST_MAX` messages within the last `CHAT_POST_WINDOW_SECONDS`. See
+ * `chatPostRefusedErrorSchema`.
+ */
+export const CHAT_TOO_FAST_ERROR_CODE = 'chat_too_fast' satisfies ApiErrorCode
 
 /**
  * Error code returned with status 429 by `GET /v1/stream` when the player already has
