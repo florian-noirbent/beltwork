@@ -735,7 +735,10 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   (default 25000) and `STREAM_HUB_PRICES_INTERVAL_MS` (default 2000), whole positive numbers, set
   the limits and timings of the live update streams (section 4.21). `CHAT_POST_MAX` (default 5),
   `CHAT_POST_WINDOW_SECONDS` (default 30) and `CHAT_MESSAGE_RETENTION_DAYS` (default 30) set the pace
-  limit and the retention of the world chat (section 4.22).
+  limit and the retention of the world chat (section 4.22). `CHAT_MODERATION_ENABLED` (default
+  `true` in production, `false` elsewhere) turns on the check of its messages, which then requires
+  `TYPESAFE_API_KEY`; `TYPESAFE_BASE_URL`, `CHAT_MODERATION_MODEL` and `CHAT_MODERATION_THRESHOLD`
+  (default `0.7`) set it.
 - Production refusals (`NODE_ENV=production`): the default `SESSION_COOKIE_SECRET` (it is public),
   a secret shorter than 32 characters, a missing `METRICS_TOKEN` or one shorter than 32
   characters, and a missing `WEB_APP_URL`. Development and test keep the permissive defaults: the
@@ -1883,6 +1886,7 @@ are constants; `hub_id` is a configured hub and `side` a trade side. The number 
 | `beltwork_ledger_entry_kind_credits`            | gauge     | `kind`, `tag`                        | API             | Credits moved by each ledger entry kind since the first entry, with its tag (`faucet`, `sink`, `transfer`). The money supply equals the faucet series minus the sink series.                                                                                                                                                                                                                            |
 | `beltwork_trade_trips_committed_total`          | counter   | `hub_id`                             | API             | Trade trips committed (`POST /v1/trade/trips`), by hub.                                                                                                                                                                                                                                                                                                                                                 |
 | `beltwork_trade_units_total`                    | counter   | `hub_id`, `side`                     | API             | Units traded by the committed trips, by hub and side (`sale`, `purchase`). With the trips, it is the trade throughput.                                                                                                                                                                                                                                                                                  |
+| `beltwork_chat_checks_total`                    | counter   | `verdict`                            | API             | Chat messages checked by Jev, by verdict: `allowed`, `refused` or `unavailable` (the check failed, so the message was not posted).                                                                                                                                                                                                                                                                      |
 | `beltwork_metrics_collector_failures_total`     | counter   | `collector`                          | API, worker     | Scrapes in which a collector (`process`, `db_pool`, `domain_event_backlog`, `ledger`) failed; its gauges are absent from that scrape rather than stale.                                                                                                                                                                                                                                                 |
 | `process_resident_memory_bytes`                 | gauge     | none                                 | API, worker     | Resident memory of the process.                                                                                                                                                                                                                                                                                                                                                                         |
 | `nodejs_heap_used_bytes`                        | gauge     | none                                 | API, worker     | V8 heap in use.                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -2432,17 +2436,31 @@ the shutdown, no connection recorded at a heartbeat); `routes/contracts.test.ts`
 
 One conversation shared by every player (`docs/route.md`, section 1.16).
 
-| Layer     | Where                                                                                | What                                                                                                                                                                                                                                                                           |
-| --------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Contracts | `packages/contracts/src/chat.ts`                                                     | The two routes, the message, the limits of a text and its normalization (`chatMessageBodySchema`), which the web client shares.                                                                                                                                                |
-| Route     | `routes/chat.routes.ts`                                                              | `GET` and `POST /v1/chat/messages`, for any session.                                                                                                                                                                                                                           |
-| Service   | `services/chat.service.ts`                                                           | `listChatMessages` pages by message id. `postChatMessage` checks the player's pace, stores the message under their current display name and sends the `chat` live update, in one transaction under the `chatPost` advisory lock (`docs/database.md`, section `chat_messages`). |
-| Cleanup   | `services/chat-cleanup.service.ts`, `domain-events/handlers/chat-cleanup.handler.ts` | The bootstrap step that schedules `world.chat_messages.cleanup.v1`, and its handler, which deletes the messages older than `CHAT_MESSAGE_RETENTION_DAYS` every hour.                                                                                                           |
-| Web       | `features/chat`, `components/chat`                                                   | The chat bar and panel of the shell (`docs/web_architecture.md`, section 7.12).                                                                                                                                                                                                |
+| Layer      | Where                                                                                | What                                                                                                                                                                                                                                                                           |
+| ---------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Contracts  | `packages/contracts/src/chat.ts`                                                     | The two routes, the message, the limits of a text and its normalization (`chatMessageBodySchema`), which the web client shares.                                                                                                                                                |
+| Route      | `routes/chat.routes.ts`                                                              | `GET` and `POST /v1/chat/messages`, for any session.                                                                                                                                                                                                                           |
+| Service    | `services/chat.service.ts`                                                           | `listChatMessages` pages by message id. `postChatMessage` checks the player's pace, stores the message under their current display name and sends the `chat` live update, in one transaction under the `chatPost` advisory lock (`docs/database.md`, section `chat_messages`). |
+| Moderation | `application/ports/chat-moderator.ts`, `infra/chat-moderator.ts`                     | `AppServices.chatModerator`, which `postChatMessage` asks about each text: `JevChatModerator`, or `allowAllChatModerator` when the check is off.                                                                                                                               |
+| Cleanup    | `services/chat-cleanup.service.ts`, `domain-events/handlers/chat-cleanup.handler.ts` | The bootstrap step that schedules `world.chat_messages.cleanup.v1`, and its handler, which deletes the messages older than `CHAT_MESSAGE_RETENTION_DAYS` every hour.                                                                                                           |
+| Web        | `features/chat`, `components/chat`                                                   | The chat bar and panel of the shell (`docs/web_architecture.md`, section 7.12).                                                                                                                                                                                                |
+
+**The check of a message.** `JevChatModerator` sends the text, and nothing about its author, to Jev,
+the decision model of TypeSafe, with its SDK. Jev answers three yes or no questions with a
+probability each: is the message abusive, sexual, or advertising or a scam? The message is refused
+when one reaches `CHAT_MODERATION_THRESHOLD`. The check runs before the transaction, so a slow answer
+holds neither the `chatPost` lock nor a connection. A request may take 2.5 seconds and is sent once
+more after a failure. When both fail the verdict is `unavailable`, and the message is not posted:
+an unchecked message never appears. A failure is logged as `chat_check_failed`, without the text.
+
+The check belongs to the server, not to the request. `buildServer` takes a `chatModerator` option,
+so a process that posts the game's own messages through a server of its own can pass
+`allowAllChatModerator`. The API process passes none, and gets the one its environment sets.
 
 **Tests.** `routes/chat.routes.test.ts` the routes on Postgres: paging, the pace limit under
-simultaneous posts, a renamed and a deleted author, the event on another player's stream and the
-cleanup; `packages/contracts/src/chat.test.ts` the normalization and the query.
+simultaneous posts, the verdicts of the check, a renamed and a deleted author, the event on another player's stream and the
+cleanup; `infra/chat-moderator.test.ts` the requests to Jev and its failures, against a local
+stand-in; `packages/contracts/src/chat.test.ts` the normalization and the query.
 
 ## 5. Persistence and Data Ownership
 

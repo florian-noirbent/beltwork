@@ -10,6 +10,7 @@ const productionEnv = parseEnv({
   NODE_ENV: 'production',
   SESSION_COOKIE_SECRET: 'p'.repeat(32),
   METRICS_TOKEN: 'm'.repeat(32),
+  CHAT_MODERATION_ENABLED: 'false',
   WEB_APP_URL: webAppUrl,
 })
 

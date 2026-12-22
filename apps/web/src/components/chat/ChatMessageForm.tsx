@@ -10,10 +10,17 @@ type ChatMessageFormProps = {
 
 /** Says why a message was not sent. */
 function sendErrorMessage(error: unknown): string {
-  const code = apiErrorCodeOf(error)
-  return code === 'chat_too_fast' || code === 'rate_limited'
-    ? 'You are sending messages too fast. Wait a moment and try again.'
-    : 'The message could not be sent. Try again.'
+  switch (apiErrorCodeOf(error)) {
+    case 'chat_too_fast':
+    case 'rate_limited':
+      return 'You are sending messages too fast. Wait a moment and try again.'
+    case 'chat_message_refused':
+      return 'This message was not sent: it does not follow the chat rules (no abuse, sexual content, advertising or scams). Change it and try again.'
+    case 'chat_check_unavailable':
+      return 'Messages cannot be checked right now, so yours was not sent. Try again in a moment.'
+    default:
+      return 'The message could not be sent. Try again.'
+  }
 }
 
 /**

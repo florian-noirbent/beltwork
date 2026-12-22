@@ -150,16 +150,32 @@ describe('WorldChat', () => {
     await waitFor(() => expect(field()).toHaveValue(''))
   })
 
-  it('keeps the draft and says why when the API refuses it', async () => {
-    refusal = () => routeResponse(postMessage, 429, { error: 'chat_too_fast' })
-    await renderChat()
-    fireEvent.click(bar())
+  it.each([
+    {
+      answer: () => routeResponse(postMessage, 429, { error: 'chat_too_fast' }),
+      reason: /too fast/,
+    },
+    {
+      answer: () => routeResponse(postMessage, 409, { error: 'chat_message_refused' }),
+      reason: /does not follow the chat rules/,
+    },
+    {
+      answer: () => routeResponse(postMessage, 503, { error: 'chat_check_unavailable' }),
+      reason: /cannot be checked right now/,
+    },
+  ])(
+    'keeps the draft and says why when the API refuses it: $reason',
+    async ({ answer, reason }) => {
+      refusal = answer
+      await renderChat()
+      fireEvent.click(bar())
 
-    sendDraft('spam')
+      sendDraft('spam')
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/too fast/)
-    expect(field()).toHaveValue('spam')
-  })
+      expect(await screen.findByRole('alert')).toHaveTextContent(reason)
+      expect(field()).toHaveValue('spam')
+    },
+  )
 
   it('shows a message as text, never as markup', async () => {
     stored = [buildChatMessage({ body: '<img src=x onerror=alert(1)>' })]

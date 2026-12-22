@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { isoDateTimeSchema, singleQueryValueSchema } from './common.js'
 import {
   apiErrorSchema,
+  CHAT_CHECK_UNAVAILABLE_ERROR_CODE,
+  CHAT_MESSAGE_REFUSED_ERROR_CODE,
   CHAT_TOO_FAST_ERROR_CODE,
   invalidPayloadErrorSchema,
   RATE_LIMITED_ERROR_CODE,
@@ -136,6 +138,12 @@ export const chatPostRefusedErrorSchema = apiErrorSchema([
   CHAT_TOO_FAST_ERROR_CODE,
 ])
 
+/** `409 chat_message_refused`: the text was checked and does not belong in the chat. */
+export const chatMessageRefusedErrorSchema = apiErrorSchema([CHAT_MESSAGE_REFUSED_ERROR_CODE])
+
+/** `503 chat_check_unavailable`: the text could not be checked, so it was not posted. */
+export const chatCheckUnavailableErrorSchema = apiErrorSchema([CHAT_CHECK_UNAVAILABLE_ERROR_CODE])
+
 export const chatRoutes = {
   listMessages: {
     method: 'GET',
@@ -151,14 +159,16 @@ export const chatRoutes = {
   postMessage: {
     method: 'POST',
     path: '/v1/chat/messages',
-    summary: 'Post a message to the world chat.',
+    summary: 'Post a message to the world chat, once its text is checked.',
     body: chatMessagePostRequestSchema,
     rateLimit: 'write',
     responses: {
       200: chatMessagePostResponseSchema,
       400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
+      409: chatMessageRefusedErrorSchema,
       429: chatPostRefusedErrorSchema,
+      503: chatCheckUnavailableErrorSchema,
     },
   },
 } as const satisfies Record<string, RouteContract>

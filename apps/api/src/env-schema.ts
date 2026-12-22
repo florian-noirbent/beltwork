@@ -102,14 +102,31 @@ function runsWorkerInProcess(values: {
 }
 
 /**
+ * Whether the messages players post to the world chat are checked: `CHAT_MODERATION_ENABLED` when
+ * it is set, otherwise `true` in production only.
+ *
+ * @param values The raw flag (`undefined` when not set) and `NODE_ENV`.
+ * @returns The resolved flag.
+ */
+function moderatesChat(values: {
+  CHAT_MODERATION_ENABLED?: 'true' | 'false'
+  NODE_ENV: 'development' | 'test' | 'production'
+}): boolean {
+  return values.CHAT_MODERATION_ENABLED === undefined
+    ? values.NODE_ENV === 'production'
+    : values.CHAT_MODERATION_ENABLED === 'true'
+}
+
+/**
  * Environment schema for API process configuration, shared by the API, the worker
  * (`src/worker.ts`) and the command-line scripts.
  *
  * Outside production every variable has a default that suits local development: the default
  * session secret, open metrics, and CORS that reflects any origin. In production the process
  * refuses to start with the default (or a short) session secret, without a `METRICS_TOKEN` of at
- * least 32 characters, without `WEB_APP_URL`, the only origin CORS then allows, or with
- * `TEST_CLOCK_ENABLED`.
+ * least 32 characters, without `WEB_APP_URL`, the only origin CORS then allows, with
+ * `TEST_CLOCK_ENABLED`, or without a `TYPESAFE_API_KEY` unless `CHAT_MODERATION_ENABLED` is
+ * `false`.
  */
 const envSchema = z
   .object({
@@ -192,6 +209,30 @@ const envSchema = z
      * `world.chat_messages.cleanup.v1` deletes older ones every hour.
      */
     CHAT_MESSAGE_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
+    /**
+     * Whether Jev, TypeSafe's decision model, checks the text of each message a player posts to the
+     * world chat before it is stored (`JevChatModerator`). Defaults to `true` in production and to
+     * `false` in development and test. When it is on, `TYPESAFE_API_KEY` is required. Resolved
+     * below, once `NODE_ENV` is known.
+     */
+    CHAT_MODERATION_ENABLED: booleanFlagSchema,
+    /** API key of TypeSafe, or of the gateway `TYPESAFE_BASE_URL` names. */
+    TYPESAFE_API_KEY: z.preprocess(emptyAsUnset, z.string().optional()),
+    /** Root of the API that serves Jev, without `/v1/systemone`: TypeSafe or a gateway to it. */
+    TYPESAFE_BASE_URL: z.preprocess(
+      emptyAsUnset,
+      z.url({ protocol: /^https?$/ }).default('https://api.typesafe.ai'),
+    ),
+    /** The Jev model that checks the chat, as the API at `TYPESAFE_BASE_URL` names it. */
+    CHAT_MODERATION_MODEL: z.preprocess(emptyAsUnset, z.string().default('jev-latest')),
+    /**
+     * The probability, from 0 to 1, from which a problem Jev sees in a message refuses it. Lower
+     * refuses more messages, harmless ones included.
+     */
+    CHAT_MODERATION_THRESHOLD: z.preprocess(
+      emptyAsUnset,
+      z.coerce.number().gt(0).max(1).default(0.7),
+    ),
     /** Reverse proxies whose `X-Forwarded-For` is trusted (`trustProxySchema`). Default: none. */
     TRUST_PROXY: trustProxySchema,
     GOOGLE_CLIENT_ID: z.string().default(''),
@@ -261,6 +302,15 @@ const envSchema = z
       })
     }
 
+    if (moderatesChat(values) && values.TYPESAFE_API_KEY === undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['TYPESAFE_API_KEY'],
+        message:
+          'must be set to check the world chat: set it, or CHAT_MODERATION_ENABLED=false to post messages unchecked',
+      })
+    }
+
     if (values.TEST_CLOCK_ENABLED === 'true') {
       if (values.NODE_ENV === 'production') {
         context.addIssue({
@@ -318,14 +368,20 @@ const envSchema = z
       })
     }
   })
-  .transform(({ RUN_WORKER_IN_PROCESS, TEST_CLOCK_ENABLED, ...values }) => ({
-    ...values,
-    RUN_WORKER_IN_PROCESS: runsWorkerInProcess({
-      RUN_WORKER_IN_PROCESS,
-      NODE_ENV: values.NODE_ENV,
+  .transform(
+    ({ RUN_WORKER_IN_PROCESS, TEST_CLOCK_ENABLED, CHAT_MODERATION_ENABLED, ...values }) => ({
+      ...values,
+      CHAT_MODERATION_ENABLED: moderatesChat({
+        CHAT_MODERATION_ENABLED,
+        NODE_ENV: values.NODE_ENV,
+      }),
+      RUN_WORKER_IN_PROCESS: runsWorkerInProcess({
+        RUN_WORKER_IN_PROCESS,
+        NODE_ENV: values.NODE_ENV,
+      }),
+      TEST_CLOCK_ENABLED: TEST_CLOCK_ENABLED === 'true',
     }),
-    TEST_CLOCK_ENABLED: TEST_CLOCK_ENABLED === 'true',
-  }))
+  )
 
 /** Parsed and validated environment configuration. */
 export type Env = z.output<typeof envSchema>

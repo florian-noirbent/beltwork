@@ -568,13 +568,15 @@ validates it at start. It holds the run-time dependencies only, and not `db:rese
 Configuration, read from the shell or a root `.env` file (see `.env.example`), all optional for
 local use:
 
-| Variable                | Used by                         | Default                 | Purpose                                                                                                                                     |
-| ----------------------- | ------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SESSION_COOKIE_SECRET` | API, worker, migrate, bootstrap | public local-only value | Signs session cookies. The stack runs with `NODE_ENV=production`, so this must be at least 32 characters. Set it before exposing the stack. |
-| `WEB_APP_URL`           | API, worker, migrate, bootstrap | `http://localhost:5173` | The only origin CORS allows. Set it to where the web app is opened.                                                                         |
-| `METRICS_TOKEN`         | API, worker, migrate, bootstrap | public local-only value | Bearer token of `GET /metrics` on the API and the workers. At least 32 characters. Set it before exposing the stack.                        |
-| `VITE_API_URL`          | web image build                 | `http://localhost:3000` | Where the browser reaches the API. Compiled into the bundle.                                                                                |
-| `VITE_GOOGLE_CLIENT_ID` | web image build                 | empty                   | Google sign-in client id. Compiled into the bundle.                                                                                         |
+| Variable                  | Used by                         | Default                 | Purpose                                                                                                                                     |
+| ------------------------- | ------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SESSION_COOKIE_SECRET`   | API, worker, migrate, bootstrap | public local-only value | Signs session cookies. The stack runs with `NODE_ENV=production`, so this must be at least 32 characters. Set it before exposing the stack. |
+| `WEB_APP_URL`             | API, worker, migrate, bootstrap | `http://localhost:5173` | The only origin CORS allows. Set it to where the web app is opened.                                                                         |
+| `METRICS_TOKEN`           | API, worker, migrate, bootstrap | public local-only value | Bearer token of `GET /metrics` on the API and the workers. At least 32 characters. Set it before exposing the stack.                        |
+| `CHAT_MODERATION_ENABLED` | API, worker, migrate, bootstrap | `false`                 | Whether Jev checks the messages players post to the world chat. It needs `TYPESAFE_API_KEY`.                                                |
+| `TYPESAFE_API_KEY`        | API, worker, migrate, bootstrap | empty                   | API key of Jev (TypeSafe).                                                                                                                  |
+| `VITE_API_URL`            | web image build                 | `http://localhost:3000` | Where the browser reaches the API. Compiled into the bundle.                                                                                |
+| `VITE_GOOGLE_CLIENT_ID`   | web image build                 | empty                   | Google sign-in client id. Compiled into the bundle.                                                                                         |
 
 `worker`, `migrate` and `bootstrap` sign no cookie and answer no browser: they receive
 `SESSION_COOKIE_SECRET` and `WEB_APP_URL` only because they validate the same environment as the
