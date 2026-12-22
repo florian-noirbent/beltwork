@@ -8,6 +8,15 @@ import type {
   SessionTimer,
   TakeAiCall,
 } from './ports.js'
+import { apiChatClient } from './chat/client.js'
+import { talk } from './chat/talk.js'
+import { drawInteger } from './game/pick.js'
+import { gameRules, type StationLack } from './game/rules.js'
+import { act, look, type PlayContext } from './play/act.js'
+import { Actions } from './play/actions.js'
+import { modelAsker } from './play/askModel.js'
+import { scheduleSession } from './play/schedule.js'
+import { chooseStrategy } from './strategy/choose.js'
 
 /** One play session of one bot. */
 export interface BotSessionInput {
@@ -43,6 +52,97 @@ export interface BotSessionResult {
  *
  * A refused command or a failed model call never ends a session.
  */
-export function runBotSession(input: BotSessionInput): Promise<BotSessionResult> {
-  return Promise.reject(new Error(`not implemented: ${input.profile.id}`))
+export async function runBotSession(input: BotSessionInput): Promise<BotSessionResult> {
+  const { profile, catalog, api, timer, random, recorder, endsAt, saveState } = input
+  const rules = gameRules(catalog)
+  const actions = new Actions(recorder, timer, random, profile.mistake_permille)
+  const ask =
+    input.model === null
+      ? null
+      : modelAsker({ model: input.model, takeAiCall: input.takeAiCall, recorder, timer })
+  const base = {
+    api,
+    rules,
+    profile,
+    fallback: catalog.config.bots.default_strategies[profile.archetype],
+    actions,
+    timer,
+    random,
+    lacks: new Set<StationLack>(),
+  }
+
+  let state = input.state
+  const save = async (change: Partial<BotState>): Promise<void> => {
+    const next = { ...state, ...change }
+    const changed =
+      next.memory !== state.memory ||
+      next.strategy !== state.strategy ||
+      next.lastChatMessageId !== state.lastChatMessageId
+    state = next
+    if (changed) {
+      await saveState(state)
+    }
+  }
+
+  const lookForStrategy: PlayContext = { ...base, strategy: base.fallback }
+  const chosen = await chooseStrategy({
+    context: base,
+    ask,
+    view: ask === null ? null : await look(lookForStrategy),
+    stored: state.strategy,
+    memory: state.memory,
+    endsAt,
+  })
+  if (chosen.source === 'model') {
+    await save({ strategy: chosen.strategy, memory: chosen.memory })
+  }
+  const context: PlayContext = { ...base, strategy: chosen.strategy }
+
+  const chat = apiChatClient(api)
+  let chatAvailable = ask !== null && input.chats
+  const events = scheduleSession({
+    startsAt: timer.now(),
+    endsAt,
+    acts: drawInteger(profile.acts_per_session, random),
+    chats: chatAvailable
+      ? Math.min(
+          drawInteger(profile.chat_calls_per_session, random),
+          catalog.config.bots.ai.max_chat_calls_per_session,
+        )
+      : 0,
+    random,
+  })
+  for (const event of events) {
+    if (event.kind === 'chat' && !chatAvailable) {
+      continue
+    }
+    if (!(await timer.sleepUntil(event.at))) {
+      return { state, end: 'interrupted' }
+    }
+    // A slow model or API can carry the session past its end: what is left is dropped.
+    if (timer.now() > endsAt) {
+      break
+    }
+    if (event.kind === 'act') {
+      await act(context)
+      continue
+    }
+    if (ask === null) {
+      continue
+    }
+    const outcome = await talk({
+      chat,
+      ask,
+      actions,
+      catalog,
+      profile,
+      displayName: input.displayName,
+      memory: state.memory,
+      lastChatMessageId: state.lastChatMessageId,
+      look: () => look(context),
+    })
+    chatAvailable = outcome.available
+    await save({ memory: outcome.memory, lastChatMessageId: outcome.lastChatMessageId })
+  }
+  return { state, end: 'completed' }
 }

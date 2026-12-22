@@ -7,11 +7,13 @@
   "scripts": {
     "dev": "tsx watch --conditions=@beltwork/source src/index.ts",
     "dev:worker": "tsx watch --conditions=@beltwork/source src/worker.ts",
+    "dev:bots": "tsx watch --conditions=@beltwork/source src/bots.ts",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json",
     "lint": "eslint . --max-warnings=0",
     "start": "node dist/index.js",
     "start:worker": "node dist/worker.js",
+    "start:bots": "node dist/bots.js",
     "test": "vitest run src --maxWorkers=1",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --conditions=@beltwork/source src/scripts/migrate.ts",
@@ -23,6 +25,7 @@
   "license": "MIT",
   "type": "module",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.24.0",
     "@beltwork/bots": "0.1.0",
     "@beltwork/contracts": "0.1.0",
     "@beltwork/domain": "0.1.0",

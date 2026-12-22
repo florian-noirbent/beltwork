@@ -3,8 +3,11 @@
     "min_daily_active_players": 50,
     "max_new_bots_per_hour": 6,
     "max_retired_per_hour": 3,
+    "surplus_tolerance": 2,
     "daily_replacement_permille": 30,
     "max_concurrent_sessions": 10,
+    "min_minutes_between_sessions": 90,
+    "default_name_permille": 200,
     "count_in_contract_budgets": true
   },
   "ai": {
@@ -15,12 +18,472 @@
     "memory_max_chars": 3000,
     "log_retention_days": 30
   },
+  "play": {
+    "absence_hours": 11,
+    "surplus_keep_units": 200,
+    "min_trip_value_credits": 5000,
+    "purchase_wallet_permille": 600,
+    "haul_wallet_permille": 800,
+    "haul_min_units": 50,
+    "haul_min_margin_permille": 50,
+    "processing_min_margin_permille": 150,
+    "delivery_min_units": 40,
+    "scans_per_act": 8,
+    "scan_refresh_minutes": 240,
+    "choice_slack_permille": 150,
+    "low_efficiency_permille": 700
+  },
+  "default_strategies": {
+    "miner": {
+      "plan": "Mine what the hubs pay for, sell it raw and add rigs.",
+      "build": [
+        {
+          "building": "trade_dock",
+          "level": 1
+        },
+        {
+          "building": "mining_docks",
+          "level": 2
+        },
+        {
+          "building": "storage",
+          "level": 2
+        },
+        {
+          "building": "scanner_survey",
+          "level": 2
+        },
+        {
+          "building": "trade_dock",
+          "level": 2
+        },
+        {
+          "building": "fusion_reactor",
+          "level": 2
+        },
+        {
+          "building": "mining_docks",
+          "level": 3
+        },
+        {
+          "building": "storage",
+          "level": 3
+        },
+        {
+          "building": "trade_dock",
+          "level": 3
+        },
+        {
+          "building": "scanner_survey",
+          "level": 3
+        },
+        {
+          "building": "mining_docks",
+          "level": 4
+        }
+      ],
+      "produce": [],
+      "sell": [
+        {
+          "resource": "metals",
+          "keep": 100
+        },
+        {
+          "resource": "conductors",
+          "keep": 100
+        },
+        {
+          "resource": "carbon_materials",
+          "keep": 100
+        },
+        {
+          "resource": "water",
+          "keep": 400
+        }
+      ],
+      "buy": [],
+      "mine": [],
+      "deliver": [],
+      "haul": false
+    },
+    "refiner": {
+      "plan": "Keep the refinery busy and sell components instead of ore.",
+      "build": [
+        {
+          "building": "refinery",
+          "level": 1
+        },
+        {
+          "building": "trade_dock",
+          "level": 1
+        },
+        {
+          "building": "life_support",
+          "level": 2
+        },
+        {
+          "building": "refinery",
+          "level": 2
+        },
+        {
+          "building": "radiators",
+          "level": 2
+        },
+        {
+          "building": "storage",
+          "level": 2
+        },
+        {
+          "building": "mining_docks",
+          "level": 2
+        },
+        {
+          "building": "refinery",
+          "level": 3
+        },
+        {
+          "building": "fusion_reactor",
+          "level": 2
+        },
+        {
+          "building": "trade_dock",
+          "level": 2
+        },
+        {
+          "building": "assembler",
+          "level": 1
+        },
+        {
+          "building": "mining_docks",
+          "level": 3
+        }
+      ],
+      "produce": [
+        {
+          "resource": "wire_spools",
+          "units": 500
+        },
+        {
+          "resource": "metal_plates",
+          "units": 500
+        },
+        {
+          "resource": "polymer_parts",
+          "units": 300
+        }
+      ],
+      "sell": [
+        {
+          "resource": "wire_spools",
+          "keep": 40
+        },
+        {
+          "resource": "metal_plates",
+          "keep": 40
+        },
+        {
+          "resource": "polymer_parts",
+          "keep": 40
+        },
+        {
+          "resource": "coolant_cells",
+          "keep": 40
+        }
+      ],
+      "buy": [],
+      "mine": [],
+      "deliver": [],
+      "haul": false
+    },
+    "hauler": {
+      "plan": "Trade the price gaps between the hubs and mine for working capital.",
+      "build": [
+        {
+          "building": "trade_dock",
+          "level": 1
+        },
+        {
+          "building": "storage",
+          "level": 2
+        },
+        {
+          "building": "trade_dock",
+          "level": 2
+        },
+        {
+          "building": "mining_docks",
+          "level": 2
+        },
+        {
+          "building": "trade_dock",
+          "level": 3
+        },
+        {
+          "building": "storage",
+          "level": 3
+        },
+        {
+          "building": "fusion_reactor",
+          "level": 2
+        },
+        {
+          "building": "trade_dock",
+          "level": 4
+        },
+        {
+          "building": "storage",
+          "level": 4
+        },
+        {
+          "building": "scanner_survey",
+          "level": 2
+        }
+      ],
+      "produce": [],
+      "sell": [
+        {
+          "resource": "metals",
+          "keep": 60
+        },
+        {
+          "resource": "conductors",
+          "keep": 60
+        },
+        {
+          "resource": "carbon_materials",
+          "keep": 60
+        },
+        {
+          "resource": "water",
+          "keep": 400
+        }
+      ],
+      "buy": [],
+      "mine": [],
+      "deliver": [],
+      "haul": true
+    },
+    "contractor": {
+      "plan": "Build up to the contract gate, then make rig kits and station parts for the cycler.",
+      "build": [
+        {
+          "building": "refinery",
+          "level": 1
+        },
+        {
+          "building": "trade_dock",
+          "level": 1
+        },
+        {
+          "building": "life_support",
+          "level": 2
+        },
+        {
+          "building": "refinery",
+          "level": 2
+        },
+        {
+          "building": "assembler",
+          "level": 1
+        },
+        {
+          "building": "radiators",
+          "level": 2
+        },
+        {
+          "building": "assembler",
+          "level": 2
+        },
+        {
+          "building": "trade_dock",
+          "level": 2
+        },
+        {
+          "building": "storage",
+          "level": 2
+        },
+        {
+          "building": "fusion_reactor",
+          "level": 2
+        },
+        {
+          "building": "trade_dock",
+          "level": 3
+        },
+        {
+          "building": "trade_dock",
+          "level": 4
+        },
+        {
+          "building": "trade_dock",
+          "level": 5
+        },
+        {
+          "building": "mining_docks",
+          "level": 3
+        }
+      ],
+      "produce": [
+        {
+          "resource": "rig_kits",
+          "units": 40
+        },
+        {
+          "resource": "station_parts",
+          "units": 40
+        }
+      ],
+      "sell": [
+        {
+          "resource": "wire_spools",
+          "keep": 200
+        },
+        {
+          "resource": "polymer_parts",
+          "keep": 200
+        },
+        {
+          "resource": "metals",
+          "keep": 500
+        },
+        {
+          "resource": "conductors",
+          "keep": 300
+        },
+        {
+          "resource": "carbon_materials",
+          "keep": 400
+        },
+        {
+          "resource": "water",
+          "keep": 800
+        }
+      ],
+      "buy": [],
+      "mine": [],
+      "deliver": ["rig_kits", "station_parts"],
+      "haul": false
+    },
+    "builder": {
+      "plan": "Always have something under construction and sell only what the next levels do not need.",
+      "build": [
+        {
+          "building": "refinery",
+          "level": 1
+        },
+        {
+          "building": "trade_dock",
+          "level": 1
+        },
+        {
+          "building": "storage",
+          "level": 2
+        },
+        {
+          "building": "mining_docks",
+          "level": 2
+        },
+        {
+          "building": "life_support",
+          "level": 2
+        },
+        {
+          "building": "refinery",
+          "level": 2
+        },
+        {
+          "building": "radiators",
+          "level": 2
+        },
+        {
+          "building": "fusion_reactor",
+          "level": 2
+        },
+        {
+          "building": "scanner_survey",
+          "level": 2
+        },
+        {
+          "building": "assembler",
+          "level": 1
+        },
+        {
+          "building": "trade_dock",
+          "level": 2
+        },
+        {
+          "building": "life_support",
+          "level": 3
+        },
+        {
+          "building": "refinery",
+          "level": 3
+        },
+        {
+          "building": "assembler",
+          "level": 2
+        },
+        {
+          "building": "storage",
+          "level": 3
+        },
+        {
+          "building": "mining_docks",
+          "level": 3
+        }
+      ],
+      "produce": [
+        {
+          "resource": "rig_kits",
+          "units": 20
+        },
+        {
+          "resource": "station_parts",
+          "units": 20
+        },
+        {
+          "resource": "metal_plates",
+          "units": 200
+        }
+      ],
+      "sell": [
+        {
+          "resource": "metals",
+          "keep": 600
+        },
+        {
+          "resource": "conductors",
+          "keep": 300
+        },
+        {
+          "resource": "carbon_materials",
+          "keep": 300
+        },
+        {
+          "resource": "metal_plates",
+          "keep": 150
+        },
+        {
+          "resource": "wire_spools",
+          "keep": 150
+        },
+        {
+          "resource": "polymer_parts",
+          "keep": 150
+        }
+      ],
+      "buy": [],
+      "mine": [],
+      "deliver": [],
+      "haul": false
+    }
+  },
   "profiles": [
     {
       "id": "casual_miner",
       "weight": 30,
       "archetype": "miner",
-      "persona": "You play to relax after work. You like sending rigs out and selling raw ore, and you upgrade when it is easy.",
+      "persona": "You like a calm game: you send rigs out, sell raw ore and upgrade when it is easy. You write short, relaxed messages.",
       "sessions_per_day": {
         "min": 1,
         "max": 2
@@ -48,7 +511,7 @@
       "id": "workshop_refiner",
       "weight": 22,
       "archetype": "refiner",
-      "persona": "You enjoy production chains. You want a clean refinery line and sell components rather than ore.",
+      "persona": "You enjoy production chains. You want a clean refinery line and sell components rather than ore. You like to compare blueprints and numbers.",
       "sessions_per_day": {
         "min": 1,
         "max": 3
@@ -76,7 +539,7 @@
       "id": "market_hauler",
       "weight": 14,
       "archetype": "hauler",
-      "persona": "You watch prices closely and look for gaps between the hubs. You keep credits liquid.",
+      "persona": "You watch prices closely and look for gaps between the hubs. You keep credits liquid. You write in brief, dry market notes.",
       "sessions_per_day": {
         "min": 2,
         "max": 3
@@ -104,7 +567,7 @@
       "id": "station_builder",
       "weight": 20,
       "archetype": "builder",
-      "persona": "You care about your station more than your wallet. Every session should end with something under construction.",
+      "persona": "You care about your station more than your wallet. Every session should end with something under construction. You are cheerful and ask others what they are building.",
       "sessions_per_day": {
         "min": 1,
         "max": 2
@@ -132,7 +595,7 @@
       "id": "cycler_contractor",
       "weight": 14,
       "archetype": "contractor",
-      "persona": "You play for the weekly delivery contracts and plan the whole week around the Aldrin Cycler.",
+      "persona": "You play for the weekly delivery contracts and plan the whole week around the Aldrin Cycler. You are keen on the contract boards and friendly to rivals.",
       "sessions_per_day": {
         "min": 2,
         "max": 3
