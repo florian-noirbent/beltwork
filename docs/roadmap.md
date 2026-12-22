@@ -5753,24 +5753,19 @@ The MVP is built with a recommended answer for each of these, so none of them bl
 are gathered here so that the owner can answer them in one place. Each names where its detail
 lives.
 
-### 16.1 Records that await acceptance
+### 16.1 Records that awaited acceptance
 
-1. **ADR-0012, net worth leaderboard (`P7-08`), status Proposed.** Accept it, and say whether a
-   net worth board belongs in the MVP at all: MVP criterion 21 names only the contract
-   leaderboards. Two consequences of the record need the owner's view. Net worth counts goods at
-   their base value, so buying below it raises a player's net worth (water at Tranquility Relay was
-   asked about 84 against a base value of 100 when the board was built). And the board counts each
-   station as it was last settled, so a station whose owner is away can show factory output up to
-   about twelve hours late; the alternative, simulating every station at each refresh, is rejected
-   in the record for its cost. On 2026-12-17 the owner approved storing the net worth of each
-   station, written by the settle, in place of the computation on read; the record was revised to
-   that design and stays Proposed.
+All three records are decided.
+
+1. **ADR-0012, net worth leaderboard (`P7-08`).** On 2026-12-17 the owner approved storing the net
+   worth of each station, written by the settle, in place of the computation on read, and on
+   2026-12-22 accepted the revised record, with the net worth board kept in the MVP.
 2. **ADR-0013, market abuse guards (`P7-07`).** Decided on 2026-12-17: the owner removed the caps
    per line and per player (`max_trade_ratio`, `max_player_buy_ratio`, `buy_window_hours`) and
    accepted the amended record. The limits of the market come from the price curve and the
    freighters' cargo, number and travel time.
-3. **ADR-0014, live updates over Server-Sent Events (`P8-10`), status Proposed.** Accept the stream
-   as the transport of D12, with polling kept as its fallback.
+3. **ADR-0014, live updates over Server-Sent Events (`P8-10`).** Accepted by the owner on
+   2026-12-22: the stream is the transport of D12, with polling kept as its fallback.
 
 ### 16.2 Balance
 

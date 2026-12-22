@@ -1,6 +1,6 @@
 # ADR-0014: Live updates over Server-Sent Events
 
-- **Status:** Proposed
+- **Status:** Accepted (by the owner on 2026-12-22)
 - **Date:** 2026-12-16
 - **Roadmap decision:** D12 (roadmap item `P8-10`)
 - **Supersedes:** none

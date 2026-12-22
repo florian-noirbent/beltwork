@@ -1,6 +1,6 @@
 # ADR-0012: Net worth leaderboard
 
-- **Status:** Proposed
+- **Status:** Accepted (by the owner on 2026-12-22)
 - **Date:** 2026-12-16
 - **Revised:** 2026-12-17 (the owner approved a stored net worth per station in place of the
   computation on read: sections 4 to 6, Consequences and Alternatives considered)
@@ -13,7 +13,7 @@
 statements read the ledger accounts, inventory, trip lines and buildings of every station. The
 owner judged that this does not scale, and on 2026-12-17 approved the design below, which stores
 the net worth of every station, written by the settle, and ranks the stored rows through an index.
-The record is still Proposed. The computation on read is kept under "Alternatives considered" with
+The owner accepted the revised record on 2026-12-22. The computation on read is kept under "Alternatives considered" with
 the reason it was dropped. Sections 1 to 3 are unchanged.
 
 ## Context
