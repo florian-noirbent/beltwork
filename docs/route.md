@@ -422,7 +422,7 @@ first refunds: the second answers `404 building_not_found` for a cancelled const
   ],
   "mining_rig_capacity": 1,
   "docks_mining_rate_units_per_min": 65.4,
-  "mining_rig": { "cargo_units": 600, "move_speed_units_per_min": 300 },
+  "mining_rig": { "cargo_units": 250, "move_speed_units_per_min": 300 },
   "active_mining_operations": [
     {
       "id": "operation-uuid",
@@ -484,14 +484,15 @@ Notes:
   is constructing or upgrading it is the level the running job reaches, whose cost was taken at
   the order; otherwise it is the level an upgrade would start. It is `null` when the building is at
   its `max_level` or when its type is no longer in `gameconfig/buildings.json`. It also carries:
-  - `effects`: each station constraint stat that the building gives
-    ([ADR-0007](adr/0007-station-constraints.md)), as `{ kind, current, next }`, at its current
+  - `effects`: each stat that the building gives its station, a station constraint
+    ([ADR-0007](adr/0007-station-constraints.md)) or the cargo of its mining rigs, as `{ kind, current, next }`, at its current
     level (0 while it is under construction) and at the next one, in this order of kinds:
     `power_generation_w` (a generator's generation while supplied with water, in whole watts),
     `heat_dissipation_mhps` (thousandths of a heat unit per second), `storage_capacity_cm3` (whole
-    cubic centimetres) and `factory_level_gate` (the highest factory level that life support
-    allows). Empty for a building that gives none, such as the docks or a factory. Today the
-    reactor, the radiators, storage and life support give one each.
+    cubic centimetres), `factory_level_gate` (the highest factory level that life support
+    allows) and `rig_cargo_units` (the units each mining rig carries home at most). Empty for a
+    building that gives none, such as a factory. Today the reactor, the radiators, storage, life
+    support and the mining docks give one each.
   - `life_support_gate`: `{ allowed_level }` when the building is a factory and the next level is
     above the level that life support allows (check 5 of the upgrade above, which answers
     `409 life_support_level_too_low`), and `null` otherwise. It is a field of the next level, like
@@ -526,9 +527,10 @@ Notes:
   mining docks or while they are under construction. A launch multiplies it by the asteroid's
   `yield_multiplier` of `GET /v1/map` and rounds the product to the millionth: that is the
   operation's `mining_rate_units_per_min`.
-- `mining_rig` is the rig the docks send out, from the docks' `operational_rules.rig` in
-  `gameconfig/buildings.json`: `cargo_units`, the units it carries at most, and
-  `move_speed_units_per_min`, its flight speed in map units per minute. `null` without mining
+- `mining_rig` is the rig the docks send out, from the docks in `gameconfig/buildings.json`:
+  `cargo_units`, the units it carries at most at the docks' level (their `rig_cargo_units` stat, `250`
+  at level 2), and `move_speed_units_per_min`, its flight speed in map units per minute, from
+  `operational_rules.rig`. `null` without mining
   docks or while they are under construction. With the rate above, the position of the station
   and an asteroid of `GET /v1/map`, a client previews a launch with `previewMiningTrip` of
   `@beltwork/domain`, which gives what the launch reserves and how long the trip takes (roadmap

@@ -236,6 +236,9 @@ late player would find the good gone. The target ratio of sinks to faucets is 40
 sinks. The reasons, and the recommendation to the owner about a renewable sink, are in
 `gameconfig/README.md`.
 
+**Note of 2026-12-22.** The owner decided that credits are only for hub trading, so no target ratio is
+needed: `sink_faucet_target` is removed from `gameconfig/contracts.json`. The schema still accepts one.
+
 ## Consequences
 
 - **Value cannot appear or vanish unnoticed.** Every credit a player holds traces back to a tagged

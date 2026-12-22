@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { db, pool } from '../db/client.js'
 import { asteroid, scannedAsteroids, stations } from '../db/schema.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
+import { testRigCargoUnits } from '../test/testGameConfig.js'
 import { buildLaunchSupport, placeBuilding, readTestStationId } from '../test/stationFixtures.js'
 import { createTestClock } from '../test/testClock.js'
 import { clearTestDatabaseWithIssuingHubs } from '../test/contractFixtures.js'
@@ -77,9 +78,10 @@ describe.runIf(runDbTests)('mining rate', () => {
       miningRateAtAsteroid(docksRate!, yieldMultiplier!),
     )
     expect(launched?.mining_rate_units_per_min).toBe(75.21)
-    expect(launched?.quantity_target).toBe(600)
+    expect(launched?.quantity_target).toBe(testRigCargoUnits(2))
 
-    // An upgrade of the docks while the rig flies out changes the docks' rate, not the trip's.
+    // An upgrade of the docks while the rig flies out changes the docks' rate and
+    // cargo, not the trip's.
     await pool.query('update station_buildings set level = 5 where id = $1', [docksId])
     clock.advance(10_000)
     const arrivedResponse = await app.inject({
@@ -89,10 +91,13 @@ describe.runIf(runDbTests)('mining rate', () => {
     })
     const arrived = arrivedResponse.json<StationSnapshotResponse>()
     expect(arrived.docks_mining_rate_units_per_min).toBe(84.694897)
+    expect(arrived.mining_rig?.cargo_units).toBe(testRigCargoUnits(5))
     const [mining] = arrived.active_mining_operations
     expect(mining?.status).toBe('mining')
     expect(mining?.mining_rate_units_per_min).toBe(75.21)
-    // 600 units at 75.21 units per minute: ceil(600 / 75.21 * 60 000) = 478 660 ms.
-    expect(Date.parse(mining.phase_finish_at!) - Date.parse(mining.phase_started_at)).toBe(478_660)
+    expect(mining?.cargo_capacity).toBe(testRigCargoUnits(2))
+    expect(mining?.quantity_target).toBe(testRigCargoUnits(2))
+    // 250 units at 75.21 units per minute: ceil(250 / 75.21 * 60 000) = 199 442 ms.
+    expect(Date.parse(mining.phase_finish_at!) - Date.parse(mining.phase_started_at)).toBe(199_442)
   })
 })

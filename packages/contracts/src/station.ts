@@ -122,19 +122,22 @@ const constructionLevelShape = {
 }
 
 /**
- * A station constraint stat that a building gives (ADR-0007), as a level changes it:
+ * A stat that a building gives its station, as a level changes it: a station constraint (ADR-0007)
+ * or the cargo of the mining rigs:
  *
  * - `power_generation_w`: the generation of a generator while it is supplied with water, in whole
  *   watts. A dry generator gives its baseline whatever its level.
  * - `heat_dissipation_mhps`: the heat it dissipates, in thousandths of a heat unit per second.
  * - `storage_capacity_cm3`: the storage capacity it gives, in whole cubic centimetres.
  * - `factory_level_gate`: the highest factory level it allows (the life support gate).
+ * - `rig_cargo_units`: the units each of its mining rigs carries home at most.
  */
 export const buildingLevelEffectKindSchema = z.enum([
   'power_generation_w',
   'heat_dissipation_mhps',
   'storage_capacity_cm3',
   'factory_level_gate',
+  'rig_cargo_units',
 ])
 
 export type BuildingLevelEffectKind = z.infer<typeof buildingLevelEffectKindSchema>
@@ -350,9 +353,10 @@ export type StationMiningRig = z.infer<typeof stationMiningRigSchema>
  *   their level. A launch at an asteroid multiplies it by the asteroid's `yield_multiplier`
  *   (`GET /v1/map`) and stores the result on the operation (`mining_rate_units_per_min`). `null`
  *   without built docks.
- * - `mining_rig` is the rig the docks send out: the units it carries at most (`cargo_units`) and
- *   its flight speed in map units per minute (`move_speed_units_per_min`), from the docks' rig in
- *   `gameconfig/buildings.json`. With the mining rate it lets a client preview a trip
+ * - `mining_rig` is the rig the docks send out now: the units it carries at most (`cargo_units`),
+ *   which grow with the level of the docks, and its flight speed in map units per minute
+ *   (`move_speed_units_per_min`), from the docks in `gameconfig/buildings.json`. With the mining
+ *   rate it lets a client preview a trip
  *   (`previewMiningTrip` of `@beltwork/domain`, roadmap item `P5-06`). `null` without built docks.
  * - `status` is the station's constraint figures ({@link stationStatusSchema}).
  * - `next_change_at` is the instant at which the station next changes by itself, without a command

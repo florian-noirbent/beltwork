@@ -187,6 +187,9 @@ export const testStationRules: StationRules = {
       ['icy_rare', { water: 0.65, conductors: 0.15, metals: 0.1, carbon_materials: 0.1 }],
     ]),
   },
+  rigCargoScaling: new Map([
+    ['mining_docks', { stat: 'rig_cargo_units', base: 150, per_level_add: 100 }],
+  ]),
 }
 
 /**
@@ -202,8 +205,8 @@ export const fullSpeedStationRules: StationRules = {
 }
 
 /**
- * The rig of the mining docks for tests: a copy of `operational_rules.rig` of `buildings.json` at
- * the date of roadmap item `P5-09`. Since `P5-02` the station rules hold no rig: the launch reads
+ * The rig of the mining docks for tests: the speeds of `operational_rules.rig` of `buildings.json` at
+ * the date of roadmap item `P5-09`, with a fixed cargo of 600 units. Since `P5-02` the station rules hold no rig: the launch reads
  * it, and the operation keeps its mining rate.
  */
 export const testMiningRig: MiningRig = {

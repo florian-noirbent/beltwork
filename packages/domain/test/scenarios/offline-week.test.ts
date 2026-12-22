@@ -16,8 +16,8 @@ import { OFFLINE_BLUEPRINT, playOfflineWeek } from './offline-week.js'
 /**
  * The offline scenario of roadmap item `P4-08` on the repository's config (`gameconfig/`): a
  * station left alone for a week with a continuous job comes back with nothing lost, its reactor
- * on its baseline (decision D17), and one rig launch restores full power within one trip, for a
- * night of eight hours (the water target of the balancing pass, `P7-12`). The
+ * on its baseline (decision D17), and one rig launch restores full power within one trip, for two
+ * hours: many times the trip that brings the next load, since the first rigs are small and fast. The
  * scenario fails when the baseline is zero: the dry station cannot launch the rig that would bring
  * water home (ADR-0007, section 10).
  */
@@ -120,7 +120,7 @@ describe('offline week', () => {
     })
   })
 
-  it('restores full power within one rig trip, for at least eight hours', () => {
+  it('restores full power within one rig trip, for at least two hours', () => {
     const { trip, left } = week
     if (!trip.ok) {
       throw new Error(`the dry station refuses the launch: ${trip.refusal}`)
@@ -134,13 +134,13 @@ describe('offline week', () => {
       lifeSupportDry: false,
       stationPermille: 1000,
     })
-    // The load's water lasts at least eight hours (constraints.test.ts).
+    // 22 water of a 150 unit load at 10.8 an hour.
     const [water] = burnedResources(trip.station, rules)
-    expect(water?.dryAt ?? 0).toBeGreaterThanOrEqual(trip.station.lastSimulatedAt + 8 * HOUR_MS)
+    expect(water?.dryAt ?? 0).toBeGreaterThanOrEqual(trip.station.lastSimulatedAt + 2 * HOUR_MS)
   })
 
-  it('fails with the burn rates of before the constraint pass: the load lasts under twenty minutes', () => {
-    // 0.05 water per second in the reactor and 0.03 in life support: 90 water last 18.75 minutes.
+  it('fails with the burn rates of before the constraint pass: the load lasts under five minutes', () => {
+    // 0.05 water per second in the reactor and 0.03 in life support: 22 water last 4.6 minutes.
     const changed = configCopy()
     for (const [buildingId, rate] of Object.entries({ fusion_reactor: 0.05, life_support: 0.03 })) {
       const building = changed.buildings.buildings.find((candidate) => candidate.id === buildingId)
@@ -156,8 +156,8 @@ describe('offline week', () => {
     }
 
     const [water] = burnedResources(trip.station, scenarioRules(changed).station)
-    expect(water?.dryAt).toBe(trip.station.lastSimulatedAt + 1_125_000)
-    expect(water?.dryAt ?? Infinity).toBeLessThan(trip.station.lastSimulatedAt + 8 * HOUR_MS)
+    expect(water?.dryAt).toBe(trip.station.lastSimulatedAt + 275_000)
+    expect(water?.dryAt ?? Infinity).toBeLessThan(trip.station.lastSimulatedAt + 2 * HOUR_MS)
   })
 
   it('fails with the radiators of before the constraint pass: the trip restores power, not full speed', () => {

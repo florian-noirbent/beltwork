@@ -26,6 +26,7 @@ import {
 } from './mining.service.js'
 import { getMapSnapshot, scanAsteroidForPlayer } from './map.service.js'
 import { getStationSnapshotForPlayer } from './station.service.js'
+import { testRigCargoUnits } from '../test/testGameConfig.js'
 
 /**
  * Acceptance tests of roadmap item `P5-09`: mining is part of the station simulation, so a trip is
@@ -130,7 +131,7 @@ function miningEntries(journal: readonly { eventType: string; occurredAt: Date }
 /** The cargo of a full rig from a common chondrite, as the snapshot lists it. */
 function fullCargo(services: AppServices): StationSnapshotResponse['inventory'] {
   const composition = asteroidCompositionForTemplate(services.catalog, 'common_chondrite') ?? {}
-  return [...allocateResourceBreakdown(services.miningDockRig.cargoUnits, composition)]
+  return [...allocateResourceBreakdown(testRigCargoUnits(), composition)]
     .map(([resource_key, amount]) => ({ resource_key, amount: Number(amount) }))
     .sort((left, right) => left.resource_key.localeCompare(right.resource_key))
 }
@@ -138,7 +139,8 @@ function fullCargo(services: AppServices): StationSnapshotResponse['inventory'] 
 describe.runIf(runDbTests)('mining settled on request', () => {
   it('brings the cargo home on a read with the worker stopped, with journal entries at the phase times', async () => {
     const trip = await launchTrip()
-    const { cargoUnits, miningSpeedUnitsPerMin } = trip.services.miningDockRig
+    const cargoUnits = testRigCargoUnits()
+    const { miningSpeedUnitsPerMin } = trip.services.miningDockRig
     const miningMs = (cargoUnits / miningSpeedUnitsPerMin) * 60_000
     const homeAt = trip.arrivalAt + miningMs + TRAVEL_MS
 
@@ -188,7 +190,7 @@ describe.runIf(runDbTests)('mining settled on request', () => {
 
   it('recalls a rig whose arrival is overdue as a mining rig, with the units it mined', async () => {
     const trip = await launchTrip()
-    const reserved = trip.services.miningDockRig.cargoUnits
+    const reserved = testRigCargoUnits()
     expect(await selectAsteroidUnits(trip.asteroidId)).toEqual({
       remainingUnits: 1_000 - reserved,
       isDepleted: false,
@@ -248,7 +250,8 @@ describe.runIf(runDbTests)('mining settled on request', () => {
       .select({ eventType: domainEvents.eventType, dueAt: domainEvents.dueAt })
       .from(domainEvents)
       .where(eq(domainEvents.stationId, trip.station.stationId))
-    const { cargoUnits, miningSpeedUnitsPerMin } = trip.services.miningDockRig
+    const cargoUnits = testRigCargoUnits()
+    const { miningSpeedUnitsPerMin } = trip.services.miningDockRig
     expect(queued).toEqual([
       {
         eventType: STATION_WAKE_EVENT_TYPE,
@@ -258,8 +261,8 @@ describe.runIf(runDbTests)('mining settled on request', () => {
   })
 
   it('keeps a depleted asteroid on the map while a rig works it, and hides it once the rig is home', async () => {
-    // The launch reserves the asteroid's last 400 units and depletes it at once (ADR-0010).
-    const trip = await launchTrip(400)
+    // The launch reserves the asteroid's last 100 units and depletes it at once (ADR-0010).
+    const trip = await launchTrip(100)
     expect(await selectAsteroidUnits(trip.asteroidId)).toEqual({
       remainingUnits: 0,
       isDepleted: true,
@@ -289,7 +292,7 @@ describe.runIf(runDbTests)('mining settled on request', () => {
   })
 
   it('lets a player scan a depleted asteroid while the map shows it, and no longer afterwards', async () => {
-    const trip = await launchTrip(400)
+    const trip = await launchTrip(100)
     const observer = await seedMiningStation(900, 900)
     // A scan needs a built scanner; both stations lie within its range of the asteroid.
     await insertBuilding(trip.station.stationId, 'scanner_survey', 3)

@@ -3,7 +3,9 @@
 - **Status:** Accepted
 - **Date:** 2026-12-15
 - **Amended:** 2026-12-15 (mining settled on request and the map rule for a depleted asteroid,
-  `P5-09`, Consequences); 2026-12-15 (the mining rate fixed at launch, `P5-02`, section 2)
+  `P5-09`, Consequences); 2026-12-15 (the mining rate fixed at launch, `P5-02`, section 2);
+  2026-12-22 (the rig's cargo comes from the level of the docks at launch and is stored on the
+  operation as before; no rule changes)
 - **Roadmap decision:** D15 (when a mining outcome is fixed), decided by the owner on 2026-12-13 as
   option (a): at launch.
 - **Supersedes:** none

@@ -412,6 +412,11 @@ export const statReferencesExist: ReferenceRule = {
       },
       {
         file: FILE.asteroids,
+        path: ['mining_rules', 'rig_cargo_stat'],
+        stat: config.asteroids.mining_rules.rig_cargo_stat,
+      },
+      {
+        file: FILE.asteroids,
         path: ['scan_rules', 'scan_range_stat'],
         stat: config.asteroids.scan_rules.scan_range_stat,
       },

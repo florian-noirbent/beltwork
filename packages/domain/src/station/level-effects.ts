@@ -1,13 +1,14 @@
 import { buildingFactoryGate } from '../construction/factory-gate.js'
+import { miningRigCargoForLevel } from '../mining/rig-cargo.js'
 import { buildingDissipationMhps } from './heat.js'
 import { buildingGenerationW } from './power.js'
 import type { StationRules } from './rules.js'
 import { buildingCapacityCm3 } from './storage.js'
 
 /**
- * What a level of a building gives the station's constraints (ADR-0007): the stats that
- * `station_constraints` of `buildings.json` names, computed at a level as the station rules count
- * them. The station snapshot shows them on a building's next level, so that a panel can say what an
+ * What a level of a building gives its station: the constraint stats (ADR-0007) that
+ * `station_constraints` of `buildings.json` names and the cargo of the mining rigs, computed at a
+ * level as the station rules and the launch count them. The station snapshot shows them on a building's next level, so that a panel can say what an
  * upgrade changes before the player orders it.
  *
  * - `power_generation_w`: the generation of a generator while it is supplied with water, in whole
@@ -16,12 +17,15 @@ import { buildingCapacityCm3 } from './storage.js'
  * - `storage_capacity_cm3`: the storage capacity that it gives, in whole cm3 (section 8).
  * - `factory_level_gate`: the highest factory level that it allows, the life support gate
  *   (`P4-05`).
+ * - `rig_cargo_units`: the units each mining rig that it sends out carries home at most
+ *   (`miningRigCargoForLevel`), the stat that `asteroids.json` `mining_rules.rig_cargo_stat` names.
  */
 export const BUILDING_LEVEL_EFFECT_KINDS = [
   'power_generation_w',
   'heat_dissipation_mhps',
   'storage_capacity_cm3',
   'factory_level_gate',
+  'rig_cargo_units',
 ] as const
 
 /** A kind from `BUILDING_LEVEL_EFFECT_KINDS`. */
@@ -65,14 +69,22 @@ const EFFECT_RULES: Readonly<
     at: (buildingType, level, rules) =>
       buildingFactoryGate({ buildingType, level }, rules.lifeSupport.gateScaling),
   },
+  rig_cargo_units: {
+    gives: (buildingType, rules) => rules.rigCargoScaling.has(buildingType),
+    at: (buildingType, level, rules) => {
+      const scaling = rules.rigCargoScaling.get(buildingType)
+      return scaling === undefined || level < 1 ? 0 : miningRigCargoForLevel(level, scaling)
+    },
+  },
 }
 
 /**
- * The constraint stats that a building type gives, at a current level and at the next one, in the
+ * The stats that a building type gives, at a current level and at the next one, in the
  * order of {@link BUILDING_LEVEL_EFFECT_KINDS}. A type that gives none of them, such as a factory,
  * has no effect. Each value is the one the station rules count: the generation of
  * `buildingGenerationW` while supplied, the dissipation of `buildingDissipationMhps`, the capacity
- * of `buildingCapacityCm3` and the gate of `buildingFactoryGate`.
+ * of `buildingCapacityCm3`, the gate of `buildingFactoryGate` and the cargo of
+ * `miningRigCargoForLevel`.
  *
  * @example
  * // The fusion reactor, 120 kW at level 1 and 1.28 times more per level.

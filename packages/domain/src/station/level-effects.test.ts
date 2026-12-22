@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { testStationRules as rules } from '../test-support/station-rules.js'
-import { BUILDING_LEVEL_EFFECT_KINDS, buildingLevelEffects } from './level-effects.js'
+import { buildingLevelEffects } from './level-effects.js'
 import type { StationRules } from './rules.js'
 
 describe('buildingLevelEffects', () => {
@@ -14,6 +14,8 @@ describe('buildingLevelEffects', () => {
     ['storage', 1, 2, 'storage_capacity_cm3', 60_000_000, 100_000_000],
     // 1 plus 1 per level.
     ['life_support', 3, 4, 'factory_level_gate', 3, 4],
+    // 150 units plus 100 per level.
+    ['mining_docks', 1, 2, 'rig_cargo_units', 150, 250],
   ] as const)('gives %s from level %i to %i its %s', (type, current, next, kind, from, to) => {
     expect(buildingLevelEffects(type, current, next, rules)).toEqual([
       { kind, current: from, next: to },
@@ -27,11 +29,13 @@ describe('buildingLevelEffects', () => {
     expect(buildingLevelEffects('fusion_reactor', 0, 1, rules)).toEqual([
       { kind: 'power_generation_w', current: 0, next: 120_000 },
     ])
+    expect(buildingLevelEffects('mining_docks', 0, 1, rules)).toEqual([
+      { kind: 'rig_cargo_units', current: 0, next: 150 },
+    ])
   })
 
-  it('gives no effect for a building type without a constraint stat', () => {
+  it('gives no effect for a building type without such a stat', () => {
     expect(buildingLevelEffects('refinery', 1, 2, rules)).toEqual([])
-    expect(buildingLevelEffects('mining_docks', 1, 2, rules)).toEqual([])
     expect(buildingLevelEffects('unknown_type', 1, 2, rules)).toEqual([])
   })
 
@@ -46,8 +50,9 @@ describe('buildingLevelEffects', () => {
         gateScaling: new Map([['habitat', { stat: 'gate', base: 2, per_level_add: 0 }]]),
       },
     }
-    expect(buildingLevelEffects('habitat', 1, 2, habitat).map((effect) => effect.kind)).toEqual(
-      BUILDING_LEVEL_EFFECT_KINDS.slice(2),
-    )
+    expect(buildingLevelEffects('habitat', 1, 2, habitat).map((effect) => effect.kind)).toEqual([
+      'storage_capacity_cm3',
+      'factory_level_gate',
+    ])
   })
 })

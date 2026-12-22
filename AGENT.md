@@ -40,7 +40,8 @@ documents that match the code matter as much as features.
   hub and asteroid, and the week's Aldrin Cycler on its path. A player can scan an asteroid within the range of the station's built scanner, which
   grows with the scanner's level (`409 scanner_required`, `409 out_of_range`, decision D18), send
   mining rigs to an asteroid they have scanned (`409 scan_required`) from the mining docks (the
-  docks level sets how many rigs can be out at once), and recall a rig. The map draws the scan
+  docks level sets how many rigs can be out at once and how much each carries: the first trips are
+  small and fast), and recall a rig. The map draws the scan
   range around the station and rings the asteroids inside it, and the asteroid panel previews the
   haul and the round trip of a rig sent now and says why a scan or a launch is disabled (`P5-06`).
   A rig flies out, mines at a rate scaled by the docks level and the asteroid's yield (`P5-02`),

@@ -270,6 +270,7 @@ export {
   type MiningRateFactors,
 } from './mining/rate.js'
 export { miningRigCapacityForLevel } from './mining/rig-capacity.js'
+export { miningRigCargoForLevel } from './mining/rig-cargo.js'
 export {
   assertMiningOperation,
   isMiningOperationActive,
