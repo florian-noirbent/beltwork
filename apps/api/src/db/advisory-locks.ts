@@ -15,6 +15,12 @@ export const BELTWORK_ADVISORY_LOCK_NAMESPACE = 0x42_57_4b_00 // "BWK\0"
 export const AdvisoryLockKey = {
   /** Serializes `topUpAsteroidBelt`, so two overlapping runs cannot overfill the belt. */
   asteroidBeltTopUp: 1,
+  /**
+   * Serializes the posts to the world chat, so message ids become visible in their order (a reader
+   * of the messages after an id misses none) and two posts of a player cannot both take the last
+   * place of their pace limit.
+   */
+  chatPost: 2,
 } as const
 
 export type AdvisoryLockKey = (typeof AdvisoryLockKey)[keyof typeof AdvisoryLockKey]

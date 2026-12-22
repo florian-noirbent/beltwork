@@ -151,6 +151,17 @@ describe('LiveUpdateStreams', () => {
     expect(a.body.events()).toHaveLength(1)
   })
 
+  it('sends each chat message at once to every stream, without its content', async () => {
+    const a = await openStream('player-a')
+    const b = await openStream('player-b')
+
+    fake.handlers.onUpdate({ kind: 'chat' })
+    fake.handlers.onUpdate({ kind: 'chat' })
+
+    expect(a.body.events()).toEqual(['event: chat\ndata: {}\n\n', 'event: chat\ndata: {}\n\n'])
+    expect(b.body.events()).toEqual(a.body.events())
+  })
+
   it('refuses a stream over the limit of the player, and over the limit of the process', async () => {
     await openStream('player-a')
     const second = await openStream('player-a')

@@ -133,6 +133,7 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
     })
     expect(report.idempotencyKeys).toEqual({ cleanupEvent: 'created' })
     expect(report.guests).toEqual({ cleanupEvent: 'created' })
+    expect(report.chat).toEqual({ cleanupEvent: 'created' })
     expect(report.netWorth).toEqual({ counted: 0 })
     expect(describeWorldBootstrapReport(report)).toEqual([
       `Asteroid belt: generated ${target}, non-depleted ${target}/${target}.`,
@@ -142,6 +143,7 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
       `Contracts: created ${issuerCount} contract accounts, created the current week, scheduled the week opening.`,
       'Idempotency keys: scheduled the cleanup event.',
       'Guests: scheduled the cleanup event.',
+      'Chat: scheduled the cleanup event.',
       'Net worth: counted 0 stations.',
     ])
     const contractState = await snapshotContractState()
@@ -258,6 +260,7 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
     })
     expect(second.idempotencyKeys).toEqual({ cleanupEvent: 'existing' })
     expect(second.guests).toEqual({ cleanupEvent: 'existing' })
+    expect(second.chat).toEqual({ cleanupEvent: 'existing' })
     expect(describeWorldBootstrapReport(second)).toEqual([
       `Asteroid belt: nothing to generate, non-depleted ${target}/${target}.`,
       'Asteroid belt: nothing to schedule, the top-up event exists.',
@@ -266,6 +269,7 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
       'Contracts: no contract account to create, the current week exists, the week opening is scheduled.',
       'Idempotency keys: nothing to schedule, the cleanup event exists.',
       'Guests: nothing to schedule, the cleanup event exists.',
+      'Chat: nothing to schedule, the cleanup event exists.',
       'Net worth: counted 0 stations.',
     ])
     expect(afterTwice).toEqual(afterOnce)
