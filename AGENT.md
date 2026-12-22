@@ -171,6 +171,11 @@ documents that match the code matter as much as features.
   config's values, and the board reads the stored rows through an index on every request, with no
   cache.
 
+- **World chat.** Every page of the shell has a chat bar at the bottom, which opens one conversation
+  shared by all players (`GET` and `POST /v1/chat/messages`). A message is plain text of at most 280
+  characters under the author's display name, a player may post 5 per 30 seconds, and messages are
+  deleted after 30 days. New ones arrive through the live update stream.
+
 The map draws the week's cycler on its path from side to side, moved in the browser with
 `cyclerPosition` of the domain and no request, and the freighters of delivery trips on their way to
 the meeting point and back. `GET /v1/map` creates the current week on its first read, like the
@@ -204,8 +209,8 @@ station, and at the Trade Dock gate the week's contracts with their "Deliver" li
   lint rule forbids `Date.now()`, `new Date()` without arguments and the database clock.
 - The server never pushes state: updates reach the browser when a page loads, after a command,
   and when the web client refreshes at the station's next change (`next_change_at` of the
-  snapshot, `P3-08`). The live update stream (ADR-0014) only tells the browser that the journal or
-  a hub's prices changed, and the browser reads the new state through the usual routes; polling
+  snapshot, `P3-08`). The live update stream (ADR-0014) only tells the browser that the journal,
+  a hub's prices or the world chat changed, and the browser reads the new state through the usual routes; polling
   stays the fallback. There is no WebSocket.
 
 ## Stack

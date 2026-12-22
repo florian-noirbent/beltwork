@@ -106,8 +106,8 @@ others, in the memory of the API process:
   `TRADE_RATE_LIMIT_MAX` requests (default 120) per `TRADE_RATE_LIMIT_WINDOW_MS` (default
   60 000 ms) ([ADR-0013](adr/0013-market-abuse-guards.md), section 5);
 - `write`: every other route that changes state: `logout` above, the station commands (section
-  1.3), the production commands (section 1.3a), the asteroid scan (section 1.4) and the mining
-  commands (section 1.5), `WRITE_RATE_LIMIT_MAX` requests (default 300) per
+  1.3), the production commands (section 1.3a), the asteroid scan (section 1.4), the mining
+  commands (section 1.5) and the posts to the world chat (section 1.16), `WRITE_RATE_LIMIT_MAX` requests (default 300) per
   `WRITE_RATE_LIMIT_WINDOW_MS` (default 60 000 ms);
 - `stream`: the opening of the live update stream (section 1.15), `STREAM_RATE_LIMIT_MAX` openings
   (default 30) per `STREAM_RATE_LIMIT_WINDOW_MS` (default 60 000 ms).
@@ -1511,9 +1511,9 @@ a station shows the change on its next settle, such as the next `GET /v1/station
 
 Contracts: `apiRoutes.stream` (`packages/contracts/src/stream.ts`), [ADR-0014](adr/0014-live-updates-over-server-sent-events.md).
 
-| Method | Path         | Contract | Purpose                                                                     | Input schemas | 200 body                                           | Errors                                                                                      |
-| ------ | ------------ | -------- | --------------------------------------------------------------------------- | ------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `GET`  | `/v1/stream` | `open`   | Open the session's live update stream: journal and hub price changes (SSE). | none          | `streamResponseSchema` (text, `text/event-stream`) | `401 unauthorized`, `429 rate_limited \| stream_limit_reached` (`streamRefusedErrorSchema`) |
+| Method | Path         | Contract | Purpose                                                                           | Input schemas | 200 body                                           | Errors                                                                                      |
+| ------ | ------------ | -------- | --------------------------------------------------------------------------------- | ------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `GET`  | `/v1/stream` | `open`   | Open the session's live update stream: journal, hub price and chat changes (SSE). | none          | `streamResponseSchema` (text, `text/event-stream`) | `401 unauthorized`, `429 rate_limited \| stream_limit_reached` (`streamRefusedErrorSchema`) |
 
 The route answers a Server-Sent Events stream that stays open (roadmap item `P8-10`); its contract
 is the one `stream` route of `apiRoutes`. Before it opens, the origin check refuses an `Origin`
@@ -1535,15 +1535,47 @@ CORS headers of every response. The body is a sequence of messages, each ended b
   commit, or the world bootstrap's new parameters). Every stream receives it. The first change is
   sent at once and the changes within `STREAM_HUB_PRICES_INTERVAL_MS` (default 2000 ms) after an
   event are sent together when that time ends;
+- `event: chat` with `data: {}`: a message was posted to the world chat (section 1.16). Every stream
+  receives it;
 - `: heartbeat`, a comment, every `STREAM_HEARTBEAT_MS` (default 25 000 ms).
 
 The data of each event follows `streamEventSchemas`. Events carry no game state: the client reads
-the journal (section 1.6), the hubs (section 1.9), the trips and the wallet through their routes.
+the journal (section 1.6), the hubs (section 1.9), the trips, the wallet and the chat through their routes.
 An event is sent only for a committed write. At every heartbeat the stream checks its
 cookie again; it ends once the session is gone or another session replaced it. The check records
 no connection of the player: only the opening, like every authenticated request, does. It also ends when
 the API loses its `LISTEN` connection to the database, since changes may then have been missed,
 and when the API shuts down. A client that opens it again should load its data again.
+
+## 1.16 World Chat
+
+Contracts: `apiRoutes.chat` (`packages/contracts/src/chat.ts`). One conversation is shared by every
+player, guests included.
+
+| Method | Path                | Contract       | Purpose                                                                | Input schemas                       | 200 body                        | Errors                                                                                                        |
+| ------ | ------------------- | -------------- | ---------------------------------------------------------------------- | ----------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/v1/chat/messages` | `listMessages` | A page of the chat: the newest messages, or those before or after one. | query `chatMessagesQuerySchema`     | `chatMessagesResponseSchema`    | `400 invalid_payload`, `401 unauthorized`                                                                     |
+| `POST` | `/v1/chat/messages` | `postMessage`  | Post a message.                                                        | body `chatMessagePostRequestSchema` | `chatMessagePostResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `429 rate_limited \| chat_too_fast` (`chatPostRefusedErrorSchema`) |
+
+A message (`chatMessageSchema`) has `id`, `author_name`, `body`, `sent_at` and `is_own`, which marks
+the caller's messages. `author_name` is the display name the author had when they posted; no player
+id is shown. The `id` is an integer that grows with each message, and messages become visible in the
+order of their ids.
+
+- `GET` answers `messages`, oldest first, and `has_more`. Without `before` or `after` it reads the
+  newest page. `before=<id>` reads the page that ends just before a message, and `after=<id>` the
+  page that starts just after one, so a client that keeps the last id it read misses no message.
+  The two exclude each other. `has_more` says whether more messages follow in that direction.
+  `limit` is 1 to 100 (default 50).
+- `POST` takes `{ "body": "..." }` and answers the stored `message`. The text is put on one line
+  (each run of white space and control characters becomes one space), trimmed, and stripped of
+  direction controls; it must then have 1 to 280 characters, one of them visible. A player may post
+  `CHAT_POST_MAX` messages (default 5) within `CHAT_POST_WINDOW_SECONDS` (default 30), from any
+  address; a further one answers `429 chat_too_fast`. It takes no `Idempotency-Key`: a post whose
+  answer was lost may be there twice when it is sent again.
+
+Each post sends a `chat` event to every live update stream (section 1.15). Messages are deleted after
+`CHAT_MESSAGE_RETENTION_DAYS` (default 30).
 
 ## 2. Frontend Route Contract (Implemented)
 
@@ -1615,6 +1647,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `invalid_credentials`                | `401`  | Unknown email, no password set, or wrong password                                                                 |
 | `invalid_google_token`               | `401`  | The Google ID token is rejected                                                                                   |
 | `google_email_not_verified`          | `401`  | The Google account's email is not verified                                                                        |
+| `chat_too_fast`                      | `429`  | The player already posted `CHAT_POST_MAX` chat messages within `CHAT_POST_WINDOW_SECONDS` (section 1.16)          |
 | `origin_not_allowed`                 | `403`  | A state-changing request or a stream opening comes from a browser origin the API does not serve (section 3.2)     |
 | `player_not_found`                   | `404`  | The player of the request no longer exists                                                                        |
 | `station_not_found`                  | `404`  | The player has no station                                                                                         |
