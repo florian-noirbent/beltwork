@@ -25,7 +25,8 @@ export type PlayerConnection = {
 
 /**
  * Records a connection of a player, in one statement of its own that runs outside any transaction
- * of the request and holds no other lock (ADR-0011, section 10):
+ * of the request and holds no other lock (ADR-0011, section 10). The one caller that runs it in a
+ * transaction is the return of a hidden station (`returnHiddenStation`), under the station lock:
  *
  * - `last_seen_at` becomes `greatest(last_seen_at, at)` when it is unset, older than the throttle,
  *   or in an earlier UTC day than `at`. So it never moves back, and it is written at most once per
@@ -40,11 +41,11 @@ export type PlayerConnection = {
  * Guests are recorded like everyone else; the count leaves them out. An unknown player writes
  * nothing.
  *
- * @param db Database client: the statement runs on its own.
+ * @param db Database client, or the transaction that returns the player's hidden station.
  * @param connection The player, the time and the throttle.
  */
 export async function recordPlayerConnection(
-  db: Database,
+  db: Database | Tx,
   connection: PlayerConnection,
 ): Promise<void> {
   const at = connection.at

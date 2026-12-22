@@ -327,6 +327,7 @@ describe('journal event type registry', () => {
       'station.constraint.slowdown.v1',
       'station.constraint.over_capacity.v1',
       'station.constraint.supply.v1',
+      'station.relocated.v1',
     ])
   })
 

@@ -140,6 +140,10 @@ within reach of a first scanner: when none is there, the belt adds one (`station
 corners of the map (`station_spawn_rules.min_border_distance`), so little of its scan range is lost
 outside.
 
+A station whose player has not connected for 30 days leaves the map and frees its place
+(`inactive_stations.hide_after_days`). When the player comes back, the station does too, at the closest
+free place to its old one, and the player is told if it moved. Nothing else is lost.
+
 ---
 
 ## 6. Station

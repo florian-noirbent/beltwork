@@ -13,7 +13,11 @@ export const BELTWORK_ADVISORY_LOCK_NAMESPACE = 0x42_57_4b_00 // "BWK\0"
 
 /** Second integer of each advisory lock. */
 export const AdvisoryLockKey = {
-  /** Serializes `topUpAsteroidBelt`, so two overlapping runs cannot overfill the belt. */
+  /**
+   * Serializes `topUpAsteroidBelt`, so two overlapping runs cannot overfill the belt. The return of
+   * a hidden station (`returnHiddenStation`) takes it too, after its station lock, so that neither
+   * a top-up nor another return takes the position it chooses.
+   */
   asteroidBeltTopUp: 1,
 } as const
 

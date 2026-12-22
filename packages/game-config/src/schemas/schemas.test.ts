@@ -1010,6 +1010,14 @@ describe('mapConfigSchema', () => {
     expect(issuesOf(mapConfigSchema, file)).toHaveLength(4)
   })
 
+  it('requires a whole number of days above zero before a station is hidden', () => {
+    for (const days of [0, 1.5]) {
+      const file = realFile('map')
+      setAt(file, ['inactive_stations', 'hide_after_days'], days)
+      expect(issuesOf(mapConfigSchema, file)).toHaveLength(1)
+    }
+  })
+
   it('requires a hub distance of at least zero', () => {
     const missing = realFile('map')
     deleteAt(missing, ['spawn_constraints', 'min_hub_distance'])

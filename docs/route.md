@@ -656,9 +656,12 @@ coordinates separated by commas, in the order `min_x,min_y,max_x,max_y`, such as
 entries whose position lies inside the box, bounds included. Without it, they hold the whole world.
 `world_bounds` is always the whole world. The route answers `400 invalid_payload` when `bbox` does
 not have four values, when a value is not a 32-bit signed integer (the range of the `x` and `y`
-columns), when a minimum is above its maximum, or when the parameter is given more than once. The
-box filters every station alike: the reader's own station is in `stations` only when it lies
-inside the box. Its position is always in `GET /v1/station`.
+columns), when a minimum is above its maximum, or when the parameter is given more than once.
+`stations` leaves out the stations of players who have not connected for 30 days
+(`inactive_stations.hide_after_days` of `gameconfig/map.json`). The request of a player who comes
+back puts their own station on the map again, at the valid position closest to its old one, before
+the route does its work. The box filters every station alike: the reader's own station is in
+`stations` only when it lies inside the box. Its position is always in `GET /v1/station`.
 
 `asteroids` holds the asteroids that are not depleted, and a depleted one while a mining
 operation that has not completed targets it. A launch that reserves an asteroid's last units
@@ -842,8 +845,8 @@ Query parameters, all optional and each given at most once:
   `station.trade.trip.returned.v1`, `station.contract.delivery.committed.v1`,
   `station.contract.reward.received.v1`, `station.contract.delivery.returned.v1`,
   `station.factory.batch.finished.v1`, `station.factory.blocked.v1`,
-  `station.constraint.slowdown.v1`, `station.constraint.over_capacity.v1` and
-  `station.constraint.supply.v1`. Any other value answers
+  `station.constraint.slowdown.v1`, `station.constraint.over_capacity.v1`,
+  `station.constraint.supply.v1` and `station.relocated.v1`. Any other value answers
   `400 invalid_payload`.
 - `cursor`: the `next_cursor` of a previous page. A cursor that cannot be decoded answers
   `400 invalid_payload` with the detail `{ "code": "custom", "path": ["cursor"], "message": "Invalid journal cursor" }`.
@@ -885,6 +888,10 @@ back within the 30 minutes writes no new warning.
 
 The `info` entries read, for example, `Factories are no longer slowed down. It slowed down 3 times
 since the first warning.`
+
+A station that was hidden for inactivity and could not keep its place when its player came back
+writes one `station.relocated.v1` entry (`warning`), such as `The station moved 120 units during your
+long absence: its old place was no longer available.`
 
 ### "While you were away" Summary
 

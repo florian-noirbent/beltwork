@@ -52,6 +52,9 @@ export interface JournalEventTypeDefinition {
  *   back within it (an `info` entry).
  * - `station.constraint.supply.v1`: a resource that the station burns, such as water, ran out (a
  *   `warning`), and it is back (an `info` entry).
+ * - `station.relocated.v1`: the player came back after their station was hidden for inactivity, and
+ *   it stands at a new position because its place was no longer valid (a `warning`, so that the
+ *   "While you were away" summary shows it).
  *
  * A constraint or a factory block that comes back within the hold writes no new entry, so a
  * condition that comes and goes with the cycles is summarised, not listed cycle by cycle (roadmap
@@ -73,6 +76,7 @@ export const JOURNAL_EVENT_TYPE_REGISTRY = {
   'station.constraint.slowdown.v1': { label: 'Slowdown' },
   'station.constraint.over_capacity.v1': { label: 'Over capacity' },
   'station.constraint.supply.v1': { label: 'Supply' },
+  'station.relocated.v1': { label: 'Relocation' },
 } as const satisfies Readonly<Record<string, JournalEventTypeDefinition>>
 
 /** An event type of the journal registry. */

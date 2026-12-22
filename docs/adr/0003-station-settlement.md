@@ -446,8 +446,8 @@ when the handler fails afterwards; the retry finds the guests that are left.
 
 **Belt top-up.** The world-scoped event `world.asteroid_belt.top_up.v1` (roadmap item `P5-04`)
 claims its own row, holds no station lock and takes none. It then takes the `asteroidBeltTopUp`
-advisory lock, which only the top-up takes, reads the stations and the asteroids without a lock,
-and inserts new asteroid rows. It locks no asteroid row, so it waits for no mining command, and a
+advisory lock, which only the top-up and the return of a hidden station (below) take, reads the
+stations and the asteroids without a lock, and inserts new asteroid rows. It locks no asteroid row, so it waits for no mining command, and a
 mining command never waits for it. A mining launch that takes the last units of an asteroid, and
 the creation of a station, insert a new row of that event in their own transaction. The row is
 new, so the insert waits for nobody, and it takes no place in the order.
@@ -460,8 +460,16 @@ because a read that settles nothing is a connection too. They are written by the
 in a statement of its own, which commits before the request's transaction starts. It holds no other
 lock while it runs and no lock afterwards, so it has no place in the order and cannot be part of a
 cycle. The row lock of that `UPDATE` on `players` is `FOR NO KEY UPDATE`, the mode a plain update
-takes, so it does not wait for an insert that references the player. No transaction that holds a
-station lock writes these rows, and the creation of a week counts them without locking them.
+takes, so it does not wait for an insert that references the player. One transaction that holds a
+station lock writes these rows, the return of a hidden station (below), and the creation of a week
+counts them without locking them.
+
+**Return of a hidden station.** When a player connects again after their station was hidden for
+inactivity (`inactive_stations.hide_after_days` of `gameconfig/map.json`), the authentication step
+runs one transaction that takes the station lock, then the `asteroidBeltTopUp` advisory lock, moves
+the station and writes the connection rows. No holder of the advisory lock takes a station lock
+afterwards, and a statement that writes the connection rows on its own waits for nothing while it
+holds them, so neither can form a cycle with it.
 
 ADR-0008 (`P6-01`) defines the ledger and its accounts within this order, ADR-0009 (`P6-01`) the
 hub market, and ADR-0011 (`P6-01`) the delivery contracts and the cycler.
