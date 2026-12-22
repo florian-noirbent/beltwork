@@ -89,6 +89,7 @@ describe('station api', () => {
             }),
           ],
           next_change_at: '2026-03-12T17:05:00.000Z',
+          tier: { tier: 2, name: 'Settlement' },
         }),
       ),
     )
@@ -195,6 +196,7 @@ describe('station api', () => {
         allowedFactoryLevel: 2,
       },
       nextChangeAt: '2026-03-12T17:05:00.000Z',
+      tier: { tier: 2, name: 'Settlement' },
     })
   })
 
@@ -231,7 +233,7 @@ describe('station api', () => {
 
     await expect(fetchMapSnapshot()).resolves.toEqual({
       worldBounds: { minX: 0, maxX: 10000, minY: 0, maxY: 10000 },
-      stations: [{ id: fixtureId(101), name: 'Calm Prospector 0421', x: 140, y: -25 }],
+      stations: [{ id: fixtureId(101), name: 'Calm Prospector 0421', x: 140, y: -25, tier: 1 }],
       hubs: [
         { id: 'ares_depot', name: 'Ares Freight Depot', operator: 'mars', x: 1500, y: 0 },
         { id: 'tranquility_relay', name: 'Tranquility Relay', operator: 'moon', x: 1600, y: 8200 },

@@ -18,7 +18,7 @@ const stationRenderer: MapEntityRendererRegistry['station'] = {
   type: 'station',
   getLabel: (data) => data.name,
   getCoordinates: (data) => ({ x: data.x, y: data.y }),
-  getIconPath: () => getStationIconPath(),
+  getIconPath: (data) => getStationIconPath(data.tier, data.id),
   getIconSize: () => 44,
   getFallbackColor: () => '#6ee7f9',
   getSelectionStyle: () => ({
@@ -74,7 +74,7 @@ const asteroidRenderer: MapEntityRendererRegistry['asteroid'] = {
   getCoordinates: (data) => ({ x: data.x, y: data.y }),
   getIconPath: (data) =>
     data.isScanned && data.templateId
-      ? getAsteroidIconPath(`ast_${data.templateId}`)
+      ? getAsteroidIconPath(`ast_${data.templateId}`, data.id)
       : getDefaultAsteroidIconPath(),
   getIconSize: () => 36,
   getFallbackColor: () => '#fbbf24',
@@ -105,7 +105,7 @@ const cyclerRenderer: MapEntityRendererRegistry['cycler'] = {
   type: 'cycler',
   getLabel: () => CYCLER_NAME,
   getCoordinates: (data) => ({ x: data.x, y: data.y }),
-  getIconPath: () => getCyclerIconPath(),
+  getIconPath: (data) => getCyclerIconPath(data.id),
   getIconSize: () => 48,
   getFallbackColor: () => CYCLER_COLOR,
   getSelectionStyle: () => ({

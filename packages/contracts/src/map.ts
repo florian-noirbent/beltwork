@@ -71,12 +71,17 @@ export const mapQuerySchema = z.object({
 
 export type MapQuery = z.output<typeof mapQuerySchema>
 
-/** A station on the map. `name` is the owner's display name. */
+/**
+ * A station on the map. `name` is the owner's display name. `tier` is the station's visual tier
+ * (`station_tiers` of `gameconfig/buildings.json`), from the sum of its built building levels,
+ * which picks the image the map draws. It is cosmetic: there is no station level (ADR-0005).
+ */
 export const mapStationSchema = z.strictObject({
   id: entityIdSchema,
   x: coordinateSchema,
   y: coordinateSchema,
   name: z.string(),
+  tier: z.int().positive(),
 })
 
 export type MapStation = z.infer<typeof mapStationSchema>

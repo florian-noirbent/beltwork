@@ -39,6 +39,58 @@
       "output_background": "transparent",
       "master_prompt": "The image is a cartoon game asset illustration in a cheerful stylized mobile-game art style, showing {subject}, seen from the side in a three-quarter view, the ship lying diagonally across the frame and filling about 80 percent of it. It is drawn with bold, clean dark outlines around every shape, simplified chunky forms with slightly exaggerated proportions, and flat cel-shaded colours: each surface has one base colour, one shadow tone and one crisp highlight. There are no photographic textures, no scratches, no fine surface detail and no realistic reflections. The background is a plain flat light grey, with nothing else in it: no planet, no moon, no stars, no ground, no people, no text and no border. The look is friendly, bright and instantly readable as a small game icon.",
       "asset_visual_description": "the Aldrin Cycler, a long interplanetary cargo ship with a slender spine, a rotating habitat ring and open cargo cradles along its length, gold and white hull plating and a bright amber engine glow at the stern"
+    },
+    {
+      "id": "station_t1",
+      "output_path": "apps/web/public/assets/icons/stations/station_t1.png",
+      "size": "1024x1024",
+      "output_background": "transparent",
+      "master_prompt": "The image is a cartoon game asset illustration in a cheerful stylized mobile-game art style, showing {subject}, seen from slightly above in a three-quarter view, centred and filling about 75 percent of the frame. It is drawn with bold, clean dark outlines around every shape, simplified chunky forms with slightly exaggerated proportions, and flat cel-shaded colours: each surface has one base colour, one shadow tone and one crisp highlight. There are no photographic textures, no scratches, no fine surface detail and no realistic reflections. The background is a plain flat light grey, with nothing else in it: no planet, no moon, no stars, no ground, no people, no text and no border. The look is friendly, bright and instantly readable as a small game icon.",
+      "asset_visual_description": "a small orbital mining outpost: one central core module with a single docking arm, a couple of solar panels and cyan navigation lights, floating on its own",
+      "variants": 4
+    },
+    {
+      "id": "station_t2",
+      "output_path": "apps/web/public/assets/icons/stations/station_t2.png",
+      "size": "1024x1024",
+      "output_background": "transparent",
+      "master_prompt": "The image is a cartoon game asset illustration in a cheerful stylized mobile-game art style, showing {subject}, seen from slightly above in a three-quarter view, centred and filling about 75 percent of the frame. It is drawn with bold, clean dark outlines around every shape, simplified chunky forms with slightly exaggerated proportions, and flat cel-shaded colours: each surface has one base colour, one shadow tone and one crisp highlight. There are no photographic textures, no scratches, no fine surface detail and no realistic reflections. The background is a plain flat light grey, with nothing else in it: no planet, no moon, no stars, no ground, no people, no text and no border. The look is friendly, bright and instantly readable as a small game icon.",
+      "asset_visual_description": "a growing orbital mining settlement: a central core module with a ring of habitat modules, a docking arm, solar panel wings and cyan navigation lights, floating on its own",
+      "variants": 4
+    },
+    {
+      "id": "station_t3",
+      "output_path": "apps/web/public/assets/icons/stations/station_t3.png",
+      "size": "1024x1024",
+      "output_background": "transparent",
+      "master_prompt": "The image is a cartoon game asset illustration in a cheerful stylized mobile-game art style, showing {subject}, seen from slightly above in a three-quarter view, centred and filling about 75 percent of the frame. It is drawn with bold, clean dark outlines around every shape, simplified chunky forms with slightly exaggerated proportions, and flat cel-shaded colours: each surface has one base colour, one shadow tone and one crisp highlight. There are no photographic textures, no scratches, no fine surface detail and no realistic reflections. The background is a plain flat light grey, with nothing else in it: no planet, no moon, no stars, no ground, no people, no text and no border. The look is friendly, bright and instantly readable as a small game icon.",
+      "asset_visual_description": "a large orbital mining colony: a big rotating habitat ring around a central core, several docking arms, wide solar panel wings, cargo modules and cyan navigation lights, floating on its own",
+      "variants": 4
+    },
+    {
+      "id": "station_t4",
+      "output_path": "apps/web/public/assets/icons/stations/station_t4.png",
+      "size": "1024x1024",
+      "output_background": "transparent",
+      "master_prompt": "The image is a cartoon game asset illustration in a cheerful stylized mobile-game art style, showing {subject}, seen from slightly above in a three-quarter view, centred and filling about 75 percent of the frame. It is drawn with bold, clean dark outlines around every shape, simplified chunky forms with slightly exaggerated proportions, and flat cel-shaded colours: each surface has one base colour, one shadow tone and one crisp highlight. There are no photographic textures, no scratches, no fine surface detail and no realistic reflections. The background is a plain flat light grey, with nothing else in it: no planet, no moon, no stars, no ground, no people, no text and no border. The look is friendly, bright and instantly readable as a small game icon.",
+      "asset_visual_description": "a grand orbital mining citadel: two stacked habitat rings around a tall central spire, many docking arms with small ships, huge solar panel wings, navy and white plating with gold trim and cyan lights, floating on its own",
+      "variants": 4
+    },
+    {
+      "id": "cycler_mars",
+      "output_path": "apps/web/public/assets/icons/cyclers/cycler_mars.png",
+      "size": "1024x1024",
+      "output_background": "transparent",
+      "master_prompt": "The image is a cartoon game asset illustration in a cheerful stylized mobile-game art style, showing {subject}, seen from the side in a three-quarter view, the ship lying diagonally across the frame and filling about 80 percent of it. It is drawn with bold, clean dark outlines around every shape, simplified chunky forms with slightly exaggerated proportions, and flat cel-shaded colours: each surface has one base colour, one shadow tone and one crisp highlight. There are no photographic textures, no scratches, no fine surface detail and no realistic reflections. The background is a plain flat light grey, with nothing else in it: no planet, no moon, no stars, no ground, no people, no text and no border. The look is friendly, bright and instantly readable as a small game icon.",
+      "asset_visual_description": "the Mars cycler, a long interplanetary cargo ship with a slender spine, a rotating habitat ring and open cargo cradles along its length, rust-red and ochre hull plating with a Mars emblem and a bright orange engine glow at the stern"
+    },
+    {
+      "id": "cycler_moon",
+      "output_path": "apps/web/public/assets/icons/cyclers/cycler_moon.png",
+      "size": "1024x1024",
+      "output_background": "transparent",
+      "master_prompt": "The image is a cartoon game asset illustration in a cheerful stylized mobile-game art style, showing {subject}, seen from the side in a three-quarter view, the ship lying diagonally across the frame and filling about 80 percent of it. It is drawn with bold, clean dark outlines around every shape, simplified chunky forms with slightly exaggerated proportions, and flat cel-shaded colours: each surface has one base colour, one shadow tone and one crisp highlight. There are no photographic textures, no scratches, no fine surface detail and no realistic reflections. The background is a plain flat light grey, with nothing else in it: no planet, no moon, no stars, no ground, no people, no text and no border. The look is friendly, bright and instantly readable as a small game icon.",
+      "asset_visual_description": "the lunar cycler, a long interplanetary cargo ship with a slender spine, a rotating habitat ring and open cargo cradles along its length, pale silver and white hull plating with a crescent emblem and a cool blue engine glow at the stern"
     }
   ]
 }

@@ -4,7 +4,7 @@ import { entityRenderers } from './entityRenderers'
 
 describe('entityRenderers', () => {
   it('returns station label and coordinates', () => {
-    const station = { id: 'station-1', name: 'Commander Base', x: 140, y: -25 }
+    const station = { id: 'station-1', name: 'Commander Base', x: 140, y: -25, tier: 1 }
 
     expect(entityRenderers.station.getLabel(station)).toBe('Commander Base')
     expect(entityRenderers.station.getCoordinates(station)).toEqual({ x: 140, y: -25 })
@@ -56,12 +56,16 @@ describe('entityRenderers', () => {
     const station = entityRenderers.station
     const asteroid = entityRenderers.asteroid
 
-    expect(station.getIconPath({ id: 's-1', name: 'Base', x: 0, y: 0 })).toContain('stations')
-    expect(station.getIconSize({ id: 's-1', name: 'Base', x: 0, y: 0 })).toBeGreaterThan(0)
+    expect(station.getIconPath({ id: 's-1', name: 'Base', x: 0, y: 0, tier: 1 })).toContain(
+      'stations',
+    )
+    expect(station.getIconSize({ id: 's-1', name: 'Base', x: 0, y: 0, tier: 1 })).toBeGreaterThan(0)
     expect(
-      station.getSelectionStyle({ id: 's-1', name: 'Base', x: 0, y: 0 }).radiusScale,
+      station.getSelectionStyle({ id: 's-1', name: 'Base', x: 0, y: 0, tier: 1 }).radiusScale,
     ).toBeGreaterThan(0)
-    expect(station.getHitRadius({ id: 's-1', name: 'Base', x: 0, y: 0 }, 1)).toBeGreaterThan(0)
+    expect(
+      station.getHitRadius({ id: 's-1', name: 'Base', x: 0, y: 0, tier: 1 }, 1),
+    ).toBeGreaterThan(0)
 
     expect(
       asteroid.getIconPath({ id: 'a-1', x: 0, y: 0, isScanned: false, inScanRange: true }),
@@ -95,7 +99,9 @@ describe('entityRenderers', () => {
     expect(hub.getIconPath(moon)).toBe('/img/icons/hubs/hub_moon.webp')
     expect(hub.getFallbackColor(mars)).not.toBe(hub.getFallbackColor(moon))
     // A hub is drawn larger than a station, and its hit radius follows its icon on screen.
-    expect(hub.getIconSize(mars)).toBeGreaterThan(entityRenderers.station.getIconSize(mars))
+    expect(hub.getIconSize(mars)).toBeGreaterThan(
+      entityRenderers.station.getIconSize({ ...mars, tier: 1 }),
+    )
     expect(hub.getHitRadius(mars, 2)).toBe(hub.getIconSize(mars) / 2 / 2)
 
     const result = render(<div>{hub.renderTooltip(mars)}</div>)

@@ -339,6 +339,18 @@ export const stationMiningRigSchema = z.strictObject({
 export type StationMiningRig = z.infer<typeof stationMiningRigSchema>
 
 /**
+ * A station's visual tier (`station_tiers` of `gameconfig/buildings.json`): the highest tier whose
+ * `min_total_levels` the sum of its built building levels reaches, and that tier's name. It picks
+ * the station's image and is cosmetic: there is no station level (ADR-0005).
+ */
+export const stationVisualTierSchema = z.strictObject({
+  tier: z.int().positive(),
+  name: z.string().min(1),
+})
+
+export type StationVisualTier = z.infer<typeof stationVisualTierSchema>
+
+/**
  * The player's station. Returned by `GET /v1/station` and by every command that changes the
  * station (build, upgrade, start and stop production, start and recall mining), so the client
  * replaces its state with it.
@@ -363,6 +375,7 @@ export type StationMiningRig = z.infer<typeof stationMiningRigSchema>
  *   asks for a new one at that instant. `null` when nothing will change without a command, and
  *   when the next change is after the year 9999, which a timestamp cannot name (a dry instant of
  *   a station that holds billions of units of a burned resource, as for `dry_at`).
+ * - `tier` is the station's visual tier ({@link stationVisualTierSchema}).
  */
 export const stationSnapshotResponseSchema = z.strictObject({
   id: entityIdSchema,
@@ -377,6 +390,7 @@ export const stationSnapshotResponseSchema = z.strictObject({
   active_mining_operations: z.array(activeMiningOperationSchema),
   status: stationStatusSchema,
   next_change_at: isoDateTimeSchema.nullable(),
+  tier: stationVisualTierSchema,
 })
 
 export type StationSnapshotResponse = z.infer<typeof stationSnapshotResponseSchema>

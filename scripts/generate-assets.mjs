@@ -233,16 +233,31 @@ async function loadAssetSpecs(configPath, arrayKey, type) {
       throw new Error(`Missing asset_visual_description for ${id}`)
     }
 
-    specs.push({
-      id,
-      type,
-      outputPath: path.resolve(outputPath),
-      size,
-      outputBackground,
-      masterPrompt,
-      description,
-      manifest: configPath,
-    })
+    const variants = entry?.variants ?? 0
+    if (variants !== 0 && (!Number.isInteger(variants) || variants < 1)) {
+      throw new Error(`Invalid variants for ${id}. Expected a positive whole number.`)
+    }
+    // `variants: n` writes `<id>_v1` to `<id>_v<n>` next to `output_path`, with different seeds;
+    // the client picks one per entity. Without it, the one image at `output_path`.
+    const outputs =
+      variants === 0
+        ? [{ id, outputPath }]
+        : Array.from({ length: variants }, (_, index) => ({
+            id: `${id}_v${index + 1}`,
+            outputPath: outputPath.replace(/\.png$/i, `_v${index + 1}.png`),
+          }))
+    for (const output of outputs) {
+      specs.push({
+        id: output.id,
+        type,
+        outputPath: path.resolve(output.outputPath),
+        size,
+        outputBackground,
+        masterPrompt,
+        description,
+        manifest: configPath,
+      })
+    }
   }
 
   return specs

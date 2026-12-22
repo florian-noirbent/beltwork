@@ -81,6 +81,7 @@ function catalogWith(
           factory_gate_stat: 'max_factory_level_gate',
         },
         buildings: dock === null ? [storage] : [storage, dock],
+        station_tiers: [{ tier: 1, name: 'Outpost', min_total_levels: 0 }],
         icon_master_prompt: 'an icon.',
         icon_output_background: 'opaque',
       },

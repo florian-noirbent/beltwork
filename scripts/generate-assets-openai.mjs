@@ -212,13 +212,33 @@ async function loadIconSpecsFromConfig() {
         throw new Error(`Missing icon_visual_description for ${entry.icon} in ${filePath}.`)
       }
 
-      specs.push({
-        id: entry.icon,
-        description: entry.icon_visual_description,
+      const base = {
         folder,
         masterPrompt: familyMasterPrompt,
         outputBackground: familyOutputBackground,
-      })
+      }
+      // An asteroid template with `icon_variants` gets `<icon>_v1` to `<icon>_v<n>`, one prompt
+      // and a different seed each; the map picks one per asteroid. Otherwise the one `<icon>`.
+      const variantCount = entry.icon_variants ?? 0
+      if (variantCount > 0) {
+        for (let variant = 1; variant <= variantCount; variant += 1) {
+          specs.push({
+            ...base,
+            id: `${entry.icon}_v${variant}`,
+            description: entry.icon_visual_description,
+          })
+        }
+      } else {
+        specs.push({ ...base, id: entry.icon, description: entry.icon_visual_description })
+      }
+      // A building's `icon_level_visuals` add `<icon>_lv<from_level>`, its look from that level.
+      for (const visual of entry.icon_level_visuals ?? []) {
+        specs.push({
+          ...base,
+          id: `${entry.icon}_lv${visual.from_level}`,
+          description: visual.icon_visual_description,
+        })
+      }
     }
   }
 

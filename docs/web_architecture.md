@@ -312,9 +312,18 @@ Files:
   asteroid, station, hub and cycler icons, which are not in the catalog. A hub's icon depends on
   its operator (`getHubIconPath(operator)`, `hubs/hub_mars.png` and `hubs/hub_moon.png`, entries of
   `gameconfig/game_assets.json`); while it is missing, the map draws the hub as a disk in its
-  operator's colour, and an `<img>` falls back to the station icon. The Aldrin Cycler has one icon
-  (`getCyclerIconPath()`, `cyclers/aldrin_cycler.png`, roadmap item `P7-11`), drawn as an amber
-  disk while it is missing
+  operator's colour, and an `<img>` falls back to the station icon. The week's cycler is drawn as
+  the ship of a faction that a hash of the week's id picks (`cyclerFaction`, `getCyclerIconPath`,
+  `cyclers/cycler_mars.png` or `cycler_moon.png`), as the Aldrin Cycler (`aldrin_cycler.png`, roadmap
+  item `P7-11`) while that ship is not generated, and as an amber disk while no image loads.
+  Several entities have more than one image, and the helpers pick among the images that exist,
+  from the list `build/optimizedImages.ts` serves as the module `virtual:beltwork-icons` (empty
+  under Vitest): a built building shows the look of the highest stage at or below its level
+  (`getBuildingIconPath`, `<icon>_lv<level>`, the `icon_level_visuals` of `buildings.json`), an
+  asteroid one of its template's variants (`getAsteroidIconPath`, `<icon>_v<n>`), and a station one
+  of the variants of its visual tier (`getStationIconPath(tier, id)`, `station_t<tier>_v<n>`),
+  else of the highest tier below that has some, else `default_station`. A variant is picked from
+  an FNV-1a hash of the entity's id (`hashId`), so an entity keeps its image
 - `mapElements.ts`: `toMapElements(snapshot)`, the selectable elements of a map snapshot that
   stand still, in drawing order (stations, hubs, asteroids); `placeCycler(cycler, nowMs)`, the
   week's cycler at an instant with `cyclerPosition` of `@beltwork/domain` (`null` before its week

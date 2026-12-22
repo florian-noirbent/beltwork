@@ -31,7 +31,7 @@ vi.mock('../features/station/api', () => ({
 function buildBaseState() {
   const mapSnapshot: MapSnapshot = {
     worldBounds: { minX: 0, maxX: 10000, minY: 0, maxY: 10000 },
-    stations: [{ id: 'station-1', name: 'Commander Base', x: 140, y: -25 }],
+    stations: [{ id: 'station-1', name: 'Commander Base', x: 140, y: -25, tier: 1 }],
     // The hub of the market fixtures (`buildHubsResponse`), at the same place.
     hubs: [{ id: 'ares_depot', name: 'Ares Freight Depot', operator: 'mars', x: 1500, y: 0 }],
     asteroids: [
@@ -55,8 +55,8 @@ function buildBaseState() {
   return buildStationContextValue({
     mapSnapshot,
     mapEntities: toMapEntities(mapSnapshot),
-    playerStation: { id: 'station-1', x: 140, y: -25 },
-    playerAnchor: { id: 'station-1', x: 140, y: -25 },
+    playerStation: { id: 'station-1', x: 140, y: -25, tier: { tier: 1, name: 'Outpost' } },
+    playerAnchor: { id: 'station-1', x: 140, y: -25, tier: { tier: 1, name: 'Outpost' } },
   })
 }
 
@@ -273,7 +273,10 @@ describe('MapPage camera', () => {
     clickMapAt(172, 7)
     expect(state.setSelectedElementRef).not.toHaveBeenCalled()
 
-    const withPlayer = { ...state, playerAnchor: { id: 'station-1', x: 140, y: -25 } }
+    const withPlayer = {
+      ...state,
+      playerAnchor: { id: 'station-1', x: 140, y: -25, tier: { tier: 1, name: 'Outpost' } },
+    }
     view.rerender(
       <StationContext.Provider value={withPlayer}>
         <CatalogTestProvider>
@@ -288,7 +291,10 @@ describe('MapPage camera', () => {
     })
 
     // A later player position does not move the camera again.
-    const movedPlayer = { ...withPlayer, playerAnchor: { id: 'station-1', x: 5000, y: 5000 } }
+    const movedPlayer = {
+      ...withPlayer,
+      playerAnchor: { id: 'station-1', x: 5000, y: 5000, tier: { tier: 1, name: 'Outpost' } },
+    }
     view.rerender(
       <StationContext.Provider value={movedPlayer}>
         <CatalogTestProvider>

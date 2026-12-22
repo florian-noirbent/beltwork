@@ -62,6 +62,24 @@
           "per_level_multiplier": 1.1
         }
       ],
+      "icon_level_visuals": [
+        {
+          "from_level": 3,
+          "icon_visual_description": "an upgraded fusion reactor building, a little larger, with a reinforced round reactor chamber, a second coolant ring and a brighter cyan plasma glow in its windows"
+        },
+        {
+          "from_level": 5,
+          "icon_visual_description": "a large fusion reactor complex with a big domed reactor chamber, two side coolant towers with glowing cyan bands and thick power conduits"
+        },
+        {
+          "from_level": 7,
+          "icon_visual_description": "an advanced fusion reactor complex with a tall stacked reactor core, magnetic containment rings around it, three coolant towers and an intense cyan-white plasma glow"
+        },
+        {
+          "from_level": 9,
+          "icon_visual_description": "a massive flagship fusion reactor complex with a towering containment sphere wrapped in glowing magnetic rings, coolant towers on every side, polished white and navy plating with gold trim and a radiant cyan core"
+        }
+      ],
       "icon_visual_description": "a compact fusion reactor building with a round reactor chamber and a soft cyan plasma glow in its windows",
       "enabled": true
     },
@@ -103,6 +121,28 @@
           "stat": "inventory_capacity_m3",
           "base": 60,
           "per_level_add": 40
+        }
+      ],
+      "icon_level_visuals": [
+        {
+          "from_level": 3,
+          "icon_visual_description": "an expanded cargo storage building with a second row of container bays, more stacked crates and a small loading crane"
+        },
+        {
+          "from_level": 5,
+          "icon_visual_description": "a large cargo warehouse with two tall bays of stacked containers, a gantry crane on rails and big sliding doors"
+        },
+        {
+          "from_level": 7,
+          "icon_visual_description": "a big automated storage depot with high container racks, two gantry cranes, conveyor belts between the bays and amber warning lights"
+        },
+        {
+          "from_level": 9,
+          "icon_visual_description": "a huge storage complex with towering container stacks, a rotating crane tower, conveyor bridges and a reinforced armoured roof"
+        },
+        {
+          "from_level": 11,
+          "icon_visual_description": "a colossal flagship storage citadel with layered container towers, several crane arms, glowing conveyor lanes, navy hull plating with gold trim and a beacon on top"
         }
       ],
       "icon_visual_description": "a cargo storage building made of a cluster of container bays with stacked crates and large drawers",
@@ -154,6 +194,24 @@
           "per_level_add": 1
         }
       ],
+      "icon_level_visuals": [
+        {
+          "from_level": 3,
+          "icon_visual_description": "an upgraded life-support module building with bigger air recycler vents, a larger greenhouse dome full of plants and green status lights"
+        },
+        {
+          "from_level": 5,
+          "icon_visual_description": "a large life-support complex with two greenhouse domes of lush plants, water recycling tanks and humming air recyclers"
+        },
+        {
+          "from_level": 7,
+          "icon_visual_description": "an advanced life-support habitat with a big central greenhouse dome with trees, smaller hydroponic domes around it, water towers and soft green lights"
+        },
+        {
+          "from_level": 9,
+          "icon_visual_description": "a massive flagship life-support biodome complex with a huge glass dome holding a small forest, ring of hydroponic pods, waterfalls of recycling pipes, white plating with gold trim"
+        }
+      ],
       "icon_visual_description": "a life-support module building with air recycler vents, green status lights and a small greenhouse dome with plants",
       "enabled": true
     },
@@ -196,6 +254,20 @@
           "base": 1200,
           "per_level_add": 300,
           "semantics": "map_units_from_the_station_within_which_asteroids_can_be_scanned"
+        }
+      ],
+      "icon_level_visuals": [
+        {
+          "from_level": 3,
+          "icon_visual_description": "an upgraded survey scanner building with a bigger sensor dish, a taller antenna array and a rotating radar on its roof"
+        },
+        {
+          "from_level": 5,
+          "icon_visual_description": "a large survey station with two sensor dishes, a tall lattice antenna mast and blinking blue beacons"
+        },
+        {
+          "from_level": 7,
+          "icon_visual_description": "an advanced deep-space survey observatory with a huge central sensor dish, a ring of smaller dishes, a tall antenna spire and glowing blue scan lights"
         }
       ],
       "icon_visual_description": "a survey scanner building with a large sensor dish and an antenna array on its roof",
@@ -249,6 +321,24 @@
           "per_level_multiplier": 1.02
         }
       ],
+      "icon_level_visuals": [
+        {
+          "from_level": 3,
+          "icon_visual_description": "an upgraded refinery building with more pipes, two separator tanks and warm amber process lights"
+        },
+        {
+          "from_level": 5,
+          "icon_visual_description": "a large refinery plant with three tall separator tanks, a distillation tower, tangled pipe runs and glowing amber furnace windows"
+        },
+        {
+          "from_level": 7,
+          "icon_visual_description": "an advanced refinery complex with a tall distillation column, several tanks linked by pipe bridges, a smelting furnace with an orange glow and steam vents"
+        },
+        {
+          "from_level": 9,
+          "icon_visual_description": "a massive flagship refinery complex with towering distillation columns, a glowing smelter core, pipe bridges in every direction, navy plating with gold trim and bright amber lights"
+        }
+      ],
       "icon_visual_description": "a compact refinery building with pipes, a tall separator tank and warm amber process lights",
       "enabled": true
     },
@@ -293,6 +383,24 @@
           "stat": "production_speed_multiplier",
           "base": 1,
           "per_level_multiplier": 1.1
+        }
+      ],
+      "icon_level_visuals": [
+        {
+          "from_level": 3,
+          "icon_visual_description": "an upgraded assembly workshop building with two robotic arms over a longer work bench and more component trays"
+        },
+        {
+          "from_level": 5,
+          "icon_visual_description": "a large assembly factory with three robotic arms along a conveyor line, component racks and a small overhead crane"
+        },
+        {
+          "from_level": 7,
+          "icon_visual_description": "an advanced automated assembly plant with a row of robotic arms over two conveyor lines, a parts tower and glowing blue welding sparks"
+        },
+        {
+          "from_level": 9,
+          "icon_visual_description": "a massive flagship assembly foundry with many robotic arms on gantries, parallel conveyor lines, a tall parts tower, navy plating with gold trim and bright work lights"
         }
       ],
       "icon_visual_description": "an assembly workshop building with a large robotic arm over a work bench and component trays",
@@ -366,6 +474,24 @@
           "per_level_multiplier": 1.09
         }
       ],
+      "icon_level_visuals": [
+        {
+          "from_level": 3,
+          "icon_visual_description": "an upgraded mining dock building with two docking cradles, one holding a small mining shuttle, and fuel lines"
+        },
+        {
+          "from_level": 5,
+          "icon_visual_description": "a large mining dock with three docking cradles holding mining shuttles, a fuel tank and a small control tower"
+        },
+        {
+          "from_level": 7,
+          "icon_visual_description": "an advanced mining port with a ring of docking cradles holding bigger mining shuttles, ore hoppers, a control tower and yellow landing lights"
+        },
+        {
+          "from_level": 9,
+          "icon_visual_description": "a massive flagship mining port with many docking arms holding heavy mining ships, ore conveyors, a tall control tower, navy plating with gold trim and bright landing lights"
+        }
+      ],
       "icon_visual_description": "a mining dock building with docking clamps holding a small mining shuttle in its cradle",
       "enabled": true
     },
@@ -407,6 +533,24 @@
           "stat": "heat_dissipation_hps",
           "base": 7.5,
           "per_level_multiplier": 1.15
+        }
+      ],
+      "icon_level_visuals": [
+        {
+          "from_level": 3,
+          "icon_visual_description": "an upgraded radiator building with longer fold-out radiator fins in cool blue tones and bigger vents"
+        },
+        {
+          "from_level": 5,
+          "icon_visual_description": "a large radiator array with two banks of tall blue radiator fins, coolant pipes and frosty vents"
+        },
+        {
+          "from_level": 7,
+          "icon_visual_description": "an advanced radiator complex with wide wing-like banks of glowing blue radiator panels, a coolant tower and icy mist from its vents"
+        },
+        {
+          "from_level": 9,
+          "icon_visual_description": "a massive flagship heat-sink complex with huge fanned radiator wings glowing cool blue, several coolant towers, navy plating with gold trim and frost on its edges"
         }
       ],
       "icon_visual_description": "a radiator building with large fold-out radiator fins in cool blue tones and vents",
@@ -466,8 +610,48 @@
           "semantics": "fraction_of_sale_proceeds"
         }
       ],
+      "icon_level_visuals": [
+        {
+          "from_level": 3,
+          "icon_visual_description": "an upgraded trade dock building with a bigger freight docking ring holding a cargo freighter, more stacked orange and navy containers and a taller beacon tower"
+        },
+        {
+          "from_level": 5,
+          "icon_visual_description": "a large trade port with two docking rings holding cargo freighters, container stacks, a loading crane and a control tower with a beacon"
+        },
+        {
+          "from_level": 7,
+          "icon_visual_description": "an advanced trade port with three docking rings and freighters, tall container stacks, cranes and a glass-topped control tower with an amber beacon"
+        },
+        {
+          "from_level": 9,
+          "icon_visual_description": "a massive flagship trade terminal with many docking rings full of freighters, towering container stacks, gantry cranes, navy hull panels with gold trim and a bright beacon spire"
+        }
+      ],
       "icon_visual_description": "a trade dock building with a freight docking ring holding a boxy cargo freighter in its clamps, stacked orange and navy cargo containers and a small control tower with a beacon, with navy-blue hull panels and amber-yellow trim",
       "enabled": true
+    }
+  ],
+  "station_tiers": [
+    {
+      "tier": 1,
+      "name": "Outpost",
+      "min_total_levels": 0
+    },
+    {
+      "tier": 2,
+      "name": "Settlement",
+      "min_total_levels": 12
+    },
+    {
+      "tier": 3,
+      "name": "Colony",
+      "min_total_levels": 30
+    },
+    {
+      "tier": 4,
+      "name": "Citadel",
+      "min_total_levels": 55
     }
   ],
   "icon_master_prompt": "The image is a cartoon game asset illustration in a cheerful stylized mobile-game art style, showing {subject}, in an isometric view from above, standing on a square metal base platform, the whole building centred and filling about 80 percent of the frame. It is drawn with bold, clean dark outlines around every shape, simplified chunky forms with slightly exaggerated proportions, and flat cel-shaded colours: each surface has one base colour, one shadow tone and one crisp highlight. There are no photographic textures, no scratches, no fine surface detail and no realistic reflections. The background is a plain flat light grey, with nothing else in it: no scenery, no people, no text and no border. The look is friendly, bright and instantly readable as a small game icon.",

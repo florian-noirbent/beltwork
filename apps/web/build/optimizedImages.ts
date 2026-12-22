@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Plugin } from 'vite'
 
@@ -126,7 +126,47 @@ export async function writeOptimizedImages(
   return { written, skipped }
 }
 
-/** The Vite plugin: writes the copies once, before the dev server or the build starts. */
+/** Id of the virtual module that lists the icons that exist (`virtual:beltwork-icons`). */
+export const ICON_MANIFEST_MODULE = 'virtual:beltwork-icons'
+const RESOLVED_ICON_MANIFEST_MODULE = `\0${ICON_MANIFEST_MODULE}`
+
+/**
+ * Lists the icons whose source is a real PNG, so the client only asks for images that exist: a
+ * building look, an asteroid variant or a station tier that is not generated yet falls back to
+ * an image that is (`features/station/iconPaths.ts`).
+ *
+ * @param publicDirectory The web app's `public` folder.
+ * @returns Paths under `public/assets/icons` without extension, such as `asteroids/ast_icy_rare_v2`,
+ *   sorted.
+ */
+export async function listAvailableIcons(publicDirectory: string): Promise<string[]> {
+  const iconRoot = path.join(publicDirectory, SOURCE_ROOT, 'icons')
+  let relatives: string[]
+  try {
+    relatives = await listPngs(iconRoot)
+  } catch {
+    return []
+  }
+  const available: string[] = []
+  for (const relative of relatives) {
+    const handle = await open(path.join(iconRoot, relative), 'r')
+    try {
+      const { buffer, bytesRead } = await handle.read(Buffer.alloc(4), 0, 4, 0)
+      if (bytesRead === 4 && buffer.equals(PNG_SIGNATURE)) {
+        available.push(relative.replace(/\.png$/i, ''))
+      }
+    } finally {
+      await handle.close()
+    }
+  }
+  return available.sort()
+}
+
+/**
+ * The Vite plugin: writes the copies once, before the dev server or the build starts, and serves
+ * the list of icons that exist as the module `virtual:beltwork-icons`. Under Vitest the list is
+ * empty, so tests see the base icons whatever art the checkout holds.
+ */
 export function optimizedImagesPlugin(): Plugin {
   let publicDirectory = ''
   let outputDirectory = ''
@@ -135,6 +175,17 @@ export function optimizedImagesPlugin(): Plugin {
     configResolved(config) {
       publicDirectory = config.publicDir
       outputDirectory = path.resolve(config.root, config.build.outDir)
+    },
+    resolveId(id) {
+      return id === ICON_MANIFEST_MODULE ? RESOLVED_ICON_MANIFEST_MODULE : undefined
+    },
+    async load(id) {
+      if (id !== RESOLVED_ICON_MANIFEST_MODULE) {
+        return undefined
+      }
+      const icons =
+        process.env.VITEST || !publicDirectory ? [] : await listAvailableIcons(publicDirectory)
+      return `export const availableIcons = ${JSON.stringify(icons)}\n`
     },
     async closeBundle() {
       if (process.env.VITEST || !publicDirectory || !outputDirectory) {

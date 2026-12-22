@@ -8,9 +8,9 @@ import type {
   MapSnapshotResponse,
   MapStation,
 } from '@beltwork/contracts'
-import { isInScanArea, stationScanArea, type ScanArea } from '@beltwork/domain'
+import { isInScanArea, stationScanArea, stationTier, type ScanArea } from '@beltwork/domain'
 import type { GameCatalog } from '@beltwork/game-config'
-import { and, between, eq, gte, inArray } from 'drizzle-orm'
+import { and, between, eq, gte, inArray, sql } from 'drizzle-orm'
 import type { PgColumn } from 'drizzle-orm/pg-core'
 import { contractWeekRulesFromCatalog } from '../application/contract/contract-rules.js'
 import { currentContractWeek } from '../application/contract/current-contract-week.js'
@@ -76,20 +76,27 @@ function inArea(position: { x: PgColumn; y: PgColumn }, area: MapBoundingBox | n
 }
 
 /**
- * Reads the stations in the scope's area, each named after its owner, in one query that joins
- * `players`.
+ * Reads the stations in the scope's area, each named after its owner and with its visual tier, in
+ * one query that joins `players` and sums the built levels of the station's buildings in a
+ * subquery (a building under construction is at level 0 and adds nothing).
  */
-export const readMapStations: MapReader<MapStation[]> = async ({ db }, { area }) => {
-  return db
+export const readMapStations: MapReader<MapStation[]> = async ({ db, catalog }, { area }) => {
+  const rows = await db
     .select({
       id: stations.id,
       x: stations.x,
       y: stations.y,
       name: players.displayName,
+      totalLevels: sql<number>`(select coalesce(sum(${stationBuildings.level}), 0)::int from ${stationBuildings} where ${stationBuildings.stationId} = ${stations.id})`,
     })
     .from(stations)
     .innerJoin(players, eq(players.id, stations.playerId))
     .where(inArea(stations, area))
+  const tiers = catalog.config.buildings.station_tiers
+  return rows.map(({ totalLevels, ...station }) => ({
+    ...station,
+    tier: stationTier([{ level: Number(totalLevels) }], tiers),
+  }))
 }
 
 /**

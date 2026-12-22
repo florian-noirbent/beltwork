@@ -29,6 +29,7 @@ describe('createCatalog', () => {
     expect(catalog.buildings.get('scanner_survey')).toEqual({
       id: 'scanner_survey',
       name: 'Survey Array',
+      icon: 'bld_scanner_survey',
       iconPath: '/img/icons/buildings/bld_scanner_survey.webp',
       description: 'Scans asteroids.',
       maxLevel: 10,

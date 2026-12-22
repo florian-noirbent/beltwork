@@ -1,5 +1,10 @@
 import type { CatalogResponse } from '@beltwork/contracts'
-import { getIconPath, iconFallbackPaths, type IconFamily } from '../station/iconPaths'
+import {
+  getBuildingIconPath,
+  getIconPath,
+  iconFallbackPaths,
+  type IconFamily,
+} from '../station/iconPaths'
 
 /**
  * The game catalog as the web app reads it: the resources, building types and blueprints of
@@ -23,6 +28,8 @@ export type CatalogResourceEntry = {
 export type CatalogBuildingEntry = {
   id: string
   name: string
+  /** The icon id, such as `bld_refinery`, from which `getBuildingIconPath` picks a level's look. */
+  icon: string
   iconPath: string
   description: string
   maxLevel: number
@@ -127,6 +134,7 @@ export function createCatalog(response: CatalogResponse): Catalog {
       response.buildings.map((building) => ({
         id: building.id,
         name: building.name,
+        icon: building.icon,
         iconPath: getIconPath('building', building.icon),
         description: building.description,
         maxLevel: building.max_level,
@@ -151,4 +159,18 @@ export function createCatalog(response: CatalogResponse): Catalog {
     maxBatchCycles: response.max_batch_cycles,
     defaultPriceTolerancePermille: response.default_price_tolerance_permille,
   }
+}
+
+/**
+ * @param catalog The web catalog.
+ * @param buildingId A building type id, such as `refinery`.
+ * @param level The building's built level, 0 while it is under construction.
+ * @returns The icon of the building at that level (`getBuildingIconPath`), or the fallback
+ *   building icon for a type the catalog does not list.
+ */
+export function buildingLevelIconPath(catalog: Catalog, buildingId: string, level: number): string {
+  const entry = catalog.buildings.get(buildingId)
+  return entry === undefined
+    ? catalog.buildings.iconPath(buildingId)
+    : getBuildingIconPath(entry.icon, level)
 }

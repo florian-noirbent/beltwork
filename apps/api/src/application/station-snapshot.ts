@@ -16,6 +16,7 @@ import {
   stationBuildingLevels,
   stationBuildingStatus,
   stationStatus,
+  stationTier,
   unmetPrerequisites,
   type BuildingConstruction,
   type BuildingLevels,
@@ -77,6 +78,27 @@ export type StationSnapshotContext = {
    * the life support gate and the slowdown reason of the factory jobs.
    */
   stationRules: StationRules
+  /**
+   * The visual tiers of a station (`station_tiers` of `buildings.json`), by ascending
+   * `min_total_levels`, for the snapshot's `tier`.
+   */
+  stationTiers: readonly { tier: number; name: string; min_total_levels: number }[]
+}
+
+/**
+ * @param state The station.
+ * @param tiers The visual tiers of the config.
+ * @returns The station's visual tier from the sum of its built levels, with its name.
+ */
+function toVisualTier(
+  state: StationState,
+  tiers: StationSnapshotContext['stationTiers'],
+): StationSnapshotResponse['tier'] {
+  const tier = stationTier(state.buildings, tiers)
+  return {
+    tier,
+    name: tiers.find((entry) => entry.tier === tier)?.name ?? `Tier ${String(tier)}`,
+  }
 }
 
 /**
@@ -350,5 +372,6 @@ export function toStationSnapshot(
       .map((building) => toBuildableBuilding(building, levels)),
     status: toStationStatus(status),
     next_change_at: toContractInstant(context.nextChangeAt),
+    tier: toVisualTier(state, context.stationTiers),
   }
 }

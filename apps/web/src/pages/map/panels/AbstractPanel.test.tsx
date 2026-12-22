@@ -23,7 +23,7 @@ describe('AbstractPanel', () => {
             {...baseProps}
             selectedElement={{
               type: 'station',
-              data: { id: 'station-1', name: 'Commander Base', x: 140, y: -25 },
+              data: { id: 'station-1', name: 'Commander Base', x: 140, y: -25, tier: 1 },
             }}
           />
         </CatalogTestProvider>

@@ -52,7 +52,7 @@ export function StationLayout({ children }: StationLayoutProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const navigate = useNavigate()
   const { disconnect, lastUpdatedAt, profile, refreshLastUpdatedAt } = useAuthSession()
-  const { isShellRefreshPending, refreshShellData, stationStatus } = useStation()
+  const { isShellRefreshPending, playerStation, refreshShellData, stationStatus } = useStation()
   const { notifications, dismissNotification } = useJournalNotifications()
   const showsContracts = useContractsUnlocked()
   const closeSidebar = () => setIsSidebarOpen(false)
@@ -121,14 +121,25 @@ export function StationLayout({ children }: StationLayoutProps) {
           className="mt-5 grid grid-cols-[auto_1fr] items-center gap-3 rounded-2xl border border-slate-300/10 bg-slate-900/50 p-3"
         >
           <img
-            src={getStationIconPath()}
+            src={getStationIconPath(playerStation?.tier.tier ?? 1, playerStation?.id ?? '')}
             alt=""
             className="size-12 rounded-xl bg-slate-950/80 object-contain p-1 ring-1 ring-sky-300/20"
           />
           <div className="min-w-0">
-            <h1 className="m-0 text-[11px] font-medium tracking-[0.2em] text-sky-200/80 uppercase">
-              Station
-            </h1>
+            <div className="flex items-baseline gap-2">
+              <h1 className="m-0 text-[11px] font-medium tracking-[0.2em] text-sky-200/80 uppercase">
+                Station
+              </h1>
+              {playerStation ? (
+                <p
+                  className="m-0 text-[10px] tracking-wide text-amber-200/90 uppercase"
+                  title="Your station grows a tier as its buildings gain levels"
+                >
+                  <span className="sr-only">Tier: </span>
+                  {playerStation.tier.name}
+                </p>
+              ) : null}
+            </div>
             <p
               className="m-0 truncate font-display text-[15px] text-slate-50"
               title={profile.displayName}

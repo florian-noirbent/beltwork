@@ -177,6 +177,7 @@ const stationSnapshot: StationSnapshotResponse = {
     allowed_factory_level: 3,
   },
   next_change_at: '2026-12-13T10:05:00.000Z',
+  tier: { tier: 1, name: 'Outpost' },
 }
 
 describe('startProductionRequestSchema', () => {
@@ -611,7 +612,7 @@ describe('response schemas', () => {
   it('tells scanned and unscanned asteroids apart', () => {
     const map: MapSnapshotResponse = {
       world_bounds: { min_x: 0, max_x: 10_000, min_y: 0, max_y: 10_000 },
-      stations: [{ id: stationSnapshot.id, x: 1, y: 2, name: 'Pilot' }],
+      stations: [{ id: stationSnapshot.id, x: 1, y: 2, name: 'Pilot', tier: 1 }],
       hubs: [{ id: 'ares_depot', name: 'Ares Freight Depot', operator: 'mars', x: 8400, y: 1800 }],
       asteroids: [
         { id: stationSnapshot.id, x: 3, y: 4, is_scanned: false, in_scan_range: true },
