@@ -21,10 +21,11 @@ export const stationSectionWrapperClassName = `${stationCardClassName} grid min-
  * content slot leaves below the credits and the station status bar, so the shell stays visible
  * on every page. It is not `fixed`: a fixed section with a z-index painted over the shell's credits
  * and status bar. `isolate` keeps the z-indexes of the page's overlays, tooltip and side panel
- * inside the section, so they never compete with the shell's drawer and banners.
+ * inside the section, so they never compete with the shell's drawer and banners. On a short window (a
+ * phone in landscape) it keeps a usable height, and the window scrolls instead.
  */
 export const canvasPageClassName =
-  'relative isolate min-h-0 flex-1 overflow-hidden rounded-md border border-slate-300/20 bg-slate-950'
+  'relative isolate min-h-64 flex-1 overflow-hidden rounded-md border border-slate-300/20 bg-slate-950'
 
 /**
  * The element inside a canvas page that `useCanvasCamera` measures and that holds the canvas and

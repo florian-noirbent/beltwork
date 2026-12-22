@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import { useStation } from '../../features/station/useStation'
@@ -28,6 +28,7 @@ import {
   type StationImageSize,
 } from './slotLayout'
 import { useCanvasCamera, type CameraOffset, type CanvasSize } from '../render/useCanvasCamera'
+import { useCanvasWheel } from '../render/useCanvasWheel'
 import { canvasOverlayClassName, canvasPageClassName, canvasViewportClassName } from '../styles'
 
 const DRAG_THRESHOLD_MOUSE_PX = 4
@@ -310,12 +311,11 @@ export function StationHomePage() {
     setActionError(null)
   }
 
-  function handleWheel(event: WheelEvent<HTMLCanvasElement>) {
+  function handleWheel(event: WheelEvent) {
     if (!canvasSize) {
       return
     }
 
-    event.preventDefault()
     const pointer = toWorldCoordinates(event.clientX, event.clientY)
     const nextScale = Math.min(
       maximumScale,
@@ -336,6 +336,8 @@ export function StationHomePage() {
       },
     })
   }
+
+  useCanvasWheel(canvasRef, canvasSize !== null, handleWheel)
 
   /**
    * Shows why a build, an upgrade or a cancel failed. A refusal carries only its code, so the
@@ -481,7 +483,6 @@ export function StationHomePage() {
               setIsDragging(false)
               didDragRef.current = false
             }}
-            onWheel={handleWheel}
           />
         ) : (
           <div className="h-full w-full" />

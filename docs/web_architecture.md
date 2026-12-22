@@ -550,7 +550,8 @@ Files:
   of the map's hub panel that the market page reads (roadmap item `P7-09`).
 - `sellShortcut.ts`: the "Sell" shortcut of the storage panel (roadmap item `P7-05`).
   `marketSellPath` builds `/market?sell=<resourceId>` (`MARKET_SELL_PARAM`), `hubForSale` picks the
-  hub with the highest bid among those that buy the resource now (the first on a tie), and
+  hub with the shortest trip among those that buy the resource now for at least 90 percent of the
+  best bid (then the highest bid, then the first), and
   `saleShortcutTripBuilderState` is the first state of the trip builder with one sale line, built
   with the builder's own reducer. The line's quantity is `saleShortcutQuantity`: the least of what
   the station holds, the `cargo_units` of one leg and what the hub buys before its stock is full.
@@ -1213,7 +1214,10 @@ inside it and never compete with the shell's drawer, backdrop and banners. The e
 its size never depends on the canvas drawn in it. The end-to-end golden path checks in a real
 browser that both bars end above the canvas on the station and the map
 (`e2e/support/shell.ts`); the app tests run without layout and check the order and the classes.
-The other pages keep their own height, and the window scrolls when they are taller than it.
+The section is at least 16rem tall (`min-h-64`), so on a short window, such as a phone in
+landscape, the window scrolls instead of leaving a sliver of canvas. The other pages keep their
+own height, and the window scrolls when they are taller than it. The page background is a layer
+fixed to the window (`App.tsx`), so it stays behind a page of any height.
 
 ## 11. Renderer + Panel Pattern
 
@@ -1290,8 +1294,9 @@ when it refuses the level (`lifeSupportGateLevel`).
   a progress bar and a countdown that advances four times a second (`useNowMs`), then
   `Finishing...` until the reload at the finish time applies it. Until the finish it also shows a
   `Cancel construction` or `Cancel upgrade` button, disabled while a station action is pending,
-  with a line that says the full cost comes back (`onCancelConstruction` of the panel context,
-  section 9.4). It hides the button once the finish is past, since the API then answers a cancel
+  with a line that says the full cost comes back. The button asks for a confirmation in its place,
+  since the time already spent is lost: `Keep upgrade`, which takes the focus, or `Yes, cancel`,
+  which cancels the job (`onCancelConstruction` of the panel context, section 9.4). It hides both once the finish is past, since the API then answers a cancel
   with `409 construction_not_running`; with a browser clock behind the server's, a click just
   before the finish can still get that refusal. At the maximum level
   (`nextLevel` is `null`) it says so. Otherwise it shows the next level with what it changes
@@ -1366,8 +1371,9 @@ the API refuses production until the building is built. Its parts:
 - `FactorySpeedNotice`: the one area that says why the factory is not at full speed. It lists the
   blocked reason of the job (`missing_inputs` with the inputs of one cycle the station lacks, or
   `storage_full`) and then the `slowdownReason` of the job (`low_power`, `too_hot`,
-  `no_water`), the station's reason, which the API sends for a running or blocked job. It renders
-  nothing when there is no reason.
+  `no_water`), the station's reason, which the API sends for a running or blocked job. While a
+  cycle runs, its title names the next cycle and a line says that the running one keeps the speed
+  it started at (ADR-0007, section 7). It renders nothing when there is no reason.
 - `ProductionOrderForm`: the blueprint picker (locked blueprints are listed, disabled, with the
   level they need), the recipe of the selected blueprint with the units the station holds
   (`RecipeLines`), the mode (continuous or batch) and the start button. The batch count is a whole
@@ -1406,6 +1412,8 @@ Map and station canvases both implement:
 
 - Resize-aware canvas dimensions and camera transforms (`scale`, `offset`) through
   `pages/render/useCanvasCamera.ts`
+- Wheel zoom through `pages/render/useCanvasWheel.ts`, which adds a listener that is not passive:
+  React's own is, so an `onWheel` prop could not keep the window from scrolling
 - Pointer world-coordinate conversion
 - Drag-threshold protection to avoid accidental click-select during pan
 - Overlay panel opening on selected entity

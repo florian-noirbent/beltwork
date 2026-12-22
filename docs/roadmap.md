@@ -5796,21 +5796,14 @@ lives.
 
 1. **The slowdown of a running factory cycle.** The factory panel and the snapshot describe the
    station's efficiency now, which is the speed of the next cycle (`slowdown_reason`, ADR-0007,
-   section 7). A cycle that started at full speed keeps its duration, so the panel can say "not at
-   full speed" while the running cycle is at full speed. Showing the speed of the running cycle
+   section 7). A cycle that started at full speed keeps its duration, so while a cycle runs the
+   panel says that the reason counts from the next one. Showing the speed of the running cycle
    means storing its factor or reason with the cycle.
-2. **Smaller points raised in reviews.** Cancelling a construction or an upgrade asks for no
-   confirmation (the refund is full). The "Sell" shortcut of the storage panel picks the hub with
-   the highest bid and ignores the distance. The shell reloads the wallet at every reload of the
+2. **Smaller points raised in reviews.** The shell reloads the wallet at every reload of the
    station snapshot, one small request per factory cycle; carrying the balances in the snapshot
    would remove it. The contract leaderboard pages with an offset cursor, which can shift by a row
    while the contract is open. The delivery quote does not check the freighters, the cargo or the
-   inventory; the commit does (`docs/route.md`, "Delivery Quote"). On a short window (a phone in
-   landscape) the station and map canvases get only the height left under the credits and the
-   status bar, about 130 pixels; a minimum height would make the window scroll instead. The wheel
-   handler of the canvases calls `preventDefault()` on React's passive listener, which does
-   nothing and logs a console error, harmless while those pages cannot scroll. `main` is
-   `h-screen`, so a page taller than the window shows the page background below the first screen.
+   inventory; the commit does (`docs/route.md`, "Delivery Quote").
 
 ### 16.4 Engineering follow-ups
 
