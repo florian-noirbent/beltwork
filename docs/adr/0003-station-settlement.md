@@ -249,6 +249,13 @@ after the condition last cleared, writes the `info` entry that summarises it, so
 it, and `nextChangeAt` reports it too. The term of the conditions is quiet, so a condition that
 changes without writing an entry wakes no one.
 
+Amended on 2026-12-22: a station hidden for inactivity has no wake. The first wake whose `due_at`
+finds the station hidden (`inactive_stations.hide_after_days` of `gameconfig/map.json`) deletes its row
+and settles nothing, so the worker spends nothing on stations whose players left. The rule above
+allows it: the wake is not needed for correctness, and the settle after the player's return reaches
+the same state and writes the same journal entries. The return schedules the row again, due at once
+(section 5). Until then the leaderboard shows the station as its last settle stored it.
+
 A new feature does not add an event type. It adds a rule to `simulateStation` and a term to
 `nextChangeAt`.
 
@@ -467,7 +474,7 @@ counts them without locking them.
 **Return of a hidden station.** When a player connects again after their station was hidden for
 inactivity (`inactive_stations.hide_after_days` of `gameconfig/map.json`), the authentication step
 runs one transaction that takes the station lock, then the `asteroidBeltTopUp` advisory lock, moves
-the station and writes the connection rows. No holder of the advisory lock takes a station lock
+the station, schedules its wake row and writes the connection rows. No holder of the advisory lock takes a station lock
 afterwards, and a statement that writes the connection rows on its own waits for nothing while it
 holds them, so neither can form a cycle with it.
 

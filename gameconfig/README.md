@@ -500,10 +500,11 @@ state in the database.
   is hidden for inactivity and comes back (below).
 - `inactive_stations.hide_after_days`: the days without a connection of its player after which a
   station is hidden, a whole number above 0. A hidden station is not on the map, new stations and
-  asteroids may take its place, and it is not covered by the station scan guarantee. When the player
+  asteroids may take its place, it is not covered by the station scan guarantee, and the
+  worker stops settling it: the absence is simulated in one go on return. When the player
   connects again, it stands at the valid position closest to its old one, under the rules of a new
   station. With 30, a station is hidden after a month, as the owner asked on 2026-12-22. Used by:
-  the map, station and asteroid placement, and the authentication step.
+  the map, station and asteroid placement, the station wake event and the authentication step.
 - `asteroid_spawn_rules` (roadmap item `P5-04`): the belt replenishment. A top-up brings the
   asteroids that are not depleted up to `target_non_depleted_asteroids`, placing new ones with
   full deposits at the spawn distances above. The world bootstrap runs one, and during play the

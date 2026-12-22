@@ -2207,14 +2207,17 @@ stream (section 4.21), which only reads the session, write nothing.
 `inactive_stations.hide_after_days` (30 days). Nothing is stored for it: `isActiveStation`
 (`infra/station-activity.ts`) compares `players.last_seen_at`, or `stations.spawned_at` for a player
 who never connected, with the instant of the read. The map leaves a hidden station out, and the
-placement of stations and asteroids ignores it; its simulation, its journal and its place on the
-leaderboard go on. When the player comes back, `resolveAuth` calls `returnHiddenStation`
+placement of stations and asteroids ignores it. Its first wake event after that deletes itself without a
+settle (`station-wake.handler.ts`), so the worker does nothing more for the station, whose stored
+state and net worth stay as they were at its last settle; only the net worth recount of the world
+bootstrap, at a deployment, still reads its rows. Nothing is lost: the first settle after the return
+simulates the whole absence at once, with the same result as if the wakes had gone on. When the player comes back, `resolveAuth` calls `returnHiddenStation`
 (`services/station-placement.ts`) before it records the connection. In one transaction, under the
 station lock and then the `asteroidBeltTopUp` advisory lock, it checks again that the station is
 hidden, moves it to the valid position closest to its old one (`findNearestPointWithFallback` of
 `@beltwork/domain`, with the rules of a new station, so a valid old position is kept), writes a
 `station.relocated.v1` journal entry when it moved, asks for a belt top-up while the station scan
-guarantee is on, and records the connection, which makes the station active. The request then goes
+guarantee is on, schedules the wake event again, due at once, and records the connection, which makes the station active. The request then goes
 on with the station in place.
 
 **Creation.** `ensureContractWeekInTransaction(tx, store, rules, week)` reads the week without a

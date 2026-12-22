@@ -805,6 +805,8 @@ Key constraints:
 
 Current runtime behavior:
 
+- A station hidden for inactivity has no wake row after its first wake while hidden; its player's
+  return inserts one, due at once.
 - Each station has at most one wake row (`station.wake.v1`), due at its wake instant
   (`nextWakeAt`, ADR-0003, section 3): the first instant at which the station changes without a
   command in a way that someone outside it may see, such as the finish of an upgrade, the end of a

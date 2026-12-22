@@ -6,8 +6,9 @@ import type {
 } from '@beltwork/contracts'
 import { distanceUnits } from '@beltwork/domain'
 import type { FastifyInstance } from 'fastify'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
+import { STATION_WAKE_EVENT_TYPE } from '../application/ports/station-wake-schedule.js'
 import { db } from '../db/client.js'
 import { asteroid, domainEvents, playerJournalEntries, players, stations } from '../db/schema.js'
 import { recordPlayerConnection } from '../infra/player-connections.js'
@@ -16,12 +17,15 @@ import {
   ASTEROID_BELT_TOP_UP_EVENT_TYPE,
   topUpAsteroidBelt,
 } from '../services/asteroid-belt.service.js'
+import { processDueDomainEventsOnce } from '../services/domain-events.service.js'
+import { createSessionForPlayer } from '../services/session.service.js'
 import { returnHiddenStation } from '../services/station-placement.js'
 import { clearTestDatabaseWithIssuingHubs } from '../test/contractFixtures.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { createTestClock } from '../test/testClock.js'
 import { testCatalogWithStationScanGuarantee, testGameCatalog } from '../test/testGameConfig.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
+import { encodeSignedSessionCookieValue } from '../utils/cookies.js'
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
@@ -247,5 +251,49 @@ describe.runIf(runDbTests)('inactive stations', () => {
       dueAt: HIDDEN_AT,
     })
     expect(await topUpAsteroidBelt({ db, catalog }, HIDDEN_AT)).toMatchObject({ guaranteed: 1 })
+  })
+
+  it('stop their wake event while hidden, and catch up on the absence on return', async () => {
+    const { app, services, clock } = await startServer()
+    const gone = await seedPlayer('Gone', HOME)
+    const active = await seedPlayer('Active', { x: 5_000, y: 7_000 }, HIDDEN_AT)
+    await db.transaction(async (tx) => {
+      await services.stationWakeSchedule.schedule(tx, gone.stationId, HIDDEN_AT.getTime())
+      await services.stationWakeSchedule.schedule(tx, active.stationId, HIDDEN_AT.getTime())
+    })
+    const wakesOf = (station: Player) =>
+      db
+        .select({ dueAt: domainEvents.dueAt })
+        .from(domainEvents)
+        .where(
+          and(
+            eq(domainEvents.stationId, station.stationId),
+            eq(domainEvents.eventType, STATION_WAKE_EVENT_TYPE),
+          ),
+        )
+    const simulatedTo = async (station: Player) => {
+      const [row] = await db
+        .select({ at: stations.lastSimulatedAt })
+        .from(stations)
+        .where(eq(stations.id, station.stationId))
+      return row?.at
+    }
+
+    clock.set(HIDDEN_AT)
+    await processDueDomainEventsOnce(services)
+    expect(await simulatedTo(gone)).toEqual(START)
+    expect(await wakesOf(gone)).toEqual([])
+    expect(await simulatedTo(active)).toEqual(HIDDEN_AT)
+
+    // The player comes back a month later and only opens the map, which settles nothing.
+    const back = new Date(HIDDEN_AT.getTime() + rules.hideStationAfterMs)
+    clock.set(back)
+    const token = await createSessionForPlayer(services, gone.playerId)
+    const cookie = `${services.env.SESSION_COOKIE_NAME}=${encodeSignedSessionCookieValue(token, services.env.SESSION_COOKIE_SECRET)}`
+    expect(await namesOnMap(app, cookie)).toContain('Gone')
+    expect(await wakesOf(gone)).toEqual([{ dueAt: back }])
+
+    await processDueDomainEventsOnce(services)
+    expect(await simulatedTo(gone)).toEqual(back)
   })
 })

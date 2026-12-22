@@ -64,7 +64,7 @@ export async function readStationPlacementRules(
 /** What `returnHiddenStation` needs. */
 export type ReturnStationServices = Pick<
   AppServices,
-  'db' | 'catalog' | 'logger' | 'stationTransactions' | 'stationJournal'
+  'db' | 'catalog' | 'logger' | 'stationTransactions' | 'stationJournal' | 'stationWakeSchedule'
 >
 
 /**
@@ -73,6 +73,7 @@ export type ReturnStationServices = Pick<
  * goes to the valid position closest to its old one, which is the old one itself when that is still
  * valid. A station that moves gets a journal entry, and while the station scan guarantee of
  * `map.json` is on, the return asks for a belt top-up, since a hidden station is not covered by it.
+ * The station's wake event, which stopped while it was hidden, is scheduled again, due at once.
  *
  * The player's connection is recorded in the same transaction (`recordPlayerConnection`), which is
  * what makes the station active: the move and the return commit together, or neither does and the
@@ -131,6 +132,9 @@ export async function returnHiddenStation(
         at,
       })
     }
+    // The wake event stopped while the station was hidden. Due now, it settles the absence even when
+    // the player's requests do not.
+    await services.stationWakeSchedule.schedule(tx, station.id, at.getTime())
     await recordPlayerConnection(tx, connection)
     return { stationId: station.id, from, to, usedFallback }
   })
