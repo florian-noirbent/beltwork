@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  BUILDING_BASE_SCALE,
+  buildingIconScale,
   cyclerFaction,
+  getBuildingIcon,
   getAsteroidIconPath,
   getBuildingIconPath,
   getCyclerIconPath,
@@ -109,5 +112,23 @@ describe('getCyclerIconPath', () => {
       `/img/icons/cyclers/cycler_${faction}.webp`,
     )
     expect(getCyclerIconPath(weekId, none)).toBe('/img/icons/cyclers/aldrin_cycler.webp')
+  })
+})
+
+describe('buildingIconScale', () => {
+  it('draws the base look small and the look of the last levels at nearly full size', () => {
+    expect(buildingIconScale(1, 10)).toBe(BUILDING_BASE_SCALE)
+    expect(buildingIconScale(5, 10)).toBeGreaterThan(buildingIconScale(3, 10))
+    expect(buildingIconScale(9, 10)).toBeGreaterThan(0.95)
+    expect(buildingIconScale(10, 10)).toBe(1)
+    expect(buildingIconScale(1, 1)).toBe(1)
+  })
+})
+
+describe('getBuildingIcon', () => {
+  it('tells the level the drawn look starts at', () => {
+    const available = new Set(['buildings/bld_refinery_lv5'])
+    expect(getBuildingIcon('bld_refinery', 6, available).fromLevel).toBe(5)
+    expect(getBuildingIcon('bld_refinery', 4, available).fromLevel).toBe(1)
   })
 })

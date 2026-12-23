@@ -46,7 +46,7 @@
       "size": "1024x1024",
       "output_background": "transparent",
       "master_prompt": "The image is a cartoon game asset illustration in a cheerful stylized mobile-game art style, showing {subject}, seen from slightly above in a three-quarter view, centred and filling about 75 percent of the frame. It is drawn with bold, clean dark outlines around every shape, simplified chunky forms with slightly exaggerated proportions, and flat cel-shaded colours: each surface has one base colour, one shadow tone and one crisp highlight. There are no photographic textures, no scratches, no fine surface detail and no realistic reflections. The background is a plain flat light grey, with nothing else in it: no planet, no moon, no stars, no ground, no people, no text and no border. The look is friendly, bright and instantly readable as a small game icon.",
-      "asset_visual_description": "a small orbital mining outpost: one central core module with a single docking arm, a couple of solar panels and cyan navigation lights, floating on its own",
+      "asset_visual_description": "a small orbital mining outpost station, a compact round habitat module with lit cyan windows and a short docking ring, one stubby docking arm holding a tiny mining shuttle, a few cargo pods clamped to its hull and a small antenna, chunky and lived-in like a tiny space station, floating on its own",
       "variants": 4
     },
     {

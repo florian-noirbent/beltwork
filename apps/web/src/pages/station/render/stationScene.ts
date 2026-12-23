@@ -151,6 +151,38 @@ function resolveOverlayRect(
   }
 }
 
+function scaleRectAround(
+  rect: { x: number; y: number; width: number; height: number },
+  pivotX: number,
+  pivotY: number,
+  factor: number,
+) {
+  return {
+    x: pivotX + (rect.x - pivotX) * factor,
+    y: pivotY + (rect.y - pivotY) * factor,
+    width: rect.width * factor,
+    height: rect.height * factor,
+  }
+}
+
+/** Draws the empty platform of a slot, under a building that does not cover it. */
+function drawEmptyPad(
+  context: CanvasRenderingContext2D,
+  slotX: number,
+  slotY: number,
+  slotWidth: number,
+  slotHeight: number,
+  imageCache: Map<string, HTMLImageElement>,
+  onImageReady: () => void,
+) {
+  const padImage = loadImage(EMPTY_PLATFORM_PATH, imageCache, onImageReady)
+  if (!padImage || !padImage.complete || padImage.naturalWidth <= 0) {
+    return
+  }
+  const rect = resolveOverlayRect(slotX, slotY, slotWidth, slotHeight, padImage)
+  context.drawImage(padImage, rect.x, rect.y, rect.width, rect.height)
+}
+
 function scaleRectFromBottomCenter(
   rect: { x: number; y: number; width: number; height: number },
   anchorX: number,
@@ -191,7 +223,8 @@ function drawSlotOverlay(
       : loadImage(EMPTY_PLATFORM_PATH, imageCache, onImageReady)
   const baseOverlayRect = resolveOverlayRect(slotX, slotY, slotWidth, slotHeight, slotImage)
   const isLifted = entity.kind === 'building_slot' && hoveredSlotIndex === slot.slotIndex
-  const overlayRect =
+  const iconScale = entity.kind === 'building_slot' ? (entity.presentation.iconScale ?? 1) : 1
+  const fullSizeRect =
     entity.kind === 'building_slot'
       ? scaleRectFromBottomCenter(
           baseOverlayRect,
@@ -201,6 +234,13 @@ function drawSlotOverlay(
           1.8,
         )
       : baseOverlayRect
+  // A full-size building's own deck lies over the middle of the pad, so an early, smaller look
+  // shrinks about that point and stands in the middle of an empty pad.
+  const overlayRect =
+    iconScale === 1 ? fullSizeRect : scaleRectAround(fullSizeRect, slotX, slotY, iconScale)
+  if (entity.kind === 'building_slot' && iconScale < 1) {
+    drawEmptyPad(context, slotX, slotY, slotWidth, slotHeight, imageCache, onImageReady)
+  }
   const overlayRadius = Math.max(
     10,
     Math.min(28, Math.min(overlayRect.width, overlayRect.height) * 0.14),

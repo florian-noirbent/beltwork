@@ -121,13 +121,49 @@ export function getBuildingIconPath(
   level: number,
   available: AvailableIcons = servedIcons,
 ): string {
+  return getBuildingIcon(buildingIconId, level, available).iconPath
+}
+
+/**
+ * @param buildingIconId The icon id of a building type, such as `bld_refinery`.
+ * @param level The building's built level.
+ * @param available The icons that exist.
+ * @returns The path of the look `getBuildingIconPath` picks, and the level that look starts at:
+ *   1 for the base icon.
+ */
+export function getBuildingIcon(
+  buildingIconId: string,
+  level: number,
+  available: AvailableIcons = servedIcons,
+): { iconPath: string; fromLevel: number } {
   for (let stage = Math.floor(level); stage >= 2; stage -= 1) {
     const stageIconId = `${buildingIconId}_lv${String(stage)}`
     if (exists('building', stageIconId, available)) {
-      return getIconPath('building', stageIconId)
+      return { iconPath: getIconPath('building', stageIconId), fromLevel: stage }
     }
   }
-  return getIconPath('building', buildingIconId)
+  return { iconPath: getIconPath('building', buildingIconId), fromLevel: 1 }
+}
+
+/** The size of the base look of a building on its pad, as a fraction of the size of its last look. */
+export const BUILDING_BASE_SCALE = 0.62
+
+/**
+ * How large to draw a building's look on its pad. Every look fills its image, so a later, bigger
+ * look would otherwise shrink everything in it: the scale grows with the level the look starts
+ * at, from {@link BUILDING_BASE_SCALE} for the base icon to nearly 1 for the look of the last
+ * levels, and keeps one scale across the stages.
+ *
+ * @param fromLevel The level the drawn look starts at (1 for the base icon).
+ * @param maxLevel The building type's maximum level.
+ * @returns A factor from `BUILDING_BASE_SCALE` to 1.
+ */
+export function buildingIconScale(fromLevel: number, maxLevel: number): number {
+  if (maxLevel <= 1) {
+    return 1
+  }
+  const progress = Math.min(1, Math.max(0, (fromLevel - 1) / (maxLevel - 1)))
+  return BUILDING_BASE_SCALE + (1 - BUILDING_BASE_SCALE) * progress
 }
 
 /**

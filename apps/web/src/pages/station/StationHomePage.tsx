@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { buildingLevelIconPath } from '../../features/catalog/catalog'
+import { buildingLevelIcon } from '../../features/catalog/catalog'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import { useStation } from '../../features/station/useStation'
 import { CanvasElementList } from '../../components/CanvasElementList'
@@ -125,7 +125,7 @@ export function StationHomePage() {
         building,
         presentation: {
           name: catalog.buildings.name(building.type),
-          iconPath: buildingLevelIconPath(catalog, building.type, building.level),
+          ...buildingLevelIcon(catalog, building.type, building.level),
         },
       }
     })

@@ -1,6 +1,7 @@
 import type { CatalogResponse } from '@beltwork/contracts'
 import {
-  getBuildingIconPath,
+  buildingIconScale,
+  getBuildingIcon,
   getIconPath,
   iconFallbackPaths,
   type IconFamily,
@@ -165,12 +166,19 @@ export function createCatalog(response: CatalogResponse): Catalog {
  * @param catalog The web catalog.
  * @param buildingId A building type id, such as `refinery`.
  * @param level The building's built level, 0 while it is under construction.
- * @returns The icon of the building at that level (`getBuildingIconPath`), or the fallback
- *   building icon for a type the catalog does not list.
+ * @returns The icon of the building at that level (`getBuildingIcon`) and the scale to draw it at
+ *   on its pad (`buildingIconScale`), or the fallback building icon at full scale for a type the
+ *   catalog does not list.
  */
-export function buildingLevelIconPath(catalog: Catalog, buildingId: string, level: number): string {
+export function buildingLevelIcon(
+  catalog: Catalog,
+  buildingId: string,
+  level: number,
+): { iconPath: string; iconScale: number } {
   const entry = catalog.buildings.get(buildingId)
-  return entry === undefined
-    ? catalog.buildings.iconPath(buildingId)
-    : getBuildingIconPath(entry.icon, level)
+  if (entry === undefined) {
+    return { iconPath: catalog.buildings.iconPath(buildingId), iconScale: 1 }
+  }
+  const { iconPath, fromLevel } = getBuildingIcon(entry.icon, level)
+  return { iconPath, iconScale: buildingIconScale(fromLevel, entry.maxLevel) }
 }

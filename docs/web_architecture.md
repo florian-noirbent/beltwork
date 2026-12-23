@@ -319,7 +319,9 @@ Files:
   Several entities have more than one image, and the helpers pick among the images that exist,
   from the list `build/optimizedImages.ts` serves as the module `virtual:beltwork-icons` (empty
   under Vitest): a built building shows the look of the highest stage at or below its level
-  (`getBuildingIconPath`, `<icon>_lv<level>`, the `icon_level_visuals` of `buildings.json`), an
+  (`getBuildingIconPath`, `<icon>_lv<level>`, the `icon_level_visuals` of `buildings.json`), drawn
+  at a scale that grows with the level its look starts at (`buildingIconScale`, from 0.62 for the
+  base look to 1), over the empty pad, so every look keeps one scale on the station canvas, an
   asteroid one of its template's variants (`getAsteroidIconPath`, `<icon>_v<n>`), and a station one
   of the variants of its visual tier (`getStationIconPath(tier, id)`, `station_t<tier>_v<n>`),
   else of the highest tier below that has some, else `default_station`. A variant is picked from
