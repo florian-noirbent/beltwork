@@ -3,6 +3,324 @@
 This document describes the current PostgreSQL schema implemented in
 `apps/api/src/db/schema.ts` and migrations in `apps/api/drizzle/*`.
 
+## Diagrams
+
+The overview shows all 31 tables and every reference between them. An arrow goes from the table
+that holds the foreign key to the table it references. The diagrams after it show one area each.
+
+In the area diagrams:
+
+- Only key columns are drawn: `PK` primary key, `FK` foreign key, `UK` unique on its own
+  (`players.email` only when present). Two `PK` rows in one table are one composite key. Section
+  "Tables" lists every column, and the unique keys that span several columns.
+- A box without columns is a table of another area.
+- The label of a line is the foreign key. At the referenced table, two bars mean the key is always
+  set, and a bar with a circle means it can be `null`. At the other end, a crow's foot means any
+  number of rows, and a bar with a circle means at most one.
+- `trade_trip_lines` references `trade_trips` a second time, through
+  `(trip_id, contract_week_id)`; only the `trip_id` line is drawn.
+
+A change that adds or removes a table or a key updates its area here, and the overview when a table
+or a reference changes.
+
+### Overview
+
+```mermaid
+flowchart LR
+  subgraph area1["Players"]
+    players
+    player_identities
+    sessions
+    idempotency_keys
+    player_connection_days
+    player_journal_entries
+    chat_messages
+  end
+  subgraph area2["Station"]
+    stations
+    station_buildings
+    station_inventory
+    factory_jobs
+    station_conditions
+    station_net_worth
+    domain_events
+  end
+  subgraph area3["Mining"]
+    asteroid
+    scanned_asteroids
+    mining_operations
+  end
+  subgraph area4["Credits, hubs and trade"]
+    accounts
+    ledger_entries
+    hubs
+    hub_commodities
+    hub_trades
+    trade_trips
+    trade_trip_lines
+  end
+  subgraph area5["Contracts"]
+    contract_weeks
+    contracts
+    contract_contributions
+  end
+  subgraph area6["Bot players"]
+    bot_players
+    bot_sessions
+    bot_ai_calls
+    bot_actions
+  end
+  accounts --> players
+  accounts --> hubs
+  bot_actions --> bot_sessions
+  bot_ai_calls --> bot_sessions
+  bot_players --> players
+  bot_sessions --> bot_players
+  chat_messages --> players
+  contract_contributions --> contracts
+  contract_contributions --> players
+  contracts --> contract_weeks
+  contracts --> hubs
+  domain_events --> stations
+  factory_jobs --> stations
+  factory_jobs --> station_buildings
+  hub_commodities --> hubs
+  hub_trades --> hub_commodities
+  idempotency_keys --> players
+  ledger_entries --> accounts
+  mining_operations --> stations
+  mining_operations --> asteroid
+  player_connection_days --> players
+  player_identities --> players
+  player_journal_entries --> players
+  player_journal_entries --> stations
+  scanned_asteroids --> players
+  scanned_asteroids --> asteroid
+  sessions --> players
+  station_buildings --> stations
+  station_conditions --> stations
+  station_conditions --> station_buildings
+  station_inventory --> stations
+  station_net_worth --> stations
+  station_net_worth --> players
+  stations --> players
+  trade_trip_lines --> trade_trips
+  trade_trip_lines --> contracts
+  trade_trips --> stations
+  trade_trips --> hubs
+  trade_trips --> contract_weeks
+```
+
+### Players
+
+```mermaid
+erDiagram
+  players {
+    uuid id PK
+    text email UK
+  }
+  player_identities {
+    uuid id PK
+    uuid player_id FK
+  }
+  sessions {
+    uuid id PK
+    uuid player_id FK
+    text session_token UK
+  }
+  idempotency_keys {
+    uuid player_id PK, FK
+    text key PK
+  }
+  player_connection_days {
+    uuid player_id PK, FK
+    date day PK
+  }
+  player_journal_entries {
+    uuid id PK
+    uuid player_id FK
+    uuid station_id FK
+  }
+  chat_messages {
+    bigint id PK
+    uuid player_id FK
+  }
+  players |o--o{ chat_messages : "player_id"
+  players ||--o{ idempotency_keys : "player_id"
+  players ||--o{ player_connection_days : "player_id"
+  players ||--o{ player_identities : "player_id"
+  players ||--o{ player_journal_entries : "player_id"
+  stations |o--o{ player_journal_entries : "station_id"
+  players ||--o{ sessions : "player_id"
+```
+
+### Station
+
+```mermaid
+erDiagram
+  stations {
+    uuid id PK
+    uuid player_id FK, UK
+  }
+  station_buildings {
+    uuid id PK
+    uuid station_id FK
+  }
+  station_inventory {
+    uuid id PK
+    uuid station_id FK
+  }
+  factory_jobs {
+    uuid id PK
+    uuid station_id FK
+    uuid factory_building_id FK, UK
+  }
+  station_conditions {
+    uuid id PK
+    uuid station_id FK
+    uuid building_id FK
+  }
+  station_net_worth {
+    uuid station_id PK, FK
+    uuid player_id FK, UK
+  }
+  domain_events {
+    uuid id PK
+    uuid station_id FK
+    text idempotency_key UK
+  }
+  stations |o--o{ domain_events : "station_id"
+  stations ||--o{ factory_jobs : "station_id"
+  station_buildings ||--o| factory_jobs : "factory_building_id"
+  stations ||--o{ station_buildings : "station_id"
+  stations ||--o{ station_conditions : "station_id"
+  station_buildings |o--o{ station_conditions : "building_id"
+  stations ||--o{ station_inventory : "station_id"
+  stations ||--o| station_net_worth : "station_id"
+  players ||--o| station_net_worth : "player_id"
+  players ||--o| stations : "player_id"
+```
+
+### Mining
+
+```mermaid
+erDiagram
+  asteroid {
+    uuid id PK
+  }
+  scanned_asteroids {
+    uuid id PK
+    uuid player_id FK
+    uuid asteroid_id FK
+  }
+  mining_operations {
+    uuid id PK
+    uuid station_id FK
+    uuid asteroid_id FK
+  }
+  stations ||--o{ mining_operations : "station_id"
+  asteroid ||--o{ mining_operations : "asteroid_id"
+  players ||--o{ scanned_asteroids : "player_id"
+  asteroid ||--o{ scanned_asteroids : "asteroid_id"
+```
+
+### Credits, hubs and trade
+
+```mermaid
+erDiagram
+  accounts {
+    uuid id PK
+    uuid player_id FK
+    text hub_id FK
+  }
+  ledger_entries {
+    bigint id PK
+    uuid account_id FK
+  }
+  hubs {
+    text id PK
+  }
+  hub_commodities {
+    text hub_id PK, FK
+    text resource_id PK
+  }
+  hub_trades {
+    bigint id PK
+    text hub_id FK
+    text resource_id FK
+  }
+  trade_trips {
+    uuid id PK
+    uuid station_id FK
+    text hub_id FK
+    uuid contract_week_id FK
+  }
+  trade_trip_lines {
+    uuid trip_id PK, FK
+    text resource_id PK
+    uuid contract_id FK
+    uuid contract_week_id FK
+  }
+  players |o--o{ accounts : "player_id"
+  hubs |o--o{ accounts : "hub_id"
+  hubs ||--o{ hub_commodities : "hub_id"
+  hub_commodities ||--o{ hub_trades : "hub_id, resource_id"
+  accounts ||--o{ ledger_entries : "account_id"
+  trade_trips ||--o{ trade_trip_lines : "trip_id"
+  contracts |o--o{ trade_trip_lines : "contract_id, contract_week_id"
+  stations ||--o{ trade_trips : "station_id"
+  hubs |o--o{ trade_trips : "hub_id"
+  contract_weeks |o--o{ trade_trips : "contract_week_id"
+```
+
+### Contracts
+
+```mermaid
+erDiagram
+  contract_weeks {
+    uuid id PK
+    timestamptz opens_at UK
+  }
+  contracts {
+    uuid id PK
+    uuid contract_week_id FK
+    text hub_id FK
+  }
+  contract_contributions {
+    uuid contract_id FK
+    uuid player_id FK
+  }
+  contracts ||--o{ contract_contributions : "contract_id"
+  players |o--o{ contract_contributions : "player_id"
+  contract_weeks ||--o{ contracts : "contract_week_id"
+  hubs ||--o{ contracts : "hub_id"
+```
+
+### Bot players
+
+```mermaid
+erDiagram
+  bot_players {
+    uuid player_id PK, FK
+  }
+  bot_sessions {
+    uuid id PK
+    uuid player_id FK
+  }
+  bot_ai_calls {
+    bigint id PK
+    uuid session_id FK
+  }
+  bot_actions {
+    bigint id PK
+    uuid session_id FK
+  }
+  bot_sessions ||--o{ bot_actions : "session_id"
+  bot_sessions ||--o{ bot_ai_calls : "session_id"
+  players ||--o| bot_players : "player_id"
+  bot_players ||--o{ bot_sessions : "player_id"
+```
+
 ## Lifecycle
 
 - `npm run db:migrate` applies the pending migrations (Drizzle's migrator, which records them in
