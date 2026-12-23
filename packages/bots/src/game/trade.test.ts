@@ -86,6 +86,16 @@ describe('salesOffer', () => {
     )
   })
 
+  it('keeps the stock that the strategy buys, also when the bot hauls', () => {
+    const buy = [{ resource: 'metals', units: 300, max_price: 0 }]
+    expect(salesOffer(input(stock, { strategy: { haul: true, buy } }))).toEqual(
+      new Map([
+        ['metals', 700],
+        ['water', 500],
+      ]),
+    )
+  })
+
   it('keeps the goods of an open contract, and offers everything when the bot hauls', () => {
     const options = {
       inventory: { rig_kits: 50, coolant_cells: 40 },
@@ -188,6 +198,16 @@ describe('nextTrip', () => {
     // 60% of the wallet at an ask of about 210 credits.
     expect(quantity).toBeLessThanOrEqual(28)
     expect(trip(true)).toBeNull()
+  })
+
+  it('never sells and buys the same good on one trip', () => {
+    // A hauler sells what it holds, and wants more metals than it holds.
+    const hauler = input(
+      { hubs: [best], inventory: { metals: 100 } },
+      { strategy: { haul: true, buy: [{ resource: 'metals', units: 300, max_price: 0 }] } },
+    )
+    const lines = nextTrip(hauler, new Map([['metals', 100]]), purchaseNeeds(hauler))?.lines
+    expect(lines).toMatchObject([{ resourceId: 'metals', side: 'purchase' }])
   })
 
   it('has limits a tolerance away from the quoted price', () => {
