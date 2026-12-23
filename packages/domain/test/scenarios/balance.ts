@@ -161,10 +161,11 @@ export function weeklyContractBudgetPerPlayer(config: Config): number {
  *
  * @param config The game config.
  * @param rules The scenario's rules.
+ * @param docksLevel The level of the mining docks, which sets the load.
  * @returns Credits.
  */
-export function rigLoadValue(config: Config, rules: ScenarioRules): number {
-  return [...sensibleRigLoad(config, rules)].reduce(
+export function rigLoadValue(config: Config, rules: ScenarioRules, docksLevel: number): number {
+  return [...sensibleRigLoad(config, rules, docksLevel)].reduce(
     (total, [resourceId, units]) => total + units * referenceValue(config, resourceId),
     0,
   )
@@ -400,15 +401,17 @@ export function constructionQueueHours(config: Config): BuildingQueueHours[] {
  *
  * @param config The game config.
  * @param rules The scenario's rules.
+ * @param docksLevel The level of the mining docks, which sets the load.
  * @param refineryId The factory building, `refinery` by default.
  * @returns Hours of cycles at full speed.
  */
 export function factoryHoursPerRigLoad(
   config: Config,
   rules: ScenarioRules,
+  docksLevel: number,
   refineryId = 'refinery',
 ): number {
-  const left = new Map<string, number>(sensibleRigLoad(config, rules))
+  const left = new Map<string, number>(sensibleRigLoad(config, rules, docksLevel))
   let seconds = 0
   for (const blueprint of config.blueprints.blueprints) {
     if (blueprint.building_id !== refineryId || blueprint.unlock_prereqs.building_level_min > 1) {

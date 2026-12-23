@@ -527,7 +527,8 @@ day, in these words:
 The roadmap applies the answer as follows.
 
 1. **The target band is accepted (question 1, D27).** A contract filled in the last 15 percent of
-   the week counts as on target and is repeated unchanged (`target_fill_permille` 850).
+   the week counts as on target and is repeated unchanged (`target_fill_permille` 850). On 2026-12-22
+   the owner widened the band to the last 30 percent (700).
 2. **Prices move between 0.5 and 2 times the base value (question 2, D27).** `min_price_permille`
    becomes 500 and `max_price_permille` 2000, and the first contract of a template starts at the
    base value. The roadmap reads the range as a clamp, as the question did: at a limit of the range
@@ -3252,7 +3253,8 @@ The **reference value** of a template is the `base_value_credits` of its resourc
 `rig_kits`). The price range in credits is `p_min = ceil(reference * min_price_permille / 1000)` and
 `p_max = floor(reference * max_price_permille / 1000)`: 1,500 to 6,000 credits for `station_parts`
 and 1,200 to 4,800 for `rig_kits`. The cycler has no speed and no path length in the config: both
-follow from the map and the week (point 2). The map itself stays in `map.json`.
+follow from the map and the week (point 2). The map itself stays in `map.json`. The owner later
+lowered `target_fill_permille` to 700 and removed `sink_faucet_target` (2026-12-22).
 
 **4. Size and reward: the weekly controller (D27).** The owner decided the rule on 2026-12-14: a
 contract is a large demand that takes most of the week to complete, and it is balanced automatically
@@ -5777,6 +5779,10 @@ All three records are decided.
    `sink_faucet_target`, the growth of the money supply, contractors that hold back as a group, a
    storage full of goods that no hub buys, a reward that does not settle in its price range, the
    corner stations' longer trips to the cycler, and the week it takes to reach the contract gate.
+   The owner decided on 2026-12-22: no return of hub stock (Q1), small and fast first trips with a
+   rig cargo that grows with the docks (Q3), no target for the sinks, since credits are only for hub
+   trading (Q4), holding back accepted (Q6), a fill target of 70 percent (Q8) and the gate as it is
+   (Q10). The growth of the money supply (Q5) stays open.
    Q2 and Q9 were answered on 2026-12-22: the guarantee is on, and no new station starts near a
    border or in a corner.
 2. **Contract budgets per template or together.** Each template has its own

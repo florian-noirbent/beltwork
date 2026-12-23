@@ -1,3 +1,4 @@
+import { miningRigCargoForLevel } from '@beltwork/domain'
 import {
   objectivesFollowPrerequisites,
   parseGameCatalog,
@@ -59,6 +60,16 @@ export const testGameConfig: ApiGameConfig = apiGameConfigFromCatalog(
 
 /** Shorthand for `testGameConfig.catalog`. */
 export const testGameCatalog: GameCatalog = testGameConfig.catalog
+
+/**
+ * The units a rig of the test config carries home at most.
+ *
+ * @param docksLevel The level of the mining docks it is launched from.
+ * @returns Whole units.
+ */
+export function testRigCargoUnits(docksLevel = 1): number {
+  return miningRigCargoForLevel(docksLevel, testGameConfig.miningDockRig.rigCargoScaling)
+}
 
 /** A building of the test catalog, as `buildings.json` defines it. */
 type TestBuildingDefinition = GameCatalog['config']['buildings']['buildings'][number]

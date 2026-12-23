@@ -11,7 +11,9 @@ describe('parseGameCatalog', () => {
 
     expect([...catalog.resourcesById.keys()]).toContain('metal_plates')
     expect(catalog.resourcesById.size).toBe(catalog.config.resources.resources.length)
-    expect(catalog.buildingsById.get('mining_docks')?.operational_rules?.rig?.cargo_units).toBe(600)
+    expect(
+      catalog.buildingsById.get('mining_docks')?.operational_rules?.rig?.mining_speed_units_per_min,
+    ).toBe(60)
     expect(catalog.blueprintsById.get('assemble_rig_kits')?.building_id).toBe('assembler')
     expect(catalog.asteroidTemplatesById.get('icy_rare')?.composition.water).toBe(0.65)
     expect(catalog.config.map.world_bounds.max_x).toBe(10_000)

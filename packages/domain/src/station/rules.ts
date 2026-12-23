@@ -91,6 +91,12 @@ export interface StationRules {
   readonly maxBatchCycles: number
   /** The asteroid compositions that the phases of a mining operation read. */
   readonly mining: MiningRules
+  /**
+   * The `level_scaling` entry of the rig cargo stat (`asteroids.json`
+   * `mining_rules.rig_cargo_stat`) of every building that scales it, by building type. Only
+   * `buildingLevelEffects` reads it: a rig that is away keeps the cargo its launch fixed.
+   */
+  readonly rigCargoScaling: ReadonlyMap<string, DeepReadonly<LevelScaling>>
 }
 
 /** The part of the catalog that {@link stationRulesFromCatalog} reads. */
@@ -118,11 +124,13 @@ export type StationRulesCatalog = {
  * scales the stat that `station_constraints.heat_dissipation_stat` names, and
  * `station_constraints.efficiency_floor` in whole thousandths; the `level_scaling` entry of every
  * building that scales the stat that `station_constraints.factory_gate_stat` names, which makes it
- * life support; and the composition of every
- * asteroid template of `asteroids.json`.
+ * life support; the composition of every asteroid template of `asteroids.json`; and the
+ * `level_scaling` entry of every building that scales the stat that `mining_rules.rig_cargo_stat` of
+ * `asteroids.json` names.
  *
  * Since roadmap item `P5-02` the phases of a mining operation read its rig's mining rate from the
- * operation, which the launch fixed, so the rules hold no rig.
+ * operation, which the launch fixed, so the rules hold no rig,
+ * only the cargo that each docks level gives, for the effect of an upgrade.
  *
  * @example
  * // At API boot, next to the catalog:
@@ -203,6 +211,7 @@ export function stationRulesFromCatalog(catalog: StationRulesCatalog): StationRu
         ]),
       ),
     },
+    rigCargoScaling: scalingOfStat(catalog, catalog.config.asteroids.mining_rules.rig_cargo_stat),
   }
 }
 

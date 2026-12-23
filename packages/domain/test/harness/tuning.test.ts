@@ -123,8 +123,12 @@ describe('final balance pass: the contract budgets in the harness', () => {
 
   it('misses that target with the budgets of before the pass, which paid rig kits more', () => {
     expect(multiplesBefore.size).toBe(PLAYER_COUNTS.length)
+    // With 14 players the ratio is 1.07 since the fill target is 700 permille and the cargo of the rigs
+    // grows with the docks (2026-12-22), so only the run with 10 shows the miss.
+    expect(multipleRatio(multiplesBefore.get(10) ?? new Map())).toBeGreaterThan(
+      MAX_SETTLE_MULTIPLE_RATIO,
+    )
     for (const [players, multiples] of multiplesBefore) {
-      expect(multipleRatio(multiples), String(players)).toBeGreaterThan(MAX_SETTLE_MULTIPLE_RATIO)
       expect(multiples.get('rig_kits'), String(players)).toBeGreaterThan(
         multiples.get('station_parts') ?? Infinity,
       )

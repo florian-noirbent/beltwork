@@ -348,7 +348,6 @@
       },
       "operational_rules": {
         "rig": {
-          "cargo_units": 600,
           "move_speed_units_per_min": 300,
           "mining_speed_units_per_min": 60
         }
@@ -364,6 +363,12 @@
           "stat": "mining_rate_multiplier",
           "base": 1,
           "per_level_multiplier": 1.09
+        },
+        {
+          "stat": "rig_cargo_units",
+          "base": 150,
+          "per_level_add": 100,
+          "semantics": "units_one_rig_carries_home"
         }
       ],
       "icon_visual_description": "docking clamp platform with small mining shuttle cradle, clear mechanical silhouette.",

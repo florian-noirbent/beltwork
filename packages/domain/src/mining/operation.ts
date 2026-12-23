@@ -35,7 +35,8 @@ export type MiningReturnReason = (typeof MINING_RETURN_REASONS)[number]
 
 /**
  * The rig of the mining docks, as the launch reads it. Speeds are per minute, as in the config
- * (`buildings.json`, the docks' `operational_rules.rig`), and greater than zero.
+ * (`buildings.json`, the docks' `operational_rules.rig`), and greater than zero. The cargo is the one
+ * of the docks' level (`miningRigCargoForLevel`).
  */
 export interface MiningRig {
   /** Units a rig carries home at most. */

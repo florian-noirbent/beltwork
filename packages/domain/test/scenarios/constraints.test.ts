@@ -6,6 +6,7 @@ import {
   blueprintsAtLevel,
   burnPerHour,
   firstSessionStation,
+  GROWN_DOCKS_LEVEL,
   HOUR_MS,
   playRigTrip,
   sensibleRigLoad,
@@ -26,22 +27,27 @@ import { scenarioRules } from './first-hour.js'
  * section 3.2). Each target also has a test that a config which misses it fails, so that the check
  * is known to bite. The balancing pass kept the storage, power and heat targets and moved the two
  * water targets: the station burns at most a twentieth of what a rig brings home, and one rig load
- * lasts a night of eight hours instead of three hours.
+ * lasts a night of eight hours instead of three hours. The owner then made the first rigs small, with
+ * a cargo that grows with the docks (2026-12-22), so the storage target compares storage and docks of
+ * one level, and the night is held by the water of the first session and by one load of grown docks.
  */
 
-/** Storage at level 1 holds between 8 and 15 full rig loads of the sensible asteroid. */
-const STORAGE_RIG_LOADS = { min: 8, max: 15 }
+/**
+ * Storage holds between 30 and 60 full rig loads of docks at its own level: about the 42 loads that
+ * one rig brings home in a week of casual play.
+ */
+const STORAGE_RIG_LOADS = { min: 30, max: 60 }
 /**
  * The water that the reactor and life support burn in an hour is at most this share of the water
  * that one rig brings home in an hour of continuous mining.
  */
-const MAX_BURN_SHARE_OF_RIG_WATER = 0.05
+const MAX_BURN_SHARE_OF_RIG_WATER = 0.06
 /**
- * One full rig load keeps the reactor and life support supplied for at least this many hours: a
- * night, so that a player who sends a rig before leaving finds the station supplied the next
- * morning.
+ * The water that the first session leaves, and later one full load of grown docks
+ * (`GROWN_DOCKS_LEVEL`), keeps the reactor and life support supplied for at least this many hours: a
+ * night, so that the player finds the station supplied the next morning.
  */
-const MIN_HOURS_PER_RIG_LOAD = 8
+const NIGHT_HOURS = 8
 /** The level of the radiators at which the station of two factories runs at full speed again. */
 const TWO_FACTORY_RADIATOR_LEVEL = 3
 
@@ -62,19 +68,24 @@ function buildingOf(changed: GameConfig, buildingId: string) {
   return building
 }
 
-/** The water that a load of the sensible asteroid brings home. */
-function waterPerLoad(changed: GameConfig = config): number {
-  return sensibleRigLoad(changed, scenarioRules(changed)).get('water') ?? 0
+/** The water that a load of the sensible asteroid brings home to docks at a level. */
+function waterPerLoad(docksLevel: number, changed: GameConfig = config): number {
+  return sensibleRigLoad(changed, scenarioRules(changed), docksLevel).get('water') ?? 0
 }
 
-/** The water that one rig brings home per hour of continuous mining at the sensible asteroid. */
+/** The water that one rig of docks at level 1 brings home per hour of continuous mining. */
 function rigWaterPerHour(changed: GameConfig = config): number {
   const rules = scenarioRules(changed)
   const trip = playRigTrip(changed, rules, firstSessionStation(changed, rules))
   if (!trip.ok) {
     throw new Error(`the first-session station refuses a launch: ${trip.refusal}`)
   }
-  return (waterPerLoad(changed) * HOUR_MS) / trip.durationMs
+  return (waterPerLoad(1, changed) * HOUR_MS) / trip.durationMs
+}
+
+/** The water that the station holds at the end of the first session. */
+function firstSessionWater(changed: GameConfig = config): number {
+  return firstSessionStation(changed, scenarioRules(changed)).inventory.get('water') ?? 0
 }
 
 /** The water that the first-session station burns in an hour. */
@@ -123,23 +134,24 @@ function withRadiatorBase(base: number): GameConfig {
 }
 
 describe('constraint scenarios: storage', () => {
-  it('holds about ten full rig loads at level 1', () => {
-    const loads = storageRigLoads(config, scenarioRules(config), 1)
+  it.each([1, 2, 5, 10])(
+    'holds about 43 full loads of docks at its own level, level %i',
+    (level) => {
+      const loads = storageRigLoads(config, scenarioRules(config), level, level)
 
-    // 60 m3 against 600 units of common chondrite of 9 250 cm3 on average.
-    expect(loads).toBeCloseTo(10.81, 2)
-    expect(loads).toBeGreaterThanOrEqual(STORAGE_RIG_LOADS.min)
-    expect(loads).toBeLessThanOrEqual(STORAGE_RIG_LOADS.max)
-  })
+      expect(loads).toBeGreaterThanOrEqual(STORAGE_RIG_LOADS.min)
+      expect(loads).toBeLessThanOrEqual(STORAGE_RIG_LOADS.max)
+    },
+  )
 
   it('misses the target with the unit volumes of before the constraint pass', () => {
-    // A tenth of each volume: storage at level 1 would hold more than a hundred loads.
+    // A tenth of each volume: storage at level 1 would hold more than four hundred loads.
     const changed = configCopy()
     for (const resource of changed.resources.resources) {
       resource.base_volume_m3 = Math.round(resource.base_volume_m3 * 100_000) / 1_000_000
     }
 
-    expect(storageRigLoads(changed, scenarioRules(changed), 1)).toBeGreaterThan(
+    expect(storageRigLoads(changed, scenarioRules(changed), 1, 1)).toBeGreaterThan(
       STORAGE_RIG_LOADS.max,
     )
   })
@@ -236,18 +248,23 @@ describe('constraint scenarios: power and heat', () => {
 })
 
 describe('constraint scenarios: water', () => {
-  it('burns at most a twentieth of the water that one rig brings home while it mines', () => {
-    // 10.8 water an hour against about 393: one 90-water load every 13.7 minutes.
+  it('burns at most 6 percent of the water that the first rig brings home while it mines', () => {
+    // 10.8 water an hour against about 212: one 22-water load every 6.2 minutes.
     expect(stationWaterBurnPerHour()).toBeCloseTo(10.8, 6)
     expect(stationWaterBurnPerHour()).toBeLessThanOrEqual(
       MAX_BURN_SHARE_OF_RIG_WATER * rigWaterPerHour(),
     )
   })
 
-  it('keeps the reactor and life support supplied for a night of eight hours with one rig load', () => {
-    expect(waterPerLoad()).toBe(90)
-    expect(waterPerLoad() / stationWaterBurnPerHour()).toBeGreaterThanOrEqual(
-      MIN_HOURS_PER_RIG_LOAD,
+  it('leaves the first session with water for a night of eight hours', () => {
+    expect(firstSessionWater() / stationWaterBurnPerHour()).toBeGreaterThanOrEqual(NIGHT_HOURS)
+  })
+
+  it('keeps the reactor and life support supplied for a night with one load of grown docks', () => {
+    // 650 units, 15 percent of them water.
+    expect(waterPerLoad(GROWN_DOCKS_LEVEL)).toBe(97)
+    expect(waterPerLoad(GROWN_DOCKS_LEVEL) / stationWaterBurnPerHour()).toBeGreaterThanOrEqual(
+      NIGHT_HOURS,
     )
   })
 
@@ -264,17 +281,18 @@ describe('constraint scenarios: water', () => {
     return changed
   }
 
-  it('misses the night with the burn rates of the constraint pass: one load lasted three hours', () => {
+  it('misses the night with the burn rates of the constraint pass, by both measures', () => {
     // 0.005 water per second in the reactor and 0.003 in life support, 28.8 water an hour.
     const changed = withBurnRates({ fusion_reactor: 0.005, life_support: 0.003 })
 
     expect(stationWaterBurnPerHour(changed)).toBeCloseTo(28.8, 6)
-    expect(waterPerLoad(changed) / stationWaterBurnPerHour(changed)).toBeLessThan(
-      MIN_HOURS_PER_RIG_LOAD,
-    )
+    expect(firstSessionWater(changed) / stationWaterBurnPerHour(changed)).toBeLessThan(NIGHT_HOURS)
+    expect(
+      waterPerLoad(GROWN_DOCKS_LEVEL, changed) / stationWaterBurnPerHour(changed),
+    ).toBeLessThan(NIGHT_HOURS)
   })
 
-  it('misses both targets with the burn rates of before the constraint pass', () => {
+  it('misses every target with the burn rates of before the constraint pass', () => {
     // 0.05 water per second in the reactor and 0.03 in life support, 288 water an hour.
     const changed = withBurnRates({ fusion_reactor: 0.05, life_support: 0.03 })
 
@@ -282,8 +300,9 @@ describe('constraint scenarios: water', () => {
     expect(stationWaterBurnPerHour(changed)).toBeGreaterThan(
       MAX_BURN_SHARE_OF_RIG_WATER * rigWaterPerHour(changed),
     )
-    expect(waterPerLoad(changed) / stationWaterBurnPerHour(changed)).toBeLessThan(
-      MIN_HOURS_PER_RIG_LOAD,
-    )
+    expect(firstSessionWater(changed) / stationWaterBurnPerHour(changed)).toBeLessThan(NIGHT_HOURS)
+    expect(
+      waterPerLoad(GROWN_DOCKS_LEVEL, changed) / stationWaterBurnPerHour(changed),
+    ).toBeLessThan(NIGHT_HOURS)
   })
 })

@@ -18,7 +18,7 @@ import {
   seedAskPrice,
   weeklyContractBudgetPerPlayer,
 } from './balance.js'
-import { blueprintsAtLevel } from './constraints.js'
+import { blueprintsAtLevel, GROWN_DOCKS_LEVEL } from './constraints.js'
 import { scenarioRules } from './first-hour.js'
 
 /**
@@ -57,7 +57,8 @@ const HUB_BASE_PRICE_RATIO = { min: 0.8, max: 1.4 }
 const WEEKLY_LOADS_PER_RIG = 3 * 2 * 7
 /**
  * The contracts of one week can pay, per daily active player, between one and three times the
- * reference value of what one rig mines in that week.
+ * reference value of what one rig of grown docks (`GROWN_DOCKS_LEVEL`) mines in that week: a station
+ * that delivers has them, since contracts open at Trade Dock level 5.
  */
 const WEEKLY_BUDGET_IN_RIG_WEEKS = { min: 1, max: 3 }
 /**
@@ -74,7 +75,7 @@ const SEED_DEMAND_PER_PLAYER: Readonly<Record<string, number>> = {
   station_parts: 555,
   rig_kits: 430,
 }
-/** One rig load keeps a refinery at level 1 working for this many hours. */
+/** One load of grown docks (`GROWN_DOCKS_LEVEL`) keeps a refinery at level 1 working this many hours. */
 const REFINERY_HOURS_PER_RIG_LOAD = { min: 1.5, max: 3 }
 /** The first levels are built within a session: up to this level, in at most this many minutes. */
 const IN_SESSION_LEVEL = 3
@@ -381,13 +382,13 @@ describe('balance scenarios: the contracts', () => {
   function budgetInRigWeeks(changed: GameConfig): number {
     return (
       weeklyContractBudgetPerPlayer(changed) /
-      (WEEKLY_LOADS_PER_RIG * rigLoadValue(changed, scenarioRules(changed)))
+      (WEEKLY_LOADS_PER_RIG * rigLoadValue(changed, scenarioRules(changed), GROWN_DOCKS_LEVEL))
     )
   }
 
   it('can pay per daily active player between one and three weeks of one rig at reference value', () => {
-    // 8,100,000 credits against 42 loads of 109,500 credits.
-    expect(rigLoadValue(config, rules)).toBe(109_500)
+    // 8,100,000 credits against 42 loads of 650 units.
+    expect(rigLoadValue(config, rules, GROWN_DOCKS_LEVEL)).toBe(118_550)
     expect(budgetInRigWeeks(config)).toBeGreaterThanOrEqual(WEEKLY_BUDGET_IN_RIG_WEEKS.min)
     expect(budgetInRigWeeks(config)).toBeLessThanOrEqual(WEEKLY_BUDGET_IN_RIG_WEEKS.max)
   })
@@ -442,12 +443,12 @@ describe('balance scenarios: the contracts', () => {
 })
 
 describe('balance scenarios: production', () => {
-  it('keeps a refinery at level 1 working for one and a half to three hours with one rig load', () => {
-    const hours = factoryHoursPerRigLoad(config, rules)
+  it('keeps a refinery at level 1 working for one and a half to three hours with one load of grown docks', () => {
+    const hours = factoryHoursPerRigLoad(config, rules, GROWN_DOCKS_LEVEL)
 
-    // 33 cycles of plates, 3 of wire and 15 of polymer parts from 330 metals, 30 conductors and
-    // 150 carbon materials: 6 150 seconds.
-    expect(hours).toBeCloseTo(6_150 / 3_600, 9)
+    // 35 cycles of plates, 4 of wire and 16 of polymer parts from 357 metals, 33 conductors and
+    // 163 carbon materials: 6 624 seconds.
+    expect(hours).toBeCloseTo(6_624 / 3_600, 9)
     expect(hours).toBeGreaterThanOrEqual(REFINERY_HOURS_PER_RIG_LOAD.min)
     expect(hours).toBeLessThanOrEqual(REFINERY_HOURS_PER_RIG_LOAD.max)
   })
@@ -458,7 +459,7 @@ describe('balance scenarios: production', () => {
       blueprint.base_duration_sec /= 2
     }
 
-    expect(factoryHoursPerRigLoad(changed, scenarioRules(changed))).toBeLessThan(
+    expect(factoryHoursPerRigLoad(changed, scenarioRules(changed), GROWN_DOCKS_LEVEL)).toBeLessThan(
       REFINERY_HOURS_PER_RIG_LOAD.min,
     )
   })

@@ -450,9 +450,9 @@ describe('buildingsConfigSchema', () => {
   it('rejects an invalid rig', () => {
     const file = realFile('buildings')
     expect(getAt(file, ['buildings', 6, 'id'])).toBe('mining_docks')
-    setAt(file, ['buildings', 6, 'operational_rules', 'rig', 'cargo_units'], 0)
+    setAt(file, ['buildings', 6, 'operational_rules', 'rig', 'move_speed_units_per_min'], 0)
     expect(issuesOf(buildingsConfigSchema, file)).toEqual([
-      'buildings[6].operational_rules.rig.cargo_units: Too small: expected number to be >0',
+      'buildings[6].operational_rules.rig.move_speed_units_per_min: Too small: expected number to be >0',
     ])
   })
 

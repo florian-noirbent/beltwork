@@ -217,7 +217,7 @@ describe('effective event time', () => {
       }
 
       // The station was already brought to a later instant before the worker reached the event.
-      const settledAt = new Date(arrival.dueAt.getTime() + 5 * 60_000)
+      const settledAt = new Date(arrival.dueAt.getTime() + 60_000)
       await db
         .update(stations)
         .set({ lastSimulatedAt: settledAt })
